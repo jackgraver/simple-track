@@ -4,7 +4,8 @@ import { changePassword, passwordProblem } from "~/api/account/api";
 import { getApiErrorMessage } from "~/api/httpError";
 import { username } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";
-import { Button, Card, Field, Input, PageHeader, Section } from "~/shared/ui";
+import { Avatar, Button, Card, Field, Input, PageHeader, Section } from "~/shared/ui";
+import ColorPicker from "~/shared/ui/ColorPicker.vue";
 
 const current = ref("");
 const next = ref("");
@@ -43,6 +44,10 @@ async function save() {
         <PageHeader title="Account">
             <template #meta>Signed in as {{ username }}</template>
         </PageHeader>
+        <Section title="Profile Color">
+            <Avatar :name="'username'" size="sm" />
+            <ColorPicker />
+        </Section>
         <Section title="Change password">
             <form class="flex flex-col gap-4" novalidate @submit.prevent="save">
                 <Card>
