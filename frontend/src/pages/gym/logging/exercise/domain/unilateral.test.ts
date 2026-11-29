@@ -12,6 +12,7 @@ import {
     pairIndexOfRow,
     pairSets,
     previousSideSet,
+    recommendedFirstSide,
     setsForProgression,
     sideSet,
     type SidedSet,
@@ -173,5 +174,28 @@ describe("previousSideSet", () => {
         expect(previousSideSet([R(10), L(8)], 0, "left")?.reps).toBe(8);
         expect(previousSideSet([B(10), B(9)], 1, "right")?.reps).toBe(9);
         expect(previousSideSet([B(10)], 3, "right")).toBeUndefined();
+    });
+});
+
+describe("recommendedFirstSide", () => {
+    it("recommends the lighter side when last session's weights differed", () => {
+        expect(recommendedFirstSide([L(10, 25), R(10, 30)])).toBe("left");
+        expect(recommendedFirstSide([L(10, 30), R(10, 25)])).toBe("right");
+    });
+    it("recommends the side that did fewer reps when the weight was the same", () => {
+        expect(recommendedFirstSide([L(8), R(10)])).toBe("left");
+        expect(recommendedFirstSide([L(10), R(8)])).toBe("right");
+    });
+    it("prefers the lighter side over reps", () => {
+        expect(recommendedFirstSide([L(12, 25), R(8, 30)])).toBe("left");
+    });
+    it("recommends nothing when both sides matched, or there's no complete pair", () => {
+        expect(recommendedFirstSide([L(10), R(10)])).toBeNull();
+        expect(recommendedFirstSide([L(10)])).toBeNull();
+        expect(recommendedFirstSide([B(10)])).toBeNull();
+        expect(recommendedFirstSide(undefined)).toBeNull();
+    });
+    it("uses the first complete pair, not later ones", () => {
+        expect(recommendedFirstSide([L(10), R(8), L(9, 20), R(12, 40)])).toBe("right");
     });
 });

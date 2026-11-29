@@ -134,6 +134,21 @@ export function defaultFirstSide(previous: readonly SidedSet[] | null | undefine
 }
 
 /**
+ * The side recommended to start with, from last session's first complete pair: the weaker side. A
+ * lighter side is the weaker one; at the same weight, the side that did fewer reps. Null when there's
+ * no complete pair to compare, or both sides matched exactly.
+ */
+export function recommendedFirstSide(previous: readonly SidedSet[] | null | undefined): SetSide | null {
+    const pair = pairSets(previous).find((p) => p.left && p.right);
+    if (!pair?.left || !pair.right) return null;
+    const left = pair.left.set;
+    const right = pair.right.set;
+    if (left.weight !== right.weight) return left.weight < right.weight ? "left" : "right";
+    if (left.reps !== right.reps) return left.reps < right.reps ? "left" : "right";
+    return null;
+}
+
+/**
  * The side the next log is for: the missing side of an open pair, else the side today's sets start
  * with (or `firstSide` before anything is logged).
  */

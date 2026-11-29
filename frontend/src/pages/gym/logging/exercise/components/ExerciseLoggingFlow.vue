@@ -19,7 +19,16 @@ import {
 } from "../domain/weightSetup";
 import { overloadStatus, plannedSetCount, progressVerdict, visibleMachineSettings } from "../domain/liveLogging";
 import { buildUpNext, type UpNextItem } from "../domain/upNext";
-import { completePairCount, hasSides, isOpen, pairSets, previousSideSet, setsForProgression, sideLabel } from "../domain/unilateral";
+import {
+    completePairCount,
+    hasSides,
+    isOpen,
+    pairSets,
+    previousSideSet,
+    recommendedFirstSide,
+    setsForProgression,
+    sideLabel,
+} from "../domain/unilateral";
 import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSession";
 import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
@@ -121,11 +130,7 @@ const sideOptions: { label: string; value: SetSide }[] = [
     { label: "Left", value: "left" },
     { label: "Right", value: "right" },
 ];
-// The first side is asked for when Set 1 is logged (FirstSideDialog), so until then no side is shown.
-const askFirstSide = computed(() => session.unilateral && !editing.value && session.loggedSets.length === 0);
-const sideSuffix = computed(() =>
-    session.currentSide && !askFirstSide.value ? ` · ${sideLabel(session.currentSide)}` : "",
-);
+const sideSuffix = computed(() => (session.currentSide ? ` · ${sideLabel(session.currentSide)}` : ""));
 // Only to fix a logged set's side: new sides just alternate.
 const showSidePicker = computed(() => editing.value && session.currentSide != null);
 const sliderMarkers = computed(() => {
@@ -147,22 +152,42 @@ watch(exerciseId, () => {
     extraSetOpen.value = false;
 });
 
+/* ---------- first side (unilateral) ---------- */
+// Asked on entering a unilateral exercise that has no sets yet, before anything can be logged. Asked
+// once per visit: deleting every set later doesn't bring it back. ✕ or Esc backs out to the list.
+const sideAskedFor = ref<string | null>(null);
+const recommendedSide = computed(() => recommendedFirstSide(previousSets.value));
+const needsFirstSide = computed(
+    () =>
+        exerciseId.value != null &&
+        session.unilateral &&
+        session.loggedSets.length === 0 &&
+        sideAskedFor.value !== String(exerciseId.value),
+);
+const askFirstSide = async () => {
+    sideAskedFor.value = String(exerciseId.value);
+    const side = await dialogManager.custom<SetSide>({
+        title: "Which side first?",
+        component: FirstSideDialog,
+        componentProps: { side: recommendedSide.value ?? session.currentSide ?? "left", recommended: recommendedSide.value },
+    });
+    if (side == null) {
+        goBackToLogging();
+        return;
+    }
+    session.setSide(side);
+};
+watch(needsFirstSide, (need) => {
+    if (need) void askFirstSide();
+}, { immediate: true });
+
 const scrollToTop = () => window.scrollTo({ top: 0, behavior: "instant" });
 
 /* ---------- actions ---------- */
 // No scrolling after a log: the clock is already at the top, and a jump on top of the setup card
 // collapsing read as a flicker on the phone. No busy state either: the set appears on tap
 // (optimistic, saved in the background; a failed save is marked in the list below).
-const logSet = async () => {
-    if (askFirstSide.value && session.currentSide) {
-        const side = await dialogManager.custom<SetSide>({
-            title: "Which side was that?",
-            component: FirstSideDialog,
-            componentProps: { side: session.currentSide },
-        });
-        if (side == null) return;
-        session.setSide(side);
-    }
+const logSet = () => {
     if (session.addNextSet()) extraSetOpen.value = false;
 };
 
