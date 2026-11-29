@@ -5,9 +5,11 @@ import {
     addGroceryItem,
     completeGroceryItemInList,
     isTempGroceryId,
+    moveGroceryItemToBottomInList,
     reconcileGroceryItem,
     removeGroceryItemByClientId,
     restoreGroceryItem,
+    revertMoveToBottom,
     tempGroceryId,
     groceryPathRef,
 } from "./groceryCache";
@@ -66,5 +68,17 @@ describe("grocery cache patches", () => {
         expect(restoreGroceryItem(after, v, withTemp).slice(-1)[0]).toEqual(temp);
         expect(groceryPathRef(v)).toBe("c1");
         expect(groceryPathRef({ id: 4 })).toBe("4");
+    });
+
+    it("moving to the bottom takes the row to the end; revert puts it back where it was", () => {
+        const moved = moveGroceryItemToBottomInList(base, { id: 1 });
+        expect(moved.map((r) => r.ID)).toEqual([2, 3, 1]);
+        expect(revertMoveToBottom(moved, { id: 1 }, base)).toEqual(base);
+        // Matched by client_id while the id is still temporary.
+        const withTemp = addGroceryItem(base, { client_id: "c1", name: "rice" });
+        const temp = withTemp[3];
+        const v = { id: temp.ID, client_id: "c1" };
+        expect(moveGroceryItemToBottomInList(withTemp, v).slice(-1)[0]).toEqual(temp);
+        expect(moveGroceryItemToBottomInList(base, { id: 99 })).toEqual(base);
     });
 });
