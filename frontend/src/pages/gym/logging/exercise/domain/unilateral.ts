@@ -232,3 +232,19 @@ export function previousSideSet<T extends SidedSet>(
 ): T | undefined {
     return sideSet(pairSets(previous)[pairIndex], side);
 }
+
+/**
+ * The reps a new set on `side` starts on: that side's own, never the other's. Today's latest set on
+ * the side (it holds where it was done), else last session's set on that side for this set number,
+ * else last session's latest on that side. Null when there's nothing on that side to start from.
+ */
+export function startingRepsForSide(
+    today: readonly SidedSet[] | null | undefined,
+    previous: readonly SidedSet[] | null | undefined,
+    side: SetSide,
+    pairIndex: number,
+): number | null {
+    const source =
+        lastOnSide(today, side) ?? previousSideSet(previous, pairIndex, side) ?? lastOnSide(previous, side);
+    return source ? source.reps : null;
+}
