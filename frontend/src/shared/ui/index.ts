@@ -28,6 +28,8 @@ export { default as PageHeader } from "./PageHeader.vue";
 export { default as Section } from "./Section.vue";
 export { default as NumberField } from "./NumberField.vue";
 export { default as Menu } from "./Menu.vue";
+export { default as ColorPicker } from "./ColorPicker.vue";
+export { default as Popover } from "./Popover.vue";
 export type { MenuItem } from "./Menu.vue";
 export { default as DropdownMenu } from "./DropdownMenu.vue";
 export { default as MenuAction } from "./MenuAction.vue";

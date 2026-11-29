@@ -6,6 +6,8 @@ withDefaults(
         name: string;
         src?: string | null;
         size?: "sm" | "md" | "lg";
+        /** A user's own colour (#rrggbb). Unset, the fill is the default violet gradient. */
+        color?: string | null;
         /** Set false when the avatar stands alone, without the name beside it. */
         decorative?: boolean;
     }>(),
@@ -25,7 +27,9 @@ const sizes = { sm: "size-7", md: "size-9", lg: "size-16" } as const;
     >
         <AvatarImage v-if="src" :src="src" alt="" class="size-full object-cover" />
         <AvatarFallback
-            class="size-full bg-linear-to-br from-avatar-a to-avatar-b ring-1 ring-on-solid/25 ring-inset"
+            class="size-full ring-1 ring-on-solid/25 ring-inset"
+            :class="color ? '' : 'bg-linear-to-br from-avatar-a to-avatar-b'"
+            :style="color ? { backgroundColor: color } : undefined"
         >
             <span class="block size-full rounded-full bg-radial-[at_30%_25%] from-on-solid/45 to-transparent to-60%" />
         </AvatarFallback>

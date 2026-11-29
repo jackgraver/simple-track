@@ -21,6 +21,7 @@ export interface AuthResponse {
         username: string;
         email?: string;
         is_admin?: boolean;
+        profile_color?: string;
     };
 }
 
@@ -29,7 +30,7 @@ export function applyAuthResponse(data: AuthResponse): boolean {
     const name = data.username ?? data.user?.username;
     if (!name) return false;
     setEnvironment(data.environment);
-    markAuthenticated(name, data.user?.ID, data.user?.is_admin === true);
+    markAuthenticated(name, data.user?.ID, data.user?.is_admin === true, data.user?.profile_color ?? "");
     return true;
 }
 
