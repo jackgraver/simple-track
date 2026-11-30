@@ -6,6 +6,8 @@ import { computed } from "vue";
 import type { Exercise } from "~/types/workout";
 import { ErrorState, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";
+import { dialogManager } from "~/composables/dialog/useDialog";
+import FinishWorkoutDialog from "./dialog/FinishWorkoutDialog.vue";
 import { buildWorkoutSteps, type WorkoutStep } from "./domain/workoutSteps";
 
 const router = useRouter();
@@ -59,7 +61,18 @@ const selectStep = (step: WorkoutStep) => {
     else if (step.kind === "cooldown") selectPostMobility();
 };
 
-const finish = () => {
+// Leaving with something not logged asks first, listing what was left. Nothing logged at all is just
+// "Back to Gym", and a fully logged session has nothing to confirm.
+const finish = async () => {
+    const skipped = steps.value.filter((s) => !s.done);
+    if (skipped.length > 0 && steps.value.some((s) => s.done)) {
+        const ok = await dialogManager.custom<boolean>({
+            title: "Finish workout?",
+            component: FinishWorkoutDialog,
+            componentProps: { skipped },
+        });
+        if (!ok) return;
+    }
     router.push({ name: "gym", query: route.query });
 };
 

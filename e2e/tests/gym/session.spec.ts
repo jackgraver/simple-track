@@ -93,6 +93,24 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(page).toHaveURL(/\/gym(\?.*)?$/);
   });
 
+  test('finish workout with steps not logged: a dialog lists them and asks to confirm', async ({ page, api }) => {
+    await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
+    await page.goto('/gym/logging');
+    await page.getByRole('button', { name: 'Finish workout' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Finish workout?' });
+    for (const ex of [LEGS.rdl, LEGS.legPress, LEGS.legCurl]) await expect(dialog).toContainText(ex.name);
+    await expect(dialog).not.toContainText(LEGS.squat.name);
+
+    await dialog.getByRole('button', { name: 'Keep logging' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/gym\/logging(\?.*)?$/);
+
+    await page.getByRole('button', { name: 'Finish workout' }).click();
+    await page.getByRole('dialog', { name: 'Finish workout?' }).getByRole('button', { name: 'Finish anyway' }).click();
+    await expect(page).toHaveURL(/\/gym(\?.*)?$/);
+  });
+
   test('weight + plates: the setup is logged with the set and persists after a reload', async ({ page, db }) => {
     await openExercise(page, LEGS.squat);
     await setupCard(page).click();
