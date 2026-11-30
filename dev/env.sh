@@ -4,12 +4,23 @@
 #
 #   slot 0 = main checkout (default ports), slot N = a worktree (ports + N*100)
 #
-# Slots are recorded in $DEV_STATE/slots ("<slot> <path>" per line) and reused
-# by the same path; entries for deleted worktrees are pruned automatically.
+# Slots are leased, not permanent: a worktree gets the lowest free number, and the number
+# comes back once its stack stops (see _dev_slot), so numbers stay small instead of climbing
+# with every new worktree. Leases live in $DEV_STATE/leases ("<slot> <epoch> <path>" per line).
 
 DEV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export DEV_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/simple-track-dev"
 mkdir -p "$DEV_STATE" "${XDG_CONFIG_HOME:-$HOME/.config}/process-compose"  # latter silences a process-compose debug warning
+
+# A slot is "held" while its stack is running (live process-compose socket) or while it was
+# resolved less than DEV_SLOT_GRACE seconds ago (covers the gap between `dev env`/`dev start`
+# resolving a slot and the stack coming up, and keeps two simultaneous starts apart).
+DEV_SLOT_GRACE="${DEV_SLOT_GRACE:-90}"
+
+_dev_slot_running() {
+  local sock="${XDG_RUNTIME_DIR:-/tmp}/simple-track-dev-$1.sock"
+  [[ -S "$sock" ]] && PC_SOCKET_PATH="$sock" timeout 3 process-compose -U project state >/dev/null 2>&1
+}
 
 _dev_slot() {
   local root="$1" git_dir common_dir
@@ -21,22 +32,53 @@ _dev_slot() {
   fi
   (
     flock 9
-    local file="$DEV_STATE/slots" tmp slot path n
-    touch "$file"
+    local file="$DEV_STATE/leases" tmp slot ts path n now own=""
+    now="$(date +%s)"
+    if [[ ! -f "$file" ]]; then
+      # First run after the move from sticky "slots" to leases: keep what is already assigned.
+      if [[ -f "$DEV_STATE/slots" ]]; then
+        while read -r slot path; do
+          [[ -n "${path:-}" ]] || continue
+          echo "$slot $now $path"
+          echo "$path" > "$DEV_STATE/slot-owner-$slot"
+        done < "$DEV_STATE/slots" > "$file"
+      else
+        : > "$file"
+      fi
+    fi
+    # Drop leases whose worktree is gone, or whose stack is stopped and past the grace period.
     tmp="$(mktemp)"
-    while read -r slot path; do
-      [[ -d "$path" ]] && echo "$slot $path"
+    while read -r slot ts path; do
+      [[ -d "$path" ]] || continue
+      if [[ "$path" == "$root" ]]; then
+        # Our own lease: keep the number while it is fresh or running (stable for this checkout).
+        if (( now - ts < DEV_SLOT_GRACE )) || _dev_slot_running "$slot"; then own="$slot"; fi
+      elif (( now - ts >= DEV_SLOT_GRACE )) && ! _dev_slot_running "$slot"; then
+        continue
+      fi
+      [[ "$path" == "$root" && -z "$own" ]] && continue
+      echo "$slot $ts $path"
     done < "$file" > "$tmp"
-    mv "$tmp" "$file"
-    slot="$(awk -v p="$root" '$2 == p { print $1 }' "$file")"
+    slot="$own"
     if [[ -z "$slot" ]]; then
+      # Lowest number not leased and not running (a running stack with no lease is still taken).
       n=1
-      while awk -v s="$n" '$1 == s { found = 1 } END { exit !found }' "$file"; do n=$((n + 1)); done
+      while awk -v s="$n" '$1 == s { found = 1 } END { exit !found }' "$tmp" || _dev_slot_running "$n"; do
+        n=$((n + 1))
+      done
       slot=$n
-      echo "$slot $root" >> "$file"
-      # A freed slot number may still have the previous worktree's database;
-      # drop it so this worktree starts empty and applies migrations cleanly.
+    fi
+    # (Re)write our lease with a fresh timestamp.
+    { awk -v r="$root" '{ p = $0; sub(/^[0-9]+ [0-9]+ /, "", p); if (p != r) print }' "$tmp"
+      echo "$slot $now $root"; } > "$tmp.new"
+    mv "$tmp.new" "$file"
+    rm -f "$tmp"
+    # A slot last used by another worktree may still have that one's database; drop it so
+    # this worktree starts empty and applies migrations cleanly. The same worktree getting
+    # its slot back keeps its data.
+    if [[ "$(cat "$DEV_STATE/slot-owner-$slot" 2>/dev/null)" != "$root" ]]; then
       "$DEV_ROOT/dev/purge-slot" "$slot" >&2
+      echo "$root" > "$DEV_STATE/slot-owner-$slot"
     fi
     echo "$slot"
   ) 9> "$DEV_STATE/slots.lock"

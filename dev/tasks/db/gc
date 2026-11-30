@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-#MISE description="Remove containers/volumes of simple-track-wt<N> slots with no live worktree (--dry-run to list)"
+#MISE description="Remove containers/volumes/networks of simple-track-wt<N> slots whose last worktree is gone (--dry-run to list)"
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-slots="${XDG_STATE_HOME:-$HOME/.local/state}/simple-track-dev/slots"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/simple-track-dev"
+# A slot's data is live while the worktree that last used it (slot-owner-N) still exists.
 live=" "
-if [[ -f "$slots" ]]; then
-  while read -r s p; do [[ -n "${p:-}" && -d "$p" ]] && live+="$s "; done < "$slots"
-fi
+for f in "$state"/slot-owner-*; do
+  [[ -f "$f" ]] || continue
+  p="$(cat "$f")"
+  [[ -d "$p" ]] && live+="${f##*slot-owner-} "
+done
 orphans=$(
   { docker ps -a --format '{{.Label "com.docker.compose.project"}}'
     docker volume ls --format '{{.Label "com.docker.compose.project"}}'; } |
