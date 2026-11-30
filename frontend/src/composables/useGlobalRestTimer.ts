@@ -7,6 +7,8 @@ type StoredGlobalTimer = {
     exerciseName: string;
     /** Unilateral: the first side was just logged and this side is next (the short switch wait). */
     switchTo?: SetSide | null;
+    /** Unilateral: when the second side was logged (the clock still counts from the first side). */
+    lastSideAt?: number | null;
 };
 
 const STORAGE_NAME = "gym-rest-timer:global";
@@ -17,6 +19,8 @@ const startedAt = ref<number | null>(null);
 const timerExerciseName = ref("");
 const switchTo = ref<SetSide | null>(null);
 const elapsedMs = ref(0);
+/** When the second side of the latest unilateral set was logged; null otherwise. */
+const lastSideAt = ref<number | null>(null);
 
 let intervalId: number | null = null;
 
@@ -34,6 +38,7 @@ function persist() {
         startedAt: startedAt.value,
         exerciseName: timerExerciseName.value,
         switchTo: switchTo.value,
+        lastSideAt: lastSideAt.value,
     };
     window.localStorage.setItem(key, JSON.stringify(payload));
 }
@@ -68,6 +73,7 @@ function start(name: string, switchSide: SetSide | null = null) {
     startedAt.value = Date.now();
     timerExerciseName.value = name;
     switchTo.value = switchSide;
+    lastSideAt.value = null;
     persist();
     tick();
     ensureTick();
@@ -84,7 +90,20 @@ function endSwitch(name: string) {
         return;
     }
     switchTo.value = null;
+    lastSideAt.value = Date.now();
     persist();
+}
+
+/**
+ * Leaving a unilateral exercise: the clock now counts from the last side logged instead of the first,
+ * so the next exercise shows the real time since the last set. No-op unless a second side was logged.
+ */
+function rebaseToLastSide() {
+    if (startedAt.value === null || lastSideAt.value === null) return;
+    startedAt.value = lastSideAt.value;
+    lastSideAt.value = null;
+    persist();
+    tick();
 }
 
 /** The first side this switch wait was for was deleted: leave the switch wait, keep counting. */
@@ -98,6 +117,7 @@ function clear() {
     startedAt.value = null;
     timerExerciseName.value = "";
     switchTo.value = null;
+    lastSideAt.value = null;
     elapsedMs.value = 0;
     clearTick();
     persist();
@@ -124,6 +144,10 @@ function restore() {
         startedAt.value = parsed.startedAt;
         timerExerciseName.value = parsed.exerciseName ?? "";
         switchTo.value = parsed.switchTo === "left" || parsed.switchTo === "right" ? parsed.switchTo : null;
+        lastSideAt.value =
+            typeof parsed.lastSideAt === "number" && parsed.lastSideAt >= parsed.startedAt && parsed.lastSideAt <= Date.now()
+                ? parsed.lastSideAt
+                : null;
         tick();
         ensureTick();
     } catch {
@@ -139,6 +163,7 @@ watch(
         startedAt.value = null;
         timerExerciseName.value = "";
         switchTo.value = null;
+        lastSideAt.value = null;
         elapsedMs.value = 0;
         clearTick();
         restore();
@@ -166,6 +191,7 @@ export function useGlobalRestTimer() {
         switchTo,
         start,
         endSwitch,
+        rebaseToLastSide,
         cancelSwitch,
         clear,
     };

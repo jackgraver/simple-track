@@ -27,6 +27,7 @@ const open = computed({
         v-model:open="open"
         :title="shown.options.title || ''"
         :description="shown.type === 'confirm' ? shown.options.message : undefined"
+        :presentation="shown.type === 'custom' ? shown.options.presentation : undefined"
         :size="shown.type === 'custom' && shown.options.wide ? 'lg' : 'md'"
         :button-align="shown.type === 'confirm' ? shown.options.buttonAlign : undefined"
     >

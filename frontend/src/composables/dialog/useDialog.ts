@@ -16,6 +16,8 @@ export type CustomDialogOptions = {
     component: Component;
     componentProps?: Record<string, any>;
     wide?: boolean;
+    /** Default "auto": a bottom sheet on phones, a dialog on desktop. "dialog" keeps the centred dialog everywhere (blocking questions). */
+    presentation?: "auto" | "dialog" | "sheet";
 };
 
 type DialogState =

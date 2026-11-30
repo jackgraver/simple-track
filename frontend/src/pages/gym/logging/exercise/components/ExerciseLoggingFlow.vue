@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, nextTick, ref, watch } from "vue";
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { useRoute, useRouter } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { DEFAULT_EXERCISE_LOAD_TYPE, type ExerciseLoadType } from "~/types/workout";
@@ -24,6 +25,7 @@ import {
     isOpen,
     pairSets,
     previousSideSet,
+    defaultFirstSide,
     recommendedFirstSide,
     setsForProgression,
     sideLabel,
@@ -146,11 +148,17 @@ watch(exerciseId, () => {
     extraSetOpen.value = false;
 });
 
+// Back on the list, the clock counts from the last side logged, not the first (see rebaseToLastSide).
+const restTimer = useGlobalRestTimer();
+onBeforeUnmount(() => restTimer.rebaseToLastSide());
+
 /* ---------- first side (unilateral) ---------- */
 // Asked on entering a unilateral exercise that has no sets yet, before anything can be logged. Asked
 // once per visit: deleting every set later doesn't bring it back. ✕ or Esc backs out to the list.
 const sideAskedFor = ref<string | null>(null);
 const recommendedSide = computed(() => recommendedFirstSide(previousSets.value));
+// No weaker side to recommend (no complete pair, or an even one): fall back to last session's first side.
+const lastFirstSide = computed(() => (previousSets.value?.length ? defaultFirstSide(previousSets.value) : null));
 const needsFirstSide = computed(
     () =>
         exerciseId.value != null &&
@@ -161,9 +169,15 @@ const needsFirstSide = computed(
 const askFirstSide = async () => {
     sideAskedFor.value = String(exerciseId.value);
     const side = await dialogManager.custom<SetSide>({
-        title: "Which side first?",
+        title: "Please select starting side",
         component: FirstSideDialog,
-        componentProps: { side: recommendedSide.value ?? session.currentSide ?? "left", recommended: recommendedSide.value },
+        // A blocking question: a centred dialog on phones too, not the swipe-away bottom sheet.
+        presentation: "dialog",
+        componentProps: {
+            side: recommendedSide.value ?? session.currentSide ?? "left",
+            recommended: recommendedSide.value,
+            lastTime: recommendedSide.value ? null : lastFirstSide.value,
+        },
     });
     if (side == null) {
         goBackToLogging();
@@ -304,6 +318,7 @@ const openProgression = () => {
                           : `${loggedCount} of ${targetSets} sets · done`
                       : `Set ${session.currentSetNumber} of ${targetSets}${sideSuffix}`
             "
+            :back-on-phone="setupExpanded"
             @back="goBackToLogging"
         >
             <template #right>

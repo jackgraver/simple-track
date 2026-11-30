@@ -6,7 +6,8 @@ import { restStage, type RestStage } from "../domain/liveLogging";
 // Counts up from the last logged set (any exercise). Red until 1:00, orange until 1:30, yellow until 2:00, green after.
 // Just the time, no bar or stage words (owner, 2026-11-23). Unilateral: after the first side it is
 // the switch wait (red < 0:15, yellow < 0:25, green after); the second side doesn't restart it, so
-// rest counts from the first side with the normal stages.
+// rest counts from the first side with the normal stages. Leaving the exercise rebases it to the
+// second side (rebaseToLastSide), so the next exercise shows time since the last side.
 const { elapsedMs, isActive, displayText, switchTo } = useGlobalRestTimer();
 
 
