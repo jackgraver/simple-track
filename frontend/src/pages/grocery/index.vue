@@ -47,19 +47,21 @@ function isChecked(item: GroceryItem) {
 
 const trimmedItem = computed(() => newItem.value.trim());
 
-// The first saved item that the typed text is the start of, and longer than it. Shown as ghost text.
+// The first saved item that the typed text is the start of, and longer than it. Shown as ghost text
+// drawn right after what's typed, so it matches against the text as typed (only leading spaces
+// dropped): "mi " doesn't match "milk", or the ghost would read "mi lk".
+const typedText = computed(() => newItem.value.trimStart());
 const activeSuggestion = computed(() => {
     if (!inputFocused.value || !trimmedItem.value) return null;
-    const lower = trimmedItem.value.toLowerCase();
+    const typed = typedText.value;
+    const lower = typed.toLowerCase();
     const match = (suggestionsQuery.data.value ?? []).find(
-        (s) => s.length > trimmedItem.value.length && s.toLowerCase().startsWith(lower),
+        (s) => s.length > typed.length && s.toLowerCase().startsWith(lower),
     );
     return match ?? null;
 });
 
-const ghostSuffix = computed(() =>
-    activeSuggestion.value ? activeSuggestion.value.slice(trimmedItem.value.length) : "",
-);
+const ghostSuffix = computed(() => (activeSuggestion.value ? activeSuggestion.value.slice(typedText.value.length) : ""));
 
 // Names match regardless of case or extra spaces, so "bread" finds "Bread".
 function normalizeName(name: string): string {
