@@ -5,7 +5,7 @@ package e2e
 import (
 	"bytes"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -182,7 +182,7 @@ func (h *hold) await() decision {
 		h.mu.Lock()
 		h.timedOut = true
 		h.mu.Unlock()
-		log.Printf("e2e: hold %s (%s %s) timed out after %s, releasing", h.ID, h.Method, h.Path, timeout)
+		slog.Warn("e2e hold timed out; releasing", "event", "e2e.hold_timeout", "hold_id", h.ID, "method", h.Method, "path", h.Path, "timeout", timeout.String())
 		return decision{action: "release"}
 	}
 }
@@ -228,7 +228,7 @@ func dropConnection(c *gin.Context, w gin.ResponseWriter) {
 	c.Abort()
 	conn, _, err := w.Hijack()
 	if err != nil {
-		log.Printf("e2e: drop: hijack failed: %v", err)
+		slog.Warn("e2e drop: hijack failed", "event", "e2e.drop_failed", "err", err)
 		return
 	}
 	_ = conn.Close()

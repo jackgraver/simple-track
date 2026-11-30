@@ -1,8 +1,9 @@
 package apierr
 
 import (
-	"log/slog"
 	"net/http"
+
+	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
 )
@@ -26,9 +27,15 @@ func Unauthorized(c *gin.Context, msg string) { write(c, http.StatusUnauthorized
 func Forbidden(c *gin.Context, msg string) { write(c, http.StatusForbidden, msg) }
 
 func Internal(c *gin.Context, err error) {
-	slog.Error("internal server error",
+	// The route pattern, not the raw path: ids and search terms stay out of the log.
+	route := c.FullPath()
+	if route == "" {
+		route = "(no route)"
+	}
+	logx.From(c).Error("internal server error",
+		"event", "http.internal_error",
 		"method", c.Request.Method,
-		"path", c.Request.URL.Path,
+		"route", route,
 		"err", err,
 	)
 	write(c, http.StatusInternalServerError, "Internal server error")

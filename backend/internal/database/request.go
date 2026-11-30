@@ -6,6 +6,9 @@ import (
 	"errors"
 	"strconv"
 	"sync"
+	"time"
+
+	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -40,6 +43,7 @@ type Request struct {
 	ctx      context.Context
 	identity *Identity
 	tx       *gorm.DB
+	txBegan  time.Time // when the transaction began, for the held-connection time
 	begunErr error
 	done     bool
 	always   []func(*gorm.DB) error // registered by Always, run by RunAlways
@@ -159,7 +163,10 @@ func (r *Request) begin() (*gorm.DB, error) {
 	}
 	// BeginTx with the request context: database/sql rolls the transaction back by itself if
 	// the request ends (client disconnect, server shutdown) before Commit.
+	beginAt := time.Now()
 	tx := r.root.WithContext(r.ctx).Begin()
+	// Beginning takes a pooled connection, so this is the pool wait (plus the BEGIN round trip).
+	logx.EventFrom(r.ctx).RecordConnWait(time.Since(beginAt))
 	if tx.Error != nil {
 		r.begunErr = tx.Error
 		return nil, tx.Error
@@ -172,6 +179,7 @@ func (r *Request) begin() (*gorm.DB, error) {
 		}
 	}
 	r.tx = tx
+	r.txBegan = time.Now()
 	return tx, nil
 }
 
@@ -209,6 +217,8 @@ func (r *Request) finish(commit bool) error {
 	if r.tx == nil {
 		return nil
 	}
+	// The connection goes back to the pool when Commit/Rollback returns.
+	defer func() { logx.EventFrom(r.ctx).RecordTxHeld(time.Since(r.txBegan)) }()
 	if commit {
 		return r.tx.Commit().Error
 	}

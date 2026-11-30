@@ -4,13 +4,13 @@ import (
 	"be-simpletracker/internal/clock"
 	"errors"
 	"io"
-	"log"
 	"net/http"
 	"strconv"
 
 	"be-simpletracker/internal/core/media/lookup"
 	"be-simpletracker/internal/core/media/models"
 	"be-simpletracker/internal/core/media/service"
+	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/utils/apierr"
 
 	"github.com/gin-gonic/gin"
@@ -299,7 +299,11 @@ func respondLookupError(c *gin.Context, err error) {
 		status, msg = http.StatusNotFound, "Lookup result not found"
 	}
 	if status != http.StatusNotFound && status != http.StatusBadRequest {
-		log.Printf("media lookup failed (%s %s): %s", c.Request.Method, c.Request.URL.Path, lookup.Detail(err))
+		route := c.FullPath()
+		if route == "" {
+			route = "(no route)"
+		}
+		logx.From(c).Error("media lookup failed", "event", "media.lookup_failed", "method", c.Request.Method, "route", route, "status", status, "detail", lookup.Detail(err))
 	}
 	c.JSON(status, gin.H{"error": msg})
 }

@@ -3,12 +3,12 @@ package auth
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 
 	"be-simpletracker/internal/core/auth/models"
 	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -39,7 +39,8 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		lookup := database.WithDB(c.Request.Context(), db)
 		if crossSiteWrite(c.Request) {
-			log.Printf("[auth] refused %s %s: Sec-Fetch-Site=%q", c.Request.Method, c.Request.URL.Path, c.GetHeader("Sec-Fetch-Site"))
+			logx.EventFrom(c).Step("auth.cross_site_refused")
+			logx.From(c).Warn("cross-site write refused", "event", "auth.cross_site_refused", "method", c.Request.Method, "route", routePattern(c), "sec_fetch_site", c.GetHeader("Sec-Fetch-Site"))
 			c.JSON(http.StatusForbidden, gin.H{"error": "Cross-site request refused"})
 			c.Abort()
 			return
@@ -53,7 +54,7 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 				rejectSession(c, err)
 				return
 			}
-			log.Printf("[auth] DEV_AUTH_TOKEN cookie bypass active (user=%q id=%d) — DO NOT USE IN PRODUCTION", user.Username, user.ID)
+			logx.From(c).Warn("DEV_AUTH_TOKEN cookie bypass active; do not use in production", "event", "auth.dev_bypass_active", "user", user.Username, "id", user.ID)
 			if !setRequestUser(c, user) {
 				return
 			}
@@ -146,6 +147,7 @@ func setRequestUser(c *gin.Context, user models.User) bool {
 		Username: user.Username,
 		IsAdmin:  user.IsAdmin,
 	}))
+	logx.EventFrom(c).SetUser(user.ID, user.Username, user.IsAdmin)
 	// Kept for handlers that still read the gin key; new code uses UserID(ctx).
 	c.Set("username", user.Username)
 	return true
@@ -153,12 +155,23 @@ func setRequestUser(c *gin.Context, user models.User) bool {
 
 func rejectSession(c *gin.Context, reason error) {
 	if errors.Is(reason, ErrInvalidToken) {
-		log.Printf("[auth] rejected session: %v", reason)
+		logx.EventFrom(c).Step("auth.session_rejected")
+		logx.From(c).Warn("session rejected", "event", "auth.session_rejected", "route", routePattern(c), "err", reason)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired session"})
 	} else {
 		// A database or config error is not the client's fault and must not sign them out.
-		log.Printf("[auth] could not verify session: %v", reason)
+		logx.EventFrom(c).Step("auth.session_unverifiable")
+		logx.From(c).Error("could not verify session", "event", "auth.session_unverifiable", "route", routePattern(c), "err", reason)
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Could not verify session"})
 	}
 	c.Abort()
+}
+
+// routePattern is the matched route (/media/:id), never the raw path: paths and queries can
+// carry user data and stay out of logs.
+func routePattern(c *gin.Context) string {
+	if p := c.FullPath(); p != "" {
+		return p
+	}
+	return "(no route)"
 }

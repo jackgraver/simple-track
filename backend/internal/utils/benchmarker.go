@@ -4,7 +4,7 @@ import (
 	"be-simpletracker/internal/env"
 	"bufio"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"sort"
@@ -45,7 +45,7 @@ func startBenchmarkLogWriter() {
 func runBenchmarkLogWriter() {
 	f, err := os.OpenFile(benchmarkLogFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err != nil {
-		log.Printf("benchmark log: failed to open %s: %v", benchmarkLogFile, err)
+		slog.Error("benchmark log open failed", "event", "benchmark.open_failed", "file", benchmarkLogFile, "err", err)
 		for range benchmarkLogCh {
 		}
 		return
@@ -61,7 +61,7 @@ func runBenchmarkLogWriter() {
 
 	writeEntry := func(e benchmarkLogEntry) {
 		if err := enc.Encode(e); err != nil {
-			log.Printf("benchmark log: write error: %v", err)
+			slog.Error("benchmark log write failed", "event", "benchmark.write_failed", "err", err)
 		}
 	}
 
@@ -86,7 +86,7 @@ func runBenchmarkLogWriter() {
 			}
 		case <-ticker.C:
 			if err := bw.Flush(); err != nil {
-				log.Printf("benchmark log: flush error: %v", err)
+				slog.Error("benchmark log flush failed", "event", "benchmark.flush_failed", "err", err)
 			}
 		}
 	}

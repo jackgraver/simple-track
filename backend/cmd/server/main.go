@@ -10,11 +10,14 @@ import (
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/e2e"
 	"be-simpletracker/internal/env"
+	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/migrate"
 	"be-simpletracker/internal/utils"
 	"be-simpletracker/migrations"
 	"context"
+	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -28,17 +31,19 @@ func main() {
 	if err := env.Load(); err != nil {
 		log.Fatal(err)
 	}
+	logx.Setup()
 	if _, err := env.String("JWT_SECRET"); err != nil {
-		log.Fatalf("config: %v", err)
+		fatal("config", err)
 	}
 	if err := auth.ValidateProductionConfig(); err != nil {
-		log.Fatalf("config: %v", err)
+		fatal("config", err)
 	}
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
-	// gin.Default's logger and recovery, but the log names the route, not the raw URL.
-	router.Use(requestLogger()...)
-	router.Use(gin.Recovery())
+	// One structured access-log line per request; first, so it times everything and sees every
+	// response (see requestLogger).
+	router.Use(requestLogger())
+	router.Use(recovery())
 	// Contexts derived from a *gin.Context (context.WithTimeout(c, ...)) still reach the
 	// request context, so auth.UserID works on them.
 	router.ContextWithFallback = true
@@ -53,23 +58,23 @@ func main() {
 
 	trustedProxies := env.SliceOr("TRUSTED_PROXIES", ",", nil)
 	if err := router.SetTrustedProxies(trustedProxies); err != nil {
-		log.Fatalf("config: invalid TRUSTED_PROXIES: %v", err)
+		fatal("config: invalid TRUSTED_PROXIES", err)
 	}
 	if env.IsProduction() && len(trustedProxies) == 0 {
-		log.Printf("config: TRUSTED_PROXIES is empty; login protection will use the direct peer IP")
+		slog.Warn("TRUSTED_PROXIES is empty; login protection will use the direct peer IP", "event", "config.trusted_proxies_empty")
 	}
 	db, err := database.ConnectApp()
 	if err != nil {
-		log.Fatalf("database: %v", err)
+		fatal("database", err)
 	}
 	if err := checkSchema(db); err != nil {
-		log.Fatalf("database schema: %v", err)
+		fatal("database schema", err)
 	}
 	if err := checkRole(db); err != nil {
 		if env.IsProduction() {
-			log.Fatalf("database role: %v", err)
+			fatal("database role", err)
 		}
-		log.Printf("database role: warning: %v", err)
+		slog.Warn("database role check failed", "event", "db.role_warning", "err", err)
 	}
 
 	// Test-only /__e2e endpoints; a no-op unless built with -tags e2e (e2e/README.md).
@@ -84,11 +89,19 @@ func main() {
 	addr := env.StringOr("LISTEN_ADDR", "0.0.0.0:8080")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Pool pressure (connection waits) shows up here; quiet at debug level unless requests blocked.
+	go database.LogPoolStats(ctx, db, time.Minute)
 	// After the first signal, restore default handling so a second Ctrl-C/SIGTERM kills at once.
 	go func() { <-ctx.Done(); stop() }()
 	if err := serve(ctx, newHTTPServer(addr, router), db); err != nil {
-		log.Fatal(err)
+		fatal("server", err)
 	}
+}
+
+// fatal logs err as a structured error and exits, like log.Fatal.
+func fatal(msg string, err error) {
+	slog.Error(msg, "event", "server.fatal", "err", err)
+	os.Exit(1)
 }
 
 // checkRole: the server must not connect as a role that row-level security doesn't apply to.
@@ -110,7 +123,7 @@ func checkSchema(db *gorm.DB) error {
 	if err != nil {
 		return err
 	}
-	m, err := migrate.New(sqlDB, migrations.FS, log.Printf)
+	m, err := migrate.New(sqlDB, migrations.FS, func(format string, args ...any) { slog.Info(fmt.Sprintf(format, args...), "event", "db.migrate") })
 	if err != nil {
 		return err
 	}

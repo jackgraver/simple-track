@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"time"
@@ -45,7 +45,7 @@ func serve(ctx context.Context, srv *http.Server, db *gorm.DB) error {
 	if err != nil {
 		return err
 	}
-	log.Printf("server listening on %s", ln.Addr())
+	slog.Info("server listening", "event", "server.listening", "addr", ln.Addr().String())
 	return serveListener(ctx, srv, ln, db, shutdownTimeout)
 }
 
@@ -61,20 +61,20 @@ func serveListener(ctx context.Context, srv *http.Server, ln net.Listener, db *g
 	case <-ctx.Done():
 	}
 
-	log.Printf("shutting down: draining requests (up to %s)", grace)
+	slog.Info("shutting down: draining requests", "event", "server.shutdown", "outcome", "draining", "grace", grace.String())
 	sctx, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	shutdownErr := srv.Shutdown(sctx)
 	if shutdownErr != nil {
 		// Requests still running after the grace period: cut them off.
-		log.Printf("shutdown: %v; closing remaining connections", shutdownErr)
+		slog.Warn("shutdown grace expired; closing remaining connections", "event", "server.shutdown", "outcome", "forced", "err", shutdownErr)
 		srv.Close()
 	}
 	if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Printf("http server: %v", err)
+		slog.Error("http server failed", "event", "server.serve_failed", "err", err)
 	}
 	closeDB(db)
-	log.Print("shutdown complete")
+	slog.Info("shutdown complete", "event", "server.shutdown", "outcome", "complete")
 	if shutdownErr != nil {
 		return fmt.Errorf("shutdown: %w", shutdownErr)
 	}
@@ -87,7 +87,7 @@ func closeDB(db *gorm.DB) {
 	}
 	if sqlDB, err := db.DB(); err == nil {
 		if err := sqlDB.Close(); err != nil {
-			log.Printf("close database: %v", err)
+			slog.Error("closing database failed", "event", "server.db_close_failed", "err", err)
 		}
 	}
 }

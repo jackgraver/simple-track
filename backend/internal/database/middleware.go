@@ -3,9 +3,11 @@ package database
 import (
 	"bufio"
 	"errors"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
+
+	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -30,11 +32,11 @@ func Middleware(root *gorm.DB) gin.HandlerFunc {
 			// Runs on a panic too (it keeps unwinding to gin's Recovery, which then writes to orig).
 			c.Writer = orig
 			if err := req.Rollback(); err != nil {
-				log.Printf("database: rollback %s %s: %v", w.method, w.path, err)
+				w.logErr("db.rollback_failed", "database: rollback failed", err)
 			}
 			// After the request's connection is back in the pool (database.Always).
 			if err := req.RunAlways(); err != nil {
-				log.Printf("database: always %s %s: %v", w.method, w.path, err)
+				w.logErr("db.always_failed", "database: always functions failed", err)
 			}
 		}()
 		c.Next()
@@ -55,6 +57,11 @@ type txWriter struct {
 	failed  bool // commit failed: the real response is replaced by a 500
 }
 
+func (w *txWriter) logErr(event, msg string, err error) {
+	logx.From(w.req.ctx).Error(msg, slog.String("event", event), slog.String("route", w.path),
+		slog.String("method", w.method), slog.Any("error", err))
+}
+
 // settle commits (status < 400) or rolls back, once.
 func (w *txWriter) settle() {
 	if w.settled {
@@ -63,12 +70,12 @@ func (w *txWriter) settle() {
 	w.settled = true
 	if w.ResponseWriter.Status() >= http.StatusBadRequest {
 		if err := w.req.Rollback(); err != nil {
-			log.Printf("database: rollback %s %s: %v", w.method, w.path, err)
+			w.logErr("db.rollback_failed", "database: rollback failed", err)
 		}
 		return
 	}
 	if err := w.req.Commit(); err != nil {
-		log.Printf("database: commit %s %s: %v", w.method, w.path, err)
+		w.logErr("db.commit_failed", "database: commit failed", err)
 		w.failed = true
 	}
 }

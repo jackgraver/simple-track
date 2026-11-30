@@ -2,7 +2,6 @@ package controller
 
 import (
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -11,6 +10,7 @@ import (
 	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/core/auth/services"
 	"be-simpletracker/internal/env"
+	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -125,6 +125,7 @@ func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, p
 	if err != nil {
 		switch {
 		case errors.Is(err, services.ErrInvalidCredentials):
+			logx.EventFrom(c).Step("login.failed")
 			recordLoginFailure(c, clientIP, err)
 			sprayDecision := protection.RecordFailure(clientIP, req.Username)
 			if !sprayDecision.Allowed {
@@ -147,8 +148,9 @@ func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, p
 	}
 
 	if err := services.RecordEvent(c.Request.Context(), models.AuthEvent{Event: models.EventLoginOK, UserID: &result.User.ID, ClientIP: clientIP}); err != nil {
-		log.Printf("[auth] audit login_ok: %v", err)
+		logx.From(c).Error("login audit failed", "event", "auth.login_audit_failed", "err", err)
 	}
+	logx.EventFrom(c).Step("login.ok")
 	setAuthCookie(c, cookie, result.Token)
 	protection.RecordSuccess(clientIP, result.User.Username)
 	protection.LogAttempt(c.Request.Context(), "success", clientIP, result.User.Username, true)

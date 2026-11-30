@@ -14,6 +14,8 @@ var timeNowAllowed = []string{
 	"internal/clock/",
 	"internal/migrate/",
 	"internal/utils/benchmarker.go",
+	"internal/database/querylog.go",               // query durations for the request log: wall time, not the movable clock
+	"internal/database/request.go",                // connection wait and transaction hold durations for the request log
 	"internal/core/diet/controller/meal_route.go", // nanosecond suffix that keeps quick-log food names unique
 	"cmd/",
 }

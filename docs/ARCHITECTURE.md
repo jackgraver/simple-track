@@ -148,6 +148,28 @@ container is replaced).
   5 min idle time. Override with `DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`,
   `DB_CONN_MAX_LIFETIME`, `DB_CONN_MAX_IDLE_TIME`.
 
+## Logging
+
+The server logs structured records through `slog` (`backend/internal/logx`): JSON in production,
+text in dev, to stdout (Docker handles rotation). `LOG_FORMAT` (`json`/`text`) and `LOG_LEVEL`
+(`debug`/`info`/`warn`/`error`) override the defaults; the stdlib `log` package is routed through
+the same logger.
+
+- **One access-log line per request** (`event=http.request`, `cmd/server/requestlog.go`): `request_id`,
+  `user_id`, `username`, `is_admin` (absent when not authenticated), `method`, `route`, `status`,
+  `latency_ms`, `bytes`, `client_ip`, plus whatever the request attached along the way (`steps`, and
+  `db_queries`, `db_ms`, `db_slowest_ms`, `db_conn_wait_ms`, `db_tx_ms`). Level follows the status (5xx
+  error, 4xx warn, else info). Healthy `/health` probes are not logged.
+- **Request ID**: the backend generates it (`logx.NewEvent`) and returns it as `X-Request-Id`; an inbound
+  `X-Request-Id` is ignored, so Caddy needs no config. Use `logx.From(ctx)` for any log line inside a
+  request and it carries the ID and user.
+- **Wide events**: handlers add context with `logx.EventFrom(c).Step("name")` / `.Add(...)` instead of
+  logging each sub-step; it all lands on the request's single line.
+- **Never log** tokens, cookies, passwords, request bodies, query strings, the raw URL path (log the route
+  pattern) or user data (workout, diet, money values). SQL is logged with placeholders, never values.
+- Slow statements (`DB_SLOW_QUERY`, default 200ms) log `event=db.slow_query`; `LOG_DB_QUERIES=true`
+  logs every statement at debug level.
+
 ## Postgres
 
 `postgres:16-alpine` with the `postgres_data` volume. Pre-deploy backups are in `~/backups` on the
