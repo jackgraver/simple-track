@@ -60,6 +60,23 @@ export function restoreGroceryItem(cur: GroceryItem[], v: GroceryItemRef, snapsh
     return next;
 }
 
+/** A repeated item moves to the end of the list. */
+export function moveGroceryItemToBottomInList(old: GroceryItem[], v: GroceryItemRef): GroceryItem[] {
+    const row = old.find((r) => matches(r, v));
+    if (!row) return old;
+    return [...old.filter((r) => r !== row), row];
+}
+
+/** Inverse of moving to the bottom: put the row back at its position in the snapshot. */
+export function revertMoveToBottom(cur: GroceryItem[], v: GroceryItemRef, snapshot: GroceryItem[]): GroceryItem[] {
+    const row = cur.find((r) => matches(r, v));
+    const index = snapshot.findIndex((r) => matches(r, v));
+    if (!row || index < 0) return cur;
+    const next = cur.filter((r) => r !== row);
+    next.splice(Math.min(index, next.length), 0, row);
+    return next;
+}
+
 /** Path ref for complete/delete: the client_id when known (works before the create returns), else the id. */
 export function groceryPathRef(v: GroceryItemRef): string {
     return v.client_id ?? String(v.id);

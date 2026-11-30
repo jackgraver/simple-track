@@ -3,7 +3,14 @@ import { computed, useAttrs } from "vue";
 import { RouterLink } from "vue-router";
 
 defineOptions({ inheritAttrs: false });
-const props = defineProps<{ to?: string; selected?: boolean; pending?: boolean; disabled?: boolean; error?: boolean }>();
+const props = defineProps<{
+    to?: string;
+    selected?: boolean;
+    flush?: boolean;
+    pending?: boolean;
+    disabled?: boolean;
+    error?: boolean;
+}>();
 const attrs = useAttrs();
 
 // RouterLink for `to`, <button> when a click handler is attached, otherwise a plain <div>.
@@ -15,7 +22,7 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
 
 <template>
     <li
-        class="group relative flex items-center"
+        class="group relative flex flex-wrap items-center"
         :class="[
             pending ? 'opacity-60' : '',
             disabled ? 'opacity-50' : '',
@@ -29,8 +36,9 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             :is="main"
             v-bind="{ ...attrs, ...(main === RouterLink ? { to } : {}), ...(main === 'button' ? { type: 'button', disabled } : {}) }"
             :aria-current="selected ? 'true' : undefined"
-            class="flex min-h-touch min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left text-base text-fg no-underline lg:min-h-row lg:px-4 lg:text-sm"
+            class="flex min-h-touch min-w-0 flex-1 items-center gap-3 py-2 text-left text-base text-fg no-underline lg:min-h-row lg:text-sm"
             :class="[
+                flush ? 'px-2' : 'px-3 lg:px-4',
                 interactive
                     ? 'cursor-pointer active:bg-surface-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
                     : '',
@@ -52,6 +60,8 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
         <!-- Always visible, at every width: a sibling of the main element so a clickable row can hold a
              44px IconButton or a Menu trigger without nesting buttons. -->
         <div v-if="$slots.end" class="flex shrink-0 items-center gap-1 pr-1 lg:pr-2"><slot name="end" /></div>
+        <!-- Full-width detail under the row (e.g. an expanded peek). -->
+        <div v-if="$slots.below" class="w-full basis-full px-2 pb-2"><slot name="below" /></div>
         <!-- Desktop only; on mobile the trailing slot holds an IconButton that opens a sheet or menu. -->
         <div
             v-if="$slots.actions"

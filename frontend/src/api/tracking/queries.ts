@@ -10,6 +10,7 @@ import {
     deleteWater,
     fetchGroceryItems,
     fetchGrocerySuggestions,
+    moveGroceryItemToBottom,
     parseGroceryList,
     fetchDrinkSizePresets,
     fetchProfile,
@@ -30,9 +31,11 @@ import {
     addGroceryItem,
     completeGroceryItemInList,
     groceryPathRef,
+    moveGroceryItemToBottomInList,
     reconcileGroceryItem,
     removeGroceryItemByClientId,
     restoreGroceryItem,
+    revertMoveToBottom,
     type GroceryItemRef,
 } from "~/api/tracking/groceryCache";
 import {
@@ -238,6 +241,26 @@ export function useCompleteGroceryItem() {
         ],
         invalidate: () => [trackingKeys.groceryItems, trackingKeys.grocerySuggestionsAll],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn’t complete item"),
+    });
+}
+
+/** Optimistic move to the bottom: the row moves now; a failed save puts it back where it was. */
+export function useMoveGroceryItemToBottom() {
+    return useOptimisticMutation<GroceryItemRef, GroceryItem>({
+        mutationKey: ["tracking", "grocery", "move-to-bottom"],
+        mutationFn: (v) => moveGroceryItemToBottom(groceryPathRef(v)),
+        retry: 2,
+        scope: (v) => ({ id: v.client_id ? groceryScope(v.client_id) : "grocery:id:" + v.id }),
+        optimistic: () => [
+            {
+                queryKey: trackingKeys.groceryItems,
+                apply: (old: GroceryItem[], v) => moveGroceryItemToBottomInList(old, v),
+                revert: (cur: GroceryItem[], v, snapshot) => revertMoveToBottom(cur, v, snapshot),
+                alwaysRevert: true,
+            },
+        ],
+        invalidate: () => [trackingKeys.groceryItems],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn’t move item"),
     });
 }
 

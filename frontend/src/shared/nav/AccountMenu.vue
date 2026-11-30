@@ -2,6 +2,7 @@
 import { ChevronsUpDown, KeyRound, LogOut, Monitor, Moon, Sun, UserRound, UsersRound } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
+import { profileColor } from "~/composables/auth/session";
 import { useAuth } from "~/composables/auth/useAuth";
 import { toast } from "~/composables/toast/useToast";
 import { useTheme, type ThemeMode } from "~/composables/useTheme";
@@ -54,13 +55,13 @@ function report(confirmed: boolean) {
         :trigger-label="username ? `Account menu for ${username}` : 'Account menu'"
     >
         <template #trigger-content>
-            <Avatar :name="username ?? ''" size="sm" />
+            <Avatar :name="username ?? ''" :color="profileColor || null" size="sm" />
             <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ username }}</span>
             <ChevronsUpDown aria-hidden="true" class="size-4 shrink-0 text-fg-muted" />
         </template>
 
         <MenuLabel v-if="username" variant="header">
-            <Avatar :name="username" size="md" />
+            <Avatar :name="username" :color="profileColor || null" size="md" />
             <span class="flex min-w-0 flex-col">
                 <span class="truncate font-medium">{{ username }}</span>
                 <span class="text-xs font-normal text-fg-muted">Signed in</span>

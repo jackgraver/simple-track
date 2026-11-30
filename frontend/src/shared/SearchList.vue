@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { searchListKeys } from "~/shared/searchListKeys";
-import { Check, Plus } from "lucide-vue-next";
+import { Check, ChevronDown, Plus } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import type { Component } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { apiClient } from "~/api/client";
 import { usePickedFlash } from "~/composables/usePickedFlash";
 import { useListNavigation } from "~/composables/useListNavigation";
-import { EmptyState, ErrorState, Input, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
+import { EmptyState, ErrorState, IconButton, Input, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
 
 const props = defineProps<{
     route: string;
@@ -16,8 +16,12 @@ const props = defineProps<{
     /** Verb for the create row, e.g. "Create and add". Defaults to "Create". */
     createLabel?: string;
     displayComponent?: Component;
+    /** Rows get a chevron that expands this component (given `item`) under the row. */
+    peekComponent?: Component;
     prefilter?: any[];
     autoFocus?: boolean;
+    /** No side padding: the search box and row highlights span the full width; row text keeps its inset. */
+    flush?: boolean;
     /** When set, TanStack Query uses this key (e.g. share cache with useWorkoutExercisesAllQuery). */
     queryKey?: readonly unknown[];
 }>();
@@ -28,6 +32,13 @@ const hasAutoFocused = ref(false);
 const itemsContainer = ref<HTMLElement | null>(null);
 const isHovering = ref(false);
 const isFocused = ref(false);
+
+const expandedKeys = ref<Set<string>>(new Set());
+function togglePeek(key: string) {
+    const next = new Set(expandedKeys.value);
+    if (!next.delete(key)) next.add(key);
+    expandedKeys.value = next;
+}
 
 const excludedIds = computed(() => new Set(props.prefilter ?? []));
 
@@ -127,8 +138,14 @@ const handleFunctionCall = async <T extends (arg: any) => Promise<boolean>>(
     }
 };
 
+// Create is the only row left: Enter picks it without arrowing down first.
+const createIsOnlyRow = computed(() => !!showCreate.value && filteredList.value.length === 0);
+
 function selectActive() {
-    if (activeIndex.value === -1) return;
+    if (activeIndex.value === -1) {
+        if (createIsOnlyRow.value) handleFunctionCall(props.onCreate, search.value);
+        return;
+    }
     const createIdx = filteredList.value.length;
     if (activeIndex.value < createIdx) {
         handleFunctionCall(
@@ -176,7 +193,8 @@ watch(isPending, (pending) => {
     <ErrorState v-if="isError" :error="error" title="Couldn't load the list" class="m-2" @retry="refetch()" />
     <div
         v-else
-        class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-2"
+        class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden"
+        :class="flush ? 'py-2' : 'p-2'"
         @mouseenter="isHovering = true"
         @mouseleave="isHovering = false"
     >
@@ -200,6 +218,7 @@ watch(isPending, (pending) => {
                     :key="rowKey(item, index)"
                     :data-key="rowKey(item, index)"
                     :selected="activeIndex === index"
+                    :flush="flush"
                     @click="handleFunctionCall(onSelect, item, rowKey(item, index))"
                 >
                     <component :is="props.displayComponent" v-if="props.displayComponent" :item="item" />
@@ -208,10 +227,27 @@ watch(isPending, (pending) => {
                         <Check v-if="isPicked(rowKey(item, index))" aria-hidden="true" class="size-4 text-success" />
                         <Plus v-else aria-hidden="true" class="size-4" />
                     </template>
+                    <template v-if="peekComponent" #end>
+                        <IconButton
+                            class="ml-2"
+                            :label="expandedKeys.has(rowKey(item, index)) ? 'Hide items' : 'Show items'"
+                            :aria-expanded="expandedKeys.has(rowKey(item, index))"
+                            @click="togglePeek(rowKey(item, index))"
+                        >
+                            <ChevronDown
+                                class="transition-transform duration-150"
+                                :class="expandedKeys.has(rowKey(item, index)) ? 'rotate-180' : ''"
+                            />
+                        </IconButton>
+                    </template>
+                    <template v-if="peekComponent && expandedKeys.has(rowKey(item, index))" #below>
+                        <component :is="peekComponent" :item="item" />
+                    </template>
                 </ListRow>
                 <ListRow
                     v-if="showCreate"
-                    :selected="activeIndex === filteredList.length"
+                    :selected="activeIndex === filteredList.length || createIsOnlyRow"
+                    :flush="flush"
                     @click="handleFunctionCall(onCreate, search)"
                 >
                     <template #leading><Plus aria-hidden="true" class="size-4" /></template>

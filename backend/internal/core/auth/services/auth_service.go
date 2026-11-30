@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 
 	"be-simpletracker/internal/core/auth/models"
 	authrepo "be-simpletracker/internal/core/auth/repository"
@@ -14,13 +16,16 @@ import (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid username or password")
-	ErrUsernameExists     = errors.New("username already exists")
-	ErrPasswordHash       = errors.New("failed to hash password")
-	ErrUserCreation       = errors.New("failed to create user")
-	ErrTokenGeneration    = errors.New("failed to generate token")
-	ErrInvalidBirthYear   = errors.New("birth_year must be between 1900 and the current year")
+	ErrInvalidCredentials  = errors.New("invalid username or password")
+	ErrUsernameExists      = errors.New("username already exists")
+	ErrPasswordHash        = errors.New("failed to hash password")
+	ErrUserCreation        = errors.New("failed to create user")
+	ErrTokenGeneration     = errors.New("failed to generate token")
+	ErrInvalidBirthYear    = errors.New("birth_year must be between 1900 and the current year")
+	ErrInvalidProfileColor = errors.New("profile_color must be a hex colour like #d4d4d8")
 )
+
+var profileColorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
 var dummyPasswordHash = func() []byte {
 	hash, err := bcrypt.GenerateFromPassword([]byte("invalid-login-password"), bcrypt.DefaultCost)
@@ -145,6 +150,20 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (AuthResult, 
 
 func (s *AuthService) CurrentUser(ctx context.Context, userID uint) (models.User, error) {
 	user, err := authrepo.FindUserByID(ctx, userID)
+	if err != nil {
+		return models.User{}, err
+	}
+	user.Password = ""
+	return user, nil
+}
+
+// UpdateProfileColor stores the avatar colour as lowercase #rrggbb.
+func (s *AuthService) UpdateProfileColor(ctx context.Context, userID uint, color string) (models.User, error) {
+	color = strings.ToLower(color)
+	if !profileColorPattern.MatchString(color) {
+		return models.User{}, ErrInvalidProfileColor
+	}
+	user, err := authrepo.UpdateUserProfileColor(ctx, userID, color)
 	if err != nil {
 		return models.User{}, err
 	}

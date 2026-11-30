@@ -189,8 +189,10 @@ func GetCurrentUser(c *gin.Context, service *services.AuthService, userID uint) 
 	})
 }
 
+// updateProfileRequest: send any of the fields; each one present is updated.
 type updateProfileRequest struct {
-	BirthYear *int `json:"birth_year"`
+	BirthYear    *int    `json:"birth_year"`
+	ProfileColor *string `json:"profile_color"`
 }
 
 func UpdateCurrentUser(c *gin.Context, service *services.AuthService, userID uint) {
@@ -199,18 +201,34 @@ func UpdateCurrentUser(c *gin.Context, service *services.AuthService, userID uin
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if req.BirthYear == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "birth_year is required"})
+	if req.BirthYear == nil && req.ProfileColor == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "birth_year or profile_color is required"})
 		return
 	}
-	user, err := service.UpdateBirthYear(c.Request.Context(), userID, *req.BirthYear)
-	if errors.Is(err, services.ErrInvalidBirthYear) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+	var user models.User
+	if req.BirthYear != nil {
+		var err error
+		user, err = service.UpdateBirthYear(c.Request.Context(), userID, *req.BirthYear)
+		if errors.Is(err, services.ErrInvalidBirthYear) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if err != nil {
+			respondUserLookupError(c, err)
+			return
+		}
 	}
-	if err != nil {
-		respondUserLookupError(c, err)
-		return
+	if req.ProfileColor != nil {
+		var err error
+		user, err = service.UpdateProfileColor(c.Request.Context(), userID, *req.ProfileColor)
+		if errors.Is(err, services.ErrInvalidProfileColor) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if err != nil {
+			respondUserLookupError(c, err)
+			return
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"user": user})
 }
