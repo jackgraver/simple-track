@@ -18,6 +18,12 @@ func TestDayState_skipCompleteReopen(t *testing.T) {
 	if len(day.SkippedSteps) != 2 || day.CompletedAt != nil {
 		t.Fatalf("after skip: %+v", day.SkippedSteps)
 	}
+	if day, err = services.SetStepsSkipped(ctx, 0, []string{"warmup", "warmup"}, true); err != nil || len(day.SkippedSteps) != 3 {
+		t.Fatalf("repeated key in one request: %v %+v", err, day.SkippedSteps)
+	}
+	if day, err = services.SetStepsSkipped(ctx, 0, []string{"warmup"}, false); err != nil || len(day.SkippedSteps) != 2 {
+		t.Fatalf("unskip warmup: %v %+v", err, day.SkippedSteps)
+	}
 	// Idempotent, and a mark can be taken off again.
 	if day, err = services.SetStepsSkipped(ctx, 0, []string{"lift-3"}, true); err != nil || len(day.SkippedSteps) != 2 {
 		t.Fatalf("repeat skip: %v %+v", err, day.SkippedSteps)

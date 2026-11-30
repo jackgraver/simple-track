@@ -155,6 +155,9 @@ const handleRemoveExercise = (index: number) => {
     const exerciseId =
         exerciseGroup.logged?.exercise_id || exerciseGroup.planned?.ID;
     if (!exerciseId) return;
+    // A skip mark would outlive the row and greet the exercise as skipped if it's added back.
+    const step = steps.value.find((s) => s.exerciseIndex === index);
+    if (step?.skipped) setStepsSkipped([step.key], false);
     removeExerciseFromLog(exerciseId);
 };
 </script>

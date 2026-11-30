@@ -870,7 +870,12 @@ func withKeys(have []string, add []string, skipped bool) []string {
 		}
 	}
 	if skipped {
-		out = append(out, add...)
+		for _, k := range add {
+			if drop[k] { // first occurrence only: a key repeated in one request is stored once
+				out = append(out, k)
+				delete(drop, k)
+			}
+		}
 	}
 	return out
 }

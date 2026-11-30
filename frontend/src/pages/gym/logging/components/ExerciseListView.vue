@@ -16,7 +16,7 @@ import {
 import { Badge, Button, Card, Combobox, EmptyState, IconButton, List, ListRow, Menu } from "~/shared/ui";
 import { useExercisesPaginated } from "~/api/workout/queries";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
-import { nextStepIndex, stepKindLabel, type WorkoutStep } from "../domain/workoutSteps";
+import { isResolved, nextStepIndex, stepKindLabel, type WorkoutStep } from "../domain/workoutSteps";
 import { buildSessionSummary } from "../domain/sessionSummary";
 import { formatWeightDelta } from "../exercise/domain/liveLogging";
 import { buildUpNext, type UpNextItem } from "../exercise/domain/upNext";
@@ -311,7 +311,7 @@ const onRowMenu = (s: { key: string }, key: string) => {
         />
 
         <Button v-if="!allDone && !finished" variant="secondary" size="lg" block @click="emit('finish')">
-            {{ doneCount > 0 ? "Finish workout" : "Back to Gym" }}
+            {{ steps.some(isResolved) ? "Finish workout" : "Back to Gym" }}
         </Button>
     </div>
 </template>
