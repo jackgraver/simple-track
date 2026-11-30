@@ -73,7 +73,7 @@ async function focusNewItemInput() {
     newItemInput.value?.focus();
 }
 
-async function addItem(name?: string) {
+async function addItem(name?: string, keepKeyboardClosed = false) {
     const value = (name ?? trimmedItem.value).trim();
     if (!value) return;
     const existing = items.value.find((item) => normalizeName(item.name) === normalizeName(value));
@@ -87,7 +87,27 @@ async function addItem(name?: string) {
         createMutation.mutate({ client_id: newClientId(), name: value });
     }
     newItem.value = "";
-    await focusNewItemInput();
+    if (!keepKeyboardClosed) await focusNewItemInput();
+    // iOS doesn't re-evaluate auto-shift when the value is cleared while the input keeps focus, so
+    // the next item would start lowercase. Hopping focus to an off-screen twin and straight back does, without the keyboard dropping.
+    const input = newItemInput.value;
+    if (input && !keepKeyboardClosed) {
+        capsNudge.value?.focus();
+        input.focus();
+    }
+}
+
+// The Done check in iOS's keyboard accessory bar only blurs the field (no key event), so a blur that
+// leaves text behind counts as a submit. Escape clears the flag first so it still just dismisses.
+const capsNudge = ref<HTMLInputElement | null>(null);
+let escaping = false;
+function onInputFocusOut() {
+    inputFocused.value = false;
+    if (escaping) {
+        escaping = false;
+        return;
+    }
+    if (trimmedItem.value) void addItem(undefined, true);
 }
 
 let clearTimer: number | undefined;
@@ -172,6 +192,7 @@ function onInputKeydown(event: KeyboardEvent) {
     }
     if (event.key === "Escape") {
         event.preventDefault();
+        escaping = true;
         inputFocused.value = false;
         newItemInput.value?.blur();
     }
@@ -180,7 +201,7 @@ function onInputKeydown(event: KeyboardEvent) {
 
 <template>
     <div class="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
-        <PageHeader title="Grocery list">
+        <PageHeader title="Grocery list" row>
             <template #actions>
                 <Button @click="openAddListDialog">
                     <template #icon-left><ClipboardList aria-hidden="true" class="size-4" /></template>
@@ -212,13 +233,16 @@ function onInputKeydown(event: KeyboardEvent) {
                 </GroceryRow>
             </ul>
             <!-- The add row is the empty state too: an unticked box and the field, nothing around them. -->
+            <!-- Focus twin for the iOS caps hop in addItem; has to be a bare input (no wrapper to focus). -->
+            <!-- eslint-disable-next-line vue/no-restricted-html-elements -->
+            <input ref="capsNudge" class="sr-only" tabindex="-1" aria-hidden="true" autocapitalize="sentences" />
             <div
                 ref="addWrap"
                 @keydown="onInputKeydown"
                 @pointerdown="onAddRowPointerdown"
                 @mousedown="activeSuggestion && $event.preventDefault()"
                 @focusin="inputFocused = true"
-                @focusout="inputFocused = false"
+                @focusout="onInputFocusOut"
             >
                 <GroceryRow kind="add">
                     <Input
@@ -226,6 +250,8 @@ function onInputKeydown(event: KeyboardEvent) {
                         variant="plain"
                         :ghost="ghostSuffix"
                         autocomplete="off"
+                        autocapitalize="sentences"
+                        enterkeyhint="done"
                         aria-label="Add grocery item"
                         placeholder="Add item…"
                     />

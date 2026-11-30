@@ -20,6 +20,8 @@ const props = withDefaults(
         readonly?: boolean;
         required?: boolean;
         autocomplete?: string;
+        autocapitalize?: "off" | "none" | "on" | "sentences" | "words" | "characters";
+        enterkeyhint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
         name?: string;
         ariaLabel?: string;
     }>(),
@@ -65,6 +67,8 @@ const control = computed(() =>
                 :readonly="readonly"
                 :required="required"
                 :autocomplete="autocomplete"
+                :autocapitalize="autocapitalize"
+                :enterkeyhint="enterkeyhint"
                 :name="name"
                 :aria-label="ariaLabel"
                 :aria-invalid="invalid || field?.invalid() || undefined"
@@ -102,6 +106,8 @@ const control = computed(() =>
                 :readonly="readonly"
                 :required="required"
                 :autocomplete="autocomplete"
+                :autocapitalize="autocapitalize"
+                :enterkeyhint="enterkeyhint"
                 :name="name"
                 :aria-label="ariaLabel"
                 :aria-invalid="invalid || field?.invalid() || undefined"
