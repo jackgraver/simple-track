@@ -19,6 +19,10 @@ type WorkoutLog struct {
 	Cardio              *Cardio          `json:"cardio" gorm:"constraint:OnDelete:CASCADE;"`
 	PreMobilityChecked  []string         `json:"pre_mobility_checked,omitempty" gorm:"type:jsonb;serializer:json"`
 	PostMobilityChecked []string         `json:"post_mobility_checked,omitempty" gorm:"type:jsonb;serializer:json"`
+	// CompletedAt stamps the day as finished (nil while open); see services.CompleteDay.
+	CompletedAt *time.Time `json:"completed_at"`
+	// SkippedSteps are step keys marked "won't do today" (lift-<exercise id>, cardio, warmup, cooldown).
+	SkippedSteps []string `json:"skipped_steps" gorm:"type:jsonb;serializer:json"`
 }
 
 func (w WorkoutLog) TableName() string { return "workout_logs" }

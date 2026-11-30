@@ -21,7 +21,7 @@ const done = computed(() => props.steps.filter((s) => s.done).length);
             v-for="(s, i) in steps"
             :key="s.key"
             class="h-full min-w-1 flex-1 rounded-full transition-colors duration-150"
-            :class="s.done ? 'bg-success' : i === next ? 'bg-accent' : 'bg-surface-3'"
+            :class="s.done ? 'bg-success' : s.skipped ? 'bg-line' : i === next ? 'bg-accent' : 'bg-surface-3'"
         />
     </div>
 </template>

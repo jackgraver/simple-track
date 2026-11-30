@@ -53,7 +53,7 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(upNext).toContainText('Romanian Deadlift');
     await expect(page.getByRole('region', { name: 'Also left' })).toContainText('Leg Press');
 
-    await upNext.getByRole('button').click();
+    await upNext.getByRole('button', { name: /Romanian Deadlift/ }).click();
     await expect(page).toHaveURL(/\/gym\/logging\/10$/);
     await expect(page.getByRole('heading', { name: 'Romanian Deadlift' })).toBeVisible();
 
@@ -93,7 +93,23 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(page).toHaveURL(/\/gym(\?.*)?$/);
   });
 
-  test('finish workout with steps not logged: a dialog lists them and asks to confirm', async ({ page, api }) => {
+  test('skip: "Skip today" moves a step to Skipped and on to the next one; undo puts it back', async ({ page }) => {
+    await page.goto('/gym/logging');
+    await page.getByRole('button', { name: 'Skip Back Squat today' }).click();
+    await expect(page.getByRole('region', { name: 'Skipped' })).toContainText('Back Squat');
+    await expect(page.getByRole('region', { name: 'Up next' })).toContainText('Romanian Deadlift');
+    await expect(page.getByText('0 / 4 done · 1 skipped')).toBeVisible();
+
+    await page.reload(); // saved on the server
+    await expect(page.getByRole('region', { name: 'Skipped' })).toContainText('Back Squat');
+
+    await page.getByRole('button', { name: 'More actions for Back Squat' }).click();
+    await page.getByRole('menuitem', { name: 'Undo skip' }).click();
+    await expect(page.getByRole('region', { name: 'Skipped' })).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Up next' })).toContainText('Back Squat');
+  });
+
+  test('finish workout with steps not logged: a dialog lists them; confirming skips them and stamps the day', async ({ page, api }) => {
     await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
     await page.goto('/gym/logging');
     await page.getByRole('button', { name: 'Finish workout' }).click();
@@ -107,8 +123,33 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(page).toHaveURL(/\/gym\/logging(\?.*)?$/);
 
     await page.getByRole('button', { name: 'Finish workout' }).click();
-    await page.getByRole('dialog', { name: 'Finish workout?' }).getByRole('button', { name: 'Finish anyway' }).click();
+    await page.getByRole('dialog', { name: 'Finish workout?' }).getByRole('button', { name: 'Skip and finish' }).click();
     await expect(page).toHaveURL(/\/gym(\?.*)?$/);
+    await expect(page.getByText('Workout done')).toBeVisible();
+  });
+
+  test('a finished day is read-only until "Edit workout" reopens it', async ({ page, api }) => {
+    await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
+    await page.goto('/gym/logging');
+    await page.getByRole('button', { name: 'Finish workout' }).click();
+    await page.getByRole('dialog', { name: 'Finish workout?' }).getByRole('button', { name: 'Skip and finish' }).click();
+    await expect(page).toHaveURL(/\/gym(\?.*)?$/);
+
+    await page.goto('/gym/logging');
+    await expect(page.getByRole('heading', { name: 'Workout done' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Done' })).toContainText('Back Squat');
+    await expect(page.getByRole('region', { name: 'Skipped' })).toContainText('Leg Curl');
+    await expect(page.getByRole('button', { name: /^Back Squat\b/ })).toHaveCount(0); // rows don't open the logger
+    await expect(page.getByPlaceholder('Add an exercise…')).toHaveCount(0);
+
+    await page.goto('/gym/logging/9'); // a direct link bounces back to the list
+    await expect(page).toHaveURL(/\/gym\/logging(\?.*)?$/);
+
+    await page.getByRole('button', { name: 'Edit workout' }).click();
+    await page.getByRole('dialog', { name: 'Edit this workout?' }).getByRole('button', { name: 'Edit workout' }).click();
+    await expect(page.getByRole('heading', { name: 'Workout done' })).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Skipped' })).toContainText('Leg Curl'); // skips are kept
+    await expect(page.getByPlaceholder('Add an exercise…')).toBeVisible();
   });
 
   test('weight + plates: the setup is logged with the set and persists after a reload', async ({ page, db }) => {

@@ -8,6 +8,8 @@ export type WorkoutStep = {
     kind: "warmup" | "lift" | "cardio" | "cooldown";
     name: string;
     done: boolean;
+    /** Marked "won't do today". Never true for a step with something logged: that one is done. */
+    skipped: boolean;
     /** Short context line: what was logged, or what last time looked like. */
     detail: string | null;
     /** Index into the sorted exercise log (lifts only), for navigation and removal. */
@@ -22,6 +24,8 @@ export type WorkoutStepsInput = {
     loggedPreMobility?: MobilityLogged | null;
     plannedPostMobility?: MobilityRoutine | null;
     loggedPostMobility?: MobilityLogged | null;
+    /** Step keys the lifter marked skipped (`WorkoutLog.skipped_steps`). */
+    skippedSteps?: readonly string[] | null;
 };
 
 type SetLike = SidedSet;
@@ -51,6 +55,7 @@ function mobilityStep(
     kind: "warmup" | "cooldown",
     logged: MobilityLogged | null | undefined,
     planned: MobilityRoutine | null | undefined,
+    skipped: boolean,
 ): WorkoutStep | null {
     const items = logged?.items.length ? logged.items : (planned?.items ?? []);
     if (!items.length) return null;
@@ -61,25 +66,29 @@ function mobilityStep(
         kind,
         name: logged?.title || planned?.title || fallback,
         done: checked === items.length,
+        skipped: skipped && checked < items.length,
         detail: checked > 0 && checked < items.length ? `${checked} of ${items.length} done` : `${items.length} items`,
     };
 }
 
 export function buildWorkoutSteps(input: WorkoutStepsInput): WorkoutStep[] {
     const steps: WorkoutStep[] = [];
+    const skippedKeys = new Set(input.skippedSteps ?? []);
 
-    const warmup = mobilityStep("warmup", input.loggedPreMobility, input.plannedPreMobility);
+    const warmup = mobilityStep("warmup", input.loggedPreMobility, input.plannedPreMobility, skippedKeys.has("warmup"));
     if (warmup) steps.push(warmup);
 
     input.log.forEach((g, index) => {
         const sets = g.logged?.sets ?? [];
         const done = sets.length > 0;
         const previous = formatSets(g.previous?.sets);
+        const key = `lift-${g.planned?.ID ?? g.logged?.exercise_id ?? g.logged?.ID ?? index}`;
         steps.push({
-            key: `lift-${g.planned?.ID ?? g.logged?.exercise_id ?? g.logged?.ID ?? index}`,
+            key,
             kind: "lift",
             name: g.planned?.name || g.logged?.exercise?.name || "Exercise",
             done,
+            skipped: !done && skippedKeys.has(key),
             detail: done ? formatSets(sets) : previous ? `Last ${previous}` : null,
             exerciseIndex: index,
         });
@@ -93,19 +102,23 @@ export function buildWorkoutSteps(input: WorkoutStepsInput): WorkoutStep[] {
             kind: "cardio",
             name: type,
             done: minutes > 0,
+            skipped: minutes === 0 && skippedKeys.has("cardio"),
             detail: minutes > 0 ? `${minutes} min` : input.plannedCardio ? `${input.plannedCardio.minutes} min planned` : null,
         });
     }
 
-    const cooldown = mobilityStep("cooldown", input.loggedPostMobility, input.plannedPostMobility);
+    const cooldown = mobilityStep("cooldown", input.loggedPostMobility, input.plannedPostMobility, skippedKeys.has("cooldown"));
     if (cooldown) steps.push(cooldown);
 
     return steps;
 }
 
-/** The first step that isn't done, or -1 when everything is. */
+/** Done or skipped: nothing left to decide about this step. */
+export const isResolved = (s: WorkoutStep) => s.done || s.skipped;
+
+/** The first step still to do (not done, not skipped), or -1 when everything is settled. */
 export function nextStepIndex(steps: WorkoutStep[]): number {
-    return steps.findIndex((s) => !s.done);
+    return steps.findIndex((s) => !isResolved(s));
 }
 
 export const stepKindLabel: Record<WorkoutStep["kind"], string> = {

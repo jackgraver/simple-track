@@ -64,6 +64,9 @@ func RegisterRoutes(router *gin.Engine, authMiddleware gin.HandlerFunc) {
 			logs.POST("/mobility/pre", controller.UpsertMobilityPre)
 			logs.POST("/mobility/post", controller.UpsertMobilityPost)
 			logs.PATCH("/switch-plan", controller.SwitchPlan)
+			logs.POST("/skip", controller.SkipSteps)
+			logs.POST("/complete", controller.CompleteDay)
+			logs.DELETE("/complete", controller.ReopenDay)
 		}
 	}
 }

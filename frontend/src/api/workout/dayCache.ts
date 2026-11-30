@@ -151,3 +151,37 @@ export function restoreExerciseGroup(cur: Day, snapshot: Day, exerciseId: number
     }
     return { ...cur, planned_exercises };
 }
+
+/** The done stamp and skipped steps of a day: one write, one patch. */
+export type DayStateVars =
+    | { date: string; kind: "skip"; keys: string[]; skipped: boolean }
+    | { date: string; kind: "complete"; skipSteps: string[] }
+    | { date: string; kind: "reopen" };
+
+export type DayState = { completed_at: string | null; skipped_steps: string[] };
+
+export function dayState(day: Day): DayState {
+    return { completed_at: day.day?.completed_at ?? null, skipped_steps: day.day?.skipped_steps ?? [] };
+}
+
+export function withDayState(day: Day, state: DayState): Day {
+    return day.day ? { ...day, day: { ...day.day, ...state } } : day;
+}
+
+function mergeKeys(have: string[], keys: string[], skipped: boolean): string[] {
+    const rest = have.filter((k) => !keys.includes(k));
+    return skipped ? [...rest, ...keys] : rest;
+}
+
+/** What the server will do for these vars (CompleteDay / SetStepsSkipped / ReopenDay), shown at once. */
+export function applyDayState(day: Day, v: DayStateVars): Day {
+    const cur = dayState(day);
+    if (v.kind === "skip") return withDayState(day, { ...cur, skipped_steps: mergeKeys(cur.skipped_steps, v.keys, v.skipped) });
+    if (v.kind === "complete") {
+        return withDayState(day, {
+            completed_at: cur.completed_at ?? new Date().toISOString(),
+            skipped_steps: mergeKeys(cur.skipped_steps, v.skipSteps, true),
+        });
+    }
+    return withDayState(day, { ...cur, completed_at: null });
+}

@@ -116,3 +116,11 @@ func updateMobilityChecked(ctx context.Context, workoutLogID uint, column string
 	return database.Affected(database.From(ctx).WithContext(ctx).Model(&wl).Scopes(database.Owned(ctx)).
 		Select(field).Updates(&wl))
 }
+
+// UpdateDayState writes the done stamp and skipped steps of one log, and nothing else.
+func UpdateDayState(ctx context.Context, workoutLogID uint, completedAt *time.Time, skipped []string) error {
+	wl := models.WorkoutLog{CompletedAt: completedAt, SkippedSteps: skipped}
+	wl.ID = workoutLogID
+	return database.Affected(database.From(ctx).WithContext(ctx).Model(&wl).Scopes(database.Owned(ctx)).
+		Select("CompletedAt", "SkippedSteps").Updates(&wl))
+}
