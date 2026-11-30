@@ -65,6 +65,49 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await expect(setsList(page)).toContainText('Last 100 × 8');
   });
 
+  // Starting reps (initialReps): set 1 = last session's first set at the start weight; set N = set N-1.
+  test('reps: set 1 starts on last session\'s first set at the start weight, not its best', async ({ page, api, db }) => {
+    await db.query(`UPDATE exercises SET rep_rollover = 15 WHERE id = $1`, [SQUAT]);
+    await api.logSet({ exerciseId: SQUAT, reps: 8, weight: 100, date: LAST_WEEK });
+    await api.logSet({ exerciseId: SQUAT, reps: 10, weight: 100, date: LAST_WEEK });
+    await open(page);
+    await expect(logButton(page, 1)).toBeVisible();
+    await expectReps(page, 8);
+  });
+
+  test('reps: the draft follows the set before it, through edits and deletes', async ({ page, api }) => {
+    // Last session had 4 sets, so set 3 is planned (reps 5: below every value used below).
+    for (let i = 0; i < 4; i++) await api.logSet({ exerciseId: SQUAT, reps: 5, weight: 100, date: LAST_WEEK });
+    await api.logSet({ exerciseId: SQUAT, reps: 10, weight: 100, date: TODAY });
+    await api.logSet({ exerciseId: SQUAT, reps: 8, weight: 100, date: TODAY });
+    await open(page);
+    await expect(logButton(page, 3)).toBeVisible();
+    await expectReps(page, 8); // set 2's reps, not set 1's
+    await setReps(page, 5); // changed by hand: editing set 2 still wins
+
+    const edit = async (n: number, reps: number) => {
+      await setRow(page, n).click();
+      await expect(saveButton(page, n)).toBeVisible();
+      await setReps(page, reps);
+      const saved = waitForApi(page, 'PATCH /workout/sets/:id');
+      await saveButton(page, n).click();
+      await saved;
+      await expect(logButton(page, 3)).toBeVisible();
+    };
+    await edit(2, 9);
+    await expectReps(page, 9);
+    await setReps(page, 4); // changed by hand again: editing an earlier set keeps it
+    await edit(1, 12); // not the set before the draft
+    await expectReps(page, 4);
+
+    const deleted = waitForApi(page, 'DELETE /workout/sets/:id');
+    await page.getByRole('button', { name: 'Delete set 2' }).click();
+    await page.getByRole('dialog', { name: 'Confirm Delete Set 2' }).getByRole('button', { name: 'Delete', exact: true }).click();
+    await deleted;
+    await expect(logButton(page, 2)).toBeVisible();
+    await expectReps(page, 12); // falls back to set 1
+  });
+
   test('mobile: on a short phone the Log button is pinned inside the viewport', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'sticky bar is a phone layout');
     await page.setViewportSize({ width: 390, height: 480 });
