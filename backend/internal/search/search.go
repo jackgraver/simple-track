@@ -74,7 +74,7 @@ const (
 // Field is a searchable text column.
 type Field struct {
 	// Column is a column reference, e.g. "exercises.name". Run matches on its lowercased,
-	// unaccented text (the same text as migration 0020's st_unaccent(lower(Column)) indexes).
+	// unaccented text (the same text as st_unaccent(lower(Column)), migration 0020).
 	Column string
 	// Weight multiplies the field's score; 0 means 1.
 	Weight float64
@@ -249,7 +249,7 @@ func (b *sqlb) w(s string, args ...any) {
 
 func (b *sqlb) String() string { return b.sb.String() }
 
-// normalized is a column lowercased and unaccented: the same text as migration 0020's indexed
+// normalized is a column lowercased and unaccented: the same text as
 // public.st_unaccent(lower(col)), but calling unaccent directly. st_unaccent is a SQL function
 // Postgres can't inline (it wraps a STABLE function), and its per-call overhead was most of
 // Run's time. Run computes this once per row and field, as n.f0, n.f1, ...
