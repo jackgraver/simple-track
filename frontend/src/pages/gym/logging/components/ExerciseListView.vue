@@ -221,7 +221,6 @@ const onRowMenu = (s: { key: string }, key: string) => {
             </Card>
         </section>
 
-
         <Button v-if="!allDone" variant="secondary" size="lg" block @click="emit('finish')">
             {{ doneCount > 0 ? "Finish workout" : "Back to Gym" }}
         </Button>

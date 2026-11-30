@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, h, nextTick, ref, watch } from "vue";
-import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { useRoute, useRouter } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
+import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { DEFAULT_EXERCISE_LOAD_TYPE, type ExerciseLoadType } from "~/types/workout";
 import { ChartLine } from "lucide-vue-next";
 import { Button, IconButton, SegmentedControl, Skeleton } from "~/shared/ui";
