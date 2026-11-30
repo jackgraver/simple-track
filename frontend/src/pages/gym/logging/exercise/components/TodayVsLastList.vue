@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RotateCcw, X } from "lucide-vue-next";
+import { Pencil, RotateCcw, Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
 import { IconButton, List, ListRow } from "~/shared/ui";
 import type { SetSide } from "~/types/workout";
@@ -47,7 +47,8 @@ function diffOf(
         return { text: `${d > 0 ? "+" : "−"}${Math.abs(d)} lb`, tone: d > 0 ? "text-success" : "text-fg-muted" };
     }
     const d = set.reps - prev.reps;
-    if (d === 0) return { text: "=", tone: "text-fg-subtle" };
+    // Same as last time: no text (the old "=" read as a double-dash icon next to the row actions).
+    if (d === 0) return { text: "", tone: "text-fg-subtle" };
     return { text: `${d > 0 ? "+" : "−"}${Math.abs(d)} rep${Math.abs(d) === 1 ? "" : "s"}`, tone: d > 0 ? "text-success" : "text-warn" };
 }
 
@@ -101,10 +102,17 @@ function lastFor(p: number) {
                     </span>
                 </template>
                 <template #trailing>
-                    <span v-if="editingIndex === index" class="text-xs font-medium text-accent">Editing</span>
-                    <span v-else-if="set.status === 'error'" class="text-xs text-danger">Didn't save</span>
+                    <span v-if="set.status === 'error'" class="text-xs text-danger">Didn't save</span>
                     <span v-else-if="set.status === 'pending' && !online" class="text-xs text-fg-muted">Waiting for connection</span>
-                    <span v-else class="text-sm font-medium tabular-nums" :class="diff(index).tone">{{ diff(index).text }}</span>
+                    <span v-else-if="diff(index).text" class="text-sm font-medium tabular-nums" :class="diff(index).tone">{{ diff(index).text }}</span>
+                    <!-- Inside the row button, so tapping the pencil edits the set like tapping anywhere else on the row. -->
+                    <span
+                        aria-hidden="true"
+                        class="flex shrink-0 items-center transition-colors duration-100"
+                        :class="editingIndex === index ? 'text-accent' : 'text-fg-muted hover:text-fg'"
+                    >
+                        <Pencil class="size-5" />
+                    </span>
                 </template>
                 <template #end>
                     <div class="flex items-center gap-1">
@@ -116,7 +124,7 @@ function lastFor(p: number) {
                         >
                             <RotateCcw />
                         </IconButton>
-                        <IconButton :label="`Delete set ${index + 1}`" variant="danger" @click="emit('delete', index)"><X /></IconButton>
+                        <IconButton :label="`Delete set ${index + 1}`" variant="danger" @click="emit('delete', index)"><Trash2 /></IconButton>
                     </div>
                 </template>
             </ListRow>
