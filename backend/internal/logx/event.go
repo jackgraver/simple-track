@@ -5,6 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,7 +30,33 @@ type Event struct {
 	attrs []slog.Attr
 	steps []string
 	db    DBStats
+	calls []dbCall        // every statement in order, capped at maxCalls
+	reps  map[string]*rep // by normalized SQL, for repeated-statement (N+1) detection
 }
+
+// dbCall is one statement a request ran; n is its position in the request (1-based).
+type dbCall struct {
+	N    int     `json:"n"`
+	SQL  string  `json:"sql"`
+	MS   float64 `json:"ms"`
+	Rows int64   `json:"rows"`
+}
+
+// rep counts one statement shape.
+type rep struct {
+	SQL   string  `json:"sql"`
+	Count int     `json:"count"`
+	MS    float64 `json:"ms"`
+}
+
+const (
+	maxCalls      = 100                   // statements remembered per request (the rest still count in DBStats)
+	maxRepShapes  = 50                    // distinct statement shapes tracked per request
+	listLimit     = 8                     // entries in db_calls / db_repeated
+	repeatMin     = 3                     // a shape run this many times in one request is reported as repeated
+	callsMinCount = 5                     // db_calls is attached from this many statements...
+	callsMinTime  = 50 * time.Millisecond // ...or this much total query time
+)
 
 // DBStats is what the request spent in the database (filled by internal/database).
 type DBStats struct {
@@ -113,6 +143,22 @@ func (e *Event) RecordQuery(sql string, d time.Duration, rows int64, failed bool
 	}
 	e.mu.Lock()
 	e.db.Queries++
+	if len(e.calls) < maxCalls {
+		e.calls = append(e.calls, dbCall{N: e.db.Queries, SQL: sql, MS: ms(d), Rows: rows})
+	}
+	key := shape(sql)
+	r := e.reps[key]
+	if r == nil && len(e.reps) < maxRepShapes {
+		if e.reps == nil {
+			e.reps = map[string]*rep{}
+		}
+		r = &rep{SQL: sql}
+		e.reps[key] = r
+	}
+	if r != nil {
+		r.Count++
+		r.MS += ms(d)
+	}
 	e.db.QueryTime += d
 	e.db.RowsTouched += rows
 	if failed {
@@ -194,9 +240,65 @@ func (e *Event) Attrs() []slog.Attr {
 		if d.SlowestSQL != "" {
 			out = append(out, slog.String("db_slowest_sql", d.SlowestSQL))
 		}
+		// Statements that ran again and again: the N+1 signal. Always attached when present.
+		if reps := e.repeated(); len(reps) > 0 {
+			out = append(out, slog.Any("db_repeated", reps))
+		}
+		// The individual statements (the slowest, tagged with their position), only when the
+		// request was busy or slow so ordinary lines stay short. LOG_DB_CALLS=always|never overrides.
+		if e.wantCalls(d) {
+			out = append(out, slog.Any("db_calls", e.slowestCalls()))
+		}
 	}
 	return out
 }
+
+func (e *Event) wantCalls(d DBStats) bool {
+	switch strings.ToLower(os.Getenv("LOG_DB_CALLS")) {
+	case "always":
+		return len(e.calls) > 0
+	case "never":
+		return false
+	}
+	return len(e.calls) > 0 && (d.Queries >= callsMinCount || d.QueryTime >= callsMinTime)
+}
+
+// slowestCalls is up to listLimit statements, slowest first. The caller holds e.mu.
+func (e *Event) slowestCalls() []dbCall {
+	out := append([]dbCall(nil), e.calls...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].MS > out[j].MS })
+	if len(out) > listLimit {
+		out = out[:listLimit]
+	}
+	return out
+}
+
+// repeated is the statement shapes run repeatMin+ times, most repeated first. The caller holds e.mu.
+func (e *Event) repeated() []rep {
+	var out []rep
+	for _, r := range e.reps {
+		if r.Count >= repeatMin {
+			out = append(out, *r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].SQL < out[j].SQL
+	})
+	if len(out) > listLimit {
+		out = out[:listLimit]
+	}
+	return out
+}
+
+// placeholderRun matches "$1, $2, $3": an IN list, whose length varies between calls.
+var placeholderRun = regexp.MustCompile(`\$\d+(?:\s*,\s*\$\d+)*`)
+
+// shape is sql with every placeholder run collapsed, so the same statement with a different number
+// of parameters counts as one shape.
+func shape(sql string) string { return placeholderRun.ReplaceAllString(sql, "$?") }
 
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 

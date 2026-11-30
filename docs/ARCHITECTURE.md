@@ -167,6 +167,11 @@ the same logger.
   logging each sub-step; it all lands on the request's single line.
 - **Never log** tokens, cookies, passwords, request bodies, query strings, the raw URL path (log the route
   pattern) or user data (workout, diet, money values). SQL is logged with placeholders, never values.
+- **Per-statement detail on the line**: `db_repeated` (a statement shape run 3+ times in one request, with
+  `count` and total `ms`: the N+1 signal; always attached when present) and `db_calls` (the 8 slowest
+  statements as `{n, sql, ms, rows}`, `n` being their position in the request). `db_calls` appears when the
+  request ran 5+ statements or 50ms+ of query time; `LOG_DB_CALLS=always|never` overrides. Shapes ignore
+  `IN` list length.
 - Slow statements (`DB_SLOW_QUERY`, default 200ms) log `event=db.slow_query`; `LOG_DB_QUERIES=true`
   logs every statement at debug level.
 
