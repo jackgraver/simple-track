@@ -20,6 +20,7 @@ defineProps<{
             <h2 class="m-0 text-lg font-semibold">{{ title }}</h2>
             <SearchList
                 :route="route"
+                flush
                 :on-select="onSelect"
                 :on-create="onCreate"
                 :display-component="displayComponent"

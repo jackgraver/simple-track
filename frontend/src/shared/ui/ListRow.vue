@@ -3,7 +3,7 @@ import { computed, useAttrs } from "vue";
 import { RouterLink } from "vue-router";
 
 defineOptions({ inheritAttrs: false });
-const props = defineProps<{ to?: string; selected?: boolean; pending?: boolean; disabled?: boolean }>();
+const props = defineProps<{ to?: string; selected?: boolean; flush?: boolean; pending?: boolean; disabled?: boolean }>();
 const attrs = useAttrs();
 
 // RouterLink for `to`, <button> when a click handler is attached, otherwise a plain <div>.
@@ -28,8 +28,9 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             :is="main"
             v-bind="{ ...attrs, ...(main === RouterLink ? { to } : {}), ...(main === 'button' ? { type: 'button', disabled } : {}) }"
             :aria-current="selected ? 'true' : undefined"
-            class="flex min-h-touch min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left text-base text-fg no-underline lg:min-h-row lg:px-4 lg:text-sm"
+            class="flex min-h-touch min-w-0 flex-1 items-center gap-3 py-2 text-left text-base text-fg no-underline lg:min-h-row lg:text-sm"
             :class="[
+                flush ? '' : 'px-3 lg:px-4',
                 interactive
                     ? 'cursor-pointer active:bg-surface-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
                     : '',

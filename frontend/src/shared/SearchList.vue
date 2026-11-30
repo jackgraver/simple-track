@@ -18,6 +18,8 @@ const props = defineProps<{
     displayComponent?: Component;
     prefilter?: any[];
     autoFocus?: boolean;
+    /** Drop the rows' horizontal padding (the host card already pads). */
+    flush?: boolean;
     /** When set, TanStack Query uses this key (e.g. share cache with useWorkoutExercisesAllQuery). */
     queryKey?: readonly unknown[];
 }>();
@@ -200,6 +202,7 @@ watch(isPending, (pending) => {
                     :key="rowKey(item, index)"
                     :data-key="rowKey(item, index)"
                     :selected="activeIndex === index"
+                    :flush="flush"
                     @click="handleFunctionCall(onSelect, item, rowKey(item, index))"
                 >
                     <component :is="props.displayComponent" v-if="props.displayComponent" :item="item" />
@@ -212,6 +215,7 @@ watch(isPending, (pending) => {
                 <ListRow
                     v-if="showCreate"
                     :selected="activeIndex === filteredList.length"
+                    :flush="flush"
                     @click="handleFunctionCall(onCreate, search)"
                 >
                     <template #leading><Plus aria-hidden="true" class="size-4" /></template>
