@@ -1,17 +1,29 @@
 <script setup lang="ts">
 // Reka Toast gives the live region, pause on hover/focus, swipe to dismiss and the F8 hotkey;
 // the look is ours. `toast.push` (composables/toast/useToast.ts) is the API; ToastContainer feeds this.
+// Mobile: top of the screen (under the notch), swipe up to dismiss. Desktop: bottom-right, swipe right.
+// Toasts share one grid cell, so a replaced toast sinks away behind the new one (a short z-axis stack).
 import { ToastAction, ToastClose, ToastDescription, ToastProvider, ToastRoot, ToastViewport } from "reka-ui";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-vue-next";
+import { computed } from "vue";
 import type { ToastItem } from "./toastTypes";
+import { useIsDesktop } from "./useIsDesktop";
 
-// `tabBar`: the mobile tab bar is showing, so sit above it. `top`: focus pages (gym logging) keep their
-// primary button at the bottom, so toasts go to the top on mobile instead of covering it.
-defineProps<{ toasts: ToastItem[]; tabBar?: boolean; top?: boolean }>();
+defineProps<{ toasts: ToastItem[] }>();
 const emit = defineEmits<{ (e: "dismiss", id: number): void; (e: "action", id: number): void }>();
 
 const icons = { success: CheckCircle2, error: AlertCircle, info: Info };
 const iconTone = { success: "text-success", error: "text-danger", info: "text-info" } as const;
+
+const isDesktop = useIsDesktop();
+const swipeDirection = computed(() => (isDesktop.value ? "right" : "up"));
+// Reka sets only the axis variable it swipes along, so each direction needs its own classes (a var() that
+// isn't set would invalidate the whole `translate`).
+const swipeClasses = computed(() =>
+    isDesktop.value
+        ? "data-[swipe=end]:translate-x-(--reka-toast-swipe-end-x) data-[swipe=move]:translate-x-(--reka-toast-swipe-move-x)"
+        : "data-[swipe=end]:translate-y-(--reka-toast-swipe-end-y) data-[swipe=move]:translate-y-(--reka-toast-swipe-move-y)",
+);
 
 function onOpen(t: ToastItem, open: boolean) {
     if (!open) emit("dismiss", t.id);
@@ -19,14 +31,15 @@ function onOpen(t: ToastItem, open: boolean) {
 </script>
 
 <template>
-    <ToastProvider swipe-direction="right" label="Notifications">
+    <ToastProvider :swipe-direction="swipeDirection" label="Notifications">
         <ToastRoot
             v-for="t in toasts"
             :key="t.id"
             :open="t.open"
             :duration="t.duration"
             :type="t.tone === 'error' ? 'foreground' : 'background'"
-            class="pointer-events-auto flex items-center gap-3 rounded-card border border-line bg-surface p-3 text-sm text-fg shadow-overlay data-[state=closed]:animate-toast-out data-[state=open]:animate-toast-in data-[swipe=cancel]:translate-x-0 data-[swipe=cancel]:transition-transform data-[swipe=end]:translate-x-(--reka-toast-swipe-end-x) data-[swipe=end]:transition-transform data-[swipe=move]:translate-x-(--reka-toast-swipe-move-x)"
+            class="pointer-events-auto col-start-1 row-start-1 flex touch-none items-center gap-3 rounded-card border border-line bg-surface p-3 text-sm text-fg shadow-overlay [--toast-enter-y:-0.5rem] [--toast-exit-scale:0.95] [--toast-exit-y:0.5rem] data-[state=closed]:animate-toast-out data-[state=open]:animate-toast-in data-[swipe=cancel]:translate-x-0 data-[swipe=cancel]:translate-y-0 data-[swipe=cancel]:transition-transform data-[swipe=end]:transition-transform lg:[--toast-enter-y:0.5rem] lg:[--toast-exit-scale:1] lg:[--toast-exit-y:0rem]"
+            :class="swipeClasses"
             @update:open="(o: boolean) => onOpen(t, o)"
         >
             <component :is="icons[t.tone]" aria-hidden="true" class="size-5 shrink-0" :class="iconTone[t.tone]" />
@@ -51,11 +64,7 @@ function onOpen(t: ToastItem, open: boolean) {
             </ToastClose>
         </ToastRoot>
         <ToastViewport
-            class="pointer-events-none fixed z-toast m-0 flex list-none flex-col gap-2 p-0 outline-none inset-x-4 lg:inset-x-auto lg:right-4 lg:bottom-4 lg:w-96"
-            :class="[
-                top ? 'max-lg:top-3 max-lg:pt-safe' : tabBar ? 'max-lg:bottom-above-tabbar' : 'max-lg:bottom-4 max-lg:pb-safe',
-                top ? 'lg:bottom-4' : '',
-            ]"
+            class="pointer-events-none fixed inset-x-4 top-3 z-toast m-0 grid list-none p-0 pt-safe outline-none lg:inset-x-auto lg:top-auto lg:right-4 lg:bottom-4 lg:w-96 lg:pt-0"
         />
     </ToastProvider>
 </template>
