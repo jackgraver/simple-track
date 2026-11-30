@@ -104,6 +104,14 @@ func TestRun_ranking(t *testing.T) {
 		{Name: "Squat"},
 		{Name: "Front Squat", Uses: 40},
 		{Name: "Back Squat"},
+		{Name: "Leg Curl"},
+		{Name: "Alien", Creator: str("Ridley Scott")},
+		{Name: "Cross Rail"},
+		{Name: "Curb Appeal"},
+		{Name: "Cereal"},
+		{Name: "Carnivalesque Lull"},
+		{Name: "Oak Bark"},
+		{Name: "Oats"},
 	})
 	cases := []struct {
 		name string
@@ -111,26 +119,50 @@ func TestRun_ranking(t *testing.T) {
 		// want is the expected head of the result in order; absent must not appear at all.
 		want   []string
 		absent []string
+		// has must appear somewhere; each pair in before must both appear, the first one higher.
+		has    []string
+		before [][2]string
 	}{
-		{"typo", "chiken", []string{"Chicken Breast"}, []string{"Kitchen Roll"}},
-		{"typo in one of two words", "dumbell curl", []string{"Dumbbell Curl"}, []string{"Barbell Curl", "Hammer Curls"}},
-		{"word order", "press bench", []string{"Bench Press"}, []string{"Leg Press"}},
-		{"exact beats prefix beats word prefix", "curl", []string{"Curl", "Barbell Curl", "Dumbbell Curl", "Hammer Curls"}, nil},
-		{"prefix first", "bench", []string{"Bench Press"}, []string{"French Fries"}},
-		{"accents", "creme brulee", []string{"Crème brûlée"}, nil},
-		{"accented query", "crème", []string{"Crème brûlée"}, nil},
-		{"case", "CHICKEN", []string{"Chicken Breast"}, nil},
-		{"plural query finds singular", "berries", []string{"Berry Smoothie"}, nil},
-		{"plural query, exact singular", "egg", []string{"Eggs", "Egg Whites"}, nil},
-		{"short query is a word prefix, shorter first", "ch", []string{"Chickpeas", "Chicken Breast"}, []string{"Kitchen Roll", "Crème brûlée"}},
-		{"one letter", "y", []string{"Greek Yogurt"}, []string{"Berry Smoothie"}},
-		{"percent is literal", "100%", []string{"100% Whey"}, []string{"500g Oats"}},
-		{"lone percent matches nothing", "%", []string{}, []string{"Bench Press", "500g Oats"}},
-		{"underscore is literal", "a_c", []string{"a_c"}, []string{"abc"}},
-		{"backslash is literal", `a\c`, []string{}, []string{"abc", "a_c"}},
-		{"second field, weighted lower", "mann", []string{"Mannequin", "Heat"}, nil},
-		{"usage boost breaks ties", "squat", []string{"Squat", "Front Squat", "Back Squat"}, nil},
-		{"no match", "zzzz", []string{}, []string{"Bench Press"}},
+		{"typo", "chiken", []string{"Chicken Breast"}, []string{"Kitchen Roll"}, nil, nil},
+		{"typo in one of two words", "dumbell curl", []string{"Dumbbell Curl"}, []string{"Barbell Curl", "Hammer Curls"}, nil, nil},
+		{"word order", "press bench", []string{"Bench Press"}, []string{"Leg Press"}, nil, nil},
+		{"exact beats prefix beats word prefix", "curl", []string{"Curl", "Leg Curl", "Barbell Curl", "Dumbbell Curl", "Hammer Curls"}, nil, nil, nil},
+		{"prefix first", "bench", []string{"Bench Press"}, []string{"French Fries"}, nil, nil},
+		{"accents", "creme brulee", []string{"Crème brûlée"}, nil, nil, nil},
+		{"accented query", "crème", []string{"Crème brûlée"}, nil, nil, nil},
+		{"case", "CHICKEN", []string{"Chicken Breast"}, nil, nil, nil},
+		{"plural query finds singular", "berries", []string{"Berry Smoothie"}, nil, nil, nil},
+		{"plural query, exact singular", "egg", []string{"Eggs", "Egg Whites"}, nil, nil, nil},
+		{"short query is a word prefix, shorter first", "ch", []string{"Chickpeas", "Chicken Breast"}, []string{"Kitchen Roll", "Crème brûlée"}, nil, nil},
+		{"one letter", "y", []string{"Greek Yogurt"}, []string{"Berry Smoothie"}, nil, nil},
+		{"percent is literal", "100%", []string{"100% Whey"}, []string{"500g Oats"}, nil, nil},
+		{"lone percent matches nothing", "%", []string{}, []string{"Bench Press", "500g Oats"}, nil, nil},
+		{"underscore is literal", "a_c", []string{"a_c"}, []string{"abc"}, nil, nil},
+		{"backslash is literal", `a\c`, []string{}, []string{"abc", "a_c"}, nil, nil},
+		{"second field, weighted lower", "mann", []string{"Mannequin", "Heat"}, nil, nil, nil},
+		{"usage boost breaks ties", "squat", []string{"Squat", "Front Squat", "Back Squat"}, nil, nil, nil},
+		{"no match", "zzzz", []string{}, []string{"Bench Press"}, nil, nil},
+
+		// Abbreviations: the token's letters in order within one word starting with its first
+		// letter; ranked by how much of the word they cover, then by shortness.
+		{"abbreviation", "crl", []string{"Curl", "Leg Curl"}, []string{"Cross Rail", "Carnivalesque Lull"},
+			[]string{"Dumbbell Curl", "Barbell Curl", "Hammer Curls", "Cereal"},
+			[][2]string{{"Dumbbell Curl", "Hammer Curls"}, {"Dumbbell Curl", "Cereal"}}},
+		{"abbreviation, long word", "dmbl", []string{"Dumbbell Curl"}, []string{"Barbell Curl"}, nil, nil},
+		{"two abbreviations, any order", "bch prss", []string{"Bench Press"}, []string{"Leg Press", "Back Squat"},
+			[]string{"Incline Bench Press", "Close-Grip Bench Press"}, nil},
+		{"abbreviation with a vowel is not one", "sat", []string{}, []string{"Squat", "Back Squat", "Front Squat"}, nil, nil},
+		// Short-word typos: edit distance 1 for 4-5 letters, 2 for 6+, same first letter.
+		{"short typo", "sqat", nil, []string{"Bench Press"}, []string{"Squat", "Front Squat", "Back Squat"}, nil},
+		{"short typo, missing letter", "alen", []string{"Alien"}, nil, nil, nil},
+		{"short typo in second field", "rdley", []string{"Alien"}, nil, nil, nil},
+		{"long typo, two edits", "chickpes", []string{"Chickpeas"}, nil, nil, nil},
+		// Loose matches never outrank primary ones.
+		{"primary matches first", "curl", []string{"Curl"}, nil,
+			[]string{"Curb Appeal"},
+			[][2]string{{"Hammer Curls", "Curb Appeal"}, {"Leg Curl", "Curb Appeal"}, {"Dumbbell Curl", "Curb Appeal"}}},
+		{"three-letter typo", "egs", []string{"Eggs"}, nil, nil, nil},
+		{"three-letter typo needs 3 of 4 trigrams", "oat", []string{"Oats", "500g Oats"}, []string{"Oak Bark"}, nil, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,6 +176,17 @@ func TestRun_ranking(t *testing.T) {
 			for _, a := range tc.absent {
 				if slices.Contains(got, a) {
 					t.Fatalf("q=%q: got %v, must not contain %q", tc.q, got, a)
+				}
+			}
+			for _, h := range tc.has {
+				if !slices.Contains(got, h) {
+					t.Fatalf("q=%q: got %v, must contain %q", tc.q, got, h)
+				}
+			}
+			for _, p := range tc.before {
+				i, j := slices.Index(got, p[0]), slices.Index(got, p[1])
+				if i < 0 || j < 0 || i > j {
+					t.Fatalf("q=%q: got %v, want %q above %q", tc.q, got, p[0], p[1])
 				}
 			}
 		})
@@ -175,7 +218,7 @@ func TestRun_ownership(t *testing.T) {
 		{Name: "Chicken Thigh", UserID: bob},
 		{Name: "Bob's Secret Chicken", UserID: bob},
 	})
-	for _, q := range []string{"chicken", "chiken", "ch", "chicken thigh", "secret", ""} {
+	for _, q := range []string{"chicken", "chiken", "ch", "chicken thigh", "secret", "", "chkn", "chickn thgh", "thgh", "scret"} {
 		got := names(t, db, alice, search.Query{Text: q})
 		for _, n := range got {
 			if n != "Chicken Breast" {
@@ -219,6 +262,10 @@ func TestRun_limitOffsetExcludeTotal(t *testing.T) {
 	page := run(search.Query{Text: "ap", Limit: 2, Offset: 1})
 	if page.Total != 4 || !slices.Equal(hitNames(page), hitNames(all)[1:3]) {
 		t.Fatalf("page: %v total %d, all %v", hitNames(page), page.Total, hitNames(all))
+	}
+	past := run(search.Query{Text: "ap", Offset: 10})
+	if past.Total != 4 || len(past.Hits) != 0 {
+		t.Fatalf("past the end: %v total %d", hitNames(past), past.Total)
 	}
 	ex := run(search.Query{Text: "ap", Exclude: []uint{all.Hits[0].ID, all.Hits[1].ID}})
 	if ex.Total != 2 || !slices.Equal(hitNames(ex), hitNames(all)[2:]) {

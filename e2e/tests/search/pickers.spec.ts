@@ -8,18 +8,19 @@ import { FOODS, foodPicker, openLog, savedPicker } from '../diet/logmeal-helpers
 // loads, so a SearchList is read only once its list stops being aria-busy (the results are then for
 // what's typed). Seed: Legs (plan 3, today's routine) has Back Squat, Romanian Deadlift, Leg Press,
 // Leg Curl; the other seeded exercises include Barbell Bench Press, Dumbbell Curl, Face Pull, Lat
-// Pulldown.
+// Pulldown. Push (plan 1) has none of the Legs or Curl exercises.
 
+const PUSH = 1;
 const LEGS = 3;
 const FACE_PULL = 8;
 const LAT_PULLDOWN = 6;
 
-/** The routine page's "Add to Legs" dialog (AddExerciseDialog, a SearchList). */
-async function openAddExercise(page: Page) {
-  await page.goto(`/gym/plans/1/days/${LEGS}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Legs' })).toBeVisible();
+/** A routine page's "Add to …" dialog (AddExerciseDialog, a SearchList); Legs by default. */
+async function openAddExercise(page: Page, day = LEGS, name = 'Legs') {
+  await page.goto(`/gym/plans/1/days/${day}`);
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   await page.getByRole('button', { name: 'Add exercise' }).click();
-  return page.getByRole('dialog', { name: 'Add to Legs' });
+  return page.getByRole('dialog', { name: `Add to ${name}` });
 }
 
 /** Type into a SearchList and wait until its rows are for that query. */
@@ -48,6 +49,19 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     const dialog = await openAddExercise(page);
     await searchIn(dialog, 'press bench');
     await expect(rows(dialog).first()).toHaveText('Barbell Bench Press');
+  });
+
+  test('add exercise: an abbreviation finds the exercise, shorter names first', { tag: ['@gym'] }, async ({ page }) => {
+    const dialog = await openAddExercise(page, PUSH, 'Push');
+    await searchIn(dialog, 'crl');
+    await expect(rows(dialog).nth(0)).toHaveText('Leg Curl');
+    await expect(rows(dialog).nth(1)).toHaveText('Dumbbell Curl');
+  });
+
+  test('add exercise: a typo in a short word finds the exercise', { tag: ['@gym'] }, async ({ page }) => {
+    const dialog = await openAddExercise(page, PUSH, 'Push');
+    await searchIn(dialog, 'sqat');
+    await expect(rows(dialog).first()).toHaveText('Back Squat');
   });
 
   test('add exercise: exercises already in the routine are not offered', { tag: ['@gym'] }, async ({ page }) => {

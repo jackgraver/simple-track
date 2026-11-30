@@ -69,3 +69,25 @@ func TestInOrder(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestLooseRuleGuards(t *testing.T) {
+	for w, want := range map[string]bool{
+		"crl": true, "dmbl": true, "bch": true, "prss": true, "chkn": true,
+		"sat": false, "sqat": false, "cr": false, "c4l": false, "crème": false, "bcdfghjklmn": false,
+	} {
+		if got := isAbbrev(w); got != want {
+			t.Errorf("isAbbrev(%q) = %v, want %v", w, got, want)
+		}
+	}
+	for w, want := range map[string]int{"oat": 0, "sqat": 1, "alien": 1, "chiken": 2, "chickpeas": 2, "5x5x": 1, "ab-c": 0} {
+		if got := editK(w); got != want {
+			t.Errorf("editK(%q) = %d, want %d", w, got, want)
+		}
+	}
+	if got, want := abbrevRx("crl"), `(?:^|[^[:alnum:]])(?=[[:alnum:]]{3,9}([^[:alnum:]]|$))(c[[:alnum:]]*r[[:alnum:]]*l[[:alnum:]]*)`; got != want {
+		t.Errorf("abbrevRx(crl) = %s, want %s", got, want)
+	}
+	if got, want := trigramGuard("chiken"), `(^|[^[:alnum:]])ch|chi|hik|ike|ken`; got != want {
+		t.Errorf("trigramGuard(chiken) = %s, want %s", got, want)
+	}
+}
