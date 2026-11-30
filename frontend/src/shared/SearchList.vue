@@ -129,8 +129,14 @@ const handleFunctionCall = async <T extends (arg: any) => Promise<boolean>>(
     }
 };
 
+// Create is the only row left: Enter picks it without arrowing down first.
+const createIsOnlyRow = computed(() => !!showCreate.value && filteredList.value.length === 0);
+
 function selectActive() {
-    if (activeIndex.value === -1) return;
+    if (activeIndex.value === -1) {
+        if (createIsOnlyRow.value) handleFunctionCall(props.onCreate, search.value);
+        return;
+    }
     const createIdx = filteredList.value.length;
     if (activeIndex.value < createIdx) {
         handleFunctionCall(
@@ -214,7 +220,7 @@ watch(isPending, (pending) => {
                 </ListRow>
                 <ListRow
                     v-if="showCreate"
-                    :selected="activeIndex === filteredList.length"
+                    :selected="activeIndex === filteredList.length || createIsOnlyRow"
                     :flush="flush"
                     @click="handleFunctionCall(onCreate, search)"
                 >
