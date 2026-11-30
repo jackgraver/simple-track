@@ -53,7 +53,7 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(upNext).toContainText('Romanian Deadlift');
     await expect(page.getByRole('region', { name: 'Also left' })).toContainText('Leg Press');
 
-    await upNext.getByRole('button', { name: /Romanian Deadlift/ }).click();
+    await upNext.getByRole('button', { name: /^Romanian Deadlift/ }).click();
     await expect(page).toHaveURL(/\/gym\/logging\/10$/);
     await expect(page.getByRole('heading', { name: 'Romanian Deadlift' })).toBeVisible();
 
