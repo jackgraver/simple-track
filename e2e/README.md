@@ -234,6 +234,7 @@ e2e/
   pages/                      # page objects ONLY for complex screens (gym logging)
   tests/
     smoke/  examples/  scale/  aria/  auth/  gym/  diet/  finances/  media/  grocery/  settings/
+    search/                   # cross-module picker search (fuzzy, ranked; simple-track-16)
 ```
 
 Mirrors `frontend/src/pages`, so an agent knows which lane to run for the module it touched. Prefer

@@ -146,6 +146,14 @@ reload. Add the module's API helpers to `fixtures/api.ts` as needed.
       chart is a canvas, so the cache is probed through that prompt). Not yet: rollback with Retry
       (covered for grocery add in examples), gym set logging and diet/finances (their lanes B2-B4 own
       them; reuse this pattern).
+- [x] **B9. Picker search** (simple-track-16; `tests/search/pickers.spec.ts`, `@search`): server-side
+      fuzzy search in the pickers. Add-exercise dialog: typo ("dumbell curl", `@smoke`, added and
+      persisted), word order ("press bench"), routine's exercises not offered (browse and exact query),
+      empty query lists recently logged first, `%` is literal. Workout "Add an exercise…": typo, and
+      exercises already in the workout are left out. Log meal: food typo ("chiken"), exact name before a
+      longer match ("oat": Oats, then Protein Oats), saved-meal typo. SearchLists debounce: read rows only
+      once the list's `aria-busy` is false. Not yet: progression combobox ranking, media catalog matches,
+      grocery ghost-text ranking.
 
 ## C. CI and scale
 
