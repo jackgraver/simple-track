@@ -135,6 +135,19 @@ export function useExerciseLoggingSession(options: {
     const { weightIncrement, setWeightIncrement } = useGymWeightPrefs();
 
     const draftDirty = ref(false);
+    /**
+     * The next set's draft, put aside while a logged set is being edited (the edit takes over the
+     * sliders), with the set it followed. Null when not editing, or after a reload mid-edit.
+     */
+    let parkedDraft: {
+        weight: number;
+        reps: number;
+        weightSetup: string;
+        dirty: boolean;
+        chosenSide: SetSide | null;
+        side: SetSide | null;
+        anchor: string;
+    } | null = null;
     const notes = ref("");
     const globalTimer = useGlobalRestTimer();
     const MAX_REPS = 50;
@@ -171,11 +184,14 @@ export function useExerciseLoggingSession(options: {
     const chosenSide = ref<SetSide | null>(null);
     /** Side of the set being edited (changeable, to fix a set logged on the wrong side). */
     const editingSide = ref<SetSide | null>(null);
-    const currentSide = computed<SetSide | null>(() => {
+    /** Side of the next log (the draft's), whether or not a logged set is being edited. */
+    const draftSide = computed<SetSide | null>(() => {
         if (!unilateral.value) return null;
-        if (editingSetIndex.value != null) return editingSide.value;
         return chosenSide.value ?? nextSide(loggedSets.value, defaultFirstSide(exerciseGroup.value?.previous?.sets));
     });
+    const currentSide = computed<SetSide | null>(() =>
+        unilateral.value && editingSetIndex.value != null ? editingSide.value : draftSide.value,
+    );
     const setSide = (side: SetSide) => {
         if (!unilateral.value) return;
         if (editingSetIndex.value != null) {
@@ -298,6 +314,7 @@ export function useExerciseLoggingSession(options: {
         editingSetIndex.value = null;
         editingSide.value = null;
         chosenSide.value = null;
+        parkedDraft = null;
 
         // Unilateral history counts one set per pair (its weaker side) for the weight; reps are
         // looked up per side (`seedReps`).
@@ -346,15 +363,17 @@ export function useExerciseLoggingSession(options: {
     );
 
     /** The set the draft follows (see `setBeforeDraft`): its key and reps, "" for a side's set 1. */
-    const draftAnchor = computed(() => {
-        const before = setBeforeDraft(loggedSets.value, currentSide.value);
+    const anchorOf = (rows: readonly LoggedSetWithStatus[], side: SetSide | null) => {
+        const before = setBeforeDraft(rows, side);
         return before ? `${before.key}:${before.reps}` : "";
-    });
+    };
+    const draftAnchor = computed(() => anchorOf(loggedSets.value, draftSide.value));
     // The draft follows the set before it: when that set changes (edited, deleted, a new one logged)
     // or the next side does (a log lands, a delete, a side picked by hand), re-seed the reps, even
-    // over reps changed by hand. Refetches that leave that set as it was don't touch the draft.
+    // over reps changed by hand. Refetches that leave that set as it was don't touch the draft, and
+    // neither does starting or ending an edit (see `parkedDraft`).
     // Unilateral: a new side also starts at its own weight if the last pair was uneven.
-    watch([currentSide, draftAnchor], ([side], [sideBefore]) => {
+    watch([draftSide, draftAnchor], ([side], [sideBefore]) => {
         if (editingSetIndex.value != null || sessionKey.value == null) return;
         if (side !== sideBefore) applyCarriedSideWeight();
         seedReps();
@@ -400,11 +419,25 @@ export function useExerciseLoggingSession(options: {
     };
 
     /**
-     * Point the draft back at the next set after editing or deleting one: this session's last set's
-     * weight, and the reps of the set before the draft. `rows`: the rows as they will be once the
-     * cache catches up (rows update a tick later); the `draftAnchor` watch settles the rest.
+     * Point the draft back at the next set after editing or deleting one. Editing an earlier set
+     * leaves the draft as it was; when the set before the draft changed (or there is no parked
+     * draft), it starts over: this session's last set's weight, and the reps of the set before it.
+     * `rows`: the rows as they will be once the cache catches up (rows update a tick later); the
+     * `draftAnchor` watch settles the rest.
      */
     const resumeFromLastSet = (rows: readonly LoggedSetWithStatus[] = loggedSets.value) => {
+        const parked = parkedDraft;
+        parkedDraft = null;
+        if (parked) {
+            chosenSide.value = parked.chosenSide;
+            if (anchorOf(rows, parked.side) === parked.anchor) {
+                currentWeight.value = parked.weight;
+                currentReps.value = parked.reps;
+                currentWeightSetup.value = parked.weightSetup;
+                draftDirty.value = parked.dirty;
+                return;
+            }
+        }
         const row = rows[rows.length - 1];
         if (row) {
             currentWeight.value = row.weight;
@@ -623,6 +656,17 @@ export function useExerciseLoggingSession(options: {
     const editSet = (setIndex: number) => {
         const set = loggedSets.value[setIndex];
         if (!set) return;
+        if (editingSetIndex.value == null) {
+            parkedDraft = {
+                weight: currentWeight.value,
+                reps: currentReps.value,
+                weightSetup: currentWeightSetup.value,
+                dirty: draftDirty.value,
+                chosenSide: chosenSide.value,
+                side: draftSide.value,
+                anchor: draftAnchor.value,
+            };
+        }
 
         currentWeight.value = set.weight;
         currentReps.value = normalizeReps(set.reps);
