@@ -39,7 +39,7 @@ test.describe('diet: new saved meal', { tag: ['@diet'] }, () => {
 
     // 2 servings of oats (300) + a banana (105)
     await openLog(page);
-    await expect(savedPicker(page).getByRole('button', { name: /^Overnight oats 405 kcal.*2 items/ })).toBeVisible();
+    await expect(savedPicker(page).getByRole('button', { name: /^Overnight oats\s+2 items\s+405(\.\d+)?C/ })).toBeVisible();
     const savedMeals = (await api.savedMeals()).saved_meals;
     expect(savedMeals.map((m) => m.name)).toEqual(['Overnight oats']);
     expect(savedMeals[0].items.map((i) => [i.food_id, i.amount])).toEqual([

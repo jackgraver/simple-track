@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { SavedMeal } from "~/types/diet";
-import MacroValues from "./MacroValues.vue";
-import { formatKcal, itemsMacros } from "../domain/mealCard";
+import SimpleMacros from "~/shared/SimpleMacros.vue";
+import { itemsMacros } from "../domain/mealCard";
 
 const props = defineProps<{ item: SavedMeal }>();
 
@@ -11,12 +11,19 @@ const count = computed(() => props.item.items?.length ?? 0);
 </script>
 
 <template>
+    <!-- Same row shape as FoodDisplay so the two pickers read alike. -->
     <div class="flex min-w-0 flex-col items-start gap-1 whitespace-normal text-fg">
-        <h3 class="m-0 text-base font-semibold">{{ item.name }}</h3>
-        <span class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm text-fg-muted tabular-nums">
-            <span><span class="font-medium text-fg">{{ formatKcal(totals.calories) }}</span> kcal</span>
-            <MacroValues :macros="totals" hide-fiber />
-            <span>{{ count }} {{ count === 1 ? "item" : "items" }}</span>
-        </span>
+        <h3 class="m-0 flex items-baseline gap-2 text-base font-semibold">
+            {{ item.name }}
+            <span class="text-sm font-normal text-fg-muted">{{ count }} {{ count === 1 ? "item" : "items" }}</span>
+        </h3>
+        <SimpleMacros
+            class="flex-wrap gap-x-3"
+            :calories="totals.calories"
+            :protein="totals.protein"
+            :fat="totals.fat"
+            :carbs="totals.carbs"
+            :fiber="totals.fiber"
+        />
     </div>
 </template>
