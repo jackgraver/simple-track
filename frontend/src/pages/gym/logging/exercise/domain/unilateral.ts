@@ -183,13 +183,6 @@ export function closesPair(today: readonly SidedSet[] | null | undefined, side: 
     return openPairFor(today, side) != null;
 }
 
-/** The latest set logged today on `side`, if any (bilateral sets don't count). */
-export function lastOnSide<T extends SidedSet>(today: readonly T[] | null | undefined, side: SetSide): T | undefined {
-    const sets = today ?? [];
-    for (let i = sets.length - 1; i >= 0; i--) if (sets[i].side === side) return sets[i];
-    return undefined;
-}
-
 /** "L10 R9" style reps of a pair; uneven weights spell out each side. */
 export function formatPair(pair: SetPair<SidedSet>): { weight: number | null; text: string } {
     if (pair.both) return { weight: pair.both.set.weight, text: String(pair.both.set.reps) };
@@ -231,20 +224,4 @@ export function previousSideSet<T extends SidedSet>(
     side: SetSide,
 ): T | undefined {
     return sideSet(pairSets(previous)[pairIndex], side);
-}
-
-/**
- * The reps a new set on `side` starts on: that side's own, never the other's. Today's latest set on
- * the side (it holds where it was done), else last session's set on that side for this set number,
- * else last session's latest on that side. Null when there's nothing on that side to start from.
- */
-export function startingRepsForSide(
-    today: readonly SidedSet[] | null | undefined,
-    previous: readonly SidedSet[] | null | undefined,
-    side: SetSide,
-    pairIndex: number,
-): number | null {
-    const source =
-        lastOnSide(today, side) ?? previousSideSet(previous, pairIndex, side) ?? lastOnSide(previous, side);
-    return source ? source.reps : null;
 }

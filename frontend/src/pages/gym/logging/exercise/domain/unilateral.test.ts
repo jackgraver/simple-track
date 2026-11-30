@@ -6,14 +6,12 @@ import {
     completePairCount,
     defaultFirstSide,
     formatPair,
-    lastOnSide,
     nextPairNumber,
     nextSide,
     pairIndexOfRow,
     pairSets,
     previousSideSet,
     recommendedFirstSide,
-    startingRepsForSide,
     setsForProgression,
     sideSet,
     type SidedSet,
@@ -127,10 +125,6 @@ describe("next side and set number", () => {
         expect(defaultFirstSide(undefined)).toBe("left");
     });
 
-    it("finds the last set on a side", () => {
-        expect(lastOnSide([L(10, 30), R(10, 25), L(9, 30)], "right")?.weight).toBe(25);
-        expect(lastOnSide([B(10)], "left")).toBeUndefined();
-    });
 });
 
 describe("progression view", () => {
@@ -198,26 +192,5 @@ describe("recommendedFirstSide", () => {
     });
     it("uses the first complete pair, not later ones", () => {
         expect(recommendedFirstSide([L(10), R(8), L(9, 20), R(12, 40)])).toBe("right");
-    });
-});
-
-describe("startingRepsForSide", () => {
-    it("starts each side on its own reps from last session", () => {
-        const previous = [L(8), R(7)];
-        expect(startingRepsForSide([], previous, "left", 0)).toBe(8);
-        expect(startingRepsForSide([], previous, "right", 0)).toBe(7);
-    });
-    it("holds a side where it was last done today, whatever the other side did", () => {
-        const previous = [L(8), R(7)];
-        expect(startingRepsForSide([L(8), R(5)], previous, "left", 1)).toBe(8);
-        expect(startingRepsForSide([L(8), R(5), L(6)], previous, "left", 2)).toBe(6);
-        expect(startingRepsForSide([L(8), R(5), L(6)], previous, "right", 2)).toBe(5);
-    });
-    it("ignores the other side when a side has nothing to start from", () => {
-        expect(startingRepsForSide([R(3)], [R(7)], "left", 1)).toBeNull();
-        expect(startingRepsForSide([R(3)], [L(8), R(7)], "left", 1)).toBe(8);
-    });
-    it("starts with nothing when there's no history on the side", () => {
-        expect(startingRepsForSide([], undefined, "left", 0)).toBeNull();
     });
 });
