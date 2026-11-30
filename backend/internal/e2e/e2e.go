@@ -17,6 +17,7 @@ package e2e
 
 import (
 	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -39,7 +40,7 @@ func Install(router *gin.Engine, db *gorm.DB) {
 	if env.IsProduction() {
 		log.Fatal("e2e: this binary was built with -tags e2e and must not run in production")
 	}
-	log.Print("e2e: test-only endpoints enabled under /__e2e")
+	slog.Warn("e2e test-only endpoints enabled under /__e2e", "event", "e2e.enabled")
 	s := newState(router, db)
 	// Reset and seed profiles truncate and reseed as the schema owner, like cmd/e2eseed. The
 	// server's own pool is the app role, which may not TRUNCATE or restart sequences.

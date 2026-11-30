@@ -2,7 +2,7 @@ package database
 
 import (
 	"fmt"
-	"log"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -72,11 +72,15 @@ func Open(dsn string, pool Pool) (*gorm.DB, error) {
 				return nil, derr
 			}
 			pool.apply(sqlDB)
-			log.Printf("postgres: connected (%s)", pool)
+			if err := Instrument(db); err != nil {
+				return nil, err
+			}
+			slog.Info("postgres: connected", slog.String("event", "db.connected"), slog.String("pool", pool.String()))
 			return db, nil
 		}
 		if attempt < maxAttempts {
-			log.Printf("postgres failed connection: %d remaining", maxAttempts-attempt)
+			slog.Warn("postgres connection failed, retrying", slog.String("event", "db.connect_retry"),
+				slog.Int("remaining", maxAttempts-attempt), slog.Any("err", err))
 			time.Sleep(retryDelay)
 		}
 	}
@@ -111,7 +115,7 @@ func AppDSN() (string, error) {
 func OwnerDSN() (string, error) {
 	d := env.OptionalString("DATABASE_OWNER_URL")
 	if d == "" {
-		log.Printf("database: DATABASE_OWNER_URL not set; using the app DSN as the owner")
+		slog.Warn("database: DATABASE_OWNER_URL not set; using the app DSN as the owner", slog.String("event", "db.owner_url_missing"))
 		return AppDSN()
 	}
 	if env.IsProduction() {

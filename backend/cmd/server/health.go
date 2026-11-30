@@ -2,9 +2,10 @@ package main
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"time"
+
+	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -20,7 +21,7 @@ func healthHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if err := pingDB(c.Request.Context(), db); err != nil {
 			// Details go to the log, not the response: /health is public.
-			log.Printf("health: database unreachable: %v", err)
+			logx.From(c).Error("health check failed", "event", "health.db_unreachable", "err", err)
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unavailable"})
 			return
 		}
