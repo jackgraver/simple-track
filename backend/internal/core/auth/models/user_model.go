@@ -14,7 +14,7 @@ type User struct {
 	Email     string `json:"email" gorm:"uniqueIndex"`
 	BirthYear *int   `json:"birth_year"`
 	IsAdmin   bool   `json:"is_admin" gorm:"not null;default:false"`
-	// ProfileColor is the avatar fill, as #rrggbb. The default matches migration 0018.
+	// ProfileColor is the avatar fill, as #rrggbb. The default matches migration 0019.
 	ProfileColor string `json:"profile_color" gorm:"not null;default:'#d4d4d8'"`
 	// TokenVersion is copied into every JWT; bumping it revokes all of the user's sessions.
 	// Starts at 1, so a token with no version (0) never matches.
