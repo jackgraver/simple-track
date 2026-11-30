@@ -30,7 +30,7 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             :aria-current="selected ? 'true' : undefined"
             class="flex min-h-touch min-w-0 flex-1 items-center gap-3 py-2 text-left text-base text-fg no-underline lg:min-h-row lg:text-sm"
             :class="[
-                flush ? '' : 'px-3 lg:px-4',
+                flush ? 'px-2' : 'px-3 lg:px-4',
                 interactive
                     ? 'cursor-pointer active:bg-surface-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
                     : '',

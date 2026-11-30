@@ -18,7 +18,7 @@ const props = defineProps<{
     displayComponent?: Component;
     prefilter?: any[];
     autoFocus?: boolean;
-    /** Drop the rows' horizontal padding (the host card already pads). */
+    /** Text aligns with the search box; the row highlight extends 0.5rem beyond it. */
     flush?: boolean;
     /** When set, TanStack Query uses this key (e.g. share cache with useWorkoutExercisesAllQuery). */
     queryKey?: readonly unknown[];
@@ -200,7 +200,8 @@ watch(isPending, (pending) => {
             @focusin="isFocused = true"
             @focusout="isFocused = false"
         />
-        <div ref="itemsContainer" class="min-h-0 overflow-auto max-lg:max-h-[min(45dvh,20rem)] lg:flex-1">
+        <!-- flush: the list widens into the root p-2 and rows pad px-2, so the highlight gets breathing room while text stays aligned. -->
+        <div ref="itemsContainer" class="min-h-0 overflow-auto max-lg:max-h-[min(45dvh,20rem)] lg:flex-1" :class="flush ? '-mx-2' : ''">
             <SkeletonList v-if="isPending && showSkeleton" :rows="4" :leading="false" />
             <List v-else-if="!isPending">
                 <ListRow
