@@ -170,8 +170,22 @@ const editingRow = computed(() =>
 );
 /** Today's list shows paired cards (any set has a side), same rule as TodayVsLastList. */
 const pairedView = computed(() => hasSides(session.loggedSets));
-const deleteEditedSide = () => {
-    if (session.editingSetIndex != null) session.deleteSet(session.editingSetIndex);
+// Asks first, like the ✕ on the plain list (TodayVsLastList).
+const deleteEditedSide = async () => {
+    const index = session.editingSetIndex;
+    const row = editingRow.value;
+    if (index == null || !row) return;
+    const ok = await dialogManager.confirm({
+        title: row.side
+            ? `Confirm Delete Set ${session.currentSetNumber} ${sideLabel(row.side)} Side`
+            : `Confirm Delete Set ${session.currentSetNumber}`,
+        confirmText: "Delete",
+        cancelText: "Cancel",
+        tone: "danger",
+        buttonAlign: "center",
+    });
+    // The row may have moved while the dialog was open; delete only if it's still the one being edited.
+    if (ok && session.editingSetIndex === index && editingRow.value === row) session.deleteSet(index);
 };
 
 // Tap a set in the list below to edit it with the slider; tap it again (or "Back to set N") to stop.
