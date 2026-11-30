@@ -33,6 +33,7 @@ import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSess
 import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
+import UnsavedSetsDialog from "../dialog/UnsavedSetsDialog.vue";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
@@ -213,7 +214,18 @@ const selectSet = (index: number, row?: HTMLElement) => {
     }
 };
 
-const finish = () => {
+const finish = async () => {
+    const failed = session.loggedSets.filter((s) => s.status === "error").length;
+    const pendingCount = session.loggedSets.filter((s) => s.status === "pending").length;
+    if (failed + pendingCount > 0) {
+        const action = await dialogManager.custom<"retry">({
+            title: "Sets not saved yet",
+            component: UnsavedSetsDialog,
+            componentProps: { failed, pending: pendingCount },
+        });
+        if (action === "retry") session.retryUnsaved();
+        return;
+    }
     if (session.finishLogging()) {
         view.value = "next";
         scrollToTop();

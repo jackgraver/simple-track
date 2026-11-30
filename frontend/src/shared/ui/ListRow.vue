@@ -3,7 +3,14 @@ import { computed, useAttrs } from "vue";
 import { RouterLink } from "vue-router";
 
 defineOptions({ inheritAttrs: false });
-const props = defineProps<{ to?: string; selected?: boolean; flush?: boolean; pending?: boolean; disabled?: boolean }>();
+const props = defineProps<{
+    to?: string;
+    selected?: boolean;
+    flush?: boolean;
+    pending?: boolean;
+    disabled?: boolean;
+    error?: boolean;
+}>();
 const attrs = useAttrs();
 
 // RouterLink for `to`, <button> when a click handler is attached, otherwise a plain <div>.
@@ -19,6 +26,7 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
         :class="[
             pending ? 'opacity-60' : '',
             disabled ? 'opacity-50' : '',
+            error ? 'ring-1 ring-inset ring-danger' : '',
             selected ? 'bg-surface-2' : '',
             interactive ? 'transition-colors duration-100 hover:bg-surface-3' : '',
         ]"
@@ -46,6 +54,9 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
                 <slot name="trailing" />
             </span>
         </component>
+        <span v-if="pending" aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden">
+            <span class="block h-full w-1/3 animate-row-loading bg-accent motion-reduce:animate-none"></span>
+        </span>
         <!-- Always visible, at every width: a sibling of the main element so a clickable row can hold a
              44px IconButton or a Menu trigger without nesting buttons. -->
         <div v-if="$slots.end" class="flex shrink-0 items-center gap-1 pr-1 lg:pr-2"><slot name="end" /></div>
