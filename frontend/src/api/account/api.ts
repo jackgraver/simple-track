@@ -1,6 +1,11 @@
 import { apiClient, apiGET, apiPOST } from "~/api/client";
 import type { AuthResponse } from "~/composables/auth/useAuth";
 
+/** Saves the signed-in user's avatar colour (#rrggbb). */
+export function updateProfileColor(color: string) {
+    return apiClient.patch("/auth/me", { profile_color: color });
+}
+
 /** A row of the admin's user list (GET /admin/users). */
 export interface AdminUser {
     id: number;
