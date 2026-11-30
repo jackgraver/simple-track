@@ -3,11 +3,10 @@ import { expect, test, waitForApi } from '../../fixtures';
 import { LAST_WEEK, LEGS, SETS, TODAY, logButton, openExercise, setReps, setRow, setsList } from './logger';
 
 // The workout session: the session list (/gym/logging) and the per-exercise logger's session flow
-// (Up next, Finish, weight/plates setup, save failures, offline). Today is "Legs" (exercises 9-12).
+// (Finish back to the list, weight/plates setup, save failures, offline). Today is "Legs" (exercises 9-12).
 
-const sessionList = (page: Page) => page.getByRole('region', { name: 'Session' });
-/** A step row on the session list; its name reads "<name>[ , done| , up next] <detail>". */
-const stepRow = (page: Page, name: string) => sessionList(page).getByRole('button', { name: new RegExp(`^${name}\\b`) });
+/** A step on the session list (up next card, "Also left" or "Done"); a done row reads "<name> , done <detail>". */
+const stepRow = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}\\b`) });
 const setupCard = (page: Page) => page.getByRole('button', { name: /Change weight and setup$/ });
 
 /** A reload that starts from the server's state only: the logger keeps its draft in sessionStorage. */
@@ -28,8 +27,9 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
       await expect(stepRow(page, ex.name)).toBeVisible();
       await expect(stepRow(page, ex.name)).not.toHaveAccessibleName(/, done/);
     }
-    await expect(stepRow(page, LEGS.rdl.name)).toHaveAccessibleName(/, up next/);
-    await expect(page.getByRole('heading', { name: 'Romanian Deadlift', level: 2 })).toBeVisible(); // the Up next card
+    await expect(page.getByRole('region', { name: 'Up next' })).toContainText('Romanian Deadlift');
+    await expect(page.getByRole('region', { name: 'Also left' })).toContainText('Leg Press');
+    await expect(page.getByRole('region', { name: 'Done' })).toContainText('Back Squat');
 
     await stepRow(page, LEGS.legPress.name).click();
     await expect(page).toHaveURL(/\/gym\/logging\/11$/);
@@ -47,8 +47,8 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await saved;
 
     await page.getByRole('button', { name: 'Finish Back Squat' }).click();
-    await expect(page.getByRole('heading', { name: 'Up next' })).toBeVisible();
-    await expect(page.getByLabel('Finished exercise')).toContainText('100 lb × 8');
+    await expect(page).toHaveURL(/\/gym\/logging(\?.*)?$/);
+    await expect(page.getByRole('region', { name: 'Done' })).toContainText('100 lb × 8');
     const upNext = page.getByRole('region', { name: 'Up next' });
     await expect(upNext).toContainText('Romanian Deadlift');
     await expect(page.getByRole('region', { name: 'Also left' })).toContainText('Leg Press');
@@ -74,8 +74,6 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(setRow(page, 1)).toContainText('50 × 10');
     await saved;
     await page.getByRole('button', { name: 'Finish Leg Curl' }).click();
-    await expect(page.getByText("Everything's logged")).toBeVisible();
-    await page.getByRole('button', { name: 'Back to session' }).click();
 
     // 100x8 + 100x8 + 80x10 + 200x12 + 50x10 = 5,300 lb over 5 sets and 48 reps.
     const expectComplete = async () => {

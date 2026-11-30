@@ -6,8 +6,7 @@ import { LEGS_PLAN, pickSliderValue } from './logger';
 // (/gym/logging/mobility/pre|post). The seed plans neither, so each test plans them on today's
 // "Legs" plan through the plan endpoints.
 
-const sessionList = (page: Page) => page.getByRole('region', { name: 'Session' });
-const stepRow = (page: Page, name: string) => sessionList(page).getByRole('button', { name: new RegExp(`^${name}\\b`) });
+const stepRow = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}\\b`) });
 
 test.describe('gym cardio', { tag: ['@gym'] }, () => {
   test('planned cardio: logging minutes marks the step done, and it persists', async ({ page, api }) => {
@@ -58,8 +57,8 @@ test.describe('gym mobility', { tag: ['@gym'] }, () => {
   test('warmup: ticked items stay ticked after a reload; all ticked marks the step done', async ({ page, api }) => {
     await api.setPlannedMobility(LEGS_PLAN, { pre: ['Leg swings', 'Hip circles'], post: ['Pigeon stretch'] });
     await page.goto('/gym/logging');
-    await expect(stepRow(page, 'Dynamic warmup')).toHaveAccessibleName(/^Dynamic warmup , up next 2 items$/);
-    await page.getByRole('button', { name: 'Start warmup' }).click();
+    await expect(stepRow(page, 'Dynamic warmup')).toHaveAccessibleName(/^Dynamic warmup 2 items$/);
+    await stepRow(page, 'Dynamic warmup').click(); // the up next card
 
     await expect(page).toHaveURL(/\/gym\/logging\/mobility\/pre$/);
     await expect(page.getByRole('heading', { name: 'Dynamic warmup' })).toBeVisible();
