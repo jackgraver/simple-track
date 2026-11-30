@@ -1,5 +1,5 @@
 import type { SetSide } from "~/types/workout";
-import type { SidedSet } from "./unilateral";
+import { hasSides, type SidedSet } from "./unilateral";
 
 /** Reps a draft starts on when there is nothing to copy them from. */
 export const DEFAULT_REPS = 6;
@@ -33,10 +33,12 @@ export function setBeforeDraft<T extends SidedSet>(
  * - A side's set 1: the reps of the FIRST set last session on that side at the draft's `weight`
  *   (100,100,105,105 at 105 -> the first 105; 10x9 then 15x7 at 15 -> 7). The start weight is last
  *   session's final weight, so this is usually its first set at that weight.
- * - Otherwise 6: no history, a weight last session never used (the rollover increase, or one picked
- *   by hand), or a unilateral side looking at side-less (bilateral) history.
+ * - Otherwise 6: no history, or a weight last session never used (the rollover increase, or one
+ *   picked by hand).
  *
- * Unilateral lookups never cross sides: left reads left, right reads right.
+ * Unilateral lookups never cross sides: left reads left, right reads right. The exception is history
+ * with no sides at all (logged before the exercise went unilateral): each side reads it as its own,
+ * so 10x9 last time starts each side at 10 x 9.
  */
 export function initialReps(
     previous: readonly SidedSet[] | null | undefined,
@@ -46,6 +48,7 @@ export function initialReps(
 ): number {
     const before = setBeforeDraft(today, side);
     if (before) return before.reps;
-    const first = (previous ?? []).find((s) => onSide(s, side, false) && s.weight === weight);
+    const lookupSide = hasSides(previous) ? side : null;
+    const first = (previous ?? []).find((s) => onSide(s, lookupSide, false) && s.weight === weight);
     return first?.reps ?? DEFAULT_REPS;
 }

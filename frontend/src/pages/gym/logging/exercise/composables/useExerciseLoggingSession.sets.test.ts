@@ -336,14 +336,14 @@ describe("unilateral reps, per side", () => {
         expect(s.currentReps).toBe(10);
     });
 
-    it("history without sides starts each side at 6, at last session's weight", () => {
+    it("history without sides starts each side at last session's weight and reps", () => {
         qc.setQueryData(KEY, {
             ...day(),
             planned_exercises: [{ planned: uni, logged: undefined, previous: logged([set(1, "p0", 9), set(2, "p1", 9)]) }],
         });
         const s = openSession();
         expect(s.currentWeight).toBe(100);
-        expect(s.currentReps).toBe(6);
+        expect(s.currentReps).toBe(9);
     });
 });
 

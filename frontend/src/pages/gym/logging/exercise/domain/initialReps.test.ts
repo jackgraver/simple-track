@@ -77,7 +77,9 @@ const cases: Case[] = [
         weight: 25,
         want: 6,
     },
-    { name: "side-less (bilateral) history -> 6", previous: [B(10, 9), B(10, 9)], side: "left", weight: 10, want: 6 },
+    { name: "side-less (bilateral) history: each side reads it", previous: [B(10, 9), B(10, 8)], side: "left", weight: 10, want: 9 },
+    { name: "side-less history, right side too", previous: [B(10, 9), B(10, 8)], side: "right", weight: 10, want: 9 },
+    { name: "side-less history at an unused weight -> 6", previous: [B(10, 9)], side: "left", weight: 15, want: 6 },
     { name: "unilateral, no history -> 6", side: "right", weight: 0, want: 6 },
     { name: "unilateral rollover increase -> 6", previous: [L(20, 12), R(20, 12)], side: "left", weight: 25, want: 6 },
 
