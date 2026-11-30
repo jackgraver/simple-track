@@ -52,6 +52,17 @@ func CreateUser(ctx context.Context, user *models.User) error {
 	return err
 }
 
+func UpdateUserProfileColor(ctx context.Context, id uint, color string) (models.User, error) {
+	result := database.From(ctx).Model(&models.User{}).Where("id = ?", id).Update("profile_color", color)
+	if result.Error != nil {
+		return models.User{}, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return models.User{}, gorm.ErrRecordNotFound
+	}
+	return FindUserByID(ctx, id)
+}
+
 func UpdateUserBirthYear(ctx context.Context, id uint, birthYear *int) (models.User, error) {
 	result := database.From(ctx).Model(&models.User{}).Where("id = ?", id).Update("birth_year", birthYear)
 	if result.Error != nil {

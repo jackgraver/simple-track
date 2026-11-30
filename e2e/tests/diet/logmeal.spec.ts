@@ -92,7 +92,7 @@ test.describe('diet: log meal', { tag: ['@diet'] }, () => {
     await expect(loggedRegion(page).getByRole('button', { name: /^Yogurt bowl 205 kcal/ })).toBeVisible();
 
     await openLog(page);
-    await expect(savedPicker(page).getByRole('button', { name: /^Yogurt bowl 205 kcal/ })).toBeVisible();
+    await expect(savedPicker(page).getByRole('button', { name: /^Yogurt bowl\s+2 items\s+205(\.\d+)?C/ })).toBeVisible();
     const savedMeals = (await api.savedMeals()).saved_meals;
     expect(savedMeals.map((m) => m.name)).toEqual(['Yogurt bowl']);
     expect(savedMeals[0].items.map((i) => [i.food_id, i.amount])).toEqual([
@@ -132,7 +132,7 @@ test.describe('diet: log meal', { tag: ['@diet'] }, () => {
       [FOODS.rice.id, 2],
     ]);
     await openLog(page);
-    await expect(savedPicker(page).getByRole('button', { name: /^Chicken and rice 425 kcal/ })).toBeVisible();
+    await expect(savedPicker(page).getByRole('button', { name: /^Chicken and rice\s+2 items\s+425(\.\d+)?C/ })).toBeVisible();
   });
 
   test('group two items, name the group, log: the group survives in the logged meal', async ({ page, api }) => {

@@ -45,6 +45,11 @@ export const Showcase: Story = {
                 Squat (pending)
                 <template #subtitle>Saving…</template>
             </ListRow>
+            <ListRow error>
+                <template #leading><Dumbbell class="size-5" /></template>
+                Romanian deadlift (failed to save)
+                <template #subtitle>Red ring until retried</template>
+            </ListRow>
             <ListRow disabled>
                 <template #leading><Dumbbell class="size-5" /></template>
                 Deadlift (disabled)

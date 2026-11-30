@@ -84,45 +84,6 @@ export function formatWeightDelta(delta: number): string {
     return `${delta > 0 ? "+" : "−"}${Math.abs(delta)}`;
 }
 
-/** Live check of today's sets: where does the next session start, and does it go up? */
-export type ProgressVerdict = {
-    hit: number;
-    total: number;
-    rollover: number;
-    /** Every set at one weight and every set hit the rollover. */
-    onTrack: boolean;
-    /** Today's final set weight: where the next session starts (before any increase). */
-    nextWeight: number;
-    dropped: boolean;
-    mixed: boolean;
-};
-
-export function progressVerdict(
-    loggedSets: readonly SetLike[],
-    repRollover: number | null | undefined,
-): ProgressVerdict | null {
-    const outcome = sessionOutcome(loggedSets, repRollover);
-    if (!outcome || outcome.rollover == null || outcome.hit == null) return null;
-    return {
-        hit: outcome.hit,
-        total: outcome.total,
-        rollover: outcome.rollover,
-        onTrack: outcome.earned,
-        nextWeight: outcome.startWeight,
-        dropped: outcome.dropped,
-        mixed: !outcome.sameWeight,
-    };
-}
-
-/** The verdict line: live while logging, or `finished` on the "Up next" screen. */
-export function verdictText(v: ProgressVerdict, finished = false): string {
-    if (v.dropped) return `Dropped to ${v.nextWeight} lb · start at ${v.nextWeight} next time`;
-    if (v.mixed) return `Mixed weights · start at ${v.nextWeight} next time`;
-    const tally = `${v.hit}/${v.total} sets hit ${v.rollover}`;
-    if (v.onTrack) return `${tally} · ${finished ? "goes up next time" : "on track to go up"}`;
-    return `${tally} · ${finished ? "same weight next time" : `stay at ${v.nextWeight} next time`}`;
-}
-
 /** Only settings with a label; values may be blank (shown as a placeholder). */
 export function visibleMachineSettings(settings: readonly MachineSetting[] | null | undefined): MachineSetting[] {
     return (settings ?? []).filter((s) => s && typeof s.label === "string" && s.label.trim() !== "");

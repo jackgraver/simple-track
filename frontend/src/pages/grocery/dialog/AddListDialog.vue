@@ -98,10 +98,6 @@ function onTextKeydown(event: KeyboardEvent) {
 <template>
     <div class="flex w-full flex-col gap-3 text-left">
         <template v-if="rows === null">
-            <p class="m-0 text-sm text-fg-muted">
-                Paste a list: one item per line, or separated by commas.
-                Items are matched to things you've bought before.
-            </p>
             <div ref="textWrap" @keydown="onTextKeydown">
                 <Textarea
                     v-model="text"

@@ -17,21 +17,22 @@ import {
     parseWeightSetup,
     type WeightSetupDialogResult,
 } from "../domain/weightSetup";
-import { overloadStatus, plannedSetCount, progressVerdict, visibleMachineSettings } from "../domain/liveLogging";
+import { overloadStatus, plannedSetCount, visibleMachineSettings } from "../domain/liveLogging";
 import {
     completePairCount,
     hasSides,
     isOpen,
     pairSets,
     previousSideSet,
+    recommendedFirstSide,
     setsForProgression,
     sideLabel,
 } from "../domain/unilateral";
 import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSession";
 import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
-import NotesSheet from "../dialog/NotesSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
+import UnsavedSetsDialog from "../dialog/UnsavedSetsDialog.vue";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
@@ -59,12 +60,7 @@ const exerciseGroup = computed(() => {
     if (exerciseId.value == null || pending.value) return null;
     return findExerciseGroupByExerciseId(log.value, exerciseId.value);
 });
-const session = useExerciseLoggingSession({
-    exerciseGroup,
-    pending,
-    offset,
-    router,
-});
+const session = useExerciseLoggingSession({ exerciseGroup, pending, offset, router });
 
 /* ---------- exercise facts ---------- */
 const exercise = computed(() => session.exerciseGroup?.planned ?? session.exerciseGroup?.logged?.exercise ?? null);
@@ -84,8 +80,7 @@ const previousSets = computed(() =>
 const previousForProgression = computed(() => setsForProgression(previousSets.value));
 const repRollover = computed(() => {
     const g = session.exerciseGroup;
-    const rollover =
-        g?.planned?.rep_rollover ?? g?.logged?.exercise?.rep_rollover ?? g?.previous?.exercise?.rep_rollover;
+    const rollover = g?.planned?.rep_rollover ?? g?.logged?.exercise?.rep_rollover ?? g?.previous?.exercise?.rep_rollover;
     return typeof rollover === "number" && Number.isFinite(rollover) && rollover > 0 ? rollover : undefined;
 });
 const loadType = computed<ExerciseLoadType>(
@@ -116,15 +111,13 @@ const targetSets = computed(() => plannedSetCount(previousForProgression.value))
 const plannedDone = computed(() => loggedCount.value >= targetSets.value && !pairOpen.value);
 const editing = computed(() => session.editingSetIndex != null);
 const overload = computed(() => overloadStatus(previousForProgression.value, repRollover.value, session.currentWeight));
-const verdict = computed(() => progressVerdict(setsForProgression(session.loggedSets), repRollover.value));
 
 /* ---------- reps slider ---------- */
 const extraSetOpen = ref(false);
 const showSlider = computed(() => editing.value || !plannedDone.value || extraSetOpen.value);
 const previousRep = computed(() => {
     const side = session.currentSide;
-    if (!side)
-        return previousRepsForSetAtWeight(previousSets.value, session.currentSetNumber - 1, session.currentWeight);
+    if (!side) return previousRepsForSetAtWeight(previousSets.value, session.currentSetNumber - 1, session.currentWeight);
     const lastTime = previousSideSet(previousSets.value, session.currentSetNumber - 1, side);
     return previousRepsForSetAtWeight(lastTime ? [lastTime] : [], 0, session.currentWeight);
 });
@@ -134,54 +127,59 @@ const sideOptions: { label: string; value: SetSide }[] = [
     { label: "Left", value: "left" },
     { label: "Right", value: "right" },
 ];
-// The first side is asked for when Set 1 is logged (FirstSideDialog), so until then no side is shown.
-const askFirstSide = computed(() => session.unilateral && !editing.value && session.loggedSets.length === 0);
-const sideSuffix = computed(() =>
-    session.currentSide && !askFirstSide.value ? ` · ${sideLabel(session.currentSide)}` : "",
-);
+const sideSuffix = computed(() => (session.currentSide ? ` · ${sideLabel(session.currentSide)}` : ""));
 // Only to fix a logged set's side: new sides just alternate.
 const showSidePicker = computed(() => editing.value && session.currentSide != null);
 const sliderMarkers = computed(() => {
-    const markers: {
-        value: number;
-        label: string;
-        color?: "orange";
-        labelPosition?: "bottom";
-    }[] = [];
+    const markers: { value: number; label: string; color?: "orange"; labelPosition?: "bottom" }[] = [];
     if (previousRep.value != null) {
-        markers.push({
-            value: previousRep.value,
-            label: "Last time",
-            color: "orange",
-            labelPosition: "bottom",
-        });
+        markers.push({ value: previousRep.value, label: "Last time", color: "orange", labelPosition: "bottom" });
     }
     if (repRollover.value != null) markers.push({ value: repRollover.value, label: "Rollover" });
     return markers;
 });
 
 /* ---------- view ---------- */
-const setupOpen = ref(false);
-const setupExpanded = computed(() => session.loggedSets.length === 0 || setupOpen.value);
+// Expanded until the first set is logged; after that it is the one-line summary (tap opens the weight sheet).
+const setupExpanded = computed(() => session.loggedSets.length === 0);
 watch(exerciseId, () => {
-    setupOpen.value = false;
     extraSetOpen.value = false;
 });
+
+/* ---------- first side (unilateral) ---------- */
+// Asked on entering a unilateral exercise that has no sets yet, before anything can be logged. Asked
+// once per visit: deleting every set later doesn't bring it back. ✕ or Esc backs out to the list.
+const sideAskedFor = ref<string | null>(null);
+const recommendedSide = computed(() => recommendedFirstSide(previousSets.value));
+const needsFirstSide = computed(
+    () =>
+        exerciseId.value != null &&
+        session.unilateral &&
+        session.loggedSets.length === 0 &&
+        sideAskedFor.value !== String(exerciseId.value),
+);
+const askFirstSide = async () => {
+    sideAskedFor.value = String(exerciseId.value);
+    const side = await dialogManager.custom<SetSide>({
+        title: "Which side first?",
+        component: FirstSideDialog,
+        componentProps: { side: recommendedSide.value ?? session.currentSide ?? "left", recommended: recommendedSide.value },
+    });
+    if (side == null) {
+        goBackToLogging();
+        return;
+    }
+    session.setSide(side);
+};
+watch(needsFirstSide, (need) => {
+    if (need) void askFirstSide();
+}, { immediate: true });
 
 /* ---------- actions ---------- */
 // No scrolling after a log: the clock is already at the top, and a jump on top of the setup card
 // collapsing read as a flicker on the phone. No busy state either: the set appears on tap
 // (optimistic, saved in the background; a failed save is marked in the list below).
-const logSet = async () => {
-    if (askFirstSide.value && session.currentSide) {
-        const side = await dialogManager.custom<SetSide>({
-            title: "Which side was that?",
-            component: FirstSideDialog,
-            componentProps: { side: session.currentSide },
-        });
-        if (side == null) return;
-        session.setSide(side);
-    }
+const logSet = () => {
     if (session.addNextSet()) extraSetOpen.value = false;
 };
 
@@ -190,8 +188,22 @@ const editingRow = computed(() =>
 );
 /** Today's list shows paired cards (any set has a side), same rule as TodayVsLastList. */
 const pairedView = computed(() => hasSides(session.loggedSets));
-const deleteEditedSide = () => {
-    if (session.editingSetIndex != null) session.deleteSet(session.editingSetIndex);
+// Asks first, like the ✕ on the plain list (TodayVsLastList).
+const deleteEditedSide = async () => {
+    const index = session.editingSetIndex;
+    const row = editingRow.value;
+    if (index == null || !row) return;
+    const ok = await dialogManager.confirm({
+        title: row.side
+            ? `Confirm Delete Set ${session.currentSetNumber} ${sideLabel(row.side)} Side`
+            : `Confirm Delete Set ${session.currentSetNumber}`,
+        confirmText: "Delete",
+        cancelText: "Cancel",
+        tone: "danger",
+        buttonAlign: "center",
+    });
+    // The row may have moved while the dialog was open; delete only if it's still the one being edited.
+    if (ok && session.editingSetIndex === index && editingRow.value === row) session.deleteSet(index);
 };
 
 // Tap a set in the list below to edit it with the slider; tap it again (or "Back to set N") to stop.
@@ -209,7 +221,18 @@ const selectSet = (index: number, row?: HTMLElement) => {
     }
 };
 
-const finish = () => {
+const finish = async () => {
+    const failed = session.loggedSets.filter((s) => s.status === "error").length;
+    const pendingCount = session.loggedSets.filter((s) => s.status === "pending").length;
+    if (failed + pendingCount > 0) {
+        const action = await dialogManager.custom<"retry">({
+            title: "Sets not saved yet",
+            component: UnsavedSetsDialog,
+            componentProps: { failed, pending: pendingCount },
+        });
+        if (action === "retry") session.retryUnsaved();
+        return;
+    }
     // Back to the session list, where the next exercise is waiting.
     if (session.finishLogging()) goBackToLogging();
 };
@@ -256,26 +279,13 @@ const openWeightSheet = async () => {
     if (result.action === "plates") await openPlatesDialog();
 };
 
-const openNotes = async () => {
-    const result = await dialogManager.custom<string>({
-        title: `Notes · ${exerciseName.value}`,
-        component: NotesSheet,
-        componentProps: { notes: session.notes },
-    });
-    if (result != null) session.updateNotes(result);
-};
-
 const openProgression = () => {
     const id = exerciseId.value;
     if (id == null) return;
     void dialogManager.custom<void>({
         title: `${exerciseName.value} Progression`,
         component: ExerciseProgressionChartPanel,
-        componentProps: {
-            exerciseId: id,
-            lastTimeSets: previousForProgression.value,
-            initialRange: "6m",
-        },
+        componentProps: { exerciseId: id, lastTimeSets: previousForProgression.value, initialRange: "6m" },
         wide: true,
     });
 };
@@ -326,10 +336,7 @@ const openProgression = () => {
             />
         </section>
         <section v-if="showSlider" class="flex flex-col gap-1" aria-label="Reps">
-            <p
-                class="m-0 text-xs font-semibold tracking-wide uppercase"
-                :class="editing ? 'text-accent' : 'text-fg-muted'"
-            >
+            <p class="m-0 text-xs font-semibold tracking-wide uppercase" :class="editing ? 'text-accent' : 'text-fg-muted'">
                 {{ editing ? `Editing set ${session.currentSetNumber}${sideSuffix}` : "Reps" }}
             </p>
             <NumberSlider
@@ -343,9 +350,7 @@ const openProgression = () => {
         </section>
 
         <!-- Pinned above the tab bar so Log/Finish stays on screen on short phones. -->
-        <div
-            class="sticky bottom-at-tabbar z-raised -mx-4 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:p-0"
-        >
+        <div class="sticky bottom-at-tabbar z-raised -mx-4 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:p-0">
             <Button v-if="showSlider" variant="primary" size="lg" block @click="logSet">
                 {{
                     editing
@@ -368,13 +373,7 @@ const openProgression = () => {
                 Cancel extra set
             </Button>
             <!-- The paired cards have no ✕: a side (or a bilateral set among them) is deleted from its edit mode. -->
-            <Button
-                v-if="editing && editingRow && pairedView"
-                variant="danger"
-                size="lg"
-                block
-                @click="deleteEditedSide"
-            >
+            <Button v-if="editing && editingRow && pairedView" variant="danger" size="lg" block @click="deleteEditedSide">
                 {{
                     editingRow.side
                         ? `Delete ${sideLabel(editingRow.side).toLowerCase()} side`
@@ -382,20 +381,18 @@ const openProgression = () => {
                 }}
             </Button>
         </div>
-
         <div class="mt-4 flex flex-col gap-4 border-t border-dashed border-line pt-6">
             <TodayVsLastList
                 :sets="session.loggedSets"
                 :previous="previousSets"
                 :done="loggedCount"
-                :verdict="verdict"
                 :editing-index="session.editingSetIndex"
                 :target="targetSets"
                 @select="selectSet"
                 @delete="session.deleteSet"
                 @retry="session.retrySet"
             />
-            <div class="flex flex-wrap gap-x-2 gap-y-1">
+            <div class="flex justify-center">
                 <Button
                     v-if="session.loggedSets.length > 0 && !plannedDone && !editing"
                     variant="ghost"
@@ -403,12 +400,6 @@ const openProgression = () => {
                     @click="finish"
                 >
                     Finish early
-                </Button>
-                <Button variant="ghost" size="sm" @click="openNotes">{{
-                    session.notes ? "Edit notes" : "Add notes"
-                }}</Button>
-                <Button v-if="session.loggedSets.length > 0" variant="ghost" size="sm" @click="setupOpen = !setupOpen">
-                    {{ setupOpen ? "Hide setup" : "Show setup" }}
                 </Button>
             </div>
         </div>
