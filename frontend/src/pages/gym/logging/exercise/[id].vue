@@ -23,6 +23,7 @@ const {
     loggedCardio,
     loggedPreMobility,
     loggedPostMobility,
+    completedAt,
     savePreMobility,
     savePostMobility,
     refetch,
@@ -61,6 +62,15 @@ const mobilityLoggedForRoute = computed(() => {
 
 const exerciseNotInDay = computed(
     () => loggingKind.value === "exercise" && !pending.value && !error.value && !exerciseGroupForShell.value,
+);
+
+// A finished day is read-only: amending starts with "Edit workout" on the session list.
+watch(
+    completedAt,
+    (done) => {
+        if (done) goBackToLogging();
+    },
+    { immediate: true },
 );
 
 watch(

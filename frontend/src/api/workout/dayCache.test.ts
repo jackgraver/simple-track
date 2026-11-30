@@ -4,6 +4,9 @@ import type { WorkoutLogsPreviousResponse } from "~/api/workout/api";
 import type { Exercise, LoggedExercise } from "~/types/workout";
 import {
     addExerciseGroup,
+    applyDayState,
+    dayState,
+    withDayState,
     applyAddedExercise,
     removeExerciseGroup,
     restoreCardio,
@@ -100,5 +103,29 @@ describe("add / remove exercise", () => {
         const removed = removeExerciseGroup(removeExerciseGroup(d, 1), 2);
         const back = restoreExerciseGroup(restoreExerciseGroup(removed, d, 1), d, 2);
         expect(back.planned_exercises).toEqual(d.planned_exercises);
+    });
+});
+
+describe("day state (done stamp, skipped steps)", () => {
+    it("skips and unskips steps without duplicates", () => {
+        const a = applyDayState(base(), { date: "d", kind: "skip", keys: ["lift-1", "cardio"], skipped: true });
+        expect(a.day.skipped_steps).toEqual(["lift-1", "cardio"]);
+        const b = applyDayState(a, { date: "d", kind: "skip", keys: ["lift-1"], skipped: true });
+        expect(b.day.skipped_steps).toEqual(["cardio", "lift-1"]);
+        const c = applyDayState(b, { date: "d", kind: "skip", keys: ["cardio"], skipped: false });
+        expect(c.day.skipped_steps).toEqual(["lift-1"]);
+    });
+
+    it("complete stamps once and skips the given steps; reopen clears only the stamp; rollback restores both", () => {
+        const start = base();
+        const done = applyDayState(start, { date: "d", kind: "complete", skipSteps: ["warmup"] });
+        expect(done.day.completed_at).toBeTruthy();
+        expect(done.day.skipped_steps).toEqual(["warmup"]);
+        const again = applyDayState(done, { date: "d", kind: "complete", skipSteps: [] });
+        expect(again.day.completed_at).toBe(done.day.completed_at);
+        const open = applyDayState(done, { date: "d", kind: "reopen" });
+        expect(open.day.completed_at).toBeNull();
+        expect(open.day.skipped_steps).toEqual(["warmup"]);
+        expect(withDayState(done, dayState(start)).day.completed_at).toBeNull();
     });
 });

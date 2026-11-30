@@ -58,4 +58,22 @@ describe("buildWorkoutSteps", () => {
         expect(steps[0]!.detail).toBe("1 of 3 done");
         expect(nextStepIndex([{ ...steps[0]!, done: true }])).toBe(-1);
     });
+
+    it("skipped steps are settled: next moves on, but anything logged stays done", () => {
+        const steps = buildWorkoutSteps({
+            log: [lift(1, "Row", [[135, 8]]), lift(2, "Curl"), lift(3, "Dip")],
+            plannedCardio: { type: "Bike", minutes: 15 },
+            plannedPostMobility: { title: "Stretch", items: ["c"] },
+            skippedSteps: ["lift-1", "lift-2", "cardio", "cooldown"],
+        });
+        expect(steps.map((s) => [s.done, s.skipped])).toEqual([
+            [true, false], // logged wins over the skip mark
+            [false, true],
+            [false, false],
+            [false, true],
+            [false, true],
+        ]);
+        expect(nextStepIndex(steps)).toBe(2);
+        expect(nextStepIndex(steps.filter((s) => s.kind !== "lift" || s.done || s.skipped))).toBe(-1);
+    });
 });

@@ -6,6 +6,7 @@ import {
     useUpsertCardio,
     useUpsertMobilityPre,
     useUpsertMobilityPost,
+    useDayState,
 } from "~/api/workout/queries";
 import { userKey } from "~/utils/userStorage";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
@@ -38,6 +39,7 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
     const upsertCardioMutation = useUpsertCardio();
     const upsertMobilityPreMutation = useUpsertMobilityPre();
     const upsertMobilityPostMutation = useUpsertMobilityPost();
+    const dayStateMutation = useDayState();
 
     /** Catalog exercise IDs hidden from the log list; persisted per workout log in localStorage. */
     const skippedExerciseIds = ref<Set<number>>(new Set());
@@ -138,6 +140,10 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
         () => workoutLogsQuery.data.value?.logged_post_mobility ?? null,
     );
 
+    /** Step keys marked "won't do today" and the done stamp of the day. */
+    const skippedSteps = computed(() => workoutLogsQuery.data.value?.day?.skipped_steps ?? []);
+    const completedAt = computed(() => workoutLogsQuery.data.value?.day?.completed_at ?? null);
+
     const data = computed(() => workoutLogsQuery.data.value);
     const pending = computed(() => workoutLogsQuery.isPending.value);
     const error = computed(() => workoutLogsQuery.error.value);
@@ -173,6 +179,19 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
         upsertMobilityPostMutation.mutate({ date: currentDate(), checked });
     };
 
+    const setStepsSkipped = (keys: string[], skipped: boolean): void => {
+        dayStateMutation.mutate({ date: currentDate(), kind: "skip", keys, skipped });
+    };
+
+    /** Stamp the day finished, marking `skipSteps` skipped in the same write. */
+    const completeDay = (skipSteps: string[] = []): void => {
+        dayStateMutation.mutate({ date: currentDate(), kind: "complete", skipSteps });
+    };
+
+    const reopenDay = (): void => {
+        dayStateMutation.mutate({ date: currentDate(), kind: "reopen" });
+    };
+
     const getExerciseByIndex = (index: number): ExerciseGroup | null => {
         return log.value[index] || null;
     };
@@ -192,6 +211,11 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
         loggedPreMobility,
         plannedPostMobility,
         loggedPostMobility,
+        skippedSteps,
+        completedAt,
+        setStepsSkipped,
+        completeDay,
+        reopenDay,
         data,
         pending,
         error,

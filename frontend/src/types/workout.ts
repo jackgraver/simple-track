@@ -114,4 +114,8 @@ export interface WorkoutLog extends BaseModel {
     cardio?: Cardio | null;
     pre_mobility_checked?: string[];
     post_mobility_checked?: string[];
+    /** When the day was stamped finished; null/absent while open. */
+    completed_at?: string | null;
+    /** Step keys marked "won't do today" (see `buildWorkoutSteps` for the key format). */
+    skipped_steps?: string[] | null;
 }

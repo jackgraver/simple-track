@@ -18,6 +18,10 @@ import {
     loggedMobility,
     restoreExerciseGroup,
     setCardio,
+    applyDayState,
+    dayState,
+    withDayState,
+    type DayStateVars,
     setMobilityChecked,
     withLoggedCardio,
     withLoggedMobility,
@@ -48,7 +52,7 @@ import {
     type UpdateSetResponse,
     type UpdateSetVars,
 } from '~/api/workout/setsCache';
-import type { Cardio, Exercise, LoggedExercise, MobilityLogged, WorkoutPlan } from '~/types/workout';
+import type { Cardio, Exercise, LoggedExercise, MobilityLogged, WorkoutLog, WorkoutPlan } from '~/types/workout';
 
 export type WorkoutActivityQueryOpts = {
     mode: 'year' | 'rolling';
@@ -581,6 +585,42 @@ export function useRemoveExerciseFromWorkout() {
         invalidate: (v) => [workoutKeys.days.day(v.date), ...activityKeys()],
         scope: (v) => setsScope({ date: v.date, exercise_id: v.exerciseId }),
         errorMessage: () => 'Couldn’t remove the exercise',
+        retry: 1,
+        queryClient: qc,
+    });
+}
+
+/**
+ * Finish, reopen, or skip steps of a day. The stamp and marks show at once; the server's answer
+ * (the day row) replaces them unless another day-state write is still in flight.
+ */
+export function useDayState() {
+    const qc = useQueryClient();
+    return useOptimisticMutation<DayStateVars, { day: WorkoutLog }>({
+        mutationKey: workoutKeys.mutations.dayState(),
+        mutationFn: (v) => {
+            const params = { params: dayParams(v.date) };
+            if (v.kind === 'skip') return apiPOST<{ day: WorkoutLog }>('/workout/logs/skip', { keys: v.keys, skipped: v.skipped }, params);
+            if (v.kind === 'complete') return apiPOST<{ day: WorkoutLog }>('/workout/logs/complete', { skip_steps: v.skipSteps }, params);
+            return apiDELETE<{ day: WorkoutLog }>('/workout/logs/complete', params);
+        },
+        optimistic: (v) => [
+            {
+                queryKey: workoutKeys.days.day(v.date),
+                apply: (day: Day, vars: DayStateVars) => applyDayState(day, vars),
+                revert: (day: Day, _vars: DayStateVars, snapshot: Day) => withDayState(day, dayState(snapshot)),
+            },
+        ],
+        reconcile: ({ day: saved }, v, client, { siblingsPending }) => {
+            const dayKey = workoutKeys.days.day(v.date);
+            if (siblingsPending(dayKey) > 0) return;
+            client.setQueryData<Day>(dayKey, (cur) =>
+                cur ? withDayState(cur, { completed_at: saved.completed_at ?? null, skipped_steps: saved.skipped_steps ?? [] }) : cur,
+            );
+        },
+        invalidate: (v) => [workoutKeys.days.day(v.date), ...activityKeys()],
+        scope: (v) => ({ id: `day-state:${v.date}` }),
+        errorMessage: () => 'Couldn’t update the workout',
         retry: 1,
         queryClient: qc,
     });

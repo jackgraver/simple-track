@@ -39,6 +39,7 @@ export const workoutKeys = {
         cardio: () => ['workout', 'mutations', 'cardio'] as const,
         mobilityPre: () => ['workout', 'mutations', 'mobility', 'pre'] as const,
         mobilityPost: () => ['workout', 'mutations', 'mobility', 'post'] as const,
+        dayState: () => ['workout', 'mutations', 'day-state'] as const,
         switchPlan: () => ['workout', 'mutations', 'switch-plan'] as const,
     },
 } as const;

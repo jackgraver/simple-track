@@ -8,7 +8,7 @@ import { ErrorState, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import FinishWorkoutDialog from "./dialog/FinishWorkoutDialog.vue";
-import { buildWorkoutSteps, type WorkoutStep } from "./domain/workoutSteps";
+import { buildWorkoutSteps, isResolved, type WorkoutStep } from "./domain/workoutSteps";
 
 const router = useRouter();
 const route = useRoute();
@@ -26,6 +26,11 @@ const {
     data,
     addExerciseToWorkout,
     removeExerciseFromLog,
+    skippedSteps,
+    completedAt,
+    setStepsSkipped,
+    completeDay,
+    reopenDay,
     refetch,
 } = useWorkoutStore(offset);
 
@@ -43,6 +48,7 @@ const steps = computed(() =>
         loggedPreMobility: loggedPreMobility.value,
         plannedPostMobility: plannedPostMobility.value,
         loggedPostMobility: loggedPostMobility.value,
+        skippedSteps: skippedSteps.value,
     }),
 );
 
@@ -61,19 +67,34 @@ const selectStep = (step: WorkoutStep) => {
     else if (step.kind === "cooldown") selectPostMobility();
 };
 
-// Leaving with something not logged asks first, listing what was left. Nothing logged at all is just
-// "Back to Gym", and a fully logged session has nothing to confirm.
+// Finish stamps the day done. Steps still undone are listed first and get marked skipped; nothing
+// logged or skipped at all is just "Back to Gym", and a finished day only navigates.
 const finish = async () => {
-    const skipped = steps.value.filter((s) => !s.done);
-    if (skipped.length > 0 && steps.value.some((s) => s.done)) {
+    const goHome = () => router.push({ name: "gym", query: route.query });
+    if (completedAt.value || !steps.value.some(isResolved)) return goHome();
+    const left = steps.value.filter((s) => !isResolved(s));
+    if (left.length > 0) {
         const ok = await dialogManager.custom<boolean>({
             title: "Finish workout?",
             component: FinishWorkoutDialog,
-            componentProps: { skipped },
+            componentProps: { skipped: left },
         });
         if (!ok) return;
     }
-    router.push({ name: "gym", query: route.query });
+    completeDay(left.map((s) => s.key));
+    goHome();
+};
+
+const skipStep = (step: WorkoutStep, skipped: boolean) => setStepsSkipped([step.key], skipped);
+
+// A finished day is changed on purpose: reopening drops the stamp, then the usual logging flow applies.
+const reopen = async () => {
+    const ok = await dialogManager.confirm({
+        title: "Edit this workout?",
+        message: "It will no longer be marked done. Finish it again when you're finished.",
+        confirmText: "Edit workout",
+    });
+    if (ok) reopenDay();
 };
 
 const selectExercise = (index: number) => {
@@ -134,6 +155,9 @@ const handleRemoveExercise = (index: number) => {
     const exerciseId =
         exerciseGroup.logged?.exercise_id || exerciseGroup.planned?.ID;
     if (!exerciseId) return;
+    // A skip mark would outlive the row and greet the exercise as skipped if it's added back.
+    const step = steps.value.find((s) => s.exerciseIndex === index);
+    if (step?.skipped) setStepsSkipped([step.key], false);
     removeExerciseFromLog(exerciseId);
 };
 </script>
@@ -153,9 +177,12 @@ const handleRemoveExercise = (index: number) => {
             :date-label="dateLabel"
             :steps="steps"
             :exercises="log"
+            :completed-at="completedAt"
             @select-step="selectStep"
             @add-exercise="handleAddExercise"
             @remove-exercise="handleRemoveExercise"
+            @skip-step="skipStep"
+            @reopen="reopen"
             @finish="finish"
         />
     </div>

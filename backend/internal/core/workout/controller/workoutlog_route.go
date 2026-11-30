@@ -154,3 +154,56 @@ func UpsertMobilityPost(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"mobility": view})
 }
+
+type skipStepsRequest struct {
+	Keys    []string `json:"keys"`
+	Skipped bool     `json:"skipped"`
+}
+
+// POST /workout/logs/skip marks steps "won't do today" (skipped=false takes the mark off).
+func SkipSteps(c *gin.Context) {
+	offset := utils.GetDayOffset(c)
+	var req skipStepsRequest
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.Keys) == 0 {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	day, err := services.SetStepsSkipped(c.Request.Context(), offset, req.Keys, req.Skipped)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"day": day})
+}
+
+type completeDayRequest struct {
+	SkipSteps []string `json:"skip_steps"`
+}
+
+// POST /workout/logs/complete stamps the day done (optionally skipping the given steps in the same write).
+func CompleteDay(c *gin.Context) {
+	offset := utils.GetDayOffset(c)
+	var req completeDayRequest
+	if c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			apierr.BadRequest(c, "Invalid request body")
+			return
+		}
+	}
+	day, err := services.CompleteDay(c.Request.Context(), offset, req.SkipSteps)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"day": day})
+}
+
+// DELETE /workout/logs/complete reopens a finished day for amending.
+func ReopenDay(c *gin.Context) {
+	day, err := services.ReopenDay(c.Request.Context(), utils.GetDayOffset(c))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"day": day})
+}

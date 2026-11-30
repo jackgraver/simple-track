@@ -30,17 +30,22 @@ const steps = computed(() =>
         loggedPreMobility: store.loggedPreMobility.value,
         plannedPostMobility: store.plannedPostMobility.value,
         loggedPostMobility: store.loggedPostMobility.value,
+        skippedSteps: store.skippedSteps.value,
     }),
 );
 const listOpen = ref(false);
 const next = computed(() => nextStepIndex(steps.value));
 const doneCount = computed(() => steps.value.filter((s) => s.done).length);
+const skippedCount = computed(() => steps.value.filter((s) => s.skipped).length);
+// Stamped = the lifter finished the day (Finish workout). Everything logged but not stamped still reads
+// as complete here, and as "All logged" so the two are told apart.
+const stamped = computed(() => store.completedAt.value != null);
 
 type Phase = "rest" | "fresh" | "progress" | "complete";
 const phase = computed<Phase>(() => {
     if (!steps.value.length) return "rest";
-    if (next.value === -1) return "complete";
-    return doneCount.value > 0 ? "progress" : "fresh";
+    if (stamped.value || next.value === -1) return "complete";
+    return doneCount.value > 0 || skippedCount.value > 0 ? "progress" : "fresh";
 });
 
 const selected = computed(() => props.week.selected.value);
@@ -194,9 +199,11 @@ const onMenu = async (key: string) => {
                 <div v-if="phase !== 'fresh'" class="flex flex-col gap-1.5">
                     <div class="flex items-baseline justify-between text-xs">
                         <span class="font-medium" :class="phase === 'complete' ? 'text-success' : 'text-fg'">
-                            {{ phase === "complete" ? "All done" : "In progress" }}
+                            {{ phase === "complete" ? (stamped ? "Workout done" : "All logged") : "In progress" }}
                         </span>
-                        <span class="text-fg-muted tabular-nums">{{ doneCount }} of {{ steps.length }}</span>
+                        <span class="text-fg-muted tabular-nums">
+                            {{ doneCount }} of {{ steps.length }}<template v-if="skippedCount"> · {{ skippedCount }} skipped</template>
+                        </span>
                     </div>
                     <StepProgress :steps="steps" :next="next" />
                 </div>
@@ -218,13 +225,13 @@ const onMenu = async (key: string) => {
                 </Button>
                 <ol v-show="listOpen" id="today-steps" class="m-0 flex list-none flex-col gap-2 p-0 lg:grid lg:grid-cols-2 lg:gap-x-8">
                     <li v-for="(s, i) in steps" :key="s.key" class="flex min-w-0 items-center gap-3">
-                        <StepMarker :n="i + 1" :state="s.done ? 'done' : i === next ? 'next' : 'todo'" size="sm" />
+                        <StepMarker :n="i + 1" :state="s.done ? 'done' : s.skipped ? 'skipped' : i === next ? 'next' : 'todo'" size="sm" />
                         <span
                             class="min-w-0 flex-1 truncate text-sm"
-                            :class="s.done ? 'text-fg-muted' : 'text-fg'"
+                            :class="s.done || s.skipped ? 'text-fg-muted' : 'text-fg'"
                         >
                             {{ s.name }}
-                            <span class="sr-only">{{ s.done ? "(done)" : i === next ? "(up next)" : "" }}</span>
+                            <span class="sr-only">{{ s.done ? "(done)" : s.skipped ? "(skipped)" : i === next ? "(up next)" : "" }}</span>
                         </span>
                         <span v-if="s.detail" class="max-w-[45%] shrink-0 truncate text-xs text-fg-muted tabular-nums">
                             {{ s.detail }}

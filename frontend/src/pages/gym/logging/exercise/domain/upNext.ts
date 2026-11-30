@@ -46,7 +46,7 @@ export function buildUpNext(
 ): UpNextItem[] {
     const items: UpNextItem[] = [];
     for (const step of steps) {
-        if (step.done) continue;
+        if (step.done || step.skipped) continue;
         const group = step.exerciseIndex != null ? log[step.exerciseIndex] : undefined;
         const exerciseId = exerciseIdOf(group);
         if (step.kind === "lift" && exerciseId != null && exerciseId === currentExerciseId) continue;

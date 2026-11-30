@@ -65,12 +65,17 @@ test.describe('gym home: today card', { tag: ['@gym'] }, () => {
     await expect(items.nth(1)).toHaveText(/^2\s*Romanian Deadlift\s*\(up next\)/);
   });
 
-  test('complete: every lift logged -> Review workout, All done, 4 of 4', async ({ page, api }) => {
+  test('complete: every lift logged -> Review workout, All logged, 4 of 4; finishing it reads Workout done', async ({ page, api }) => {
     for (const id of LEGS) await api.logSet({ exerciseId: id, reps: 8, weight: 100, date: TODAY });
     await openHome(page);
     await expect(page.getByRole('link', { name: 'Review workout' })).toBeVisible();
-    await expect(page.getByText('All done', { exact: true })).toBeVisible();
+    await expect(page.getByText('All logged', { exact: true })).toBeVisible();
     await expect(page.getByText('4 of 4', { exact: true })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Review workout' }).click();
+    await page.getByRole('button', { name: 'Finish workout' }).click();
+    await expect(page).toHaveURL(/\/gym(\?.*)?$/);
+    await expect(page.getByText('Workout done', { exact: true })).toBeVisible();
   });
 
   test('Start workout opens the logging page with today\'s plan', async ({ page }) => {

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -844,4 +845,86 @@ func previousAndMax(ctx context.Context, day time.Time, exercise string) (previo
 		return err
 	})
 	return previous, max
+}
+
+var stepKeyPattern = regexp.MustCompile(`^(lift-\d+|cardio|warmup|cooldown)$`)
+
+func validStepKeys(keys []string) error {
+	for _, k := range keys {
+		if !stepKeyPattern.MatchString(k) {
+			return workoutrepo.Invalid("unknown step %q", k)
+		}
+	}
+	return nil
+}
+
+func withKeys(have []string, add []string, skipped bool) []string {
+	out := make([]string, 0, len(have)+len(add))
+	drop := make(map[string]bool, len(add))
+	for _, k := range add {
+		drop[k] = true
+	}
+	for _, k := range have {
+		if !drop[k] {
+			out = append(out, k)
+		}
+	}
+	if skipped {
+		for _, k := range add {
+			if drop[k] { // first occurrence only: a key repeated in one request is stored once
+				out = append(out, k)
+				delete(drop, k)
+			}
+		}
+	}
+	return out
+}
+
+// SetStepsSkipped marks steps as "won't do today" (or takes the mark off). Idempotent.
+func SetStepsSkipped(ctx context.Context, offset int, keys []string, skipped bool) (models.WorkoutLog, error) {
+	if err := validStepKeys(keys); err != nil {
+		return models.WorkoutLog{}, err
+	}
+	day, err := GetOrCreateToday(ctx, offset)
+	if err != nil {
+		return models.WorkoutLog{}, err
+	}
+	if err := workoutrepo.UpdateDayState(ctx, day.ID, day.CompletedAt, withKeys(day.SkippedSteps, keys, skipped)); err != nil {
+		return models.WorkoutLog{}, err
+	}
+	return workoutrepo.LoadByDate(ctx, clock.ZerodTime(offset))
+}
+
+// CompleteDay stamps the day as finished, marking skipSteps skipped in the same write. Stamping an
+// already finished day keeps its first time. Rows already written stay as they are: the stamp is a
+// marker the UI reads, and the place later "day finished" processing hangs off.
+func CompleteDay(ctx context.Context, offset int, skipSteps []string) (models.WorkoutLog, error) {
+	if err := validStepKeys(skipSteps); err != nil {
+		return models.WorkoutLog{}, err
+	}
+	day, err := GetOrCreateToday(ctx, offset)
+	if err != nil {
+		return models.WorkoutLog{}, err
+	}
+	at := day.CompletedAt
+	if at == nil {
+		now := clock.Now()
+		at = &now
+	}
+	if err := workoutrepo.UpdateDayState(ctx, day.ID, at, withKeys(day.SkippedSteps, skipSteps, true)); err != nil {
+		return models.WorkoutLog{}, err
+	}
+	return workoutrepo.LoadByDate(ctx, clock.ZerodTime(offset))
+}
+
+// ReopenDay clears the done stamp so the day can be amended. Skipped steps stay.
+func ReopenDay(ctx context.Context, offset int) (models.WorkoutLog, error) {
+	day, err := GetOrCreateToday(ctx, offset)
+	if err != nil {
+		return models.WorkoutLog{}, err
+	}
+	if err := workoutrepo.UpdateDayState(ctx, day.ID, nil, day.SkippedSteps); err != nil {
+		return models.WorkoutLog{}, err
+	}
+	return workoutrepo.LoadByDate(ctx, clock.ZerodTime(offset))
 }
