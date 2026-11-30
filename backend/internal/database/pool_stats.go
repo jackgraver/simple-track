@@ -11,25 +11,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// PoolFields is the pool's current state as log attributes (cumulative counters included).
-func PoolFields(db *gorm.DB) []slog.Attr {
-	sqlDB, err := db.DB()
-	if err != nil {
-		return nil
-	}
-	s := sqlDB.Stats()
-	return []slog.Attr{
-		slog.Int("open", s.OpenConnections),
-		slog.Int("in_use", s.InUse),
-		slog.Int("idle", s.Idle),
-		slog.Int("max_open", s.MaxOpenConnections),
-		slog.Int64("wait_count", s.WaitCount),
-		slog.Float64("wait_ms", float64(s.WaitDuration.Microseconds())/1000),
-		slog.Int64("max_idle_closed", s.MaxIdleClosed),
-		slog.Int64("max_lifetime_closed", s.MaxLifetimeClosed),
-	}
-}
-
 // LogPoolStats logs the pool's state every interval until ctx is done ("db.pool"). Counters are
 // deltas since the previous tick. The line is a warning when requests had to wait for a
 // connection in the interval, and debug otherwise.

@@ -61,13 +61,20 @@ func TestRecovery_abortHandlerIsWarnWithoutStack(t *testing.T) {
 	r.Use(requestLogger(), recovery())
 	r.GET("/x", func(c *gin.Context) { panic(http.ErrAbortHandler) })
 	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
+	var panicLine, reqLine map[string]any
 	for _, l := range lines() {
-		if l["event"] == "http.panic" {
-			if l["level"] != "WARN" || l["stack"] != nil {
-				t.Errorf("want warn without stack, got %v", l)
-			}
-			return
+		switch l["event"] {
+		case "http.panic":
+			panicLine = l
+		case "http.request":
+			reqLine = l
 		}
 	}
-	t.Fatal("no http.panic line")
+	if panicLine == nil || panicLine["level"] != "WARN" || panicLine["stack"] != nil {
+		t.Errorf("want a warn http.panic line without stack, got %v", panicLine)
+	}
+	// The access line must not read as a success.
+	if reqLine == nil || reqLine["status"] != float64(499) || reqLine["level"] != "WARN" {
+		t.Errorf("want status 499 at warn on the access line, got %v", reqLine)
+	}
 }

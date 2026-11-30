@@ -17,7 +17,6 @@ import (
 // never bound values.
 
 const (
-	maxLoggedSQL      = 160
 	defaultSlowQuery  = 200 * time.Millisecond
 	queryStartSetting = "logx:query_start"
 )
@@ -79,14 +78,15 @@ func (q *queryLogger) finish(db *gorm.DB) {
 	if ctx == nil {
 		return
 	}
-	query := compactSQL(db.Statement.SQL.String())
+	raw := db.Statement.SQL.String()
 	failed := db.Error != nil && !errors.Is(db.Error, gorm.ErrRecordNotFound)
-	logx.EventFrom(ctx).RecordQuery(query, d, db.RowsAffected, failed)
+	logx.EventFrom(ctx).RecordQuery(raw, d, db.RowsAffected, failed)
 
 	slow := d >= q.slow
 	if !slow && !q.logAllSQL {
 		return
 	}
+	query := logx.SQLForLog(raw)
 	attrs := []any{
 		slog.String("event", "db.query"),
 		slog.String("sql", query),
@@ -99,17 +99,4 @@ func (q *queryLogger) finish(db *gorm.DB) {
 		return
 	}
 	logx.From(ctx).Debug("database statement", attrs...)
-}
-
-// compactSQL collapses whitespace and truncates to maxLoggedSQL.
-func compactSQL(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if len(s) > maxLoggedSQL {
-		cut := maxLoggedSQL
-		for cut > 0 && s[cut]&0xC0 == 0x80 { // don't split a UTF-8 rune
-			cut--
-		}
-		s = s[:cut] + "..."
-	}
-	return s
 }

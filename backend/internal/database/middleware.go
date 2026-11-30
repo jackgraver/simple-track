@@ -59,7 +59,7 @@ type txWriter struct {
 
 func (w *txWriter) logErr(event, msg string, err error) {
 	logx.From(w.req.ctx).Error(msg, slog.String("event", event), slog.String("route", w.path),
-		slog.String("method", w.method), slog.Any("error", err))
+		slog.String("method", w.method), slog.Any("err", err))
 }
 
 // settle commits (status < 400) or rolls back, once.

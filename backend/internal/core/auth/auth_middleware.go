@@ -54,10 +54,13 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 				rejectSession(c, err)
 				return
 			}
-			logx.From(c).Warn("DEV_AUTH_TOKEN cookie bypass active; do not use in production", "event", "auth.dev_bypass_active", "user", user.Username, "id", user.ID)
 			if !setRequestUser(c, user) {
 				return
 			}
+			// Every `dev api` call takes this path, so debug, not warn. The backend refuses
+			// DEV_AUTH_TOKEN in production (ValidateProductionConfig). After setRequestUser, so the
+			// line carries user_id/username.
+			logx.From(c).Debug("DEV_AUTH_TOKEN cookie bypass used", "event", "auth.dev_bypass")
 			c.Next()
 			return
 		}

@@ -151,7 +151,7 @@ container is replaced).
 ## Logging
 
 The server logs structured records through `slog` (`backend/internal/logx`): JSON in production,
-text in dev, to stdout (Docker handles rotation). `LOG_FORMAT` (`json`/`text`) and `LOG_LEVEL`
+text in dev, to stderr (Docker captures it and handles rotation). `LOG_FORMAT` (`json`/`text`) and `LOG_LEVEL`
 (`debug`/`info`/`warn`/`error`) override the defaults; the stdlib `log` package is routed through
 the same logger.
 
@@ -170,7 +170,7 @@ the same logger.
 - **Per-statement detail on the line**: `db_repeated` (a statement shape run 3+ times in one request, with
   `count` and total `ms`: the N+1 signal; always attached when present) and `db_calls` (the 8 slowest
   statements as `{n, sql, ms, rows}`, `n` being their position in the request). `db_calls` appears when the
-  request ran 5+ statements or 50ms+ of query time; `LOG_DB_CALLS=always|never` overrides. Shapes ignore
+  request ran 5+ statements or 50ms+ of query time; `LOG_DB_CALLS=always|never` overrides (read at startup). Shapes ignore
   `IN` list length.
 - Slow statements (`DB_SLOW_QUERY`, default 200ms) log `event=db.slow_query`; `LOG_DB_QUERIES=true`
   logs every statement at debug level.

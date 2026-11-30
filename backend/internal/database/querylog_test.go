@@ -123,13 +123,6 @@ func TestInstrumentRejectsBadSlowThreshold(t *testing.T) {
 	}
 }
 
-func TestCompactSQL(t *testing.T) {
-	got := compactSQL("SELECT  *\n\tFROM  t " + strings.Repeat("x", 300))
-	if !strings.HasPrefix(got, "SELECT * FROM t ") || len(got) > maxLoggedSQL+3 {
-		t.Fatalf("got %q", got)
-	}
-}
-
 func TestRequestRecordsConnWaitAndTxHeld(t *testing.T) {
 	db := instrumentedDB(t)
 	ev := logx.NewEvent()
@@ -143,11 +136,5 @@ func TestRequestRecordsConnWaitAndTxHeld(t *testing.T) {
 	s := ev.DB()
 	if s.Queries != 1 || s.TxHeld <= 0 {
 		t.Fatalf("want a query and tx held time: %+v", s)
-	}
-}
-
-func TestPoolFields(t *testing.T) {
-	if len(PoolFields(sqliteDB(t))) == 0 {
-		t.Fatal("no fields")
 	}
 }

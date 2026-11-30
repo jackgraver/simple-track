@@ -47,7 +47,7 @@ func Always(ctx context.Context, fn func(db *gorm.DB) error) {
 		panic("database.Always: no database handle on the context (route outside database.Middleware, or a test without database.WithDB)")
 	case h.db != nil:
 		if err := runAlways(context.WithoutCancel(ctx), h.db, nil, []func(*gorm.DB) error{fn}); err != nil {
-			logx.From(ctx).Error("database: always failed", slog.String("event", "db.always_failed"), slog.Any("error", err))
+			logx.From(ctx).Error("database: always failed", slog.String("event", "db.always_failed"), slog.Any("err", err))
 		}
 		return
 	}

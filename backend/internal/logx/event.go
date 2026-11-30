@@ -5,12 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
-	"os"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 )
@@ -137,22 +138,27 @@ func (e *Event) Step(name string) {
 }
 
 // RecordQuery adds one statement to the request's database stats.
+// sql is the statement as run (with placeholders, never values); it is shaped (SQLShape) and
+// shortened (SQLForLog) here.
 func (e *Event) RecordQuery(sql string, d time.Duration, rows int64, failed bool) {
 	if e == nil {
 		return
 	}
+	// The shape is taken on the full statement, before it is shortened for the log, so IN lists
+	// of different lengths and long statements group correctly. Done before taking the lock.
+	key := SQLShape(sql)
+	shown := truncateSQL(key)
 	e.mu.Lock()
 	e.db.Queries++
 	if len(e.calls) < maxCalls {
-		e.calls = append(e.calls, dbCall{N: e.db.Queries, SQL: sql, MS: ms(d), Rows: rows})
+		e.calls = append(e.calls, dbCall{N: e.db.Queries, SQL: shown, MS: ms(d), Rows: rows})
 	}
-	key := shape(sql)
 	r := e.reps[key]
 	if r == nil && len(e.reps) < maxRepShapes {
 		if e.reps == nil {
 			e.reps = map[string]*rep{}
 		}
-		r = &rep{SQL: sql}
+		r = &rep{SQL: shown}
 		e.reps[key] = r
 	}
 	if r != nil {
@@ -165,7 +171,7 @@ func (e *Event) RecordQuery(sql string, d time.Duration, rows int64, failed bool
 		e.db.Errors++
 	}
 	if d > e.db.Slowest {
-		e.db.Slowest, e.db.SlowestSQL = d, sql
+		e.db.Slowest, e.db.SlowestSQL = d, shown
 	}
 	e.mu.Unlock()
 }
@@ -253,8 +259,14 @@ func (e *Event) Attrs() []slog.Attr {
 	return out
 }
 
+// dbCallsMode is LOG_DB_CALLS ("always", "never" or "" for automatic), read once by Setup.
+var dbCallsMode atomic.Value // string
+
+func setDBCallsMode(s string) { dbCallsMode.Store(strings.ToLower(strings.TrimSpace(s))) }
+
 func (e *Event) wantCalls(d DBStats) bool {
-	switch strings.ToLower(os.Getenv("LOG_DB_CALLS")) {
+	mode, _ := dbCallsMode.Load().(string)
+	switch mode {
 	case "always":
 		return len(e.calls) > 0
 	case "never":
@@ -296,9 +308,29 @@ func (e *Event) repeated() []rep {
 // placeholderRun matches "$1, $2, $3": an IN list, whose length varies between calls.
 var placeholderRun = regexp.MustCompile(`\$\d+(?:\s*,\s*\$\d+)*`)
 
-// shape is sql with every placeholder run collapsed, so the same statement with a different number
-// of parameters counts as one shape.
-func shape(sql string) string { return placeholderRun.ReplaceAllString(sql, "$?") }
+const maxLoggedSQL = 160
+
+// SQLShape is sql with whitespace collapsed and every placeholder run replaced by "$?", so the
+// same statement with a different number of parameters has one shape. Full length.
+func SQLShape(sql string) string {
+	return placeholderRun.ReplaceAllString(strings.Join(strings.Fields(sql), " "), "$?")
+}
+
+// SQLForLog is sql as it appears in log lines: its shape, cut to maxLoggedSQL bytes.
+func SQLForLog(sql string) string { return truncateSQL(SQLShape(sql)) }
+
+func truncateSQL(s string) string { return Truncate(s, maxLoggedSQL) }
+
+// Truncate cuts s to at most n bytes plus "...", never splitting a UTF-8 character.
+func Truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "..."
+}
 
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 

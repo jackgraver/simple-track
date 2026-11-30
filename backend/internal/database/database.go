@@ -80,7 +80,7 @@ func Open(dsn string, pool Pool) (*gorm.DB, error) {
 		}
 		if attempt < maxAttempts {
 			slog.Warn("postgres connection failed, retrying", slog.String("event", "db.connect_retry"),
-				slog.Int("remaining", maxAttempts-attempt), slog.Any("error", err))
+				slog.Int("remaining", maxAttempts-attempt), slog.Any("err", err))
 			time.Sleep(retryDelay)
 		}
 	}

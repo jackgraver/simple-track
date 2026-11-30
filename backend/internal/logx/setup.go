@@ -20,9 +20,11 @@ import (
 // log.Printf calls that haven't been migrated yet still come out structured.
 //
 // LOG_FORMAT is "json" or "text" (default json in production, text elsewhere); LOG_LEVEL is
-// debug, info, warn or error (default info).
+// debug, info, warn or error (default info). LOG_DB_CALLS (always|never) overrides when the
+// access-log line carries db_calls.
 func Setup() {
 	slog.SetDefault(New(os.Stderr, env.StringOr("LOG_FORMAT", ""), env.StringOr("LOG_LEVEL", ""), env.IsProduction()))
+	setDBCallsMode(env.StringOr("LOG_DB_CALLS", ""))
 	// The stdlib logger forwards at info level through the default handler.
 	log.SetFlags(0)
 	log.SetOutput(slog.NewLogLogger(slog.Default().Handler(), slog.LevelInfo).Writer())

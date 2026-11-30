@@ -73,11 +73,12 @@ func TestEvent_slowRequestCarriesCalls(t *testing.T) {
 func TestEvent_callsEnvOverride(t *testing.T) {
 	e := NewEvent()
 	e.RecordQuery(`SELECT 1`, time.Millisecond, 1, false)
-	t.Setenv("LOG_DB_CALLS", "always")
+	t.Cleanup(func() { setDBCallsMode("") })
+	setDBCallsMode("always")
 	if _, ok := render(t, e)["db_calls"]; !ok {
 		t.Error("LOG_DB_CALLS=always should attach db_calls")
 	}
-	t.Setenv("LOG_DB_CALLS", "never")
+	setDBCallsMode("Never")
 	for i := 0; i < 10; i++ {
 		e.RecordQuery(`SELECT 1`, time.Millisecond, 1, false)
 	}
@@ -96,5 +97,34 @@ func TestEvent_memoryIsBounded(t *testing.T) {
 	}
 	if e.DB().Queries != 1000 {
 		t.Errorf("DBStats should still count every statement, got %d", e.DB().Queries)
+	}
+}
+
+func TestSQLShape_groupsLongStatementsBeforeTruncating(t *testing.T) {
+	in := func(n int) string {
+		s := ""
+		for j := 1; j <= n; j++ {
+			s += fmt.Sprintf(", $%d", j)
+		}
+		return "SELECT *\n FROM foods WHERE id IN (" + s[2:] + ")"
+	}
+	// 5 and 80 placeholders: one under the log limit, one far over it, same statement.
+	if a, b := SQLShape(in(5)), SQLShape(in(80)); a != b {
+		t.Errorf("shapes differ:\n%s\n%s", a, b)
+	}
+	if got := SQLForLog(in(80)); got != "SELECT * FROM foods WHERE id IN ($?)" {
+		t.Errorf("SQLForLog = %q", got)
+	}
+}
+
+func TestTruncate(t *testing.T) {
+	if got := Truncate("SELECT  é", 8); got != "SELECT  ..." {
+		t.Errorf("got %q", got) // é is 2 bytes at offset 8: not split
+	}
+	if got := Truncate("abc", 3); got != "abc" {
+		t.Errorf("got %q", got)
+	}
+	if got := Truncate("aébc", 2); got != "a..." {
+		t.Errorf("got %q", got)
 	}
 }
