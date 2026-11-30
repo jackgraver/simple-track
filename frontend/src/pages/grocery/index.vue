@@ -1,36 +1,26 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from "vue";
 import {
     useCompleteGroceryItem,
     useCreateGroceryItem,
     useGroceryItems,
     useGrocerySuggestions,
+    useMoveGroceryItemToBottom,
 } from "~/api/tracking/queries";
 import { newClientId } from "~/api/ids";
 import type { GroceryItem } from "~/api/tracking/types";
 import { isTempGroceryId } from "~/api/tracking/groceryCache";
-import { ClipboardList, ShoppingBasket } from "lucide-vue-next";
-import {
-    Button,
-    Card,
-    Checkbox,
-    EmptyState,
-    ErrorState,
-    Input,
-    List,
-    ListRow,
-    PageHeader,
-    SkeletonList,
-    useDelayedFlag,
-} from "~/shared/ui";
+import { ClipboardList } from "lucide-vue-next";
+import { Button, ErrorState, Input, PageHeader, SkeletonList, useDelayedFlag } from "~/shared/ui";
+import GroceryRow from "./GroceryRow.vue";
 import { openAddListDialog } from "./dialog/useListDialog";
 
+// A ticked row stays on the list (struck through) until this long after the last tick, then every
+// ticked row is saved and leaves together. Unticking inside that window just takes the mark off.
 const COMPLETE_DELAY_MS = 1200;
 
 const newItem = ref("");
-const completingIds = ref<Set<number>>(new Set());
 const inputFocused = ref(false);
-const activeSuggestionIndex = ref(0);
 const addWrap = useTemplateRef<HTMLElement>("addWrap");
 const newItemInput = computed(() => addWrap.value?.querySelector("input") ?? null);
 
@@ -39,74 +29,43 @@ const showSkeleton = useDelayedFlag(isPending);
 const suggestionsQuery = useGrocerySuggestions(newItem);
 const createMutation = useCreateGroceryItem();
 const completeMutation = useCompleteGroceryItem();
+const moveMutation = useMoveGroceryItemToBottom();
 
 const items = computed(() => data.value ?? []);
-// Completing drops the row from the cache at once, before the strike-through has been seen. Remember
-// where each row was and keep completing rows in place for a moment. A failed save puts the row back
-// in the cache (shared helper rollback), so nothing else needs undoing here.
-const lastSeen = ref(new Map<number, { item: (typeof items.value)[number]; index: number }>());
-watch(
-    items,
-    (list) => {
-        const next = new Map(lastSeen.value);
-        list.forEach((item, index) => next.set(item.ID, { item, index }));
-        lastSeen.value = next;
-    },
-    { immediate: true },
-);
-const displayItems = computed(() => {
-    const list = [...items.value];
-    const present = new Set(list.map((item) => item.ID));
-    for (const id of completingIds.value) {
-        const seen = lastSeen.value.get(id);
-        if (!present.has(id) && seen) list.splice(Math.min(seen.index, list.length), 0, seen.item);
-    }
-    return list;
-});
 
-const trimmedItem = computed(() => newItem.value.trim());
-const suggestions = computed(() =>
-    trimmedItem.value.length > 0 ? (suggestionsQuery.data.value ?? []) : [],
-);
+// Ticked rows, keyed by client_id (stable when a created row gets its real id). Nothing is saved or
+// removed from the list until the batch clears, so the list keeps its order while rows are ticked.
+const ticked = ref(new Map<string, GroceryItem>());
 
-const prefixedSuggestions = computed(() => {
-    const query = trimmedItem.value;
-    if (!query) return [];
-    const lower = query.toLowerCase();
-    return suggestions.value.filter((s) => s.toLowerCase().startsWith(lower));
-});
-
-const activeSuggestion = computed(() => {
-    if (!inputFocused.value || prefixedSuggestions.value.length === 0) return null;
-    const index = Math.min(
-        Math.max(activeSuggestionIndex.value, 0),
-        prefixedSuggestions.value.length - 1,
-    );
-    return prefixedSuggestions.value[index] ?? null;
-});
-
-// Suggestions that add nothing beyond what's typed aren't worth a row.
-const visibleSuggestions = computed(() =>
-    inputFocused.value
-        ? prefixedSuggestions.value
-              .filter((s) => s.toLowerCase() !== trimmedItem.value.toLowerCase())
-              .slice(0, 5)
-        : [],
-);
-
-function isCompleting(id: number) {
-    return completingIds.value.has(id);
+function rowKey(item: GroceryItem): string {
+    return item.client_id ?? String(item.ID);
 }
 
-function updateIdSet(id: number, value: boolean) {
-    const source = completingIds;
-    const next = new Set(source.value);
-    if (value) {
-        next.add(id);
-    } else {
-        next.delete(id);
-    }
-    source.value = next;
+function isChecked(item: GroceryItem) {
+    return ticked.value.has(rowKey(item));
+}
+
+const trimmedItem = computed(() => newItem.value.trim());
+
+// The first saved item that the typed text is the start of, and longer than it. Shown as ghost text
+// drawn right after what's typed, so it matches against the text as typed (only leading spaces
+// dropped): "mi " doesn't match "milk", or the ghost would read "mi lk".
+const typedText = computed(() => newItem.value.trimStart());
+const activeSuggestion = computed(() => {
+    if (!inputFocused.value || !trimmedItem.value) return null;
+    const typed = typedText.value;
+    const lower = typed.toLowerCase();
+    const match = (suggestionsQuery.data.value ?? []).find(
+        (s) => s.length > typed.length && s.toLowerCase().startsWith(lower),
+    );
+    return match ?? null;
+});
+
+const ghostSuffix = computed(() => (activeSuggestion.value ? activeSuggestion.value.slice(typedText.value.length) : ""));
+
+// Names match regardless of case or extra spaces, so "bread" finds "Bread".
+function normalizeName(name: string): string {
+    return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 async function focusNewItemInput() {
@@ -117,48 +76,67 @@ async function focusNewItemInput() {
 async function addItem(name?: string) {
     const value = (name ?? trimmedItem.value).trim();
     if (!value) return;
-    // The row appears now; a failure rolls it back with a Retry toast (from the shared helper).
-    createMutation.mutate({ client_id: newClientId(), name: value });
+    const existing = items.value.find((item) => normalizeName(item.name) === normalizeName(value));
+    if (existing) {
+        // Already on the list: no second row. If it was ticked, adding it again takes the tick back off,
+        // and the row moves to the bottom.
+        if (isChecked(existing)) onItemCheck(existing, false);
+        moveMutation.mutate({ id: existing.ID, client_id: existing.client_id });
+    } else {
+        // The row appears now; a failure rolls it back with a Retry toast (from the shared helper).
+        createMutation.mutate({ client_id: newClientId(), name: value });
+    }
     newItem.value = "";
-    activeSuggestionIndex.value = 0;
     await focusNewItemInput();
 }
 
-function onItemCheck(item: GroceryItem, checked: boolean | "indeterminate") {
-    // A row still being created is completed by its client_id once the create has gone through.
-    if (checked === true) completeItem(item);
+let clearTimer: number | undefined;
+
+// Saves every ticked row. Each one is looked up again so a row created while ticked is saved by its
+// current id. A failed save puts the row back with a Retry toast (shared helper).
+function flushTicked() {
+    window.clearTimeout(clearTimer);
+    clearTimer = undefined;
+    const batch = [...ticked.value.entries()];
+    ticked.value = new Map();
+    for (const [key, snapshot] of batch) {
+        const current = items.value.find((row) => rowKey(row) === key) ?? snapshot;
+        completeMutation.mutate({ id: current.ID, client_id: current.client_id });
+    }
 }
 
-function completeItem(item: GroceryItem) {
-    const id = item.ID;
-    if (isCompleting(id)) return;
-    updateIdSet(id, true);
-    // Leaves the list after the strike-through, saved or not (offline, the request waits for the
-    // connection). A failure puts it back with a Retry toast.
-    completeMutation.mutate({ id, client_id: item.client_id });
-    window.setTimeout(() => updateIdSet(id, false), COMPLETE_DELAY_MS);
+// One timer for the whole batch: each tick restarts it, so a run of ticks is saved together.
+function onItemCheck(item: GroceryItem, checked: boolean) {
+    const key = rowKey(item);
+    const next = new Map(ticked.value);
+    if (checked) {
+        next.set(key, item);
+        ticked.value = next;
+        window.clearTimeout(clearTimer);
+        clearTimer = window.setTimeout(flushTicked, COMPLETE_DELAY_MS);
+        return;
+    }
+    next.delete(key);
+    ticked.value = next;
+    if (next.size === 0) {
+        window.clearTimeout(clearTimer);
+        clearTimer = undefined;
+    }
 }
+
+// Leaving the page inside the window saves what was ticked rather than dropping it.
+onBeforeUnmount(() => {
+    if (ticked.value.size > 0) flushTicked();
+    window.clearTimeout(clearTimer);
+});
 
 function acceptSuggestion() {
     if (!activeSuggestion.value) return;
     newItem.value = activeSuggestion.value;
 }
 
-function onInputFocus() {
-    inputFocused.value = true;
-}
-
-function onInputBlur() {
-    // Delay so a tap on a suggestion lands before the list goes away.
-    window.setTimeout(() => {
-        inputFocused.value = false;
-        activeSuggestionIndex.value = 0;
-    }, 120);
-}
-
 function onInputKeydown(event: KeyboardEvent) {
     const hasInput = trimmedItem.value.length > 0;
-    const count = prefixedSuggestions.value.length;
     const hasSuggestion = hasInput && activeSuggestion.value;
 
     if (event.key === "Tab" && hasSuggestion) {
@@ -174,21 +152,6 @@ function onInputKeydown(event: KeyboardEvent) {
             return;
         }
     }
-    if (hasInput && count > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-        event.preventDefault();
-        if (event.key === "ArrowDown") {
-            activeSuggestionIndex.value =
-                activeSuggestionIndex.value < count - 1
-                    ? activeSuggestionIndex.value + 1
-                    : 0;
-        } else {
-            activeSuggestionIndex.value =
-                activeSuggestionIndex.value > 0
-                    ? activeSuggestionIndex.value - 1
-                    : count - 1;
-        }
-        return;
-    }
     if (event.key === "Enter") {
         event.preventDefault();
         void addItem(activeSuggestion.value ?? undefined);
@@ -196,7 +159,6 @@ function onInputKeydown(event: KeyboardEvent) {
     }
     if (event.key === "Escape") {
         event.preventDefault();
-        activeSuggestionIndex.value = 0;
         inputFocused.value = false;
         newItemInput.value?.blur();
     }
@@ -214,69 +176,46 @@ function onInputKeydown(event: KeyboardEvent) {
             </template>
         </PageHeader>
 
-        <Card padding="none">
-            <ErrorState
-                v-if="isError"
-                :error="error"
-                title="Couldn't load the grocery list"
-                @retry="refetch()"
-            />
-            <SkeletonList v-else-if="showSkeleton" :rows="5" :leading="false" />
-            <template v-else-if="!isPending">
-                <EmptyState
-                    v-if="displayItems.length === 0"
-                    :icon="ShoppingBasket"
-                    title="Nothing on the list"
-                    description="Add what you need below, or paste a whole list."
-                />
-                <List v-else>
-                    <ListRow
-                        v-for="item in displayItems"
-                        :key="item.client_id ?? item.ID"
-                        :pending="isCompleting(item.ID) || isTempGroceryId(item.ID)"
-                    >
-                        <Checkbox
-                            :model-value="isCompleting(item.ID)"
-                            :label="`Complete ${item.name}`"
-                            @update:model-value="onItemCheck(item, $event)"
-                        >
-                            <span
-                                class="transition-colors duration-700"
-                                :class="isCompleting(item.ID) ? 'text-fg-subtle line-through' : ''"
-                            >{{ item.name }}</span>
-                        </Checkbox>
-                    </ListRow>
-                </List>
-                <div class="flex flex-col gap-2 border-t border-line p-3 lg:p-4" :class="displayItems.length === 0 ? 'border-t-0 pt-0' : ''">
-                    <div
-                        ref="addWrap"
-                        @keydown="onInputKeydown"
-                        @focusin="onInputFocus"
-                        @focusout="onInputBlur"
-                    >
-                        <Input
-                            v-model="newItem"
-                            autocomplete="off"
-                            aria-label="Add grocery item"
-                            placeholder="Add item…"
-                            @input="activeSuggestionIndex = 0"
-                        >
-
-                        </Input>
-                    </div>
-                    <List v-if="visibleSuggestions.length" class="rounded-control border border-line">
-                        <ListRow
-                            v-for="(suggestion, i) in visibleSuggestions"
-                            :key="suggestion"
-                            :selected="suggestion === activeSuggestion"
-                            @click="addItem(suggestion)"
-                            @mouseenter="activeSuggestionIndex = i"
-                        >
-                            {{ suggestion }}
-                        </ListRow>
-                    </List>
-                </div>
-            </template>
-        </Card>
+        <ErrorState
+            v-if="isError"
+            :error="error"
+            title="Couldn't load the grocery list"
+            @retry="refetch()"
+        />
+        <SkeletonList v-else-if="showSkeleton" :rows="5" :leading="false" />
+        <!-- Items and the add row share one gap, so every row sits the same distance from the next. -->
+        <div v-else-if="!isPending" class="flex flex-col gap-1.5">
+            <ul v-if="items.length" class="m-0 flex list-none flex-col gap-1.5 p-0">
+                <GroceryRow
+                    v-for="item in items"
+                    :key="rowKey(item)"
+                    kind="item"
+                    :checked="isChecked(item)"
+                    :label="`Complete ${item.name}`"
+                    :pending="isTempGroceryId(item.ID)"
+                    @check="onItemCheck(item, $event)"
+                >
+                    {{ item.name }}
+                </GroceryRow>
+            </ul>
+            <!-- The add row is the empty state too: an unticked box and the field, nothing around them. -->
+            <div
+                ref="addWrap"
+                @keydown="onInputKeydown"
+                @focusin="inputFocused = true"
+                @focusout="inputFocused = false"
+            >
+                <GroceryRow kind="add">
+                    <Input
+                        v-model="newItem"
+                        variant="plain"
+                        :ghost="ghostSuffix"
+                        autocomplete="off"
+                        aria-label="Add grocery item"
+                        placeholder="Add item…"
+                    />
+                </GroceryRow>
+            </div>
+        </div>
     </div>
 </template>

@@ -6,9 +6,10 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
   const input = (page: import('@playwright/test').Page) => page.getByRole('textbox', { name: 'Add grocery item' });
   const row = (page: import('@playwright/test').Page, name: string) => page.getByText(name, { exact: true });
 
-  test('empty list shows the empty state', async ({ page }) => {
+  test('empty list shows just the add field', async ({ page }) => {
     await page.goto('/grocery');
-    await expect(page.getByText('Nothing on the list')).toBeVisible();
+    await expect(input(page)).toBeVisible();
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
   });
 
   test('add several items; they persist in order across a reload', async ({ page }) => {
@@ -22,7 +23,7 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
     await page.reload();
     await expect(row(page, 'Milk')).toBeVisible();
     await expect(row(page, 'Eggs')).toBeVisible();
-    await expect(page.getByRole('checkbox')).toHaveCount(2);
+    await expect(page.getByRole('checkbox', { name: /^Complete / })).toHaveCount(2);
   });
 
   test('check off an item: it leaves the list and stays gone after reload', async ({ page, api, db }) => {
@@ -32,7 +33,7 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
     const done = waitForApi(page, 'PATCH /tracking/grocery/items/:id/complete');
     await page.getByRole('checkbox', { name: 'Milk' }).check();
     await done;
-    await expect(row(page, 'Milk')).toHaveCount(0); // after the strike-through delay
+    await expect(row(page, 'Milk')).toHaveCount(0); // after the strike-through delay (batched timer)
     await expect(row(page, 'Eggs')).toBeVisible();
     await page.reload();
     await expect(row(page, 'Milk')).toHaveCount(0);

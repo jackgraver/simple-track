@@ -1,8 +1,9 @@
 import { expect, test, waitForApi } from '../../fixtures';
 import { LAST_WEEK, LEGS, LEGS_PLAN, SETS, TODAY, expectReps, openExercise, setReps, setsList } from './logger';
 
-// Unilateral logging: each side is its own set, a set number is a left + right pair. "Log Set 1" asks
-// which side that was (preselected with last session's), then sides alternate. The rest clock starts
+// Unilateral logging: each side is its own set, a set number is a left + right pair. Opening the
+// exercise with no sets today asks which side goes first (last session's weaker side is recommended),
+// then sides alternate. The rest clock starts
 // on the first side (red < 0:15, yellow < 0:25, green after) and keeps counting through the second
 // side, so the 2:00 rest is measured from the first side.
 const SQUAT = LEGS.squat;
@@ -14,12 +15,16 @@ const pairCard = (page: import('@playwright/test').Page, n: number) =>
   setsList(page).getByRole('region', { name: `Set ${n}`, exact: true });
 const half = (page: import('@playwright/test').Page, n: number, side: 'left' | 'right') =>
   pairCard(page, n).getByRole('button', { name: `Edit set ${n} ${side}` });
-/** Log Set 1: confirm the first side in the dialog. */
-async function logFirst(page: import('@playwright/test').Page, side?: 'Left' | 'Right') {
-  await page.getByRole('button', { name: 'Log Set 1', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Which side was that?' });
+const firstSideDialog = (page: import('@playwright/test').Page) => page.getByRole('dialog', { name: 'Which side first?' });
+/** Open the exercise with no sets today: it asks for the first side; confirm it (optionally picking one). */
+async function openPickingFirstSide(page: import('@playwright/test').Page, side?: 'Left' | 'Right') {
+  await page.goto(`/gym/logging/${SQUAT.id}`);
+  const dialog = firstSideDialog(page);
+  await expect(dialog).toBeVisible();
   if (side) await dialog.getByText(side, { exact: true }).click();
   await dialog.getByRole('button', { name: 'Confirm' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: SQUAT.name })).toBeVisible();
 }
 const sides = async (db: { query: (sql: string) => Promise<{ rows: any[] }> }) =>
   (await db.query(`SELECT side, weight::float8 AS weight, reps::int AS reps FROM logged_sets ORDER BY id`)).rows;
@@ -34,18 +39,18 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     await expect(dialog).toBeHidden();
     const { rows } = await db.query(`SELECT unilateral FROM exercises WHERE id = ${SQUAT.id}`);
     expect(rows[0].unilateral).toBe(true);
-    await openExercise(page, SQUAT);
-    await expect(page.getByRole('button', { name: 'Log Set 1', exact: true })).toBeVisible();
+    await openPickingFirstSide(page);
+    await expect(logSide(page, 1, 'Left')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Side' })).toHaveCount(0);
   });
 
   test('flow: confirm the first side, then sides alternate on one clock', async ({ page, db }) => {
     await makeUnilateral(db);
-    await openExercise(page, SQUAT);
+    await openPickingFirstSide(page, 'Right');
     await setReps(page, 8);
 
     let saved = waitForApi(page, SETS);
-    await logFirst(page, 'Right');
+    await logSide(page, 1, 'Right').click();
     await saved;
     await expect(logSide(page, 1, 'Left')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Side' })).toHaveCount(0); // no picker: sides alternate
@@ -75,12 +80,13 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     await expect(logSide(page, 2, 'Right')).toBeVisible();
   });
 
-  test('first side: closing the dialog logs nothing', async ({ page, db }) => {
+  test('first side: closing the dialog goes back to the list and logs nothing', async ({ page, db }) => {
     await makeUnilateral(db);
-    await openExercise(page, SQUAT);
-    await page.getByRole('button', { name: 'Log Set 1', exact: true }).click();
+    await page.goto(`/gym/logging/${SQUAT.id}`);
+    await expect(firstSideDialog(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page).toHaveURL(/\/gym\/logging(\?.*)?$/);
     expect(await sides(db)).toEqual([]);
   });
 
@@ -111,12 +117,10 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
 
   test('delete: removing one side of set 1 leaves set 2 paired as it was', async ({ page, db }) => {
     await makeUnilateral(db);
-    await openExercise(page, SQUAT);
+    await openPickingFirstSide(page, 'Left');
     await setReps(page, 8);
-    let saved = waitForApi(page, SETS);
-    await logFirst(page, 'Left');
-    await saved;
-    for (const [n, side] of [[1, 'Right'], [2, 'Left'], [2, 'Right']] as const) {
+    let saved: Promise<unknown>;
+    for (const [n, side] of [[1, 'Left'], [1, 'Right'], [2, 'Left'], [2, 'Right']] as const) {
       saved = waitForApi(page, SETS);
       await logSide(page, n, side).click();
       await saved;
@@ -153,15 +157,16 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     expect(await sides(db)).toEqual([{ side: 'left', weight: 100, reps: 8 }]);
   });
 
-  test('history: the first side defaults to last session\'s, compared side by side', async ({ page, api, db }) => {
+  test('history: last session\'s weaker side is recommended first, compared side by side', async ({ page, api, db }) => {
     await makeUnilateral(db);
     await api.logSet({ exerciseId: SQUAT.id, reps: 10, weight: 100, date: LAST_WEEK, side: 'right' });
     await api.logSet({ exerciseId: SQUAT.id, reps: 9, weight: 100, date: LAST_WEEK, side: 'left' });
-    await openExercise(page, SQUAT);
+    await page.goto(`/gym/logging/${SQUAT.id}`);
+    const dialog = firstSideDialog(page);
+    await expect(dialog.getByText('Recommended')).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: 'Left' }).or(dialog.getByRole('button', { name: 'Left' }))).toHaveAttribute('data-state', 'on');
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
     await expect(page.getByText('Last 100 lb × L9 R10')).toBeVisible();
-    await page.getByRole('button', { name: 'Log Set 1', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Which side was that?' });
-    await expect(dialog.getByRole('radio', { name: 'Right' }).or(dialog.getByRole('button', { name: 'Right' }))).toHaveAttribute('data-state', 'on');
   });
 
   test('bilateral history: an old set counts for both sides', async ({ page, api, db }) => {

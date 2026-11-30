@@ -3,7 +3,7 @@ import { expect, test, waitForApi } from '../../fixtures';
 import { LAST_WEEK, LEGS, SETS, TODAY, logButton, openExercise, setReps, setRow, setsList } from './logger';
 
 // The workout session: the session list (/gym/logging) and the per-exercise logger's session flow
-// (Up next, Finish, weight/plates setup, notes, save failures, offline). Today is "Legs" (exercises 9-12).
+// (Up next, Finish, weight/plates setup, save failures, offline). Today is "Legs" (exercises 9-12).
 
 const sessionList = (page: Page) => page.getByRole('region', { name: 'Session' });
 /** A step row on the session list; its name reads "<name>[ , done| , up next] <detail>". */
@@ -123,45 +123,6 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(setRow(page, 1)).toContainText('225 × 5');
     await expect(setupCard(page)).toHaveAccessibleName(/^Weight 225 pounds/);
     await expect(setupCard(page)).toContainText(plateText);
-  });
-
-  test('notes: saved notes persist after a reload', async ({ page, api, db }) => {
-    await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
-    await openExercise(page, LEGS.squat);
-    await page.getByRole('button', { name: 'Add notes' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Notes · Back Squat' });
-    await dialog.getByRole('textbox', { name: 'Notes' }).fill('Knees out, belt on top set');
-    const saved = waitForApi(page, 'POST /workout/exercises/log');
-    await dialog.getByRole('button', { name: 'Save notes' }).click();
-    await saved;
-    await expect(page.getByRole('button', { name: 'Edit notes' })).toBeVisible();
-
-    await freshReload(page);
-    await expect(setRow(page, 1)).toContainText('100 × 8');
-    await page.getByRole('button', { name: 'Edit notes' }).click();
-    await expect(page.getByRole('dialog', { name: 'Notes · Back Squat' }).getByRole('textbox', { name: 'Notes' })).toHaveValue(
-      'Knees out, belt on top set',
-    );
-    // Notes are saved by re-posting the whole logged exercise: it must keep its one set.
-    const { rows } = await db.query(`SELECT count(*)::int AS n FROM logged_sets WHERE deleted_at IS NULL`);
-    expect(rows[0].n).toBe(1);
-  });
-
-  test('notes typed before the first set are saved with it', async ({ page }) => {
-    await openExercise(page, LEGS.squat);
-    await page.getByRole('button', { name: 'Add notes' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Notes · Back Squat' });
-    await dialog.getByRole('textbox', { name: 'Notes' }).fill('Felt strong');
-    await dialog.getByRole('button', { name: 'Save notes' }).click();
-    await setReps(page, 5);
-    const notesSaved = waitForApi(page, 'POST /workout/exercises/log');
-    await logButton(page, 1).click();
-    await notesSaved;
-
-    await freshReload(page);
-    await expect(setRow(page, 1)).toContainText('× 5');
-    await page.getByRole('button', { name: 'Edit notes' }).click();
-    await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Notes' })).toHaveValue('Felt strong');
   });
 
   test.describe('save failures', () => {

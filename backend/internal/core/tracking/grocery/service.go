@@ -28,7 +28,7 @@ func ListActiveItems(ctx context.Context) ([]GroceryItem, error) {
 
 func listActiveItems(ctx context.Context, db *gorm.DB) ([]GroceryItem, error) {
 	var rows []GroceryItem
-	err := db.Scopes(database.Owned(ctx)).Where("completed_at IS NULL").Order("created_at ASC, id ASC").Find(&rows).Error
+	err := db.Scopes(database.Owned(ctx)).Where("completed_at IS NULL").Order("listed_at ASC, id ASC").Find(&rows).Error
 	return rows, err
 }
 
@@ -41,7 +41,7 @@ func CreateItem(ctx context.Context, name, clientID string) (*GroceryItem, error
 	if name == "" {
 		return nil, ErrNameRequired
 	}
-	row := GroceryItem{Name: name}
+	row := GroceryItem{Name: name, ListedAt: clock.Now()}
 	if clientID == "" {
 		if err := db.Omit(clause.Associations).Create(&row).Error; err != nil {
 			return nil, err
@@ -132,7 +132,7 @@ func CreateItems(ctx context.Context, names []string) ([]GroceryItem, []string, 
 				continue
 			}
 			seen[key] = struct{}{}
-			row := GroceryItem{Name: name}
+			row := GroceryItem{Name: name, ListedAt: clock.Now()}
 			if err := tx.Omit(clause.Associations).Create(&row).Error; err != nil {
 				return err
 			}
@@ -170,6 +170,21 @@ func CompleteItem(ctx context.Context, ref itemRef) (*GroceryItem, error) {
 		if err := db.Omit(clause.Associations).Save(&row).Error; err != nil {
 			return nil, err
 		}
+	}
+	return &row, nil
+}
+
+// MoveItemToBottom puts an active item at the end of the list. Used when the same item is added
+// again, so the newest entry is the one that was asked for last.
+func MoveItemToBottom(ctx context.Context, ref itemRef) (*GroceryItem, error) {
+	db := database.From(ctx)
+	row, err := findItem(ctx, db, ref)
+	if err != nil {
+		return nil, err
+	}
+	row.ListedAt = clock.Now()
+	if err := db.Omit(clause.Associations).Save(&row).Error; err != nil {
+		return nil, err
 	}
 	return &row, nil
 }

@@ -7,14 +7,17 @@ import { Check, Minus } from "lucide-vue-next";
 const model = defineModel<boolean | "indeterminate">({ default: false });
 // `label` is always the accessible name. Slot content replaces only the visible
 // text, e.g. "Milk" shown while the checkbox is announced as "Complete Milk".
-defineProps<{ label: string; disabled?: boolean }>();
+defineProps<{ label: string; disabled?: boolean; dense?: boolean }>();
 const slots = useSlots();
 </script>
 
 <template>
     <label
-        class="flex min-h-touch items-center gap-3 text-base text-fg lg:min-h-row lg:text-sm"
-        :class="disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'"
+        class="flex min-h-touch items-center gap-3 text-base text-fg lg:text-sm"
+        :class="[
+            dense ? 'lg:min-h-control-sm' : 'lg:min-h-row',
+            disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+        ]"
     >
         <CheckboxRoot
             v-model="model"

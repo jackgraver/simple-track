@@ -5,7 +5,9 @@ import { getApiErrorMessage } from "~/api/httpError";
 import { username } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Card, Field, Input, PageHeader, Section } from "~/shared/ui";
+import ProfileColorPopover from "./ProfileColorPopover.vue";
 
+const colorOpen = ref(false);
 const current = ref("");
 const next = ref("");
 const confirm = ref("");
@@ -43,6 +45,17 @@ async function save() {
         <PageHeader title="Account">
             <template #meta>Signed in as {{ username }}</template>
         </PageHeader>
+        <Section title="Profile">
+            <Card>
+                <div class="flex items-center gap-4">
+                    <ProfileColorPopover v-model:open="colorOpen" />
+                    <div class="flex min-w-0 flex-col">
+                        <span class="truncate font-medium text-fg">{{ username }}</span>
+                        <span class="text-sm text-fg-muted">Tap your avatar to change its colour.</span>
+                    </div>
+                </div>
+            </Card>
+        </Section>
         <Section title="Change password">
             <form class="flex flex-col gap-4" novalidate @submit.prevent="save">
                 <Card>
