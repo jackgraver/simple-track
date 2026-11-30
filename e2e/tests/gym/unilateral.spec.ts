@@ -61,6 +61,8 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     await page.clock.fastForward(10_000);
     await expect(clock).toHaveClass(/text-success/);
 
+    await expectReps(page, 6); // the left side's own set 1 (no history), not the right's 8
+    await setReps(page, 8);
     saved = waitForApi(page, SETS);
     await logSide(page, 1, 'Left').click();
     await saved;
@@ -118,9 +120,9 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
   test('delete: removing one side of set 1 leaves set 2 paired as it was', async ({ page, db }) => {
     await makeUnilateral(db);
     await openPickingFirstSide(page, 'Left');
-    await setReps(page, 8);
     let saved: Promise<unknown>;
     for (const [n, side] of [[1, 'Left'], [1, 'Right'], [2, 'Left'], [2, 'Right']] as const) {
+      await setReps(page, 8); // each side's set 1 starts on its own (6 here, no history)
       saved = waitForApi(page, SETS);
       await logSide(page, n, side).click();
       await saved;
@@ -200,4 +202,108 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     expect((await sides(db)).at(-1)).toEqual({ side: 'left', weight: 100, reps: 8 });
   });
 
+  // Starting reps (initialReps): a side's set 1 reads last session's first set on that same side;
+  // set N reads this session's set N-1 on that same side. Sides are never collapsed.
+  test('reps: each side\'s set 1 starts on last session\'s same side', async ({ page, api, db }) => {
+    await makeUnilateral(db);
+    await db.query(`UPDATE exercises SET rep_rollover = 15 WHERE id = ${SQUAT.id}`); // no increase
+    await api.logSet({ exerciseId: SQUAT.id, reps: 12, weight: 100, date: LAST_WEEK, side: 'left' });
+    await api.logSet({ exerciseId: SQUAT.id, reps: 10, weight: 100, date: LAST_WEEK, side: 'right' });
+    await api.logSet({ exerciseId: SQUAT.id, reps: 9, weight: 100, date: LAST_WEEK, side: 'left' });
+    await api.logSet({ exerciseId: SQUAT.id, reps: 8, weight: 100, date: LAST_WEEK, side: 'right' });
+    await openPickingFirstSide(page, 'Left');
+    await expect(logSide(page, 1, 'Left')).toBeVisible();
+    await expectReps(page, 12); // last session's left set 1, not the weaker right side's 10
+
+    let saved = waitForApi(page, SETS);
+    await logSide(page, 1, 'Left').click();
+    await saved;
+    await expect(logSide(page, 1, 'Right')).toBeVisible();
+    await expectReps(page, 10); // last session's right set 1, not today's left
+
+    saved = waitForApi(page, SETS);
+    await logSide(page, 1, 'Right').click();
+    await saved;
+    await expect(logSide(page, 2, 'Left')).toBeVisible();
+    await expectReps(page, 12); // today's left set 1, not last session's left set 2
+    expect((await sides(db)).slice(4)).toEqual([
+      { side: 'left', weight: 100, reps: 12 },
+      { side: 'right', weight: 100, reps: 10 },
+    ]);
+  });
+
+  test('reps: picking the first side by hand seeds that side', async ({ page, api, db }) => {
+    await makeUnilateral(db);
+    await db.query(`UPDATE exercises SET rep_rollover = 15 WHERE id = ${SQUAT.id}`);
+    await api.logSet({ exerciseId: SQUAT.id, reps: 12, weight: 100, date: LAST_WEEK, side: 'left' });
+    await api.logSet({ exerciseId: SQUAT.id, reps: 10, weight: 100, date: LAST_WEEK, side: 'right' });
+    await openPickingFirstSide(page); // the recommended (weaker) side: right
+    await expect(logSide(page, 1, 'Right')).toBeVisible();
+    await expectReps(page, 10);
+  });
+
+  test('reps: set N starts on set N-1 of the same side', async ({ page, api, db }) => {
+    await makeUnilateral(db);
+    // Side-less (bilateral) history counts for each side: weight 100, 4 pairs planned, each side's set 1 is 5.
+    for (let i = 0; i < 4; i++) await api.logSet({ exerciseId: SQUAT.id, reps: 5, weight: 100, date: LAST_WEEK });
+    await openPickingFirstSide(page, 'Left');
+    await expectReps(page, 5);
+    const log = async (n: number, side: 'Left' | 'Right', reps: number) => {
+      await expect(logSide(page, n, side)).toBeVisible();
+      await setReps(page, reps);
+      const saved = waitForApi(page, SETS);
+      await logSide(page, n, side).click();
+      await saved;
+    };
+    await log(1, 'Left', 9);
+    await expect(logSide(page, 1, 'Right')).toBeVisible();
+    await expectReps(page, 5); // right's set 1 reads last session: not left's 9
+    await log(1, 'Right', 7);
+    await expect(logSide(page, 2, 'Left')).toBeVisible();
+    await expectReps(page, 9);
+    await log(2, 'Left', 8);
+    await expect(logSide(page, 2, 'Right')).toBeVisible();
+    await expectReps(page, 7);
+    await log(2, 'Right', 5);
+    await expect(logSide(page, 3, 'Left')).toBeVisible();
+    await expectReps(page, 8); // set 2's left, not set 1's 9
+    await page.reload();
+    await expect(logSide(page, 3, 'Left')).toBeVisible();
+    await expectReps(page, 8);
+    expect((await sides(db)).slice(4).map((s) => `${s.side[0]}${s.weight}x${s.reps}`)).toEqual(['l100x9', 'r100x7', 'l100x8', 'r100x5']);
+  });
+
+  test('reps: editing the set before the draft moves the draft; other sets leave it', async ({ page, api, db }) => {
+    await makeUnilateral(db);
+    await api.logSet({ exerciseId: SQUAT.id, reps: 9, weight: 100, date: TODAY, side: 'left' });
+    await api.logSet({ exerciseId: SQUAT.id, reps: 7, weight: 100, date: TODAY, side: 'right' });
+    await openExercise(page, SQUAT);
+    await expect(logSide(page, 2, 'Left')).toBeVisible();
+    await expectReps(page, 9);
+    await setReps(page, 5); // changed by hand: the edit below still wins
+
+    await half(page, 1, 'left').click();
+    await expectReps(page, 9);
+    await setReps(page, 11);
+    let patched = waitForApi(page, 'PATCH /workout/sets/:id');
+    await page.getByRole('button', { name: 'Save Set 1 · Left', exact: true }).click();
+    await patched;
+    await expect(logSide(page, 2, 'Left')).toBeVisible();
+    await expectReps(page, 11);
+
+    // Right set 1 is not the set before the left draft: editing it keeps the hand-changed reps.
+    await setReps(page, 13);
+    await half(page, 1, 'right').click();
+    await expectReps(page, 7);
+    await setReps(page, 4);
+    patched = waitForApi(page, 'PATCH /workout/sets/:id');
+    await page.getByRole('button', { name: 'Save Set 1 · Right', exact: true }).click();
+    await patched;
+    await expect(logSide(page, 2, 'Left')).toBeVisible();
+    await expectReps(page, 13);
+    expect(await sides(db)).toEqual([
+      { side: 'left', weight: 100, reps: 11 },
+      { side: 'right', weight: 100, reps: 4 },
+    ]);
+  });
 });

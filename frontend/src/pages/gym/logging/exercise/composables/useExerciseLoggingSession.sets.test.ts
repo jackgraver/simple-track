@@ -22,7 +22,7 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
     ...(await orig<typeof import("@tanstack/vue-query")>()),
     useQueryClient: () => qcRef.qc,
 }));
-vi.mock("~/composables/useGlobalRestTimer", () => ({ useGlobalRestTimer: () => ({ start: vi.fn() }) }));
+vi.mock("~/composables/useGlobalRestTimer", () => ({ useGlobalRestTimer: () => ({ start: vi.fn(), endSwitch: vi.fn(), cancelSwitch: vi.fn() }) }));
 vi.mock("./useGymWeightPrefs", async () => {
     const { ref } = await import("vue");
     return { useGymWeightPrefs: () => ({ weightIncrement: ref(2.5), setWeightIncrement: vi.fn() }) };
@@ -205,6 +205,145 @@ describe("reps default for the next set", () => {
         expect(s.addNextSet()).toBe(true);
         expect(s.currentWeight).toBe(100);
         expect(s.currentReps).toBe(8);
+    });
+});
+
+describe("the draft follows the set before it", () => {
+    it("editing set N-1 moves the draft to its new reps, over reps changed by hand", () => {
+        qc.setQueryData(KEY, day(logged([set(11, "s0", 10), set(12, "s1", 8)])));
+        http.apiPATCH.mockReturnValue(new Promise(() => {}));
+        const s = openSession();
+        expect(s.currentReps).toBe(8); // set 3 follows set 2, not set 1
+        s.commitRepsFromInput(5);
+
+        s.editSet(1);
+        s.commitRepsFromInput(6);
+        expect(s.addNextSet()).toBe(true);
+        expect(s.currentReps).toBe(6);
+    });
+
+    it("editing an earlier set, or cancelling an edit, leaves the draft as it was", async () => {
+        qc.setQueryData(KEY, day(logged([set(11, "s0", 10), set(12, "s1", 8)])));
+        http.apiPATCH.mockReturnValue(new Promise(() => {}));
+        const s = openSession();
+        s.commitWeightFromInput(102.5);
+        s.commitRepsFromInput(5);
+
+        s.editSet(0);
+        expect(s.currentReps).toBe(10);
+        s.commitRepsFromInput(9);
+        expect(s.addNextSet()).toBe(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.loggedSets[0]?.reps).toBe(9);
+        expect(s.currentWeight).toBe(102.5);
+        expect(s.currentReps).toBe(5);
+
+        s.editSet(1);
+        s.commitRepsFromInput(3);
+        s.cancelEditingSet();
+        expect(s.currentReps).toBe(5);
+    });
+
+    it("deleting an earlier set while editing it leaves the draft as it was", async () => {
+        qc.setQueryData(KEY, day(logged([set(11, "s0", 10), set(12, "s1", 8)])));
+        http.apiDELETE.mockReturnValue(new Promise(() => {}));
+        const s = openSession();
+        s.commitRepsFromInput(5);
+        s.editSet(0);
+        s.deleteSet(0);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.currentReps).toBe(5);
+    });
+
+    it("deleting set N-1 falls back to the new previous set", async () => {
+        qc.setQueryData(KEY, day(logged([set(11, "s0", 10), set(12, "s1", 8)])));
+        http.apiDELETE.mockReturnValue(new Promise(() => {}));
+        const s = openSession();
+        s.commitRepsFromInput(5);
+
+        s.deleteSet(1);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.loggedSets.map((r) => r.key)).toEqual(["s0"]);
+        expect(s.currentReps).toBe(10);
+    });
+
+    it("a refetch with the same rows leaves reps changed by hand alone", async () => {
+        qc.setQueryData(KEY, day(logged([set(11, "s0", 10)])));
+        const s = openSession();
+        s.commitRepsFromInput(5);
+        qc.setQueryData(KEY, day(logged([set(11, "s0", 10)])));
+        await nextTick();
+        expect(s.currentReps).toBe(5);
+    });
+});
+
+describe("unilateral reps, per side", () => {
+    const side = (ID: number, client_id: string, s: "left" | "right", reps: number, pair_id: string): LoggedSet => ({
+        ...set(ID, client_id, reps),
+        side: s,
+        pair_id,
+    });
+    const uni = { ...exercise, unilateral: true };
+    // Last session: L12 R10, then L11 R9 (collapsing to the weaker side would have seeded 10).
+    const previous = logged([
+        side(1, "p0", "left", 12, "p0"),
+        side(2, "p1", "right", 10, "p0"),
+        side(3, "p2", "left", 11, "p2"),
+        side(4, "p3", "right", 9, "p2"),
+    ]);
+    const open = () => {
+        qc.setQueryData(KEY, { ...day(), planned_exercises: [{ planned: uni, logged: undefined, previous }] });
+        http.apiPOST.mockReturnValue(new Promise(() => {}));
+        return openSession();
+    };
+
+    it("each side's set 1 reads last session's same side; set 2 follows that side's set 1", async () => {
+        const s = open();
+        expect(s.currentSide).toBe("left");
+        expect(s.currentReps).toBe(12);
+
+        s.setSide("right"); // picking a side re-seeds its reps
+        expect(s.currentReps).toBe(10);
+        s.setSide("left");
+        expect(s.currentReps).toBe(12);
+
+        s.commitRepsFromInput(11);
+        s.addNextSet(); // left 1: 11
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.currentSide).toBe("right");
+        expect(s.currentReps).toBe(10); // right set 1: last session's right, not left's 11
+
+        s.commitRepsFromInput(7);
+        s.addNextSet(); // right 1: 7
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.currentSide).toBe("left");
+        expect(s.currentReps).toBe(11); // left 2 follows left 1
+
+        s.addNextSet(); // left 2: 11
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.currentSide).toBe("right");
+        expect(s.currentReps).toBe(7); // right 2 follows right 1
+    });
+
+    it("a weight change on a side's first set looks up that side at the new weight", async () => {
+        const s = open();
+        s.addNextSet(); // left 1 at 100 x 12
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.currentSide).toBe("right");
+        s.commitWeightFromInput(110); // never used last time
+        expect(s.currentReps).toBe(6);
+        s.commitWeightFromInput(100);
+        expect(s.currentReps).toBe(10);
+    });
+
+    it("history without sides starts each side at last session's weight and reps", () => {
+        qc.setQueryData(KEY, {
+            ...day(),
+            planned_exercises: [{ planned: uni, logged: undefined, previous: logged([set(1, "p0", 9), set(2, "p1", 9)]) }],
+        });
+        const s = openSession();
+        expect(s.currentWeight).toBe(100);
+        expect(s.currentReps).toBe(9);
     });
 });
 

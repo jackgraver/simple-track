@@ -1,7 +1,7 @@
 import type { MachineSetting } from "~/types/workout";
 import type { ExerciseGroup } from "../../store/useWorkoutStore";
 import { formatSets, type WorkoutStep } from "../../domain/workoutSteps";
-import { initializeWeightAndReps } from "./loggedSetDefaults";
+import { initialWeight } from "./loggedSetDefaults";
 import { getWeightProgression, WEIGHT_PROGRESSION_INCREASE_LBS } from "./weightProgression";
 import { overloadStatus, visibleMachineSettings, type OverloadStatus } from "./liveLogging";
 import { setsForProgression } from "./unilateral";
@@ -25,7 +25,7 @@ const exerciseIdOf = (g: ExerciseGroup | undefined) => g?.planned?.ID ?? g?.logg
 export function openingWeight(group: ExerciseGroup): number {
     // Unilateral history counts one set per pair (its weaker side), as on the logging screen.
     const previous = setsForProgression(group.previous?.sets);
-    const { weight } = initializeWeightAndReps(group.logged?.sets, previous);
+    const { weight } = initialWeight(group.logged?.sets, previous);
     if (group.logged?.sets?.length) return weight;
     const progression = getWeightProgression(
         previous,
