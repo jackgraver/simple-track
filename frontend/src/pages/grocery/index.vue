@@ -137,12 +137,13 @@ function acceptSuggestion() {
     void focusNewItemInput();
 }
 
-// While a ghost shows, a tap anywhere on the add row accepts it (on pointerdown, before touch moves
+// While a ghost shows, a tap anywhere on the add row adds it (on pointerdown, before touch moves
 // focus and the ghost goes away). Without a ghost the row behaves normally.
 function onAddRowPointerdown(event: PointerEvent) {
     if (!activeSuggestion.value) return;
     event.preventDefault();
-    acceptSuggestion();
+    // Adds it and clears the field, ready for the next item (addItem keeps focus on the input).
+    void addItem(activeSuggestion.value);
 }
 
 function onInputKeydown(event: KeyboardEvent) {

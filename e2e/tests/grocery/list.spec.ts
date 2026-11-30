@@ -75,12 +75,15 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
     await expect(row(page, 'Rice')).toBeVisible();
   });
 
-  test('tapping the add row while a ghost shows fills it in', async ({ page, api, db }) => {
+  test('tapping the add row while a ghost shows adds it and readies the next item', async ({ page, api, db }) => {
     await savedItem(api, db, 'Rice Krispies');
     await page.goto('/grocery');
     await input(page).fill('Rice');
+    const saved = waitForApi(page, 'POST /tracking/grocery/items');
     await input(page).click();
-    await expect(input(page)).toHaveValue('Rice Krispies');
+    await saved;
+    await expect(row(page, 'Rice Krispies')).toBeVisible();
+    await expect(input(page)).toHaveValue('');
     await expect(input(page)).toBeFocused();
   });
 });
