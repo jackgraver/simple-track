@@ -11,6 +11,7 @@ import (
 	"be-simpletracker/internal/core/media/models"
 	"be-simpletracker/internal/core/media/service"
 	"be-simpletracker/internal/logx"
+	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/utils/apierr"
 
 	"github.com/gin-gonic/gin"
@@ -39,14 +40,20 @@ func RegisterMediaRoutes(group *gin.RouterGroup, lookupService *lookup.Service) 
 	group.DELETE("/:id", h.delete)
 }
 
-// list supports ?type=&status=&q=&favorite=true|false&sort=updated|created|title|rating|finished|release
-// and returns the caller's own saves.
+// list supports ?type=&status=&favorite=true|false&sort=updated|created|title|rating|finished|release
+// plus the internal/search params (q, limit, offset, exclude) and returns the caller's own saves:
+// ranked for q (sort ignored), else in sort order, all of them unless limit is given.
 func (h *MediaHandler) list(c *gin.Context) {
+	q, err := search.FromRequest(c)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
 	filter := service.ListFilter{
 		Type:   c.Query("type"),
 		Status: c.Query("status"),
-		Query:  c.Query("q"),
 		Sort:   c.Query("sort"),
+		Search: q,
 	}
 	if raw := c.Query("favorite"); raw != "" {
 		fav, err := strconv.ParseBool(raw)
@@ -156,9 +163,15 @@ func (h *MediaHandler) delete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-// catalogSearch lists shared catalog entries: ?q=&type=
+// catalogSearch lists shared catalog entries: ?type= plus the internal/search params (q, limit,
+// offset, exclude). Ranked for q; newest first (50) without.
 func (h *MediaHandler) catalogSearch(c *gin.Context) {
-	items, err := service.SearchCatalog(c.Request.Context(), c.Query("q"), c.Query("type"))
+	q, err := search.FromRequest(c)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	items, err := service.SearchCatalog(c.Request.Context(), q, c.Query("type"))
 	if err != nil {
 		respondError(c, err)
 		return

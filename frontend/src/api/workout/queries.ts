@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query';
+import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query';
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import axios from 'axios';
 import { apiDELETE, apiGET, apiPATCH, apiPOST } from '~/api/client';
@@ -9,6 +9,7 @@ import { dayParams, offsetToDate } from '~/api/workout/dates';
 import { workoutKeys } from '~/api/workout/keys';
 import { upsertChain } from '~/api/workout/upsertChain';
 import { getApiErrorMessage } from '~/api/httpError';
+import { SEARCH_LIMIT, searchParams, useServerSearch, useServerSearchPages } from '~/composables/useServerSearch';
 import {
     addExerciseGroup,
     applyAddedExercise,
@@ -56,32 +57,19 @@ export type WorkoutActivityQueryOpts = {
     days: number | null;
 };
 
-export function normalizeExercisesListPayload(value: unknown): Exercise[] {
-    if (!value) return [];
-    if (Array.isArray(value)) return value as Exercise[];
-    if (
-        typeof value === 'object' &&
-        value !== null &&
-        'exercises' in value &&
-        Array.isArray((value as { exercises: unknown }).exercises)
-    ) {
-        return (value as { exercises: Exercise[] }).exercises;
-    }
-    const firstArray = Object.values(value as object).find((v) => Array.isArray(v));
-    return (firstArray as Exercise[]) ?? [];
-}
-
-export async function fetchWorkoutExercisesAll(): Promise<unknown> {
-    return apiGET<unknown>('/workout/exercises/all');
-}
-
-type ExercisesPageResponse = {
+/** One page of the exercise picker search (`GET /workout/exercises/all`, ranked by the server). */
+export type ExerciseSearchPage = {
     exercises: Exercise[];
-    has_next: boolean;
-    total: number;
-    page: number;
-    page_size: number;
+    /** Rows matching the query (all of them, not just this page). */
+    total?: number;
 };
+
+export function fetchExerciseSearch(
+    o: { q: string; limit?: number; offset?: number; exclude?: readonly number[] },
+    signal?: AbortSignal,
+): Promise<ExerciseSearchPage> {
+    return apiGET<ExerciseSearchPage>('/workout/exercises/all', { params: searchParams(o), signal });
+}
 
 const STALE_HOT = 1000 * 60 * 2;
 const STALE_COLD = 1000 * 60 * 10;
@@ -126,31 +114,7 @@ export const workoutQueries = {
             queryFn: getWorkoutPrograms,
             staleTime: STALE_COLD,
         }),
-    exercisesAll: () =>
-        queryOptions({
-            queryKey: workoutKeys.exercises.list(),
-            queryFn: fetchWorkoutExercisesAll,
-        }),
-    exercisesPaginated: (search: string, pageSize = 10) =>
-        infiniteQueryOptions({
-            queryKey: workoutKeys.exercises.paginated(search),
-            queryFn: async ({ pageParam }: { pageParam: number }) => {
-                const params: Record<string, string | number> = { page: pageParam, page_size: pageSize };
-                if (search) params.search = search;
-                return apiGET<ExercisesPageResponse>('/workout/exercises/all', { params });
-            },
-            getNextPageParam: (lastPage: ExercisesPageResponse) =>
-                lastPage.has_next ? lastPage.page + 1 : undefined,
-            initialPageParam: 1,
-            staleTime: STALE_COLD,
-        }),
 };
-
-export function useWorkoutExercisesAllQuery(enabled: MaybeRefOrGetter<boolean> = true) {
-    return useQuery(
-        computed(() => ({ ...workoutQueries.exercisesAll(), enabled: toValue(enabled) })),
-    );
-}
 
 export function useWorkoutActivity(opts: MaybeRefOrGetter<WorkoutActivityQueryOpts>) {
     return useQuery(computed(() => workoutQueries.activity(toValue(opts))));
@@ -235,8 +199,30 @@ export function useCreateWorkoutPlan() {
     });
 }
 
-export function useExercisesPaginated(search: MaybeRefOrGetter<string> = '', pageSize = 10) {
-    return useInfiniteQuery(computed(() => workoutQueries.exercisesPaginated(toValue(search), pageSize)));
+/**
+ * Exercise picker search: the server ranks (fuzzy); an empty query lists recent/frequent exercises.
+ * `exclude` ids are left out by the server. Keys sit under `workoutKeys.exercises.all`, so creating,
+ * renaming or deleting an exercise refreshes every search.
+ */
+export function useExerciseSearch(text: MaybeRefOrGetter<string>, exclude: MaybeRefOrGetter<readonly number[]> = []) {
+    const ids = computed(() => [...toValue(exclude)].sort((a, b) => a - b));
+    return useServerSearch({
+        key: () => workoutKeys.exercises.search(ids.value.join(',')),
+        text,
+        fetch: (q, signal) => fetchExerciseSearch({ q, limit: SEARCH_LIMIT, exclude: ids.value }, signal),
+    });
+}
+
+/** `useExerciseSearch` that pages on (`fetchNextPage`) through everything, for scrolling pickers. */
+export function useExerciseSearchPages(text: MaybeRefOrGetter<string>, exclude: MaybeRefOrGetter<readonly number[]> = []) {
+    const ids = computed(() => [...toValue(exclude)].sort((a, b) => a - b));
+    return useServerSearchPages({
+        key: () => workoutKeys.exercises.searchPages(ids.value.join(',')),
+        text,
+        fetch: (q, offset, limit, signal) => fetchExerciseSearch({ q, offset, limit, exclude: ids.value }, signal),
+        items: (page: ExerciseSearchPage) => page.exercises ?? [],
+        total: (page) => page.total,
+    });
 }
 
 // ── Per-set logging (optimistic-ui G2, endpoints from G1) ─────────────────────────────────────────

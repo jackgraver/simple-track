@@ -696,3 +696,52 @@ func TestDiet_monthPlannedSummaryIsPerUser(t *testing.T) {
 		t.Fatalf("Bob's planned count = %d, want 0 (Alice's plan leaked)", got)
 	}
 }
+
+// The food picker ranks catalog foods and the caller's composite foods together for q: every row
+// has a score, limit applies to the merged list, another user's composites never appear. With no
+// q and no limit it is still the full list (non-picker callers rely on that).
+func TestFoodPicker_rankedSearch(t *testing.T) {
+	h, api := dietAPI(t)
+	chicken := food(t, api, h.Alice, "Chicken Breast", nil)
+	food(t, api, h.Alice, "Chickpeas", nil)
+	food(t, api, h.Alice, "Rice", nil)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/composite-food/new",
+		map[string]any{"name": "Chicken Curry", "items": []map[string]any{{"food_id": chicken, "amount": 1}}}, http.StatusCreated)
+	do(t, api, h.Bob, http.MethodPost, "/diet/meals/composite-food/new",
+		map[string]any{"name": "Chicken Soup", "items": []map[string]any{{"food_id": chicken, "amount": 1}}}, http.StatusCreated)
+
+	type row struct {
+		Name  string   `json:"name"`
+		Score *float64 `json:"score"`
+	}
+	get := func(path string) (foods, composites []row) {
+		var out struct {
+			Foods     []row `json:"foods"`
+			Composite []row `json:"composite_foods"`
+		}
+		do(t, api, h.Alice, http.MethodGet, path, nil, http.StatusOK).JSON(t, &out)
+		return out.Foods, out.Composite
+	}
+
+	foods, composites := get("/diet/meals/food/all?q=chiken")
+	if len(foods) != 1 || foods[0].Name != "Chicken Breast" || len(composites) != 1 || composites[0].Name != "Chicken Curry" {
+		t.Fatalf("chiken: foods %+v composites %+v", foods, composites)
+	}
+	for _, r := range append(foods, composites...) {
+		if r.Score == nil || *r.Score <= 0 {
+			t.Fatalf("row without a score: %+v", r)
+		}
+	}
+	foods, composites = get("/diet/meals/food/all?q=chicken&limit=1")
+	if len(foods)+len(composites) != 1 {
+		t.Fatalf("limit 1 over the merged list: foods %+v composites %+v", foods, composites)
+	}
+	foods, composites = get("/diet/meals/food/all")
+	if len(foods) != 3 || len(composites) != 1 || foods[0].Score != nil {
+		t.Fatalf("full list: foods %+v composites %+v", foods, composites)
+	}
+	foods, _ = get("/diet/meals/food/all?limit=2&offset=2")
+	if len(foods) != 1 {
+		t.Fatalf("browse page: %+v", foods)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"be-simpletracker/internal/core/diet/models"
 	dietrepo "be-simpletracker/internal/core/diet/repository"
 	"be-simpletracker/internal/core/diet/testutil"
+	"be-simpletracker/internal/search"
 	"testing"
 )
 
@@ -71,7 +72,7 @@ func TestFoodCreateWithOptionalRelated_noRelated(t *testing.T) {
 	}
 }
 
-func TestFoodsAllWithVariantSiblings_andExclude(t *testing.T) {
+func TestFoodsSearch_variantSiblingsAndExclude(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	a := testutil.SeedFood(t, db, "Bread A", testutil.DefaultMacros())
@@ -83,7 +84,7 @@ func TestFoodsAllWithVariantSiblings_andExclude(t *testing.T) {
 	if err := db.Model(&b).Update("variant_group_id", gid).Error; err != nil {
 		t.Fatal(err)
 	}
-	rows, err := dietrepo.FoodsAllWithVariantSiblings(ctx, []uint{a.ID})
+	rows, err := dietrepo.FoodsSearch(ctx, search.Query{Exclude: []uint{a.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +111,7 @@ func TestCompositeFoodCreateAndByID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, err := dietrepo.CompositeFoodsAll(ctx)
+	all, err := dietrepo.CompositeFoodsSearch(ctx, search.Query{})
 	if err != nil || len(all) != 1 {
 		t.Fatalf("all %+v err %v", all, err)
 	}

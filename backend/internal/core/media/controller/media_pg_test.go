@@ -306,3 +306,41 @@ func TestMedia_legacyHalfPairStaysEditable(t *testing.T) {
 		t.Fatal("updated_at not bumped by a personal edit")
 	}
 }
+
+// The library and catalog searches are ranked and typo tolerant (internal/search); the library
+// only ever searches the caller's own saves.
+func TestMedia_searchLibraryAndCatalog(t *testing.T) {
+	h, api := mediaAPI(t)
+	save(t, api, h.Alice, map[string]any{"type": "movie", "title": "Heat", "creator": "Michael Mann"}, http.StatusCreated)
+	save(t, api, h.Alice, map[string]any{"type": "movie", "title": "Alien", "creator": "Ridley Scott"}, http.StatusCreated)
+	save(t, api, h.Alice, map[string]any{"type": "movie", "title": "Aliens", "creator": "James Cameron"}, http.StatusCreated)
+	save(t, api, h.Bob, map[string]any{"type": "movie", "title": "Manhunter", "creator": "Michael Mann"}, http.StatusCreated)
+
+	search := func(u twousers.User, path string) []string {
+		var out struct{ Items []entryJSON }
+		api.Do(u, http.MethodGet, path, nil).Status(t, http.StatusOK).JSON(t, &out)
+		titles := []string{}
+		for _, it := range out.Items {
+			titles = append(titles, it.Title)
+		}
+		return titles
+	}
+	if got := search(h.Alice, "/media?q=mann"); len(got) != 1 || got[0] != "Heat" {
+		t.Fatalf("Alice's library for mann: %v", got)
+	}
+	if got := search(h.Alice, "/media?q=ridly"); len(got) != 1 || got[0] != "Alien" {
+		t.Fatalf("typo: %v", got)
+	}
+	if got := search(h.Alice, "/media?limit=1&sort=title"); len(got) != 1 || got[0] != "Alien" {
+		t.Fatalf("browse with limit: %v", got)
+	}
+	// Both match on the creator only, so the title breaks the tie.
+	if got := search(h.Bob, "/media/catalog?q=mann"); len(got) != 2 || got[0] != "Heat" || got[1] != "Manhunter" {
+		t.Fatalf("catalog for mann: %v", got)
+	}
+	// A title match beats a creator match.
+	save(t, api, h.Bob, map[string]any{"type": "book", "title": "Scott Pilgrim", "creator": "Bryan Lee O'Malley"}, http.StatusCreated)
+	if got := search(h.Bob, "/media/catalog?q=scott"); len(got) != 2 || got[0] != "Scott Pilgrim" || got[1] != "Alien" {
+		t.Fatalf("catalog for scott: %v", got)
+	}
+}

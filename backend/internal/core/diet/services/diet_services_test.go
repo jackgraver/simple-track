@@ -5,6 +5,7 @@ import (
 	dietrepo "be-simpletracker/internal/core/diet/repository"
 	"be-simpletracker/internal/core/diet/services"
 	"be-simpletracker/internal/core/diet/testutil"
+	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/utils"
 	"testing"
 )
@@ -138,7 +139,7 @@ func TestFoodAndCompositeServices(t *testing.T) {
 	if err != nil || len(all) != 1 {
 		t.Fatalf("all %+v err %v", all, err)
 	}
-	picker, err := services.AllFoodsForPicker(ctx, nil)
+	picker, err := services.AllFoodsForPicker(ctx, search.Query{})
 	if err != nil || len(picker) != 1 {
 		t.Fatalf("picker %+v err %v", picker, err)
 	}
@@ -156,7 +157,7 @@ func TestFoodAndCompositeServices(t *testing.T) {
 	if err != nil || cf.Name != "Mix" {
 		t.Fatalf("cf %+v err %v", cf, err)
 	}
-	composites, err := services.AllCompositeFoods(ctx)
+	composites, err := services.AllCompositeFoods(ctx, search.Query{})
 	if err != nil || len(composites) != 1 {
 		t.Fatalf("composites %+v err %v", composites, err)
 	}
@@ -215,7 +216,7 @@ func TestSavedMealServices(t *testing.T) {
 	if err != nil || info.ReferenceCount != 1 {
 		t.Fatalf("info %+v err %v", info, err)
 	}
-	all, err := services.AllSavedMeals(ctx, nil)
+	all, err := services.AllSavedMeals(ctx, search.Query{})
 	if err != nil || len(all) != 1 {
 		t.Fatalf("all %+v err %v", all, err)
 	}

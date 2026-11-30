@@ -5,6 +5,7 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/core/workout/services"
 	"be-simpletracker/internal/core/workout/testutil"
+	"be-simpletracker/internal/search"
 	"testing"
 
 	"gorm.io/gorm"
@@ -98,7 +99,7 @@ func TestListExercises_paginates(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	res, err := services.ListExercises(ctx, 1, 2, "")
+	res, err := services.ListExercises(ctx, search.Query{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}

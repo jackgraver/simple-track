@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"be-simpletracker/internal/search"
 )
 
 // fuzzyThreshold is the minimum normalized edit-distance similarity (0..1)
@@ -66,7 +68,7 @@ func matchKey(name string) string {
 		words = words[1:]
 	}
 	for i, w := range words {
-		words[i] = singularize(w)
+		words[i] = search.Singularize(w)
 	}
 	return strings.Join(words, " ")
 }
@@ -78,23 +80,6 @@ func isNumber(w string) bool {
 		}
 	}
 	return w != ""
-}
-
-func singularize(w string) string {
-	n := len(w)
-	switch {
-	case n > 4 && strings.HasSuffix(w, "ies"):
-		return w[:n-3] + "y"
-	case n > 4 && strings.HasSuffix(w, "oes"):
-		return w[:n-2]
-	case n > 4 && (strings.HasSuffix(w, "ches") || strings.HasSuffix(w, "shes") ||
-		strings.HasSuffix(w, "xes") || strings.HasSuffix(w, "sses")):
-		return w[:n-2]
-	case n > 3 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") &&
-		!strings.HasSuffix(w, "us") && !strings.HasSuffix(w, "is"):
-		return w[:n-1]
-	}
-	return w
 }
 
 // similarity returns 1 - levenshtein(a,b)/max(len(a),len(b)).

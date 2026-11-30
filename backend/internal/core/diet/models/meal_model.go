@@ -43,6 +43,8 @@ type SavedMeal struct {
 	database.Owner
 	Name  string          `json:"name" gorm:"not null"`
 	Items []SavedMealItem `json:"items" gorm:"constraint:OnDelete:CASCADE;"`
+	// Score is the search rank (internal/search) when the list answers a text query.
+	Score float64 `json:"score,omitempty" gorm:"-"`
 }
 
 func (s SavedMeal) TableName() string { return "saved_meals" }
@@ -101,6 +103,8 @@ func NormalizeQuickLogFoodNameForResponse(f *Food) {
 type FoodWithVariants struct {
 	Food
 	Variants []Food `json:"variants,omitempty"`
+	// Score is the search rank (internal/search) when the list answers a text query.
+	Score float64 `json:"score,omitempty"`
 }
 
 // CompositeFood is a reusable recipe (multiple foods + amounts); logging expands to grouped meal items.
@@ -109,6 +113,8 @@ type CompositeFood struct {
 	database.Owner
 	Name  string              `json:"name" gorm:"not null"`
 	Items []CompositeFoodItem `json:"items" gorm:"constraint:OnDelete:CASCADE;"`
+	// Score is the search rank (internal/search) when the list answers a text query.
+	Score float64 `json:"score,omitempty" gorm:"-"`
 }
 
 func (c CompositeFood) TableName() string { return "composite_foods" }

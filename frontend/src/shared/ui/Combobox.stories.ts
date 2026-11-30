@@ -25,3 +25,4 @@ export const Default: Story = {};
 export const Loading: Story = { args: { loading: true, hasMore: true } };
 export const Empty: Story = { args: { options: [], emptyText: "No exercises yet" } };
 export const Disabled: Story = { args: { disabled: true } };
+export const Stale: Story = { args: { stale: true, filter: false } };

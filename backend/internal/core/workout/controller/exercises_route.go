@@ -4,6 +4,7 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/services"
+	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/utils"
 	"be-simpletracker/internal/utils/apierr"
 	"errors"
@@ -14,6 +15,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// GetAllExercises handles GET /workout/exercises/all: the exercise picker and the paged list.
+// Search params (q, alias search; limit; offset; exclude) are internal/search's; page/page_size,
+// when page_size > 0, set limit and offset. Rows come in rank order (recently used first for an
+// empty q); total counts every match.
 func GetAllExercises(c *gin.Context) {
 	page, err := utils.ParseQueryInt(c, utils.QueryIntVar{
 		Key:        "page",
@@ -33,23 +38,26 @@ func GetAllExercises(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	search := c.Query("search")
+	q, err := search.FromRequest(c)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	if pageSize > 0 {
+		page = max(page, 1)
+		q.Limit, q.Offset = pageSize, (page-1)*pageSize
+	}
 
-	result, err := services.ListExercises(c.Request.Context(), page, pageSize, search)
+	result, err := services.ListExercises(c.Request.Context(), q)
 	if err != nil {
 		respondError(c, err)
 		return
 	}
 
-	hasNext := false
-	if pageSize > 0 {
-		hasNext = int64(page*pageSize) < result.Total
-	}
-
 	c.JSON(http.StatusOK, gin.H{
 		"exercises": result.Exercises,
 		"total":     result.Total,
-		"has_next":  hasNext,
+		"has_next":  int64(q.Offset+len(result.Exercises)) < result.Total,
 		"page":      page,
 		"page_size": pageSize,
 	})

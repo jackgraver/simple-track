@@ -5,7 +5,7 @@ import { ref, computed } from "vue";
 import type { Exercise } from "~/types/workout";
 import { Check, ChevronRight, Dumbbell, MoreVertical, PartyPopper, Trash2 } from "lucide-vue-next";
 import { Badge, Button, Card, Combobox, EmptyState, IconButton, List, ListRow, Menu } from "~/shared/ui";
-import { useExercisesPaginated } from "~/api/workout/queries";
+import { useExerciseSearchPages } from "~/api/workout/queries";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import { nextStepIndex, stepKindLabel, type WorkoutStep } from "../domain/workoutSteps";
 import { buildSessionSummary } from "../domain/sessionSummary";
@@ -63,10 +63,20 @@ const settingsLine = (item: UpNextItem) =>
 const otherSubtitle = (item: UpNextItem) =>
     [item.weight != null ? `${item.weight} lb` : null, settingsLine(item) || item.detail].filter(Boolean).join(" · ");
 
-// Add exercise (catalog search, skipping what is already in today's log). Picking one adds it and opens its logger.
+// Add exercise (server search, skipping what is already in today's log). Picking one adds it and
+// opens its logger. The empty query lists recent/frequent exercises and pages on as you scroll.
 const exerciseSearch = ref("");
-const { data: exercisesPages, fetchNextPage, hasNextPage, isFetching } = useExercisesPaginated(exerciseSearch);
-const catalog = computed(() => exercisesPages.value?.pages.flatMap((p) => p.exercises) ?? []);
+const existingIds = computed(() =>
+    props.exercises.map((g) => g.planned?.ID ?? g.logged?.exercise_id).filter((id): id is number => id != null),
+);
+const {
+    items: catalog,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isPending: catalogPending,
+    isSlow: catalogSlow,
+} = useExerciseSearchPages(exerciseSearch, existingIds);
 const addExercise = (id: number) =>
     emit(
         "add-exercise",
@@ -74,11 +84,8 @@ const addExercise = (id: number) =>
         catalog.value.find((ex) => ex.ID === id),
     );
 const exerciseOptions = computed<ComboboxOption[]>(() => {
-    const all = catalog.value;
-    const existing = new Set(
-        props.exercises.map((g) => g.planned?.ID ?? g.logged?.exercise_id).filter((id): id is number => id != null),
-    );
-    return all.filter((ex) => !existing.has(ex.ID)).map((ex) => ({ label: ex.name, value: ex.ID }));
+    const existing = new Set(existingIds.value);
+    return catalog.value.filter((ex) => !existing.has(ex.ID)).map((ex) => ({ label: ex.name, value: ex.ID }));
 });
 
 const rowMenu: MenuItem[] = [
@@ -213,8 +220,10 @@ const onRowMenu = (s: { key: string }, key: string) => {
 
         <Combobox
             :options="exerciseOptions"
+            :filter="false"
             :has-more="hasNextPage ?? false"
-            :loading="isFetching"
+            :loading="isFetchingNextPage || (catalogPending && !exerciseOptions.length)"
+            :stale="catalogSlow"
             placeholder="Add an exercise…"
             @select="(o: ComboboxOption) => addExercise(o.value as number)"
             @load-more="() => hasNextPage && fetchNextPage()"

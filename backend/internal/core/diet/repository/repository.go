@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"be-simpletracker/internal/core/diet/models"
+	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/utils"
 
 	"gorm.io/gorm"
@@ -257,19 +258,52 @@ func foodsByVariantGroup(ctx context.Context) (map[uint][]models.Food, error) {
 	return m, nil
 }
 
-// FoodsAllWithVariantSiblings returns all foods (with excludes) and attaches sibling rows per variant group.
-func FoodsAllWithVariantSiblings(ctx context.Context, excludeIDs []uint) ([]models.FoodWithVariants, error) {
-	foods, err := FoodsAll(ctx, excludeIDs)
+// mealItemUsage is the caller's meal items per key column (food_id or composite_food_id): when
+// each was last added and how often. It is joined as "item_usage" by the picker searches.
+func mealItemUsage(ctx context.Context, column string) *gorm.DB {
+	return owned(ctx).Model(&models.MealItem{}).Where(column + " IS NOT NULL").
+		Select(column + " AS key_id, MAX(created_at) AS last_used, COUNT(*) AS uses").Group(column)
+}
+
+const (
+	usageBoost  = "LEAST(0.3, 0.08 * ln(1 + item_usage.uses))"
+	usageBrowse = "item_usage.last_used IS NULL, item_usage.last_used DESC, "
+)
+
+var foodSpec = search.Spec{
+	ID:     "foods.id",
+	Name:   "foods.name",
+	Fields: []search.Field{{Column: "foods.name"}},
+	Boost:  usageBoost,
+	Browse: usageBrowse + "foods.name ASC, foods.id ASC",
+}
+
+// FoodsSearch is the food picker: catalog foods (no quick entries) ranked for q (internal/search),
+// or with an empty query the foods the caller logged most recently first, then by name. Each row
+// carries its variant siblings and, for a text query, its score.
+func FoodsSearch(ctx context.Context, q search.Query) ([]models.FoodWithVariants, error) {
+	base := database.From(ctx).Model(&models.Food{}).
+		Where("COALESCE(foods.quick_entry, false) = false").
+		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = foods.id", mealItemUsage(ctx, "food_id"))
+	res, err := search.Run(ctx, base, foodSpec, q)
 	if err != nil {
 		return nil, err
+	}
+	foods := []models.Food{}
+	if ids := res.IDs(); len(ids) > 0 {
+		if err := database.From(ctx).Where("id IN ?", ids).Find(&foods).Error; err != nil {
+			return nil, err
+		}
+		foods = search.InOrder(foods, ids, func(f models.Food) uint { return f.ID })
 	}
 	byGroup, err := foodsByVariantGroup(ctx)
 	if err != nil {
 		return nil, err
 	}
+	scores := res.Scores()
 	out := make([]models.FoodWithVariants, 0, len(foods))
 	for _, f := range foods {
-		row := models.FoodWithVariants{Food: f}
+		row := models.FoodWithVariants{Food: f, Score: scores[f.ID]}
 		models.NormalizeQuickLogFoodNameForResponse(&row.Food)
 		if f.VariantGroupID != nil {
 			for _, s := range byGroup[*f.VariantGroupID] {
@@ -285,13 +319,35 @@ func FoodsAllWithVariantSiblings(ctx context.Context, excludeIDs []uint) ([]mode
 	return out, nil
 }
 
-func CompositeFoodsAll(ctx context.Context) ([]models.CompositeFood, error) {
-	var list []models.CompositeFood
-	if err := owned(ctx).Preload("Items", database.Owned(ctx)).Preload("Items.Food", unscopedFoods).
-		Order("name ASC").Find(&list).Error; err != nil {
+var compositeSpec = search.Spec{
+	ID:     "composite_foods.id",
+	Name:   "composite_foods.name",
+	Fields: []search.Field{{Column: "composite_foods.name"}},
+	Boost:  usageBoost,
+	Browse: usageBrowse + "composite_foods.name ASC, composite_foods.id ASC",
+}
+
+// CompositeFoodsSearch is the caller's recipes ranked for q, or most recently logged first.
+func CompositeFoodsSearch(ctx context.Context, q search.Query) ([]models.CompositeFood, error) {
+	base := owned(ctx).Model(&models.CompositeFood{}).
+		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = composite_foods.id", mealItemUsage(ctx, "composite_food_id"))
+	res, err := search.Run(ctx, base, compositeSpec, q)
+	if err != nil {
 		return nil, err
 	}
+	list := []models.CompositeFood{}
+	ids := res.IDs()
+	if len(ids) == 0 {
+		return list, nil
+	}
+	if err := owned(ctx).Where("id IN ?", ids).Preload("Items", database.Owned(ctx)).
+		Preload("Items.Food", unscopedFoods).Find(&list).Error; err != nil {
+		return nil, err
+	}
+	list = search.InOrder(list, ids, func(c models.CompositeFood) uint { return c.ID })
+	scores := res.Scores()
 	for i := range list {
+		list[i].Score = scores[list[i].ID]
 		for j := range list[i].Items {
 			models.NormalizeQuickLogFoodNameForResponse(&list[i].Items[j].Food)
 		}
@@ -458,17 +514,32 @@ func MealsAll(ctx context.Context, excludeIDs []uint) ([]models.Meal, error) {
 	return meals, nil
 }
 
-func SavedMealsAll(ctx context.Context, excludeIDs []uint) ([]models.SavedMeal, error) {
-	var meals []models.SavedMeal
-	query := owned(ctx).Model(&models.SavedMeal{}).Order("name ASC")
-	if len(excludeIDs) > 0 {
-		query = query.Where("id NOT IN ?", excludeIDs)
-	}
-	if err := query.Preload("Items", database.Owned(ctx)).Preload("Items.Food", unscopedFoods).
-		Find(&meals).Distinct("name").Error; err != nil {
+var savedMealSpec = search.Spec{
+	ID:     "saved_meals.id",
+	Name:   "saved_meals.name",
+	Fields: []search.Field{{Column: "saved_meals.name"}},
+	Browse: "saved_meals.updated_at DESC, saved_meals.name ASC, saved_meals.id ASC",
+}
+
+// SavedMealsSearch is the caller's saved meals ranked for q, or most recently changed first.
+func SavedMealsSearch(ctx context.Context, q search.Query) ([]models.SavedMeal, error) {
+	res, err := search.Run(ctx, owned(ctx).Model(&models.SavedMeal{}), savedMealSpec, q)
+	if err != nil {
 		return nil, err
 	}
+	meals := []models.SavedMeal{}
+	ids := res.IDs()
+	if len(ids) == 0 {
+		return meals, nil
+	}
+	if err := owned(ctx).Where("id IN ?", ids).Preload("Items", database.Owned(ctx)).
+		Preload("Items.Food", unscopedFoods).Find(&meals).Error; err != nil {
+		return nil, err
+	}
+	meals = search.InOrder(meals, ids, func(m models.SavedMeal) uint { return m.ID })
+	scores := res.Scores()
 	for i := range meals {
+		meals[i].Score = scores[meals[i].ID]
 		if meals[i].Items != nil {
 			enrichSavedMealFoodVariants(ctx, &meals[i])
 		}

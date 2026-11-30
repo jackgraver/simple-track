@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
     LOOKUP_SOURCE_LABELS,
@@ -29,6 +29,7 @@ import {
     useUpdateMedia,
 } from "~/api/media/queries";
 import { getApiErrorMessage } from "~/api/httpError";
+import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { useDialog } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -120,21 +121,11 @@ const unit = computed(() => LENGTH_UNITS[form.type]);
 const coverOk = ref(true);
 
 // --- Shared catalog: when adding, show what is already there so you can save it instead of re-entering it ---
-const catalogTitle = ref("");
-let catalogTimer: ReturnType<typeof setTimeout> | undefined;
-watch(
-    () => form.title,
-    (value) => {
-        clearTimeout(catalogTimer);
-        catalogTimer = setTimeout(() => (catalogTitle.value = value), 300);
-    },
-);
-onBeforeUnmount(() => clearTimeout(catalogTimer));
-const catalogQuery = useCatalogSearch(
-    () => (isNew.value ? catalogTitle.value : ""),
+const { data: catalogData, isSlow: catalogSlow } = useCatalogSearch(
+    () => (isNew.value ? form.title : ""),
     () => form.type,
 );
-const catalogMatches = computed<CatalogEntry[]>(() => (isNew.value ? (catalogQuery.data.value ?? []) : []));
+const catalogMatches = computed<CatalogEntry[]>(() => (isNew.value ? (catalogData.value ?? []) : []));
 const savingCatalogId = ref<number | null>(null);
 
 async function pickCatalog(entry: CatalogEntry) {
@@ -420,7 +411,12 @@ async function remove() {
                     </div>
                 </div>
 
-                <Card v-if="catalogMatches.length" padding="none">
+                <Card
+                    v-if="catalogMatches.length"
+                    padding="none"
+                    class="transition-opacity duration-150"
+                    :class="catalogSlow ? SLOW_RESULTS_CLASS : ''"
+                >
                     <div class="px-3 py-2 lg:px-4">
                         <h2 class="m-0 text-sm font-medium text-fg-muted">Already in the shared catalog</h2>
                     </div>

@@ -1,0 +1,71 @@
+package search
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestTokens(t *testing.T) {
+	for in, want := range map[string][]string{
+		"  Bench   PRESS ":  {"bench", "press"},
+		"curl curl":         {"curl"},
+		"":                  nil,
+		"   ":               nil,
+		"100% a_c":          {"100%", "a_c"},
+		"a b c d e f g h i": {"a", "b", "c", "d", "e", "f", "g", "h"},
+	} {
+		if got := Tokens(in); !slices.Equal(got, want) {
+			t.Errorf("Tokens(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSingularize(t *testing.T) {
+	for in, want := range map[string]string{
+		"berries": "berry", "tomatoes": "tomato", "peaches": "peach", "boxes": "box",
+		"eggs": "egg", "glass": "glass", "hummus": "hummus", "egg": "egg", "pass": "pass",
+	} {
+		if got := Singularize(in); got != want {
+			t.Errorf("Singularize(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestEscapeLike(t *testing.T) {
+	if got := EscapeLike(`100%_a\b`); got != `100\%\_a\\b` {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestParseIDs(t *testing.T) {
+	if got := ParseIDs(" 3, 17,x,,42,0,-1"); !slices.Equal(got, []uint{3, 17, 42}) {
+		t.Fatalf("got %v", got)
+	}
+	if got := ParseIDs(""); len(got) != 0 {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestWindow(t *testing.T) {
+	for _, tc := range []struct {
+		q             Query
+		limit, offset int
+	}{
+		{Query{Text: "x"}, DefaultLimit, 0},
+		{Query{Text: "x", Limit: 500, Offset: 5}, MaxLimit, 5},
+		{Query{Text: "  "}, 0, 0},
+		{Query{Limit: 50, Offset: -3}, 50, 0},
+		{Query{Limit: 5000}, MaxBrowseLimit, 0},
+	} {
+		if l, o := tc.q.Window(); l != tc.limit || o != tc.offset {
+			t.Errorf("%+v: got %d,%d want %d,%d", tc.q, l, o, tc.limit, tc.offset)
+		}
+	}
+}
+
+func TestInOrder(t *testing.T) {
+	got := InOrder([]uint{5, 1, 9, 3}, []uint{3, 7, 5, 1}, func(v uint) uint { return v })
+	if !slices.Equal(got, []uint{3, 5, 1}) {
+		t.Fatalf("got %v", got)
+	}
+}

@@ -5,10 +5,12 @@ import (
 	"be-simpletracker/internal/core/diet/models"
 	dietrepo "be-simpletracker/internal/core/diet/repository"
 	"be-simpletracker/internal/core/diet/services"
+	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/utils/apierr"
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -286,6 +288,8 @@ type compositeFoodWithMacros struct {
 	Fiber     float32                    `json:"fiber"`
 	Carbs     float32                    `json:"carbs"`
 	Fat       float32                    `json:"fat"`
+	// Score is the search rank when the list answers a text query (GetAllFoods).
+	Score float64 `json:"score,omitempty"`
 }
 
 func sumCompositeMacros(cf models.CompositeFood) (cal, pro, fib, carb, fat float32) {
@@ -314,31 +318,45 @@ func compositeToResponse(cf models.CompositeFood) compositeFoodWithMacros {
 		Fiber:     fib,
 		Carbs:     carb,
 		Fat:       fat,
+		Score:     cf.Score,
 	}
 }
 
 func parseExcludeIDs(c *gin.Context) []uint {
-	excludeIDsStr := c.Query("exclude")
-	var excludeIDs []uint
-	if excludeIDsStr != "" {
-		if id, err := strconv.ParseUint(excludeIDsStr, 10, 32); err == nil {
-			excludeIDs = append(excludeIDs, uint(id))
-		}
-	}
-	return excludeIDs
+	return search.ParseIDs(c.Query("exclude"))
 }
 
+// GetAllFoods handles GET /diet/meals/food/all, the food picker: catalog foods and the caller's
+// composite foods. Search params are internal/search's (q, limit, offset, exclude; exclude is
+// food IDs). With q, both lists are ranked together: limit/offset apply to the merged ranking
+// and every row has a score. Without q, each list is in recent-use order and limit/offset apply
+// to each; no q and no limit returns everything.
 func GetAllFoods(c *gin.Context) {
-	excludeIDs := parseExcludeIDs(c)
-	foods, err := services.AllFoodsForPicker(c.Request.Context(), excludeIDs)
+	q, err := search.FromRequest(c)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	ctx := c.Request.Context()
+	foodQ, compositeQ := q, q
+	compositeQ.Exclude = nil
+	limit, offset := q.Window()
+	if q.HasText() {
+		foodQ.Limit, foodQ.Offset = limit+offset, 0
+		compositeQ.Limit, compositeQ.Offset = limit+offset, 0
+	}
+	foods, err := services.AllFoodsForPicker(ctx, foodQ)
 	if err != nil {
 		respondErr(c, err)
 		return
 	}
-	composites, err := services.AllCompositeFoods(c.Request.Context())
+	composites, err := services.AllCompositeFoods(ctx, compositeQ)
 	if err != nil {
 		respondErr(c, err)
 		return
+	}
+	if q.HasText() {
+		foods, composites = mergeRanked(foods, composites, limit, offset)
 	}
 	compositeDTOs := make([]compositeFoodWithMacros, 0, len(composites))
 	for _, cf := range composites {
@@ -348,6 +366,44 @@ func GetAllFoods(c *gin.Context) {
 		"foods":           foods,
 		"composite_foods": compositeDTOs,
 	})
+}
+
+// mergeRanked keeps the rows of the [offset, offset+limit) window of both lists ranked together
+// by score (then name), each list keeping its rank order.
+func mergeRanked(foods []models.FoodWithVariants, composites []models.CompositeFood, limit, offset int) ([]models.FoodWithVariants, []models.CompositeFood) {
+	type ranked struct {
+		score     float64
+		name      string
+		composite bool
+		i         int
+	}
+	all := make([]ranked, 0, len(foods)+len(composites))
+	for i, f := range foods {
+		all = append(all, ranked{f.Score, f.Name, false, i})
+	}
+	for i, cf := range composites {
+		all = append(all, ranked{cf.Score, cf.Name, true, i})
+	}
+	sort.SliceStable(all, func(a, b int) bool {
+		if all[a].score != all[b].score {
+			return all[a].score > all[b].score
+		}
+		return strings.ToLower(all[a].name) < strings.ToLower(all[b].name)
+	})
+	all = all[min(offset, len(all)):]
+	if limit > 0 && len(all) > limit {
+		all = all[:limit]
+	}
+	keptFoods := make([]models.FoodWithVariants, 0, len(all))
+	keptComposites := make([]models.CompositeFood, 0)
+	for _, r := range all {
+		if r.composite {
+			keptComposites = append(keptComposites, composites[r.i])
+		} else {
+			keptFoods = append(keptFoods, foods[r.i])
+		}
+	}
+	return keptFoods, keptComposites
 }
 
 func PostNewCompositeFood(c *gin.Context) {
@@ -387,7 +443,12 @@ func GetAllMeals(c *gin.Context) {
 }
 
 func GetAllSavedMeals(c *gin.Context) {
-	saved, err := services.AllSavedMeals(c.Request.Context(), parseExcludeIDs(c))
+	q, err := search.FromRequest(c)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	saved, err := services.AllSavedMeals(c.Request.Context(), q)
 	if err != nil {
 		respondErr(c, err)
 		return

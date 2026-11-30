@@ -106,9 +106,10 @@ export async function deleteGroceryItem(id: number): Promise<void> {
     await apiDELETE(`/tracking/grocery/items/${id}`);
 }
 
-export async function fetchGrocerySuggestions(query: string): Promise<string[]> {
+export async function fetchGrocerySuggestions(query: string, signal?: AbortSignal): Promise<string[]> {
     const res = await apiGET<{ suggestions: string[] }>('/tracking/grocery/suggestions', {
         params: { q: query },
+        signal,
     });
     return res.suggestions ?? [];
 }

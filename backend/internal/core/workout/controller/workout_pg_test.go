@@ -599,3 +599,55 @@ func TestWorkout_switchPlanIsOwned(t *testing.T) {
 		t.Fatalf("Bob's log points at Alice's plan")
 	}
 }
+
+// GET /workout/exercises/all searches (q, limit, offset, exclude) with total = all matches; an
+// empty q lists the caller's recently logged exercises first, and only the caller's use counts.
+func TestExercises_searchAndRecentFirst(t *testing.T) {
+	h, api := workoutAPI(t)
+	for _, n := range []string{"Bench Press", "Incline Bench Press", "Dumbbell Curl", "Barbell Curl", "Squat"} {
+		createExercise(t, api, h.Alice, n, nil)
+	}
+	type page struct {
+		Exercises []exerciseJSON
+		Total     int64
+		HasNext   bool `json:"has_next"`
+	}
+	get := func(u twousers.User, path string) page {
+		var out page
+		api.Do(u, http.MethodGet, path, nil).Status(t, http.StatusOK).JSON(t, &out)
+		return out
+	}
+	names := func(p page) []string {
+		out := []string{}
+		for _, e := range p.Exercises {
+			out = append(out, e.Name)
+		}
+		return out
+	}
+
+	if p := get(h.Alice, "/workout/exercises/all?q=dumbell%20curl"); len(p.Exercises) != 1 || p.Exercises[0].Name != "Dumbbell Curl" || p.Total != 1 {
+		t.Fatalf("typo: %v total %d", names(p), p.Total)
+	}
+	p := get(h.Alice, "/workout/exercises/all?q=press%20bench&limit=1")
+	if len(p.Exercises) != 1 || p.Exercises[0].Name != "Bench Press" || p.Total != 2 || !p.HasNext {
+		t.Fatalf("word order: %v total %d", names(p), p.Total)
+	}
+	bench := p.Exercises[0].ID
+	if p := get(h.Alice, fmt.Sprintf("/workout/exercises/all?search=bench&exclude=%d,999", bench)); len(p.Exercises) != 1 || p.Exercises[0].Name != "Incline Bench Press" {
+		t.Fatalf("search alias + exclude: %v", names(p))
+	}
+
+	var squat uint
+	for _, e := range get(h.Alice, "/workout/exercises/all").Exercises {
+		if e.Name == "Squat" {
+			squat = e.ID
+		}
+	}
+	api.Do(h.Alice, http.MethodPost, "/workout/exercises/add", map[string]any{"exercise_id": squat}).Status(t, http.StatusOK)
+	if p := get(h.Alice, "/workout/exercises/all?limit=2"); p.Total != 5 || len(p.Exercises) != 2 || p.Exercises[0].Name != "Squat" {
+		t.Fatalf("Alice's browse: %v total %d", names(p), p.Total)
+	}
+	if p := get(h.Bob, "/workout/exercises/all"); len(p.Exercises) != 5 || p.Exercises[0].Name != "Barbell Curl" {
+		t.Fatalf("Bob's browse is alphabetical (no use of his own): %v", names(p))
+	}
+}

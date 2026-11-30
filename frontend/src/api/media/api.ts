@@ -168,9 +168,10 @@ export async function deleteMedia(id: number) {
     await apiClient.delete(`/media/${id}`);
 }
 
-export async function searchCatalog(q: string, type?: MediaType) {
+export async function searchCatalog(q: string, type?: MediaType, signal?: AbortSignal) {
     const response = await apiClient.get<{ items: CatalogEntry[] }>("/media/catalog", {
         params: { q, type },
+        signal,
     });
     return response.data.items;
 }

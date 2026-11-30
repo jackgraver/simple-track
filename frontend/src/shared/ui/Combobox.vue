@@ -6,8 +6,10 @@ export type ComboboxOption = { label: string; value: string | number };
 // Search-and-pick: type to filter, arrow keys + Enter (or tap) to choose. Reka Combobox gives the
 // listbox ARIA, keyboard nav, portal and positioning. Action-style: choosing emits `select` and
 // clears the input, so it does not hold a value. Server-side search and paging are opt-in through
-// `search` (debounced), `has-more`/`loading` and `load-more`.
-import { ref, computed, watch, onBeforeUnmount } from "vue";
+// `search`, `has-more`/`loading` and `load-more`. A server-searched caller sets `:filter="false"`
+// (the server's fuzzy matches would fail a substring check) and debounces `search` itself
+// (`useServerSearch`); `search` is emitted on every keystroke.
+import { ref, computed, watch } from "vue";
 import {
     ComboboxAnchor,
     ComboboxContent,
@@ -31,8 +33,12 @@ const props = withDefaults(
         disabled?: boolean;
         ariaLabel?: string;
         emptyText?: string;
+        /** Filter `options` by the typed text (substring). Off for options the server already searched. */
+        filter?: boolean;
+        /** Dim the options: a search for the latest text is slow to come back. */
+        stale?: boolean;
     }>(),
-    { placeholder: "Search…", hasMore: false, loading: false, emptyText: "No matches" },
+    { placeholder: "Search…", hasMore: false, loading: false, emptyText: "No matches", filter: true, stale: false },
 );
 const emit = defineEmits<{
     select: [option: ComboboxOption];
@@ -46,7 +52,7 @@ const open = ref(false);
 
 const filtered = computed(() => {
     const q = term.value.toLowerCase().trim();
-    return q ? props.options.filter((o) => o.label.toLowerCase().includes(q)) : props.options;
+    return q && props.filter ? props.options.filter((o) => o.label.toLowerCase().includes(q)) : props.options;
 });
 
 function onPick(value: unknown) {
@@ -63,12 +69,7 @@ function onScroll(e: Event) {
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 20) emit("load-more");
 }
 
-let timer: ReturnType<typeof setTimeout> | undefined;
-watch(term, (q) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => emit("search", q), 300);
-});
-onBeforeUnmount(() => clearTimeout(timer));
+watch(term, (q) => emit("search", q));
 
 const control =
     "min-w-0 flex-1 text-base text-fg outline-none placeholder:text-fg-subtle lg:text-sm";
@@ -107,7 +108,12 @@ const itemClass =
                 :collision-padding="8"
                 class="z-popover w-(--reka-combobox-trigger-width) rounded-card border border-line bg-surface shadow-raised"
             >
-                <ComboboxViewport class="max-h-60 overflow-y-auto p-1" @scroll="onScroll">
+                <ComboboxViewport
+                    class="max-h-60 overflow-y-auto p-1 transition-opacity duration-150"
+                    :class="stale ? 'opacity-60' : ''"
+                    :aria-busy="stale"
+                    @scroll="onScroll"
+                >
                     <ComboboxEmpty v-if="!filtered.length && !loading" class="px-3 py-3 text-sm text-fg-muted">
                         {{ emptyText }}
                     </ComboboxEmpty>

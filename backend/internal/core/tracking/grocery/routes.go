@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/utils/apierr"
 
 	"github.com/gin-gonic/gin"
@@ -125,7 +126,12 @@ func (h *handler) deleteItem(c *gin.Context) {
 }
 
 func (h *handler) getSuggestions(c *gin.Context) {
-	rows, err := ListSuggestions(c.Request.Context(), c.Query("q"))
+	q, err := search.FromRequest(c)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	rows, err := ListSuggestions(c.Request.Context(), q)
 	if err != nil {
 		apierr.Internal(c, err)
 		return

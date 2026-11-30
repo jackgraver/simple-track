@@ -11,6 +11,7 @@ import (
 
 	"be-simpletracker/internal/core/media/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/search"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -63,6 +64,8 @@ type Entry struct {
 	MediaItemID    uint      `json:"media_item_id"`
 	AddedBy        uint      `json:"created_by" gorm:"column:created_by"` // the catalog entry's creator
 	CanEditCatalog bool      `json:"can_edit_catalog" gorm:"-"`
+	// Score is the search rank when the list answers a text query.
+	Score float64 `json:"score,omitempty" gorm:"-"`
 
 	Type        models.MediaType `json:"type"`
 	Title       string           `json:"title"`
@@ -104,14 +107,18 @@ type CatalogEntry struct {
 	Length         *int             `json:"length"`
 	Source         string           `json:"source"`
 	ExternalID     string           `json:"external_id"`
+	// Score is the search rank when the list answers a text query.
+	Score float64 `json:"score,omitempty"`
 }
 
 type ListFilter struct {
 	Type     string
 	Status   string
-	Query    string
 	Favorite *bool
 	Sort     string
+	// Search: with text, rows come ranked (Sort is ignored); limit, offset and exclude (save
+	// IDs) apply either way.
+	Search search.Query
 }
 
 var sortOrders = map[string]string{
@@ -184,17 +191,53 @@ func ListMedia(ctx context.Context, f ListFilter) ([]Entry, error) {
 	if f.Favorite != nil {
 		q = q.Where("user_media.favorite = ?", *f.Favorite)
 	}
-	if s := strings.TrimSpace(f.Query); s != "" {
-		like := "%" + strings.ToLower(s) + "%"
-		q = q.Where("(LOWER(media_items.title) LIKE ? OR LOWER(media_items.creator) LIKE ?)", like, like)
+	spec := librarySpec
+	spec.Browse = order
+	res, err := search.Run(ctx, q, spec, f.Search)
+	if err != nil {
+		return nil, err
 	}
 	entries := []Entry{}
-	if err := q.Select(entryColumns).Order(order).Scan(&entries).Error; err != nil {
+	ids := res.IDs()
+	if len(ids) == 0 {
+		return entries, nil
+	}
+	if err := saves(ctx).Where("user_media.id IN ?", ids).Select(entryColumns).Scan(&entries).Error; err != nil {
 		return nil, err
+	}
+	entries = search.InOrder(entries, ids, func(e Entry) uint { return e.ID })
+	scores := res.Scores()
+	for i := range entries {
+		entries[i].Score = scores[entries[i].ID]
 	}
 	fillEntries(ctx, entries)
 	return entries, nil
 }
+
+// librarySpec searches the caller's saves by title, then creator.
+var librarySpec = search.Spec{
+	ID:   "user_media.id",
+	Name: "media_items.title",
+	Fields: []search.Field{
+		{Column: "media_items.title", Weight: 1},
+		{Column: "media_items.creator", Weight: 0.6},
+	},
+}
+
+// catalogSpec searches the shared catalog by title, then creator. With no query: most recently
+// added first.
+var catalogSpec = search.Spec{
+	ID:   "media_items.id",
+	Name: "media_items.title",
+	Fields: []search.Field{
+		{Column: "media_items.title", Weight: 1},
+		{Column: "media_items.creator", Weight: 0.6},
+	},
+	Browse: "media_items.created_at DESC, media_items.id DESC",
+}
+
+// catalogBrowseLimit is the catalog's page size for an empty query without a limit.
+const catalogBrowseLimit = 50
 
 // GetMedia returns one of the caller's saves; another user's save and a missing ID are the same
 // not-found error.
@@ -335,9 +378,10 @@ func saveItem(ctx context.Context, item *models.MediaItem, in PersonalInput, now
 	return e, true, err
 }
 
-// SearchCatalog lists catalog entries matching q (title or creator) and type, with the caller's
-// own save of each.
-func SearchCatalog(ctx context.Context, q, mediaType string) ([]CatalogEntry, error) {
+// SearchCatalog lists catalog entries ranked for q (title or creator; newest first when q has no
+// text, catalogBrowseLimit of them unless q.Limit says otherwise), filtered by type, with the
+// caller's own save of each.
+func SearchCatalog(ctx context.Context, q search.Query, mediaType string) ([]CatalogEntry, error) {
 	db := database.From(ctx)
 	tx := db.Model(&models.MediaItem{})
 	if mediaType != "" {
@@ -346,19 +390,28 @@ func SearchCatalog(ctx context.Context, q, mediaType string) ([]CatalogEntry, er
 		}
 		tx = tx.Where("type = ?", mediaType)
 	}
-	if s := strings.TrimSpace(q); s != "" {
-		like := "%" + strings.ToLower(s) + "%"
-		tx = tx.Where("(LOWER(title) LIKE ? OR LOWER(creator) LIKE ?)", like, like)
+	if !q.HasText() && q.Limit <= 0 {
+		q.Limit = catalogBrowseLimit
 	}
-	var items []models.MediaItem
-	if err := tx.Order("LOWER(title) ASC, id ASC").Limit(50).Find(&items).Error; err != nil {
+	res, err := search.Run(ctx, tx, catalogSpec, q)
+	if err != nil {
 		return nil, err
 	}
+	var items []models.MediaItem
+	if hitIDs := res.IDs(); len(hitIDs) > 0 {
+		if err := db.Where("id IN ?", hitIDs).Find(&items).Error; err != nil {
+			return nil, err
+		}
+		items = search.InOrder(items, hitIDs, func(it models.MediaItem) uint { return it.ID })
+	}
+	scores := res.Scores()
 	out := make([]CatalogEntry, 0, len(items))
 	ids := make([]uint, 0, len(items))
 	for _, it := range items {
 		ids = append(ids, it.ID)
-		out = append(out, catalogEntry(ctx, it))
+		entry := catalogEntry(ctx, it)
+		entry.Score = scores[it.ID]
+		out = append(out, entry)
 	}
 	if len(ids) == 0 {
 		return out, nil
