@@ -138,11 +138,10 @@ const sliderMarkers = computed(() => {
 
 /* ---------- view: logging, or "Up next" after finishing ---------- */
 const view = ref<"log" | "next">("log");
-const setupOpen = ref(false);
-const setupExpanded = computed(() => session.loggedSets.length === 0 || setupOpen.value);
+// Expanded until the first set is logged; after that it is the one-line summary (tap opens the weight sheet).
+const setupExpanded = computed(() => session.loggedSets.length === 0);
 watch(exerciseId, () => {
     view.value = "log";
-    setupOpen.value = false;
     extraSetOpen.value = false;
 });
 

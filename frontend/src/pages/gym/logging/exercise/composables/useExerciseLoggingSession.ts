@@ -92,7 +92,6 @@ export type ExerciseLoggingSessionViewModel = {
     editSet: (setIndex: number) => void;
     cancelEditingSet: () => void;
     goBackToList: () => void;
-    updateNotes: (value: string) => void;
     updateWeightSetup: (value: string) => void;
     /** Before the first set: go up to the earned weight, or stay at last session's. Reversible. */
     chooseWeightProgression: (choice: "up" | "stay") => void;
@@ -635,12 +634,6 @@ export function useExerciseLoggingSession(options: {
         router.push(loggingRoute());
     };
 
-    const updateNotes = (value: string) => {
-        notes.value = value;
-        draftDirty.value = true;
-        if (exerciseIdentity.value) syncNotes(date.value, exerciseIdentity.value);
-    };
-
     const updateWeightSetup = (value: string) => {
         currentWeightSetup.value = value;
         draftDirty.value = true;
@@ -678,7 +671,6 @@ export function useExerciseLoggingSession(options: {
         editSet,
         cancelEditingSet,
         goBackToList,
-        updateNotes,
         updateWeightSetup,
         chooseWeightProgression,
         setWeightIncrement,
