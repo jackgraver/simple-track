@@ -165,37 +165,6 @@ describe("deleting sets whose create failed", () => {
     });
 });
 
-describe("notes", () => {
-    it("#3: notes typed before the first set are saved after that set's create", async () => {
-        qc.setQueryData(KEY, day());
-        const s = openSession();
-        s.updateNotes("seat 4");
-        await vi.advanceTimersByTimeAsync(0);
-        expect(http.apiPOST).not.toHaveBeenCalled(); // nothing to attach them to yet
-
-        http.apiPOST.mockImplementation(async (url: string, body: { client_id?: string; exercise?: LoggedExercise }) => {
-            if (url === "/workout/sets") {
-                const saved = set(11, body.client_id!);
-                return { exercise: logged([saved]), set: saved, created: true, first_set_of_day: true };
-            }
-            return { exercise: logged(body.exercise!.sets, { notes: body.exercise!.notes }) };
-        });
-        http.apiGET.mockImplementation(async () => {
-            const g = findGroup(qc.getQueryData(KEY), BENCH)!.logged!;
-            return day(logged(g.sets.filter((x) => x.ID > 0)));
-        });
-        s.commitRepsFromInput(8);
-        expect(s.addNextSet()).toBe(true);
-        s.goBackToList();
-        await vi.advanceTimersByTimeAsync(0);
-
-        const urls = http.apiPOST.mock.calls.map((c) => c[0]);
-        expect(urls).toEqual(["/workout/sets", "/workout/exercises/log"]);
-        expect(http.apiPOST.mock.calls[1][1].exercise).toMatchObject({ ID: 77, notes: "seat 4" });
-        expect(findGroup(qc.getQueryData(KEY), BENCH)!.logged!.notes).toBe("seat 4");
-    });
-});
-
 describe("reps default for the next set", () => {
     it("follows the previous set of this session, not last session's reps", async () => {
         const lastSession = logged([set(1, "p0", 12), set(2, "p1", 12), set(3, "p2", 12)]);

@@ -32,7 +32,6 @@ import {
 import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSession";
 import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
-import NotesSheet from "../dialog/NotesSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider from "./NumberSlider.vue";
@@ -144,11 +143,10 @@ const sliderMarkers = computed(() => {
 
 /* ---------- view: logging, or "Up next" after finishing ---------- */
 const view = ref<"log" | "next">("log");
-const setupOpen = ref(false);
-const setupExpanded = computed(() => session.loggedSets.length === 0 || setupOpen.value);
+// Expanded until the first set is logged; after that it is the one-line summary (tap opens the weight sheet).
+const setupExpanded = computed(() => session.loggedSets.length === 0);
 watch(exerciseId, () => {
     view.value = "log";
-    setupOpen.value = false;
     extraSetOpen.value = false;
 });
 
@@ -262,15 +260,6 @@ const openWeightSheet = async () => {
     if (result == null) return;
     session.commitWeightFromInput(result.weight);
     if (result.action === "plates") await openPlatesDialog();
-};
-
-const openNotes = async () => {
-    const result = await dialogManager.custom<string>({
-        title: `Notes · ${exerciseName.value}`,
-        component: NotesSheet,
-        componentProps: { notes: session.notes },
-    });
-    if (result != null) session.updateNotes(result);
 };
 
 const openProgression = () => {
@@ -415,7 +404,6 @@ const goTo = (item: UpNextItem) => {
                     }}
                 </Button>
             </div>
-
             <div class="mt-4 flex flex-col gap-4 border-t border-dashed border-line pt-6">
                 <TodayVsLastList
                     :sets="session.loggedSets"
@@ -428,7 +416,7 @@ const goTo = (item: UpNextItem) => {
                     @delete="session.deleteSet"
                     @retry="session.retrySet"
                 />
-                <div class="flex flex-wrap gap-x-2 gap-y-1">
+                <div class="flex justify-center">
                     <Button
                         v-if="session.loggedSets.length > 0 && !plannedDone && !editing"
                         variant="ghost"
@@ -436,10 +424,6 @@ const goTo = (item: UpNextItem) => {
                         @click="finish"
                     >
                         Finish early
-                    </Button>
-                    <Button variant="ghost" size="sm" @click="openNotes">{{ session.notes ? "Edit notes" : "Add notes" }}</Button>
-                    <Button v-if="session.loggedSets.length > 0" variant="ghost" size="sm" @click="setupOpen = !setupOpen">
-                        {{ setupOpen ? "Hide setup" : "Show setup" }}
                     </Button>
                 </div>
             </div>
