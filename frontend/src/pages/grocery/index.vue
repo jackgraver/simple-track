@@ -133,6 +133,17 @@ onBeforeUnmount(() => {
 function acceptSuggestion() {
     if (!activeSuggestion.value) return;
     newItem.value = activeSuggestion.value;
+    // A tap can move focus off the input; take it back so the keyboard stays up.
+    void focusNewItemInput();
+}
+
+// While a ghost shows, a tap anywhere on the add row adds it (on pointerdown, before touch moves
+// focus and the ghost goes away). Without a ghost the row behaves normally.
+function onAddRowPointerdown(event: PointerEvent) {
+    if (!activeSuggestion.value) return;
+    event.preventDefault();
+    // Adds it and clears the field, ready for the next item (addItem keeps focus on the input).
+    void addItem(activeSuggestion.value);
 }
 
 function onInputKeydown(event: KeyboardEvent) {
@@ -154,7 +165,9 @@ function onInputKeydown(event: KeyboardEvent) {
     }
     if (event.key === "Enter") {
         event.preventDefault();
-        void addItem(activeSuggestion.value ?? undefined);
+        // Adds what was typed, never the ghost: "rice" must stay "rice" even when "Rice Krispies" is
+        // saved. The ghost is taken with Tab, ArrowRight or a tap on it.
+        void addItem();
         return;
     }
     if (event.key === "Escape") {
@@ -202,6 +215,8 @@ function onInputKeydown(event: KeyboardEvent) {
             <div
                 ref="addWrap"
                 @keydown="onInputKeydown"
+                @pointerdown="onAddRowPointerdown"
+                @mousedown="activeSuggestion && $event.preventDefault()"
                 @focusin="inputFocused = true"
                 @focusout="inputFocused = false"
             >

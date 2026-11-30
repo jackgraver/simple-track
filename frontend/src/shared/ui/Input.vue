@@ -12,8 +12,8 @@ const props = withDefaults(
         size?: "md" | "sm";
         // `plain`: no box or fill, just the text (an inline add row). Focus shows as an underline.
         variant?: "field" | "plain";
-        // Ghost completion: text drawn faded after what's typed (Tab or ArrowRight accepts it in the
-        // caller). Set to "" to show no ghost while keeping the same text layout. Not with a prefix slot.
+        // Ghost completion: text drawn faded after what's typed. Accepting it (Tab, ArrowRight, a tap)
+        // is up to the caller. Set to "" to show no ghost while keeping the same text layout. Not with a prefix slot.
         ghost?: string;
         invalid?: boolean;
         disabled?: boolean;

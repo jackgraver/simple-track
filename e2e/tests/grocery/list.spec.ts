@@ -55,4 +55,35 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
     const { rows } = await db.query('SELECT deleted_at FROM grocery_items WHERE id = $1', [milk.ID]);
     expect(rows[0].deleted_at).not.toBeNull();
   });
+
+  // Suggestions come from completed items, so the fixture completes one.
+  async function savedItem(api: { createGroceryItem(n: string): Promise<{ ID: number }> }, db: { query(sql: string, args?: unknown[]): Promise<unknown> }, name: string) {
+    const item = await api.createGroceryItem(name);
+    await db.query('UPDATE grocery_items SET completed_at = now() WHERE id = $1', [item.ID]);
+  }
+
+  // Ghost text is a suggestion, not a default: Enter adds what was typed, and the ghost is taken
+  // only by tapping it (or Tab / ArrowRight on desktop).
+  test('Enter adds what was typed, not the ghost suggestion', async ({ page, api, db }) => {
+    await savedItem(api, db, 'Rice Krispies');
+    await page.goto('/grocery');
+    await input(page).fill('Rice');
+    await expect(page.getByText('Krispies', { exact: true })).toBeVisible();
+    const saved = waitForApi(page, 'POST /tracking/grocery/items');
+    await input(page).press('Enter');
+    await saved;
+    await expect(row(page, 'Rice')).toBeVisible();
+  });
+
+  test('tapping the add row while a ghost shows adds it and readies the next item', async ({ page, api, db }) => {
+    await savedItem(api, db, 'Rice Krispies');
+    await page.goto('/grocery');
+    await input(page).fill('Rice');
+    const saved = waitForApi(page, 'POST /tracking/grocery/items');
+    await input(page).click();
+    await saved;
+    await expect(row(page, 'Rice Krispies')).toBeVisible();
+    await expect(input(page)).toHaveValue('');
+    await expect(input(page)).toBeFocused();
+  });
 });
