@@ -95,7 +95,7 @@ function lastFor(p: number) {
                 :selected="editingIndex === index"
                 @click="(ev: MouseEvent) => emit('select', index, ev.currentTarget as HTMLElement)"
             >
-                <span class="tabular-nums" :class="set.status === 'pending' ? 'animate-pulse' : ''">Set {{ index + 1 }} · {{ set.weight }} × {{ set.reps }}</span>
+                <span class="tabular-nums">Set {{ index + 1 }} · {{ set.weight }} × {{ set.reps }}</span>
                 <template #subtitle>
                     <span class="tabular-nums">
                         Last {{ previousFlat[index] ? `${previousFlat[index].weight} × ${previousFlat[index].reps}` : "—" }}

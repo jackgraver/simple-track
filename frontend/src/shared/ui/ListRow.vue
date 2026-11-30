@@ -46,6 +46,9 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
                 <slot name="trailing" />
             </span>
         </component>
+        <span v-if="pending" aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden">
+            <span class="block h-full w-1/3 animate-row-loading bg-accent motion-reduce:animate-none"></span>
+        </span>
         <!-- Always visible, at every width: a sibling of the main element so a clickable row can hold a
              44px IconButton or a Menu trigger without nesting buttons. -->
         <div v-if="$slots.end" class="flex shrink-0 items-center gap-1 pr-1 lg:pr-2"><slot name="end" /></div>
