@@ -16,7 +16,9 @@ pgweb; Go comes from the system). mise may not be activated in the shell, so cal
 Every checkout gets a **slot**: the main checkout is slot 0 (default ports), and each git worktree gets
 slot N with every port shifted by N*100, its own docker compose project (separate Postgres
 container + volume) and its own process-compose socket. Several worktrees can run stacks at
-the same time. **Never hardcode ports; ask `./bin/dev env`.**
+the same time. Slots are leased: a worktree gets the lowest free N and the number is released when
+its stack stops, so they stay small and fall back to 1 once everything is down. A worktree that gets a
+different slot than last time starts with an empty, re-seeded DB. **Never hardcode ports; ask `./bin/dev env`.**
 
 | | slot 0 | slot N |
 |---|---|---|
@@ -100,8 +102,10 @@ and runs in `dev check` and the j-cicd pipeline.
   Env vars exported by `dev/env.sh` take precedence over it.
 - `cmd/devuser` creates or resets the dev login and refuses to run in production.
 - `dev db:reset` and `dev db:drop-worktree` are destructive to dev data.
-- Slot numbers are reused after a worktree is deleted; a reassigned slot's leftover containers/volumes
-  are purged automatically (`dev/purge-slot`). `dev db:gc [--dry-run]` removes any others with no live worktree.
+- A slot handed to a different worktree than its last user has its leftover containers, volumes and
+  network purged automatically (`dev/purge-slot`). `dev db:gc [--dry-run]` removes slots whose last
+  worktree is gone. Stopping a stack runs `docker compose down` (keeps the volume, frees the network's
+  subnet: Docker only has ~29, and running out gives "all predefined address pools have been fully subnetted").
 
 ### Database migrations
 
