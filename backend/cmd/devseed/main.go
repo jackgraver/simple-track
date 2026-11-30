@@ -109,26 +109,27 @@ func seed(tx *gorm.DB, owner uint) error {
 
 func seedGym(tx *gorm.DB, owner uint) error {
 	type ex struct {
-		name string
-		lt   workm.ExerciseLoadType
+		name       string
+		lt         workm.ExerciseLoadType
+		unilateral bool
 	}
 	defs := []ex{
-		{"Barbell Bench Press", workm.ExerciseLoadTypePlateLoadedWithBar},
-		{"Overhead Press", workm.ExerciseLoadTypePlateLoadedWithBar},
-		{"Incline Dumbbell Press", workm.ExerciseLoadTypeFreeWeights},
-		{"Triceps Pushdown", workm.ExerciseLoadTypeWeightStack},
-		{"Barbell Row", workm.ExerciseLoadTypePlateLoadedWithBar},
-		{"Lat Pulldown", workm.ExerciseLoadTypeWeightStack},
-		{"Dumbbell Curl", workm.ExerciseLoadTypeFreeWeights},
-		{"Face Pull", workm.ExerciseLoadTypeWeightStack},
-		{"Back Squat", workm.ExerciseLoadTypePlateLoadedWithBar},
-		{"Romanian Deadlift", workm.ExerciseLoadTypePlateLoadedWithBar},
-		{"Leg Press", workm.ExerciseLoadTypePlateLoadedWithoutBar},
-		{"Leg Curl", workm.ExerciseLoadTypeWeightStack},
+		{"Barbell Bench Press", workm.ExerciseLoadTypePlateLoadedWithBar, false},
+		{"Overhead Press", workm.ExerciseLoadTypePlateLoadedWithBar, false},
+		{"Incline Dumbbell Press", workm.ExerciseLoadTypeFreeWeights, false},
+		{"Triceps Pushdown", workm.ExerciseLoadTypeWeightStack, false},
+		{"Barbell Row", workm.ExerciseLoadTypePlateLoadedWithBar, false},
+		{"Lat Pulldown", workm.ExerciseLoadTypeWeightStack, false},
+		{name: "Dumbbell Curl", lt: workm.ExerciseLoadTypeFreeWeights, unilateral: true},
+		{"Face Pull", workm.ExerciseLoadTypeWeightStack, false},
+		{"Back Squat", workm.ExerciseLoadTypePlateLoadedWithBar, false},
+		{"Romanian Deadlift", workm.ExerciseLoadTypePlateLoadedWithBar, false},
+		{"Leg Press", workm.ExerciseLoadTypePlateLoadedWithoutBar, false},
+		{"Leg Curl", workm.ExerciseLoadTypeWeightStack, false},
 	}
 	exs := make([]workm.Exercise, len(defs))
 	for i, d := range defs {
-		exs[i] = workm.Exercise{Creator: database.Creator{CreatedBy: owner}, Name: d.name, LoadType: d.lt, RepRollover: 12, Cues: "Controlled tempo, full range of motion."}
+		exs[i] = workm.Exercise{Creator: database.Creator{CreatedBy: owner}, Name: d.name, LoadType: d.lt, Unilateral: d.unilateral, RepRollover: 12, Cues: "Controlled tempo, full range of motion."}
 	}
 	if err := tx.Create(&exs).Error; err != nil {
 		return err
