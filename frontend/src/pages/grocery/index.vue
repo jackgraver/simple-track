@@ -133,6 +133,8 @@ onBeforeUnmount(() => {
 function acceptSuggestion() {
     if (!activeSuggestion.value) return;
     newItem.value = activeSuggestion.value;
+    // A tap can move focus off the input; take it back so the keyboard stays up.
+    void focusNewItemInput();
 }
 
 function onInputKeydown(event: KeyboardEvent) {
