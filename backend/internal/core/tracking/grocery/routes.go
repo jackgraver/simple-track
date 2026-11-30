@@ -21,6 +21,7 @@ func RegisterGroceryRoutes(group *gin.RouterGroup) {
 	group.POST("/items/parse", h.parseItems)
 	group.POST("/items/bulk", h.postItems)
 	group.PATCH("/items/:id/complete", h.completeItem)
+	group.PATCH("/items/:id/move-to-bottom", h.moveItemToBottom)
 	group.DELETE("/items/:id", h.deleteItem)
 	group.GET("/suggestions", h.getSuggestions)
 }
@@ -91,6 +92,19 @@ func (h *handler) completeItem(c *gin.Context) {
 		return
 	}
 	row, err := CompleteItem(c.Request.Context(), ref)
+	if err != nil {
+		apierr.NotFoundOrInternal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"item": row})
+}
+
+func (h *handler) moveItemToBottom(c *gin.Context) {
+	ref, ok := parseItemRef(c)
+	if !ok {
+		return
+	}
+	row, err := MoveItemToBottom(c.Request.Context(), ref)
 	if err != nil {
 		apierr.NotFoundOrInternal(c, err)
 		return
