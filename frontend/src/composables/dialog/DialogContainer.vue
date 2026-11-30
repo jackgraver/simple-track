@@ -28,16 +28,19 @@ const open = computed({
         :title="shown.options.title || ''"
         :description="shown.type === 'confirm' ? shown.options.message : undefined"
         :size="shown.type === 'custom' && shown.options.wide ? 'lg' : 'md'"
+        :button-align="shown.type === 'confirm' ? shown.options.buttonAlign : undefined"
     >
-        <component
-            :is="shown.options.component"
-            v-if="shown.type === 'custom'"
-            v-bind="{
-                ...(shown.options.componentProps ?? {}),
-                onResolve: dialogManager.resolve,
-                onCancel: dialogManager.cancel,
-            }"
-        />
+        <!-- A conditional slot, not a v-if inside the default slot: otherwise Overlay always sees a body and renders an empty one. -->
+        <template v-if="shown.type === 'custom'" #default>
+            <component
+                :is="shown.options.component"
+                v-bind="{
+                    ...(shown.options.componentProps ?? {}),
+                    onResolve: dialogManager.resolve,
+                    onCancel: dialogManager.cancel,
+                }"
+            />
+        </template>
         <template v-if="shown.type === 'confirm'" #footer>
             <Button variant="secondary" @click="dialogManager.resolve(false)">
                 {{ shown.options.cancelText || "Cancel" }}

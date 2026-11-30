@@ -6,6 +6,7 @@ import type { SetSide } from "~/types/workout";
 import type { LoggedSetWithStatus } from "../../store/useWorkoutStore";
 import { setsTally } from "../domain/liveLogging";
 import { useOnline } from "~/api/online";
+import { dialogManager } from "~/composables/dialog/useDialog";
 import { hasSides, pairSets, setsForProgression, sideSet, type SetPair } from "../domain/unilateral";
 import UnilateralSetCard from "./UnilateralSetCard.vue";
 
@@ -65,6 +66,18 @@ function lastFor(p: number) {
     const prev = previousPairs.value[p];
     return { left: sideSet(prev, "left"), right: sideSet(prev, "right") };
 }
+
+// Deleting a set is final, so the ✕ asks first and only emits once confirmed.
+async function confirmDelete(index: number) {
+    const ok = await dialogManager.confirm({
+        title: `Confirm Delete Set ${index + 1}`,
+        confirmText: "Delete",
+        cancelText: "Cancel",
+        tone: "danger",
+        buttonAlign: "center",
+    });
+    if (ok) emit("delete", index);
+}
 </script>
 
 <template>
@@ -116,7 +129,7 @@ function lastFor(p: number) {
                         >
                             <RotateCcw />
                         </IconButton>
-                        <IconButton :label="`Delete set ${index + 1}`" variant="danger" @click="emit('delete', index)"><X /></IconButton>
+                        <IconButton :label="`Delete set ${index + 1}`" variant="danger" @click="confirmDelete(index)"><X /></IconButton>
                     </div>
                 </template>
             </ListRow>
