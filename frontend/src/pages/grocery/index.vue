@@ -137,6 +137,14 @@ function acceptSuggestion() {
     void focusNewItemInput();
 }
 
+// While a ghost shows, a tap anywhere on the add row accepts it (on pointerdown, before touch moves
+// focus and the ghost goes away). Without a ghost the row behaves normally.
+function onAddRowPointerdown(event: PointerEvent) {
+    if (!activeSuggestion.value) return;
+    event.preventDefault();
+    acceptSuggestion();
+}
+
 function onInputKeydown(event: KeyboardEvent) {
     const hasInput = trimmedItem.value.length > 0;
     const hasSuggestion = hasInput && activeSuggestion.value;
@@ -206,6 +214,8 @@ function onInputKeydown(event: KeyboardEvent) {
             <div
                 ref="addWrap"
                 @keydown="onInputKeydown"
+                @pointerdown="onAddRowPointerdown"
+                @mousedown="activeSuggestion && $event.preventDefault()"
                 @focusin="inputFocused = true"
                 @focusout="inputFocused = false"
             >
@@ -214,7 +224,6 @@ function onInputKeydown(event: KeyboardEvent) {
                         v-model="newItem"
                         variant="plain"
                         :ghost="ghostSuffix"
-                        @accept-ghost="acceptSuggestion"
                         autocomplete="off"
                         aria-label="Add grocery item"
                         placeholder="Add item…"

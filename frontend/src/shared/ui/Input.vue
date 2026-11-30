@@ -12,9 +12,8 @@ const props = withDefaults(
         size?: "md" | "sm";
         // `plain`: no box or fill, just the text (an inline add row). Focus shows as an underline.
         variant?: "field" | "plain";
-        // Ghost completion: text drawn faded after what's typed. Tapping it emits `acceptGhost` on pointerdown
-        // (touch moves focus before `click`, which would drop the ghost first); the caller also accepts on
-        // Tab or ArrowRight. Set to "" to show no ghost while keeping the same text layout. Not with a prefix slot.
+        // Ghost completion: text drawn faded after what's typed. Accepting it (Tab, ArrowRight, a tap)
+        // is up to the caller. Set to "" to show no ghost while keeping the same text layout. Not with a prefix slot.
         ghost?: string;
         invalid?: boolean;
         disabled?: boolean;
@@ -26,8 +25,6 @@ const props = withDefaults(
     }>(),
     { type: "text", size: "md", variant: "field" },
 );
-
-const emit = defineEmits<{ acceptGhost: [] }>();
 
 const field = useField();
 const isNumeric = () => props.type === "number" || props.inputmode === "decimal" || props.inputmode === "numeric";
@@ -57,11 +54,7 @@ const control = computed(() =>
                 v-if="hasGhost"
                 aria-hidden="true"
                 class="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre text-base text-fg lg:text-sm"
-            >{{ model }}<span
-                    class="pointer-events-auto cursor-pointer text-fg-subtle"
-                    @mousedown.prevent
-                    @pointerdown.prevent="emit('acceptGhost')"
-                >{{ ghost }}</span></span>
+            >{{ model }}<span class="text-fg-subtle">{{ ghost }}</span></span>
             <input
                 :id="field?.id"
                 v-model="model"
@@ -98,11 +91,7 @@ const control = computed(() =>
                 v-if="hasGhost"
                 aria-hidden="true"
                 class="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre text-base text-fg lg:text-sm"
-            >{{ model }}<span
-                    class="pointer-events-auto cursor-pointer text-fg-subtle"
-                    @mousedown.prevent
-                    @pointerdown.prevent="emit('acceptGhost')"
-                >{{ ghost }}</span></span>
+            >{{ model }}<span class="text-fg-subtle">{{ ghost }}</span></span>
             <input
                 :id="field?.id"
                 v-model="model"

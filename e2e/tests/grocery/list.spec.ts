@@ -75,11 +75,11 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
     await expect(row(page, 'Rice')).toBeVisible();
   });
 
-  test('tapping the ghost text fills it in', async ({ page, api, db }) => {
+  test('tapping the add row while a ghost shows fills it in', async ({ page, api, db }) => {
     await savedItem(api, db, 'Rice Krispies');
     await page.goto('/grocery');
     await input(page).fill('Rice');
-    await page.getByText('Krispies', { exact: true }).click();
+    await input(page).click();
     await expect(input(page)).toHaveValue('Rice Krispies');
     await expect(input(page)).toBeFocused();
   });
