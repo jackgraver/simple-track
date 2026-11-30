@@ -109,6 +109,7 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     await expectReps(page, 7);
     const deleted = waitForApi(page, 'DELETE /workout/sets/:id');
     await page.getByRole('button', { name: 'Delete right side' }).click();
+    await page.getByRole('dialog', { name: /^Confirm Delete Set/ }).getByRole('button', { name: 'Delete', exact: true }).click();
     await deleted;
     await expect(half(page, 1, 'right')).toHaveCount(0);
     expect(await sides(db)).toEqual([{ side: 'left', weight: 100, reps: 8 }]);
@@ -131,6 +132,7 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     await half(page, 1, 'left').click();
     const deleted = waitForApi(page, 'DELETE /workout/sets/:id');
     await page.getByRole('button', { name: 'Delete left side' }).click();
+    await page.getByRole('dialog', { name: /^Confirm Delete Set/ }).getByRole('button', { name: 'Delete', exact: true }).click();
     await deleted;
     await expect(half(page, 1, 'left')).toHaveCount(0);
     await expect(half(page, 1, 'right')).toContainText('8 reps');
@@ -150,6 +152,7 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     await half(page, 1, 'left').click();
     const deleted = waitForApi(page, 'DELETE /workout/sets/:id');
     await page.getByRole('button', { name: 'Delete set 1', exact: true }).click();
+    await page.getByRole('dialog', { name: /^Confirm Delete Set/ }).getByRole('button', { name: 'Delete', exact: true }).click();
     await deleted;
     expect(await sides(db)).toEqual([{ side: 'left', weight: 100, reps: 8 }]);
   });

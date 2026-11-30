@@ -36,13 +36,21 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await expect(setRow(page, 1)).toContainText('100 × 9');
   });
 
-  test('delete: only the deleted set is gone after a reload', async ({ page, api }) => {
+  test('delete: asks first; only the deleted set is gone after a reload', async ({ page, api }) => {
     await api.logSet({ exerciseId: SQUAT, reps: 8, weight: 100, date: TODAY });
     await api.logSet({ exerciseId: SQUAT, reps: 9, weight: 100, date: TODAY });
     await open(page);
     await expect(setRow(page, 2)).toContainText('× 9');
+    const confirm = page.getByRole('dialog', { name: 'Confirm Delete Set 1' });
+    // Cancel keeps the set.
+    await page.getByRole('button', { name: 'Delete set 1' }).click();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirm).toBeHidden();
+    await expect(setRow(page, 1)).toContainText('× 8');
+
     const deleted = waitForApi(page, 'DELETE /workout/sets/:id');
     await page.getByRole('button', { name: 'Delete set 1' }).click();
+    await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
     await deleted;
     await page.reload();
     await expect(setRow(page, 1)).toContainText('× 9');
