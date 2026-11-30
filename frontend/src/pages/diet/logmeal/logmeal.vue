@@ -19,6 +19,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useMeal, useSavedMeal } from "~/api/diet/queries";
 import { useDietLogsToday } from "~/api/diet/queries";
 import SavedMealDisplay from "./components/SavedMealDisplay.vue";
+import SavedMealPeek from "./components/SavedMealPeek.vue";
 import { savedMealToMeal } from "~/utils/savedMealToMeal";
 import {
     EDIT_VARIANT,
@@ -410,6 +411,7 @@ const primaryAction = computed(() => {
                 route="diet/meals/saved-meal/all"
                 :on-select="setMeal"
                 :display-component="SavedMealDisplay"
+                :peek-component="SavedMealPeek"
             />
         </div>
     </div>

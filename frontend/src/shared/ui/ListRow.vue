@@ -15,7 +15,7 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
 
 <template>
     <li
-        class="group relative flex items-center"
+        class="group relative flex flex-wrap items-center"
         :class="[
             pending ? 'opacity-60' : '',
             disabled ? 'opacity-50' : '',
@@ -49,6 +49,8 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
         <!-- Always visible, at every width: a sibling of the main element so a clickable row can hold a
              44px IconButton or a Menu trigger without nesting buttons. -->
         <div v-if="$slots.end" class="flex shrink-0 items-center gap-1 pr-1 lg:pr-2"><slot name="end" /></div>
+        <!-- Full-width detail under the row (e.g. an expanded peek). -->
+        <div v-if="$slots.below" class="w-full basis-full px-2 pb-2"><slot name="below" /></div>
         <!-- Desktop only; on mobile the trailing slot holds an IconButton that opens a sheet or menu. -->
         <div
             v-if="$slots.actions"

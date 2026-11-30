@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { searchListKeys } from "~/shared/searchListKeys";
-import { Check, Plus } from "lucide-vue-next";
+import { Check, ChevronDown, Plus } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import type { Component } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { apiClient } from "~/api/client";
 import { usePickedFlash } from "~/composables/usePickedFlash";
 import { useListNavigation } from "~/composables/useListNavigation";
-import { EmptyState, ErrorState, Input, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
+import { EmptyState, ErrorState, IconButton, Input, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
 
 const props = defineProps<{
     route: string;
@@ -16,6 +16,8 @@ const props = defineProps<{
     /** Verb for the create row, e.g. "Create and add". Defaults to "Create". */
     createLabel?: string;
     displayComponent?: Component;
+    /** Rows get a chevron that expands this component (given `item`) under the row. */
+    peekComponent?: Component;
     prefilter?: any[];
     autoFocus?: boolean;
     /** No side padding: the search box and row highlights span the full width; row text keeps its inset. */
@@ -30,6 +32,13 @@ const hasAutoFocused = ref(false);
 const itemsContainer = ref<HTMLElement | null>(null);
 const isHovering = ref(false);
 const isFocused = ref(false);
+
+const expandedKeys = ref<Set<string>>(new Set());
+function togglePeek(key: string) {
+    const next = new Set(expandedKeys.value);
+    if (!next.delete(key)) next.add(key);
+    expandedKeys.value = next;
+}
 
 const excludedIds = computed(() => new Set(props.prefilter ?? []));
 
@@ -217,6 +226,22 @@ watch(isPending, (pending) => {
                     <template #trailing>
                         <Check v-if="isPicked(rowKey(item, index))" aria-hidden="true" class="size-4 text-success" />
                         <Plus v-else aria-hidden="true" class="size-4" />
+                    </template>
+                    <template v-if="peekComponent" #end>
+                        <IconButton
+                            class="ml-2"
+                            :label="expandedKeys.has(rowKey(item, index)) ? 'Hide items' : 'Show items'"
+                            :aria-expanded="expandedKeys.has(rowKey(item, index))"
+                            @click="togglePeek(rowKey(item, index))"
+                        >
+                            <ChevronDown
+                                class="transition-transform duration-150"
+                                :class="expandedKeys.has(rowKey(item, index)) ? 'rotate-180' : ''"
+                            />
+                        </IconButton>
+                    </template>
+                    <template v-if="peekComponent && expandedKeys.has(rowKey(item, index))" #below>
+                        <component :is="peekComponent" :item="item" />
                     </template>
                 </ListRow>
                 <ListRow

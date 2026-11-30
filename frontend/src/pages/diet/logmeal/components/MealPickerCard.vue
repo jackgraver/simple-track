@@ -11,6 +11,7 @@ defineProps<{
     onSelect: (item: any) => Promise<boolean>;
     onCreate?: (name: string) => Promise<boolean>;
     displayComponent: Component;
+    peekComponent?: Component;
 }>();
 </script>
 
@@ -24,6 +25,7 @@ defineProps<{
                 :on-select="onSelect"
                 :on-create="onCreate"
                 :display-component="displayComponent"
+                :peek-component="peekComponent"
             />
         </div>
     </Card>
