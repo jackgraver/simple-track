@@ -18,7 +18,7 @@ const props = defineProps<{
     displayComponent?: Component;
     prefilter?: any[];
     autoFocus?: boolean;
-    /** Text aligns with the search box; the row highlight extends 0.5rem beyond it. */
+    /** No side padding: the search box and row highlights span the full width; row text keeps its inset. */
     flush?: boolean;
     /** When set, TanStack Query uses this key (e.g. share cache with useWorkoutExercisesAllQuery). */
     queryKey?: readonly unknown[];
@@ -184,7 +184,8 @@ watch(isPending, (pending) => {
     <ErrorState v-if="isError" :error="error" title="Couldn't load the list" class="m-2" @retry="refetch()" />
     <div
         v-else
-        class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-2"
+        class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden"
+        :class="flush ? 'py-2' : 'p-2'"
         @mouseenter="isHovering = true"
         @mouseleave="isHovering = false"
     >
@@ -200,8 +201,7 @@ watch(isPending, (pending) => {
             @focusin="isFocused = true"
             @focusout="isFocused = false"
         />
-        <!-- flush: the list widens into the root p-2 and rows pad px-2, so the highlight gets breathing room while text stays aligned. -->
-        <div ref="itemsContainer" class="min-h-0 overflow-auto max-lg:max-h-[min(45dvh,20rem)] lg:flex-1" :class="flush ? '-mx-2' : ''">
+        <div ref="itemsContainer" class="min-h-0 overflow-auto max-lg:max-h-[min(45dvh,20rem)] lg:flex-1">
             <SkeletonList v-if="isPending && showSkeleton" :rows="4" :leading="false" />
             <List v-else-if="!isPending">
                 <ListRow
