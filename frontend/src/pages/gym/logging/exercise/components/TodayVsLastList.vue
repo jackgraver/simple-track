@@ -47,7 +47,6 @@ function diffOf(
         return { text: `${d > 0 ? "+" : "−"}${Math.abs(d)} lb`, tone: d > 0 ? "text-success" : "text-fg-muted" };
     }
     const d = set.reps - prev.reps;
-    // Same as last time: no text (the old "=" read as a double-dash icon next to the row actions).
     if (d === 0) return { text: "", tone: "text-fg-subtle" };
     return { text: `${d > 0 ? "+" : "−"}${Math.abs(d)} rep${Math.abs(d) === 1 ? "" : "s"}`, tone: d > 0 ? "text-success" : "text-warn" };
 }
@@ -105,7 +104,6 @@ function lastFor(p: number) {
                     <span v-if="set.status === 'error'" class="text-xs text-danger">Didn't save</span>
                     <span v-else-if="set.status === 'pending' && !online" class="text-xs text-fg-muted">Waiting for connection</span>
                     <span v-else-if="diff(index).text" class="text-sm font-medium tabular-nums" :class="diff(index).tone">{{ diff(index).text }}</span>
-                    <!-- Inside the row button, so tapping the pencil edits the set like tapping anywhere else on the row. -->
                     <span
                         aria-hidden="true"
                         class="flex shrink-0 items-center transition-colors duration-100"
