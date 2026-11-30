@@ -79,6 +79,7 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
     await savedItem(api, db, 'Rice Krispies');
     await page.goto('/grocery');
     await input(page).fill('Rice');
+    await expect(page.getByText('Krispies', { exact: true })).toBeVisible();
     const saved = waitForApi(page, 'POST /tracking/grocery/items');
     await input(page).click();
     await saved;

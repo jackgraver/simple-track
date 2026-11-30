@@ -49,8 +49,8 @@ export function useDebouncedSearchText(text: MaybeRefOrGetter<string>, ms = SEAR
     let timer: ReturnType<typeof setTimeout> | undefined;
     watch(current, (q) => {
         clearTimeout(timer);
-        if (!q) {
-            settled.value = "";
+        if (!q || ms <= 0) {
+            settled.value = q;
             return;
         }
         timer = setTimeout(() => (settled.value = q), ms);
