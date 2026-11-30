@@ -185,17 +185,19 @@ function onInputKeydown(event: KeyboardEvent) {
         <SkeletonList v-else-if="showSkeleton" :rows="5" :leading="false" />
         <!-- Items and the add row share one gap, so every row sits the same distance from the next. -->
         <div v-else-if="!isPending" class="flex flex-col gap-1.5">
-            <GroceryRow
-                v-for="item in items"
-                :key="rowKey(item)"
-                kind="item"
-                :checked="isChecked(item)"
-                :label="`Complete ${item.name}`"
-                :pending="isTempGroceryId(item.ID)"
-                @check="onItemCheck(item, $event)"
-            >
-                {{ item.name }}
-            </GroceryRow>
+            <ul v-if="items.length" class="m-0 flex list-none flex-col gap-1.5 p-0">
+                <GroceryRow
+                    v-for="item in items"
+                    :key="rowKey(item)"
+                    kind="item"
+                    :checked="isChecked(item)"
+                    :label="`Complete ${item.name}`"
+                    :pending="isTempGroceryId(item.ID)"
+                    @check="onItemCheck(item, $event)"
+                >
+                    {{ item.name }}
+                </GroceryRow>
+            </ul>
             <!-- The add row is the empty state too: an unticked box and the field, nothing around them. -->
             <div
                 ref="addWrap"

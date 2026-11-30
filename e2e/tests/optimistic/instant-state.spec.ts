@@ -25,19 +25,22 @@ test.describe('optimistic UI', { tag: ['@optimistic'] }, () => {
       await expect(page.getByRole('listitem').filter({ hasText: 'Milk' })).toBeVisible();
     });
 
-    test('complete: checked at once, item gone after reload', async ({ page, api, e2e }) => {
-      const item = await api.createGroceryItem('Eggs');
+    test('complete: checked at once, saved with the batch, item gone after reload', async ({ page, api, e2e }) => {
+      await api.createGroceryItem('Eggs');
       await page.goto('/grocery');
       const gate = await e2e.hold(`PATCH /tracking/grocery/items/:id/complete`);
       const box = page.getByRole('checkbox', { name: 'Eggs' });
       await box.check();
-      await gate.arrived();
-      await expect(box).toBeChecked(); // before the server answered
-      await expect(page.getByRole('listitem').filter({ hasText: 'Eggs' })).toHaveAttribute('aria-busy', 'true');
+      await expect(box).toBeChecked(); // at once; the save waits for the batch timer
+      await expect(page.getByText('Eggs', { exact: true })).toBeVisible();
 
+      await page.clock.runFor(2_000); // past the batch delay: the save goes out and the row leaves
+      await gate.arrived();
+      await expect(page.getByText('Eggs', { exact: true })).toHaveCount(0); // before the server answered
+
+      const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/complete'));
       await gate.release();
-      await page.clock.runFor(2_000); // past the strike-through delay: the row leaves the list
-      await expect(page.getByText('Eggs', { exact: true })).toHaveCount(0);
+      await saved;
       await page.reload();
       await expect(page.getByText('Eggs', { exact: true })).toHaveCount(0);
     });
