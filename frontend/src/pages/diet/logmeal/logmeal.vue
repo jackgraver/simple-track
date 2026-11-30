@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import SearchList from "~/shared/SearchList.vue";
+import MealPickerCard from "./components/MealPickerCard.vue";
 import LogMealGroupBlock from "./LogMealGroupBlock.vue";
 import LogMealItemRow from "./LogMealItemRow.vue";
 import FoodDisplay from "~/pages/diet/logmeal/components/FoodDisplay.vue";
@@ -398,27 +398,19 @@ const primaryAction = computed(() => {
                     </Button>
                 </footer>
             </Card>
-            <Card as="aside" fill>
-                <div class="flex h-[26rem] flex-col gap-2 lg:h-auto lg:min-h-0 lg:flex-1">
-                    <h2 class="m-0 text-lg font-semibold">Add foods</h2>
-                    <SearchList
-                        :route="'diet/meals/food/all'"
-                        :onSelect="pickFoodOrComposite"
-                        :onCreate="createFood"
-                        :displayComponent="FoodDisplay"
-                    />
-                </div>
-            </Card>
-            <Card as="aside" fill>
-                <div class="flex h-[22rem] flex-col gap-2 lg:h-auto lg:min-h-0 lg:flex-1">
-                    <h2 class="m-0 text-lg font-semibold">Saved meals</h2>
-                    <SearchList
-                        :route="'diet/meals/saved-meal/all'"
-                        :on-select="setMeal"
-                        :display-component="SavedMealDisplay"
-                    />
-                </div>
-            </Card>
+            <MealPickerCard
+                title="Add foods"
+                route="diet/meals/food/all"
+                :on-select="pickFoodOrComposite"
+                :on-create="createFood"
+                :display-component="FoodDisplay"
+            />
+            <MealPickerCard
+                title="Saved meals"
+                route="diet/meals/saved-meal/all"
+                :on-select="setMeal"
+                :display-component="SavedMealDisplay"
+            />
         </div>
     </div>
 </template>
