@@ -187,6 +187,16 @@ const onRowMenu = (s: { key: string }, key: string) => {
             description="Add an exercise below, or pick a plan for this day on the Gym page."
         />
 
+        <Combobox
+            :options="exerciseOptions"
+            :has-more="hasNextPage ?? false"
+            :loading="isFetching"
+            placeholder="Add an exercise…"
+            @select="(o: ComboboxOption) => addExercise(o.value as number)"
+            @load-more="() => hasNextPage && fetchNextPage()"
+            @search="(q: string) => (exerciseSearch = q)"
+        />
+
         <section v-if="doneSteps.length" aria-label="Done" class="flex flex-col gap-2">
             <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h2>
             <Card padding="none">
@@ -210,16 +220,6 @@ const onRowMenu = (s: { key: string }, key: string) => {
                 </List>
             </Card>
         </section>
-
-        <Combobox
-            :options="exerciseOptions"
-            :has-more="hasNextPage ?? false"
-            :loading="isFetching"
-            placeholder="Add an exercise…"
-            @select="(o: ComboboxOption) => addExercise(o.value as number)"
-            @load-more="() => hasNextPage && fetchNextPage()"
-            @search="(q: string) => (exerciseSearch = q)"
-        />
 
         <Button v-if="!allDone" variant="secondary" size="lg" block @click="emit('finish')">
             {{ doneCount > 0 ? "Finish workout" : "Back to Gym" }}

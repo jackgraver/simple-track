@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, h, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
+import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { DEFAULT_EXERCISE_LOAD_TYPE, type ExerciseLoadType } from "~/types/workout";
 import { ChartLine } from "lucide-vue-next";
 import { Button, IconButton, SegmentedControl, Skeleton } from "~/shared/ui";
@@ -24,6 +25,7 @@ import {
     isOpen,
     pairSets,
     previousSideSet,
+    defaultFirstSide,
     recommendedFirstSide,
     setsForProgression,
     sideLabel,
@@ -146,11 +148,15 @@ watch(exerciseId, () => {
     extraSetOpen.value = false;
 });
 
+const restTimer = useGlobalRestTimer();
+
 /* ---------- first side (unilateral) ---------- */
 // Asked on entering a unilateral exercise that has no sets yet, before anything can be logged. Asked
 // once per visit: deleting every set later doesn't bring it back. ✕ or Esc backs out to the list.
 const sideAskedFor = ref<string | null>(null);
 const recommendedSide = computed(() => recommendedFirstSide(previousSets.value));
+// No weaker side to recommend (no complete pair, or an even one): fall back to last session's first side.
+const lastFirstSide = computed(() => (previousSets.value?.length ? defaultFirstSide(previousSets.value) : null));
 const needsFirstSide = computed(
     () =>
         exerciseId.value != null &&
@@ -161,9 +167,15 @@ const needsFirstSide = computed(
 const askFirstSide = async () => {
     sideAskedFor.value = String(exerciseId.value);
     const side = await dialogManager.custom<SetSide>({
-        title: "Which side first?",
+        title: "Please select starting side",
         component: FirstSideDialog,
-        componentProps: { side: recommendedSide.value ?? session.currentSide ?? "left", recommended: recommendedSide.value },
+        // A blocking question: a centred dialog on phones too, not the swipe-away bottom sheet.
+        presentation: "dialog",
+        componentProps: {
+            side: recommendedSide.value ?? session.currentSide ?? "left",
+            recommended: recommendedSide.value,
+            lastTime: recommendedSide.value ? null : lastFirstSide.value,
+        },
     });
     if (side == null) {
         goBackToLogging();
@@ -233,8 +245,12 @@ const finish = async () => {
         if (action === "retry") session.retryUnsaved();
         return;
     }
-    // Back to the session list, where the next exercise is waiting.
-    if (session.finishLogging()) goBackToLogging();
+    // Back to the session list, where the next exercise is waiting. A unilateral's clock has been
+    // counting from its first side; finishing it restarts the rest from 0:00.
+    if (session.finishLogging()) {
+        if (session.unilateral) restTimer.start(exerciseName.value);
+        goBackToLogging();
+    }
 };
 
 const openPlatesDialog = async () => {
@@ -357,6 +373,15 @@ const openProgression = () => {
                         ? `Save Set ${session.currentSetNumber}${sideSuffix}`
                         : `Log Set ${session.currentSetNumber}${sideSuffix}`
                 }}
+            </Button>
+            <!-- Phone, before the first set: the header only has the menu, so offer the way out of a wrong pick. -->
+            <Button
+                v-if="setupExpanded && !editing"
+                variant="ghost"
+                class="self-center lg:hidden"
+                @click="goBackToLogging"
+            >
+                Pick a different exercise
             </Button>
             <Button v-if="plannedDone && !editing && !extraSetOpen" variant="primary" size="lg" block @click="finish">
                 Finish {{ exerciseName }}
