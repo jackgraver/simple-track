@@ -320,7 +320,6 @@ const openProgression = () => {
                           : `${loggedCount} of ${targetSets} sets · done`
                       : `Set ${session.currentSetNumber} of ${targetSets}${sideSuffix}`
             "
-            :back-on-phone="setupExpanded"
             @back="goBackToLogging"
         >
             <template #right>
@@ -374,6 +373,15 @@ const openProgression = () => {
                         ? `Save Set ${session.currentSetNumber}${sideSuffix}`
                         : `Log Set ${session.currentSetNumber}${sideSuffix}`
                 }}
+            </Button>
+            <!-- Phone, before the first set: the header only has the menu, so offer the way out of a wrong pick. -->
+            <Button
+                v-if="setupExpanded && !editing"
+                variant="ghost"
+                class="self-center lg:hidden"
+                @click="goBackToLogging"
+            >
+                Pick a different exercise
             </Button>
             <Button v-if="plannedDone && !editing && !extraSetOpen" variant="primary" size="lg" block @click="finish">
                 Finish {{ exerciseName }}

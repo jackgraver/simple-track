@@ -9,8 +9,6 @@ const { openDrawer } = useNavDrawer();
 defineProps<{
     title?: string;
     subtitle?: string;
-    /** Phone: also show Back next to the menu (before the first set, to undo a wrong pick). */
-    backOnPhone?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -23,10 +21,8 @@ const slots = useSlots();
 <template>
     <div class="grid w-full grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-line pb-2">
         <!-- Phone: the nav drawer (the tab bar is gone). Desktop: the sidebar has no link to the list, so Back stays. -->
-        <div class="flex gap-2">
-            <IconButton label="Open menu" variant="secondary" class="lg:hidden" @click="openDrawer"><Menu /></IconButton>
-            <IconButton label="Back" variant="secondary" :class="backOnPhone ? '' : 'max-lg:hidden'" @click="emit('back')"><ArrowLeft /></IconButton>
-        </div>
+        <IconButton label="Open menu" variant="secondary" class="lg:hidden" @click="openDrawer"><Menu /></IconButton>
+        <IconButton label="Back" variant="secondary" class="max-lg:hidden" @click="emit('back')"><ArrowLeft /></IconButton>
         <div class="min-w-0 text-center" :class="{ 'flex min-h-10 flex-col justify-center': subtitle }">
             <slot v-if="slots.center" name="center" />
             <template v-else-if="title">
