@@ -3,7 +3,7 @@ import { computed, useAttrs } from "vue";
 import { RouterLink } from "vue-router";
 
 defineOptions({ inheritAttrs: false });
-const props = defineProps<{ to?: string; selected?: boolean; pending?: boolean; disabled?: boolean }>();
+const props = defineProps<{ to?: string; selected?: boolean; pending?: boolean; disabled?: boolean; error?: boolean }>();
 const attrs = useAttrs();
 
 // RouterLink for `to`, <button> when a click handler is attached, otherwise a plain <div>.
@@ -19,6 +19,7 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
         :class="[
             pending ? 'opacity-60' : '',
             disabled ? 'opacity-50' : '',
+            error ? 'ring-1 ring-inset ring-danger' : '',
             selected ? 'bg-surface-2' : '',
             interactive ? 'transition-colors duration-100 hover:bg-surface-3' : '',
         ]"

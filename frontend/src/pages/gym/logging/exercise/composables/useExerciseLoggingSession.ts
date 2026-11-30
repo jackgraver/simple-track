@@ -88,6 +88,7 @@ export type ExerciseLoggingSessionViewModel = {
     addNextSet: () => boolean;
     finishLogging: () => boolean;
     retrySet: (setIndex: number) => void;
+    retryUnsaved: () => void;
     deleteSet: (setIndex: number) => void;
     editSet: (setIndex: number) => void;
     cancelEditingSet: () => void;
@@ -579,6 +580,12 @@ export function useExerciseLoggingSession(options: {
         runRetry(row.key);
     };
 
+    const retryUnsaved = () => {
+        for (const row of loggedSets.value) {
+            if (row.status === "error") runRetry(row.key);
+        }
+    };
+
     /**
      * Delete any row, saved or not. The server delete is idempotent (by client_id), so it is safe
      * even if a failed create did reach the server. `useDeleteSet` dismisses the row's failed writes
@@ -674,6 +681,7 @@ export function useExerciseLoggingSession(options: {
         addNextSet,
         finishLogging,
         retrySet,
+        retryUnsaved,
         deleteSet,
         editSet,
         cancelEditingSet,
