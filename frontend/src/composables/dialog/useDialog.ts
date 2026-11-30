@@ -7,6 +7,8 @@ export type DialogOptions = {
     cancelText?: string;
     /** "danger" renders the confirm button as a destructive solid. */
     tone?: "danger";
+    /** Where the buttons sit on desktop. Default "end" (right-aligned). */
+    buttonAlign?: "end" | "center";
 };
 
 export type CustomDialogOptions = {

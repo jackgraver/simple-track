@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { RotateCcw, X } from "lucide-vue-next";
+import { Pencil, RotateCcw, Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
 import { IconButton, List, ListRow } from "~/shared/ui";
 import type { SetSide } from "~/types/workout";
 import type { LoggedSetWithStatus } from "../../store/useWorkoutStore";
-import { setsTally, verdictText, type ProgressVerdict } from "../domain/liveLogging";
+import { setsTally } from "../domain/liveLogging";
 import { useOnline } from "~/api/online";
+import { dialogManager } from "~/composables/dialog/useDialog";
 import { hasSides, pairSets, setsForProgression, sideSet, type SetPair } from "../domain/unilateral";
 import UnilateralSetCard from "./UnilateralSetCard.vue";
 
@@ -15,7 +16,6 @@ const props = defineProps<{
     sets: LoggedSetWithStatus[];
     editingIndex: number | null;
     previous: { weight: number; reps: number; side?: SetSide | null }[];
-    verdict: ProgressVerdict | null;
     /** Planned number of sets, for the done/total count. */
     target: number;
     /** Sets done (complete pairs when unilateral); defaults to the number of rows. */
@@ -48,7 +48,7 @@ function diffOf(
         return { text: `${d > 0 ? "+" : "−"}${Math.abs(d)} lb`, tone: d > 0 ? "text-success" : "text-fg-muted" };
     }
     const d = set.reps - prev.reps;
-    if (d === 0) return { text: "=", tone: "text-fg-subtle" };
+    if (d === 0) return { text: "", tone: "text-fg-subtle" };
     return { text: `${d > 0 ? "+" : "−"}${Math.abs(d)} rep${Math.abs(d) === 1 ? "" : "s"}`, tone: d > 0 ? "text-success" : "text-warn" };
 }
 
@@ -66,6 +66,18 @@ function lastFor(p: number) {
     const prev = previousPairs.value[p];
     return { left: sideSet(prev, "left"), right: sideSet(prev, "right") };
 }
+
+// Deleting a set is final, so the delete button asks first and only emits once confirmed.
+async function confirmDelete(index: number) {
+    const ok = await dialogManager.confirm({
+        title: `Confirm Delete Set ${index + 1}`,
+        confirmText: "Delete",
+        cancelText: "Cancel",
+        tone: "danger",
+        buttonAlign: "center",
+    });
+    if (ok) emit("delete", index);
+}
 </script>
 
 <template>
@@ -73,9 +85,6 @@ function lastFor(p: number) {
         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <p class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">
                 Sets <span class="tabular-nums">{{ setsTally(done ?? sets.length, target) }}</span>
-            </p>
-            <p v-if="verdict" class="m-0 text-sm" :class="verdict.onTrack ? 'text-success' : 'text-fg-muted'">
-                {{ verdictText(verdict) }}
             </p>
         </div>
         <div v-if="paired" class="flex flex-col gap-3">
@@ -95,6 +104,7 @@ function lastFor(p: number) {
                 v-for="(set, index) in sets"
                 :key="set.key"
                 :pending="set.status === 'pending'"
+                :error="set.status === 'error'"
                 :selected="editingIndex === index"
                 @click="(ev: MouseEvent) => emit('select', index, ev.currentTarget as HTMLElement)"
             >
@@ -105,10 +115,16 @@ function lastFor(p: number) {
                     </span>
                 </template>
                 <template #trailing>
-                    <span v-if="editingIndex === index" class="text-xs font-medium text-accent">Editing</span>
-                    <span v-else-if="set.status === 'error'" class="text-xs text-danger">Didn't save</span>
+                    <span v-if="set.status === 'error'" class="text-xs text-danger">Didn't save</span>
                     <span v-else-if="set.status === 'pending' && !online" class="text-xs text-fg-muted">Waiting for connection</span>
-                    <span v-else class="text-sm font-medium tabular-nums" :class="diff(index).tone">{{ diff(index).text }}</span>
+                    <span v-else-if="diff(index).text" class="text-sm font-medium tabular-nums" :class="diff(index).tone">{{ diff(index).text }}</span>
+                    <span
+                        aria-hidden="true"
+                        class="flex shrink-0 items-center transition-colors duration-100"
+                        :class="editingIndex === index ? 'text-accent' : 'text-fg-muted hover:text-fg'"
+                    >
+                        <Pencil class="size-5" />
+                    </span>
                 </template>
                 <template #end>
                     <div class="flex items-center gap-1">
@@ -120,7 +136,7 @@ function lastFor(p: number) {
                         >
                             <RotateCcw />
                         </IconButton>
-                        <IconButton :label="`Delete set ${index + 1}`" variant="danger" @click="emit('delete', index)"><X /></IconButton>
+                        <IconButton :label="`Delete set ${index + 1}`" variant="danger" @click="confirmDelete(index)"><Trash2 /></IconButton>
                     </div>
                 </template>
             </ListRow>

@@ -15,8 +15,10 @@ const props = withDefaults(
         presentation?: "auto" | "dialog" | "sheet";
         size?: "sm" | "md" | "lg";
         dismissible?: boolean;
+        /** Where the footer buttons sit on desktop: right-aligned (default) or centred. */
+        buttonAlign?: "end" | "center";
     }>(),
-    { presentation: "auto", size: "md", dismissible: true },
+    { presentation: "auto", size: "md", dismissible: true, buttonAlign: "end" },
 );
 
 const isDesktop = useIsDesktop();
@@ -97,8 +99,8 @@ function afterClose(isOpen: boolean) {
                     <span aria-hidden="true" class="h-1 w-10 rounded-full bg-line-strong"></span>
                 </div>
                 <header
-                    class="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-2 lg:px-5"
-                    :class="sheet && dismissible ? 'touch-none' : ''"
+                    class="flex shrink-0 items-center justify-between gap-3 px-4 py-2 lg:px-5"
+                    :class="[sheet && dismissible && 'touch-none', (description || $slots.default) && 'border-b border-line']"
                     @pointerdown="onDown"
                     @pointermove="onMove"
                     @pointerup="onUp"
@@ -118,7 +120,8 @@ function afterClose(isOpen: boolean) {
                 <div v-if="$slots.default" class="min-h-0 flex-1 overflow-y-auto p-4 text-left lg:p-5"><slot /></div>
                 <footer
                     v-if="$slots.footer"
-                    class="flex shrink-0 flex-col-reverse gap-2 border-t border-line px-4 py-3 lg:flex-row lg:justify-end lg:px-5"
+                    class="flex shrink-0 flex-col-reverse gap-2 border-t border-line px-4 py-3 lg:flex-row lg:px-5"
+                    :class="buttonAlign === 'center' ? 'lg:justify-center' : 'lg:justify-end'"
                 >
                     <slot name="footer" />
                 </footer>

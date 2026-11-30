@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { ChevronRight } from "lucide-vue-next";
-import { Badge, Card, SegmentedControl } from "~/shared/ui";
+import { Badge, Button, Card } from "~/shared/ui";
 import type { MachineSetting } from "~/types/workout";
 import { formatWeightDelta, type OverloadStatus } from "../domain/liveLogging";
 import type { WeightProgression } from "../domain/weightProgression";
@@ -24,21 +24,16 @@ const props = defineProps<{
 
 const emit = defineEmits<{ (e: "edit"): void; (e: "choose", choice: "up" | "stay"): void }>();
 
-// Going up is the default (don't miss progressive overload); staying is one tap and can be undone.
-// The switch takes the "+5" badge's place on the weight line, so the number and the choice sit together.
+// Going up is the default (don't miss progressive overload); the button flips to the other weight and
+// stays put, so it can be flipped back until the first set is logged.
+// The button takes the "+5" badge's place on the weight line, so the number and the choice sit together.
 const showChoice = computed(() => props.expanded && props.progression != null);
-const choice = computed({
-    get: () => (props.weight === props.progression?.nextWeight ? "up" : "stay"),
-    set: (v: "up" | "stay") => emit("choose", v),
-});
-const choiceOptions = computed(() => {
+const choice = computed(() => (props.weight === props.progression?.nextWeight ? "up" : "stay"));
+const step = computed(() => {
     const p = props.progression;
-    if (!p) return [];
-    return [
-        { value: "stay" as const, label: String(p.previousWeight) },
-        { value: "up" as const, label: String(p.nextWeight) },
-    ];
+    return p ? p.nextWeight - p.previousWeight : 0;
 });
+const toggleChoice = () => emit("choose", choice.value === "up" ? "stay" : "up");
 
 // Only progress gets a badge: going up is news, staying the same isn't.
 const badge = computed(() => {
@@ -127,15 +122,12 @@ const lastLine = computed(() => {
             <span class="invisible text-xs font-semibold uppercase" aria-hidden="true">Exercise Setup</span>
             <span class="flex items-center justify-between gap-3">
                 <span class="invisible text-display font-semibold tabular-nums" aria-hidden="true">{{ weight }} lb</span>
-                <span class="pointer-events-auto">
-                    <SegmentedControl v-model="choice" :options="choiceOptions" size="sm" label="Today's weight">
-                        <template #option="{ option }">
-                            <span class="flex items-center gap-0.5 tabular-nums">
-                                <span v-if="option.value === 'up'" class="text-success" aria-hidden="true">↑</span>
-                                {{ option.label }}
-                            </span>
-                        </template>
-                    </SegmentedControl>
+                <!-- Transparent padding is a grace area: a tap there hits this wrapper (not the card) and counts as a tap on the button. -->
+                <span class="pointer-events-auto -m-3 flex p-3" @click.self="toggleChoice">
+                    <Button variant="secondary" size="sm" class="tabular-nums" @click="toggleChoice">
+                        <span v-if="choice === 'up'"><span class="mr-1.5">Undo</span><span class="relative -top-0.5 text-success">+</span>{{ step }}</span>
+                        <span v-else><span class="mr-1.5">Redo</span><span class="relative -top-0.5 text-success">+</span>{{ step }}</span>
+                    </Button>
                 </span>
             </span>
         </div>

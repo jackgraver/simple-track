@@ -5,6 +5,8 @@ export type AuthStatus = "unknown" | "authenticated" | "unauthenticated";
 
 export const authStatus = ref<AuthStatus>("unknown");
 export const username = ref<string | null>(null);
+/** The signed-in user's avatar colour (#rrggbb), from the users row. Empty until /auth/me answers. */
+export const profileColor = ref<string>("");
 /** The signed-in user is the admin (from the users row via /auth/me; the server re-checks every request). */
 export const isAdmin = ref(false);
 export const environment = ref<string | null>(null);
@@ -24,12 +26,13 @@ export function setUnauthorizedRedirect(fn: () => void) {
  * `id` scopes per-user storage (a different user than the stored owner clears it first, so a
  * setup link or another sign-in on a shared device never sees the previous user's data).
  */
-export function markAuthenticated(name: string, id?: number, admin = false) {
+export function markAuthenticated(name: string, id?: number, admin = false, color = "") {
     // Before the auth status flips, so nothing user-scoped reads storage under the wrong user.
     if (id !== undefined) setUserStorageOwner(id);
     else forgetUser();
     username.value = name;
     isAdmin.value = admin;
+    profileColor.value = color;
     authStatus.value = "authenticated";
 }
 
@@ -37,6 +40,7 @@ export function markUnauthorized() {
     forgetUser();
     username.value = null;
     isAdmin.value = false;
+    profileColor.value = "";
     authStatus.value = "unauthenticated";
 }
 

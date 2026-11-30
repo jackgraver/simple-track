@@ -93,6 +93,15 @@ export async function completeGroceryItem(ref: number | string): Promise<Grocery
     return res.item;
 }
 
+/** Moves the item to the end of the list. `ref` is the numeric id or the client_id, as for complete. */
+export async function moveGroceryItemToBottom(ref: number | string): Promise<GroceryItem> {
+    const res = await apiPATCH<{ item: GroceryItem }>(
+        `/tracking/grocery/items/${ref}/move-to-bottom`,
+        {},
+    );
+    return res.item;
+}
+
 export async function deleteGroceryItem(id: number): Promise<void> {
     await apiDELETE(`/tracking/grocery/items/${id}`);
 }

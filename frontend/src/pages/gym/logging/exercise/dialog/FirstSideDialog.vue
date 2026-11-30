@@ -3,11 +3,12 @@ import { ref } from "vue";
 import type { SetSide } from "~/types/workout";
 import { Button, SegmentedControl } from "~/shared/ui";
 
-// Unilateral, first log of the exercise: which side was that? Asked on "Log Set 1" so it can't be
-// missed and doesn't get in the way of opening the exercise just to look. Preselected with last
-// session's first side, so usually one tap. Every later side follows by alternating.
+// Unilateral, asked on entering the exercise: which side first? Nothing can be logged until it's
+// answered. ✕ / Esc backs out to the exercise list. Preselected with the recommended side (the weaker
+// one in last session), so usually one tap. Every later side follows by alternating.
 const props = defineProps<{
     side: SetSide;
+    recommended?: SetSide | null;
     onResolve?: (side: SetSide) => void;
 }>();
 
@@ -20,8 +21,14 @@ const options: { label: string; value: SetSide }[] = [
 
 <template>
     <div class="flex w-full min-w-0 flex-col gap-4">
-        <p class="m-0 text-sm text-fg-muted">Sides alternate from here.</p>
-        <SegmentedControl v-model="picked" :options="options" label="First side" />
+        <div class="flex flex-col gap-1">
+            <!-- The hint sits above the recommended half, outside the button text. -->
+            <div class="grid grid-cols-2 gap-0.5 px-1 text-left text-xs font-semibold tracking-wide uppercase text-fg-muted">
+                <span>{{ recommended === "left" ? "Recommended" : "" }}</span>
+                <span>{{ recommended === "right" ? "Recommended" : "" }}</span>
+            </div>
+            <SegmentedControl v-model="picked" :options="options" label="First side" />
+        </div>
         <Button variant="primary" size="lg" block @click="onResolve?.(picked)">Confirm</Button>
     </div>
 </template>
