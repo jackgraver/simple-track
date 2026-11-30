@@ -230,6 +230,7 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
       await expect(setsList(page).getByRole('listitem')).toHaveAttribute('aria-busy', 'true');
       const deleted = waitForApi(page, 'DELETE /workout/sets/:id');
       await page.getByRole('button', { name: 'Delete set 1' }).click();
+      await page.getByRole('dialog', { name: 'Confirm Delete Set 1' }).getByRole('button', { name: 'Delete', exact: true }).click();
       await expect(setRow(page, 1)).toHaveCount(0);
       await gate.release(); // the create commits, then the queued delete runs
       await deleted;
