@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, defineAsyncComponent, h, nextTick, ref, watch } from "vue";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { useRoute, useRouter } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
@@ -148,9 +148,7 @@ watch(exerciseId, () => {
     extraSetOpen.value = false;
 });
 
-// Back on the list, the clock counts from the last side logged, not the first (see rebaseToLastSide).
 const restTimer = useGlobalRestTimer();
-onBeforeUnmount(() => restTimer.rebaseToLastSide());
 
 /* ---------- first side (unilateral) ---------- */
 // Asked on entering a unilateral exercise that has no sets yet, before anything can be logged. Asked
@@ -247,8 +245,12 @@ const finish = async () => {
         if (action === "retry") session.retryUnsaved();
         return;
     }
-    // Back to the session list, where the next exercise is waiting.
-    if (session.finishLogging()) goBackToLogging();
+    // Back to the session list, where the next exercise is waiting. A unilateral's clock has been
+    // counting from its first side; finishing it restarts the rest from 0:00.
+    if (session.finishLogging()) {
+        if (session.unilateral) restTimer.start(exerciseName.value);
+        goBackToLogging();
+    }
 };
 
 const openPlatesDialog = async () => {
