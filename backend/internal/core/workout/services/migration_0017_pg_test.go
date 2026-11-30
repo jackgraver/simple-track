@@ -36,8 +36,16 @@ func TestPostgres_migration0017Backfill(t *testing.T) {
 	mustExec(t, sqlDB, `INSERT INTO logged_sets (logged_exercise_id, reps, weight) VALUES (30, 5, 100)`)
 	mustExec(t, sqlDB, `INSERT INTO cardios (workout_log_id, minutes, type) VALUES (126, 20, 'Run')`)
 
-	if _, err := m.Up(ctx, 0); err != nil {
+	applied, err := m.Up(ctx, 0)
+	if err != nil {
 		t.Fatalf("up: %v", err)
+	}
+	// Later migrations are applied too; undoing 0017 below rolls back everything from 0017 on.
+	fromThis := 0
+	for _, mig := range applied {
+		if mig.Version >= 17 {
+			fromThis++
+		}
 	}
 	if err := m.Check(ctx); err != nil {
 		t.Fatal(err)
@@ -76,7 +84,7 @@ func TestPostgres_migration0017Backfill(t *testing.T) {
 		t.Errorf("(user_id, date) unique not enforced")
 	}
 	// And it goes back down and up again.
-	if _, err := m.Down(ctx, 1); err != nil {
+	if _, err := m.Down(ctx, fromThis); err != nil {
 		t.Fatalf("down: %v", err)
 	}
 	if n := count(t, sqlDB, `SELECT count(*) FROM exercises WHERE machine_settings IS NOT NULL`); n != 1 {
