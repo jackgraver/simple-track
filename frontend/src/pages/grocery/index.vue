@@ -154,7 +154,9 @@ function onInputKeydown(event: KeyboardEvent) {
     }
     if (event.key === "Enter") {
         event.preventDefault();
-        void addItem(activeSuggestion.value ?? undefined);
+        // Adds what was typed, never the ghost: "rice" must stay "rice" even when "Rice Krispies" is
+        // saved. The ghost is taken with Tab, ArrowRight or a tap on it.
+        void addItem();
         return;
     }
     if (event.key === "Escape") {
@@ -210,6 +212,7 @@ function onInputKeydown(event: KeyboardEvent) {
                         v-model="newItem"
                         variant="plain"
                         :ghost="ghostSuffix"
+                        @accept-ghost="acceptSuggestion"
                         autocomplete="off"
                         aria-label="Add grocery item"
                         placeholder="Add item…"
