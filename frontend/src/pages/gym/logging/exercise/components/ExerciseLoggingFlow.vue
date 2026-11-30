@@ -8,7 +8,7 @@ import { Button, IconButton, SegmentedControl, Skeleton } from "~/shared/ui";
 import type { SetSide } from "~/types/workout";
 import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";
-import { buildWorkoutSteps, formatSets } from "../../domain/workoutSteps";
+import { formatSets } from "../../domain/workoutSteps";
 import { findExerciseGroupByExerciseId, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
 import { previousRepsForSetAtWeight } from "../domain/loggedSetDefaults";
 import {
@@ -18,8 +18,15 @@ import {
     type WeightSetupDialogResult,
 } from "../domain/weightSetup";
 import { overloadStatus, plannedSetCount, progressVerdict, visibleMachineSettings } from "../domain/liveLogging";
-import { buildUpNext, type UpNextItem } from "../domain/upNext";
-import { completePairCount, hasSides, isOpen, pairSets, previousSideSet, setsForProgression, sideLabel } from "../domain/unilateral";
+import {
+    completePairCount,
+    hasSides,
+    isOpen,
+    pairSets,
+    previousSideSet,
+    setsForProgression,
+    sideLabel,
+} from "../domain/unilateral";
 import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSession";
 import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
@@ -30,7 +37,6 @@ import NumberSlider from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
 import SetupPanel from "./SetupPanel.vue";
 import TodayVsLastList from "./TodayVsLastList.vue";
-import UpNextView from "./UpNextView.vue";
 
 // The chart (and chart.js, ~60KB compressed) only matters once the sheet opens: load it then.
 // Same skeleton the panel shows while its data loads, after the same short delay.
@@ -53,7 +59,12 @@ const exerciseGroup = computed(() => {
     if (exerciseId.value == null || pending.value) return null;
     return findExerciseGroupByExerciseId(log.value, exerciseId.value);
 });
-const session = useExerciseLoggingSession({ exerciseGroup, pending, offset, router });
+const session = useExerciseLoggingSession({
+    exerciseGroup,
+    pending,
+    offset,
+    router,
+});
 
 /* ---------- exercise facts ---------- */
 const exercise = computed(() => session.exerciseGroup?.planned ?? session.exerciseGroup?.logged?.exercise ?? null);
@@ -73,7 +84,8 @@ const previousSets = computed(() =>
 const previousForProgression = computed(() => setsForProgression(previousSets.value));
 const repRollover = computed(() => {
     const g = session.exerciseGroup;
-    const rollover = g?.planned?.rep_rollover ?? g?.logged?.exercise?.rep_rollover ?? g?.previous?.exercise?.rep_rollover;
+    const rollover =
+        g?.planned?.rep_rollover ?? g?.logged?.exercise?.rep_rollover ?? g?.previous?.exercise?.rep_rollover;
     return typeof rollover === "number" && Number.isFinite(rollover) && rollover > 0 ? rollover : undefined;
 });
 const loadType = computed<ExerciseLoadType>(
@@ -111,7 +123,8 @@ const extraSetOpen = ref(false);
 const showSlider = computed(() => editing.value || !plannedDone.value || extraSetOpen.value);
 const previousRep = computed(() => {
     const side = session.currentSide;
-    if (!side) return previousRepsForSetAtWeight(previousSets.value, session.currentSetNumber - 1, session.currentWeight);
+    if (!side)
+        return previousRepsForSetAtWeight(previousSets.value, session.currentSetNumber - 1, session.currentWeight);
     const lastTime = previousSideSet(previousSets.value, session.currentSetNumber - 1, side);
     return previousRepsForSetAtWeight(lastTime ? [lastTime] : [], 0, session.currentWeight);
 });
@@ -129,25 +142,31 @@ const sideSuffix = computed(() =>
 // Only to fix a logged set's side: new sides just alternate.
 const showSidePicker = computed(() => editing.value && session.currentSide != null);
 const sliderMarkers = computed(() => {
-    const markers: { value: number; label: string; color?: "orange"; labelPosition?: "bottom" }[] = [];
+    const markers: {
+        value: number;
+        label: string;
+        color?: "orange";
+        labelPosition?: "bottom";
+    }[] = [];
     if (previousRep.value != null) {
-        markers.push({ value: previousRep.value, label: "Last time", color: "orange", labelPosition: "bottom" });
+        markers.push({
+            value: previousRep.value,
+            label: "Last time",
+            color: "orange",
+            labelPosition: "bottom",
+        });
     }
     if (repRollover.value != null) markers.push({ value: repRollover.value, label: "Rollover" });
     return markers;
 });
 
-/* ---------- view: logging, or "Up next" after finishing ---------- */
-const view = ref<"log" | "next">("log");
+/* ---------- view ---------- */
 const setupOpen = ref(false);
 const setupExpanded = computed(() => session.loggedSets.length === 0 || setupOpen.value);
 watch(exerciseId, () => {
-    view.value = "log";
     setupOpen.value = false;
     extraSetOpen.value = false;
 });
-
-const scrollToTop = () => window.scrollTo({ top: 0, behavior: "instant" });
 
 /* ---------- actions ---------- */
 // No scrolling after a log: the clock is already at the top, and a jump on top of the setup card
@@ -191,10 +210,8 @@ const selectSet = (index: number, row?: HTMLElement) => {
 };
 
 const finish = () => {
-    if (session.finishLogging()) {
-        view.value = "next";
-        scrollToTop();
-    }
+    // Back to the session list, where the next exercise is waiting.
+    if (session.finishLogging()) goBackToLogging();
 };
 
 const openPlatesDialog = async () => {
@@ -254,53 +271,28 @@ const openProgression = () => {
     void dialogManager.custom<void>({
         title: `${exerciseName.value} Progression`,
         component: ExerciseProgressionChartPanel,
-        componentProps: { exerciseId: id, lastTimeSets: previousForProgression.value, initialRange: "6m" },
+        componentProps: {
+            exerciseId: id,
+            lastTimeSets: previousForProgression.value,
+            initialRange: "6m",
+        },
         wide: true,
     });
-};
-
-/* ---------- up next ---------- */
-
-const steps = computed(() =>
-    buildWorkoutSteps({
-        log: log.value,
-        plannedCardio: store.plannedCardio.value,
-        loggedCardio: store.loggedCardio.value,
-        plannedPreMobility: store.plannedPreMobility.value,
-        loggedPreMobility: store.loggedPreMobility.value,
-        plannedPostMobility: store.plannedPostMobility.value,
-        loggedPostMobility: store.loggedPostMobility.value,
-    }),
-);
-const upNext = computed(() => buildUpNext(steps.value, log.value, exerciseId.value));
-const doneCount = computed(() => steps.value.filter((s) => s.done).length);
-
-const goTo = (item: UpNextItem) => {
-    const query = route.query;
-    if (item.kind === "lift" && item.exerciseId != null) {
-        void router.push({ name: "logging-exercise", params: { id: String(item.exerciseId) }, query });
-    } else if (item.kind === "cardio") {
-        void router.push({ name: "logging-cardio", query });
-    } else if (item.kind === "warmup" || item.kind === "cooldown") {
-        void router.push({ name: "logging-mobility", params: { slot: item.kind === "warmup" ? "pre" : "post" }, query });
-    }
 };
 </script>
 
 <template>
     <div class="flex w-full flex-col gap-4 pb-6">
         <LoggingHeader
-            :title="view === 'next' ? 'Up next' : exerciseName"
+            :title="exerciseName"
             :subtitle="
-                view === 'next'
-                    ? `${doneCount} of ${steps.length} done`
-                    : editing
-                      ? `Editing set ${session.currentSetNumber}${sideSuffix}`
-                      : plannedDone
-                        ? loggedCount > targetSets
+                editing
+                    ? `Editing set ${session.currentSetNumber}${sideSuffix}`
+                    : plannedDone
+                      ? loggedCount > targetSets
                           ? `${loggedCount} sets · done`
                           : `${loggedCount} of ${targetSets} sets · done`
-                        : `Set ${session.currentSetNumber} of ${targetSets}${sideSuffix}`
+                      : `Set ${session.currentSetNumber} of ${targetSets}${sideSuffix}`
             "
             @back="goBackToLogging"
         >
@@ -311,113 +303,114 @@ const goTo = (item: UpNextItem) => {
 
         <RestClock />
 
-        <UpNextView
-            v-if="view === 'next'"
-            :finished-name="exerciseName"
-            :finished-sets="formatSets(session.loggedSets)"
-            :verdict="verdict"
-            :items="upNext"
-            @go="goTo"
-            @list="goBackToLogging"
+        <SetupPanel
+            :expanded="setupExpanded"
+            :weight="session.currentWeight"
+            :overload="overload"
+            :last-time="formatSets(previousSets)"
+            :machine-settings="machineSettings"
+            :plates="plates"
+            :cues="cues"
+            :progression="progressionChoice"
+            @edit="openWeightSheet"
+            @choose="session.chooseWeightProgression"
         />
-
-        <template v-else>
-            <SetupPanel
-                :expanded="setupExpanded"
-                :weight="session.currentWeight"
-                :overload="overload"
-                :last-time="formatSets(previousSets)"
-                :machine-settings="machineSettings"
-                :plates="plates"
-                :cues="cues"
-                :progression="progressionChoice"
-                @edit="openWeightSheet"
-                @choose="session.chooseWeightProgression"
+        <!-- Unilateral, editing a logged side: fix which side it was. -->
+        <section v-if="showSidePicker && session.currentSide" class="flex flex-col gap-1" aria-label="Side">
+            <p class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Side</p>
+            <SegmentedControl
+                :model-value="session.currentSide"
+                :options="sideOptions"
+                label="Side"
+                @update:model-value="session.setSide"
             />
-            <!-- Unilateral, editing a logged side: fix which side it was. -->
-            <section v-if="showSidePicker && session.currentSide" class="flex flex-col gap-1" aria-label="Side">
-                <p class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Side</p>
-                <SegmentedControl
-                    :model-value="session.currentSide"
-                    :options="sideOptions"
-                    label="Side"
-                    @update:model-value="session.setSide"
-                />
-            </section>
-            <section v-if="showSlider" class="flex flex-col gap-1" aria-label="Reps">
-                <p class="m-0 text-xs font-semibold tracking-wide uppercase" :class="editing ? 'text-accent' : 'text-fg-muted'">
-                    {{ editing ? `Editing set ${session.currentSetNumber}${sideSuffix}` : "Reps" }}
-                </p>
-                <NumberSlider
-                    label=""
-                    :model-value="session.currentReps"
-                    :markers="sliderMarkers"
-                    integer-only
-                    :max="50"
-                    @update:model-value="session.commitRepsFromInput"
-                />
-            </section>
+        </section>
+        <section v-if="showSlider" class="flex flex-col gap-1" aria-label="Reps">
+            <p
+                class="m-0 text-xs font-semibold tracking-wide uppercase"
+                :class="editing ? 'text-accent' : 'text-fg-muted'"
+            >
+                {{ editing ? `Editing set ${session.currentSetNumber}${sideSuffix}` : "Reps" }}
+            </p>
+            <NumberSlider
+                label=""
+                :model-value="session.currentReps"
+                :markers="sliderMarkers"
+                integer-only
+                :max="50"
+                @update:model-value="session.commitRepsFromInput"
+            />
+        </section>
 
-            <!-- Pinned above the tab bar so Log/Finish stays on screen on short phones. -->
-            <div class="sticky bottom-at-tabbar z-raised -mx-4 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:p-0">
-                <Button v-if="showSlider" variant="primary" size="lg" block @click="logSet">
-                    {{
-                        editing
-                            ? `Save Set ${session.currentSetNumber}${sideSuffix}`
-                            : `Log Set ${session.currentSetNumber}${sideSuffix}`
-                    }}
-                </Button>
-                <Button v-if="plannedDone && !editing && !extraSetOpen" variant="primary" size="lg" block @click="finish">
-                    Finish {{ exerciseName }}
-                </Button>
+        <!-- Pinned above the tab bar so Log/Finish stays on screen on short phones. -->
+        <div
+            class="sticky bottom-at-tabbar z-raised -mx-4 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:p-0"
+        >
+            <Button v-if="showSlider" variant="primary" size="lg" block @click="logSet">
+                {{
+                    editing
+                        ? `Save Set ${session.currentSetNumber}${sideSuffix}`
+                        : `Log Set ${session.currentSetNumber}${sideSuffix}`
+                }}
+            </Button>
+            <Button v-if="plannedDone && !editing && !extraSetOpen" variant="primary" size="lg" block @click="finish">
+                Finish {{ exerciseName }}
+            </Button>
+            <Button
+                v-if="plannedDone && !editing && !extraSetOpen"
+                variant="ghost"
+                class="self-center"
+                @click="extraSetOpen = true"
+            >
+                + Add set {{ loggedCount + 1 }}
+            </Button>
+            <Button v-if="extraSetOpen && !editing" variant="ghost" class="self-center" @click="extraSetOpen = false">
+                Cancel extra set
+            </Button>
+            <!-- The paired cards have no ✕: a side (or a bilateral set among them) is deleted from its edit mode. -->
+            <Button
+                v-if="editing && editingRow && pairedView"
+                variant="danger"
+                size="lg"
+                block
+                @click="deleteEditedSide"
+            >
+                {{
+                    editingRow.side
+                        ? `Delete ${sideLabel(editingRow.side).toLowerCase()} side`
+                        : `Delete set ${session.currentSetNumber}`
+                }}
+            </Button>
+        </div>
+
+        <div class="mt-4 flex flex-col gap-4 border-t border-dashed border-line pt-6">
+            <TodayVsLastList
+                :sets="session.loggedSets"
+                :previous="previousSets"
+                :done="loggedCount"
+                :verdict="verdict"
+                :editing-index="session.editingSetIndex"
+                :target="targetSets"
+                @select="selectSet"
+                @delete="session.deleteSet"
+                @retry="session.retrySet"
+            />
+            <div class="flex flex-wrap gap-x-2 gap-y-1">
                 <Button
-                    v-if="plannedDone && !editing && !extraSetOpen"
+                    v-if="session.loggedSets.length > 0 && !plannedDone && !editing"
                     variant="ghost"
-                    class="self-center"
-                    @click="extraSetOpen = true"
+                    size="sm"
+                    @click="finish"
                 >
-                    + Add set {{ loggedCount + 1 }}
+                    Finish early
                 </Button>
-                <Button v-if="extraSetOpen && !editing" variant="ghost" class="self-center" @click="extraSetOpen = false">
-                    Cancel extra set
-                </Button>
-                <!-- The paired cards have no ✕: a side (or a bilateral set among them) is deleted from its edit mode. -->
-                <Button v-if="editing && editingRow && pairedView" variant="danger" size="lg" block @click="deleteEditedSide">
-                    {{
-                        editingRow.side
-                            ? `Delete ${sideLabel(editingRow.side).toLowerCase()} side`
-                            : `Delete set ${session.currentSetNumber}`
-                    }}
+                <Button variant="ghost" size="sm" @click="openNotes">{{
+                    session.notes ? "Edit notes" : "Add notes"
+                }}</Button>
+                <Button v-if="session.loggedSets.length > 0" variant="ghost" size="sm" @click="setupOpen = !setupOpen">
+                    {{ setupOpen ? "Hide setup" : "Show setup" }}
                 </Button>
             </div>
-
-            <div class="mt-4 flex flex-col gap-4 border-t border-dashed border-line pt-6">
-                <TodayVsLastList
-                    :sets="session.loggedSets"
-                    :previous="previousSets"
-                    :done="loggedCount"
-                    :verdict="verdict"
-                    :editing-index="session.editingSetIndex"
-                    :target="targetSets"
-                    @select="selectSet"
-                    @delete="session.deleteSet"
-                    @retry="session.retrySet"
-                />
-                <div class="flex flex-wrap gap-x-2 gap-y-1">
-                    <Button
-                        v-if="session.loggedSets.length > 0 && !plannedDone && !editing"
-                        variant="ghost"
-                        size="sm"
-                        @click="finish"
-                    >
-                        Finish early
-                    </Button>
-                    <Button variant="ghost" size="sm" @click="openNotes">{{ session.notes ? "Edit notes" : "Add notes" }}</Button>
-                    <Button v-if="session.loggedSets.length > 0" variant="ghost" size="sm" @click="setupOpen = !setupOpen">
-                        {{ setupOpen ? "Hide setup" : "Show setup" }}
-                    </Button>
-                </div>
-            </div>
-        </template>
+        </div>
     </div>
 </template>

@@ -3,13 +3,14 @@ import type { ExerciseGroup } from "~/api/workout/api";
 import type { ComboboxOption, MenuItem } from "~/shared/ui";
 import { ref, computed } from "vue";
 import type { Exercise } from "~/types/workout";
-import { ChevronRight, Dumbbell, MoreVertical, PartyPopper, Trash2 } from "lucide-vue-next";
-import { Button, Card, Combobox, EmptyState, IconButton, List, ListRow, Menu } from "~/shared/ui";
+import { Check, ChevronRight, Dumbbell, MoreVertical, PartyPopper, Trash2 } from "lucide-vue-next";
+import { Badge, Button, Card, Combobox, EmptyState, IconButton, List, ListRow, Menu } from "~/shared/ui";
 import { useExercisesPaginated } from "~/api/workout/queries";
-import StepMarker from "~/pages/gym/components/StepMarker.vue";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import { nextStepIndex, stepKindLabel, type WorkoutStep } from "../domain/workoutSteps";
 import { buildSessionSummary } from "../domain/sessionSummary";
+import { formatWeightDelta } from "../exercise/domain/liveLogging";
+import { buildUpNext, type UpNextItem } from "../exercise/domain/upNext";
 import SessionSummary from "./SessionSummary.vue";
 
 const props = defineProps<{
@@ -27,23 +28,51 @@ const emit = defineEmits<{
 }>();
 
 const next = computed(() => nextStepIndex(props.steps));
-const nextStep = computed(() => (next.value >= 0 ? props.steps[next.value] : null));
 const doneCount = computed(() => props.steps.filter((s) => s.done).length);
 const allDone = computed(() => props.steps.length > 0 && next.value === -1);
 
 const summary = computed(() => buildSessionSummary(props.exercises));
 const hasGains = computed(() => summary.value.lifts.length > 0);
 
-const stateOf = (i: number) => (props.steps[i]?.done ? "done" : i === next.value ? "next" : "todo");
+// Unfinished steps in plan order with what the logger will open with (weight, overload, settings):
+// the first is "Up next", the rest "Or pick another". Finished steps sit below in their own list.
+const upNextItems = computed(() => buildUpNext(props.steps, props.exercises, null));
+const upNext = computed(() => upNextItems.value[0] ?? null);
+const others = computed(() => upNextItems.value.slice(1));
+const doneSteps = computed(() => props.steps.filter((s) => s.done));
+const stepFor = (item: UpNextItem) => props.steps.find((s) => s.key === item.key);
+const selectItem = (item: UpNextItem) => {
+    const step = stepFor(item);
+    if (step) emit("select-step", step);
+};
 
-const startLabel = (s: WorkoutStep) =>
-    s.kind === "lift" ? "Start" : s.kind === "cardio" ? "Log cardio" : `Start ${stepKindLabel[s.kind].toLowerCase()}`;
+const badge = (item: UpNextItem) => {
+    const o = item.overload;
+    if (o.kind === "up")
+        return {
+            text: `${o.earned ? "↑ " : ""}${formatWeightDelta(o.delta)}`,
+            tone: o.earned ? "success" : "neutral",
+        } as const;
+    return null;
+};
+const settingsLine = (item: UpNextItem) =>
+    item.machineSettings
+        .slice(0, 3)
+        .map((s) => `${s.label} ${s.value.trim() || "—"}`)
+        .join(" · ");
+const otherSubtitle = (item: UpNextItem) =>
+    [item.weight != null ? `${item.weight} lb` : null, settingsLine(item) || item.detail].filter(Boolean).join(" · ");
 
 // Add exercise (catalog search, skipping what is already in today's log). Picking one adds it and opens its logger.
 const exerciseSearch = ref("");
 const { data: exercisesPages, fetchNextPage, hasNextPage, isFetching } = useExercisesPaginated(exerciseSearch);
 const catalog = computed(() => exercisesPages.value?.pages.flatMap((p) => p.exercises) ?? []);
-const addExercise = (id: number) => emit("add-exercise", id, catalog.value.find((ex) => ex.ID === id));
+const addExercise = (id: number) =>
+    emit(
+        "add-exercise",
+        id,
+        catalog.value.find((ex) => ex.ID === id),
+    );
 const exerciseOptions = computed<ComboboxOption[]>(() => {
     const all = catalog.value;
     const existing = new Set(
@@ -52,10 +81,17 @@ const exerciseOptions = computed<ComboboxOption[]>(() => {
     return all.filter((ex) => !existing.has(ex.ID)).map((ex) => ({ label: ex.name, value: ex.ID }));
 });
 
-
-const rowMenu: MenuItem[] = [{ key: "remove", label: "Remove from this workout", icon: Trash2, tone: "danger" }];
-const onRowMenu = (s: WorkoutStep, key: string) => {
-    if (key === "remove" && s.exerciseIndex != null) emit("remove-exercise", s.exerciseIndex);
+const rowMenu: MenuItem[] = [
+    {
+        key: "remove",
+        label: "Remove from this workout",
+        icon: Trash2,
+        tone: "danger",
+    },
+];
+const onRowMenu = (s: { key: string }, key: string) => {
+    const index = props.steps.find((step) => step.key === s.key)?.exerciseIndex;
+    if (key === "remove" && index != null) emit("remove-exercise", index);
 };
 </script>
 
@@ -65,7 +101,9 @@ const onRowMenu = (s: WorkoutStep, key: string) => {
         <header class="flex flex-col gap-3">
             <div class="flex items-end justify-between gap-3">
                 <div class="flex min-w-0 flex-col">
-                    <p class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">{{ dateLabel }}</p>
+                    <p class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                        {{ dateLabel }}
+                    </p>
                     <h1 class="m-0 truncate text-xl font-semibold tracking-tight text-fg">
                         {{ workoutName || "Workout" }}
                     </h1>
@@ -78,25 +116,34 @@ const onRowMenu = (s: WorkoutStep, key: string) => {
         </header>
 
         <!-- Up next: the one thing to do now -->
-        <Card v-if="nextStep">
-            <div class="flex flex-col gap-4">
-                <div class="flex flex-col gap-1">
-                    <p class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">
-                        Up next · {{ stepKindLabel[nextStep.kind] }}
-                    </p>
-                    <h2 class="m-0 text-xl font-semibold tracking-tight text-fg">{{ nextStep.name }}</h2>
-                    <p v-if="nextStep.detail" class="m-0 text-sm text-fg-muted tabular-nums">{{ nextStep.detail }}</p>
-                </div>
-                <Button variant="primary" size="lg" block @click="emit('select-step', nextStep)">
-                    {{ startLabel(nextStep) }}
-                    <ChevronRight aria-hidden="true" class="size-5" />
-                </Button>
-            </div>
-        </Card>
+        <section v-if="upNext" class="flex flex-col gap-2" aria-label="Up next">
+            <p class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">
+                Up next · {{ stepKindLabel[upNext.kind] }}
+            </p>
+            <Card as="button" type="button" interactive class="border-fg" @click="selectItem(upNext)">
+                <span class="flex flex-col gap-2">
+                    <span class="flex items-baseline justify-between gap-3">
+                        <span class="min-w-0 truncate text-xl font-semibold text-fg">{{ upNext.name }}</span>
+                        <span v-if="upNext.weight != null" class="flex shrink-0 items-center gap-2 tabular-nums">
+                            <span class="font-semibold text-fg">{{ upNext.weight }} lb</span>
+                            <Badge v-if="badge(upNext)" :tone="badge(upNext)!.tone">{{ badge(upNext)!.text }}</Badge>
+                        </span>
+                    </span>
+                    <span v-if="upNext.detail" class="text-sm text-fg-muted tabular-nums">{{ upNext.detail }}</span>
+                    <span v-if="upNext.machineSettings.length" class="flex flex-wrap gap-1.5">
+                        <Badge v-for="s in upNext.machineSettings" :key="s.label" variant="outline">
+                            {{ s.label }} {{ s.value.trim() || "—" }}
+                        </Badge>
+                    </span>
+                </span>
+            </Card>
+        </section>
         <Card v-else-if="allDone">
             <div class="flex flex-col gap-4">
                 <div class="flex items-center gap-3">
-                    <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-success-soft text-success">
+                    <span
+                        class="flex size-10 shrink-0 items-center justify-center rounded-full bg-success-soft text-success"
+                    >
                         <PartyPopper aria-hidden="true" class="size-5" />
                     </span>
                     <div class="flex min-w-0 flex-col">
@@ -111,22 +158,45 @@ const onRowMenu = (s: WorkoutStep, key: string) => {
         <!-- After the workout, the payoff comes first; mid-session it sits below the list -->
         <SessionSummary v-if="allDone && hasGains" :summary="summary" complete />
 
-        <!-- The whole session, in order -->
-        <section aria-labelledby="session-plan" class="flex flex-col gap-3">
-            <h2 id="session-plan" class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Session</h2>
+        <!-- Everything else: what's left, then what's done -->
+        <section v-if="others.length" aria-label="Also left" class="flex flex-col gap-2">
+            <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Or pick another</h2>
             <Card padding="none">
-                <List v-if="steps.length">
-                    <ListRow
-                        v-for="(s, i) in steps"
-                        :key="s.key"
-                        :selected="stateOf(i) === 'next'"
-                        @click="emit('select-step', s)"
-                    >
-                        <template #leading><StepMarker :n="i + 1" :state="stateOf(i)" /></template>
-                        <span :class="s.done ? 'text-fg-muted' : 'text-fg'">{{ s.name }}</span>
-                        <span class="sr-only">{{ s.done ? ", done" : stateOf(i) === "next" ? ", up next" : "" }}</span>
+                <List>
+                    <ListRow v-for="item in others" :key="item.key" @click="selectItem(item)">
+                        {{ item.name }}
+                        <template v-if="otherSubtitle(item)" #subtitle>
+                            <span class="tabular-nums">{{ otherSubtitle(item) }}</span>
+                        </template>
+                        <template #end>
+                            <Menu v-if="item.kind === 'lift'" :items="rowMenu" @select="onRowMenu(item, $event)">
+                                <IconButton :label="`More actions for ${item.name}`">
+                                    <MoreVertical />
+                                </IconButton>
+                            </Menu>
+                            <ChevronRight v-else class="size-4 text-fg-subtle" aria-hidden="true" />
+                        </template>
+                    </ListRow>
+                </List>
+            </Card>
+        </section>
+        <EmptyState
+            v-if="!steps.length"
+            :icon="Dumbbell"
+            title="Nothing planned"
+            description="Add an exercise below, or pick a plan for this day on the Gym page."
+        />
+
+        <section v-if="doneSteps.length" aria-label="Done" class="flex flex-col gap-2">
+            <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h2>
+            <Card padding="none">
+                <List>
+                    <ListRow v-for="s in doneSteps" :key="s.key" @click="emit('select-step', s)">
+                        <template #leading><Check class="size-4 text-success" aria-hidden="true" /></template>
+                        <span class="text-fg-muted">{{ s.name }}</span>
+                        <span class="sr-only">, done</span>
                         <template v-if="s.detail" #subtitle>
-                            <span class="tabular-nums" :class="s.done ? 'text-fg' : ''">{{ s.detail }}</span>
+                            <span class="tabular-nums text-fg">{{ s.detail }}</span>
                         </template>
                         <template #end>
                             <Menu v-if="s.kind === 'lift'" :items="rowMenu" @select="onRowMenu(s, $event)">
@@ -138,25 +208,18 @@ const onRowMenu = (s: WorkoutStep, key: string) => {
                         </template>
                     </ListRow>
                 </List>
-                <EmptyState
-                    v-else
-                    :icon="Dumbbell"
-                    title="Nothing planned"
-                    description="Add an exercise below, or pick a plan for this day on the Gym page."
-                />
             </Card>
-            <Combobox
-                :options="exerciseOptions"
-                :has-more="hasNextPage ?? false"
-                :loading="isFetching"
-                placeholder="Add an exercise…"
-                @select="(o: ComboboxOption) => addExercise(o.value as number)"
-                @load-more="() => hasNextPage && fetchNextPage()"
-                @search="(q: string) => (exerciseSearch = q)"
-            />
         </section>
 
-        <SessionSummary v-if="!allDone && hasGains" :summary="summary" :complete="false" />
+        <Combobox
+            :options="exerciseOptions"
+            :has-more="hasNextPage ?? false"
+            :loading="isFetching"
+            placeholder="Add an exercise…"
+            @select="(o: ComboboxOption) => addExercise(o.value as number)"
+            @load-more="() => hasNextPage && fetchNextPage()"
+            @search="(q: string) => (exerciseSearch = q)"
+        />
 
         <Button v-if="!allDone" variant="secondary" size="lg" block @click="emit('finish')">
             {{ doneCount > 0 ? "Finish workout" : "Back to Gym" }}

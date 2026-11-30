@@ -176,6 +176,10 @@ Brief: pace the session (how long since the last set, ~2:00) and log each set so
 - **Finish → Up next** in place instead of back to the list: the planned next exercise first, every other unfinished step one tap away. No "Later" button: picking another exercise is the skip. The list is one tap away. Smart ordering (muscle groups, "triceps after chest") is parked as its own feature.
 - **Machine settings**: groundwork only. `exercises.machine_settings` jsonb (`[{label, value}]`, migration 0002), sent with every exercise, shown as chips/tiles with a Preview badge and a placeholder when empty. No endpoint writes it yet.
 
+## 2026-11-29: Session list and "Up next" merged
+- `/gym/logging` is the one place to pick what's next. It shows the up-next card (opening weight, overload badge, machine settings, last time), "Or pick another" for the other unfinished steps, then a "Done" list below. The mid-session "Gains so far" card is gone (the full summary still opens the finished workout).
+- **Finish** on an exercise goes back to `/gym/logging` instead of showing an in-place "Up next" view, which is removed (supersedes "Finish → Up next" in 2026-11-21).
+
 ## 2026-11-25: Account menu and avatars
 - The side nav footer is an account button (avatar + name) that opens a menu: header (avatar, name), **Body profile** (→ `/settings/profile`), **Theme** (Light / Dark / System as a row of radio tiles; the menu stays open so the change is visible), **Sign out**. The dev-only "Demo retry toast" button (optimistic-ui F2) was dropped. The mobile header's profile icon is the same menu behind the avatar. `/settings/profile` now holds only the body profile form; the Appearance and Account sections are gone.
 - **Avatar**: no photos yet, and no initials (owner preferred it text-free). One gradient fill from `#e393f9` (owner's pick) with a white highlight and inner ring, same in both themes. `src` is already a prop (Reka Avatar falls back to the gradient if the image fails), so photos or a user-picked colour only need a backend field.
