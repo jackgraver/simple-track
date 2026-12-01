@@ -28,7 +28,7 @@ describe("usePendingSaveState", () => {
         const { pending, saving, justSaved } = setup();
         vi.advanceTimersByTime(300);
         expect(saving.value).toBe(true);
-        vi.advanceTimersByTime(500);
+        vi.advanceTimersByTime(700);
         pending.value = false;
         await nextTick();
         vi.advanceTimersByTime(0);
@@ -55,7 +55,7 @@ describe("usePendingSaveState", () => {
         failed.value = true;
         pending.value = false;
         await nextTick();
-        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(600);
         expect(saving.value).toBe(false);
         expect(justSaved.value).toBe(false);
     });
@@ -65,7 +65,7 @@ describe("usePendingSaveState", () => {
         vi.advanceTimersByTime(300);
         pending.value = false;
         await nextTick();
-        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(600);
         expect(justSaved.value).toBe(true);
         pending.value = true;
         await nextTick();
