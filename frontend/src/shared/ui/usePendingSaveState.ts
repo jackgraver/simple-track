@@ -29,7 +29,7 @@ export function usePendingSaveState(
     pending: MaybeRefOrGetter<boolean>,
     {
         delayMs = 300,
-        minVisibleMs = 300,
+        minVisibleMs = 600,
         savedMs = 400,
         failed = false,
     }: PendingSaveOptions = {},

@@ -98,7 +98,7 @@
     --animate-sheet-out: sheet-out 150ms ease-in;
     --animate-toast-in: toast-in 250ms ease-out;
     --animate-toast-out: toast-out 150ms ease-in;
-    --animate-row-loading: row-loading 1.2s ease-in-out infinite;
+    --animate-row-loading: row-loading 1.2s linear infinite;
     @keyframes row-loading {
         from { transform: translateX(-100%); }
         to { transform: translateX(300%); }

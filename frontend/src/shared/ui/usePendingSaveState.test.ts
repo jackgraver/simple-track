@@ -44,7 +44,7 @@ describe("usePendingSaveState", () => {
         pending.value = false;
         await nextTick();
         expect(saving.value).toBe(true);
-        vi.advanceTimersByTime(290);
+        vi.advanceTimersByTime(590);
         expect(saving.value).toBe(false);
         expect(justSaved.value).toBe(true);
     });
