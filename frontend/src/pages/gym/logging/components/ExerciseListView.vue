@@ -3,15 +3,15 @@ import type { ExerciseGroup } from "~/api/workout/api";
 import type { ComboboxOption, MenuItem } from "~/shared/ui";
 import { ref, computed } from "vue";
 import type { Exercise } from "~/types/workout";
-import { Check, Dumbbell, MoreVertical, PartyPopper, Trash2 } from "lucide-vue-next";
-import { Button, Card, Combobox, EmptyState, IconButton, List, ListRow, Menu } from "~/shared/ui";
+import { Dumbbell, PartyPopper, Trash2 } from "lucide-vue-next";
+import { Button, Card, Combobox, EmptyState, List } from "~/shared/ui";
 import { useExercisesPaginated } from "~/api/workout/queries";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import { nextStepIndex, stepKindLabel, type WorkoutStep } from "../domain/workoutSteps";
 import { buildSessionSummary } from "../domain/sessionSummary";
-import { buildUpNext, type UpNextItem } from "../exercise/domain/upNext";
+import { buildUpNext, overloadBadge, upNextSubtitle, type UpNextItem } from "../exercise/domain/upNext";
 import SessionSummary from "./SessionSummary.vue";
-import UpNextRow from "./UpNextRow.vue";
+import SessionStepRow from "./SessionStepRow.vue";
 
 const props = defineProps<{
     workoutName: string;
@@ -104,9 +104,11 @@ const onRowMenu = (s: { key: string }, key: string) => {
             </h2>
             <Card padding="none" class="overflow-hidden ring-2 ring-accent">
                 <List>
-                    <UpNextRow
-                        :item="upNext"
-                        :menu="rowMenu"
+                    <SessionStepRow
+                        :name="upNext.name"
+                        :subtitle="upNextSubtitle(upNext)"
+                        :badge="overloadBadge(upNext)"
+                        :menu="upNext.kind === 'lift' ? rowMenu : undefined"
                         featured
                         @select="selectItem(upNext)"
                         @menu="onRowMenu(upNext, $event)"
@@ -139,11 +141,12 @@ const onRowMenu = (s: { key: string }, key: string) => {
             <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Or pick another</h2>
             <Card padding="none" class="overflow-hidden">
                 <List>
-                    <UpNextRow
+                    <SessionStepRow
                         v-for="item in others"
                         :key="item.key"
-                        :item="item"
-                        :menu="rowMenu"
+                        :name="item.name"
+                        :subtitle="upNextSubtitle(item)"
+                        :menu="item.kind === 'lift' ? rowMenu : undefined"
                         @select="selectItem(item)"
                         @menu="onRowMenu(item, $event)"
                     />
@@ -171,22 +174,14 @@ const onRowMenu = (s: { key: string }, key: string) => {
             <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h2>
             <Card padding="none" class="overflow-hidden">
                 <List>
-                    <ListRow v-for="s in doneSteps" :key="s.key" @click="emit('select-step', s)">
-                        <template #leading><Check class="size-4 text-success" aria-hidden="true" /></template>
-                        <span class="text-fg-muted">{{ s.name }}</span>
-                        <span class="sr-only">, done</span>
-                        <template v-if="s.detail" #subtitle>
-                            <span class="tabular-nums text-fg">{{ s.detail }}</span>
-                        </template>
-                        <template #end>
-                            <Menu v-if="s.kind === 'lift'" :items="rowMenu" @select="onRowMenu(s, $event)">
-                                <IconButton :label="`More actions for ${s.name}`">
-                                    <MoreVertical />
-                                </IconButton>
-                            </Menu>
-                            <span v-else aria-hidden="true" class="size-touch lg:size-row" />
-                        </template>
-                    </ListRow>
+                    <SessionStepRow
+                        v-for="s in doneSteps"
+                        :key="s.key"
+                        :name="s.name"
+                        :subtitle="s.detail"
+                        done
+                        @select="emit('select-step', s)"
+                    />
                 </List>
             </Card>
         </section>
