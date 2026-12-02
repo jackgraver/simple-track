@@ -3,7 +3,7 @@ import type { ExerciseGroup } from "~/api/workout/api";
 import type { ComboboxOption, MenuItem } from "~/shared/ui";
 import { ref, computed } from "vue";
 import type { Exercise } from "~/types/workout";
-import { Check, ChevronRight, Dumbbell, MoreVertical, PartyPopper, Play, Trash2 } from "lucide-vue-next";
+import { Check, ChevronRight, Dumbbell, MoreVertical, PartyPopper, Trash2 } from "lucide-vue-next";
 import { Badge, Button, Card, Combobox, EmptyState, IconButton, List, ListRow, Menu } from "~/shared/ui";
 import { useExercisesPaginated } from "~/api/workout/queries";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
@@ -115,20 +115,15 @@ const onRowMenu = (s: { key: string }, key: string) => {
             <StepProgress v-if="steps.length" :steps="steps" :next="next" />
         </header>
 
-        <!-- Up next: the same row as "Or pick another", set apart by an accent ring and a play marker so it
-             catches the eye at a glance. -->
+        <!-- Up next: the same row as "Or pick another", set apart by an accent ring so it catches
+             the eye at a glance. -->
         <section v-if="upNext" class="flex flex-col gap-2" aria-label="Up next">
             <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">
                 Up next · {{ stepKindLabel[upNext.kind] }}
             </h2>
-            <Card padding="none" class="ring-2 ring-accent">
+            <Card padding="none" class="overflow-hidden ring-2 ring-accent">
                 <List>
                     <ListRow @click="selectItem(upNext)">
-                        <template #leading>
-                            <span class="flex size-8 items-center justify-center rounded-full bg-accent text-on-solid">
-                                <Play aria-hidden="true" class="size-4 fill-current" />
-                            </span>
-                        </template>
                         <span class="font-semibold">{{ upNext.name }}</span>
                         <template v-if="otherSubtitle(upNext)" #subtitle>
                             <span class="tabular-nums">{{ otherSubtitle(upNext) }}</span>
@@ -171,7 +166,7 @@ const onRowMenu = (s: { key: string }, key: string) => {
         <!-- Everything else: what's left, then what's done -->
         <section v-if="others.length" aria-label="Also left" class="flex flex-col gap-2">
             <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Or pick another</h2>
-            <Card padding="none">
+            <Card padding="none" class="overflow-hidden">
                 <List>
                     <ListRow v-for="item in others" :key="item.key" @click="selectItem(item)">
                         {{ item.name }}
@@ -209,7 +204,7 @@ const onRowMenu = (s: { key: string }, key: string) => {
 
         <section v-if="doneSteps.length" aria-label="Done" class="flex flex-col gap-2">
             <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h2>
-            <Card padding="none">
+            <Card padding="none" class="overflow-hidden">
                 <List>
                     <ListRow v-for="s in doneSteps" :key="s.key" @click="emit('select-step', s)">
                         <template #leading><Check class="size-4 text-success" aria-hidden="true" /></template>
