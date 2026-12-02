@@ -273,7 +273,7 @@ const openPlatesDialog = async () => {
 // A weight typed in the sheet that's neither of the two ends the choice.
 const progressionChoice = computed(() => {
     const p = session.weightProgression;
-    if (!p || session.loggedSets.length > 0) return null;
+    if (!p || session.draftSideStarted) return null;
     return session.currentWeight === p.nextWeight || session.currentWeight === p.previousWeight ? p : null;
 });
 

@@ -4,7 +4,8 @@ import { formatSets, type WorkoutStep } from "../../domain/workoutSteps";
 import { initialWeight } from "./loggedSetDefaults";
 import { getWeightProgression, WEIGHT_PROGRESSION_INCREASE_LBS } from "./weightProgression";
 import { overloadStatus, visibleMachineSettings, type OverloadStatus } from "./liveLogging";
-import { setsForProgression } from "./unilateral";
+import { sideStarts } from "./sideStarts";
+import { defaultFirstSide, setsForProgression } from "./unilateral";
 
 export type UpNextItem = {
     key: string;
@@ -27,6 +28,12 @@ export function openingWeight(group: ExerciseGroup): number {
     const previous = setsForProgression(group.previous?.sets);
     const { weight } = initialWeight(group.logged?.sets, previous);
     if (group.logged?.sets?.length) return weight;
+    // Sides last lifted at different weights: the first side opens at its own.
+    const starts = sideStarts(group.previous?.sets, group.previous?.exercise?.rep_rollover, WEIGHT_PROGRESSION_INCREASE_LBS);
+    if (starts) {
+        const first = starts[defaultFirstSide(group.previous?.sets)];
+        return first.progression?.nextWeight ?? first.weight;
+    }
     const progression = getWeightProgression(
         previous,
         group.previous?.exercise?.rep_rollover,

@@ -347,6 +347,79 @@ describe("unilateral reps, per side", () => {
     });
 });
 
+describe("unilateral weight, per side", () => {
+    const side = (ID: number, client_id: string, s: "left" | "right", weight: number, reps: number, pair_id: string): LoggedSet => ({
+        ...set(ID, client_id, reps),
+        weight,
+        side: s,
+        pair_id,
+    });
+    const uni = { ...exercise, unilateral: true };
+    // Last session: L 30 / R 25, two sets, 8 reps each (under the rollover of 10).
+    const uneven = (reps = 8) =>
+        logged([
+            side(1, "p0", "left", 30, reps, "p0"),
+            side(2, "p1", "right", 25, reps, "p0"),
+            side(3, "p2", "left", 30, reps, "p2"),
+            side(4, "p3", "right", 25, reps, "p2"),
+        ]);
+    const open = (previous: LoggedExercise) => {
+        qc.setQueryData(KEY, { ...day(), planned_exercises: [{ planned: uni, logged: undefined, previous }] });
+        http.apiPOST.mockReturnValue(new Promise(() => {}));
+        return openSession();
+    };
+
+    it("each side opens at its own weight from last session, not the weaker side's", async () => {
+        const s = open(uneven());
+        expect(s.currentSide).toBe("left");
+        expect(s.currentWeight).toBe(30);
+
+        s.addNextSet(); // left 1 at 30
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.currentSide).toBe("right");
+        expect(s.currentWeight).toBe(25); // not left's 30
+
+        s.addNextSet(); // right 1 at 25
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.currentSide).toBe("left");
+        expect(s.currentWeight).toBe(30); // left 2: carried per side
+    });
+
+    it("picking the other side first opens it at its own weight", () => {
+        const s = open(uneven());
+        s.setSide("right");
+        expect(s.currentWeight).toBe(25);
+        s.setSide("left");
+        expect(s.currentWeight).toBe(30);
+    });
+
+    it("each side's increase is earned and chosen separately", async () => {
+        const s = open(uneven(10)); // every set hit the rollover on both sides
+        expect(s.currentWeight).toBe(35);
+        expect(s.weightProgression).toMatchObject({ previousWeight: 30, nextWeight: 35 });
+
+        s.chooseWeightProgression("stay");
+        expect(s.currentWeight).toBe(30);
+        s.addNextSet(); // left 1 at 30
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(s.currentSide).toBe("right");
+        expect(s.currentWeight).toBe(30); // right's own increase: 25 -> 30
+        expect(s.weightProgression).toMatchObject({ previousWeight: 25, nextWeight: 30 });
+        expect(s.draftSideStarted).toBe(false); // the choice is open again for the right side
+        s.chooseWeightProgression("stay");
+        expect(s.currentWeight).toBe(25);
+    });
+
+    it("sides that finished at the same weight still start together", () => {
+        const even = logged([side(1, "p0", "left", 30, 8, "p0"), side(2, "p1", "right", 30, 6, "p0")]);
+        const s = open(even);
+        expect(s.currentWeight).toBe(30);
+        s.setSide("right");
+        expect(s.currentWeight).toBe(30);
+    });
+});
+
 describe("an exercise opened before its history is cached", () => {
     it("fills the draft from last session once the history arrives", async () => {
         qc.setQueryData(KEY, day(logged([])));
