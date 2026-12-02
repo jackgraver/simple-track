@@ -3,7 +3,7 @@ import type { ExerciseGroup } from "~/api/workout/api";
 import type { ComboboxOption, MenuItem } from "~/shared/ui";
 import { ref, computed } from "vue";
 import type { Exercise } from "~/types/workout";
-import { Check, ChevronRight, Dumbbell, MoreVertical, PartyPopper, Trash2 } from "lucide-vue-next";
+import { Check, ChevronRight, Dumbbell, MoreVertical, PartyPopper, Play, Trash2 } from "lucide-vue-next";
 import { Badge, Button, Card, Combobox, EmptyState, IconButton, List, ListRow, Menu } from "~/shared/ui";
 import { useExercisesPaginated } from "~/api/workout/queries";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
@@ -115,35 +115,37 @@ const onRowMenu = (s: { key: string }, key: string) => {
             <StepProgress v-if="steps.length" :steps="steps" :next="next" />
         </header>
 
-        <!-- Up next: the one thing to do now -->
+        <!-- Up next: the same row as "Or pick another", set apart by an accent ring and a play marker so it
+             catches the eye at a glance. -->
         <section v-if="upNext" class="flex flex-col gap-2" aria-label="Up next">
-            <div class="flex items-center justify-between gap-3">
-                <p class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">
-                    Up next · {{ stepKindLabel[upNext.kind] }}
-                </p>
-                <!-- Outside the card: it is a button, and a menu can't nest in one -->
-                <Menu v-if="upNext.kind === 'lift'" :items="rowMenu" @select="onRowMenu(upNext, $event)">
-                    <IconButton size="sm" :label="`More actions for ${upNext.name}`">
-                        <MoreVertical />
-                    </IconButton>
-                </Menu>
-            </div>
-            <Card as="button" type="button" interactive class="border-fg" @click="selectItem(upNext)">
-                <span class="flex flex-col gap-2">
-                    <span class="flex items-baseline justify-between gap-3">
-                        <span class="min-w-0 truncate text-xl font-semibold text-fg">{{ upNext.name }}</span>
-                        <span v-if="upNext.weight != null" class="flex shrink-0 items-center gap-2 tabular-nums">
-                            <span class="font-semibold text-fg">{{ upNext.weight }} lb</span>
-                            <Badge v-if="badge(upNext)" :tone="badge(upNext)!.tone">{{ badge(upNext)!.text }}</Badge>
-                        </span>
-                    </span>
-                    <span v-if="upNext.detail" class="text-sm text-fg-muted tabular-nums">{{ upNext.detail }}</span>
-                    <span v-if="upNext.machineSettings.length" class="flex flex-wrap gap-1.5">
-                        <Badge v-for="s in upNext.machineSettings" :key="s.label" variant="outline">
-                            {{ s.label }} {{ s.value.trim() || "—" }}
-                        </Badge>
-                    </span>
-                </span>
+            <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">
+                Up next · {{ stepKindLabel[upNext.kind] }}
+            </h2>
+            <Card padding="none" class="ring-2 ring-accent">
+                <List>
+                    <ListRow @click="selectItem(upNext)">
+                        <template #leading>
+                            <span class="flex size-8 items-center justify-center rounded-full bg-accent text-on-solid">
+                                <Play aria-hidden="true" class="size-4 fill-current" />
+                            </span>
+                        </template>
+                        <span class="font-semibold">{{ upNext.name }}</span>
+                        <template v-if="otherSubtitle(upNext)" #subtitle>
+                            <span class="tabular-nums">{{ otherSubtitle(upNext) }}</span>
+                        </template>
+                        <template v-if="badge(upNext)" #trailing>
+                            <Badge :tone="badge(upNext)!.tone">{{ badge(upNext)!.text }}</Badge>
+                        </template>
+                        <template #end>
+                            <Menu v-if="upNext.kind === 'lift'" :items="rowMenu" @select="onRowMenu(upNext, $event)">
+                                <IconButton :label="`More actions for ${upNext.name}`">
+                                    <MoreVertical />
+                                </IconButton>
+                            </Menu>
+                            <ChevronRight v-else class="size-4 text-fg-subtle" aria-hidden="true" />
+                        </template>
+                    </ListRow>
+                </List>
             </Card>
         </section>
         <Card v-else-if="allDone">
