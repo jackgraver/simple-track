@@ -33,7 +33,7 @@ const subtitleClass = computed(() => (props.done ? "text-fg-subtle" : ""));
             <span class="tabular-nums" :class="subtitleClass">{{ subtitle }}</span>
         </template>
         <template v-if="badge" #trailing>
-            <Badge :tone="badge.tone">{{ badge.text }}</Badge>
+            <Badge :tone="badge.tone" class="-mr-4">{{ badge.text }}</Badge>
         </template>
         <template #end>
             <Menu v-if="menu" :items="menu" @select="emit('menu', $event)">
