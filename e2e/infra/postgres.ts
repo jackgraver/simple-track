@@ -100,6 +100,11 @@ export async function withAdmin<T>(port: number, fn: (c: Client) => Promise<T>):
  * The template is migrations + seed. Rebuilt only when the backend key (Go + SQL sources, which
  * include the migrations and the seed) changes. The database's comment is `<key> <checkout path>`;
  * the path lets pruneOrphans() drop databases of checkouts that no longer exist.
+ *
+ * The rebuild goes into a scratch database (`<template>_next_<pid>`) that is renamed over the
+ * template at the end, so a run that overlaps this one (another `playwright test` in the same
+ * checkout) is without a template only for one DROP + RENAME, which cloneTemplate's retries cover,
+ * instead of for the whole migrate + seed ("template database ... does not exist").
  */
 export async function ensureTemplate(port: number, backendKey: string): Promise<boolean> {
   const current = await withAdmin(port, async (c) => {
@@ -111,23 +116,60 @@ export async function ensureTemplate(port: number, backendKey: string): Promise<
   });
   if (current === backendKey && process.env.E2E_REBUILD !== '1') return false;
 
+  const next = `${TEMPLATE_DB}_next_${process.pid}`;
   await withAdmin(port, async (c) => {
-    await c.query(`DROP DATABASE IF EXISTS ${TEMPLATE_DB} WITH (FORCE)`);
-    await c.query(`CREATE DATABASE ${TEMPLATE_DB}`);
+    await dropStaleScratch(c);
+    await c.query(`DROP DATABASE IF EXISTS ${next} WITH (FORCE)`);
+    await c.query(`CREATE DATABASE ${next}`);
   });
   const env = {
     ...process.env,
-    DATABASE_OWNER_URL: pgUrl(port, TEMPLATE_DB),
-    DATABASE_URL: appPgUrl(port, TEMPLATE_DB),
+    DATABASE_OWNER_URL: pgUrl(port, next),
+    DATABASE_URL: appPgUrl(port, next),
     TZ,
     APP_ENV: 'development',
   };
-  await run(path.join(BIN_DIR, 'migrate'), ['up'], { cwd: CACHE_DIR, env });
-  await run(path.join(BIN_DIR, 'e2eseed'), [], { cwd: CACHE_DIR, env });
-  await withAdmin(port, (c) =>
-    c.query(`COMMENT ON DATABASE ${TEMPLATE_DB} IS ${c.escapeLiteral(`${backendKey} ${ROOT}`)}`),
-  );
+  try {
+    await run(path.join(BIN_DIR, 'migrate'), ['up'], { cwd: CACHE_DIR, env });
+    await run(path.join(BIN_DIR, 'e2eseed'), [], { cwd: CACHE_DIR, env });
+    await withAdmin(port, async (c) => {
+      await c.query(`COMMENT ON DATABASE ${next} IS ${c.escapeLiteral(`${backendKey} ${ROOT}`)}`);
+      // A clone of the old template can hold it for a moment ("being accessed by other users").
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await c.query(`DROP DATABASE IF EXISTS ${TEMPLATE_DB} WITH (FORCE)`);
+          await c.query(`ALTER DATABASE ${next} RENAME TO ${TEMPLATE_DB}`);
+          return;
+        } catch (e) {
+          if (attempt >= 20) throw e;
+          await sleep(50 + Math.random() * 150);
+        }
+      }
+    });
+  } catch (e) {
+    await withAdmin(port, (c) => c.query(`DROP DATABASE IF EXISTS ${next} WITH (FORCE)`)).catch(() => {});
+    throw e;
+  }
   return true;
+}
+
+/** Drop this checkout's scratch templates left by a rebuild whose process is gone (killed mid-build). */
+async function dropStaleScratch(c: Client): Promise<void> {
+  const r = await c.query(`SELECT datname FROM pg_database WHERE datname LIKE $1`, [`${TEMPLATE_DB}_next_%`]);
+  for (const { datname } of r.rows as { datname: string }[]) {
+    const pid = Number(datname.slice(`${TEMPLATE_DB}_next_`.length));
+    if (pid && pid !== process.pid && pidAlive(pid)) continue;
+    await c.query(`DROP DATABASE IF EXISTS ${datname} WITH (FORCE)`);
+  }
+}
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
 }
 
 /** Drop and re-create a worker's database from the template. Retries: concurrent clones of one

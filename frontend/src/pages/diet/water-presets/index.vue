@@ -201,7 +201,6 @@ function displayAmountLabel(amountOz: number): string {
                         <Input
                             v-model="goalInput"
                             inputmode="decimal"
-                            @change="applyGoalFromInput"
                             @keyup.enter.prevent="applyGoalFromInput"
                         >
                             <template #suffix>{{ displayUnit }}</template>

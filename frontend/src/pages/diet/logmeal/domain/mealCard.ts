@@ -81,6 +81,12 @@ export function defaultMealName(hour: number): string {
     return "Snack";
 }
 
+/** True when `name` is blank or one of the time-of-day defaults, i.e. not something the user typed. */
+export function isDefaultMealName(name: string): boolean {
+    const n = name.trim();
+    return n === "" || ["Breakfast", "Lunch", "Dinner", "Snack"].includes(n);
+}
+
 export function formatKcal(n: number): string {
     return Math.round(n).toLocaleString("en-US");
 }

@@ -10,7 +10,7 @@ const model = defineModel<number | null | undefined>({ default: null });
 
 const props = withDefaults(
     defineProps<{
-        /** Accessible name when there is no surrounding Field, and the noun in "Decrease <label>". */
+        /** The input's accessible name when there is no surrounding Field, and the noun in "Decrease <label>". */
         label?: string;
         step?: number;
         min?: number;
@@ -45,7 +45,6 @@ const stepper =
         :format-options="formatOptions"
         :disabled="disabled"
         :focus-on-change="false"
-        :aria-label="field ? undefined : label"
         class="flex items-center gap-2"
     >
         <NumberFieldDecrement :class="stepper" :aria-label="`Decrease ${noun}`" :title="`Decrease ${noun}`">
@@ -63,6 +62,7 @@ const stepper =
         >
             <NumberFieldInput
                 inputmode="decimal"
+                :aria-label="field ? undefined : label"
                 :placeholder="placeholder"
                 :aria-invalid="props.invalid || field?.invalid() || undefined"
                 :aria-describedby="field?.describedBy()"
