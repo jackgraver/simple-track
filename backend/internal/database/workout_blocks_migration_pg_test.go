@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/database/pgtest"
+	"be-simpletracker/internal/migrate"
+	"be-simpletracker/migrations"
 )
 
 func TestWorkoutPlanBlocksBackfill(t *testing.T) {
@@ -79,7 +81,11 @@ func TestWorkoutPlanBlocksBackfill(t *testing.T) {
 		t.Error("an unknown block type was accepted")
 	}
 
-	if err := migrateDown(t, dsn, 1); err != nil {
+	all, err := migrate.Load(migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateDown(t, dsn, len(all)-before); err != nil {
 		t.Fatalf("down: %v", err)
 	}
 	if err := migrateTo(t, dsn, 0); err != nil {
