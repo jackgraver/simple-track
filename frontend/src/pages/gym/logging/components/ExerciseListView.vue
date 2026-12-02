@@ -3,15 +3,15 @@ import type { ExerciseGroup } from "~/api/workout/api";
 import type { ComboboxOption, MenuItem } from "~/shared/ui";
 import { ref, computed } from "vue";
 import type { Exercise } from "~/types/workout";
-import { Check, ChevronRight, Dumbbell, MoreVertical, PartyPopper, Trash2 } from "lucide-vue-next";
-import { Badge, Button, Card, Combobox, EmptyState, IconButton, List, ListRow, Menu } from "~/shared/ui";
+import { Check, Dumbbell, MoreVertical, PartyPopper, Trash2 } from "lucide-vue-next";
+import { Button, Card, Combobox, EmptyState, IconButton, List, ListRow, Menu } from "~/shared/ui";
 import { useExercisesPaginated } from "~/api/workout/queries";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import { nextStepIndex, stepKindLabel, type WorkoutStep } from "../domain/workoutSteps";
 import { buildSessionSummary } from "../domain/sessionSummary";
-import { formatWeightDelta } from "../exercise/domain/liveLogging";
 import { buildUpNext, type UpNextItem } from "../exercise/domain/upNext";
 import SessionSummary from "./SessionSummary.vue";
+import UpNextRow from "./UpNextRow.vue";
 
 const props = defineProps<{
     workoutName: string;
@@ -45,23 +45,6 @@ const selectItem = (item: UpNextItem) => {
     const step = stepFor(item);
     if (step) emit("select-step", step);
 };
-
-const badge = (item: UpNextItem) => {
-    const o = item.overload;
-    if (o.kind === "up")
-        return {
-            text: `${o.earned ? "↑ " : ""}${formatWeightDelta(o.delta)}`,
-            tone: o.earned ? "success" : "neutral",
-        } as const;
-    return null;
-};
-const settingsLine = (item: UpNextItem) =>
-    item.machineSettings
-        .slice(0, 3)
-        .map((s) => `${s.label} ${s.value.trim() || "—"}`)
-        .join(" · ");
-const otherSubtitle = (item: UpNextItem) =>
-    [item.weight != null ? `${item.weight} lb` : null, settingsLine(item) || item.detail].filter(Boolean).join(" · ");
 
 // Add exercise (catalog search, skipping what is already in today's log). Picking one adds it and opens its logger.
 const exerciseSearch = ref("");
@@ -115,31 +98,19 @@ const onRowMenu = (s: { key: string }, key: string) => {
             <StepProgress v-if="steps.length" :steps="steps" :next="next" />
         </header>
 
-        <!-- Up next: the same row as "Or pick another", set apart by an accent ring so it catches
-             the eye at a glance. -->
         <section v-if="upNext" class="flex flex-col gap-2" aria-label="Up next">
             <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">
                 Up next · {{ stepKindLabel[upNext.kind] }}
             </h2>
             <Card padding="none" class="overflow-hidden ring-2 ring-accent">
                 <List>
-                    <ListRow @click="selectItem(upNext)">
-                        <span class="font-semibold">{{ upNext.name }}</span>
-                        <template v-if="otherSubtitle(upNext)" #subtitle>
-                            <span class="tabular-nums">{{ otherSubtitle(upNext) }}</span>
-                        </template>
-                        <template v-if="badge(upNext)" #trailing>
-                            <Badge :tone="badge(upNext)!.tone">{{ badge(upNext)!.text }}</Badge>
-                        </template>
-                        <template #end>
-                            <Menu v-if="upNext.kind === 'lift'" :items="rowMenu" @select="onRowMenu(upNext, $event)">
-                                <IconButton :label="`More actions for ${upNext.name}`">
-                                    <MoreVertical />
-                                </IconButton>
-                            </Menu>
-                            <ChevronRight v-else class="size-4 text-fg-subtle" aria-hidden="true" />
-                        </template>
-                    </ListRow>
+                    <UpNextRow
+                        :item="upNext"
+                        :menu="rowMenu"
+                        featured
+                        @select="selectItem(upNext)"
+                        @menu="onRowMenu(upNext, $event)"
+                    />
                 </List>
             </Card>
         </section>
@@ -168,20 +139,14 @@ const onRowMenu = (s: { key: string }, key: string) => {
             <h2 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Or pick another</h2>
             <Card padding="none" class="overflow-hidden">
                 <List>
-                    <ListRow v-for="item in others" :key="item.key" @click="selectItem(item)">
-                        {{ item.name }}
-                        <template v-if="otherSubtitle(item)" #subtitle>
-                            <span class="tabular-nums">{{ otherSubtitle(item) }}</span>
-                        </template>
-                        <template #end>
-                            <Menu v-if="item.kind === 'lift'" :items="rowMenu" @select="onRowMenu(item, $event)">
-                                <IconButton :label="`More actions for ${item.name}`">
-                                    <MoreVertical />
-                                </IconButton>
-                            </Menu>
-                            <ChevronRight v-else class="size-4 text-fg-subtle" aria-hidden="true" />
-                        </template>
-                    </ListRow>
+                    <UpNextRow
+                        v-for="item in others"
+                        :key="item.key"
+                        :item="item"
+                        :menu="rowMenu"
+                        @select="selectItem(item)"
+                        @menu="onRowMenu(item, $event)"
+                    />
                 </List>
             </Card>
         </section>
