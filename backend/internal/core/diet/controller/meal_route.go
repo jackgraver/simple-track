@@ -34,7 +34,7 @@ func normalizeClientID(c *gin.Context, s string) (string, bool) {
 	return id.String(), true
 }
 
-// Request bodies are their own types, never gorm models (BACKLOG #1): a body can't set user_id,
+// Request bodies are their own types, never gorm models: a body can't set user_id,
 // created_by, timestamps or a nested food, and ingredient lines point at foods by ID only.
 
 type foodBody struct {

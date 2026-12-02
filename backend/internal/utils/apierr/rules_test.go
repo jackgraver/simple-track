@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// BACKLOG #6: a 500 never carries the raw error (SQL, constraint and policy names). Use
+// A 500 never carries the raw error (SQL, constraint and policy names). Use
 // apierr.Internal, which logs it and answers a fixed message.
 var rawInternalError = regexp.MustCompile(`(StatusInternalServerError|[^0-9]500)[^\n]*\.Error\(\)`)
 
@@ -56,7 +56,7 @@ func TestNoRawErrorsIn500s(t *testing.T) {
 	sort.Strings(files)
 	for _, f := range files {
 		if got, max := len(sites[f]), rawInternalErrorAllowed[f]; got > max {
-			t.Errorf("%d new 500 response(s) with a raw err.Error() (allowlist has %d for %s); use apierr.Internal (BACKLOG #6):\n\t%s",
+			t.Errorf("%d new 500 response(s) with a raw err.Error() (allowlist has %d for %s); use apierr.Internal:\n\t%s",
 				got-max, max, f, strings.Join(sites[f], "\n\t"))
 		}
 	}

@@ -226,7 +226,7 @@ func (h *MediaHandler) catalogDelete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-// coverOK rejects a cover URL that isn't https on a lookup source's image host (BACKLOG #15): a
+// coverOK rejects a cover URL that isn't https on a lookup source's image host: a
 // catalog cover loads in every user's browser.
 func (h *MediaHandler) coverOK(c *gin.Context, in service.CatalogInput) bool {
 	if in.CoverURL.Set && in.CoverURL.Value != nil && !h.lookup.CoverAllowed(*in.CoverURL.Value) {

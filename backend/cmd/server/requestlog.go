@@ -13,7 +13,7 @@ import (
 // requestLogger writes one structured access-log line per request (a "wide event"): who, what
 // and how it went, plus anything the request added along the way (logx.Event steps, database
 // stats). It logs the matched route pattern (/media/:id), never the raw path or query string,
-// so search terms and anything else users put in URLs stay out of the server log (BACKLOG #19).
+// so search terms and anything else users put in URLs stay out of the server log.
 // Unmatched paths log as "(no route)".
 //
 // It also gives the request its ID (always generated here, never taken from the client), sets

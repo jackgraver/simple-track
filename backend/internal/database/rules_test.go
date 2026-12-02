@@ -14,19 +14,19 @@ import (
 	"testing"
 )
 
-// Owner-kit rules for request code (BACKLOG #1 and #2; DECISIONS.md "B3 owner kit"). The
+// Owner-kit rules for request code (docs/multi-user/DECISIONS.md "B3 owner kit"). The
 // allowlists hold today's sites as a count per file. A file may go below its count (lanes shrink
 // them as they convert), never above, and an entry for a file that no longer has any site, or no
 // longer exists, is fine. When you fix sites, lower or delete the entry in the same PR.
 
 // gorm Create/Save/FirstOrCreate/CreateInBatches without Omit(clause.Associations) in the same
 // chain: gorm would also write whatever nested structs the value carries (a food inside a saved
-// meal item, BACKLOG #1). Sites that predate the rule; each module's C lane converts its own.
+// meal item). Sites that predate the rule; each module's C lane converts its own.
 var createWithAssociationsAllowed = map[string]int{
 	"internal/core/auth/repository/user_repository.go": 1, // C6 (users: no associations)
 }
 
-// Advisory locks taken without LockKey (BACKLOG #2): C2 and C3 move them to database.XactLock.
+// Advisory locks taken without LockKey: C2 and C3 move them to database.XactLock.
 var rawAdvisoryLockAllowed = map[string]int{}
 
 // Code that sets user_id / created_by (or a field named UserID / CreatedBy) other than the
@@ -105,9 +105,9 @@ func TestOwnerKitRules(t *testing.T) {
 	for _, e := range r.errors {
 		t.Error(e)
 	}
-	checkCounts(t, "create/save without Omit(clause.Associations) (BACKLOG #1)", r.createWithAssoc, createWithAssociationsAllowed)
-	checkCounts(t, "pg_advisory lock without database.XactLock/LockKey (BACKLOG #2)", r.rawLocks, rawAdvisoryLockAllowed)
-	checkCounts(t, "UserID/CreatedBy/user_id/created_by written outside the Owner/Creator hooks (BACKLOG #1)", r.ownerWrites, ownerFieldWriteAllowed)
+	checkCounts(t, "create/save without Omit(clause.Associations)", r.createWithAssoc, createWithAssociationsAllowed)
+	checkCounts(t, "pg_advisory lock without database.XactLock/LockKey", r.rawLocks, rawAdvisoryLockAllowed)
+	checkCounts(t, "UserID/CreatedBy/user_id/created_by written outside the Owner/Creator hooks", r.ownerWrites, ownerFieldWriteAllowed)
 }
 
 type ruleResult struct {
@@ -316,7 +316,7 @@ func exprBears(e ast.Expr, owned map[string]bool) bool {
 	return false
 }
 
-// checkBinds: request bodies never bind into a type that carries an owner (BACKLOG #1). Bind into
+// checkBinds: request bodies never bind into a type that carries an owner. Bind into
 // a request DTO and copy the allowed fields. Every bind target must be a variable whose type the
 // rule can see (var v T, v := T{}, &T{}, new(T), or a parameter).
 func checkBinds(fn *ast.FuncDecl, owned map[string]bool, pos func(token.Pos) string, r *ruleResult) {
@@ -372,7 +372,7 @@ func checkBinds(fn *ast.FuncDecl, owned map[string]bool, pos func(token.Pos) str
 			case typ == nil:
 				r.errors = append(r.errors, fmt.Sprintf("%s: %s target: can't see its type; bind into a local `var body SomeRequest`", pos(n.Pos()), sel.Sel.Name))
 			case exprBears(typ, owned):
-				r.errors = append(r.errors, fmt.Sprintf("%s: %s into a type that carries user_id/created_by; bind a request DTO and copy the allowed fields (BACKLOG #1)", pos(n.Pos()), sel.Sel.Name))
+				r.errors = append(r.errors, fmt.Sprintf("%s: %s into a type that carries user_id/created_by; bind a request DTO and copy the allowed fields", pos(n.Pos()), sel.Sel.Name))
 			}
 		}
 		return true

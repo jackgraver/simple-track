@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// Username and password rules (BACKLOG #14).
+// Username and password rules.
 const (
 	PasswordMinLength = 10 // characters
 	PasswordMaxBytes  = 72 // bcrypt's input limit is in bytes, not characters

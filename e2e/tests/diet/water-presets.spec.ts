@@ -4,7 +4,6 @@ import { expect, test, waitForApi } from '../../fixtures';
 // /diet/water-presets ("Water sizes & goal"). Drink sizes are real data (tracking API, stored in oz);
 // the daily goal and the display unit are browser-local prefs (localStorage, composables/water/
 // useWaterPrefs), so those are checked with a reload, not against the database.
-// Notes and findings: e2e/notes/diet-targets.md.
 
 const CREATE = 'POST /tracking/water/presets';
 const UPDATE = 'PUT /tracking/water/presets/:id';

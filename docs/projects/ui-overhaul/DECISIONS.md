@@ -1,4 +1,7 @@
-# Decisions (append, newest last; 3-5 lines each)
+# UI overhaul: decisions
+
+> Finished project; this log is kept as the record of why. The project's README and TASKS (the design system itself is `docs/design/`) were removed on 2026-12-01
+> (see git history before that date); open follow-ups are j-task tickets.
 
 ## 2026-11-19: Project scaffold
 Repo-file tracking in `docs/projects/`. UI and optimistic work foundations first, then per-module vertical slices.

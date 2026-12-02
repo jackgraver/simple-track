@@ -39,7 +39,7 @@ type AuthEvent struct {
 func (AuthEvent) TableName() string { return "auth_events" }
 
 // auth_events.event values. Detail never holds a password or an attempted username that
-// doesn't exist (BACKLOG #19); user_id identifies the account when there is one.
+// doesn't exist; user_id identifies the account when there is one.
 const (
 	EventLoginOK              = "login_ok"
 	EventLoginFailed          = "login_failed"       // detail: wrong_password, disabled, no_password, unknown_user

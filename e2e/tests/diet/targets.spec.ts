@@ -5,7 +5,6 @@ import { expect, test, waitForApi } from '../../fixtures';
 // the plan snapshot does. Saving (PUT /diet/plans/plan/:id) does NOT edit the plan row: the backend
 // creates a new plan row effective today and re-points every diet day from today forward at it, so
 // past days keep the plan they had (UpdatePlanMacros in backend/internal/core/diet/repository).
-// Notes and findings: e2e/notes/diet-targets.md.
 
 const SAVE = 'PUT /diet/plans/plan/:id';
 

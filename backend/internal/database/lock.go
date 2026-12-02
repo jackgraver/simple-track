@@ -8,7 +8,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Advisory locks per user (BACKLOG #2). A lock key without the user makes two users wait on each
+// Advisory locks per user. A lock key without the user makes two users wait on each
 // other (two first gym loads on the same date) and, worse, lets a check-then-insert under that
 // lock see the other user's row. Every key is built by LockKey, which starts with the user ID;
 // the rules test forbids pg_advisory calls outside this package and internal/migrate.

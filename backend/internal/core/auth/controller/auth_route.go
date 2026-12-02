@@ -162,7 +162,7 @@ func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, p
 }
 
 // recordLoginFailure audits a failed login: the account if the username exists, never the
-// attempted name (BACKLOG #19).
+// attempted name.
 func recordLoginFailure(c *gin.Context, clientIP string, err error) {
 	ev := models.AuthEvent{Event: models.EventLoginFailed, ClientIP: clientIP, Detail: "wrong_password"}
 	var failure *services.LoginFailure

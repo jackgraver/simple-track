@@ -78,6 +78,7 @@ test.describe('diet home: week strip', { tag: ['@diet'] }, () => {
   // row with the plan in force right now, and the strip reads Fri and Sat too. prefetchDays.ts leaves
   // future days out for exactly this reason ("an early fetch would pin tomorrow's plan"), but the strip
   // does not. Intended: looking at the week writes nothing for days that have not happened.
+  // Bug (simple-track-43).
   test.fail('viewing the week creates no rows for future days', async ({ page, db }) => {
     await page.goto('/diet');
     await expect(tile(page, /^Saturday, January 17/)).toBeVisible(); // the strip has loaded all 7 days

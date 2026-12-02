@@ -47,7 +47,7 @@ export function scrollSettled(page: Page) {
 /**
  * Pick a value on a scroll-driven NumberSlider (reps, cardio minutes) inside `scope`. A tick click
  * smooth-scrolls the strip and the selected tick gets aria-current. Wait for the scroll to settle and
- * check again: a late scroll event could still move the value (BACKLOG: reps slider race).
+ * check again: a late scroll event could still move the value (simple-track-42: reps slider race).
  */
 export async function pickSliderValue(page: Page, scope: Locator, value: number) {
   const tick = scope.getByRole('button', { name: String(value), exact: true });

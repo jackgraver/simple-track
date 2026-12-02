@@ -1,7 +1,7 @@
 # e2e: Playwright suite for simple-track
 
-Stable reference: decisions, architecture, conventions. Status and next steps live in [TASKS.md](TASKS.md).
-Update both in the same PR as the code.
+Stable reference: decisions, architecture, conventions. Update it in the same PR as the code. Open work,
+bugs the specs found and uncovered scenarios are j-task tickets (`j-task find e2e`).
 
 ## Goal
 
