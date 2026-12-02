@@ -35,11 +35,11 @@ never class names. Don't use Tailwind's `dark:` variant: the tokens flip on thei
 | `thumb` | selected segment of a SegmentedControl | `hsl(0 0% 22%)` | `hsl(0 0% 100%)` | (new) |
 | `accent` | focus ring, selection, active, links, progress | `hsl(212 92% 62%)` | `hsl(217 85% 46%)` | `focus-visible:ring-sky-500`, `--color-cf-red` as highlight |
 | `accent-soft` | selected bg, accent chip | accent @ 16% | accent @ 12% (all `*-soft` use the same alphas) | (new) |
-| `success` / `success-soft` | done, +progress, positive money | `hsl(142 65% 48%)` | `hsl(142 70% 27%)` | `green-*`, `emerald-400`, `#28a745`, `#55db2c`, `rgb(34,139,34)` |
-| `warn` / `warn-soft` | stale, over target, caution | `hsl(38 92% 55%)` | `hsl(32 95% 31%)` | `amber-*`, `orange-400` |
-| `rest-wait` / `rest-near` | gym rest clock before 2:00 ("not yet" → "close"); past 2:00 it uses `success` | `hsl(24 92% 60%)` / `hsl(50 95% 55%)` | `hsl(22 90% 40%)` / `hsl(42 100% 29%)` | (new) |
-| `danger` / `danger-soft` | destructive, error, negative money | `hsl(0 80% 66%)` | `hsl(0 72% 44%)` | `cfRed`, `red-*`, `#ff2b2b`, `#dc3545`, `rgb(60,20,20)` |
-| `info` / `info-soft` | neutral notice | `hsl(199 89% 60%)` | `hsl(200 90% 32%)` | `sky-*`, `#007bff` |
+| `success` / `success-soft` | done, +progress, positive money | `hsl(142 65% 48%)` | `hsl(142 64% 33%)` | `green-*`, `emerald-400`, `#28a745`, `#55db2c`, `rgb(34,139,34)` |
+| `warn` / `warn-soft` | stale, over target, caution | `hsl(38 92% 55%)` | `hsl(30 94% 42%)` | `amber-*`, `orange-400` |
+| `rest-wait` / `rest-near` | gym rest clock before 2:00 ("not yet" → "close"); past 2:00 it uses `success` | `hsl(24 92% 60%)` / `hsl(50 95% 55%)` | `hsl(22 92% 48%)` / `hsl(44 96% 40%)` | (new) |
+| `danger` / `danger-soft` | destructive, error, negative money | `hsl(0 80% 66%)` | `hsl(0 74% 48%)` | `cfRed`, `red-*`, `#ff2b2b`, `#dc3545`, `rgb(60,20,20)` |
+| `info` / `info-soft` | neutral notice | `hsl(199 89% 60%)` | `hsl(203 88% 40%)` | `sky-*`, `#007bff` |
 | `macro-calories` | | `#fb923c` | `#ea580c` | `orange`, `--macro-calories` |
 | `macro-protein` | | `#60a5fa` | `#2563eb` | `#60a5fa` |
 | `macro-carbs` | | `#f87171` | `#dc2626` | `red`, `#f87171` |
