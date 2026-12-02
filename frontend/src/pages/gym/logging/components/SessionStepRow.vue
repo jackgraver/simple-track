@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import type { MenuItem } from "~/shared/ui";
+import { computed } from "vue";
 import { Check, ChevronRight, MoreVertical } from "lucide-vue-next";
 import { Badge, IconButton, ListRow, Menu } from "~/shared/ui";
 
-// One step on the session list: Up next (featured), "Or pick another" and Done all use it. The right
-// edge holds one thing in a fixed touch-size box so the ⋮, chevron and check line up: the menu when
-// one is given, a check when done, else a chevron.
-defineProps<{
+const props = defineProps<{
     name: string;
     subtitle?: string | null;
     badge?: { text: string; tone: "success" | "neutral" } | null;
@@ -18,14 +16,21 @@ const emit = defineEmits<{
     (e: "select"): void;
     (e: "menu", key: string): void;
 }>();
+
+const nameClass = computed(() => {
+    if (props.featured) return "font-semibold";
+    if (props.done) return "text-fg-muted";
+    return "";
+});
+const subtitleClass = computed(() => (props.done ? "text-fg-subtle" : ""));
 </script>
 
 <template>
     <ListRow @click="emit('select')">
-        <span :class="featured ? 'font-semibold' : done ? 'text-fg-muted' : ''">{{ name }}</span>
+        <span :class="nameClass">{{ name }}</span>
         <span v-if="done" class="sr-only">, done</span>
         <template v-if="subtitle" #subtitle>
-            <span class="tabular-nums" :class="done ? 'text-fg-subtle' : ''">{{ subtitle }}</span>
+            <span class="tabular-nums" :class="subtitleClass">{{ subtitle }}</span>
         </template>
         <template v-if="badge" #trailing>
             <Badge :tone="badge.tone">{{ badge.text }}</Badge>

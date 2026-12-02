@@ -29,6 +29,7 @@ const emit = defineEmits<{
 
 const next = computed(() => nextStepIndex(props.steps));
 const doneCount = computed(() => props.steps.filter((s) => s.done).length);
+const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Back to Gym"));
 const allDone = computed(() => props.steps.length > 0 && next.value === -1);
 
 const summary = computed(() => buildSessionSummary(props.exercises));
@@ -72,6 +73,7 @@ const rowMenu: MenuItem[] = [
         tone: "danger",
     },
 ];
+const menuFor = (item: UpNextItem) => (item.kind === "lift" ? rowMenu : undefined);
 const onRowMenu = (s: { key: string }, key: string) => {
     const index = props.steps.find((step) => step.key === s.key)?.exerciseIndex;
     if (key === "remove" && index != null) emit("remove-exercise", index);
@@ -108,7 +110,7 @@ const onRowMenu = (s: { key: string }, key: string) => {
                         :name="upNext.name"
                         :subtitle="upNextSubtitle(upNext)"
                         :badge="overloadBadge(upNext)"
-                        :menu="upNext.kind === 'lift' ? rowMenu : undefined"
+                        :menu="menuFor(upNext)"
                         featured
                         @select="selectItem(upNext)"
                         @menu="onRowMenu(upNext, $event)"
@@ -146,7 +148,7 @@ const onRowMenu = (s: { key: string }, key: string) => {
                         :key="item.key"
                         :name="item.name"
                         :subtitle="upNextSubtitle(item)"
-                        :menu="item.kind === 'lift' ? rowMenu : undefined"
+                        :menu="menuFor(item)"
                         @select="selectItem(item)"
                         @menu="onRowMenu(item, $event)"
                     />
@@ -187,7 +189,7 @@ const onRowMenu = (s: { key: string }, key: string) => {
         </section>
 
         <Button v-if="!allDone" variant="secondary" size="lg" block @click="emit('finish')">
-            {{ doneCount > 0 ? "Finish workout" : "Back to Gym" }}
+            {{ finishLabel }}
         </Button>
     </div>
 </template>
