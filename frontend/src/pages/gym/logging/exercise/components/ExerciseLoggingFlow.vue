@@ -308,7 +308,7 @@ const openProgression = () => {
 </script>
 
 <template>
-    <div class="flex w-full flex-col gap-4 pb-6">
+    <div class="flex w-full flex-col gap-7 pb-6">
         <LoggingHeader
             :title="exerciseName"
             :subtitle="
@@ -351,8 +351,12 @@ const openProgression = () => {
                 @update:model-value="session.setSide"
             />
         </section>
-        <section v-if="showSlider" class="flex flex-col gap-1" aria-label="Reps">
-            <p class="m-0 text-xs font-semibold tracking-wide uppercase" :class="editing ? 'text-accent' : 'text-fg-muted'">
+        <section v-if="showSlider" class="relative" aria-label="Reps">
+            <!-- Sits in the empty space beside the big number (which is always centred), level with it. -->
+            <p
+                class="absolute top-0 left-0 m-0 flex h-8 max-w-[calc(50%-4rem)] items-center text-xs leading-tight font-semibold tracking-wide uppercase"
+                :class="editing ? 'text-accent' : 'text-fg-muted'"
+            >
                 {{ editing ? `Editing set ${session.currentSetNumber}${sideSuffix}` : "Reps" }}
             </p>
             <NumberSlider
@@ -366,7 +370,7 @@ const openProgression = () => {
         </section>
 
         <!-- Pinned above the tab bar so Log/Finish stays on screen on short phones. -->
-        <div class="sticky bottom-at-tabbar z-raised -mx-4 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:p-0">
+        <div class="sticky bottom-at-tabbar z-raised -mx-4 -mt-5 -mb-2 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:-mt-3 lg:mb-0 lg:p-0">
             <Button v-if="showSlider" variant="primary" size="lg" block @click="logSet">
                 {{
                     editing
@@ -406,7 +410,7 @@ const openProgression = () => {
                 }}
             </Button>
         </div>
-        <div class="mt-4 flex flex-col gap-4 border-t border-dashed border-line pt-6">
+        <div class="flex flex-col gap-7">
             <TodayVsLastList
                 :sets="session.loggedSets"
                 :previous="previousSets"
