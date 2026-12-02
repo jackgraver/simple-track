@@ -62,6 +62,8 @@ export type MediaItem = {
     started_at: string | null;
     finished_at: string | null;
     times_consumed: number;
+    /** Rank in your "Want to" list, 1 = next up; null unless status is planned. */
+    priority: number | null;
     source: string;
     external_id: string;
     /** The shared catalog entry behind this save (several people can save the same one). */
@@ -128,7 +130,7 @@ export type MediaListParams = {
     status?: MediaStatus;
     q?: string;
     favorite?: boolean;
-    sort?: "updated" | "created" | "title" | "rating" | "finished" | "release";
+    sort?: "updated" | "created" | "title" | "rating" | "finished" | "release" | "priority";
 };
 
 export type MediaStats = {
@@ -166,6 +168,11 @@ export async function updateMedia(id: number, payload: MediaPersonalInput) {
 
 export async function deleteMedia(id: number) {
     await apiClient.delete(`/media/${id}`);
+}
+
+/** Rank planned saves, top first. A subset (a filtered view) swaps among the places it already holds. */
+export async function reorderPlannedMedia(ids: number[]) {
+    await apiClient.put("/media/planned/order", { ids });
 }
 
 export async function searchCatalog(q: string, type?: MediaType, signal?: AbortSignal) {
