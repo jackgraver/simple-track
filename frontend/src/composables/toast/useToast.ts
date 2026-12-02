@@ -48,6 +48,11 @@ export function useToast() {
 
     /** Close with the exit animation, then drop it. */
     function dismiss(id: number) {
+        // Dismissing a toast that is still waiting just drops it.
+        if (queued?.id === id) {
+            queued = null;
+            return;
+        }
         const t = toasts.value.find((x) => x.id === id);
         if (!t || !t.open) return;
         t.open = false;

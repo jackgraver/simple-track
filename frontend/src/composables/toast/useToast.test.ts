@@ -44,6 +44,14 @@ describe("useToast", () => {
         expect(open()).toEqual(["Saved"]);
     });
 
+    it("dismissing a waiting toast drops it", () => {
+        const err = toast.push("Couldn't save", "error");
+        const saved = toast.push("Saved", "success");
+        toast.dismiss(saved);
+        toast.dismiss(err);
+        expect(open()).toEqual([]);
+    });
+
     it("only the latest waiting toast is kept", () => {
         const err = toast.push("Couldn't save", "error");
         toast.push("One", "success");
