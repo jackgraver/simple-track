@@ -350,10 +350,13 @@ export function useExerciseLoggingSession(options: {
                 : null;
         currentWeight.value = weightProgression.value?.nextWeight ?? weight;
         currentWeightSetup.value = weightSetup;
-        startsBySide.value =
-            (group.logged?.sets?.length ?? 0) === 0
-                ? sideStarts(group.previous?.sets, group.previous?.exercise?.rep_rollover, WEIGHT_PROGRESSION_INCREASE_LBS)
-                : null;
+        // Kept even with sets logged today, so a side not yet started after a reload mid-session still
+        // opens at its own weight (applyCarriedSideWeight skips sides that already have a set today).
+        startsBySide.value = sideStarts(
+            group.previous?.sets,
+            group.previous?.exercise?.rep_rollover,
+            WEIGHT_PROGRESSION_INCREASE_LBS,
+        );
         applyCarriedSideWeight();
         seedReps();
         draftDirty.value = false;

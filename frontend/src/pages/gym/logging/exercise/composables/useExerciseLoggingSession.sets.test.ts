@@ -411,6 +411,14 @@ describe("unilateral weight, per side", () => {
         expect(s.currentWeight).toBe(25);
     });
 
+    it("reopened after one side's first set, the other side still opens at its own weight", () => {
+        const today = logged([side(10, "t0", "left", 30, 8, "t0")]);
+        qc.setQueryData(KEY, { ...day(), planned_exercises: [{ planned: uni, logged: today, previous: uneven() }] });
+        const s = openSession();
+        expect(s.currentSide).toBe("right");
+        expect(s.currentWeight).toBe(25);
+    });
+
     it("sides that finished at the same weight still start together", () => {
         const even = logged([side(1, "p0", "left", 30, 8, "p0"), side(2, "p1", "right", 30, 6, "p0")]);
         const s = open(even);
