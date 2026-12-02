@@ -41,24 +41,24 @@ export const navGroups: NavGroup[] = [
             },
             {
                 label: "Plans",
-                description: "Manage workout plans",
+                description: "Workout Plans",
                 to: "gym-plans",
                 alsoActiveOn: ["gym-plan-detail", "gym-program-day-detail"],
             },
             {
                 label: "Progression",
-                description: "View exercise progression",
+                description: "Exercise Progression",
                 to: "progression",
             },
             {
                 label: "Weight",
-                description: "Log weight",
+                description: "Weight Log",
                 to: "gym-weight",
                 keepOffset: true,
             },
             {
                 label: "Steps",
-                description: "Log steps",
+                description: "Step Log",
                 to: "gym-steps",
                 keepOffset: true,
             },
@@ -77,17 +77,17 @@ export const navGroups: NavGroup[] = [
             },
             {
                 label: "Targets",
-                description: "Set daily targets",
+                description: "Daily Targets",
                 to: "diet-targets",
             },
             {
                 label: "Water presets",
-                description: "Edit water presets",
+                description: "Water Presets",
                 to: "diet-water-presets",
             },
             {
                 label: "Grocery",
-                description: "Open grocery list",
+                description: "Grocery List",
                 to: "grocery",
             },
         ],
@@ -104,7 +104,7 @@ export const navGroups: NavGroup[] = [
             },
             {
                 label: "Contribution room",
-                description: "Track contribution room",
+                description: "Contribution Room",
                 to: "finance-rules",
             },
         ],

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronsUpDown, KeyRound, LogOut, Monitor, Moon, Sun, UserRound, UsersRound } from "lucide-vue-next";
-import { computed, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { profileColor } from "~/composables/auth/session";
 import { useAuth } from "~/composables/auth/useAuth";
@@ -15,10 +15,15 @@ const { mode, setThemeMode } = useTheme();
 const open = ref(false);
 const signingOut = ref(false);
 
-// The menu is portalled out of the drawer, so dismissing the drawer (scrim, swipe, close button)
-// would otherwise leave it floating open.
-const { open: drawerOpen } = useNavDrawer();
-watch(drawerOpen, (v) => {
+// The menu is portalled out of the drawer, so it would otherwise stay open when the drawer is
+// dismissed. A touch drag never produces the click Reka waits for to dismiss it, so close the menu
+// as soon as the drawer moves off fully-open (drag start) or closes.
+const { panel } = useNavDrawer();
+const stopWatching = panel.x.on("change", (x) => {
+    if (x < -1) open.value = false;
+});
+onScopeDispose(stopWatching);
+watch(panel.open, (v) => {
     if (!v) open.value = false;
 });
 
