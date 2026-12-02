@@ -33,6 +33,7 @@ import {
 } from "../domain/weightProgression";
 import { useGymWeightPrefs } from "./useGymWeightPrefs";
 import type { SetSide } from "~/types/workout";
+import { sideStarts } from "../domain/sideStarts";
 import {
     carriedSideWeight,
     defaultFirstSide,
@@ -75,6 +76,8 @@ export type ExerciseLoggingSessionViewModel = {
     currentWeightSetup: string;
     notes: string;
     weightProgression: WeightProgression | null;
+    /** The draft's side (bilateral: the exercise) has a set today, so the go up / stay choice is closed. */
+    draftSideStarted: boolean;
     editingSetIndex: number | null;
     weightIncrement: number;
     stepWeight: (direction: "plus" | "minus") => void;
@@ -131,6 +134,8 @@ export function useExerciseLoggingSession(options: {
     const currentReps = ref(0);
     const currentWeightSetup = ref("");
     const weightProgression = ref<WeightProgression | null>(null);
+    /** Each side's own opening weight when last session's sides differed (see `sideStarts`), else null. */
+    const startsBySide = ref<ReturnType<typeof sideStarts>>(null);
     const editingSetIndex = ref<number | null>(null);
     const { weightIncrement, setWeightIncrement } = useGymWeightPrefs();
 
@@ -287,10 +292,25 @@ export function useExerciseLoggingSession(options: {
     const applyCarriedSideWeight = () => {
         const side = currentSide.value;
         const carried = side ? carriedSideWeight(loggedSets.value, side) : null;
-        if (!carried) return;
-        currentWeight.value = carried.weight;
-        currentWeightSetup.value = carried.weight_setup;
+        if (carried) {
+            currentWeight.value = carried.weight;
+            currentWeightSetup.value = carried.weight_setup;
+            return;
+        }
+        // A side with nothing logged today opens at its own weight from last session, when the
+        // sides differed there (so the left starts where the left finished, not at the weaker right).
+        const start = side ? startsBySide.value?.[side] : null;
+        if (!side || !start || sideStartedToday(side)) return;
+        weightProgression.value = start.progression;
+        currentWeight.value = start.progression?.nextWeight ?? start.weight;
+        currentWeightSetup.value = start.weightSetup;
     };
+
+    /** Has `side` (bilateral: anything) been logged today? Once it has, its weight is the draft's to carry. */
+    const sideStartedToday = (side: SetSide | null) =>
+        loggedSets.value.some((s) => side == null || s.side == null || s.side === side);
+    /** The weight choice (go up / stay) is open until the draft's side has its first set. */
+    const draftSideStarted = computed(() => sideStartedToday(currentSide.value));
 
     /**
      * Point the draft's reps at the next set's starting reps (see `initialReps`, the only reps rule):
@@ -330,6 +350,13 @@ export function useExerciseLoggingSession(options: {
                 : null;
         currentWeight.value = weightProgression.value?.nextWeight ?? weight;
         currentWeightSetup.value = weightSetup;
+        // Kept even with sets logged today, so a side not yet started after a reload mid-session still
+        // opens at its own weight (applyCarriedSideWeight skips sides that already have a set today).
+        startsBySide.value = sideStarts(
+            group.previous?.sets,
+            group.previous?.exercise?.rep_rollover,
+            WEIGHT_PROGRESSION_INCREASE_LBS,
+        );
         applyCarriedSideWeight();
         seedReps();
         draftDirty.value = false;
@@ -338,7 +365,7 @@ export function useExerciseLoggingSession(options: {
             // Coming back before set 1 with one of the two weights (go up / stay): keep the choice.
             const p = weightProgression.value;
             const stillChoosing =
-                p != null && loggedSets.value.length === 0 && [p.previousWeight, p.nextWeight].includes(currentWeight.value);
+                p != null && !draftSideStarted.value && [p.previousWeight, p.nextWeight].includes(currentWeight.value);
             if (!stillChoosing) weightProgression.value = null;
             if (editingSetIndex.value != null && !loggedSets.value[editingSetIndex.value]) {
                 editingSetIndex.value = null;
@@ -696,7 +723,7 @@ export function useExerciseLoggingSession(options: {
     // Keeps `weightProgression` so the choice can be flipped back until the first set is logged.
     const chooseWeightProgression = (choice: "up" | "stay") => {
         const p = weightProgression.value;
-        if (!p || loggedSets.value.length > 0) return;
+        if (!p || draftSideStarted.value) return;
         updateWeightAndDefaultReps(choice === "up" ? p.nextWeight : p.previousWeight);
     };
 
@@ -712,6 +739,7 @@ export function useExerciseLoggingSession(options: {
         currentWeightSetup,
         notes,
         weightProgression,
+        draftSideStarted,
         editingSetIndex,
         weightIncrement,
         stepWeight,

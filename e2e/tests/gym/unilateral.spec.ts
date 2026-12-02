@@ -15,7 +15,7 @@ const pairCard = (page: import('@playwright/test').Page, n: number) =>
   setsList(page).getByRole('region', { name: `Set ${n}`, exact: true });
 const half = (page: import('@playwright/test').Page, n: number, side: 'left' | 'right') =>
   pairCard(page, n).getByRole('button', { name: `Edit set ${n} ${side}` });
-const firstSideDialog = (page: import('@playwright/test').Page) => page.getByRole('dialog', { name: 'Which side first?' });
+const firstSideDialog = (page: import('@playwright/test').Page) => page.getByRole('dialog', { name: 'Please select starting side' });
 /** Open the exercise with no sets today: it asks for the first side; confirm it (optionally picking one). */
 async function openPickingFirstSide(page: import('@playwright/test').Page, side?: 'Left' | 'Right') {
   await page.goto(`/gym/logging/${SQUAT.id}`);
@@ -200,6 +200,40 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     await expect(logSide(page, 2, 'Right')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Weight 90 pounds. Change weight and setup' })).toBeVisible();
     expect((await sides(db)).at(-1)).toEqual({ side: 'left', weight: 100, reps: 8 });
+  });
+
+  // Last session at different weights per side: next session each side opens at its own weight
+  // (and earns its own increase), not both at the weaker side's.
+  test('next session: each side opens at its own weight from last session', async ({ page, api, db }) => {
+    await makeUnilateral(db);
+    await db.query(`UPDATE exercises SET rep_rollover = 15 WHERE id = ${SQUAT.id}`); // no increase
+    for (const [side, weight] of [['left', 100], ['right', 90], ['left', 100], ['right', 90]] as const) {
+      await api.logSet({ exerciseId: SQUAT.id, reps: 8, weight, date: LAST_WEEK, side });
+    }
+    await openPickingFirstSide(page, 'Left');
+    await expect(page.getByRole('button', { name: 'Weight 100 pounds. Change weight and setup' })).toBeVisible();
+
+    const saved = waitForApi(page, SETS);
+    await logSide(page, 1, 'Left').click();
+    await saved;
+    await expect(logSide(page, 1, 'Right')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Weight 90 pounds. Change weight and setup' })).toBeVisible();
+  });
+
+  test('next session: each side earns its own increase', async ({ page, api, db }) => {
+    await makeUnilateral(db);
+    await db.query(`UPDATE exercises SET rep_rollover = 8 WHERE id = ${SQUAT.id}`);
+    for (const [side, weight, reps] of [['left', 100, 8], ['right', 90, 7], ['left', 100, 8], ['right', 90, 7]] as const) {
+      await api.logSet({ exerciseId: SQUAT.id, reps, weight, date: LAST_WEEK, side });
+    }
+    await openPickingFirstSide(page, 'Left');
+    // Left hit every rep target: 100 -> 105. Right missed one: stays at 90.
+    await expect(page.getByRole('button', { name: 'Weight 105 pounds. Change weight and setup' })).toBeVisible();
+    const saved = waitForApi(page, SETS);
+    await logSide(page, 1, 'Left').click();
+    await saved;
+    await expect(logSide(page, 1, 'Right')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Weight 90 pounds. Change weight and setup' })).toBeVisible();
   });
 
   // Starting reps (initialReps): a side's set 1 reads last session's first set on that same side;
