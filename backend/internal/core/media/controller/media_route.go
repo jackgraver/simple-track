@@ -34,12 +34,13 @@ func RegisterMediaRoutes(group *gin.RouterGroup, lookupService *lookup.Service) 
 	group.POST("/catalog/:id/save", h.catalogSave)
 	group.PATCH("/catalog/:id", h.catalogUpdate)
 	group.DELETE("/catalog/:id", h.catalogDelete)
+	group.PUT("/planned/order", h.reorderPlanned)
 	group.GET("/:id", h.get)
 	group.PATCH("/:id", h.update)
 	group.DELETE("/:id", h.delete)
 }
 
-// list supports ?type=&status=&q=&favorite=true|false&sort=updated|created|title|rating|finished|release
+// list supports ?type=&status=&q=&favorite=true|false&sort=updated|created|title|rating|finished|release|priority
 // and returns the caller's own saves.
 func (h *MediaHandler) list(c *gin.Context) {
 	filter := service.ListFilter{
@@ -65,6 +66,25 @@ func (h *MediaHandler) list(c *gin.Context) {
 		items[i].CoverURL = h.safeCover(items[i].CoverURL)
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+type reorderBody struct {
+	IDs []uint `json:"ids" binding:"required"`
+}
+
+// reorderPlanned ranks the caller's planned saves: ids (user_media ids) top first. A subset swaps
+// among the places it already holds (see service.ReorderPlanned).
+func (h *MediaHandler) reorderPlanned(c *gin.Context) {
+	var body reorderBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		apierr.BadRequest(c, "invalid request body")
+		return
+	}
+	if err := service.ReorderPlanned(c.Request.Context(), body.IDs); err != nil {
+		respondError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (h *MediaHandler) meta(c *gin.Context) {

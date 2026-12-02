@@ -235,3 +235,84 @@ func TestDeleteMissing(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func plannedOrder(t *testing.T, ctx context.Context) []string {
+	t.Helper()
+	items, err := ListMedia(ctx, ListFilter{Status: "planned", Sort: "priority"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	titles := make([]string, len(items))
+	for i, it := range items {
+		titles[i] = it.Title
+	}
+	return titles
+}
+
+func TestPlannedPriority(t *testing.T) {
+	db := setupTestDB(t)
+	ctx := ctxFor(db, 1)
+	ids := map[string]uint{}
+	for _, title := range []string{"A", "B", "C", "D"} {
+		e, err := create(ctx, decode(t, `{"type":"movie","title":"`+title+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[title] = e.ID
+	}
+	// Another user's list is separate.
+	if _, err := create(ctxFor(db, 2), decode(t, `{"type":"movie","title":"Other"}`)); err != nil {
+		t.Fatal(err)
+	}
+	same := func(got []string, want ...string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("order = %v, want %v", got, want)
+		}
+		for i := range got {
+			if got[i] != want[i] {
+				t.Fatalf("order = %v, want %v", got, want)
+			}
+		}
+	}
+	same(plannedOrder(t, ctx), "A", "B", "C", "D") // new saves go to the bottom
+
+	if err := ReorderPlanned(ctx, []uint{ids["C"], ids["A"], ids["D"], ids["B"]}); err != nil {
+		t.Fatal(err)
+	}
+	same(plannedOrder(t, ctx), "C", "A", "D", "B")
+
+	// A subset (a filtered view) swaps among its own places: C and D hold places 1 and 3.
+	if err := ReorderPlanned(ctx, []uint{ids["D"], ids["C"]}); err != nil {
+		t.Fatal(err)
+	}
+	same(plannedOrder(t, ctx), "D", "A", "C", "B")
+
+	// Leaving planned drops the rank; coming back goes to the bottom.
+	if e, err := UpdateMedia(ctx, ids["D"], decodePersonal(t, `{"status":"in_progress"}`), now); err != nil || e.Priority != nil {
+		t.Fatalf("in_progress: %+v %v", e, err)
+	}
+	same(plannedOrder(t, ctx), "A", "C", "B")
+	if _, err := UpdateMedia(ctx, ids["D"], decodePersonal(t, `{"status":"planned"}`), now); err != nil {
+		t.Fatal(err)
+	}
+	same(plannedOrder(t, ctx), "A", "C", "B", "D")
+	// Other edits keep the place.
+	if _, err := UpdateMedia(ctx, ids["A"], decodePersonal(t, `{"favorite":true}`), now); err != nil {
+		t.Fatal(err)
+	}
+	same(plannedOrder(t, ctx), "A", "C", "B", "D")
+
+	other, _ := ListMedia(ctxFor(db, 2), ListFilter{Status: "planned"})
+	for _, bad := range [][]uint{nil, {ids["A"], ids["A"]}, {other[0].ID}, {999}} {
+		if err := ReorderPlanned(ctx, bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%v: expected ErrInvalid, got %v", bad, err)
+		}
+	}
+	if _, err := UpdateMedia(ctx, ids["B"], decodePersonal(t, `{"status":"completed"}`), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReorderPlanned(ctx, []uint{ids["B"]}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("non-planned id: expected ErrInvalid, got %v", err)
+	}
+}
