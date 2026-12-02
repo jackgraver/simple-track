@@ -25,7 +25,7 @@ const emit = defineEmits<{
         <span :class="featured ? 'font-semibold' : done ? 'text-fg-muted' : ''">{{ name }}</span>
         <span v-if="done" class="sr-only">, done</span>
         <template v-if="subtitle" #subtitle>
-            <span class="tabular-nums">{{ subtitle }}</span>
+            <span class="tabular-nums" :class="done ? 'text-fg-subtle' : ''">{{ subtitle }}</span>
         </template>
         <template v-if="badge" #trailing>
             <Badge :tone="badge.tone">{{ badge.text }}</Badge>
