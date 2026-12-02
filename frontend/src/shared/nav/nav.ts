@@ -3,7 +3,10 @@ import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router
 import { Clapperboard, Dumbbell, Utensils, Wallet } from "lucide-vue-next";
 
 export type NavItem = {
+    /** Short name: the mobile header title. */
     label: string;
+    /** Longer, action-first wording shown in the nav tree. Falls back to `label`. */
+    description?: string;
     /** Route name this item links to. */
     to: string;
     /** Carry the `?offset=` day selection across when navigating. */
@@ -38,12 +41,27 @@ export const navGroups: NavGroup[] = [
             },
             {
                 label: "Plans",
+                description: "Manage workout plans",
                 to: "gym-plans",
                 alsoActiveOn: ["gym-plan-detail", "gym-program-day-detail"],
             },
-            { label: "Progression", to: "progression" },
-            { label: "Weight", to: "gym-weight", keepOffset: true },
-            { label: "Steps", to: "gym-steps", keepOffset: true },
+            {
+                label: "Progression",
+                description: "View exercise progression",
+                to: "progression",
+            },
+            {
+                label: "Weight",
+                description: "Log weight",
+                to: "gym-weight",
+                keepOffset: true,
+            },
+            {
+                label: "Steps",
+                description: "Log steps",
+                to: "gym-steps",
+                keepOffset: true,
+            },
         ],
     },
     {
@@ -57,9 +75,21 @@ export const navGroups: NavGroup[] = [
                 keepOffset: true,
                 alsoActiveOn: ["diet-log", "diet-edit-planned"],
             },
-            { label: "Targets", to: "diet-targets" },
-            { label: "Water presets", to: "diet-water-presets" },
-            { label: "Grocery", to: "grocery" },
+            {
+                label: "Targets",
+                description: "Set daily targets",
+                to: "diet-targets",
+            },
+            {
+                label: "Water presets",
+                description: "Edit water presets",
+                to: "diet-water-presets",
+            },
+            {
+                label: "Grocery",
+                description: "Open grocery list",
+                to: "grocery",
+            },
         ],
     },
     {
@@ -72,7 +102,11 @@ export const navGroups: NavGroup[] = [
                 to: "finances",
                 alsoActiveOn: ["finance-account"],
             },
-            { label: "Contribution room", to: "finance-rules" },
+            {
+                label: "Contribution room",
+                description: "Track contribution room",
+                to: "finance-rules",
+            },
         ],
     },
     {
