@@ -32,14 +32,16 @@ const meta = {
             <Button @click="add({ message: 'Couldn\\'t save the set. Try again.', tone: 'error', duration: 8000 })">Error</Button>
             <Button @click="add({ message: 'Set deleted', tone: 'info', duration: 8000, action: { label: 'Undo', onClick: () => add({ message: 'Restored', tone: 'success' }) } })">With Undo</Button>
             <Button variant="ghost" @click="add({ message: 'Notice' })">Info</Button>
-            <Toaster :toasts="toasts" :tab-bar="args.tabBar" :top="args.top" @dismiss="dismiss" @action="(i) => { toasts.find((t) => t.id === i)?.action?.onClick(); dismiss(i); }" />
+            <Toaster :toasts="toasts" @dismiss="dismiss" @action="(i) => { toasts.find((t) => t.id === i)?.action?.onClick(); dismiss(i); }" />
         </div>`,
     }),
 } satisfies Meta<typeof Toaster>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Desktop: bottom-right. Mobile: full-width above the tab bar (`tabBar`). Hover or focus pauses the timer; swipe right dismisses. */
-export const Playground: Story = { args: { toasts: [], tabBar: true } };
-/** Focus pages (gym logging) put toasts at the top on mobile so the bottom "Log set" button stays clear. */
-export const TopOnMobile: Story = { args: { toasts: [], top: true } };
+/**
+ * One toast at a time (the store, `useToast`, replaces the open one; the story just appends). Desktop: bottom-right,
+ * swipe right to dismiss. Mobile: top of the screen, swipe up, a replaced toast sinks behind the new one.
+ * Hover or focus pauses the timer.
+ */
+export const Playground: Story = { args: { toasts: [] } };

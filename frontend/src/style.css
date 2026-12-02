@@ -116,11 +116,13 @@
         from { transform: translateY(var(--sheet-drag, 0px)); }
         to { transform: translateY(100%); }
     }
+    /* Mobile toasts come down from the top and, when replaced, sink back behind the new one (z-stack);
+       desktop slides up from the bottom and just fades. The vars are set on the toast (Toaster.vue). */
     @keyframes toast-in {
-        from { opacity: 0; transform: translateY(0.5rem); }
+        from { opacity: 0; transform: translateY(var(--toast-enter-y, 0.5rem)); }
     }
     @keyframes toast-out {
-        to { opacity: 0; }
+        to { opacity: 0; transform: translateY(var(--toast-exit-y, 0)) scale(var(--toast-exit-scale, 1)); }
     }
 
 }
