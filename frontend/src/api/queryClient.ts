@@ -4,7 +4,6 @@ import axios from "axios";
 import { getApiErrorMessage } from "~/api/httpError";
 import { toast } from "~/composables/toast/useToast";
 
-/** staleTime tiers (DESIGN.md §3). Hooks pick one explicitly when the default is wrong. */
 /**
  * Mutation meta for a plain `useMutation` whose callers all catch `mutateAsync` (or pass `onError`) and
  * toast the error themselves: it keeps the global MutationCache toast quiet so the error shows once.
@@ -13,6 +12,7 @@ import { toast } from "~/composables/toast/useToast";
  */
 export const CALLER_TOASTS = { handled: true } as const;
 
+/** staleTime tiers (DESIGN.md §3). Hooks pick one explicitly when the default is wrong. */
 export const STALE = { hot: 30_000, default: 60_000, catalog: 10 * 60_000, static: Infinity } as const;
 
 const GC_TIME = 24 * 60 * 60_000;

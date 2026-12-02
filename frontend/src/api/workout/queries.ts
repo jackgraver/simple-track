@@ -187,7 +187,6 @@ export function useWorkoutPrograms() {
     return useQuery(workoutQueries.programs());
 }
 
-
 function invalidateWorkoutPrograms(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: workoutKeys.programs });
     queryClient.invalidateQueries({ queryKey: workoutKeys.plans.all });

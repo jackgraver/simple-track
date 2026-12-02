@@ -52,7 +52,6 @@ export async function addFood(page: Page, name: string) {
 export const itemsList = (page: Page) => page.getByRole('region', { name: /^Items/ });
 
 /** Quantity field of one meal item (in grams for gram foods, pieces otherwise). */
-// The spinbutton itself has no accessible name; the surrounding group carries it (see notes: follow-ups).
 export const qty = (page: Page, food: string) =>
   page.getByRole('spinbutton', { name: `${food} quantity`, exact: true });
 
