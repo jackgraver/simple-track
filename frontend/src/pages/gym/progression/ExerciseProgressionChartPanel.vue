@@ -22,14 +22,15 @@ type ViewMode = "chart" | "text";
 
 const range = ref<ProgressionRange>(props.initialRange ?? "1m");
 const viewMode = ref<ViewMode>("chart");
-const rangeLabel = computed(
+/** "in the last month", ..., or "yet" for the All range. */
+const rangeSuffix = computed(
     () =>
         ({
-            "1m": "last month",
-            "3m": "last 3 months",
-            "6m": "last 6 months",
-            "1y": "last year",
-            all: "this exercise",
+            "1m": "in the last month",
+            "3m": "in the last 3 months",
+            "6m": "in the last 6 months",
+            "1y": "in the last year",
+            all: "yet",
         })[range.value],
 );
 
@@ -112,14 +113,14 @@ const lastTimeDayKey = computed(() => {
             <EmptyState
                 v-if="!hasProgressionData"
                 :icon="LineChart"
-                :title="`No data in the ${rangeLabel}`"
+                :title="`No data ${rangeSuffix}`"
                 description="Log sets for this exercise to see progress."
             />
             <div v-else-if="viewMode === 'chart'" class="flex min-h-0 min-w-0 flex-col gap-2">
                 <div v-if="hasProgressionChartData" class="h-64 min-h-64 w-full min-w-0 lg:h-80 lg:min-h-80">
                     <Chart type="line" :data="progressionChartData" :options="progressionChartOptions" class="h-full w-full" />
                 </div>
-                <p v-else class="m-0 text-sm text-fg-muted">No chart data in the {{ rangeLabel }}.</p>
+                <p v-else class="m-0 text-sm text-fg-muted">No chart data {{ rangeSuffix }}.</p>
             </div>
             <div v-else class="flex max-h-80 flex-col gap-3 overflow-y-auto text-sm">
                 <div v-for="day in progressionDayGroups" :key="day.dayKey" class="flex flex-col gap-1">

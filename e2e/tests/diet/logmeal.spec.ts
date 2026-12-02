@@ -108,14 +108,13 @@ test.describe('diet: log meal', { tag: ['@diet'] }, () => {
     ]);
     await openLog(page);
     await savedPicker(page).getByRole('button', { name: /^Chicken and rice/ }).click();
+    await expect(mealName(page)).toHaveValue('Chicken and rice');
     await expect(qty(page, FOODS.chicken.name)).toHaveValue('100');
     await expect(qty(page, FOODS.rice.name)).toHaveValue('200');
     await expect(mealKcal(page)).toContainText(/425\s*kcal/);
 
     await setQty(page, FOODS.rice.name, 300);
     await expect(mealKcal(page)).toContainText(/555\s*kcal/);
-    // Picking a saved meal keeps the name already in the box (the time-of-day default), see notes.
-    await mealName(page).fill('Chicken and rice, big');
 
     const saved = waitForApi(page, MEAL_NEW);
     await primary(page, 'Log meal').click();
@@ -123,7 +122,7 @@ test.describe('diet: log meal', { tag: ['@diet'] }, () => {
     await expect(page).toHaveURL(/\/diet$/);
 
     await page.reload();
-    await expect(loggedRegion(page).getByRole('button', { name: /^Chicken and rice, big 555 kcal/ })).toBeVisible();
+    await expect(loggedRegion(page).getByRole('button', { name: /^Chicken and rice 555 kcal/ })).toBeVisible();
     const savedMeals = (await api.savedMeals()).saved_meals;
     expect(savedMeals).toHaveLength(1);
     expect(savedMeals[0].name).toBe('Chicken and rice');

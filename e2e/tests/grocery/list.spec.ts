@@ -31,7 +31,7 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
     await api.createGroceryItem('Eggs');
     await page.goto('/grocery');
     const done = waitForApi(page, 'PATCH /tracking/grocery/items/:id/complete');
-    await page.getByRole('checkbox', { name: 'Milk' }).check();
+    await page.getByRole('checkbox', { name: 'Complete Milk' }).check();
     await done;
     await expect(row(page, 'Milk')).toHaveCount(0); // after the strike-through delay (batched timer)
     await expect(row(page, 'Eggs')).toBeVisible();

@@ -54,7 +54,7 @@ export const itemsList = (page: Page) => page.getByRole('region', { name: /^Item
 /** Quantity field of one meal item (in grams for gram foods, pieces otherwise). */
 // The spinbutton itself has no accessible name; the surrounding group carries it (see notes: follow-ups).
 export const qty = (page: Page, food: string) =>
-  page.getByRole('group', { name: `${food} quantity` }).getByRole('spinbutton');
+  page.getByRole('spinbutton', { name: `${food} quantity`, exact: true });
 
 /** Type a quantity and commit it (the field commits on blur / Enter). */
 export async function setQty(page: Page, food: string, value: number) {

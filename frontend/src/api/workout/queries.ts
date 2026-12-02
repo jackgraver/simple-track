@@ -2,7 +2,7 @@ import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useMutation, useM
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import axios from 'axios';
 import { apiDELETE, apiGET, apiPATCH, apiPOST } from '~/api/client';
-import { isClientError } from '~/api/queryClient';
+import { CALLER_TOASTS, isClientError } from '~/api/queryClient';
 import { useOptimisticMutation, usePendingIds, useServerMutation } from '~/api/optimistic';
 import { activateWorkoutProgram, createWorkoutPlan, createWorkoutProgram, getWorkoutPrograms, renameWorkoutProgram, switchWorkoutPlan, type WorkoutActivityResponse, WorkoutLogsPreviousResponse } from '~/api/workout/api';
 import { dayParams, offsetToDate } from '~/api/workout/dates';
@@ -187,8 +187,6 @@ export function useWorkoutPrograms() {
     return useQuery(workoutQueries.programs());
 }
 
-/** The pages catch these and toast in context, so the global mutation toast stays quiet. */
-const CALLER_TOASTS = { handled: true } as const;
 
 function invalidateWorkoutPrograms(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: workoutKeys.programs });

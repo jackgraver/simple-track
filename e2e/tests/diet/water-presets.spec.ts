@@ -25,14 +25,12 @@ const presetButton = (page: Page, name: string, amount: string) =>
   page.getByRole('button', { name: `Log ${name}, ${amount} of water` });
 
 /**
- * Read a toast, then dismiss every toast so the next assertion can't match a stale message. The goal
- * field saves on `change` (blur) and the Save goal button saves again on click, so one "Save goal"
- * click toasts twice (see the notes): hence `.first()` and dismissing until none is left.
- * (After a bad goal the field is restored to the saved value, so the button's second save toasts "Goal saved".)
+ * Read a toast, then dismiss it so the next assertion can't match a stale message. No `.first()`: a
+ * second save toasts again within the same click, and the strict-mode match fails on the duplicate.
  */
 async function expectToast(page: Page, message: string) {
   const toast = page.getByText(message, { exact: true });
-  await expect(toast.first()).toBeVisible();
+  await expect(toast).toBeVisible();
   const dismiss = page.getByRole('button', { name: 'Dismiss' });
   // A toast can leave on its own while we click: retry the dismissal instead of waiting on a gone button.
   await expect(async () => {
