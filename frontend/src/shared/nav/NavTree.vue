@@ -40,7 +40,7 @@ const route = useRoute();
                                 : 'text-fg-muted hover:text-fg'
                         "
                         :aria-current="isItemActive(item, route) ? 'page' : undefined"
-                        >{{ item.label }}</NavLink
+                        >{{ item.description ?? item.label }}</NavLink
                     >
                 </li>
             </ul>
