@@ -110,6 +110,7 @@ export function useImportWeightCsv() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (csv: string) => importWeightCsv(csv),
+        meta: { handled: true }, // ImportWeightDialog toasts the error
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: trackingKeys.weight });
         },
