@@ -23,9 +23,9 @@ const textTone: Record<RestStage, string> = {
 </script>
 
 <template>
-    <section class="flex flex-col items-center gap-1 pt-1 text-center" aria-label="Time since last set">
+    <section class="flex flex-col items-center text-center" aria-label="Time since last set">
         <p
-            class="m-0 text-7xl leading-none font-semibold tracking-tight tabular-nums transition-colors duration-500"
+            class="-mt-[0.145em] -mb-[0.075em] text-7xl leading-none font-semibold tracking-tight tabular-nums transition-colors duration-500"
             :class="textTone[stage]"
             role="timer"
             aria-live="off"
