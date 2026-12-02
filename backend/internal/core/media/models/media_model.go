@@ -81,6 +81,10 @@ type UserMedia struct {
 	StartedAt     *time.Time
 	FinishedAt    *time.Time
 	TimesConsumed int `gorm:"not null;default:0"` // rewatch/reread count
+	// Priority ranks the user's planned saves, 1 = next up. Set (to the bottom) when a save becomes
+	// planned, cleared when it leaves planned; only the reorder call changes it otherwise. Gaps are
+	// fine: only the order matters.
+	Priority *int
 }
 
 func (UserMedia) TableName() string { return "user_media" }

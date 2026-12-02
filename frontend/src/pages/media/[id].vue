@@ -35,6 +35,7 @@ import {
     Button,
     Card,
     Checkbox,
+    CoverImage,
     EmptyState,
     ErrorState,
     Field,
@@ -117,7 +118,6 @@ const typeOptions = MEDIA_TYPES.map((t) => ({ label: MEDIA_TYPE_LABELS[t], value
 const statusOptions = MEDIA_STATUSES.map((s) => ({ label: MEDIA_STATUS_LABELS[s], value: s }));
 
 const unit = computed(() => LENGTH_UNITS[form.type]);
-const coverOk = ref(true);
 
 // --- Shared catalog: when adding, show what is already there so you can save it instead of re-entering it ---
 const catalogTitle = ref("");
@@ -200,7 +200,6 @@ async function applyLookup(result: LookupResult) {
             source: d.source,
             external_id: d.external_id,
         });
-        coverOk.value = true;
         closeLookup();
         toast.push(
             `Filled in from ${LOOKUP_SOURCE_LABELS[d.source] ?? d.source}. Review and ${isNew.value ? "add" : "save"}.`,
@@ -234,7 +233,6 @@ function toForm(item: MediaItem) {
         source: item.source,
         external_id: item.external_id,
     });
-    coverOk.value = true;
     catalogBaseline = JSON.stringify(catalogPayload());
 }
 
@@ -383,19 +381,15 @@ async function remove() {
         <form v-else class="grid grid-cols-1 gap-6 lg:grid-cols-[200px_1fr]" @submit.prevent="save">
             <aside class="flex flex-col gap-3">
                 <div class="aspect-[2/3] w-full max-w-50 overflow-hidden rounded-card border border-line bg-surface-2">
-                    <img
-                        v-if="form.cover_url && coverOk"
-                        :src="form.cover_url"
-                        :alt="form.title"
-                        referrerpolicy="no-referrer"
-                        class="h-full w-full object-cover"
-                        @error="coverOk = false"
-                    />
-                    <div v-else class="flex h-full items-center justify-center p-3 text-center text-sm text-fg-muted">
-                        {{ form.cover_url ? "Couldn't load cover" : "No cover" }}
-                    </div>
+                    <CoverImage :src="form.cover_url.trim()" :alt="form.title" eager>
+                        <template #fallback>
+                            <span class="flex h-full items-center justify-center p-3 text-center text-sm text-fg-muted">
+                                {{ form.cover_url ? "Couldn't load cover" : "No cover" }}
+                            </span>
+                        </template>
+                    </CoverImage>
                 </div>
-                <Input v-if="canEditCatalog" v-model="form.cover_url" type="url" inputmode="url" placeholder="Cover image URL" aria-label="Cover image URL" @input="coverOk = true" />
+                <Input v-if="canEditCatalog" v-model="form.cover_url" type="url" inputmode="url" placeholder="Cover image URL" aria-label="Cover image URL" />
                 <Checkbox v-model="form.favorite" label="Favourite" />
             </aside>
 
@@ -434,7 +428,7 @@ async function remove() {
                         >
                             <template #leading>
                                 <span class="block aspect-[2/3] w-10 overflow-hidden rounded-control bg-surface-3">
-                                    <img v-if="entry.cover_url" :src="entry.cover_url" alt="" loading="lazy" referrerpolicy="no-referrer" class="h-full w-full object-cover" />
+                                    <CoverImage :src="entry.cover_url" />
                                 </span>
                             </template>
                             {{ entry.title }}
@@ -465,7 +459,7 @@ async function remove() {
                         >
                             <template #leading>
                                 <span class="block aspect-[2/3] w-10 overflow-hidden rounded-control bg-surface-3">
-                                    <img v-if="r.cover_url" :src="r.cover_url" alt="" loading="lazy" referrerpolicy="no-referrer" class="h-full w-full object-cover" />
+                                    <CoverImage :src="r.cover_url" />
                                 </span>
                             </template>
                             {{ r.title }}

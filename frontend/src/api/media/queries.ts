@@ -10,6 +10,7 @@ import {
     getMedia,
     getMediaStats,
     listMedia,
+    reorderPlannedMedia,
     saveCatalogItem,
     searchCatalog,
     updateCatalogItem,
@@ -160,6 +161,33 @@ export function useDeleteMedia() {
         reconcile: (_d, id, qc) => qc.removeQueries({ queryKey: mediaKeys.detail(id), exact: true }),
         invalidate: () => [mediaKeys.lists, mediaKeys.stats],
         errorMessage: (err) => getApiErrorMessage(err, "Failed to delete"),
+    });
+}
+
+export type ReorderPlannedVars = { params: MediaListParams; ids: number[] };
+
+/**
+ * Rank the planned list. Optimistic: the list on screen (`params`) takes the new order at once;
+ * every list refetches on settle (other filters and sorts show the new ranks). One scope, so quick
+ * successive moves reach the server in order.
+ */
+export function useReorderPlannedMedia() {
+    return useOptimisticMutation<ReorderPlannedVars, void>({
+        mutationKey: ["media", "mutation", "reorder-planned"] as const,
+        mutationFn: ({ ids }) => reorderPlannedMedia(ids),
+        scope: () => ({ id: "media:planned-order" }),
+        optimistic: ({ params }) => [
+            {
+                queryKey: mediaKeys.list(params),
+                apply: (old: MediaItem[], v) => {
+                    const byId = new Map(old.map((it) => [it.ID, it]));
+                    const moved = v.ids.map((id) => byId.get(id)).filter((it): it is MediaItem => it !== undefined);
+                    return [...moved, ...old.filter((it) => !v.ids.includes(it.ID))];
+                },
+            },
+        ],
+        invalidate: () => [mediaKeys.lists],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't reorder"),
     });
 }
 

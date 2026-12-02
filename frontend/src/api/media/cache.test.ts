@@ -23,6 +23,7 @@ const item = (ID: number, over: Partial<MediaItem> = {}): MediaItem => ({
     started_at: null,
     finished_at: null,
     times_consumed: 0,
+    priority: null,
     source: "",
     external_id: "",
     media_item_id: ID,
