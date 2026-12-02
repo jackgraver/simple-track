@@ -117,9 +117,17 @@ const onRowMenu = (s: { key: string }, key: string) => {
 
         <!-- Up next: the one thing to do now -->
         <section v-if="upNext" class="flex flex-col gap-2" aria-label="Up next">
-            <p class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">
-                Up next · {{ stepKindLabel[upNext.kind] }}
-            </p>
+            <div class="flex items-center justify-between gap-3">
+                <p class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">
+                    Up next · {{ stepKindLabel[upNext.kind] }}
+                </p>
+                <!-- Outside the card: it is a button, and a menu can't nest in one -->
+                <Menu v-if="upNext.kind === 'lift'" :items="rowMenu" @select="onRowMenu(upNext, $event)">
+                    <IconButton size="sm" :label="`More actions for ${upNext.name}`">
+                        <MoreVertical />
+                    </IconButton>
+                </Menu>
+            </div>
             <Card as="button" type="button" interactive class="border-fg" @click="selectItem(upNext)">
                 <span class="flex flex-col gap-2">
                     <span class="flex items-baseline justify-between gap-3">
