@@ -153,7 +153,7 @@ test.describe('gym home: plan switching', { tag: ['@gym'] }, () => {
     });
 
     test('switch failure: the toast says "Couldn’t switch the plan", not the server error', async ({ page, e2e }) => {
-      test.fail(true, 'bug: the switch-plan toast shows the server message, not "Couldn’t switch the plan" (e2e/BACKLOG.md)');
+      test.fail(true, 'bug: the switch-plan toast shows the server message, not "Couldn’t switch the plan" (simple-track-49)');
       await failSwitch(page, e2e);
       await expect(page.getByText('Couldn’t switch the plan', { exact: true })).toBeVisible({ timeout: 3_000 });
     });

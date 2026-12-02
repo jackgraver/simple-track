@@ -1,7 +1,7 @@
 # Design system
 
-The permanent home of how simple-track's UI should look and behave. Migration work (the
-ui-overhaul project) is tracked separately in `docs/projects/ui-overhaul/`.
+The permanent home of how simple-track's UI should look and behave. Why it ended up this way (the
+ui-overhaul project's decisions) is in `docs/projects/ui-overhaul/DECISIONS.md`.
 
 | File | Read it when |
 |---|---|

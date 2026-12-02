@@ -1,6 +1,6 @@
 ---
 name: e2e-module
-description: Lock down a simple-track module (e.g. /diet, /finances, /media) with Playwright e2e scenarios - research the pages, propose tiered flows for the owner to approve, split them into lanes, run one agent per lane in parallel worktrees, review, fold findings into e2e/TASKS.md and e2e/BACKLOG.md, merge, and report the bugs found. Use when the user wants e2e coverage for a module or its subpages ("e2e the diet pages", "/e2e-module /finances").
+description: Lock down a simple-track module (e.g. /diet, /finances, /media) with Playwright e2e scenarios - research the pages, propose tiered flows for the owner to approve, split them into lanes, run one agent per lane in parallel worktrees, review, file findings as j-task tickets, merge, and report the bugs found. Use when the user wants e2e coverage for a module or its subpages ("e2e the diet pages", "/e2e-module /finances").
 argument-hint: <module route, e.g. /diet>
 ---
 
@@ -13,8 +13,8 @@ want to review test code. You own the rest: research, lanes, agents, review, mer
 
 ## 0. Ground truth first (read-only, no questions yet)
 - `git fetch origin`. Work from `origin/main`; the local `main` is often behind.
-- Read `e2e/README.md` (principles, fixtures), `e2e/TASKS.md` (this module's B-entry, Findings),
-  `e2e/BACKLOG.md`, `backend/internal/e2e/seed/seed.go` (what the seed gives you and the epoch date) and
+- Read `e2e/README.md` (principles, fixtures), the open tickets for this module (`j-task find e2e <module>`
+  and `j-task find <module>`; read `j-task guide --short` first), `backend/internal/e2e/seed/seed.go` (what the seed gives you and the epoch date) and
   the module's existing specs under `e2e/tests/<module>/`.
 - Map the pages: `frontend/src/router/index.ts` → each route's component → `frontend/src/pages/<module>/`
   → its queries and mutations (`frontend/src/api/<module>/`) → the backend handlers for the writes.
@@ -43,7 +43,7 @@ Write a tiered list for the owner to agree with or change. No code yet.
    notes `e2e/notes/<module>-<lane>.md`)", then the lane's pages/files and the approved scenario list,
    word for word.
 3. Lanes branch off `origin/main` independently (parallel agents can't stack). To keep merges easy the
-   brief forbids agents from editing `TASKS.md`/`BACKLOG.md`: they write a per-lane notes file and
+   brief has agents write their findings to a per-lane notes file (never j-task) and
    append API helpers at the end of `fixtures/api.ts` under a `// <module> <lane>` comment.
 4. While they run, relay cross-lane findings with `SendMessage` (for example "the existing spec X is red
    on main; it's in your lane, fix it"). Report each finished lane to the owner in a few lines: PR,
@@ -62,19 +62,19 @@ For each PR, read the spec diff (not every line; look for these):
   a stated reason in a comment.
 Fix what you find in the lane's worktree and re-run that spec.
 
-Then fold each lane's notes into the docs, **on its own branch**, and delete the notes file:
-- `TASKS.md`: one `- [x] <lane> (<spec files>): <what's covered>. Not yet: <gaps>.` entry under the
-  module's B-entry. Update the module's old todo line.
-- `BACKLOG.md`: app bugs under "App bugs" as `**<Module>: <symptom>.** <cause>. Fix: <fix>; then drop
-  the test.fail in <spec>.`; product questions under "Product decisions needed"; test-suite items under
-  "Test-suite follow-ups". Update or drop items the lanes found fixed.
+Then turn each lane's notes into j-task tickets and delete the notes file in the lane's PR (check
+`j-task find` first so nothing is filed twice):
+- App bugs: `--type bug`, body `<cause>. Fix: <fix>; then drop the test.fail in <spec>.` Point the spec's
+  `test.fail` message and comment at the ticket id (`// Bug (simple-track-NN): ...`).
+- Product questions: `--type research` ("intended?"). Uncovered scenarios and test-suite issues: `--type test`,
+  or append to an existing open e2e ticket for the module. Close tickets the lanes found fixed.
 
 ## 4. Merge
 Ask the owner once whether they want to look at the PRs or merge straight away (for e2e-only PRs they
 may say merge). Then, one PR at a time, in an order where anything that fixes main goes first:
 1. `gh pr merge <n> --merge`.
 2. In the next lane's worktree: `git fetch origin && git merge origin/main` (a merge, not a rebase, so
-   no force-push is needed). `TASKS.md`/`BACKLOG.md` conflicts are both-sides additions: keep both.
+   no force-push is needed). `fixtures/api.ts` conflicts are both-sides additions: keep both.
    Re-run `--grep @<module>`, then push.
 3. GitHub may report "merge conflicts" for a few seconds after a push. Wait briefly and retry
    `gh pr merge` before investigating.
@@ -84,7 +84,7 @@ End with a short bug rundown for the owner, grouped as:
 - **App bugs** (one line each: symptom, cause, suggested fix, the spec whose `test.fail` to drop).
 - **Product questions** (missing controls, odd defaults: "intended?").
 - **Test-suite follow-ups** (only the ones worth their attention).
-Point them at `e2e/BACKLOG.md`. Don't fix app bugs until they sign off.
+Give the ticket ids. Don't fix app bugs until they sign off.
 
 Clean up: remove the lane worktrees once their PRs are merged (`git worktree remove`), and only the
 ones you created.

@@ -6,7 +6,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Not found or not yours (docs/multi-user/README.md "Ownership"): a row that doesn't exist and a
+// Not found or not yours (docs/ARCHITECTURE.md "Ownership"): a row that doesn't exist and a
 // row that belongs to someone else get the same answer, a 404 with the same body. Owned(ctx) and
 // row-level security both make the other user's row invisible, so gorm reports it like a missing
 // one. These helpers keep update/delete paths and handlers saying the same thing.

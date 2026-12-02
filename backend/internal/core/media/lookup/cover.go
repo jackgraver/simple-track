@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Cover hosts the lookup sources serve images from (BACKLOG #15). A catalog cover is shown to
+// Cover hosts the lookup sources serve images from. A catalog cover is shown to
 // every user's browser, so its host learns who browses media; only these hosts are accepted.
 var (
 	coverHosts        = []string{"image.tmdb.org", "covers.openlibrary.org"}

@@ -203,7 +203,7 @@ func TestMedia_forgedOwnerFieldsAreIgnored(t *testing.T) {
 	}
 }
 
-// BACKLOG #15: a catalog cover is shown to everyone, so only lookup-source image hosts are accepted.
+// A catalog cover is shown to everyone, so only lookup-source image hosts are accepted.
 func TestMedia_coverURLsAreValidated(t *testing.T) {
 	h, api := mediaAPI(t)
 	for _, bad := range []string{"https://evil.example/pixel.gif", "http://image.tmdb.org/t/p/w500/a.jpg", "javascript:alert(1)"} {

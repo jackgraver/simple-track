@@ -264,7 +264,7 @@ func TestWorkout_sameDateEachGetsTheirOwnLog(t *testing.T) {
 	}
 }
 
-// BACKLOG #2: Alice's open transaction holding her date lock must not make Bob wait.
+// Alice's open transaction holding her date lock must not make Bob wait.
 func TestWorkout_bobDoesNotWaitOnAlicesLock(t *testing.T) {
 	h, api := workoutAPI(t)
 	ctx, end := h.Ctx(h.Alice)

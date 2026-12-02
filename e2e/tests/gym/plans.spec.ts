@@ -462,10 +462,10 @@ test.describe('gym plans: warmup, cardio, stretch', { tag: ['@gym'] }, () => {
     await expect(cardio.getByRole('spinbutton')).toHaveValue('15');
   });
 
-  // Bug (e2e/notes/gym-plans.md): the minutes box is w-36; the two 44px steppers, padding and the
+  // Bug (simple-track-50): the minutes box is w-36; the two 44px steppers, padding and the
   // "min" unit leave the input itself 0px wide, so minutes can only be changed with +/-.
   test('cardio minutes input is wide enough to type in', async ({ page }) => {
-    test.fail(true, 'known bug: the cardio minutes input renders 0px wide (notes/gym-plans.md)');
+    test.fail(true, 'known bug: the cardio minutes input renders 0px wide (simple-track-50)');
     await openRoutine(page, LEGS, 'Legs');
     await expect(page.getByRole('region', { name: /^Cardio/ }).getByRole('spinbutton')).toBeVisible({ timeout: 2_000 });
   });

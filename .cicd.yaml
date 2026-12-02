@@ -17,7 +17,7 @@ steps:
   - name: backend-test
     run: ../dev/ci/backend-test.sh
     dir: backend
-  # Known vulnerabilities in reachable Go code (BACKLOG #20). Fetches the tool and the vuln DB,
+  # Known vulnerabilities in reachable Go code. Fetches the tool and the vuln DB,
   # so a network outage fails the run; pinned so the step doesn't change under us.
   - name: backend-vulncheck
     run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...

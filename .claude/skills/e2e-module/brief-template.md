@@ -8,7 +8,7 @@ time in other worktrees. Do only your lane.
 1. You are in a git worktree. Base your work on the latest main:
    `git fetch origin && git checkout -B e2e/<module>-<lane> origin/main` (local main may be stale).
    If mise refuses the config, run `mise trust`. Node comes from mise: use `mise exec -- <cmd>`.
-2. Read first, fully: `e2e/README.md`, `e2e/TASKS.md` (the <module> entry + Findings), `e2e/BACKLOG.md`,
+2. Read first, fully: `e2e/README.md`, the open tickets your lead lists below (known bugs and gaps),
    the existing specs in `e2e/tests/<module>/`, `e2e/fixtures/api.ts`, `e2e/fixtures/index.ts`,
    `backend/internal/e2e/seed/seed.go`, the project `CLAUDE.md` and `frontend/CLAUDE.md`.
 3. Seed facts: <the epoch date and weekday, the timezone, the seeded rows this module relies on, with IDs>.
@@ -34,7 +34,7 @@ time in other worktrees. Do only your lane.
 - API helpers: add them to `e2e/fixtures/api.ts`, appended at the END of the class under a comment
   `// <module> <lane>`. Spec-local helpers stay in the spec; helpers another lane could use go in a shared
   non-spec file under `tests/<module>/`.
-- **Do not edit `e2e/TASKS.md` or `e2e/BACKLOG.md`.** Create `e2e/notes/<module>-<lane>.md` with:
+- **Don't file j-task tickets; the lead does.** Create `e2e/notes/<module>-<lane>.md` with:
   - `## Scenarios`: each one done / test.fail / skipped, with spec file names.
   - `## Bugs found`: what, repro, which test pins it, suggested fix.
   - `## Follow-ups`: uncovered scenarios, test-suite issues, product questions.

@@ -111,8 +111,8 @@ test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
     expect(bars[0]).toMatchObject({ calories: 200 });
   });
 
-  // PostFood maps the unique-index violation to 409 (the BACKLOG note that this was a 500 is out of
-  // date). The browser logs every 4xx as a console error, hence allowedErrors.
+  // PostFood maps the unique-index violation to 409. The browser logs every 4xx as a console error,
+  // hence allowedErrors.
   test.describe('duplicate name', () => {
     test.use({ allowedErrors: [/409/] });
 

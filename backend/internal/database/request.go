@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Per-request database handle (docs/multi-user/README.md, "Per-request database handle").
+// Per-request database handle (docs/ARCHITECTURE.md, "Per-request database handle").
 //
 // Middleware gives every request a lazy transaction. Request code reaches the database only
 // through From(ctx): the first call begins the transaction and sets the request's identity
@@ -230,7 +230,7 @@ func (r *Request) finish(commit bool) error {
 // Postgres a failed statement aborts the whole transaction; the savepoint keeps the request's
 // transaction usable for that follow-up read.
 //
-// Associations aren't written (Omit(clause.Associations), BACKLOG #1): nested structs on value are
+// Associations aren't written (Omit(clause.Associations)): nested structs on value are
 // ignored, so a request can't create or overwrite rows through them.
 func CreateInSavepoint(db *gorm.DB, value any) error {
 	return db.Transaction(func(sp *gorm.DB) error { return sp.Omit(clause.Associations).Create(value).Error })
