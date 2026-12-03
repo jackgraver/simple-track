@@ -36,6 +36,7 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 		&models.WorkoutPlanBlock{},
 		&models.WorkoutPlanExercise{},
 		&models.WorkoutLog{},
+		&models.WorkoutLogBlock{},
 		&models.LoggedExercise{},
 		&models.LoggedSet{},
 		&models.Cardio{},
