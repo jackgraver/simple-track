@@ -457,16 +457,6 @@ const rowDragClass = (block: PlanBlock, index: number) => {
                         :last="blockIndex === blocks.length - 1"
                     >
                         <template #actions>
-                            <Button
-                                v-if="block.type === 'lifts'"
-                                variant="primary"
-                                size="sm"
-                                class="max-lg:hidden"
-                                @click="openAdd(block)"
-                            >
-                                <template #icon-left><Plus class="size-4" /></template>
-                                Add exercise
-                            </Button>
                             <Menu :items="blockMenu(blockIndex)" align="end" @select="onBlockMenu($event, block, blockIndex)">
                                 <IconButton :label="`${blockTitle(block)} block actions`" size="sm"><Ellipsis /></IconButton>
                             </Menu>
@@ -476,59 +466,63 @@ const rowDragClass = (block: PlanBlock, index: number) => {
                             v-if="block.type === 'mobility'"
                             :items="block.mobility_items ?? []"
                             :label="blockTitle(block)"
-                            placeholder="Add a move…"
                             @change="saveMobility(block, $event)"
                         />
 
                         <CardioBlockEditor v-else-if="block.type === 'cardio'" :block="block" @save="saveCardio(block, $event)" />
 
-                        <template v-else>
-                            <Card padding="none">
-                                <List v-if="block.exercises?.length">
-                                    <ListRow
-                                        v-for="(exercise, index) in block.exercises"
-                                        :key="exercise.ID"
-                                        :draggable="isDesktop ? 'true' : 'false'"
-                                        :class="rowDragClass(block, index)"
-                                        @click="openEdit(exercise)"
-                                        @dragstart="onDragStart($event, block, index)"
-                                        @dragover="onDragOver($event, block, index)"
-                                        @drop.prevent="onDrop(block, index)"
-                                        @dragend="onDragEnd"
-                                    >
-                                        <template #leading>
-                                            <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />
-                                            <span class="w-5 text-right text-sm text-fg-muted tabular-nums">{{ index + 1 }}</span>
-                                        </template>
-                                        {{ exercise.name }}
-                                        <template #end>
-                                            <Menu
-                                                :items="rowMenu(block, index)"
-                                                align="end"
-                                                @select="onRowMenu($event, block, exercise, index)"
-                                            >
-                                                <IconButton :label="`${exercise.name} actions`" size="sm"><Ellipsis /></IconButton>
-                                            </Menu>
-                                        </template>
-                                    </ListRow>
-                                </List>
-                                <EmptyState
-                                    v-else
-                                    :icon="Dumbbell"
-                                    title="No lifts yet"
-                                    description="Add the exercises for this block, in the order you do them."
-                                />
-                            </Card>
-                            <Button variant="primary" block class="lg:hidden" @click="openAdd(block)">
-                                <template #icon-left><Plus class="size-4" /></template>
-                                Add exercise
-                            </Button>
-                        </template>
+                        <Card v-else padding="none">
+                            <List v-if="block.exercises?.length">
+                                <ListRow
+                                    v-for="(exercise, index) in block.exercises"
+                                    :key="exercise.ID"
+                                    :draggable="isDesktop ? 'true' : 'false'"
+                                    :class="rowDragClass(block, index)"
+                                    @click="openEdit(exercise)"
+                                    @dragstart="onDragStart($event, block, index)"
+                                    @dragover="onDragOver($event, block, index)"
+                                    @drop.prevent="onDrop(block, index)"
+                                    @dragend="onDragEnd"
+                                >
+                                    <template #leading>
+                                        <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />
+                                        <span class="w-5 text-right text-sm text-fg-muted tabular-nums">{{ index + 1 }}</span>
+                                    </template>
+                                    {{ exercise.name }}
+                                    <template #end>
+                                        <Menu
+                                            :items="rowMenu(block, index)"
+                                            align="end"
+                                            @select="onRowMenu($event, block, exercise, index)"
+                                        >
+                                            <IconButton :label="`${exercise.name} actions`" size="sm"><Ellipsis /></IconButton>
+                                        </Menu>
+                                    </template>
+                                </ListRow>
+                                <ListRow @click="openAdd(block)">
+                                    <template #leading><Plus class="size-4" aria-hidden="true" /></template>
+                                    <span class="text-fg-muted">Add exercise</span>
+                                </ListRow>
+                            </List>
+                            <EmptyState
+                                v-else
+                                :icon="Dumbbell"
+                                title="No lifts yet"
+                                description="Add the exercises for this block, in the order you do them."
+                            >
+                                <template #action>
+                                    <Button variant="primary" @click="openAdd(block)">
+                                        <template #icon-left><Plus class="size-4" /></template>
+                                        Add exercise
+                                    </Button>
+                                </template>
+                            </EmptyState>
+                        </Card>
                     </RoutineStep>
                 </div>
 
-                <Menu :items="blockTypeItems" align="start" @select="addBlock">
-                    <Button variant="secondary" class="max-lg:w-full lg:self-start" :loading="createBlock.isPending.value">
+                <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                    <Button variant="primary" class="self-center" :loading="createBlock.isPending.value">
                         <template #icon-left><Plus class="size-4" /></template>
                         Add block
                     </Button>
