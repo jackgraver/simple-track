@@ -3,7 +3,7 @@
 // and restore, Esc, scroll lock and ARIA; the look, the sheet and swipe-to-close are ours.
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
 import { X } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import IconButton from "./IconButton.vue";
 import { useIsDesktop } from "./useIsDesktop";
 
@@ -60,14 +60,13 @@ function onUp(e: PointerEvent) {
     if (dragY.value > 96 || (dragY.value > 40 && velocity > 0.6)) open.value = false;
     else dragY.value = 0;
 }
-function afterClose(isOpen: boolean) {
-    open.value = isOpen;
-    if (!isOpen) dragY.value = 0;
-}
+watch(open, (isOpen) => {
+    if (isOpen) dragY.value = 0;
+});
 </script>
 
 <template>
-    <DialogRoot :open="open" @update:open="afterClose">
+    <DialogRoot v-model:open="open">
         <DialogPortal>
             <DialogOverlay
                 class="fixed inset-0 z-overlay bg-overlay"
