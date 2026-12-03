@@ -53,12 +53,25 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(upNext).toContainText('Romanian Deadlift');
     await expect(page.getByRole('region', { name: 'Also left' })).toContainText('Leg Press');
 
-    await upNext.getByRole('button').click();
+    await upNext.getByRole('button', { name: /^Romanian Deadlift/ }).click();
     await expect(page).toHaveURL(/\/gym\/logging\/10$/);
     await expect(page.getByRole('heading', { name: 'Romanian Deadlift' })).toBeVisible();
 
     await page.goto('/gym/logging');
     await expect(stepRow(page, 'Back Squat')).toHaveAccessibleName(/, done 100 lb × 8$/);
+  });
+
+  test('up next: "Remove from this workout" skips it and the next one moves up', async ({ page }) => {
+    await page.goto('/gym/logging');
+    const upNext = page.getByRole('region', { name: 'Up next' });
+    await expect(upNext).toContainText(LEGS.squat.name);
+
+    await upNext.getByRole('button', { name: `More actions for ${LEGS.squat.name}` }).click();
+    await page.getByRole('menuitem', { name: 'Remove from this workout' }).click();
+
+    await expect(upNext).toContainText(LEGS.rdl.name);
+    await expect(page.getByText('0 / 3 done')).toBeVisible();
+    await expect(stepRow(page, LEGS.squat.name)).toHaveCount(0);
   });
 
   test('finish workout: the last exercise completes the session and the summary adds up', async ({ page, api }) => {

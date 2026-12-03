@@ -3,7 +3,7 @@ import type { ExerciseGroup } from "../../store/useWorkoutStore";
 import { formatSets, type WorkoutStep } from "../../domain/workoutSteps";
 import { initialWeight } from "./loggedSetDefaults";
 import { getWeightProgression, WEIGHT_PROGRESSION_INCREASE_LBS } from "./weightProgression";
-import { overloadStatus, visibleMachineSettings, type OverloadStatus } from "./liveLogging";
+import { formatWeightDelta, overloadStatus, visibleMachineSettings, type OverloadStatus } from "./liveLogging";
 import { sideStarts } from "./sideStarts";
 import { defaultFirstSide, setsForProgression } from "./unilateral";
 
@@ -85,4 +85,20 @@ export function buildUpNext(
         }
     }
     return items;
+}
+
+/** The row's second line: "100 lb · Seat 4 · Pad 2", or the weight and `detail` when there are no settings. */
+export function upNextSubtitle(item: UpNextItem): string {
+    const settings = item.machineSettings
+        .slice(0, 3)
+        .map((s) => `${s.label} ${s.value.trim() || "—"}`)
+        .join(" · ");
+    return [item.weight != null ? `${item.weight} lb` : null, settings || item.detail].filter(Boolean).join(" · ");
+}
+
+/** "↑ +5 lb" when the opening weight is up on last time (success tone when it was earned). */
+export function overloadBadge(item: UpNextItem): { text: string; tone: "success" | "neutral" } | null {
+    const o = item.overload;
+    if (o.kind !== "up") return null;
+    return { text: `${o.earned ? "↑ " : ""}${formatWeightDelta(o.delta)}`, tone: o.earned ? "success" : "neutral" };
 }

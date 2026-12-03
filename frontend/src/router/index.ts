@@ -151,14 +151,14 @@ const routes: RouteRecordRaw[] = [
                 name: "logging-cardio",
                 component: () =>
                     import("~/pages/gym/logging/exercise/[id].vue"),
-                meta: { breadcrumb: "Cardio", dated: true, focus: true },
+                meta: { breadcrumb: "Cardio", dated: false, focus: true },
             },
             {
                 path: "logging/mobility/:slot",
                 name: "logging-mobility",
                 component: () =>
                     import("~/pages/gym/logging/exercise/[id].vue"),
-                meta: { breadcrumb: "Mobility", dated: true, focus: true },
+                meta: { breadcrumb: "Mobility", dated: false, focus: true },
             },
             {
                 path: "progression",
