@@ -9,7 +9,7 @@ export type WeekDay = {
     offset: number;
     weekday: string; // "Mon"
     dayOfMonth: number;
-    scheduled: WorkoutPlan | null;
+    scheduled: WorkoutPlan[];
     trained: boolean;
     isToday: boolean;
     isFuture: boolean;
@@ -87,16 +87,16 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
         return list.find((p) => p.is_active && p.plans?.length) ?? null;
     });
 
-    /** Plan scheduled per weekday (0 = Sunday), from the active program. */
+    /** Routines scheduled per weekday (0 = Sunday), from the active program, in program order. */
     const schedule = computed(() => {
-        const map = new Map<number, WorkoutPlan>();
+        const map = new Map<number, WorkoutPlan[]>();
         for (const plan of activeProgram.value?.plans ?? []) {
             const days = plan.assigned_days?.length
                 ? plan.assigned_days
                 : plan.day_of_week != null
                   ? [plan.day_of_week]
                   : [];
-            for (const d of days) if (!map.has(d)) map.set(d, plan);
+            for (const d of days) map.set(d, [...(map.get(d) ?? []), plan]);
         }
         return map;
     });
@@ -116,7 +116,7 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
                 offset: offsetOf(date, today.value),
                 weekday: WEEKDAY.format(date),
                 dayOfMonth: date.getDate(),
-                scheduled: schedule.value.get(date.getDay()) ?? null,
+                scheduled: schedule.value.get(date.getDay()) ?? [],
                 trained: trainedSet.value.has(key),
                 isToday: key === todayKey,
                 isFuture: key > todayKey,
@@ -136,8 +136,8 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
     const nextScheduled = computed(() => {
         for (let i = 1; i <= 14; i++) {
             const date = addDays(selected.value, i);
-            const plan = schedule.value.get(date.getDay());
-            if (plan) return { date, plan, inDays: i };
+            const plans = schedule.value.get(date.getDay());
+            if (plans?.length) return { date, plans, inDays: i };
         }
         return null;
     });
@@ -151,7 +151,7 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
         sessionsThisWeek,
         streak,
         nextScheduled,
-        scheduledFor: (d: Date) => schedule.value.get(d.getDay()) ?? null,
+        scheduledFor: (d: Date) => schedule.value.get(d.getDay()) ?? [],
         isPending: computed(() => programs.isPending.value || activity.isPending.value),
         isError: computed(() => programs.isError.value || activity.isError.value),
         error: computed(() => programs.error.value ?? activity.error.value),

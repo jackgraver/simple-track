@@ -18,7 +18,7 @@ func GetOrCreateToday(ctx context.Context, offset int) (models.WorkoutLog, error
 	return GetOrCreateDay(ctx, clock.ZerodTime(offset))
 }
 
-// GetOrCreateDay loads the workout log for day (local midnight), creating it with the plan
+// GetOrCreateDay loads the workout log for day (local midnight), creating it with the routines
 // assigned to that weekday if missing. Concurrent callers for the same day get one row.
 func GetOrCreateDay(ctx context.Context, day time.Time) (models.WorkoutLog, error) {
 	workoutDay, err := workoutrepo.LoadByDate(ctx, day)
@@ -28,43 +28,56 @@ func GetOrCreateDay(ctx context.Context, day time.Time) (models.WorkoutLog, erro
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.WorkoutLog{}, err
 	}
-	plan, err := GetPlanByDay(ctx, int(day.Weekday()))
+	plans, err := GetPlansByDay(ctx, int(day.Weekday()))
 	if err != nil {
 		return models.WorkoutLog{}, err
 	}
-	var planID *uint
-	if plan != nil {
-		id := plan.ID
-		planID = &id
+	planIDs := make([]uint, 0, len(plans))
+	for _, p := range plans {
+		planIDs = append(planIDs, p.ID)
 	}
-	newLog := models.WorkoutLog{
-		Date:          day,
-		WorkoutPlanID: planID,
+	newLog := models.WorkoutLog{Date: day}
+	if len(planIDs) > 0 {
+		newLog.WorkoutPlanID = &planIDs[0]
 	}
-	if err := workoutrepo.CreateMinimalIfMissing(ctx, &newLog); err != nil {
+	if err := workoutrepo.CreateMinimalIfMissing(ctx, &newLog, planIDs); err != nil {
 		return models.WorkoutLog{}, err
 	}
 	return workoutrepo.LoadByDate(ctx, day)
 }
 
+// SwitchPlan makes planID the day's only routine (nil: a rest day).
 func SwitchPlan(ctx context.Context, offset int, planID *uint) (PreviousWorkoutResponse, error) {
+	if planID == nil {
+		return SetDayPlans(ctx, offset, nil)
+	}
+	return SetDayPlans(ctx, offset, []uint{*planID})
+}
+
+// SetDayPlans sets the routines the day's log follows, in order (none: a rest day). Blocks
+// already started stay.
+func SetDayPlans(ctx context.Context, offset int, planIDs []uint) (PreviousWorkoutResponse, error) {
 	day, err := GetOrCreateToday(ctx, offset)
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
-	if planID != nil {
-		exists, err := workoutrepo.WorkoutPlanExists(ctx, *planID)
+	seen := map[uint]bool{}
+	ids := make([]uint, 0, len(planIDs))
+	for _, id := range planIDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		exists, err := workoutrepo.WorkoutPlanExists(ctx, id)
 		if err != nil {
 			return PreviousWorkoutResponse{}, err
 		}
 		if !exists {
 			return PreviousWorkoutResponse{}, fmt.Errorf("workout plan not found: %w", gorm.ErrRecordNotFound)
 		}
+		ids = append(ids, id)
 	}
-	if err := workoutrepo.UpdateWorkoutPlanID(ctx, day.ID, planID); err != nil {
-		return PreviousWorkoutResponse{}, err
-	}
-	if err := workoutrepo.ReplaceUntouchedLogBlocks(ctx, day.ID, planID); err != nil {
+	if err := workoutrepo.SetLogPlans(ctx, day.ID, ids); err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
 	return GetPreviousWorkoutView(ctx, offset)
@@ -223,8 +236,12 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
-	if today.WorkoutPlanID != nil && !today.Date.Before(clock.ZerodTime(0)) {
-		changed, err := workoutrepo.SyncUntouchedLog(ctx, today.ID, *today.WorkoutPlanID)
+	if len(today.WorkoutPlans) > 0 && !today.Date.Before(clock.ZerodTime(0)) {
+		planIDs := make([]uint, 0, len(today.WorkoutPlans))
+		for _, p := range today.WorkoutPlans {
+			planIDs = append(planIDs, p.ID)
+		}
+		changed, err := workoutrepo.SyncUntouchedLog(ctx, today.ID, planIDs)
 		if err != nil {
 			return PreviousWorkoutResponse{}, err
 		}
@@ -237,8 +254,14 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	pm := newPrevMax(ctx, today.Date)
 	logged := today.Exercises
 	var planned []models.Exercise
-	if today.WorkoutPlan != nil {
-		planned = today.WorkoutPlan.Exercises
+	plannedNames := map[string]bool{}
+	for _, p := range today.WorkoutPlans {
+		for _, e := range p.Exercises {
+			if !plannedNames[e.Name] {
+				plannedNames[e.Name] = true
+				planned = append(planned, e)
+			}
+		}
 	}
 	loggedMap := make(map[string]models.LoggedExercise)
 	for _, l := range logged {
@@ -604,7 +627,17 @@ func unassignPlanFromDay(ctx context.Context, planID uint, dayOfWeek *int) (*mod
 	return reloaded, nil
 }
 
+// GetPlanByDay is the first of GetPlansByDay, or nil.
 func GetPlanByDay(ctx context.Context, dayOfWeek int) (*models.WorkoutPlan, error) {
+	plans, err := GetPlansByDay(ctx, dayOfWeek)
+	if err != nil || len(plans) == 0 {
+		return nil, err
+	}
+	return &plans[0], nil
+}
+
+// GetPlansByDay are the active program's routines on a weekday, in program order.
+func GetPlansByDay(ctx context.Context, dayOfWeek int) ([]models.WorkoutPlan, error) {
 	if dayOfWeek < 0 || dayOfWeek > 6 {
 		return nil, workoutrepo.Invalid("day_of_week must be between 0 (Sunday) and 6 (Saturday)")
 	}
@@ -615,14 +648,19 @@ func GetPlanByDay(ctx context.Context, dayOfWeek int) (*models.WorkoutPlan, erro
 		}
 		return nil, err
 	}
-	plan, err := workoutrepo.FindWorkoutPlanByProgramAndDay(ctx, program.ID, dayOfWeek)
+	found, err := workoutrepo.FindWorkoutPlansByProgramAndDay(ctx, program.ID, dayOfWeek)
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return nil, nil
-		}
 		return nil, err
 	}
-	return workoutrepo.LoadPlanWithOrderedExercises(ctx, plan.ID)
+	plans := make([]models.WorkoutPlan, 0, len(found))
+	for _, p := range found {
+		loaded, err := workoutrepo.LoadPlanWithOrderedExercises(ctx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		plans = append(plans, *loaded)
+	}
+	return plans, nil
 }
 
 func UpdateExerciseCues(ctx context.Context, exerciseID uint, cues string) (*models.Exercise, error) {

@@ -2,7 +2,7 @@
 import { offsetToDate } from "~/api/workout/dates";
 import { computed, ref } from "vue";
 import { ArrowLeftRight, Check, ChevronDown, Moon, Plus } from "lucide-vue-next";
-import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
+import { isPlanSetUp, logPlans, planNames } from "~/pages/gym/plans/domain/week";
 import { useSwitchWorkoutPlan } from "~/api/workout/queries";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
@@ -21,7 +21,9 @@ const store = useWorkoutStore(() => props.offset);
 const switchPlan = useSwitchWorkoutPlan();
 const showSkeleton = useDelayedFlag(() => store.pending.value);
 
-const plan = computed(() => store.data.value?.day?.workout_plan ?? null);
+const plans = computed(() => logPlans(store.data.value?.day));
+const plan = computed(() => plans.value[0] ?? null);
+const title = computed(() => planNames(plans.value));
 const steps = computed(() => buildBlockSteps(store.blocks.value));
 const listOpen = ref(false);
 const next = computed(() => nextBlockIndex(steps.value));
@@ -29,7 +31,7 @@ const doneCount = computed(() => steps.value.filter((s) => s.done).length);
 
 type Phase = "unset" | "rest" | "fresh" | "progress" | "complete";
 const phase = computed<Phase>(() => {
-    if (plan.value && !isPlanSetUp(plan.value) && !steps.value.length) return "unset";
+    if (plans.value.length && !plans.value.some(isPlanSetUp) && !steps.value.length) return "unset";
     if (!steps.value.length) return "rest";
     if (next.value === -1) return "complete";
     return store.blocks.value.some(blockStarted) ? "progress" : "fresh";
@@ -51,8 +53,11 @@ const dateLine = computed(() =>
 );
 
 const scheduled = computed(() => props.week.scheduledFor(selected.value));
+const isOn = (id: number) => plans.value.some((p) => p.ID === id);
 const swappedFrom = computed(() =>
-    scheduled.value && plan.value && scheduled.value.ID !== plan.value.ID ? scheduled.value.name : null,
+    plans.value.length && scheduled.value.length && !scheduled.value.some((s) => isOn(s.ID))
+        ? planNames(scheduled.value)
+        : null,
 );
 
 const counts = computed(() =>
@@ -70,7 +75,7 @@ const nextUp = computed(() => {
     const n = props.week.nextScheduled.value;
     if (!n) return null;
     const when = n.inDays === 1 ? "tomorrow" : weekdayLong(n.date);
-    return `Next up: ${n.plan.name}, ${when}`;
+    return `Next up: ${planNames(n.plans)}, ${when}`;
 });
 
 const isFuture = computed(() => props.offset < 0);
@@ -92,15 +97,15 @@ const loggingRoute = computed(() => ({
     query: props.offset === 0 ? {} : { offset: String(props.offset) },
 }));
 
-// Plan switching: the active program's days first, then "rest", then the full picker for other programs.
+// The active program's routines toggle on and off the day, then "rest", then the full picker for other programs.
+const isScheduled = (id: number) => scheduled.value.some((s) => s.ID === id);
 const menuItems = computed<MenuItem[]>(() => {
     const items: MenuItem[] = (props.week.activeProgram.value?.plans ?? []).map((p) => ({
         key: `plan:${p.ID}`,
-        label: p.ID === scheduled.value?.ID && p.ID !== plan.value?.ID ? `${p.name} (scheduled)` : p.name,
-        icon: p.ID === plan.value?.ID ? Check : undefined,
-        disabled: p.ID === plan.value?.ID,
+        label: isScheduled(p.ID) && !isOn(p.ID) ? `${p.name} (scheduled)` : p.name,
+        icon: isOn(p.ID) ? Check : undefined,
     }));
-    if (plan.value) items.push({ key: "none", label: "Make it a rest day", icon: Moon });
+    if (plans.value.length) items.push({ key: "none", label: "Make it a rest day", icon: Moon });
     items.push({ key: "more", label: "Other plans…", icon: Plus });
     return items;
 });
@@ -114,10 +119,14 @@ const onMenu = async (key: string) => {
         });
         return;
     }
-    const planId = key === "none" ? null : Number(key.slice("plan:".length));
+    const id = key === "none" ? null : Number(key.slice("plan:".length));
+    const current = plans.value.map((p) => p.ID);
+    const planIds = id === null ? [] : isOn(id) ? current.filter((x) => x !== id) : [...current, id];
+    const name = props.week.activeProgram.value?.plans.find((p) => p.ID === id)?.name ?? "Routine";
+    const message = id === null || !planIds.length ? "Marked as a rest day" : isOn(id) ? `${name} removed` : `${name} added`;
     try {
-        await switchPlan.mutateAsync({ date: offsetToDate(props.offset), planId });
-        toast.push(planId == null ? "Marked as a rest day" : "Workout plan updated", "success");
+        await switchPlan.mutateAsync({ date: offsetToDate(props.offset), planIds });
+        toast.push(message, "success");
     } catch {
         // The mutation already showed the error toast.
     }
@@ -149,7 +158,7 @@ const onMenu = async (key: string) => {
                     {{ dayName }}<template v-if="dayName !== dateLine"> · {{ dateLine }}</template>
                 </p>
                 <h2 class="m-0 text-display font-semibold tracking-tight text-fg">
-                    {{ phase === "rest" && !plan ? "Rest day" : (plan?.name ?? "Workout") }}
+                    {{ phase === "rest" && !plan ? "Rest day" : (title || "Workout") }}
                 </h2>
                 <p v-if="phase === 'unset'" class="m-0 text-sm text-fg-muted">
                     This plan isn't set up yet.
@@ -160,7 +169,7 @@ const onMenu = async (key: string) => {
                     You can also log today's workout as you go.
                 </p>
                 <p v-else-if="phase === 'rest'" class="m-0 text-sm text-fg-muted">
-                    <template v-if="plan">Nothing planned in {{ plan.name }}.</template>
+                    <template v-if="plan">Nothing planned in {{ title }}.</template>
                     <template v-else-if="nextUp">{{ nextUp }}</template>
                     <template v-else>Nothing scheduled.</template>
                 </p>

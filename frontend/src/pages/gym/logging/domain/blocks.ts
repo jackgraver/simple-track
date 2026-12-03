@@ -136,3 +136,18 @@ export function skippedSummary(blocks: readonly LogBlock[]): SkippedSummary | nu
     if (!parts.length) return { heading: "This block isn't marked done:", items: asBlocks() };
     return { heading: `Still left in ${blockName(open[0])}:`, items: parts };
 }
+
+/** Block id -> the routine it came from, when the day follows more than one (else empty). */
+export function blockRoutines(
+    plans: { name: string; blocks?: { id: number }[] }[],
+    blocks: { id: number; plan_block_id?: number | null }[],
+): Record<number, string> {
+    if (plans.length < 2) return {};
+    const byPlanBlock = new Map(plans.flatMap((p) => (p.blocks ?? []).map((b) => [b.id, p.name] as const)));
+    const out: Record<number, string> = {};
+    for (const b of blocks) {
+        const name = b.plan_block_id == null ? undefined : byPlanBlock.get(b.plan_block_id);
+        if (name) out[b.id] = name;
+    }
+    return out;
+}

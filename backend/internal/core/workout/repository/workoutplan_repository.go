@@ -174,15 +174,17 @@ func FindWorkoutPlanByDayOfWeek(ctx context.Context, dayOfWeek int) (models.Work
 	return plan, err
 }
 
-func FindWorkoutPlanByProgramAndDay(ctx context.Context, programID uint, dayOfWeek int) (models.WorkoutPlan, error) {
-	var plan models.WorkoutPlan
+func FindWorkoutPlansByProgramAndDay(ctx context.Context, programID uint, dayOfWeek int) ([]models.WorkoutPlan, error) {
+	var plans []models.WorkoutPlan
 	err := database.From(ctx).Scopes(database.Owned(ctx)).Joins("INNER JOIN workout_plan_days AS wpd ON wpd.workout_plan_id = workout_plans.id").
 		Where("workout_plans.workout_program_id = ? AND wpd.day_of_week = ?", programID, dayOfWeek).
-		Order("workout_plans.id ASC").First(&plan).Error
-	if err == gorm.ErrRecordNotFound {
-		err = database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_program_id = ? AND day_of_week = ?", programID, dayOfWeek).First(&plan).Error
+		Order("workout_plans.id ASC").Find(&plans).Error
+	if err != nil || len(plans) > 0 {
+		return plans, err
 	}
-	return plan, err
+	err = database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_program_id = ? AND day_of_week = ?", programID, dayOfWeek).
+		Order("id ASC").Find(&plans).Error
+	return plans, err
 }
 
 func AssignWorkoutPlanToProgram(ctx context.Context, planID uint, programID uint) error {

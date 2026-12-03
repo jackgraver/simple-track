@@ -86,11 +86,11 @@ export type WorkoutLogsPreviousResponse = {
 
 export async function switchWorkoutPlan(
     date: string,
-    planId: number | null,
+    planIds: number[],
 ): Promise<WorkoutLogsPreviousResponse> {
     return apiPATCH<WorkoutLogsPreviousResponse>(
         "/workout/logs/switch-plan",
-        { plan_id: planId },
+        { plan_ids: planIds },
         { params: dayParams(date) },
     );
 }

@@ -278,7 +278,7 @@ func TestWorkout_bobDoesNotWaitOnAlicesLock(t *testing.T) {
 	h, api := workoutAPI(t)
 	ctx, end := h.Ctx(h.Alice)
 	log := models.WorkoutLog{Date: clock.ZerodTime(0)}
-	if err := workoutrepo.CreateMinimalIfMissing(ctx, &log); err != nil || log.ID == 0 {
+	if err := workoutrepo.CreateMinimalIfMissing(ctx, &log, nil); err != nil || log.ID == 0 {
 		t.Fatalf("Alice's create: id %d, %v", log.ID, err)
 	}
 	// Alice's transaction is still open: her lock and her uncommitted log are held.

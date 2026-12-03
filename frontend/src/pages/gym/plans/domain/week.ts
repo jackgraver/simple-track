@@ -18,6 +18,17 @@ export function assignedDays(plan: WorkoutPlan): number[] {
     return plan.day_of_week === null || plan.day_of_week === undefined ? [] : [plan.day_of_week];
 }
 
+/** The routines a day's log follows. Older responses only have `workout_plan`. */
+export function logPlans(log: { workout_plan?: WorkoutPlan | null; workout_plans?: WorkoutPlan[] } | null | undefined): WorkoutPlan[] {
+    if (log?.workout_plans) return log.workout_plans;
+    return log?.workout_plan ? [log.workout_plan] : [];
+}
+
+/** "Push + Core". */
+export function planNames(plans: WorkoutPlan[]): string {
+    return plans.map((p) => p.name).join(" + ");
+}
+
 /**
  * The program to show first: an active one that has routines, else any active one, else the first.
  * Several programs can come back active (see the backend note in the plans page), and /gym picks the

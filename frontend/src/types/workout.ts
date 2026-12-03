@@ -114,6 +114,8 @@ export interface WorkoutLog extends BaseModel {
     date: string; // ISO string for time.Time
     workout_plan_id?: number | null;
     workout_plan?: WorkoutPlan | null;
+    /** The routines the day follows, in block order (`workout_plan` is the first). */
+    workout_plans?: WorkoutPlan[];
     exercises: LoggedExercise[];
     cardio?: Cardio | null;
 }

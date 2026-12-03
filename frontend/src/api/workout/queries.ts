@@ -583,17 +583,17 @@ export function useRemoveExerciseFromWorkout() {
 }
 
 /**
- * Switch the day's plan. Waits for the server (it rebuilds the planned exercises) and writes the full
+ * Set the day's routines (none: a rest day). Waits for the server (it rebuilds the planned exercises) and writes the full
  * day it returns into the cache, so no follow-up GET. A day GET already in flight is cancelled first so
  * it can't land the old plan on top. If another write to the day is still pending the response would
  * erase its optimistic rows, so the day is refetched once the last of those writes settles instead.
  */
 export function useSwitchWorkoutPlan() {
     const qc = useQueryClient();
-    return useServerMutation<{ date: string; planId: number | null }, Day>({
+    return useServerMutation<{ date: string; planIds: number[] }, Day>({
         mutationKey: workoutKeys.mutations.switchPlan(),
-        mutationFn: async ({ date, planId }) => {
-            const res = await switchWorkoutPlan(date, planId);
+        mutationFn: async ({ date, planIds }) => {
+            const res = await switchWorkoutPlan(date, planIds);
             // The response is newer than any GET still in flight for the day.
             await qc.cancelQueries({ queryKey: workoutKeys.days.day(date), exact: true });
             return res;

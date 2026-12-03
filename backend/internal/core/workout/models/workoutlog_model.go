@@ -15,6 +15,7 @@ type WorkoutLog struct {
 	Date          time.Time         `json:"date"`
 	WorkoutPlanID *uint             `json:"workout_plan_id"`
 	WorkoutPlan   *WorkoutPlan      `json:"workout_plan" gorm:"foreignKey:WorkoutPlanID"`
+	WorkoutPlans  []WorkoutPlan     `json:"workout_plans" gorm:"-"`
 	Blocks        []WorkoutLogBlock `json:"blocks" gorm:"constraint:OnDelete:CASCADE;"`
 	Exercises     []LoggedExercise  `json:"exercises" gorm:"constraint:OnDelete:CASCADE;"`
 	Cardio        *Cardio           `json:"cardio" gorm:"constraint:OnDelete:CASCADE;"`

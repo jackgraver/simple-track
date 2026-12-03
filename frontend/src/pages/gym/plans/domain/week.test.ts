@@ -5,7 +5,9 @@ import {
     buildWeek,
     formatWeekSummary,
     isPlanSetUp,
+    logPlans,
     pickDefaultProgram,
+    planNames,
     planMeta,
     weekSummary,
 } from "./week";
@@ -109,5 +111,19 @@ describe("pickDefaultProgram", () => {
         expect(pickDefaultProgram([prog(1, false, ppl), prog(2, true, [])])?.ID).toBe(2);
         expect(pickDefaultProgram([prog(1, false, []), prog(2, false, [])])?.ID).toBe(1);
         expect(pickDefaultProgram([])).toBeNull();
+    });
+});
+
+describe("logPlans", () => {
+    it("prefers workout_plans and falls back to workout_plan", () => {
+        expect(logPlans({ workout_plans: [ppl[0]!, ppl[1]!] }).map((p) => p.name)).toEqual(["Push", "Pull"]);
+        expect(logPlans({ workout_plan: ppl[2]! }).map((p) => p.name)).toEqual(["Legs"]);
+        expect(logPlans({ workout_plan: null })).toEqual([]);
+        expect(logPlans(undefined)).toEqual([]);
+    });
+
+    it("joins names", () => {
+        expect(planNames([ppl[0]!, ppl[2]!])).toBe("Push + Legs");
+        expect(planNames([])).toBe("");
     });
 });

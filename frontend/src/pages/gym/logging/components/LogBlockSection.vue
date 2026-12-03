@@ -15,6 +15,7 @@ const props = defineProps<{
     block: LogBlock;
     open: boolean;
     current: boolean;
+    routine?: string;
 }>();
 
 const emit = defineEmits<{
@@ -32,7 +33,7 @@ const done = computed(() => props.block.done_at != null);
 const name = computed(() => blockName(props.block));
 const subtitle = computed(() => {
     const type = blockTypeLabel[props.block.type];
-    return [name.value === type ? null : type, blockDetail(props.block)].filter(Boolean).join(" · ");
+    return [props.routine, name.value === type ? null : type, blockDetail(props.block)].filter(Boolean).join(" · ");
 });
 const statusText = computed(() => (done.value ? ", done" : props.current ? ", up next" : ""));
 const toggleIcon = computed(() => (props.open ? ChevronUp : ChevronDown));
