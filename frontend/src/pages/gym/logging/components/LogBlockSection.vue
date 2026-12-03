@@ -15,7 +15,6 @@ const props = defineProps<{
     block: LogBlock;
     open: boolean;
     current: boolean;
-    last: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -85,15 +84,12 @@ const workDone = computed(() => {
     return cardioLogged.value;
 });
 const doneVariant = computed(() => (workDone.value ? "primary" : "secondary"));
-const bodyClass = computed(() => {
-    if (!props.open) return "";
-    return props.last ? "pt-1" : "pt-1 pb-4";
-});
+const bodyClass = computed(() => (props.open ? "pt-1 pb-4" : ""));
 const cardioSubtitle = computed(() => blockDetail(props.block));
 </script>
 
 <template>
-    <section class="flex flex-col" :class="last ? '' : 'mb-0.5 border-b border-line pb-0.5'" :aria-label="name">
+    <section class="mb-0.5 flex flex-col border-b border-line pb-0.5" :aria-label="name">
         <List class="overflow-hidden rounded-control">
             <ListRow flush :aria-expanded="open" @click="emit('toggle')">
                 <span class="font-semibold" :class="current ? 'text-accent' : ''">{{ name }}</span>

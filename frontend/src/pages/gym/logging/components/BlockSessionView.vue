@@ -143,12 +143,11 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
         </Card>
         <div v-else class="flex flex-col">
             <LogBlockSection
-                v-for="(b, i) in blocks"
+                v-for="b in blocks"
                 :key="b.id"
                 :block="b"
                 :open="expanded.has(b.id)"
                 :current="currentId === b.id"
-                :last="i === blocks.length - 1"
                 @toggle="toggle(b.id)"
                 @open-exercise="(id: number) => emit('open-exercise', b.id, id)"
                 @open-cardio="emit('open-cardio', b.id)"
