@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { Dumbbell, PartyPopper } from "lucide-vue-next";
 import type { LogBlock } from "~/api/workout/api";
 import type { Exercise } from "~/types/workout";
@@ -7,7 +7,7 @@ import { Button, Card, EmptyState } from "~/shared/ui";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import { buildBlockSteps, nextBlockIndex } from "../domain/blocks";
 import { buildSessionSummary } from "../domain/sessionSummary";
-import LogBlockCard from "./LogBlockCard.vue";
+import LogBlockSection from "./LogBlockSection.vue";
 import SessionSummary from "./SessionSummary.vue";
 
 const props = defineProps<{
@@ -35,16 +35,25 @@ const currentId = computed(() => steps.value[next.value]?.id ?? null);
 const summary = computed(() => buildSessionSummary(props.blocks.flatMap((b) => b.exercises ?? [])));
 const hasGains = computed(() => summary.value.lifts.length > 0);
 
-/** Opened by hand (-1: all collapsed); null follows the current block. */
-const picked = ref<number | null>(null);
-const openId = computed(() => picked.value ?? currentId.value);
-const toggle = (id: number) => {
-    picked.value = openId.value === id ? -1 : id;
+const expanded = ref<Set<number>>(new Set());
+const setOpen = (id: number, open: boolean) => {
+    const next = new Set(expanded.value);
+    if (open) next.add(id);
+    else next.delete(id);
+    expanded.value = next;
 };
+watch(
+    currentId,
+    (id) => {
+        if (id != null) setOpen(id, true);
+    },
+    { immediate: true },
+);
+const toggle = (id: number) => setOpen(id, !expanded.value.has(id));
 
 const setDone = (id: number, done: boolean) => {
     emit("set-done", id, done);
-    picked.value = done ? null : id;
+    setOpen(id, !done);
 };
 
 const blockCountLabel = computed(() => `${steps.value.length === 1 ? "block" : "blocks"} done`);
@@ -92,23 +101,23 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
             title="Nothing planned"
             description="This day has no blocks. Pick a plan for it on the Gym page."
         />
-        <ol v-else class="m-0 flex list-none flex-col gap-3 p-0" aria-label="Blocks">
-            <li v-for="(b, i) in blocks" :key="b.id">
-                <LogBlockCard
-                    :block="b"
-                    :n="i + 1"
-                    :open="openId === b.id"
-                    :current="currentId === b.id"
-                    @toggle="toggle(b.id)"
-                    @open-exercise="(id: number) => emit('open-exercise', b.id, id)"
-                    @open-cardio="emit('open-cardio', b.id)"
-                    @add-exercise="(id: number, ex?: Exercise) => emit('add-exercise', b.id, id, ex)"
-                    @remove-exercise="(id: number) => emit('remove-exercise', b.id, id)"
-                    @set-done="(done: boolean) => setDone(b.id, done)"
-                    @set-mobility="(checked: string[]) => emit('set-mobility', b.id, checked)"
-                />
-            </li>
-        </ol>
+        <div v-else class="flex flex-col gap-8">
+            <LogBlockSection
+                v-for="(b, i) in blocks"
+                :key="b.id"
+                :block="b"
+                :n="i + 1"
+                :open="expanded.has(b.id)"
+                :current="currentId === b.id"
+                @toggle="toggle(b.id)"
+                @open-exercise="(id: number) => emit('open-exercise', b.id, id)"
+                @open-cardio="emit('open-cardio', b.id)"
+                @add-exercise="(id: number, ex?: Exercise) => emit('add-exercise', b.id, id, ex)"
+                @remove-exercise="(id: number) => emit('remove-exercise', b.id, id)"
+                @set-done="(done: boolean) => setDone(b.id, done)"
+                @set-mobility="(checked: string[]) => emit('set-mobility', b.id, checked)"
+            />
+        </div>
 
         <Button v-if="!allDone" variant="secondary" size="lg" block @click="emit('finish')">
             {{ finishLabel }}

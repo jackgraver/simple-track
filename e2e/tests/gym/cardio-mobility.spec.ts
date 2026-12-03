@@ -5,9 +5,11 @@ import { LEGS_PLAN, TODAY, pickSliderValue } from './logger';
 // The non-lift blocks of a session: cardio (/gym/logging/cardio/:block) and mobility checklists, ticked
 // inline on the session page. The seed plans neither, so each test adds plan blocks to today's "Legs".
 
-/** A block's header row: "<name>[ , done| , up next] <type> · <detail>". */
+/** A block's title row: "<name>[ , done| , up next] <type> · <detail>". */
 const blockRow = (page: Page, name: string) =>
-  page.getByRole('list', { name: 'Blocks' }).getByRole('button', { name: new RegExp(`^${name}\\b`) }).first();
+  page.getByRole('region', { name, exact: true }).getByRole('button', { name: new RegExp(`^${name}\\b`) }).first();
+/** The cardio row under an open cardio block's title. */
+const cardioRow = (page: Page, name: string) => page.getByRole('region', { name, exact: true }).getByRole('button').nth(1);
 const CARDIO = 'PUT /workout/logs/blocks/:id/cardio';
 const MOBILITY = 'PUT /workout/logs/blocks/:id/mobility';
 
@@ -18,7 +20,8 @@ test.describe('gym cardio', { tag: ['@gym'] }, () => {
     await expect(blockRow(page, 'Bike')).toHaveAccessibleName(/^Bike\s*Cardio · 20 min planned$/);
     await expect(blockRow(page, 'Bike')).toHaveAttribute('aria-expanded', 'false');
     await blockRow(page, 'Bike').click();
-    await page.getByRole('button', { name: /^Log cardio/ }).click();
+    await expect(cardioRow(page, 'Bike')).toHaveAccessibleName(/^Bike\s*20 min planned$/);
+    await cardioRow(page, 'Bike').click();
 
     await expect(page).toHaveURL(/\/gym\/logging\/cardio\/\d+$/);
     await expect(page.getByRole('heading', { name: 'Bike', level: 2 })).toBeVisible();
@@ -34,7 +37,8 @@ test.describe('gym cardio', { tag: ['@gym'] }, () => {
     await expect(blockRow(page, 'Bike')).toHaveAccessibleName(/^Bike , done\s*Cardio · 30 min$/);
 
     await blockRow(page, 'Bike').click();
-    await page.getByRole('button', { name: /^Edit cardio/ }).click();
+    await expect(cardioRow(page, 'Bike')).toHaveAccessibleName(/^Bike , done\s*30 min$/);
+    await cardioRow(page, 'Bike').click();
     await expect(page.getByText('Logged', { exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Notes' })).toHaveValue('Intervals');
   });

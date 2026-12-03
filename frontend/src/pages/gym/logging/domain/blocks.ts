@@ -1,7 +1,5 @@
 import type { BlockType, ExerciseGroup, LogBlock } from "~/api/workout/api";
-import type { MachineSetting } from "~/types/workout";
-import type { OverloadStatus } from "../exercise/domain/liveLogging";
-import { liftPreview } from "../exercise/domain/upNext";
+import { liftPreview, type LiftPreview } from "../exercise/domain/upNext";
 import { formatSets } from "./formatSets";
 
 export const blockTypeLabel: Record<BlockType, string> = {
@@ -19,16 +17,11 @@ export type BlockStep = {
     detail: string | null;
 };
 
-export type LiftRow = {
+export type LiftRow = LiftPreview & {
     key: string;
     exerciseId: number;
     name: string;
     logged: boolean;
-    /** Today's sets once logged, else last session. */
-    detail: string;
-    weight: number | null;
-    overload: OverloadStatus;
-    machineSettings: MachineSetting[];
 };
 
 export const exerciseIdOf = (g: ExerciseGroup): number | null => g.planned?.ID ?? g.logged?.exercise_id ?? null;
@@ -105,10 +98,8 @@ export function liftRows(b: LogBlock): LiftRow[] {
                 exerciseId,
                 name: g.planned?.name || g.logged?.exercise?.name || "Exercise",
                 logged: sets.length > 0,
+                ...preview,
                 detail: sets.length ? formatSets(sets) : preview.detail,
-                weight: preview.weight,
-                overload: preview.overload,
-                machineSettings: preview.machineSettings,
             },
         ];
     });

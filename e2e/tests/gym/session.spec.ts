@@ -6,9 +6,8 @@ import { LAST_WEEK, LEGS, LEGS_PLAN, SETS, TODAY, logButton, openExercise, setRe
 // session flow (Finish back to the list, weight/plates setup, save failures, offline). Today is "Legs":
 // one lifts block with exercises 9-12.
 
-/** A row in the session's blocks: a block header ("Lifts , up next 4 exercises") or a lift ("Back Squat , logged 100 lb × 8 Logged"). */
-const stepRow = (page: Page, name: string) =>
-  page.getByRole('list', { name: 'Blocks' }).getByRole('button', { name: new RegExp(`^${name}\\b`) });
+/** A block's title row ("Lifts , up next 4 exercises") or a lift row ("Back Squat , done 100 lb × 8"). */
+const stepRow = (page: Page, name: string) => page.getByRole('main').getByRole('button', { name: new RegExp(`^${name}\\b`) });
 const setupCard = (page: Page) => page.getByRole('button', { name: /Change weight and setup$/ });
 
 /** A reload that starts from the server's state only: the logger keeps its draft in sessionStorage. */
@@ -26,12 +25,14 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(stepRow(page, 'Lifts')).toHaveAccessibleName(/^Lifts , up next\s*1 of 4 exercises · 1 set$/);
     await expect(stepRow(page, 'Lifts')).toHaveAttribute('aria-expanded', 'true');
 
-    await expect(stepRow(page, 'Back Squat')).toHaveAccessibleName(/^Back Squat\s*, logged\s*100 lb × 8\s*Logged$/);
-    await expect(stepRow(page, LEGS.rdl.name)).toHaveAccessibleName(/, up next.*Next$/);
-    for (const ex of [LEGS.legPress, LEGS.legCurl]) {
+    await expect(stepRow(page, 'Back Squat')).toHaveAccessibleName(/^Back Squat , done\s*100 lb × 8$/);
+    for (const ex of [LEGS.rdl, LEGS.legPress, LEGS.legCurl]) {
       await expect(stepRow(page, ex.name)).toBeVisible();
-      await expect(stepRow(page, ex.name)).not.toHaveAccessibleName(/, (logged|up next)/);
+      await expect(stepRow(page, ex.name)).not.toHaveAccessibleName(/, done/);
     }
+    await expect(page.getByRole('region', { name: 'Up next' })).toContainText('Romanian Deadlift');
+    await expect(page.getByRole('region', { name: 'Also left' })).toContainText('Leg Press');
+    await expect(page.getByRole('region', { name: 'Done' })).toContainText('Back Squat');
 
     await stepRow(page, LEGS.legPress.name).click();
     await expect(page).toHaveURL(/\/gym\/logging\/11\?block=\d+$/);
@@ -50,12 +51,27 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
 
     await page.getByRole('button', { name: 'Finish Back Squat' }).click();
     await expect(page).toHaveURL(/\/gym\/logging(\?.*)?$/);
-    await expect(stepRow(page, 'Back Squat')).toHaveAccessibleName(/, logged\s*100 lb × 8/);
-    await expect(stepRow(page, LEGS.rdl.name)).toHaveAccessibleName(/, up next/);
+    await expect(stepRow(page, 'Back Squat')).toHaveAccessibleName(/, done\s*100 lb × 8$/);
+    const upNext = page.getByRole('region', { name: 'Up next' });
+    await expect(upNext).toContainText('Romanian Deadlift');
+    await expect(page.getByRole('region', { name: 'Also left' })).toContainText('Leg Press');
 
-    await stepRow(page, LEGS.rdl.name).click();
+    await upNext.getByRole('button', { name: /^Romanian Deadlift/ }).click();
     await expect(page).toHaveURL(/\/gym\/logging\/10\?block=\d+$/);
     await expect(page.getByRole('heading', { name: 'Romanian Deadlift' })).toBeVisible();
+  });
+
+  test('up next: "Remove from this workout" skips it and the next one moves up', async ({ page }) => {
+    await page.goto('/gym/logging');
+    const upNext = page.getByRole('region', { name: 'Up next' });
+    await expect(upNext).toContainText(LEGS.squat.name);
+
+    await upNext.getByRole('button', { name: `More actions for ${LEGS.squat.name}` }).click();
+    await page.getByRole('menuitem', { name: 'Remove from this workout' }).click();
+
+    await expect(upNext).toContainText(LEGS.rdl.name);
+    await expect(stepRow(page, 'Lifts')).toHaveAccessibleName(/3 exercises$/);
+    await expect(stepRow(page, LEGS.squat.name)).toHaveCount(0);
   });
 
   test('finish workout: the last block done completes the session and the summary adds up', async ({ page, api }) => {
