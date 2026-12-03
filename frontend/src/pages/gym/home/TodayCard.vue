@@ -159,7 +159,11 @@ const onMenu = async (key: string) => {
                     {{ phase === "rest" && !plan ? "Rest day" : (plan?.name ?? "Workout") }}
                 </h2>
                 <p v-if="phase === 'unset'" class="m-0 text-sm text-fg-muted">
-                    This plan isn't set up yet. Add at least one block.<br />
+                    This plan isn't set up yet.
+                    <router-link
+                        :to="setupRoute"
+                        class="rounded-sm font-medium text-fg underline decoration-line-strong underline-offset-4 transition-colors duration-100 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >Add at least one block.</router-link><br />
                     You can also log today's workout as you go.
                 </p>
                 <p v-else-if="phase === 'rest'" class="m-0 text-sm text-fg-muted">
