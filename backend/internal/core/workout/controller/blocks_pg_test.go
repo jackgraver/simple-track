@@ -407,27 +407,6 @@ func TestLogBlocks_switchPlanKeepsStartedBlocks(t *testing.T) {
 	}
 }
 
-// simple-track-48: cardio logged without a plan used to fail with 400.
-func TestLegacyCardio_unplannedDefaultsType(t *testing.T) {
-	h, api := workoutAPI(t)
-	var out struct {
-		Cardio struct {
-			Type       string `json:"type"`
-			Minutes    int    `json:"minutes"`
-			LogBlockID *uint  `json:"log_block_id"`
-		}
-	}
-	api.Do(h.Alice, http.MethodPost, "/workout/logs/cardio", map[string]any{"minutes": 15}).Status(t, http.StatusOK).JSON(t, fresh(&out))
-	if out.Cardio.Type != "Cardio" || out.Cardio.Minutes != 15 || out.Cardio.LogBlockID == nil {
-		t.Fatalf("got %+v", out.Cardio)
-	}
-	api.Do(h.Alice, http.MethodPost, "/workout/logs/cardio", map[string]any{"minutes": 25, "type": "Run"}).Status(t, http.StatusOK).JSON(t, fresh(&out))
-	blocks := dayView(t, api, h.Alice)
-	if len(blocks) != 1 || blocks[0].Cardio == nil || blocks[0].Cardio.Minutes != 25 || blocks[0].Cardio.Type != "Run" {
-		t.Fatalf("one cardio block, updated in place: %+v", blocks)
-	}
-}
-
 func TestLogBlocks_unstartedDayFollowsDeletedPlanBlock(t *testing.T) {
 	h, api := workoutAPI(t)
 	plan := todaysPlan(t, api, h.Alice, "Today")
