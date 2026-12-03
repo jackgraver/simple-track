@@ -67,7 +67,13 @@ func CreateMinimalIfMissing(ctx context.Context, log *models.WorkoutLog) error {
 		if count > 0 {
 			return nil
 		}
-		return tx.Omit(clause.Associations).Create(log).Error
+		if err := tx.Omit(clause.Associations).Create(log).Error; err != nil {
+			return err
+		}
+		if log.WorkoutPlanID == nil {
+			return nil
+		}
+		return appendPlanBlocks(ctx, tx, log.ID, *log.WorkoutPlanID)
 	})
 }
 

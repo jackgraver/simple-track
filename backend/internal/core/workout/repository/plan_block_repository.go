@@ -207,6 +207,9 @@ func DeletePlanBlock(ctx context.Context, planID, blockID uint) (models.WorkoutP
 				return err
 			}
 		}
+		if err := dropUntouchedCopies(ctx, tx, blockID); err != nil {
+			return err
+		}
 		if err := tx.Scopes(database.Owned(ctx)).Where("block_id = ?", blockID).Delete(&models.WorkoutPlanExercise{}).Error; err != nil {
 			return err
 		}
@@ -216,6 +219,44 @@ func DeletePlanBlock(ctx context.Context, planID, blockID uint) (models.WorkoutP
 		return renumberPlanBlocks(ctx, tx, planID)
 	})
 	return block, err
+}
+
+// dropUntouchedCopies removes the untouched log blocks copied from a plan block being deleted:
+// once plan_block_id is nulled they count as started and the day stops following its plan.
+func dropUntouchedCopies(ctx context.Context, tx *gorm.DB, planBlockID uint) error {
+	var copies []models.WorkoutLogBlock
+	if err := tx.Scopes(database.Owned(ctx)).Where("plan_block_id = ?", planBlockID).
+		Order("workout_log_id ASC").Find(&copies).Error; err != nil || len(copies) == 0 {
+		return err
+	}
+	drop, err := untouchedBlockIDs(ctx, tx, copies)
+	if err != nil || len(drop) == 0 {
+		return err
+	}
+	dropped := make(map[uint]bool, len(drop))
+	for _, id := range drop {
+		dropped[id] = true
+	}
+	var logs []uint
+	for _, b := range copies {
+		if dropped[b.ID] && (len(logs) == 0 || logs[len(logs)-1] != b.WorkoutLogID) {
+			logs = append(logs, b.WorkoutLogID)
+		}
+	}
+	for _, logID := range logs {
+		if err := lockLog(ctx, tx, logID); err != nil {
+			return err
+		}
+	}
+	if err := deleteLogBlockRows(ctx, tx, drop); err != nil {
+		return err
+	}
+	for _, logID := range logs {
+		if err := renumberLogBlocks(ctx, tx, logID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ReorderPlanBlocks sets the block order; ids must list every block of the plan once.
@@ -291,6 +332,9 @@ func AddExerciseToPlanBlock(ctx context.Context, planID, blockID, exerciseID uin
 // RemoveExerciseFromPlanBlock takes an exercise out of one block.
 func RemoveExerciseFromPlanBlock(ctx context.Context, planID, blockID, exerciseID uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockPlan(ctx, tx, planID); err != nil {
+			return err
+		}
 		if err := requireLiftsBlock(ctx, tx, planID, blockID); err != nil {
 			return err
 		}
@@ -310,6 +354,9 @@ func RemoveExerciseFromPlanBlock(ctx context.Context, planID, blockID, exerciseI
 // exercises once.
 func ReorderPlanBlockExercises(ctx context.Context, planID, blockID uint, ids []uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockPlan(ctx, tx, planID); err != nil {
+			return err
+		}
 		if err := requireLiftsBlock(ctx, tx, planID, blockID); err != nil {
 			return err
 		}

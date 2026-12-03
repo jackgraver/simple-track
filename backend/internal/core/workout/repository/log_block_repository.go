@@ -85,16 +85,6 @@ func appendPlanBlocks(ctx context.Context, tx *gorm.DB, logID, planID uint) erro
 	return nil
 }
 
-// CopyPlanBlocksToLog gives a new log its plan's blocks.
-func CopyPlanBlocksToLog(ctx context.Context, logID, planID uint) error {
-	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockLog(ctx, tx, logID); err != nil {
-			return err
-		}
-		return appendPlanBlocks(ctx, tx, logID, planID)
-	})
-}
-
 // untouchedBlockIDs are the log's blocks that came from the plan and hold nothing yet: no
 // logged exercise or cardio, no ticked item, not marked done.
 func untouchedBlockIDs(ctx context.Context, tx *gorm.DB, blocks []models.WorkoutLogBlock) ([]uint, error) {

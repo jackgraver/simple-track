@@ -423,3 +423,22 @@ func TestLegacyCardio_unplannedDefaultsType(t *testing.T) {
 		t.Fatalf("one cardio block, updated in place: %+v", blocks)
 	}
 }
+
+func TestLogBlocks_unstartedDayFollowsDeletedPlanBlock(t *testing.T) {
+	h, api := workoutAPI(t)
+	plan := todaysPlan(t, api, h.Alice, "Today")
+	_, warmup := addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "mobility", "mobility_items": []string{"Cat-cow"}})
+	addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "lifts", "label": "Main"})
+
+	if got := viewSummary(dayView(t, api, h.Alice)); got != "0:mobility/ 1:lifts/Main " {
+		t.Fatalf("day copies the plan: %q", got)
+	}
+	api.Do(h.Alice, http.MethodDelete, fmt.Sprintf("/workout/plans/%d/blocks/%d", plan.ID, warmup.ID), nil).Status(t, http.StatusOK)
+	if got := viewSummary(dayView(t, api, h.Alice)); got != "0:lifts/Main " {
+		t.Fatalf("an unstarted day drops a deleted plan block: %q", got)
+	}
+	addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "cardio", "cardio_type": "Bike"})
+	if got := viewSummary(dayView(t, api, h.Alice)); got != "0:lifts/Main 1:cardio/ " {
+		t.Fatalf("and keeps following the plan: %q", got)
+	}
+}
