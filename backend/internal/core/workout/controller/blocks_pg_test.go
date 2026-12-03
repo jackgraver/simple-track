@@ -397,6 +397,10 @@ func TestLogBlocks_switchPlanKeepsStartedBlocks(t *testing.T) {
 	if got := viewSummary(out.Blocks); got != "0:lifts/+#"+fmt.Sprint(squat.ID)+"(1) 1:cardio/ " {
 		t.Fatalf("switch keeps the started lifts block, drops the untouched warmup: %q", got)
 	}
+	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": first.ID}).Status(t, http.StatusOK).JSON(t, fresh(&out))
+	if got := viewSummary(out.Blocks); got != "0:lifts/+Squat(1) 1:mobility/ " {
+		t.Fatalf("switching back reuses the started lifts block instead of adding a second one: %q", got)
+	}
 	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": nil}).Status(t, http.StatusOK).JSON(t, fresh(&out))
 	if len(out.Blocks) != 1 {
 		t.Fatalf("no plan keeps only started blocks: %q", viewSummary(out.Blocks))

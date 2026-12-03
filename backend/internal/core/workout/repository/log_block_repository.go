@@ -65,12 +65,23 @@ func appendPlanBlocks(ctx context.Context, tx *gorm.DB, logID, planID uint) erro
 	if err != nil {
 		return err
 	}
-	for i, pb := range plan {
+	// A started block kept through a plan switch already stands for its plan block.
+	kept := map[uint]bool{}
+	for _, b := range existing {
+		if b.PlanBlockID != nil {
+			kept[*b.PlanBlockID] = true
+		}
+	}
+	position := len(existing)
+	for _, pb := range plan {
+		if kept[pb.ID] {
+			continue
+		}
 		id := pb.ID
 		lb := models.WorkoutLogBlock{
 			WorkoutLogID:  logID,
 			PlanBlockID:   &id,
-			Position:      len(existing) + i,
+			Position:      position,
 			Type:          pb.Type,
 			Label:         pb.Label,
 			MobilityItems: pb.MobilityItems,
@@ -81,6 +92,7 @@ func appendPlanBlocks(ctx context.Context, tx *gorm.DB, logID, planID uint) erro
 		if err := tx.Omit(clause.Associations).Create(&lb).Error; err != nil {
 			return err
 		}
+		position++
 	}
 	return nil
 }
