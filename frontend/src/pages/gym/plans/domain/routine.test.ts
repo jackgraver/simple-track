@@ -122,7 +122,7 @@ describe("blockTitle / blockSummary", () => {
         expect(blockTitle(lifts)).toBe("Lifts");
         expect(blockSummary(lifts)).toBe("1 exercise");
         expect(blockTitle({ ...lifts, label: " Upper " })).toBe("Upper");
-        expect(blockSummary({ ...lifts, label: "Upper" })).toBe("Lifts · 1 exercise");
+        expect(blockSummary({ ...lifts, label: "Upper" })).toBe("Lifts - 1 exercise");
     });
     it("summarises mobility and cardio", () => {
         expect(blockSummary({ ...cardio, type: "mobility", mobility_items: ["Hips", "Shoulders"] })).toBe("2 moves");

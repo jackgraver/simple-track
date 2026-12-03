@@ -18,9 +18,9 @@ const id = useId();
             <span v-if="!last" class="mt-1 w-px flex-1 bg-line" />
         </div>
         <div class="flex min-w-0 flex-col gap-3" :class="last ? '' : 'pb-8'">
-            <div class="flex min-h-6 items-center justify-between gap-3">
-                <h2 :id="id" class="m-0 flex min-w-0 items-baseline gap-2 text-base font-semibold text-fg">
-                    {{ title }}
+            <div class="flex items-start justify-between gap-3">
+                <h2 :id="id" class="m-0 flex min-w-0 flex-col text-base font-semibold text-fg">
+                    <span class="truncate leading-6">{{ title }}</span>
                     <span v-if="meta" class="truncate text-sm font-normal text-fg-muted">{{ meta }}</span>
                 </h2>
                 <div v-if="$slots.actions" class="flex shrink-0 items-center gap-2"><slot name="actions" /></div>

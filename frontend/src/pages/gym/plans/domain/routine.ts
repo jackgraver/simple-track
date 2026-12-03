@@ -98,7 +98,7 @@ export function blockTitle(block: PlanBlock): string {
     return block.label.trim() || BLOCK_TYPE_NAMES[block.type];
 }
 
-/** What the block holds, with the type name first when the title is a label: "Lifts · 3 exercises". */
+/** What the block holds, with the type name first when the title is a label: "Lifts - 3 exercises". */
 export function blockSummary(block: PlanBlock): string {
     const parts = block.label.trim() ? [BLOCK_TYPE_NAMES[block.type]] : [];
     if (block.type === "lifts") parts.push(plural(block.exercises?.length ?? 0, "exercise"));
@@ -108,5 +108,5 @@ export function blockSummary(block: PlanBlock): string {
         const minutes = block.cardio_minutes ? `${block.cardio_minutes} min` : "";
         parts.push([type, minutes].filter(Boolean).join(", ") || "Not set");
     }
-    return parts.join(" · ");
+    return parts.join(" - ");
 }
