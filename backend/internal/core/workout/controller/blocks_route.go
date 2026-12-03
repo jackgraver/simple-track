@@ -321,3 +321,13 @@ func RemoveExerciseFromLogBlock(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
+
+type upsertCardioRequest struct {
+	Minutes int    `json:"minutes" binding:"required,gte=0"`
+	Type    string `json:"type"`
+	Notes   string `json:"notes"`
+}
+
+type upsertMobilityRequest struct {
+	Checked []string `json:"checked"`
+}

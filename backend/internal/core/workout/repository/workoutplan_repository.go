@@ -185,27 +185,6 @@ func FindWorkoutPlanByProgramAndDay(ctx context.Context, programID uint, dayOfWe
 	return plan, err
 }
 
-func UpdatePlannedCardio(ctx context.Context, planID uint, cardioType string, minutes int) error {
-	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).
-		Where("id = ?", planID).
-		Updates(map[string]any{
-			"planned_cardio_type":    cardioType,
-			"planned_cardio_minutes": minutes,
-		}))
-}
-
-func UpdateMobilityItems(ctx context.Context, planID uint, preItems, postItems []string) error {
-	var plan models.WorkoutPlan
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).First(&plan, planID).Error; err != nil {
-		return err
-	}
-	plan.PreMobilityItems = preItems
-	plan.PostMobilityItems = postItems
-	return database.From(ctx).Scopes(database.Owned(ctx)).Model(&plan).
-		Select("PreMobilityItems", "PostMobilityItems").
-		Updates(&plan).Error
-}
-
 func AssignWorkoutPlanToProgram(ctx context.Context, planID uint, programID uint) error {
 	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).Where("id = ?", planID).Update("workout_program_id", programID))
 }

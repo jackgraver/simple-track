@@ -132,6 +132,17 @@ type dayJSON struct {
 	} `json:"cardio"`
 }
 
+func logCardio(t *testing.T, api *twousers.API, u twousers.User, body map[string]any) {
+	t.Helper()
+	var added struct {
+		Block struct {
+			ID uint `json:"id"`
+		} `json:"block"`
+	}
+	api.Do(u, http.MethodPost, "/workout/logs/blocks", map[string]any{"type": "cardio"}).Status(t, http.StatusCreated).JSON(t, &added)
+	api.Do(u, http.MethodPut, fmt.Sprintf("/workout/logs/blocks/%d/cardio", added.Block.ID), body).Status(t, http.StatusOK)
+}
+
 func getToday(t *testing.T, api *twousers.API, u twousers.User) dayJSON {
 	t.Helper()
 	var out dayJSON
@@ -188,8 +199,6 @@ func TestWorkout_plansAreOwned(t *testing.T) {
 		api.Do(h.Bob, http.MethodPut, p+"/exercises/reorder", map[string]any{"exercise_ids": []uint{squat.ID}}).Status(t, http.StatusBadRequest)
 		api.Do(h.Bob, http.MethodPost, p+"/assign-day", map[string]any{"day_of_week": 2}).NotFound(t)
 		api.Do(h.Bob, http.MethodDelete, p+"/assign-day", nil).NotFound(t)
-		api.Do(h.Bob, http.MethodPut, p+"/planned-cardio", map[string]any{"type": "Run", "minutes": 20}).NotFound(t)
-		api.Do(h.Bob, http.MethodPut, p+"/planned-mobility", map[string]any{"pre_mobility_items": []string{"x"}}).NotFound(t)
 	}
 	// Programs: same.
 	for _, id := range []uint{alicesProgram.ID, alicesProgram.ID + 1000} {
@@ -294,7 +303,7 @@ func TestWorkout_logsAreOwned(t *testing.T) {
 	squat := createExercise(t, api, h.Alice, "Squat", nil)
 	alices := logSet(t, api, h.Alice, squat.ID, aliceSet, http.StatusOK)
 	set := alices.Sets[0]
-	api.Do(h.Alice, http.MethodPost, "/workout/logs/cardio", map[string]any{"minutes": 20, "type": "Run"}).Status(t, http.StatusOK)
+	logCardio(t, api, h.Alice, map[string]any{"minutes": 20, "type": "Run"})
 
 	// Bob's views are his own and empty.
 	b := getToday(t, api, h.Bob)
@@ -363,8 +372,8 @@ func TestWorkout_logsAreOwned(t *testing.T) {
 
 func TestWorkout_cardioIsPerUser(t *testing.T) {
 	h, api := workoutAPI(t)
-	api.Do(h.Alice, http.MethodPost, "/workout/logs/cardio", map[string]any{"minutes": 20, "type": "Run"}).Status(t, http.StatusOK)
-	api.Do(h.Bob, http.MethodPost, "/workout/logs/cardio", map[string]any{"minutes": 45, "type": "Bike"}).Status(t, http.StatusOK)
+	logCardio(t, api, h.Alice, map[string]any{"minutes": 20, "type": "Run"})
+	logCardio(t, api, h.Bob, map[string]any{"minutes": 45, "type": "Bike"})
 	a, b := getToday(t, api, h.Alice), getToday(t, api, h.Bob)
 	if a.Cardio == nil || a.Cardio.Minutes != 20 || a.Cardio.Type != "Run" || b.Cardio == nil || b.Cardio.Minutes != 45 || b.Cardio.Type != "Bike" {
 		t.Fatalf("cardio: alice %+v, bob %+v", a.Cardio, b.Cardio)
@@ -397,7 +406,7 @@ func TestWorkout_forgedOwnerFieldsAreIgnored(t *testing.T) {
 			"sets": []map[string]any{with(map[string]any{"reps": 7, "weight": 10})},
 		}),
 	}).Status(t, http.StatusOK)
-	api.Do(h.Bob, http.MethodPost, "/workout/logs/cardio", with(map[string]any{"minutes": 5, "type": "Row"})).Status(t, http.StatusOK)
+	logCardio(t, api, h.Bob, with(map[string]any{"minutes": 5, "type": "Row"}))
 
 	for _, tbl := range []string{"workout_programs", "workout_plans", "workout_logs", "logged_exercises", "logged_sets", "cardios"} {
 		if n := count(t, h, fmt.Sprintf(`SELECT count(*) FROM %s WHERE user_id = ?`, tbl), h.Alice.ID); n != 0 {
@@ -522,7 +531,7 @@ func TestWorkout_rlsBackstop(t *testing.T) {
 	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/workout/plans/%d/assign-day", plan.ID), map[string]any{"day_of_week": 2}).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodPut, fmt.Sprintf("/workout/exercises/%d/settings", squat.ID), map[string]any{"machine_settings": []map[string]string{{"label": "Seat", "value": "4"}}}).Status(t, http.StatusOK)
 	logged := logSet(t, api, h.Alice, squat.ID, aliceSet, http.StatusOK)
-	api.Do(h.Alice, http.MethodPost, "/workout/logs/cardio", map[string]any{"minutes": 20, "type": "Run"}).Status(t, http.StatusOK)
+	logCardio(t, api, h.Alice, map[string]any{"minutes": 20, "type": "Run"})
 
 	owned := []string{"workout_programs", "workout_plans", "workout_plan_days", "workout_plan_exercises",
 		"workout_logs", "logged_exercises", "logged_sets", "cardios", "exercise_settings"}

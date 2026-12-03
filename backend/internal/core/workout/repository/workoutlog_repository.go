@@ -105,27 +105,3 @@ func UpdateWorkoutPlanID(ctx context.Context, workoutLogID uint, planID *uint) e
 		"workout_plan_id": wid,
 	}))
 }
-
-func UpdatePreMobilityChecked(ctx context.Context, workoutLogID uint, checked []string) error {
-	return updateMobilityChecked(ctx, workoutLogID, "pre_mobility_checked", checked)
-}
-
-func UpdatePostMobilityChecked(ctx context.Context, workoutLogID uint, checked []string) error {
-	return updateMobilityChecked(ctx, workoutLogID, "post_mobility_checked", checked)
-}
-
-func updateMobilityChecked(ctx context.Context, workoutLogID uint, column string, checked []string) error {
-	var wl models.WorkoutLog
-	if err := database.From(ctx).WithContext(ctx).Scopes(database.Owned(ctx)).First(&wl, workoutLogID).Error; err != nil {
-		return err
-	}
-	if column == "pre_mobility_checked" {
-		wl.PreMobilityChecked = checked
-	} else {
-		wl.PostMobilityChecked = checked
-	}
-	// Only the one column: Save would rewrite every column, user_id included.
-	field := map[string]string{"pre_mobility_checked": "PreMobilityChecked", "post_mobility_checked": "PostMobilityChecked"}[column]
-	return database.Affected(database.From(ctx).WithContext(ctx).Model(&wl).Scopes(database.Owned(ctx)).
-		Select(field).Updates(&wl))
-}
