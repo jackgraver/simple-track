@@ -15,7 +15,9 @@ func LoadByDate(ctx context.Context, date time.Time) (models.WorkoutLog, error) 
 	own := database.Owned(ctx)
 	var workoutDay models.WorkoutLog
 	err := database.From(ctx).WithContext(ctx).Scopes(own).
+		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return own(db).Order("position ASC, id ASC") }).
 		Preload("Cardio", own).
+		Preload("Cardios", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
 		Preload("Exercises", own).
 		Preload("Exercises.Sets", func(db *gorm.DB) *gorm.DB { return setsInLoggedOrder(own(db)) }).
 		Preload("Exercises.Exercise").
@@ -32,6 +34,9 @@ func LoadByDate(ctx context.Context, date time.Time) (models.WorkoutLog, error) 
 			return models.WorkoutLog{}, err
 		}
 		workoutDay.WorkoutPlan.Exercises = ex
+		if err := attachPlanBlocks(ctx, workoutDay.WorkoutPlan); err != nil {
+			return models.WorkoutLog{}, err
+		}
 	}
 	var logged []*models.Exercise
 	for i := range workoutDay.Exercises {
@@ -62,7 +67,13 @@ func CreateMinimalIfMissing(ctx context.Context, log *models.WorkoutLog) error {
 		if count > 0 {
 			return nil
 		}
-		return tx.Omit(clause.Associations).Create(log).Error
+		if err := tx.Omit(clause.Associations).Create(log).Error; err != nil {
+			return err
+		}
+		if log.WorkoutPlanID == nil {
+			return nil
+		}
+		return appendPlanBlocks(ctx, tx, log.ID, *log.WorkoutPlanID)
 	})
 }
 
@@ -70,7 +81,9 @@ func GetByDateRange(ctx context.Context, start, end time.Time) ([]models.Workout
 	own := database.Owned(ctx)
 	var logs []models.WorkoutLog
 	err := database.From(ctx).WithContext(ctx).Scopes(own).
+		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return own(db).Order("position ASC, id ASC") }).
 		Preload("Cardio", own).
+		Preload("Cardios", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
 		Preload("Exercises", own).
 		Preload("Exercises.Sets", own).
 		Preload("Exercises.Exercise").
@@ -91,28 +104,4 @@ func UpdateWorkoutPlanID(ctx context.Context, workoutLogID uint, planID *uint) e
 		Where("id = ?", workoutLogID).Updates(map[string]any{
 		"workout_plan_id": wid,
 	}))
-}
-
-func UpdatePreMobilityChecked(ctx context.Context, workoutLogID uint, checked []string) error {
-	return updateMobilityChecked(ctx, workoutLogID, "pre_mobility_checked", checked)
-}
-
-func UpdatePostMobilityChecked(ctx context.Context, workoutLogID uint, checked []string) error {
-	return updateMobilityChecked(ctx, workoutLogID, "post_mobility_checked", checked)
-}
-
-func updateMobilityChecked(ctx context.Context, workoutLogID uint, column string, checked []string) error {
-	var wl models.WorkoutLog
-	if err := database.From(ctx).WithContext(ctx).Scopes(database.Owned(ctx)).First(&wl, workoutLogID).Error; err != nil {
-		return err
-	}
-	if column == "pre_mobility_checked" {
-		wl.PreMobilityChecked = checked
-	} else {
-		wl.PostMobilityChecked = checked
-	}
-	// Only the one column: Save would rewrite every column, user_id included.
-	field := map[string]string{"pre_mobility_checked": "PreMobilityChecked", "post_mobility_checked": "PostMobilityChecked"}[column]
-	return database.Affected(database.From(ctx).WithContext(ctx).Model(&wl).Scopes(database.Owned(ctx)).
-		Select(field).Updates(&wl))
 }

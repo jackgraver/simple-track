@@ -12,13 +12,13 @@ import (
 type WorkoutLog struct {
 	gorm.Model
 	database.Owner
-	Date                time.Time        `json:"date"`
-	WorkoutPlanID       *uint            `json:"workout_plan_id"`
-	WorkoutPlan         *WorkoutPlan     `json:"workout_plan" gorm:"foreignKey:WorkoutPlanID"`
-	Exercises           []LoggedExercise `json:"exercises" gorm:"constraint:OnDelete:CASCADE;"`
-	Cardio              *Cardio          `json:"cardio" gorm:"constraint:OnDelete:CASCADE;"`
-	PreMobilityChecked  []string         `json:"pre_mobility_checked,omitempty" gorm:"type:jsonb;serializer:json"`
-	PostMobilityChecked []string         `json:"post_mobility_checked,omitempty" gorm:"type:jsonb;serializer:json"`
+	Date          time.Time         `json:"date"`
+	WorkoutPlanID *uint             `json:"workout_plan_id"`
+	WorkoutPlan   *WorkoutPlan      `json:"workout_plan" gorm:"foreignKey:WorkoutPlanID"`
+	Blocks        []WorkoutLogBlock `json:"blocks" gorm:"constraint:OnDelete:CASCADE;"`
+	Exercises     []LoggedExercise  `json:"exercises" gorm:"constraint:OnDelete:CASCADE;"`
+	Cardio        *Cardio           `json:"cardio" gorm:"constraint:OnDelete:CASCADE;"`
+	Cardios       []Cardio          `json:"cardios" gorm:"foreignKey:WorkoutLogID"`
 }
 
 func (w WorkoutLog) TableName() string { return "workout_logs" }

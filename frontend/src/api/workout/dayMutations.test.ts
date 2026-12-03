@@ -22,8 +22,6 @@ import {
     useAddExerciseToWorkout,
     useRemoveExerciseFromWorkout,
     useSwitchWorkoutPlan,
-    useUpsertCardio,
-    useUpsertMobilityPre,
 } from "./queries";
 
 const DATE = "2026-11-22";
@@ -42,12 +40,7 @@ const lg = (exercise_id: number, ID = 90): LoggedExercise => ({
 const day = (over: Partial<WorkoutLogsPreviousResponse> = {}): WorkoutLogsPreviousResponse => ({
     day: { ID: 3 } as WorkoutLogsPreviousResponse["day"],
     planned_exercises: [],
-    planned_cardio: null,
-    logged_cardio: null,
-    planned_pre_mobility: { title: "Pre", items: ["a", "b"] },
-    logged_pre_mobility: null,
-    planned_post_mobility: null,
-    logged_post_mobility: null,
+    blocks: [],
     ...over,
 });
 const get = () => qc.getQueryData<WorkoutLogsPreviousResponse>(KEY)!;
@@ -130,39 +123,6 @@ describe("useRemoveExerciseFromWorkout", () => {
     });
 });
 
-describe("mobility and cardio", () => {
-    it("ticks mobility at once and rolls back on failure", async () => {
-        qc.setQueryData(KEY, day());
-        http.apiPOST.mockRejectedValue(new Error("boom"));
-        const m = scope.run(() => useUpsertMobilityPre())!;
-        m.mutate({ date: DATE, checked: ["a"] });
-        await flushRetries();
-        expect(http.apiPOST).toHaveBeenCalledWith("/workout/logs/mobility/pre", { checked: ["a"] }, { params: { offset: 0, date: DATE } });
-        expect(get().logged_pre_mobility).toBeNull();
-    });
-    it("keeps the optimistic tick and takes the response when it lands", async () => {
-        qc.setQueryData(KEY, day());
-        http.apiPOST.mockResolvedValue({ mobility: { title: "Pre", items: ["a", "b"], checked: ["a"] } });
-        const m = scope.run(() => useUpsertMobilityPre())!;
-        m.mutate({ date: DATE, checked: ["a"] });
-        await flush();
-        expect(get().logged_pre_mobility?.checked).toEqual(["a"]);
-    });
-    it("shows cardio at once and sends the same body as before", async () => {
-        qc.setQueryData(KEY, day({ planned_cardio: { type: "Run", minutes: 20 } }));
-        const d = deferred<unknown>();
-        http.apiPOST.mockReturnValue(d.promise);
-        const m = scope.run(() => useUpsertCardio())!;
-        m.mutate({ date: DATE, minutes: 25, notes: "n" });
-        await flush();
-        expect(get().logged_cardio).toMatchObject({ minutes: 25, type: "Run" });
-        expect(http.apiPOST).toHaveBeenCalledWith("/workout/logs/cardio", { minutes: 25, notes: "n" }, { params: { offset: 0, date: DATE } });
-        d.resolve({ cardio: { ID: 9, workout_log_id: 3, minutes: 25, type: "Run", notes: "n", created_at: "", updated_at: "" } });
-        await flush();
-        expect(get().logged_cardio?.ID).toBe(9);
-    });
-});
-
 describe("useSwitchWorkoutPlan", () => {
     it("writes the response into the day and does not refetch it", async () => {
         qc.setQueryData(KEY, day());
@@ -179,17 +139,17 @@ describe("useSwitchWorkoutPlan", () => {
 describe("review fixes (nfix)", () => {
     it("#2 switch plan with a sibling pending: the day is refetched once the sibling settles", async () => {
         qc.setQueryData(KEY, day());
-        const mob = deferred<unknown>();
-        http.apiPOST.mockReturnValue(mob.promise);
-        const tick = scope.run(() => useUpsertMobilityPre())!;
-        tick.mutate({ date: DATE, checked: ["a"] });
+        const sib = deferred<unknown>();
+        http.apiPOST.mockReturnValue(sib.promise);
+        const add = scope.run(() => useAddExerciseToWorkout())!;
+        add.mutate({ date: DATE, exerciseId: 5, exercise: ex(5) });
         await flush();
         http.apiPATCH.mockResolvedValue(day({ planned_exercises: [{ planned: ex(1) }] }));
         const sw = scope.run(() => useSwitchWorkoutPlan())!;
         await sw.mutateAsync({ date: DATE, planId: 4 });
-        mob.resolve({ mobility: { title: "Pre", items: ["a", "b"], checked: ["a"] } });
+        sib.resolve({ exercise: lg(5, 91) });
         await flush();
-        // The mobility reconcile wrote the day (clearing any stale flag); the deferred invalidate still lands.
+        // The add's reconcile wrote the day (clearing any stale flag); the deferred invalidate still lands.
         expect(qc.getQueryState(KEY)?.isInvalidated).toBe(true);
     });
 
@@ -206,58 +166,6 @@ describe("review fixes (nfix)", () => {
         get$.resolve(day());
         await flush();
         expect(get()).toEqual(res);
-    });
-
-    it("#4 two stacked mobility ticks that both fail leave what the server has", async () => {
-        qc.setQueryData(KEY, day());
-        http.apiPOST.mockRejectedValue(new Error("offline"));
-        const m = scope.run(() => useUpsertMobilityPre())!;
-        m.mutate({ date: DATE, checked: ["a"] });
-        await flush();
-        m.mutate({ date: DATE, checked: ["a", "b"] });
-        await flush();
-        expect(get().logged_pre_mobility?.checked).toEqual(["a", "b"]);
-        await flushRetries();
-        await flushRetries();
-        expect(get().logged_pre_mobility).toBeNull();
-    });
-
-    it("#4 first tick saved, second fails: rolls back to the saved tick", async () => {
-        qc.setQueryData(KEY, day());
-        const saved = { title: "Pre", items: ["a", "b"], checked: ["a"] };
-        http.apiPOST.mockResolvedValueOnce({ mobility: saved }).mockRejectedValue(new Error("offline"));
-        const m = scope.run(() => useUpsertMobilityPre())!;
-        m.mutate({ date: DATE, checked: ["a"] });
-        m.mutate({ date: DATE, checked: ["a", "b"] });
-        await flushRetries();
-        await flushRetries();
-        expect(get().logged_pre_mobility?.checked).toEqual(["a"]);
-    });
-
-    it("#4 a newer tick still pending keeps its value when the older one fails", async () => {
-        qc.setQueryData(KEY, day());
-        const second = deferred<unknown>();
-        http.apiPOST.mockRejectedValueOnce(new Error("x")).mockRejectedValueOnce(new Error("x")).mockRejectedValueOnce(new Error("x"));
-        http.apiPOST.mockReturnValueOnce(second.promise);
-        const m = scope.run(() => useUpsertMobilityPre())!;
-        m.mutate({ date: DATE, checked: ["a"] });
-        m.mutate({ date: DATE, checked: ["a", "b"] });
-        await flushRetries();
-        expect(get().logged_pre_mobility?.checked).toEqual(["a", "b"]);
-        second.resolve({ mobility: { title: "Pre", items: ["a", "b"], checked: ["a", "b"] } });
-        await flush();
-        expect(get().logged_pre_mobility?.checked).toEqual(["a", "b"]);
-    });
-
-    it("#4 stacked cardio saves that both fail leave no cardio", async () => {
-        qc.setQueryData(KEY, day());
-        http.apiPOST.mockRejectedValue(new Error("offline"));
-        const m = scope.run(() => useUpsertCardio())!;
-        m.mutate({ date: DATE, minutes: 20 });
-        m.mutate({ date: DATE, minutes: 30 });
-        await flushRetries();
-        await flushRetries();
-        expect(get().logged_cardio).toBeNull();
     });
 
     it("#6 switch plan toasts the server's message", async () => {
@@ -278,8 +186,8 @@ describe("review fixes (nfix)", () => {
         // A pending sibling on the day (stands in for the first set create) that has patched the row.
         const sib = deferred<unknown>();
         http.apiPOST.mockReturnValueOnce(sib.promise);
-        const tick = scope.run(() => useUpsertMobilityPre())!;
-        tick.mutate({ date: DATE, checked: ["a"] });
+        const other = scope.run(() => useAddExerciseToWorkout())!;
+        other.mutate({ date: DATE, exerciseId: 6, exercise: ex(6) });
         await flush();
         const pendingSet = { ID: 0, client_id: "c1", reps: 5, weight: 100 } as unknown as LoggedExercise["sets"][number];
         qc.setQueryData<WorkoutLogsPreviousResponse>(KEY, (d) => ({

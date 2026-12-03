@@ -5,8 +5,6 @@ import (
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
 	"testing"
-
-	"gorm.io/gorm"
 )
 
 func TestUpdateWorkoutPlanID_clearsPlan(t *testing.T) {
@@ -29,33 +27,5 @@ func TestUpdateWorkoutPlanID_clearsPlan(t *testing.T) {
 	}
 	if reloaded.WorkoutPlanID != nil {
 		t.Fatalf("expected nil plan id, got %+v", reloaded.WorkoutPlanID)
-	}
-}
-
-func TestUpdatePostMobilityChecked(t *testing.T) {
-	db := testutil.SetupTestDB(t)
-	ctx := testutil.Ctx(db)
-	wl := models.WorkoutLog{}
-	if err := db.Create(&wl).Error; err != nil {
-		t.Fatal(err)
-	}
-	checked := []string{"hip", "shoulder"}
-	if err := workoutrepo.UpdatePostMobilityChecked(ctx, wl.ID, checked); err != nil {
-		t.Fatal(err)
-	}
-	var reloaded models.WorkoutLog
-	if err := db.First(&reloaded, wl.ID).Error; err != nil {
-		t.Fatal(err)
-	}
-	if len(reloaded.PostMobilityChecked) != 2 {
-		t.Fatalf("got %+v", reloaded.PostMobilityChecked)
-	}
-}
-
-func TestUpdatePreMobilityChecked_notFound(t *testing.T) {
-	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	err := workoutrepo.UpdatePreMobilityChecked(ctx, 9999, []string{"a"})
-	if err != gorm.ErrRecordNotFound {
-		t.Fatalf("expected not found, got %v", err)
 	}
 }

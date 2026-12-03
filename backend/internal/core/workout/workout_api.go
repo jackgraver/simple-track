@@ -31,8 +31,13 @@ func RegisterRoutes(router *gin.Engine, authMiddleware gin.HandlerFunc) {
 			plans.PUT("/:id/exercises/reorder", controller.ReorderPlanExercises)
 			plans.POST("/:id/assign-day", controller.AssignPlanToDay)
 			plans.DELETE("/:id/assign-day", controller.UnassignPlanFromDay)
-			plans.PUT("/:id/planned-cardio", controller.SetPlannedCardio)
-			plans.PUT("/:id/planned-mobility", controller.SetPlannedMobility)
+			plans.POST("/:id/blocks", controller.CreatePlanBlock)
+			plans.PUT("/:id/blocks/reorder", controller.ReorderPlanBlocks)
+			plans.PATCH("/:id/blocks/:blockId", controller.UpdatePlanBlock)
+			plans.DELETE("/:id/blocks/:blockId", controller.DeletePlanBlock)
+			plans.POST("/:id/blocks/:blockId/exercises", controller.AddExerciseToPlanBlock)
+			plans.PUT("/:id/blocks/:blockId/exercises/reorder", controller.ReorderPlanBlockExercises)
+			plans.DELETE("/:id/blocks/:blockId/exercises/:exerciseId", controller.RemoveExerciseFromPlanBlock)
 		}
 		exercises := group.Group("/exercises")
 		{
@@ -60,10 +65,14 @@ func RegisterRoutes(router *gin.Engine, authMiddleware gin.HandlerFunc) {
 			logs.GET("/month", controller.GetWorkoutMonth)
 			logs.GET("/previous", controller.GetPreviousWorkout)
 			logs.GET("/activity", controller.GetWorkoutActivity)
-			logs.POST("/cardio", controller.UpsertCardio)
-			logs.POST("/mobility/pre", controller.UpsertMobilityPre)
-			logs.POST("/mobility/post", controller.UpsertMobilityPost)
 			logs.PATCH("/switch-plan", controller.SwitchPlan)
+			logs.POST("/blocks", controller.AddLogBlock)
+			logs.PATCH("/blocks/:blockId", controller.UpdateLogBlock)
+			logs.DELETE("/blocks/:blockId", controller.DeleteLogBlock)
+			logs.PUT("/blocks/:blockId/cardio", controller.UpsertLogBlockCardio)
+			logs.PUT("/blocks/:blockId/mobility", controller.SetLogBlockMobility)
+			logs.POST("/blocks/:blockId/exercises", controller.AddExerciseToLogBlock)
+			logs.DELETE("/blocks/:blockId/exercises/:exerciseId", controller.RemoveExerciseFromLogBlock)
 		}
 	}
 }

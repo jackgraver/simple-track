@@ -4,6 +4,7 @@ import {
     assignedDays,
     buildWeek,
     formatWeekSummary,
+    isPlanSetUp,
     pickDefaultProgram,
     planMeta,
     weekSummary,
@@ -18,11 +19,17 @@ function plan(id: number, name: string, days: number[] | null, exercises = 4, ex
         day_of_week: days?.[0] ?? null,
         assigned_days: days ?? undefined,
         exercises: ex(exercises),
+        blocks: [{ id: id * 10, workout_plan_id: id, position: 0, type: "lifts", label: "" }],
         ...extra,
     } as WorkoutPlan;
 }
 
-const ppl = [plan(1, "Push", [1]), plan(2, "Pull", [3], 4, { planned_cardio_type: "Bike", planned_cardio_minutes: 15 }), plan(3, "Legs", [5])];
+const ppl = [plan(1, "Push", [1]), plan(2, "Pull", [3], 4, {
+        blocks: [
+            { id: 20, workout_plan_id: 2, position: 0, type: "lifts", label: "" },
+            { id: 21, workout_plan_id: 2, position: 1, type: "cardio", label: "", cardio_type: "Bike", cardio_minutes: 15 },
+        ],
+    }), plan(3, "Legs", [5])];
 
 describe("assignedDays", () => {
     it("prefers assigned_days and falls back to day_of_week", () => {
@@ -65,6 +72,18 @@ describe("planMeta", () => {
     it("describes exercises and cardio", () => {
         expect(planMeta(ppl[1]!)).toEqual(["4 exercises", "Bike 15 min"]);
         expect(planMeta(plan(9, "X", [], 1))).toEqual(["1 exercise"]);
+    });
+
+    it("says nothing about a routine with no blocks", () => {
+        expect(planMeta(plan(9, "X", [], 0, { blocks: [] }))).toEqual([]);
+    });
+});
+
+describe("isPlanSetUp", () => {
+    it("needs at least one block", () => {
+        expect(isPlanSetUp(ppl[0]!)).toBe(true);
+        expect(isPlanSetUp(plan(9, "X", [], 0, { blocks: [] }))).toBe(false);
+        expect(isPlanSetUp(plan(9, "X", [], 0, { blocks: undefined }))).toBe(false);
     });
 });
 

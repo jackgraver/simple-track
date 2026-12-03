@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExerciseGroup } from "../../store/useWorkoutStore";
-import { buildWorkoutSteps } from "../../domain/workoutSteps";
-import { buildUpNext, openingWeight } from "./upNext";
+import { liftPreview, openingWeight } from "./upNext";
 
 const set = (weight: number, reps: number) => ({ weight, reps }) as never;
 const group = (id: number, name: string, prev: [number, number][], logged: [number, number][] = [], rollover = 10): ExerciseGroup =>
@@ -25,20 +24,13 @@ describe("openingWeight", () => {
     });
 });
 
-describe("buildUpNext", () => {
-    const log = [
-        group(1, "Incline Press", [[100, 10]], [[105, 10]]),
-        group(2, "Seated Row", [[120, 10], [120, 9]]),
-        group(3, "Chest Fly", []),
-        group(4, "Lat Pulldown", [[130, 10]]),
-    ];
-    const steps = buildWorkoutSteps({ log, plannedCardio: { type: "Bike", minutes: 10 } });
-
-    it("skips done and current exercises, keeps plan order, ends with cardio", () => {
-        const items = buildUpNext(steps, log, 2);
-        expect(items.map((i) => i.name)).toEqual(["Chest Fly", "Lat Pulldown", "Bike"]);
-        expect(items[1]).toMatchObject({ weight: 135, exerciseId: 4, detail: "Last 130 lb × 10" });
-        expect(items[1].machineSettings).toEqual([{ label: "Seat", value: "4" }]);
-        expect(items[0]).toMatchObject({ weight: null, detail: "No history" });
+describe("liftPreview", () => {
+    it("shows the opening weight, last session and machine settings", () => {
+        expect(liftPreview(group(4, "Lat Pulldown", [[130, 10]]))).toMatchObject({
+            weight: 135,
+            detail: "Last 130 lb × 10",
+            machineSettings: [{ label: "Seat", value: "4" }],
+        });
+        expect(liftPreview(group(3, "Chest Fly", []))).toMatchObject({ weight: null, detail: "No history" });
     });
 });

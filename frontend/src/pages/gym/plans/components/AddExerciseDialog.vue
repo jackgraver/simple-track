@@ -4,20 +4,21 @@ import { getApiErrorMessage } from "~/api/httpError";
 import type { WorkoutPlan, Exercise } from "~/types/workout";
 import SearchList from "~/shared/SearchList.vue";
 import { toast } from "~/composables/toast/useToast";
-import { useAddRoutineExercise, useCreateExercise } from "~/api/workout/routines";
+import { useAddBlockExercise, useCreateExercise } from "~/api/workout/routines";
 
 const props = defineProps<{
     plan: WorkoutPlan;
+    blockId: number;
     onResolve?: (result: boolean) => void;
     onCancel?: () => void;
 }>();
 
-const addToPlan = useAddRoutineExercise();
+const addToPlan = useAddBlockExercise();
 const createExerciseMutation = useCreateExercise();
 
-/** Optimistic: the row is in the routine at once and the dialog closes; a failure rolls back with Retry. */
+/** Optimistic: the row is in the block at once and the dialog closes; a failure rolls back with Retry. */
 const addExerciseToPlan = async (exercise: Exercise): Promise<boolean> => {
-    addToPlan.mutate({ planId: props.plan.ID, exercise });
+    addToPlan.mutate({ planId: props.plan.ID, blockId: props.blockId, exercise });
     props.onResolve?.(true);
     return true;
 };

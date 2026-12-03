@@ -41,29 +41,6 @@ func GetWorkoutMonth(c *gin.Context) {
 	c.JSON(http.StatusOK, data)
 }
 
-type upsertCardioRequest struct {
-	Minutes int    `json:"minutes" binding:"required,gte=0"`
-	Type    string `json:"type"`
-	Notes   string `json:"notes"`
-}
-
-func UpsertCardio(c *gin.Context) {
-	offset := utils.GetDayOffset(c)
-	var req upsertCardioRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
-		return
-	}
-
-	cardio, err := services.UpsertCardio(c.Request.Context(), offset, req.Minutes, req.Type, req.Notes)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"cardio": cardio})
-}
-
 func GetPreviousWorkout(c *gin.Context) {
 	offset := utils.GetDayOffset(c)
 	payload, err := services.GetPreviousWorkoutView(c.Request.Context(), offset)
@@ -119,38 +96,4 @@ func GetWorkoutActivity(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, data)
-}
-
-type upsertMobilityRequest struct {
-	Checked []string `json:"checked"`
-}
-
-func UpsertMobilityPre(c *gin.Context) {
-	offset := utils.GetDayOffset(c)
-	var req upsertMobilityRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
-		return
-	}
-	view, err := services.UpsertMobilityPre(c.Request.Context(), offset, req.Checked)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"mobility": view})
-}
-
-func UpsertMobilityPost(c *gin.Context) {
-	offset := utils.GetDayOffset(c)
-	var req upsertMobilityRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
-		return
-	}
-	view, err := services.UpsertMobilityPost(c.Request.Context(), offset, req.Checked)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"mobility": view})
 }

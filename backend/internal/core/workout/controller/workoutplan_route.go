@@ -238,55 +238,6 @@ func AssignPlanToDay(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
 }
 
-type plannedCardioBody struct {
-	Type    string `json:"type"`
-	Minutes int    `json:"minutes"`
-}
-
-func SetPlannedCardio(c *gin.Context) {
-	planIDStr := c.Param("id")
-	planID, err := strconv.ParseUint(planIDStr, 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid plan ID")
-		return
-	}
-	var body plannedCardioBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
-		return
-	}
-	plan, err := services.SetPlannedCardio(c.Request.Context(), uint(planID), body.Type, body.Minutes)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"plan": plan})
-}
-
-type plannedMobilityBody struct {
-	PreMobilityItems  []string `json:"pre_mobility_items"`
-	PostMobilityItems []string `json:"post_mobility_items"`
-}
-
-func SetPlannedMobility(c *gin.Context) {
-	planID, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid plan ID")
-		return
-	}
-	var body plannedMobilityBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
-		return
-	}
-	plan, err := services.SetPlannedMobility(c.Request.Context(), uint(planID), body.PreMobilityItems, body.PostMobilityItems)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"plan": plan})
-}
-
 func UnassignPlanFromDay(c *gin.Context) {
 	planIDStr := c.Param("id")
 	planID, err := strconv.ParseUint(planIDStr, 10, 32)

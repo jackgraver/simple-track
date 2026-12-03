@@ -63,12 +63,7 @@ function day(benchLogged?: LoggedExercise): WorkoutLogsPreviousResponse {
     return {
         day: { ID: 3 } as WorkoutLogsPreviousResponse["day"],
         planned_exercises: [{ planned: exercise, logged: benchLogged }],
-        planned_cardio: null,
-        logged_cardio: null,
-        planned_pre_mobility: null,
-        logged_pre_mobility: null,
-        planned_post_mobility: null,
-        logged_post_mobility: null,
+        blocks: [],
     };
 }
 const deleteOk = { success: true, deleted: false, logged_exercise_id: 77, exercise_removed: false };

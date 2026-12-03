@@ -152,8 +152,12 @@ func seedGym(tx *gorm.DB) error {
 		if err := tx.Create(&workm.WorkoutPlanDay{Owner: o, WorkoutPlanID: wp.ID, DayOfWeek: day}).Error; err != nil {
 			return err
 		}
+		lifts := workm.WorkoutPlanBlock{Owner: o, WorkoutPlanID: wp.ID, Position: 0, Type: workm.BlockTypeLifts}
+		if err := tx.Create(&lifts).Error; err != nil {
+			return err
+		}
 		for order, ei := range p.idx {
-			if err := tx.Create(&workm.WorkoutPlanExercise{Owner: o, WorkoutPlanID: wp.ID, ExerciseID: exs[ei].ID, DisplayOrder: order}).Error; err != nil {
+			if err := tx.Create(&workm.WorkoutPlanExercise{Owner: o, WorkoutPlanID: wp.ID, BlockID: &lifts.ID, ExerciseID: exs[ei].ID, DisplayOrder: order}).Error; err != nil {
 				return err
 			}
 		}

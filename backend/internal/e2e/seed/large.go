@@ -70,8 +70,10 @@ func largeGym(tx *gorm.DB) error {
 		return err
 	}
 	byPlan := map[uint][]uint{}
+	liftsBlock := map[uint]*uint{}
 	for _, pe := range pes {
 		byPlan[pe.WorkoutPlanID] = append(byPlan[pe.WorkoutPlanID], pe.ExerciseID)
+		liftsBlock[pe.WorkoutPlanID] = pe.BlockID
 	}
 	byWeekday := map[time.Weekday]workm.WorkoutPlan{}
 	for _, p := range plans {
@@ -99,10 +101,20 @@ func largeGym(tx *gorm.DB) error {
 		return fmt.Errorf("workout logs: %w", err)
 	}
 
-	var les []workm.LoggedExercise
+	blocks := make([]workm.WorkoutLogBlock, 0, len(logs))
 	for _, l := range logs {
+		done := l.Date
+		blocks = append(blocks, workm.WorkoutLogBlock{Owner: o, WorkoutLogID: l.ID, PlanBlockID: liftsBlock[*l.WorkoutPlanID],
+			Position: 0, Type: workm.BlockTypeLifts, DoneAt: &done})
+	}
+	if err := tx.CreateInBatches(&blocks, batch).Error; err != nil {
+		return fmt.Errorf("workout log blocks: %w", err)
+	}
+
+	var les []workm.LoggedExercise
+	for i, l := range logs {
 		for _, ex := range byPlan[*l.WorkoutPlanID] {
-			les = append(les, workm.LoggedExercise{Owner: o, WorkoutLogID: l.ID, ExerciseID: ex})
+			les = append(les, workm.LoggedExercise{Owner: o, WorkoutLogID: l.ID, LogBlockID: &blocks[i].ID, ExerciseID: ex})
 		}
 	}
 	if err := tx.CreateInBatches(&les, batch).Error; err != nil {
