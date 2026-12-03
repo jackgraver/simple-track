@@ -21,7 +21,7 @@ const id = useId();
             <div class="flex items-start justify-between gap-3">
                 <h2 :id="id" class="m-0 -mt-1.5 flex min-w-0 flex-col text-base font-semibold text-fg">
                     <span class="truncate leading-6">{{ title }}</span>
-                    <span v-if="meta" class="truncate text-xs leading-4 font-normal text-fg-muted">{{ meta }}</span>
+                    <span v-if="meta" class="ml-px truncate text-xs leading-4 font-normal text-fg-muted">{{ meta }}</span>
                 </h2>
                 <div v-if="$slots.actions" class="-mt-2.5 flex shrink-0 items-center gap-2 lg:-mt-1"><slot name="actions" /></div>
             </div>
