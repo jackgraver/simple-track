@@ -16,6 +16,7 @@ const props = defineProps<{
     n: number;
     open: boolean;
     current: boolean;
+    last: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -71,14 +72,24 @@ const toggleItem = (item: string) => {
     emit("set-mobility", mobilityItems.value.filter((i) => next.has(i)));
 };
 
-const doneVariant = computed(() => (props.current ? "primary" : "secondary"));
 const cardioLogged = computed(() => (props.block.cardio?.minutes ?? 0) > 0);
+const workDone = computed(() => {
+    if (props.block.type === "lifts") return lifts.value.length > 0 && left.value.length === 0;
+    if (props.block.type === "mobility") return mobilityItems.value.length > 0 && mobilityItems.value.every((i) => checked.value.has(i));
+    return cardioLogged.value;
+});
+const doneVariant = computed(() => (workDone.value ? "primary" : "secondary"));
+const railClass = computed(() => (done.value ? "bg-success/40" : "bg-line-strong"));
+const bodyClass = computed(() => {
+    if (props.last) return props.open ? "pt-1" : "";
+    return props.open ? "pt-1 pb-8" : "pb-3";
+});
 const cardioSubtitle = computed(() => blockDetail(props.block));
 </script>
 
 <template>
-    <section class="flex flex-col gap-3" :aria-label="name">
-        <List>
+    <section class="grid grid-cols-[2.75rem_1fr]" :aria-label="name">
+        <List class="col-span-2 overflow-hidden rounded-control">
             <ListRow flush :aria-expanded="open" @click="emit('toggle')">
                 <template #leading><StepMarker :n="n" :state="marker" /></template>
                 <span class="font-semibold">{{ name }}</span>
@@ -92,82 +103,87 @@ const cardioSubtitle = computed(() => blockDetail(props.block));
             </ListRow>
         </List>
 
-        <template v-if="open">
-            <template v-if="block.type === 'lifts'">
-                <section v-if="upNext" class="flex flex-col gap-2" aria-label="Up next">
-                    <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">Up next</h3>
-                    <Card padding="none" class="overflow-hidden ring-2 ring-accent">
-                        <List>
-                            <SessionStepRow
-                                :name="upNext.name"
-                                :subtitle="upNextSubtitle(upNext)"
-                                :badge="overloadBadge(upNext)"
-                                :menu="rowMenu"
-                                featured
-                                @select="emit('open-exercise', upNext.exerciseId)"
-                                @menu="onRowMenu(upNext, $event)"
-                            />
-                        </List>
-                    </Card>
-                </section>
-                <section v-if="others.length" class="flex flex-col gap-2" aria-label="Also left">
-                    <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">{{ othersHeading }}</h3>
-                    <Card padding="none" class="overflow-hidden">
-                        <List>
-                            <SessionStepRow
-                                v-for="l in others"
-                                :key="l.key"
-                                :name="l.name"
-                                :subtitle="upNextSubtitle(l)"
-                                :menu="rowMenu"
-                                @select="emit('open-exercise', l.exerciseId)"
-                                @menu="onRowMenu(l, $event)"
-                            />
-                        </List>
-                    </Card>
-                </section>
-                <section v-if="logged.length" class="flex flex-col gap-2" aria-label="Done">
-                    <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h3>
-                    <Card padding="none" class="overflow-hidden">
-                        <List>
-                            <SessionStepRow
-                                v-for="l in logged"
-                                :key="l.key"
-                                :name="l.name"
-                                :subtitle="l.detail"
-                                done
-                                @select="emit('open-exercise', l.exerciseId)"
-                            />
-                        </List>
-                    </Card>
-                </section>
-                <Combobox
-                    :options="exerciseOptions"
-                    :has-more="hasNextPage ?? false"
-                    :loading="isFetching"
-                    placeholder="Add an exercise…"
-                    @select="addExercise"
-                    @load-more="() => hasNextPage && fetchNextPage()"
-                    @search="(q: string) => (exerciseSearch = q)"
-                />
+        <div class="flex flex-col items-center" aria-hidden="true">
+            <span v-if="!last" class="w-px flex-1" :class="railClass" />
+        </div>
+        <div class="flex min-w-0 flex-col gap-4" :class="bodyClass">
+            <template v-if="open">
+                <template v-if="block.type === 'lifts'">
+                    <section v-if="upNext" class="flex flex-col gap-2" aria-label="Up next">
+                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">Up next</h3>
+                        <Card padding="none" class="overflow-hidden ring-2 ring-accent">
+                            <List>
+                                <SessionStepRow
+                                    :name="upNext.name"
+                                    :subtitle="upNextSubtitle(upNext)"
+                                    :badge="overloadBadge(upNext)"
+                                    :menu="rowMenu"
+                                    featured
+                                    @select="emit('open-exercise', upNext.exerciseId)"
+                                    @menu="onRowMenu(upNext, $event)"
+                                />
+                            </List>
+                        </Card>
+                    </section>
+                    <section v-if="others.length" class="flex flex-col gap-2" aria-label="Also left">
+                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">{{ othersHeading }}</h3>
+                        <Card padding="none" class="overflow-hidden">
+                            <List>
+                                <SessionStepRow
+                                    v-for="l in others"
+                                    :key="l.key"
+                                    :name="l.name"
+                                    :subtitle="upNextSubtitle(l)"
+                                    :menu="rowMenu"
+                                    @select="emit('open-exercise', l.exerciseId)"
+                                    @menu="onRowMenu(l, $event)"
+                                />
+                            </List>
+                        </Card>
+                    </section>
+                    <section v-if="logged.length" class="flex flex-col gap-2" aria-label="Done">
+                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h3>
+                        <Card padding="none" class="overflow-hidden">
+                            <List>
+                                <SessionStepRow
+                                    v-for="l in logged"
+                                    :key="l.key"
+                                    :name="l.name"
+                                    :subtitle="l.detail"
+                                    done
+                                    @select="emit('open-exercise', l.exerciseId)"
+                                />
+                            </List>
+                        </Card>
+                    </section>
+                    <Combobox
+                        :options="exerciseOptions"
+                        :has-more="hasNextPage ?? false"
+                        :loading="isFetching"
+                        placeholder="Add an exercise…"
+                        @select="addExercise"
+                        @load-more="() => hasNextPage && fetchNextPage()"
+                        @search="(q: string) => (exerciseSearch = q)"
+                    />
+                </template>
+
+                <Card v-else-if="block.type === 'mobility'" padding="none" class="overflow-hidden">
+                    <List>
+                        <li v-for="item in mobilityItems" :key="item" class="px-3 lg:px-4">
+                            <Checkbox :model-value="checked.has(item)" :label="item" @update:model-value="toggleItem(item)" />
+                        </li>
+                    </List>
+                </Card>
+
+                <Card v-else padding="none" class="overflow-hidden">
+                    <List>
+                        <SessionStepRow :name="name" :subtitle="cardioSubtitle" :done="cardioLogged" @select="emit('open-cardio')" />
+                    </List>
+                </Card>
+
+                <Button v-if="!done" :variant="doneVariant" block @click="emit('set-done', true)">Done with this block</Button>
+                <Button v-else variant="ghost" size="sm" class="self-start" @click="emit('set-done', false)">Not done yet</Button>
             </template>
-
-            <Card v-else-if="block.type === 'mobility'" padding="none" class="overflow-hidden">
-                <List>
-                    <li v-for="item in mobilityItems" :key="item" class="px-3 lg:px-4">
-                        <Checkbox :model-value="checked.has(item)" :label="item" @update:model-value="toggleItem(item)" />
-                    </li>
-                </List>
-            </Card>
-
-            <Card v-else padding="none" class="overflow-hidden">
-                <List>
-                    <SessionStepRow :name="name" :subtitle="cardioSubtitle" :done="cardioLogged" @select="emit('open-cardio')" />
-                </List>
-            </Card>
-
-            <Button v-if="!done" :variant="doneVariant" size="lg" block @click="emit('set-done', true)">Done with this block</Button>
-            <Button v-else variant="ghost" block @click="emit('set-done', false)">Not done yet</Button>
-        </template>
+        </div>
     </section>
 </template>
