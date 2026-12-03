@@ -19,7 +19,7 @@ const id = useId();
         </div>
         <div class="flex min-w-0 flex-col gap-3" :class="last ? '' : 'pb-8'">
             <div class="flex items-start justify-between gap-3">
-                <h2 :id="id" class="m-0 flex min-w-0 flex-col text-base font-semibold text-fg">
+                <h2 :id="id" class="m-0 -mt-0.5 flex min-w-0 flex-col text-base font-semibold text-fg">
                     <span class="truncate leading-6">{{ title }}</span>
                     <span v-if="meta" class="truncate text-xs leading-4 font-normal text-fg-muted">{{ meta }}</span>
                 </h2>
