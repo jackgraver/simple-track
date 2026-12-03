@@ -31,8 +31,8 @@ export type DayToggle = {
     short: string;
     name: string;
     on: boolean;
-    /** Another routine in the same program that has this day, if any. */
-    takenBy: WorkoutPlan | null;
+    /** The program's other routines on this day. */
+    others: WorkoutPlan[];
 };
 
 /** The seven day toggles for a routine, Sunday first like the week board and /gym. */
@@ -43,7 +43,7 @@ export function dayToggles(plan: WorkoutPlan, programPlans: WorkoutPlan[]): DayT
         short: DAY_SHORT[dow] ?? "",
         name: DAY_NAMES[dow] ?? "",
         on: mine.has(dow),
-        takenBy: programPlans.find((p) => p.ID !== plan.ID && assignedDays(p).includes(dow)) ?? null,
+        others: programPlans.filter((p) => p.ID !== plan.ID && assignedDays(p).includes(dow)),
     }));
 }
 
@@ -56,8 +56,8 @@ export function formatDays(toggles: DayToggle[]): string {
 /** Other routines' days, for context under the toggles: "Wed Pull · Fri Legs". */
 export function otherDaysLine(toggles: DayToggle[]): string {
     return toggles
-        .filter((t) => t.takenBy)
-        .map((t) => `${t.short} ${t.takenBy?.name ?? ""}`)
+        .filter((t) => t.others.length)
+        .map((t) => `${t.short} ${t.others.map((p) => p.name).join(" + ")}`)
         .join(" · ");
 }
 

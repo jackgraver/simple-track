@@ -24,10 +24,11 @@ function dayCell(page: Page, isMobile: boolean, dow: number) {
     : page.getByRole('button', { name: new RegExp(`^${name}: `) });
 }
 
-/** What the schedule shows on a weekday: "Rest" or the routine name. */
+/** What the schedule shows on a weekday: "Rest" or the routine names ("Push + Legs"). */
 async function expectDay(page: Page, isMobile: boolean, dow: number, routine: string | null) {
   const cell = dayCell(page, isMobile, dow);
-  if (isMobile) await expect(cell).toHaveAccessibleName(new RegExp(`^${DAYS[dow].slice(0, 3)} ${routine ?? 'Rest'}\\b`));
+  const shown = (routine ?? 'Rest').replace(/[+]/g, '\\+');
+  if (isMobile) await expect(cell).toHaveAccessibleName(new RegExp(`^${DAYS[dow].slice(0, 3)} ${shown}\\b`));
   else await expect(cell).toHaveAccessibleName(`${DAYS[dow]}: ${routine ?? 'rest day'}. Choose routine`);
 }
 
@@ -334,8 +335,9 @@ test.describe('gym plans: scheduling', { tag: ['@gym'] }, () => {
     await expect(picker.getByRole('button', { name: /^Pull\b/ })).toContainText('also Wed');
     const assigned = waitForApi(page, 'POST /workout/plans/:id/assign-day');
     await picker.getByRole('button', { name: /^Pull\b/ }).click();
-    await expectDay(page, isMobile, 5, 'Pull');
     await assigned;
+    await page.keyboard.press('Escape');
+    await expectDay(page, isMobile, 5, 'Pull');
     await page.reload();
     await expectDay(page, isMobile, 5, 'Pull');
     await expectDay(page, isMobile, 3, 'Pull'); // a routine can be on several days
@@ -357,36 +359,47 @@ test.describe('gym plans: scheduling', { tag: ['@gym'] }, () => {
     expect(await count(db, `workout_plan_exercises WHERE workout_plan_id = $1`, [PUSH])).toBe(4);
   });
 
-  test('routine page: a day taken by another routine moves after confirming', async ({ page, isMobile }) => {
-    await openRoutine(page, LEGS, 'Legs');
-    // Monday is Push's: the toggle says so, and taking it asks first.
-    const monday = page.getByRole('button', { name: 'Monday (Push)' });
-    await expect(monday).toHaveAttribute('aria-pressed', 'false');
-    await monday.click();
-    const confirm = page.getByRole('dialog', { name: 'Move Monday to Legs?' });
-    await expect(confirm).toContainText('Monday is Push now. Push keeps its other days.');
+  test('day picker: a day takes a second routine, and tapping one again takes it off', async ({ page, isMobile, db }) => {
+    await openSchedule(page);
+    await dayCell(page, isMobile, 1).click();
+    const picker = page.getByRole('dialog', { name: 'Monday' });
     const assigned = waitForApi(page, 'POST /workout/plans/:id/assign-day');
-    await confirm.getByRole('button', { name: 'Move to Legs' }).click();
-    await expect(page.getByRole('button', { name: 'Monday', pressed: true })).toBeVisible();
+    await picker.getByRole('button', { name: /^Legs\b/ }).click();
+    await assigned;
+    await expect(picker.getByRole('button', { name: /^Push\b/ })).toContainText('On this day');
+    await expect(picker.getByRole('button', { name: /^Legs\b/ })).toContainText('On this day');
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await expectDay(page, isMobile, 1, 'Push + Legs');
+    await expectDay(page, isMobile, 4, 'Legs');
+
+    await dayCell(page, isMobile, 1).click();
+    const cleared = waitForApi(page, 'DELETE /workout/plans/:id/assign-day');
+    await page.getByRole('dialog', { name: 'Monday' }).getByRole('button', { name: /^Push\b/ }).click();
+    await cleared;
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await expectDay(page, isMobile, 1, 'Legs');
+    expect(await count(db, `workout_plan_days WHERE day_of_week = 1`)).toBe(1);
+  });
+
+  test('routine page: a day another routine is on can be added without moving it', async ({ page, isMobile, db }) => {
+    await openRoutine(page, LEGS, 'Legs');
+    const monday = page.getByRole('button', { name: 'Monday, also Push' });
+    await expect(monday).toHaveAttribute('aria-pressed', 'false');
+    const assigned = waitForApi(page, 'POST /workout/plans/:id/assign-day');
+    await monday.click();
     await assigned;
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Monday', pressed: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Monday, also Push' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('button', { name: 'Thursday', pressed: true })).toBeVisible();
 
     await openSchedule(page);
-    await expectDay(page, isMobile, 1, 'Legs');
+    await expectDay(page, isMobile, 1, 'Push + Legs');
     await expectDay(page, isMobile, 4, 'Legs');
-    await expect(page.getByRole('button', { name: 'Open Push' })).toBeVisible(); // unscheduled, not deleted
+    expect(await count(db, `workout_plan_days WHERE day_of_week = 1`)).toBe(2);
     await page.goto('/gym');
-    await expect(stripDay(page, 1)).toHaveAccessibleName(/^Monday, January 12, Legs\b/);
-  });
-
-  test('routine page: cancelling the move leaves both routines as they were', async ({ page }) => {
-    await openRoutine(page, LEGS, 'Legs');
-    await page.getByRole('button', { name: 'Monday (Push)' }).click();
-    await page.getByRole('dialog', { name: 'Move Monday to Legs?' }).getByRole('button', { name: 'Cancel' }).click();
-    await page.reload();
-    await expect(page.getByRole('button', { name: 'Monday (Push)' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(stripDay(page, 1)).toHaveAccessibleName(/^Monday, January 12, Push\b/);
   });
 
   test('drag a routine from the library onto a day (desktop)', async ({ page, isMobile }) => {
@@ -406,7 +419,7 @@ test.describe('gym plans: scheduling', { tag: ['@gym'] }, () => {
     await openSchedule(page);
     const assigned = waitForApi(page, 'POST /workout/plans/:id/assign-day');
     const cleared = waitForApi(page, 'DELETE /workout/plans/:id/assign-day');
-    await dayCell(page, false, 3).dragTo(dayCell(page, false, 2));
+    await dayCell(page, false, 3).getByText('Pull', { exact: true }).dragTo(dayCell(page, false, 2));
     await assigned;
     await cleared;
     await page.reload();

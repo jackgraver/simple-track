@@ -27,13 +27,9 @@ export function patchRoutine(data: ProgramsData, planId: number, patch: (p: Work
     return mapPlans(data, (p) => (p.ID === planId ? patch(p) : p));
 }
 
-/** Put a routine on `dow`; the program's other routines lose that day (the backend does the same). */
+/** Put a routine on `dow`. A day can hold several routines; the program's others keep theirs. */
 export function assignDay(data: ProgramsData, planId: number, dow: number): ProgramsData {
-    return mapPlans(data, (p, prog) => {
-        if (!prog.plans.some((x) => x.ID === planId)) return p;
-        if (p.ID === planId) return withDays(p, [...daysOf(p), dow]);
-        return daysOf(p).includes(dow) ? withDays(p, daysOf(p).filter((d) => d !== dow)) : p;
-    });
+    return patchRoutine(data, planId, (p) => withDays(p, [...daysOf(p), dow]));
 }
 
 export function unassignDay(data: ProgramsData, planId: number, dow: number): ProgramsData {
@@ -55,12 +51,6 @@ export function restoreFields(
         for (const f of fields) next[f] = old[f];
         return next as unknown as WorkoutPlan;
     });
-}
-
-/** Routines affected by assigning `dow` to `planId`: itself plus whoever held the day in its program. */
-export function assignAffected(snapshot: ProgramsData, planId: number, dow: number): number[] {
-    const prog = snapshot.programs.find((g) => g.plans.some((p) => p.ID === planId));
-    return [planId, ...(prog?.plans ?? []).filter((p) => daysOf(p).includes(dow)).map((p) => p.ID)];
 }
 
 export const ASSIGN_FIELDS: (keyof WorkoutPlan)[] = ["assigned_days", "day_of_week"];

@@ -172,21 +172,14 @@ const removeRoutine = async () => {
 const assign = useAssignPlanDay();
 const unassign = useUnassignPlanDay();
 
-const toggleDay = async (t: DayToggle) => {
+const toggleDay = (t: DayToggle) => {
     const p = plan.value;
     if (!p) return;
-    if (!t.on && t.takenBy) {
-        const ok = await dialogManager.confirm({
-            title: `Move ${t.name} to ${p.name}?`,
-            message: `${t.name} is ${t.takenBy.name} now. ${t.takenBy.name} keeps its other days.`,
-            confirmText: `Move to ${p.name}`,
-            cancelText: "Cancel",
-        });
-        if (!ok) return;
-    }
     if (t.on) unassign.mutate({ planId: p.ID, dayOfWeek: t.dow });
     else assign.mutate({ planId: p.ID, dayOfWeek: t.dow });
 };
+const dayLabel = (t: DayToggle, sep: string) =>
+    t.others.length ? `${t.name}${sep}${t.others.map((o) => o.name).join(", ")}` : t.name;
 
 // --- blocks -----------------------------------------------------------------------------------
 const blocks = computed(() => plan.value?.blocks ?? []);
@@ -418,8 +411,8 @@ const rowDragClass = (block: PlanBlock, index: number) => {
                         size="sm"
                         :variant="t.on ? 'secondary' : 'ghost'"
                         :aria-pressed="t.on"
-                        :aria-label="t.takenBy && !t.on ? `${t.name} (${t.takenBy.name})` : t.name"
-                        :title="t.takenBy && !t.on ? `${t.name}: ${t.takenBy.name}` : t.name"
+                        :aria-label="dayLabel(t, ', also ')"
+                        :title="dayLabel(t, ': also ')"
                         class="px-0 aria-pressed:border-accent aria-pressed:text-accent lg:w-14"
                         @click="toggleDay(t)"
                     >

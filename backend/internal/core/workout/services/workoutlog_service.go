@@ -563,9 +563,6 @@ func AssignPlanToDay(ctx context.Context, planID uint, dayOfWeek int) (*models.W
 		}
 		plan.WorkoutProgramID = &program.ID
 	}
-	if err := workoutrepo.UnassignOtherPlansFromProgramDay(ctx, *plan.WorkoutProgramID, dayOfWeek, planID); err != nil {
-		return nil, fmt.Errorf("failed to unassign existing plan: %w", err)
-	}
 	if err := workoutrepo.AssignWorkoutPlanToDay(ctx, planID, dayOfWeek); err != nil {
 		return nil, fmt.Errorf("failed to assign plan to day: %w", err)
 	}

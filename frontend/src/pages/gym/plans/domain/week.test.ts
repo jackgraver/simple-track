@@ -42,13 +42,19 @@ describe("assignedDays", () => {
 describe("buildWeek", () => {
     it("lays routines on a Sunday-first week and marks today", () => {
         const week = buildWeek(ppl, 4);
-        expect(week.map((s) => s.plan?.name ?? "-")).toEqual(["-", "Push", "-", "Pull", "-", "Legs", "-"]);
+        expect(week.map((s) => s.plans[0]?.name ?? "-")).toEqual(["-", "Push", "-", "Pull", "-", "Legs", "-"]);
         expect(week.filter((s) => s.isToday).map((s) => s.short)).toEqual(["Thu"]);
     });
 
     it("puts a routine on every day it is assigned", () => {
         const week = buildWeek([plan(1, "Full body", [1, 3, 5])], 0);
-        expect(week.filter((s) => s.plan).map((s) => s.dow)).toEqual([1, 3, 5]);
+        expect(week.filter((s) => s.plans.length).map((s) => s.dow)).toEqual([1, 3, 5]);
+    });
+
+    it("lists every routine on a shared day", () => {
+        const week = buildWeek([plan(1, "Push", [1]), plan(2, "Core", [1, 4])], 0);
+        expect(week[1]!.plans.map((p) => p.name)).toEqual(["Push", "Core"]);
+        expect(week[4]!.plans.map((p) => p.name)).toEqual(["Core"]);
     });
 });
 
@@ -57,6 +63,11 @@ describe("weekSummary", () => {
         const s = weekSummary(buildWeek(ppl, 0));
         expect(s).toEqual({ sessions: 3, exercises: 12, restDays: 4 });
         expect(formatWeekSummary(s)).toBe("3 sessions · 12 exercises · 4 rest days");
+    });
+
+    it("counts a day with two routines as one session", () => {
+        const s = weekSummary(buildWeek([plan(1, "Push", [1]), plan(2, "Core", [1], 2)], 0));
+        expect(s).toEqual({ sessions: 1, exercises: 6, restDays: 6 });
     });
 
     it("says so when nothing is scheduled", () => {

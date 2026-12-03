@@ -161,3 +161,38 @@ func TestGetPlanByDayPrefersActiveProgramWithPlans(t *testing.T) {
 		t.Fatalf("expected Push from the active program with plans, got %+v", plan)
 	}
 }
+
+func TestWeekdayHoldsSeveralRoutinesButEachOnce(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	var program models.WorkoutProgram
+	if err := db.Where("is_active = ?", true).First(&program).Error; err != nil {
+		t.Fatal(err)
+	}
+	push := models.WorkoutPlan{Name: "Push", WorkoutProgramID: &program.ID}
+	core := models.WorkoutPlan{Name: "Core", WorkoutProgramID: &program.ID}
+	for _, p := range []*models.WorkoutPlan{&push, &core} {
+		if err := db.Create(p).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []uint{push.ID, core.ID, push.ID} {
+		if _, err := services.AssignPlanToDay(ctx, id, 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var rows []models.WorkoutPlanDay
+	if err := db.Where("day_of_week = ?", 2).Order("workout_plan_id").Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].WorkoutPlanID != push.ID || rows[1].WorkoutPlanID != core.ID {
+		t.Fatalf("expected Push and Core once each on Tuesday, got %+v", rows)
+	}
+	plan, err := services.GetPlanByDay(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan == nil || plan.ID != push.ID {
+		t.Fatalf("expected the first routine for the day's log, got %+v", plan)
+	}
+}
