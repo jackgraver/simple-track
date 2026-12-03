@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/vue-query';
 import axios from 'axios';
 import { apiDELETE, apiPATCH, apiPOST, apiPUT } from '~/api/client';
-import { useOptimisticMutation } from '~/api/optimistic';
+import { useOptimisticMutation, useServerMutation } from '~/api/optimistic';
 import type { WorkoutLogsPreviousResponse } from '~/api/workout/api';
 import {
     addBlockExercise,
+    appendLogBlock,
+    setBlockMobilityItems,
     applyAddedBlockExercise,
     applySavedBlock,
     findBlock,
@@ -18,12 +20,15 @@ import {
     withBlockDoneAt,
     withBlockMobility,
     withBlock,
+    type AddLogBlockVars,
     type BlockCardioVars,
+    type BlockMobilityItemsVars,
     type BlockDoneVars,
     type BlockExerciseVars,
     type BlockMobilityVars,
     type SavedLogBlock,
 } from '~/api/workout/blockCache';
+import { dayParams } from '~/api/workout/dates';
 import { workoutKeys } from '~/api/workout/keys';
 import { setsScope } from '~/api/workout/queries';
 import { upsertChain } from '~/api/workout/upsertChain';
@@ -191,6 +196,46 @@ export function useRemoveExerciseFromLogBlock() {
         scope: (v) => setsScope({ date: v.date, exercise_id: v.exerciseId }),
         errorMessage: () => 'Couldn’t remove the exercise',
         retry: 1,
+        queryClient: qc,
+    });
+}
+
+export function useAddLogBlock() {
+    const qc = useQueryClient();
+    return useServerMutation<AddLogBlockVars, SavedLogBlock>({
+        mutationKey: workoutKeys.mutations.blockAdd(),
+        mutationFn: async (v) =>
+            (await apiPOST<{ block: SavedLogBlock }>('/workout/logs/blocks', { type: v.type }, { params: dayParams(v.date) }))
+                .block,
+        reconcile: (block, v, client) => {
+            client.setQueryData<Day>(workoutKeys.days.day(v.date), (day) => (day ? appendLogBlock(day, block) : day));
+        },
+        invalidate: (v) => [workoutKeys.days.day(v.date)],
+        errorMessage: () => 'Couldn’t add the block',
+        queryClient: qc,
+    });
+}
+
+export function useSetLogBlockMobilityItems() {
+    const qc = useQueryClient();
+    return useOptimisticMutation<BlockMobilityItemsVars, SavedLogBlock>({
+        mutationKey: workoutKeys.mutations.blockMobilityItems(),
+        mutationFn: async (v) =>
+            (await apiPATCH<{ block: SavedLogBlock }>(blockUrl(v.blockId), { mobility_items: v.items })).block,
+        optimistic: (v) => [
+            {
+                queryKey: workoutKeys.days.day(v.date),
+                apply: (day: Day) => setBlockMobilityItems(day, v),
+            },
+        ],
+        reconcile: (block, v, client, { siblingsPending }) => {
+            const dayKey = workoutKeys.days.day(v.date);
+            if (siblingsPending(dayKey) > 0) return;
+            client.setQueryData<Day>(dayKey, (day) => (day ? applySavedBlock(day, block) : day));
+        },
+        scope: (v) => ({ id: `block-mobility:${chainOf(v)}` }),
+        errorMessage: () => 'Couldn’t save the moves',
+        retry: 2,
         queryClient: qc,
     });
 }

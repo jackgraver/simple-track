@@ -9,6 +9,7 @@ import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import FinishWorkoutDialog from "./dialog/FinishWorkoutDialog.vue";
 import { buildBlockSteps } from "./domain/blocks";
+import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
 
 const router = useRouter();
 const route = useRoute();
@@ -22,12 +23,22 @@ const {
     removeExerciseFromBlock,
     setBlockDone,
     setBlockMobility,
+    setBlockMobilityItems,
+    addBlock,
+    addingBlock,
     refetch,
 } = useWorkoutStore(offset);
 
 const showSkeleton = useDelayedFlag(() => pending.value);
 
 const workoutName = computed(() => data.value?.day?.workout_plan?.name || "");
+
+const setupRoute = computed(() => {
+    const plan = data.value?.day?.workout_plan;
+    if (!plan || isPlanSetUp(plan)) return null;
+    if (!plan.workout_program_id) return { name: "gym-plans" };
+    return { name: "gym-program-day-detail", params: { programId: String(plan.workout_program_id), id: String(plan.ID) } };
+});
 
 const dateLabel = computed(() => {
     if (offset.value === 0) return "Today";
@@ -80,12 +91,16 @@ const addExercise = (blockId: number, exerciseId: number, exercise?: Exercise) =
             :workout-name="workoutName"
             :date-label="dateLabel"
             :blocks="blocks"
+            :setup-route="setupRoute"
+            :adding-block="addingBlock"
             @open-exercise="openExercise"
             @open-cardio="openCardio"
             @add-exercise="addExercise"
             @remove-exercise="removeExerciseFromBlock"
             @set-done="setBlockDone"
             @set-mobility="setBlockMobility"
+            @set-mobility-items="setBlockMobilityItems"
+            @add-block="addBlock"
             @finish="finish"
         />
     </div>

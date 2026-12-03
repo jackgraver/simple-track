@@ -3,6 +3,8 @@ import type { LogBlock, WorkoutLogsPreviousResponse } from "~/api/workout/api";
 import type { Exercise, LoggedExercise } from "~/types/workout";
 import {
     addBlockExercise,
+    appendLogBlock,
+    setBlockMobilityItems,
     applyAddedBlockExercise,
     removeBlockExercise,
     restoreBlockExercise,
@@ -80,5 +82,26 @@ describe("block exercises", () => {
         expect(removed.blocks[0].exercises).toEqual([{ planned: ex(1) }]);
         const back = restoreBlockExercise(restoreBlockExercise(removed, d, { blockId: 11, exerciseId: 1 }), d, { blockId: 11, exerciseId: 2 });
         expect(back.blocks[0].exercises).toEqual(d.blocks[0].exercises);
+    });
+});
+
+describe("adding and removing log blocks", () => {
+    it("appends a saved block with empty contents, once", () => {
+        const d = day([block({ id: 11 })]);
+        const saved = block({ id: 12, type: "cardio", position: 1 });
+        const added = appendLogBlock(d, saved);
+        expect(added.blocks.map((b) => b.id)).toEqual([11, 12]);
+        expect(added.blocks[1].exercises).toEqual([]);
+        expect(added.blocks[1].cardio).toBeNull();
+        expect(appendLogBlock(added, saved)).toBe(added);
+    });
+});
+
+describe("mobility items", () => {
+    it("sets the items and drops ticks of items no longer listed", () => {
+        const d = day([block({ type: "mobility", mobility_items: ["A", "B"], mobility_checked: ["A", "B"] })]);
+        const next = setBlockMobilityItems(d, { date: DATE, blockId: 11, items: ["B", "C"] });
+        expect(next.blocks[0].mobility_items).toEqual(["B", "C"]);
+        expect(next.blocks[0].mobility_checked).toEqual(["B"]);
     });
 });

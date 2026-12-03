@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ChevronDown, ChevronUp, Trash2 } from "lucide-vue-next";
+import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-vue-next";
 import type { LogBlock } from "~/api/workout/api";
 import type { Exercise } from "~/types/workout";
 import { useExercisesPaginated } from "~/api/workout/queries";
-import { Button, Card, Checkbox, Combobox, List, ListRow } from "~/shared/ui";
+import { Button, Card, Checkbox, Combobox, Input, List, ListRow } from "~/shared/ui";
 import type { ComboboxOption, MenuItem } from "~/shared/ui";
 import StepMarker from "~/pages/gym/components/StepMarker.vue";
+import { addListItem } from "~/pages/gym/plans/domain/routine";
 import { overloadBadge, upNextSubtitle } from "../exercise/domain/upNext";
 import { blockDetail, blockName, blockTypeLabel, liftRows, type LiftRow } from "../domain/blocks";
 import SessionStepRow from "./SessionStepRow.vue";
@@ -27,6 +28,7 @@ const emit = defineEmits<{
     (e: "remove-exercise", exerciseId: number): void;
     (e: "set-done", done: boolean): void;
     (e: "set-mobility", checked: string[]): void;
+    (e: "set-mobility-items", items: string[]): void;
 }>();
 
 const done = computed(() => props.block.done_at != null);
@@ -70,6 +72,13 @@ const toggleItem = (item: string) => {
     if (next.has(item)) next.delete(item);
     else next.add(item);
     emit("set-mobility", mobilityItems.value.filter((i) => next.has(i)));
+};
+
+const moveDraft = ref("");
+const addMove = () => {
+    const next = addListItem(mobilityItems.value, moveDraft.value);
+    moveDraft.value = "";
+    if (next !== mobilityItems.value) emit("set-mobility-items", next);
 };
 
 const cardioLogged = computed(() => (props.block.cardio?.minutes ?? 0) > 0);
@@ -171,6 +180,25 @@ const cardioSubtitle = computed(() => blockDetail(props.block));
                     <List>
                         <li v-for="item in mobilityItems" :key="item" class="px-3 lg:px-4">
                             <Checkbox :model-value="checked.has(item)" :label="item" @update:model-value="toggleItem(item)" />
+                        </li>
+                        <li>
+                            <form
+                                class="flex min-h-touch items-center gap-3 px-3 py-2 lg:min-h-row lg:px-4"
+                                @submit.prevent="addMove"
+                                @focusout="moveDraft.trim() && addMove()"
+                            >
+                                <Plus class="size-4 shrink-0 text-fg-muted" aria-hidden="true" />
+                                <div class="min-w-0 flex-1">
+                                    <Input
+                                        v-model="moveDraft"
+                                        variant="plain"
+                                        :aria-label="`Add a move to ${name}`"
+                                        placeholder="Add a move…"
+                                        autocomplete="off"
+                                        enterkeyhint="done"
+                                    />
+                                </div>
+                            </form>
                         </li>
                     </List>
                 </Card>
