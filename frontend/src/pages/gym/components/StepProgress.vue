@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { WorkoutStep } from "~/pages/gym/logging/domain/workoutSteps";
 
-// One segment per step, so the bar shows the shape of the session (warmup, lifts, cardio,
-// cooldown), not just a percentage. Done = success, next = accent.
-const props = defineProps<{ steps: WorkoutStep[]; next: number }>();
+// One segment per block, so the bar shows the shape of the session, not just a percentage.
+// Done = success, next = accent.
+const props = defineProps<{ steps: { key: string; done: boolean }[]; next: number }>();
 const done = computed(() => props.steps.filter((s) => s.done).length);
 </script>
 

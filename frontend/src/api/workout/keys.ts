@@ -40,5 +40,10 @@ export const workoutKeys = {
         mobilityPre: () => ['workout', 'mutations', 'mobility', 'pre'] as const,
         mobilityPost: () => ['workout', 'mutations', 'mobility', 'post'] as const,
         switchPlan: () => ['workout', 'mutations', 'switch-plan'] as const,
+        blockDone: () => ['workout', 'mutations', 'block', 'done'] as const,
+        blockMobility: () => ['workout', 'mutations', 'block', 'mobility'] as const,
+        blockCardio: () => ['workout', 'mutations', 'block', 'cardio'] as const,
+        blockAddExercise: () => ['workout', 'mutations', 'block', 'exercise', 'add'] as const,
+        blockRemoveExercise: () => ['workout', 'mutations', 'block', 'exercise', 'remove'] as const,
     },
 } as const;

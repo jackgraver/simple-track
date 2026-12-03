@@ -9,8 +9,8 @@ import { Button, IconButton, SegmentedControl, Skeleton } from "~/shared/ui";
 import type { SetSide } from "~/types/workout";
 import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";
-import { formatSets } from "../../domain/workoutSteps";
-import { findExerciseGroupByExerciseId, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
+import { formatSets } from "../../domain/formatSets";
+import { findBlockExercise, parseBlockRef, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
 import { previousRepsForSetAtWeight } from "../domain/loggedSetDefaults";
 import {
     formatExerciseWeightSetup,
@@ -55,14 +55,16 @@ const route = useRoute();
 const router = useRouter();
 const { offset, goBackToLogging } = useLoggingRouteContext();
 const store = useWorkoutStore(offset);
-const { log, pending } = store;
+const { blocks, pending } = store;
 
 const exerciseId = computed(() => parseExerciseIdParam(route));
-const exerciseGroup = computed(() => {
+const found = computed(() => {
     if (exerciseId.value == null || pending.value) return null;
-    return findExerciseGroupByExerciseId(log.value, exerciseId.value);
+    return findBlockExercise(blocks.value, exerciseId.value, parseBlockRef(route));
 });
-const session = useExerciseLoggingSession({ exerciseGroup, pending, offset, router });
+const exerciseGroup = computed(() => found.value?.group ?? null);
+const logBlockId = computed(() => found.value?.block.id ?? null);
+const session = useExerciseLoggingSession({ exerciseGroup, logBlockId, pending, offset, router });
 
 /* ---------- exercise facts ---------- */
 const exercise = computed(() => session.exerciseGroup?.planned ?? session.exerciseGroup?.logged?.exercise ?? null);

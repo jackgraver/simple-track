@@ -1,31 +1,23 @@
 <script setup lang="ts">
-import type { Cardio, PlannedCardio } from "~/types/workout";
+import type { LogBlock } from "~/api/workout/api";
 import LoggingHeader from "./LoggingHeader.vue";
 import { ref, watch, computed } from "vue";
 import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";
 import { Badge, Button, Field, Textarea } from "~/shared/ui";
 import NumberSlider from "./NumberSlider.vue";
+import { blockName } from "../../domain/blocks";
 
-const props = defineProps<{
-    plannedCardio: PlannedCardio | null;
-    loggedCardio: Cardio | null;
-}>();
+const props = defineProps<{ block: LogBlock }>();
 const { offset, goBackToLogging } = useLoggingRouteContext();
-const { saveCardio } = useWorkoutStore(offset);
+const { saveBlockCardio, setBlockDone } = useWorkoutStore(offset);
 
-const cardioName = computed(
-    () => props.plannedCardio?.type ?? props.loggedCardio?.type ?? "Cardio",
-);
+const plannedCardio = computed(() => props.block.planned_cardio ?? null);
+const loggedCardio = computed(() => props.block.cardio ?? null);
+const cardioName = computed(() => blockName(props.block));
 
-const isLogged = computed(() => (props.loggedCardio?.minutes ?? 0) > 0);
-const sliderMax = computed(() =>
-    Math.max(
-        100,
-        props.plannedCardio?.minutes ?? 0,
-        props.loggedCardio?.minutes ?? 0,
-    ),
-);
+const isLogged = computed(() => (loggedCardio.value?.minutes ?? 0) > 0);
+const sliderMax = computed(() => Math.max(100, plannedCardio.value?.minutes ?? 0, loggedCardio.value?.minutes ?? 0));
 
 const currentMinutes = ref(25);
 const notes = ref("");
@@ -33,7 +25,7 @@ const notes = ref("");
 const error = ref("");
 
 watch(
-    () => [props.loggedCardio, props.plannedCardio] as const,
+    () => [loggedCardio.value, plannedCardio.value] as const,
     ([loggedCardio, plannedCardio]) => {
         currentMinutes.value = loggedCardio?.minutes ?? plannedCardio?.minutes ?? 0;
         notes.value = loggedCardio?.notes ?? "";
@@ -52,7 +44,8 @@ const finish = () => {
         return;
     }
     // Shows as logged at once; a failed save rolls back with a Retry toast.
-    saveCardio(currentMinutes.value, undefined, notes.value);
+    saveBlockCardio(props.block.id, currentMinutes.value, notes.value);
+    if (!props.block.done_at) setBlockDone(props.block.id, true);
     goBackToLogging();
 };
 </script>

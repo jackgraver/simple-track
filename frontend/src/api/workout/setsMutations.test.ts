@@ -57,6 +57,7 @@ function day(benchLogged?: LoggedExercise): WorkoutLogsPreviousResponse {
         logged_pre_mobility: null,
         planned_post_mobility: null,
         logged_post_mobility: null,
+        blocks: [],
     };
 }
 const vars = (client_id: string, reps = 8): LogSetVars => ({

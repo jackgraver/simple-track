@@ -22,22 +22,7 @@ export interface WorkoutPlan extends BaseModel {
     planned_cardio_minutes?: number;
     pre_mobility_items?: string[];
     post_mobility_items?: string[];
-    blocks?: PlanBlock[];
     exercises: Exercise[];
-}
-
-export type BlockType = "mobility" | "lifts" | "cardio";
-
-export interface PlanBlock {
-    id: number;
-    workout_plan_id: number;
-    position: number;
-    type: BlockType;
-    label: string;
-    mobility_items?: string[];
-    cardio_type?: string | null;
-    cardio_minutes?: number | null;
-    exercises?: Exercise[];
 }
 
 export interface WorkoutProgram extends BaseModel {
@@ -68,6 +53,7 @@ export type SetSide = "left" | "right";
 
 export interface LoggedExercise extends BaseModel {
     workout_log_id: number;
+    log_block_id?: number | null;
     exercise_id: number;
     exercise: Exercise;
     sets: LoggedSet[];
@@ -107,6 +93,7 @@ export const DEFAULT_EXERCISE_LOAD_TYPE: ExerciseLoadType =
 
 export interface Cardio extends BaseModel {
     workout_log_id: number;
+    log_block_id?: number | null;
     minutes: number;
     type: string;
     notes: string;

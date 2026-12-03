@@ -27,6 +27,7 @@ const lg = (exercise_id: number): LoggedExercise => ({
 const base = (over: Partial<WorkoutLogsPreviousResponse> = {}): WorkoutLogsPreviousResponse => ({
     day: { ID: 3 } as WorkoutLogsPreviousResponse["day"],
     planned_exercises: [],
+    blocks: [],
     planned_cardio: null,
     logged_cardio: null,
     planned_pre_mobility: null,

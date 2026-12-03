@@ -106,11 +106,13 @@ export type ExerciseLoggingSessionViewModel = {
  */
 export function useExerciseLoggingSession(options: {
     exerciseGroup: ComputedRef<ExerciseGroup | null>;
+    logBlockId?: ComputedRef<number | null>;
     pending: Ref<boolean>;
     offset: ComputedRef<number>;
     router: Router;
 }): ExerciseLoggingSessionViewModel {
     const { exerciseGroup, pending, offset, router } = options;
+    const logBlockId = () => options.logBlockId?.value ?? null;
     const loggingRoute = () => ({
         name: "logging" as const,
         query: buildLoggingListQuery(offset.value),
@@ -176,6 +178,7 @@ export function useExerciseLoggingSession(options: {
         deriveSetRows(exerciseGroup.value?.logged?.sets, intents.value, {
             date: date.value,
             exercise_id: exerciseIdentity.value,
+            log_block_id: logBlockId(),
         }),
     );
 
@@ -241,7 +244,7 @@ export function useExerciseLoggingSession(options: {
     const draftStorageKey = computed(
         () =>
             userKey(
-                `gym-draft:v2:date:${date.value}:exercise:${exerciseIdentity.value}`,
+                `gym-draft:v2:date:${date.value}:exercise:${exerciseIdentity.value}:block:${logBlockId() ?? ""}`,
             ) ?? "",
     );
 
@@ -425,7 +428,7 @@ export function useExerciseLoggingSession(options: {
      */
     const syncNotes = (day: string, exerciseId: number, afterSet = false) => {
         const saved = exerciseGroup.value?.logged?.notes ?? "";
-        const vars = { date: day, exercise_id: exerciseId, notes: notes.value };
+        const vars = { date: day, exercise_id: exerciseId, log_block_id: logBlockId(), notes: notes.value };
         if (notes.value === saved || notesSavePending(qc, vars)) return;
         // Without a logged exercise there is nothing to attach notes to yet; the first set does it.
         if (!afterSet && !exerciseGroup.value?.logged && loggedSets.value.length === 0) return;
@@ -561,6 +564,7 @@ export function useExerciseLoggingSession(options: {
                 client_id: clientId,
                 date: day,
                 exercise_id: exerciseId,
+                log_block_id: logBlockId(),
                 created_at: new Date().toISOString(),
                 ...fields,
                 ...(pairId && { pair_id: pairId }),
@@ -634,7 +638,7 @@ export function useExerciseLoggingSession(options: {
      */
     const saveEditedSet = (row: LoggedSetWithStatus, day: string, exerciseId: number, fields: SetFields) => {
         if (row.status === "error" && runRetry(row.key, fields)) return;
-        updateSet.mutate({ client_id: row.key, date: day, exercise_id: exerciseId, ...fields });
+        updateSet.mutate({ client_id: row.key, date: day, exercise_id: exerciseId, log_block_id: logBlockId(), ...fields });
     };
 
     const retrySet = (setIndex: number) => {
@@ -671,7 +675,7 @@ export function useExerciseLoggingSession(options: {
         const wasEditing = editingSetIndex.value === setIndex;
         if (wasEditing) editingSetIndex.value = null;
         else if (editingSetIndex.value != null && editingSetIndex.value > setIndex) editingSetIndex.value--;
-        deleteSetMutation.mutate({ client_id: row.key, date: date.value, exercise_id: exerciseId });
+        deleteSetMutation.mutate({ client_id: row.key, date: date.value, exercise_id: exerciseId, log_block_id: logBlockId() });
         if (wasEditing) {
             // Leave the deleted set's values behind: go back to this session's last set, as on cancel.
             editingSide.value = null;
