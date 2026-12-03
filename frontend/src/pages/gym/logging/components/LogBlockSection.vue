@@ -29,7 +29,6 @@ const emit = defineEmits<{
     (e: "set-done", done: boolean): void;
     (e: "set-mobility", checked: string[]): void;
     (e: "set-mobility-items", items: string[]): void;
-    (e: "remove"): void;
 }>();
 
 const done = computed(() => props.block.done_at != null);
@@ -81,8 +80,6 @@ const addMove = () => {
     moveDraft.value = "";
     if (next !== mobilityItems.value) emit("set-mobility-items", next);
 };
-
-const addedToday = computed(() => props.block.plan_block_id == null);
 
 const cardioLogged = computed(() => (props.block.cardio?.minutes ?? 0) > 0);
 const workDone = computed(() => {
@@ -213,13 +210,7 @@ const cardioSubtitle = computed(() => blockDetail(props.block));
                 </Card>
 
                 <Button v-if="!done" :variant="doneVariant" block @click="emit('set-done', true)">Done with this block</Button>
-                <div v-if="done || addedToday" class="flex flex-wrap gap-2">
-                    <Button v-if="done" variant="ghost" size="sm" @click="emit('set-done', false)">Not done yet</Button>
-                    <Button v-if="addedToday" variant="ghost" size="sm" @click="emit('remove')">
-                        <template #icon-left><Trash2 class="size-4" /></template>
-                        Remove block
-                    </Button>
-                </div>
+                <Button v-else variant="ghost" size="sm" class="self-start" @click="emit('set-done', false)">Not done yet</Button>
             </template>
         </div>
     </section>

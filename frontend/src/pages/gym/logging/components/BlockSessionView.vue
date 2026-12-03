@@ -28,7 +28,6 @@ const emit = defineEmits<{
     (e: "set-mobility", blockId: number, checked: string[]): void;
     (e: "set-mobility-items", blockId: number, items: string[]): void;
     (e: "add-block", type: BlockType): void;
-    (e: "remove-block", blockId: number): void;
     (e: "finish"): void;
 }>();
 
@@ -67,6 +66,11 @@ const toggle = (id: number) => setOpen(id, !expanded.value.has(id));
 const setDone = (id: number, done: boolean) => {
     emit("set-done", id, done);
     setOpen(id, !done);
+    if (!done) return;
+    const i = props.blocks.findIndex((b) => b.id === id);
+    const left = props.blocks.filter((b) => b.id !== id && b.done_at == null);
+    const following = left.find((b) => props.blocks.indexOf(b) > i) ?? left[0];
+    if (following) setOpen(following.id, true);
 };
 
 const blockTypeItems: MenuItem[] = [
@@ -154,14 +158,13 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
                 @set-done="(done: boolean) => setDone(b.id, done)"
                 @set-mobility="(checked: string[]) => emit('set-mobility', b.id, checked)"
                 @set-mobility-items="(items: string[]) => emit('set-mobility-items', b.id, items)"
-                @remove="emit('remove-block', b.id)"
             />
             <div class="grid grid-cols-[2.75rem_1fr] pt-3">
-                <div class="col-start-2">
-                    <Menu :items="blockTypeItems" align="start" @select="addBlock">
+                <div class="col-start-2 flex justify-center">
+                    <Menu :items="blockTypeItems" align="center" @select="addBlock">
                         <Button variant="ghost" :loading="addingBlock">
                             <template #icon-left><Plus class="size-4" /></template>
-                            Add block
+                            Add to this workout
                         </Button>
                     </Menu>
                 </div>

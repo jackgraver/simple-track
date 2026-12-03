@@ -154,30 +154,12 @@ export function restoreBlockExercise(cur: Day, snapshot: Day, v: Pick<BlockExerc
 }
 
 export type AddLogBlockVars = { date: string; type: BlockType };
-export type DeleteLogBlockVars = { date: string; blockId: number };
 export type BlockMobilityItemsVars = { date: string; blockId: number; items: string[] };
 
 export function appendLogBlock(day: Day, block: SavedLogBlock): Day {
     const blocks = day.blocks ?? [];
     if (blocks.some((b) => b.id === block.id)) return day;
     return { ...day, blocks: [...blocks, { ...block, exercises: [], cardio: null }] };
-}
-
-export function removeLogBlock(day: Day, blockId: number): Day {
-    const blocks = day.blocks ?? [];
-    if (!blocks.some((b) => b.id === blockId)) return day;
-    return { ...day, blocks: blocks.filter((b) => b.id !== blockId) };
-}
-
-export function restoreLogBlock(cur: Day, snapshot: Day, blockId: number): Day {
-    const blocks = cur.blocks ?? [];
-    if (blocks.some((b) => b.id === blockId)) return cur;
-    const prev = snapshot.blocks ?? [];
-    const i = prev.findIndex((b) => b.id === blockId);
-    if (i < 0) return cur;
-    const before = new Set(prev.slice(0, i).map((b) => b.id));
-    const at = blocks.filter((b) => before.has(b.id)).length;
-    return { ...cur, blocks: [...blocks.slice(0, at), prev[i], ...blocks.slice(at)] };
 }
 
 export function setBlockMobilityItems(day: Day, v: BlockMobilityItemsVars): Day {

@@ -3,7 +3,6 @@ import { useWorkoutLogsPrevious } from "~/api/workout/queries";
 import {
     useAddExerciseToLogBlock,
     useAddLogBlock,
-    useDeleteLogBlock,
     useSetLogBlockMobilityItems,
     useRemoveExerciseFromLogBlock,
     useSetLogBlockDone,
@@ -46,7 +45,6 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
     const blockMobilityMutation = useSetLogBlockMobility();
     const blockCardioMutation = useUpsertLogBlockCardio();
     const addBlockMutation = useAddLogBlock();
-    const deleteBlockMutation = useDeleteLogBlock();
     const blockMobilityItemsMutation = useSetLogBlockMobilityItems();
 
     /** Planned exercises taken out of a block without logging anything (`block:exercise`), per workout log. */
@@ -154,10 +152,6 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
         }
     };
 
-    const removeBlock = (blockId: number): void => {
-        deleteBlockMutation.mutate({ date: currentDate(), blockId });
-    };
-
     const setBlockMobilityItems = (blockId: number, items: string[]): void => {
         blockMobilityItemsMutation.mutate({ date: currentDate(), blockId, items });
     };
@@ -176,7 +170,6 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
         saveBlockCardio,
         addBlock,
         addingBlock: computed(() => addBlockMutation.isPending.value),
-        removeBlock,
         setBlockMobilityItems,
     };
 }

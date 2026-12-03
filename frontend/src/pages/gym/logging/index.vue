@@ -8,7 +8,7 @@ import { ErrorState, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import FinishWorkoutDialog from "./dialog/FinishWorkoutDialog.vue";
-import { blockStarted, buildBlockSteps } from "./domain/blocks";
+import { buildBlockSteps } from "./domain/blocks";
 import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
 
 const router = useRouter();
@@ -26,7 +26,6 @@ const {
     setBlockMobilityItems,
     addBlock,
     addingBlock,
-    removeBlock,
     refetch,
 } = useWorkoutStore(offset);
 
@@ -40,22 +39,6 @@ const setupRoute = computed(() => {
     if (!plan.workout_program_id) return { name: "gym-plans" };
     return { name: "gym-program-day-detail", params: { programId: String(plan.workout_program_id), id: String(plan.ID) } };
 });
-
-const confirmRemoveBlock = async (blockId: number) => {
-    const block = blocks.value.find((b) => b.id === blockId);
-    if (!block) return;
-    const hasWork = blockStarted(block) || (block.exercises?.length ?? 0) > 0;
-    if (hasWork) {
-        const ok = await dialogManager.confirm({
-            title: "Remove this block?",
-            message: "What you logged in it is deleted too.",
-            confirmText: "Remove",
-            tone: "danger",
-        });
-        if (!ok) return;
-    }
-    removeBlock(blockId);
-};
 
 const dateLabel = computed(() => {
     if (offset.value === 0) return "Today";
@@ -118,7 +101,6 @@ const addExercise = (blockId: number, exerciseId: number, exercise?: Exercise) =
             @set-mobility="setBlockMobility"
             @set-mobility-items="setBlockMobilityItems"
             @add-block="addBlock"
-            @remove-block="confirmRemoveBlock"
             @finish="finish"
         />
     </div>

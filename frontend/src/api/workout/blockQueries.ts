@@ -6,8 +6,6 @@ import type { WorkoutLogsPreviousResponse } from '~/api/workout/api';
 import {
     addBlockExercise,
     appendLogBlock,
-    removeLogBlock,
-    restoreLogBlock,
     setBlockMobilityItems,
     applyAddedBlockExercise,
     applySavedBlock,
@@ -25,7 +23,6 @@ import {
     type AddLogBlockVars,
     type BlockCardioVars,
     type BlockMobilityItemsVars,
-    type DeleteLogBlockVars,
     type BlockDoneVars,
     type BlockExerciseVars,
     type BlockMobilityVars,
@@ -215,32 +212,6 @@ export function useAddLogBlock() {
         },
         invalidate: (v) => [workoutKeys.days.day(v.date)],
         errorMessage: () => 'Couldn’t add the block',
-        queryClient: qc,
-    });
-}
-
-export function useDeleteLogBlock() {
-    const qc = useQueryClient();
-    return useOptimisticMutation<DeleteLogBlockVars, unknown>({
-        mutationKey: workoutKeys.mutations.blockDelete(),
-        mutationFn: async (v) => {
-            try {
-                return await apiDELETE(blockUrl(v.blockId));
-            } catch (err) {
-                if (axios.isAxiosError(err) && err.response?.status === 404) return null;
-                throw err;
-            }
-        },
-        optimistic: (v) => [
-            {
-                queryKey: workoutKeys.days.day(v.date),
-                apply: (day: Day) => removeLogBlock(day, v.blockId),
-                revert: (day: Day, vars, snapshot: Day) => restoreLogBlock(day, snapshot, vars.blockId),
-            },
-        ],
-        invalidate: (v) => [workoutKeys.days.day(v.date), ...activityKeys()],
-        errorMessage: () => 'Couldn’t remove the block',
-        retry: 1,
         queryClient: qc,
     });
 }
