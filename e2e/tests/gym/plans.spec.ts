@@ -48,7 +48,7 @@ async function openRoutine(page: Page, id: number, name: string, programId = PPL
 const lifts = (page: Page) => page.getByRole('region', { name: /^Lifts/ });
 /** Exercise names on the routine page, in order (row text is "<n> <name>"). */
 async function expectLifts(page: Page, names: string[]) {
-  await expect(lifts(page).getByRole('listitem')).toHaveText(names.map((n, i) => new RegExp(`^\\s*${i + 1}\\s*${n}\\s*$`)));
+  await expect(lifts(page).getByRole('listitem').filter({ hasNotText: 'Add exercise' })).toHaveText(names.map((n, i) => new RegExp(`^\\s*${i + 1}\\s*${n}\\s*$`)));
 }
 
 async function rowAction(page: Page, exercise: string, action: string) {
@@ -230,9 +230,9 @@ test.describe('gym plans: routine exercises', { tag: ['@gym'] }, () => {
   test('add an existing exercise: it goes to the end and persists', async ({ page }) => {
     await openRoutine(page, LEGS, 'Legs');
     await page.getByRole('button', { name: 'Add exercise' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Add to Legs' });
+    const dialog = page.getByRole('dialog', { name: 'Add to Lifts' });
     await dialog.getByRole('textbox', { name: 'Search' }).fill('Face');
-    const added = waitForApi(page, 'POST /workout/plans/:id/exercises/add');
+    const added = waitForApi(page, 'POST /workout/plans/:id/blocks/:blockId/exercises');
     await dialog.getByRole('button', { name: 'Face Pull' }).click();
     await expect(dialog).toHaveCount(0);
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl', 'Face Pull']);
@@ -244,9 +244,9 @@ test.describe('gym plans: routine exercises', { tag: ['@gym'] }, () => {
   test('"Create and add": a new exercise is created and added to the routine', async ({ page, db }) => {
     await openRoutine(page, LEGS, 'Legs');
     await page.getByRole('button', { name: 'Add exercise' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Add to Legs' });
+    const dialog = page.getByRole('dialog', { name: 'Add to Lifts' });
     await dialog.getByRole('textbox', { name: 'Search' }).fill('Hip Thrust');
-    const added = waitForApi(page, 'POST /workout/plans/:id/exercises/add');
+    const added = waitForApi(page, 'POST /workout/plans/:id/blocks/:blockId/exercises');
     await dialog.getByRole('button', { name: 'Create and add "Hip Thrust"' }).click();
     await added;
     await expect(dialog).toHaveCount(0);
@@ -257,8 +257,8 @@ test.describe('gym plans: routine exercises', { tag: ['@gym'] }, () => {
 
   test('remove an exercise: only that one goes, the rest keep their order', async ({ page, db }) => {
     await openRoutine(page, LEGS, 'Legs');
-    const removed = waitForApi(page, 'DELETE /workout/plans/:id/exercises/remove');
-    await rowAction(page, 'Romanian Deadlift', 'Remove from routine');
+    const removed = waitForApi(page, 'DELETE /workout/plans/:id/blocks/:blockId/exercises/:exerciseId');
+    await rowAction(page, 'Romanian Deadlift', 'Remove from block');
     await expectLifts(page, ['Back Squat', 'Leg Press', 'Leg Curl']);
     await removed;
     await page.reload();
@@ -271,11 +271,11 @@ test.describe('gym plans: routine exercises', { tag: ['@gym'] }, () => {
 
   test('remove an exercise, then Undo: it goes back in its place', async ({ page }) => {
     await openRoutine(page, LEGS, 'Legs');
-    const removed = waitForApi(page, 'DELETE /workout/plans/:id/exercises/remove');
-    await rowAction(page, 'Romanian Deadlift', 'Remove from routine');
+    const removed = waitForApi(page, 'DELETE /workout/plans/:id/blocks/:blockId/exercises/:exerciseId');
+    await rowAction(page, 'Romanian Deadlift', 'Remove from block');
     await removed;
     // Undo re-adds (to the end) and then reorders back to the old position.
-    const reordered = waitForApi(page, 'PUT /workout/plans/:id/exercises/reorder');
+    const reordered = waitForApi(page, 'PUT /workout/plans/:id/blocks/:blockId/exercises/reorder');
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
     await reordered;
@@ -415,58 +415,67 @@ test.describe('gym plans: scheduling', { tag: ['@gym'] }, () => {
   });
 });
 
-test.describe('gym plans: warmup, cardio, stretch', { tag: ['@gym'] }, () => {
-  const MOBILITY = 'PUT /workout/plans/:id/planned-mobility';
+test.describe('gym plans: blocks', { tag: ['@gym'] }, () => {
+  const BLOCK = 'PATCH /workout/plans/:id/blocks/:blockId';
 
-  test('warmup and stretch items: add and remove persist', async ({ page }) => {
+  async function addBlock(page: Page, type: 'Mobility' | 'Lifts' | 'Cardio') {
+    const created = waitForApi(page, 'POST /workout/plans/:id/blocks');
+    await page.getByRole('button', { name: 'Add block' }).click();
+    await page.getByRole('menuitem', { name: type }).click();
+    await created;
+    return page.getByRole('region', { name: new RegExp(`^${type}`) });
+  }
+
+  test('mobility moves: add and remove persist', async ({ page }) => {
     await openRoutine(page, LEGS, 'Legs');
-    const warmup = page.getByRole('region', { name: /^Warmup/ });
-    const stretch = page.getByRole('region', { name: /^Stretch/ });
+    const mobility = await addBlock(page, 'Mobility');
+    const moves = mobility.getByRole('listitem').filter({ hasNot: page.getByRole('textbox') });
+    await mobility.getByRole('button', { name: 'Add move' }).click();
     for (const item of ['Cat cow', 'Leg swings']) {
-      const saved = waitForApi(page, MOBILITY);
-      await warmup.getByRole('textbox', { name: 'Add to warmup' }).fill(item);
-      await warmup.getByRole('button', { name: 'Add' }).click();
+      const saved = waitForApi(page, BLOCK);
+      await mobility.getByRole('textbox', { name: 'Add to Mobility' }).fill(item);
+      await mobility.getByRole('textbox', { name: 'Add to Mobility' }).press('Enter');
       await saved;
     }
-    let saved = waitForApi(page, MOBILITY);
-    await stretch.getByRole('textbox', { name: 'Add to stretch' }).fill('Pigeon');
-    await stretch.getByRole('textbox', { name: 'Add to stretch' }).press('Enter');
-    await saved;
     await page.reload();
-    await expect(warmup.getByRole('listitem')).toHaveText(['Cat cow', 'Leg swings'].map((t) => new RegExp(t)));
-    await expect(stretch.getByRole('listitem')).toHaveText([/Pigeon/]);
+    await expect(moves).toHaveText(['Cat cow', 'Leg swings'].map((t) => new RegExp(t)));
 
-    saved = waitForApi(page, MOBILITY);
-    await warmup.getByRole('button', { name: 'Remove Cat cow' }).click();
-    await expect(warmup.getByRole('listitem')).toHaveText([/Leg swings/]);
+    const saved = waitForApi(page, BLOCK);
+    await mobility.getByRole('button', { name: 'Remove Cat cow' }).click();
+    await expect(moves).toHaveText([/Leg swings/]);
     await saved;
     await page.reload();
-    await expect(warmup.getByRole('listitem')).toHaveText([/Leg swings/]);
-    await expect(stretch.getByRole('listitem')).toHaveText([/Pigeon/]); // the other list is untouched
+    await expect(moves).toHaveText([/Leg swings/]);
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
   });
 
-  test('cardio: type and minutes save when focus leaves the fields', async ({ page }) => {
+  test('cardio: type and typed minutes save on Enter', async ({ page }) => {
     await openRoutine(page, LEGS, 'Legs');
-    const cardio = page.getByRole('region', { name: /^Cardio/ });
+    const cardio = await addBlock(page, 'Cardio');
     await cardio.getByRole('textbox', { name: 'Cardio type' }).fill('Bike');
-    // The minutes input can't be typed in (0px wide, see the next test), so use the stepper: from empty
-    // the first + gives the minimum (0), then each one adds 5.
-    for (let i = 0; i < 4; i++) await cardio.getByRole('button', { name: 'Increase cardio minutes' }).click();
-    await expect(cardio.getByRole('spinbutton')).toHaveValue('15');
-    const saved = waitForApi(page, 'PUT /workout/plans/:id/planned-cardio');
-    await page.getByRole('heading', { level: 1, name: 'Legs' }).click(); // move focus out of the form
+    await cardio.getByRole('spinbutton').fill('15');
+    const saved = waitForApi(page, BLOCK);
+    await cardio.getByRole('spinbutton').press('Enter');
     await saved;
     await page.reload();
     await expect(cardio.getByRole('textbox', { name: 'Cardio type' })).toHaveValue('Bike');
     await expect(cardio.getByRole('spinbutton')).toHaveValue('15');
   });
 
-  // Bug (simple-track-50): the minutes box is w-36; the two 44px steppers, padding and the
-  // "min" unit leave the input itself 0px wide, so minutes can only be changed with +/-.
-  test('cardio minutes input is wide enough to type in', async ({ page }) => {
-    test.fail(true, 'known bug: the cardio minutes input renders 0px wide (simple-track-50)');
+  test('delete a block, then Undo: it comes back in its place with its exercises', async ({ page, db }) => {
     await openRoutine(page, LEGS, 'Legs');
-    await expect(page.getByRole('region', { name: /^Cardio/ }).getByRole('spinbutton')).toBeVisible({ timeout: 2_000 });
+    await addBlock(page, 'Cardio');
+    const deleted = waitForApi(page, 'DELETE /workout/plans/:id/blocks/:blockId');
+    await page.getByRole('button', { name: 'Lifts block actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete block' }).click();
+    await expect(lifts(page)).toHaveCount(0);
+    await deleted;
+    expect(await count(db, `workout_plan_exercises WHERE workout_plan_id = $1`, [LEGS])).toBe(0);
+    const restored = waitForApi(page, 'POST /workout/plans/:id/blocks');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await restored;
+    await page.reload();
+    await expect(page.getByRole('region', { name: /^(Lifts|Cardio)/ })).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Cardio/]);
+    await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
   });
 });

@@ -1,38 +1,39 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
-import { ArrowDown, ArrowUp, Dumbbell, Ellipsis, GripVertical, Pencil, Plus, SearchX, Trash2, X } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, Dumbbell, Ellipsis, GripVertical, HeartPulse, Layers, Pencil, Plus, SearchX, StretchHorizontal, Trash2, X } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
 import { workoutKeys } from "~/api/workout/keys";
 import { useOnline } from "~/api/online";
 import { useWorkoutPrograms } from "~/api/workout/queries";
 import {
-    useAddRoutineExercise,
+    useAddBlockExercise,
     useAssignPlanDay,
-    useUnassignPlanDay,
+    useCreatePlanBlock,
+    useDeletePlanBlock,
     useDeleteRoutine,
-    useRemoveRoutineExercise,
-    useReorderRoutineExercises,
+    useRemoveBlockExercise,
+    useReorderBlockExercises,
+    useReorderPlanBlocks,
     useRenameRoutine,
     useRestoreRoutine,
-    useSetRoutineCardio,
-    useSetRoutineMobility,
+    useUnassignPlanDay,
+    useUpdatePlanBlock,
+    type CreateBlockVars,
 } from "~/api/workout/routines";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
-import type { Exercise } from "~/types/workout";
+import type { BlockType, Exercise, PlanBlock } from "~/types/workout";
 import {
     Button,
     Card,
     EmptyState,
     ErrorState,
     IconButton,
-    Input,
     List,
     ListRow,
     Menu,
-    NumberField,
     PageHeader,
     Skeleton,
     SkeletonList,
@@ -41,26 +42,24 @@ import {
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
 import AddExerciseDialog from "./components/AddExerciseDialog.vue";
+import CardioBlockEditor from "./components/CardioBlockEditor.vue";
 import EditExerciseDialog from "./components/EditExerciseDialog.vue";
 import NameDialog from "./components/NameDialog.vue";
 import RoutineItemList from "./components/RoutineItemList.vue";
 import RoutineStep from "./components/RoutineStep.vue";
 import {
     type DayToggle,
-    cardioChanged,
+    BLOCK_TYPE_NAMES,
+    blockSummary,
+    blockTitle,
     dayToggles,
     findRoutine,
     formatDays,
     moveItem,
-    normaliseCardio,
     otherDaysLine,
     parseId,
     routineMeta,
 } from "./domain/routine";
-import { plural } from "./domain/week";
-
-// One routine (a day of a program), laid out in session order: warmup, lifts, cardio, stretch.
-// Everything saves as you go; deleting the routine can be undone from the toast.
 
 const route = useRoute();
 const router = useRouter();
@@ -83,41 +82,41 @@ const failToast = (what: string, err: unknown) =>
     toast.push(`${what}: ${getApiErrorMessage(err, "Something went wrong")}`, "error");
 const refreshPrograms = () => queryClient.invalidateQueries({ queryKey: workoutKeys.programs });
 
-// Quiet per-step save state ("Saving…" then "Saved" for a moment), shown in the step heading.
-type StepKey = "warmup" | "cardio" | "stretch";
-const saveState = ref<Partial<Record<StepKey, "saving" | "saved">>>({});
-const savedTimers: Partial<Record<StepKey, ReturnType<typeof setTimeout>>> = {};
-const saveSeq: Partial<Record<StepKey, number>> = {};
-const setStepState = (step: StepKey, state: "saving" | "saved" | undefined) => {
-    saveState.value = { ...saveState.value, [step]: state };
+// Quiet per-block save state ("Saving…" then "Saved" for a moment), shown in the block heading.
+type SaveState = "saving" | "saved";
+const saveState = ref<Record<number, SaveState | undefined>>({});
+const savedTimers = new Map<number, ReturnType<typeof setTimeout>>();
+const saveSeq = new Map<number, number>();
+const setSaveState = (blockId: number, state: SaveState | undefined) => {
+    saveState.value = { ...saveState.value, [blockId]: state };
 };
 /**
  * The edit is already on screen (optimistic). "Saving…" until the server answers, then "Saved" for a
- * moment. A failure clears the label (the helper rolls back and toasts). Only the latest save per step
+ * moment. A failure clears the label (the helper rolls back and toasts). Only the latest save per block
  * drives the label.
  */
-function saving(step: StepKey, run: () => Promise<unknown>) {
-    clearTimeout(savedTimers[step]);
-    const seq = (saveSeq[step] ?? 0) + 1;
-    saveSeq[step] = seq;
-    setStepState(step, "saving");
+function saving(blockId: number, run: () => Promise<unknown>) {
+    clearTimeout(savedTimers.get(blockId));
+    const seq = (saveSeq.get(blockId) ?? 0) + 1;
+    saveSeq.set(blockId, seq);
+    setSaveState(blockId, "saving");
     run().then(
         () => {
-            if (saveSeq[step] !== seq) return;
-            setStepState(step, "saved");
-            savedTimers[step] = setTimeout(() => setStepState(step, undefined), 2000);
+            if (saveSeq.get(blockId) !== seq) return;
+            setSaveState(blockId, "saved");
+            savedTimers.set(blockId, setTimeout(() => setSaveState(blockId, undefined), 2000));
         },
         () => {
-            if (saveSeq[step] === seq) setStepState(step, undefined);
+            if (saveSeq.get(blockId) === seq) setSaveState(blockId, undefined);
         },
     );
 }
 // Offline the save is queued (paused), not slow: say so instead of an endless "Saving…".
 const online = useOnline();
-const stepMeta = (step: StepKey, fallback: string) => {
-    const s = saveState.value[step];
+const blockMeta = (block: PlanBlock) => {
+    const s = saveState.value[block.id];
     if (s === "saving") return online.value ? "Saving…" : "Waiting for connection";
-    return s === "saved" ? "Saved" : fallback;
+    return s === "saved" ? "Saved" : blockSummary(block);
 };
 
 // --- header: rename / delete --------------------------------------------------------------------
@@ -189,55 +188,105 @@ const toggleDay = async (t: DayToggle) => {
     else assign.mutate({ planId: p.ID, dayOfWeek: t.dow });
 };
 
-// --- warmup / stretch ---------------------------------------------------------------------------
-const setMobility = useSetRoutineMobility();
-const saveMobility = (step: "warmup" | "stretch", items: string[]) => {
+// --- blocks -----------------------------------------------------------------------------------
+const blocks = computed(() => plan.value?.blocks ?? []);
+const createBlock = useCreatePlanBlock();
+const updateBlock = useUpdatePlanBlock();
+const deleteBlock = useDeletePlanBlock();
+const reorderBlocks = useReorderPlanBlocks();
+
+const blockTypeItems: MenuItem[] = [
+    { key: "mobility", label: BLOCK_TYPE_NAMES.mobility, icon: StretchHorizontal },
+    { key: "lifts", label: BLOCK_TYPE_NAMES.lifts, icon: Dumbbell },
+    { key: "cardio", label: BLOCK_TYPE_NAMES.cardio, icon: HeartPulse },
+];
+const addBlock = (type: string) => {
     const p = plan.value;
     if (!p) return;
-    const pre = step === "warmup" ? items : (p.pre_mobility_items ?? []);
-    const post = step === "stretch" ? items : (p.post_mobility_items ?? []);
-    saving(step, () => setMobility.mutateAsync({ planId: p.ID, pre, post }));
+    createBlock.mutate({ planId: p.ID, type: type as BlockType });
 };
 
-const stretchCount = (n: number) => `${n} ${n === 1 ? "stretch" : "stretches"}`;
+const moveBlock = (from: number, to: number) => {
+    const p = plan.value;
+    if (!p) return;
+    const next = moveItem(blocks.value, from, to);
+    if (next === blocks.value) return;
+    reorderBlocks.mutate({ planId: p.ID, blockIds: next.map((b) => b.id) });
+};
 
-// --- cardio (saved when focus leaves the fields, or on Enter) ----------------------------------
-const setCardio = useSetRoutineCardio();
-const cardioType = ref("");
-const cardioMinutes = ref<number | null>(null);
-watch(
-    () => [plan.value?.ID, plan.value?.planned_cardio_type, plan.value?.planned_cardio_minutes] as const,
-    ([, type, minutes]) => {
-        cardioType.value = type?.trim() ?? "";
-        cardioMinutes.value = minutes || null;
+/** Gone at once, with Undo straight away: Undo recreates the block in its place, queued behind the delete. */
+const removeBlock = (block: PlanBlock) => {
+    const p = plan.value;
+    if (!p) return;
+    const position = blocks.value.findIndex((b) => b.id === block.id);
+    const recreate: CreateBlockVars = { planId: p.ID, type: block.type, label: block.label, position };
+    if (block.type === "lifts") recreate.exercise_ids = (block.exercises ?? []).map((e) => e.ID);
+    if (block.type === "mobility") recreate.mobility_items = block.mobility_items ?? [];
+    if (block.type === "cardio") {
+        recreate.cardio_type = block.cardio_type ?? "";
+        recreate.cardio_minutes = block.cardio_minutes ?? 0;
+    }
+    deleteBlock.mutate({ planId: p.ID, blockId: block.id });
+    toast.push({
+        message: `Deleted ${blockTitle(block)}`,
+        action: { label: "Undo", onClick: () => createBlock.mutate(recreate) },
+    });
+};
+
+const renamingBlock = ref<PlanBlock | null>(null);
+const renameBlockOpen = computed({
+    get: () => renamingBlock.value !== null,
+    set: (open) => {
+        if (!open) renamingBlock.value = null;
     },
-    { immediate: true },
-);
-const cardioBox = ref<HTMLElement | null>(null);
-const saveCardio = () => {
+});
+const onRenameBlock = (label: string) => {
     const p = plan.value;
-    if (!p) return;
-    const next = normaliseCardio(cardioType.value, cardioMinutes.value);
-    if (!cardioChanged(p, next)) return;
-    saving("cardio", () => setCardio.mutateAsync({ planId: p.ID, ...next }));
-};
-const onCardioFocusOut = (e: FocusEvent) => {
-    if (cardioBox.value?.contains(e.relatedTarget as Node | null)) return;
-    saveCardio();
+    const block = renamingBlock.value;
+    renamingBlock.value = null;
+    if (!p || !block || label === block.label) return;
+    updateBlock.mutate({ planId: p.ID, blockId: block.id, label });
 };
 
-// --- exercises ------------------------------------------------------------------------------------
-const reorder = useReorderRoutineExercises();
-const removeExercise = useRemoveRoutineExercise();
-const addExercise = useAddRoutineExercise();
-const exercises = computed(() => plan.value?.exercises ?? []);
+const blockMenu = (index: number): MenuItem[] => [
+    { key: "rename", label: "Rename block", icon: Pencil },
+    { key: "up", label: "Move up", icon: ArrowUp, disabled: index === 0 },
+    { key: "down", label: "Move down", icon: ArrowDown, disabled: index === blocks.value.length - 1 },
+    { key: "delete", label: "Delete block", icon: Trash2, tone: "danger" },
+];
+const onBlockMenu = (key: string, block: PlanBlock, index: number) => {
+    if (key === "rename") renamingBlock.value = block;
+    if (key === "up") moveBlock(index, index - 1);
+    if (key === "down") moveBlock(index, index + 1);
+    if (key === "delete") removeBlock(block);
+};
 
-const move = (from: number, to: number) => {
+const saveMobility = (block: PlanBlock, items: string[]) => {
     const p = plan.value;
     if (!p) return;
-    const next = moveItem(p.exercises, from, to);
-    if (next === p.exercises) return;
-    reorder.mutate({ planId: p.ID, exerciseIds: next.map((e) => e.ID) });
+    saving(block.id, () => updateBlock.mutateAsync({ planId: p.ID, blockId: block.id, mobility_items: items }));
+};
+
+const saveCardio = (block: PlanBlock, cardio: { type: string; minutes: number }) => {
+    const p = plan.value;
+    if (!p) return;
+    saving(block.id, () =>
+        updateBlock.mutateAsync({ planId: p.ID, blockId: block.id, cardio_type: cardio.type, cardio_minutes: cardio.minutes }),
+    );
+};
+
+// --- exercises in a lifts block -----------------------------------------------------------------
+const reorderExercises = useReorderBlockExercises();
+const removeExercise = useRemoveBlockExercise();
+const addExercise = useAddBlockExercise();
+
+const moveExercise = (block: PlanBlock, from: number, to: number) => {
+    const p = plan.value;
+    const list = block.exercises ?? [];
+    if (!p) return;
+    const next = moveItem(list, from, to);
+    if (next === list) return;
+    reorderExercises.mutate({ planId: p.ID, blockId: block.id, exerciseIds: next.map((e) => e.ID) });
 };
 
 /**
@@ -245,25 +294,28 @@ const move = (from: number, to: number) => {
  * callbacks only fire for the latest call). Undo queues behind the remove (same routine scope) and
  * puts the exercise back in its place. A failed remove rolls back with its own toast.
  */
-const remove = (exercise: Exercise) => {
+const remove = (block: PlanBlock, exercise: Exercise) => {
     const p = plan.value;
     if (!p) return;
-    const index = p.exercises.findIndex((e) => e.ID === exercise.ID);
-    removeExercise.mutate({ planId: p.ID, exerciseId: exercise.ID });
+    const index = (block.exercises ?? []).findIndex((e) => e.ID === exercise.ID);
+    removeExercise.mutate({ planId: p.ID, blockId: block.id, exerciseId: exercise.ID });
     toast.push({
         message: `Removed ${exercise.name}`,
         action: {
             label: "Undo",
-            onClick: () => addExercise.mutate({ planId: p.ID, exercise, index }),
+            onClick: () => addExercise.mutate({ planId: p.ID, blockId: block.id, exercise, index }),
         },
     });
 };
 
-const openAdd = () => {
+const openAdd = (block: PlanBlock) => {
     const p = plan.value;
     if (!p) return;
-    void dialogManager
-        .custom<boolean>({ title: `Add to ${p.name}`, component: AddExerciseDialog, componentProps: { plan: p } });
+    void dialogManager.custom<boolean>({
+        title: `Add to ${blockTitle(block)}`,
+        component: AddExerciseDialog,
+        componentProps: { plan: p, blockId: block.id },
+    });
 };
 const openEdit = (exercise: Exercise) => {
     void dialogManager
@@ -273,42 +325,50 @@ const openEdit = (exercise: Exercise) => {
         });
 };
 
-const rowMenu = (index: number): MenuItem[] => [
+const rowMenu = (block: PlanBlock, index: number): MenuItem[] => [
     { key: "edit", label: "Edit exercise", icon: Pencil },
     { key: "up", label: "Move up", icon: ArrowUp, disabled: index === 0 },
-    { key: "down", label: "Move down", icon: ArrowDown, disabled: index === exercises.value.length - 1 },
-    { key: "remove", label: "Remove from routine", icon: X, tone: "danger" },
+    { key: "down", label: "Move down", icon: ArrowDown, disabled: index === (block.exercises?.length ?? 0) - 1 },
+    { key: "remove", label: "Remove from block", icon: X, tone: "danger" },
 ];
-const onRowMenu = (key: string, exercise: Exercise, index: number) => {
+const onRowMenu = (key: string, block: PlanBlock, exercise: Exercise, index: number) => {
     if (key === "edit") openEdit(exercise);
-    if (key === "up") void move(index, index - 1);
-    if (key === "down") void move(index, index + 1);
-    if (key === "remove") void remove(exercise);
+    if (key === "up") moveExercise(block, index, index - 1);
+    if (key === "down") moveExercise(block, index, index + 1);
+    if (key === "remove") remove(block, exercise);
 };
 
-// Drag to reorder (desktop; the row menu covers keyboard and touch).
+// Drag to reorder inside one block (desktop; the row menu covers keyboard and touch).
+const dragBlock = ref<number | null>(null);
 const dragFrom = ref<number | null>(null);
 const dragOver = ref<number | null>(null);
-const onDragStart = (e: DragEvent, index: number) => {
+const onDragStart = (e: DragEvent, block: PlanBlock, index: number) => {
+    dragBlock.value = block.id;
     dragFrom.value = index;
     if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("text/plain", String(index));
     }
 };
-const onDragOver = (e: DragEvent, index: number) => {
-    if (dragFrom.value === null) return;
+const onDragOver = (e: DragEvent, block: PlanBlock, index: number) => {
+    if (dragFrom.value === null || dragBlock.value !== block.id) return;
     e.preventDefault();
     dragOver.value = index;
 };
 const onDragEnd = () => {
+    dragBlock.value = null;
     dragFrom.value = null;
     dragOver.value = null;
 };
-const onDrop = (index: number) => {
-    const from = dragFrom.value;
+const onDrop = (block: PlanBlock, index: number) => {
+    const from = dragBlock.value === block.id ? dragFrom.value : null;
     onDragEnd();
-    if (from !== null) void move(from, index);
+    if (from !== null) moveExercise(block, from, index);
+};
+const rowDragClass = (block: PlanBlock, index: number) => {
+    if (dragBlock.value !== block.id) return "";
+    if (dragFrom.value === index) return "opacity-60";
+    return dragOver.value === index ? "bg-surface-2" : "";
 };
 </script>
 
@@ -369,89 +429,120 @@ const onDrop = (index: number) => {
                 <p v-if="otherDays" class="m-0 text-xs text-fg-subtle">Other routines: {{ otherDays }}</p>
             </section>
 
-            <!-- The session, in order. -->
-            <div class="flex flex-col">
-                <RoutineStep
-                    :step="1"
-                    title="Warmup"
-                    :meta="stepMeta('warmup', plural((plan.pre_mobility_items ?? []).length, 'move'))"
+            <Card v-if="!blocks.length" padding="none">
+                <EmptyState
+                    :icon="Layers"
+                    title="No blocks yet"
+                    description="Build the session from blocks: mobility, lifts and cardio, in the order you do them."
                 >
-                    <RoutineItemList
-                        :items="plan.pre_mobility_items ?? []"
-                        label="warmup"
-                        placeholder="Add a warmup move…"
-                        @change="saveMobility('warmup', $event)"
-                    />
-                </RoutineStep>
-
-                <RoutineStep :step="2" title="Lifts" :meta="plural(exercises.length, 'exercise')">
-                    <template #actions>
-                        <Button variant="primary" size="sm" class="max-lg:hidden" @click="openAdd">
-                            <template #icon-left><Plus class="size-4" /></template>
-                            Add exercise
-                        </Button>
+                    <template #action>
+                        <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                            <Button variant="primary" :loading="createBlock.isPending.value">
+                                <template #icon-left><Plus class="size-4" /></template>
+                                Add first block
+                            </Button>
+                        </Menu>
                     </template>
-                    <Card padding="none">
-                        <List v-if="exercises.length">
-                            <ListRow
-                                v-for="(exercise, index) in exercises"
-                                :key="exercise.ID"
-                                :draggable="isDesktop ? 'true' : 'false'"
-                                :class="[
-                                    dragFrom === index ? 'opacity-60' : '',
-                                    dragOver === index && dragFrom !== index ? 'bg-surface-2' : '',
-                                ]"
-                                @click="openEdit(exercise)"
-                                @dragstart="onDragStart($event, index)"
-                                @dragover="onDragOver($event, index)"
-                                @drop.prevent="onDrop(index)"
-                                @dragend="onDragEnd"
+                </EmptyState>
+            </Card>
+
+            <div v-else class="flex flex-col gap-6">
+                <div class="flex flex-col">
+                    <RoutineStep
+                        v-for="(block, blockIndex) in blocks"
+                        :key="block.id"
+                        :step="blockIndex + 1"
+                        :title="blockTitle(block)"
+                        :meta="blockMeta(block)"
+                        :last="blockIndex === blocks.length - 1"
+                    >
+                        <template #actions>
+                            <Menu :items="blockMenu(blockIndex)" align="end" @select="onBlockMenu($event, block, blockIndex)">
+                                <IconButton :label="`${blockTitle(block)} block actions`" size="sm"><Ellipsis /></IconButton>
+                            </Menu>
+                        </template>
+
+                        <RoutineItemList
+                            v-if="block.type === 'mobility'"
+                            :items="block.mobility_items ?? []"
+                            :label="blockTitle(block)"
+                            @change="saveMobility(block, $event)"
+                        />
+
+                        <CardioBlockEditor v-else-if="block.type === 'cardio'" :block="block" @save="saveCardio(block, $event)" />
+
+                        <Card v-else padding="none">
+                            <List v-if="block.exercises?.length">
+                                <ListRow
+                                    v-for="(exercise, index) in block.exercises"
+                                    :key="exercise.ID"
+                                    :draggable="isDesktop ? 'true' : 'false'"
+                                    :class="rowDragClass(block, index)"
+                                    @click="openEdit(exercise)"
+                                    @dragstart="onDragStart($event, block, index)"
+                                    @dragover="onDragOver($event, block, index)"
+                                    @drop.prevent="onDrop(block, index)"
+                                    @dragend="onDragEnd"
+                                >
+                                    <template #leading>
+                                        <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />
+                                        <span class="w-5 text-right text-sm text-fg-muted tabular-nums">{{ index + 1 }}</span>
+                                    </template>
+                                    {{ exercise.name }}
+                                    <template #end>
+                                        <Menu
+                                            :items="rowMenu(block, index)"
+                                            align="end"
+                                            @select="onRowMenu($event, block, exercise, index)"
+                                        >
+                                            <IconButton :label="`${exercise.name} actions`" size="sm"><Ellipsis /></IconButton>
+                                        </Menu>
+                                    </template>
+                                </ListRow>
+                                <ListRow @click="openAdd(block)">
+                                    <template #leading><Plus class="size-4" aria-hidden="true" /></template>
+                                    <span class="text-fg-muted">Add exercise</span>
+                                </ListRow>
+                            </List>
+                            <EmptyState
+                                v-else
+                                :icon="Dumbbell"
+                                title="No lifts yet"
+                                description="Add the exercises for this block, in the order you do them."
                             >
-                                <template #leading>
-                                    <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />
-                                    <span class="w-5 text-right text-sm text-fg-muted tabular-nums">{{ index + 1 }}</span>
+                                <template #action>
+                                    <Button variant="secondary" @click="openAdd(block)">
+                                        <template #icon-left><Plus class="size-4" /></template>
+                                        Add exercise
+                                    </Button>
                                 </template>
-                                {{ exercise.name }}
-                                <template #end>
-                                    <Menu :items="rowMenu(index)" align="end" @select="onRowMenu($event, exercise, index)">
-                                        <IconButton :label="`${exercise.name} actions`" size="sm"><Ellipsis /></IconButton>
-                                    </Menu>
-                                </template>
-                            </ListRow>
-                        </List>
-                        <EmptyState v-else :icon="Dumbbell" title="No lifts yet" description="Add the exercises for this routine, in the order you do them." />
-                    </Card>
-                    <Button variant="primary" block class="lg:hidden" @click="openAdd">
-                        <template #icon-left><Plus class="size-4" /></template>
-                        Add exercise
-                    </Button>
-                </RoutineStep>
+                            </EmptyState>
+                        </Card>
+                    </RoutineStep>
+                </div>
 
-                <RoutineStep :step="3" title="Cardio" :meta="stepMeta('cardio', 'Optional')">
-                    <form ref="cardioBox" class="flex gap-2" @submit.prevent="saveCardio" @focusout="onCardioFocusOut">
-                        <div class="min-w-0 flex-1">
-                            <Input v-model="cardioType" aria-label="Cardio type" placeholder="e.g. Bike, Run" autocomplete="off" />
-                        </div>
-                        <div class="w-36">
-                            <NumberField v-model="cardioMinutes" label="cardio minutes" unit="min" :min="0" :step="5" :decimals="0" />
-                        </div>
-                    </form>
-                </RoutineStep>
-
-                <RoutineStep
-                    :step="4"
-                    title="Stretch"
-                    :meta="stepMeta('stretch', stretchCount(plan.post_mobility_items?.length ?? 0))"
-                    last
-                >
-                    <RoutineItemList
-                        :items="plan.post_mobility_items ?? []"
-                        label="stretch"
-                        placeholder="Add a stretch…"
-                        @change="saveMobility('stretch', $event)"
-                    />
-                </RoutineStep>
+                <div class="grid grid-cols-[1.5rem_1fr] gap-x-2 lg:gap-x-3">
+                    <div class="col-start-2 flex justify-center">
+                        <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                            <Button variant="primary" :loading="createBlock.isPending.value">
+                                <template #icon-left><Plus class="size-4" /></template>
+                                Add block
+                            </Button>
+                        </Menu>
+                    </div>
+                </div>
             </div>
+
+            <NameDialog
+                :open="renameBlockOpen"
+                title="Rename block"
+                label="Block name"
+                :initial="renamingBlock?.label ?? ''"
+                :placeholder="renamingBlock ? BLOCK_TYPE_NAMES[renamingBlock.type] : ''"
+                optional
+                @update:open="renameBlockOpen = $event"
+                @submit="onRenameBlock"
+            />
 
             <NameDialog
                 v-model:open="renameOpen"
