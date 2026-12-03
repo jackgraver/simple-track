@@ -107,6 +107,13 @@ func TestWorkoutLogBlocksBackfill(t *testing.T) {
 		t.Error("an unknown block type was accepted")
 	}
 
+	if err := db.Exec(`INSERT INTO workout_log_blocks (user_id, workout_log_id, position, type, mobility_items) VALUES (1, 14, 0, 'lifts', '["hips"]')`).Error; err == nil {
+		t.Error("a lifts block with mobility items was accepted")
+	}
+	if err := db.Exec(`INSERT INTO workout_log_blocks (user_id, workout_log_id, position, type, mobility_checked) VALUES (1, 14, 0, 'mobility', '"hips"')`).Error; err == nil {
+		t.Error("a mobility block with non-array checks was accepted")
+	}
+
 	if err := db.Exec(`DELETE FROM workout_plan_blocks WHERE workout_plan_id = 1 AND type = 'cardio'`).Error; err != nil {
 		t.Fatal(err)
 	}
