@@ -16,6 +16,11 @@ CREATE TABLE public.workout_log_blocks (
     mobility_checked jsonb,
     done_at timestamp with time zone,
     CONSTRAINT ck_workout_log_blocks_type CHECK (type IN ('mobility', 'lifts', 'cardio')),
+    CONSTRAINT ck_workout_log_blocks_position CHECK (position >= 0),
+    CONSTRAINT ck_workout_log_blocks_mobility CHECK (CASE WHEN type = 'mobility'
+      THEN (mobility_items IS NULL OR jsonb_typeof(mobility_items) = 'array')
+        AND (mobility_checked IS NULL OR jsonb_typeof(mobility_checked) = 'array')
+      ELSE mobility_items IS NULL AND mobility_checked IS NULL END),
     CONSTRAINT fk_workout_log_blocks_user FOREIGN KEY (user_id) REFERENCES public.users (id),
     CONSTRAINT fk_workout_log_blocks_log FOREIGN KEY (workout_log_id, user_id)
         REFERENCES public.workout_logs (id, user_id) ON DELETE CASCADE,
