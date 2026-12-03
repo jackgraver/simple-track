@@ -44,11 +44,6 @@ func GetOrCreateDay(ctx context.Context, day time.Time) (models.WorkoutLog, erro
 	if err := workoutrepo.CreateMinimalIfMissing(ctx, &newLog); err != nil {
 		return models.WorkoutLog{}, err
 	}
-	if newLog.ID != 0 && planID != nil {
-		if err := workoutrepo.CopyPlanBlocksToLog(ctx, newLog.ID, *planID); err != nil {
-			return models.WorkoutLog{}, err
-		}
-	}
 	return workoutrepo.LoadByDate(ctx, day)
 }
 
