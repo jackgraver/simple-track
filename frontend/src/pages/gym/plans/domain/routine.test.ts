@@ -64,9 +64,9 @@ describe("dayToggles", () => {
         expect(t.map((d) => d.short)).toEqual(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
         expect(t.filter((d) => d.on).map((d) => d.dow)).toEqual([1, 2]);
     });
-    it("names the routine that holds another day", () => {
-        expect(t.find((d) => d.dow === 3)?.takenBy?.name).toBe("Pull");
-        expect(t.find((d) => d.dow === 1)?.takenBy).toBeNull();
+    it("names the other routines on each day", () => {
+        expect(t.find((d) => d.dow === 3)?.others.map((p) => p.name)).toEqual(["Pull"]);
+        expect(t.find((d) => d.dow === 1)?.others).toEqual([]);
     });
     it("formats the summary lines", () => {
         expect(formatDays(t)).toBe("Mon, Tue");

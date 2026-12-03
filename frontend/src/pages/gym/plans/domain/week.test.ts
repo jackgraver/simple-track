@@ -5,8 +5,11 @@ import {
     buildWeek,
     formatWeekSummary,
     isPlanSetUp,
+    logPlans,
     pickDefaultProgram,
+    planNames,
     planMeta,
+    plansOnDay,
     weekSummary,
 } from "./week";
 
@@ -42,13 +45,27 @@ describe("assignedDays", () => {
 describe("buildWeek", () => {
     it("lays routines on a Sunday-first week and marks today", () => {
         const week = buildWeek(ppl, 4);
-        expect(week.map((s) => s.plan?.name ?? "-")).toEqual(["-", "Push", "-", "Pull", "-", "Legs", "-"]);
+        expect(week.map((s) => s.plans[0]?.name ?? "-")).toEqual(["-", "Push", "-", "Pull", "-", "Legs", "-"]);
         expect(week.filter((s) => s.isToday).map((s) => s.short)).toEqual(["Thu"]);
     });
 
     it("puts a routine on every day it is assigned", () => {
         const week = buildWeek([plan(1, "Full body", [1, 3, 5])], 0);
-        expect(week.filter((s) => s.plan).map((s) => s.dow)).toEqual([1, 3, 5]);
+        expect(week.filter((s) => s.plans.length).map((s) => s.dow)).toEqual([1, 3, 5]);
+    });
+
+    it("orders a shared day by when each routine was added to it", () => {
+        const push = plan(1, "Push", [1, 4], 4, { assigned_at: { 1: "2026-03-02T10:00:00Z", 4: "2026-03-01T10:00:00Z" } });
+        const core = plan(2, "Core", [1, 4], 4, { assigned_at: { 1: "2026-03-01T10:00:00Z", 4: "2026-03-02T10:00:00Z" } });
+        expect(plansOnDay([push, core], 1).map((p) => p.name)).toEqual(["Core", "Push"]);
+        expect(plansOnDay([push, core], 4).map((p) => p.name)).toEqual(["Push", "Core"]);
+        expect(plansOnDay([core, plan(3, "Legs", [1])], 1).map((p) => p.name)).toEqual(["Legs", "Core"]);
+    });
+
+    it("lists every routine on a shared day", () => {
+        const week = buildWeek([plan(1, "Push", [1]), plan(2, "Core", [1, 4])], 0);
+        expect(week[1]!.plans.map((p) => p.name)).toEqual(["Push", "Core"]);
+        expect(week[4]!.plans.map((p) => p.name)).toEqual(["Core"]);
     });
 });
 
@@ -57,6 +74,11 @@ describe("weekSummary", () => {
         const s = weekSummary(buildWeek(ppl, 0));
         expect(s).toEqual({ sessions: 3, exercises: 12, restDays: 4 });
         expect(formatWeekSummary(s)).toBe("3 sessions · 12 exercises · 4 rest days");
+    });
+
+    it("counts a day with two routines as one session", () => {
+        const s = weekSummary(buildWeek([plan(1, "Push", [1]), plan(2, "Core", [1], 2)], 0));
+        expect(s).toEqual({ sessions: 1, exercises: 6, restDays: 6 });
     });
 
     it("says so when nothing is scheduled", () => {
@@ -98,5 +120,19 @@ describe("pickDefaultProgram", () => {
         expect(pickDefaultProgram([prog(1, false, ppl), prog(2, true, [])])?.ID).toBe(2);
         expect(pickDefaultProgram([prog(1, false, []), prog(2, false, [])])?.ID).toBe(1);
         expect(pickDefaultProgram([])).toBeNull();
+    });
+});
+
+describe("logPlans", () => {
+    it("prefers workout_plans and falls back to workout_plan", () => {
+        expect(logPlans({ workout_plans: [ppl[0]!, ppl[1]!] }).map((p) => p.name)).toEqual(["Push", "Pull"]);
+        expect(logPlans({ workout_plan: ppl[2]! }).map((p) => p.name)).toEqual(["Legs"]);
+        expect(logPlans({ workout_plan: null })).toEqual([]);
+        expect(logPlans(undefined)).toEqual([]);
+    });
+
+    it("joins names", () => {
+        expect(planNames([ppl[0]!, ppl[2]!])).toBe("Push + Legs");
+        expect(planNames([])).toBe("");
     });
 });

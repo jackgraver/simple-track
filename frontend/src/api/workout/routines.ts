@@ -7,7 +7,6 @@ import {
     ASSIGN_FIELDS,
     BLOCK_FIELDS,
     addBlockExercise,
-    assignAffected,
     assignDay,
     findPlan,
     insertBlock,
@@ -219,7 +218,6 @@ export function useAddBlockExercise() {
 
 type DayVars = { planId: number; dayOfWeek: number };
 
-/** Put a routine on a weekday. The backend clears whichever routine had that day in the same program. */
 export function useAssignPlanDay() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "assignPlanDay"],
@@ -230,7 +228,7 @@ export function useAssignPlanDay() {
                 queryKey: PROGRAMS,
                 apply: (old: ProgramsData, x: DayVars) => assignDay(old, x.planId, x.dayOfWeek),
                 revert: (cur: ProgramsData, x: DayVars, snap: ProgramsData) =>
-                    restoreFields(cur, snap, assignAffected(snap, x.planId, x.dayOfWeek), ASSIGN_FIELDS),
+                    restoreFields(cur, snap, [x.planId], ASSIGN_FIELDS),
             } satisfies CachePatch<DayVars, ProgramsData>,
         ],
         invalidate: settleKeys,

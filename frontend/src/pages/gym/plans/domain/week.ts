@@ -8,7 +8,7 @@ export type DaySlot = {
     dow: number;
     name: string;
     short: string;
-    plan: WorkoutPlan | null;
+    plans: WorkoutPlan[];
     isToday: boolean;
 };
 
@@ -16,6 +16,23 @@ export type DaySlot = {
 export function assignedDays(plan: WorkoutPlan): number[] {
     if (plan.assigned_days?.length) return plan.assigned_days;
     return plan.day_of_week === null || plan.day_of_week === undefined ? [] : [plan.day_of_week];
+}
+
+const assignedTime = (p: WorkoutPlan, dow: number) => Date.parse(p.assigned_at?.[dow] ?? "") || 0;
+
+export function plansOnDay(plans: WorkoutPlan[], dow: number): WorkoutPlan[] {
+    return plans
+        .filter((p) => assignedDays(p).includes(dow))
+        .sort((a, b) => assignedTime(a, dow) - assignedTime(b, dow) || a.ID - b.ID);
+}
+
+export function logPlans(log: { workout_plan?: WorkoutPlan | null; workout_plans?: WorkoutPlan[] } | null | undefined): WorkoutPlan[] {
+    if (log?.workout_plans) return log.workout_plans;
+    return log?.workout_plan ? [log.workout_plan] : [];
+}
+
+export function planNames(plans: WorkoutPlan[]): string {
+    return plans.map((p) => p.name).join(" + ");
 }
 
 /**
@@ -32,17 +49,12 @@ export function pickDefaultProgram(programs: WorkoutProgram[]): WorkoutProgram |
     );
 }
 
-/** Seven slots, Sunday first. The first routine found wins a day (the backend keeps one per day). */
 export function buildWeek(plans: WorkoutPlan[], todayDow: number): DaySlot[] {
-    const byDay = new Map<number, WorkoutPlan>();
-    for (const plan of plans) {
-        for (const d of assignedDays(plan)) if (!byDay.has(d)) byDay.set(d, plan);
-    }
     return DAY_NAMES.map((name, dow) => ({
         dow,
         name,
         short: DAY_SHORT[dow] ?? name.slice(0, 3),
-        plan: byDay.get(dow) ?? null,
+        plans: plansOnDay(plans, dow),
         isToday: dow === todayDow,
     }));
 }
@@ -50,10 +62,10 @@ export function buildWeek(plans: WorkoutPlan[], todayDow: number): DaySlot[] {
 
 export type WeekSummary = { sessions: number; exercises: number; restDays: number };
 
-/** Exercises are counted per session, so a routine on two days counts twice. */
+/** A session is a training day. Exercises are counted per day, so a routine on two days counts twice. */
 export function weekSummary(week: DaySlot[]): WeekSummary {
-    const sessions = week.filter((s) => s.plan).length;
-    const exercises = week.reduce((n, s) => n + (s.plan?.exercises.length ?? 0), 0);
+    const sessions = week.filter((s) => s.plans.length).length;
+    const exercises = week.reduce((n, s) => n + s.plans.reduce((m, p) => m + p.exercises.length, 0), 0);
     return { sessions, exercises, restDays: week.length - sessions };
 }
 

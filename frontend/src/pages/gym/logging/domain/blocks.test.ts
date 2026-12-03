@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LogBlock } from "~/api/workout/api";
-import { blockDetail, blockName, blockStarted, buildBlockSteps, liftRows, nextBlockIndex, skippedSummary } from "./blocks";
+import { blockDetail, blockName, blockRoutines, blockStarted, buildBlockSteps, liftRows, nextBlockIndex, skippedSummary } from "./blocks";
 
 const block = (over: Partial<LogBlock>): LogBlock => ({
     id: 1,
@@ -104,5 +104,19 @@ describe("skippedSummary", () => {
         const s = skippedSummary([block({ exercises: [lift(1, [[100, 8]])] })]);
         expect(s?.heading).toBe("This block isn't marked done:");
         expect(s?.items.map((i) => i.name)).toEqual(["Lifts"]);
+    });
+});
+
+describe("blockRoutines", () => {
+    const plans = [
+        { name: "Push", blocks: [{ id: 10 }, { id: 11 }] },
+        { name: "Core", blocks: [{ id: 20 }] },
+    ];
+    it("names each block's routine when the day has several", () => {
+        const blocks = [{ id: 1, plan_block_id: 10 }, { id: 2, plan_block_id: 20 }, { id: 3, plan_block_id: null }];
+        expect(blockRoutines(plans, blocks)).toEqual({ 1: "Push", 2: "Core" });
+    });
+    it("names nothing for a single routine", () => {
+        expect(blockRoutines([plans[0]!], [{ id: 1, plan_block_id: 10 }])).toEqual({});
     });
 });

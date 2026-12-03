@@ -8,8 +8,8 @@ import { ErrorState, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import FinishWorkoutDialog from "./dialog/FinishWorkoutDialog.vue";
-import { buildBlockSteps, skippedSummary } from "./domain/blocks";
-import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
+import { blockRoutines, buildBlockSteps, skippedSummary } from "./domain/blocks";
+import { isPlanSetUp, logPlans, planNames } from "~/pages/gym/plans/domain/week";
 
 const router = useRouter();
 const route = useRoute();
@@ -31,11 +31,13 @@ const {
 
 const showSkeleton = useDelayedFlag(() => pending.value);
 
-const workoutName = computed(() => data.value?.day?.workout_plan?.name || "");
+const workoutName = computed(() => planNames(logPlans(data.value?.day)));
+const routineOf = computed(() => blockRoutines(logPlans(data.value?.day), blocks.value));
 
 const setupRoute = computed(() => {
-    const plan = data.value?.day?.workout_plan;
-    if (!plan || isPlanSetUp(plan)) return null;
+    const plans = logPlans(data.value?.day);
+    const plan = plans[0];
+    if (!plan || plans.some(isPlanSetUp)) return null;
     if (!plan.workout_program_id) return { name: "gym-plans" };
     return { name: "gym-program-day-detail", params: { programId: String(plan.workout_program_id), id: String(plan.ID) } };
 });
@@ -90,6 +92,7 @@ const addExercise = (blockId: number, exerciseId: number, exercise?: Exercise) =
             :workout-name="workoutName"
             :date-label="dateLabel"
             :blocks="blocks"
+            :routine-of="routineOf"
             :setup-route="setupRoute"
             :adding-block="addingBlock"
             @open-exercise="openExercise"

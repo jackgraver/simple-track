@@ -34,7 +34,7 @@ func TestRenameWorkoutPlan(t *testing.T) {
 	}
 }
 
-func TestDeleteAndRestoreWorkoutPlanKeepsExercisesAndFreeDays(t *testing.T) {
+func TestDeleteAndRestoreWorkoutPlanKeepsExercisesAndDays(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	var program models.WorkoutProgram
@@ -70,7 +70,7 @@ func TestDeleteAndRestoreWorkoutPlanKeepsExercisesAndFreeDays(t *testing.T) {
 			t.Fatal("deleted routine still listed")
 		}
 	}
-	// Monday goes to Pull while Push is deleted.
+	// Pull joins Monday while Push is deleted.
 	if _, err := services.AssignPlanToDay(ctx, pull.ID, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -82,10 +82,10 @@ func TestDeleteAndRestoreWorkoutPlanKeepsExercisesAndFreeDays(t *testing.T) {
 	if len(restored.Exercises) != 1 || restored.Exercises[0].ID != bench.ID {
 		t.Fatalf("exercises not kept: %+v", restored.Exercises)
 	}
-	if len(restored.AssignedDays) != 1 || restored.AssignedDays[0] != 4 {
-		t.Fatalf("expected only Thursday back, got %v", restored.AssignedDays)
+	if len(restored.AssignedDays) != 2 || restored.AssignedDays[0] != 1 || restored.AssignedDays[1] != 4 {
+		t.Fatalf("expected Monday and Thursday back, got %v", restored.AssignedDays)
 	}
-	if restored.DayOfWeek == nil || *restored.DayOfWeek != 4 {
+	if restored.DayOfWeek == nil || *restored.DayOfWeek != 1 {
 		t.Fatalf("legacy day not refreshed: %v", restored.DayOfWeek)
 	}
 	if _, err := services.RestoreWorkoutPlan(ctx, push.ID); err == nil {

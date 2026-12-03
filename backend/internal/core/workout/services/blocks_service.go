@@ -367,8 +367,8 @@ type LogBlockView struct {
 
 func logBlockViews(day *models.WorkoutLog, pm *prevMax) ([]LogBlockView, error) {
 	planBlocks := map[uint]models.WorkoutPlanBlock{}
-	if day.WorkoutPlan != nil {
-		for _, b := range day.WorkoutPlan.Blocks {
+	for _, p := range day.WorkoutPlans {
+		for _, b := range p.Blocks {
 			planBlocks[b.ID] = b
 		}
 	}

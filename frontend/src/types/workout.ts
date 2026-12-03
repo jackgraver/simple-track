@@ -18,6 +18,7 @@ export interface WorkoutPlan extends BaseModel {
     workout_program_id?: number | null;
     day_of_week: number | null; // 0=Sunday, 1=Monday, ..., 6=Saturday, null=unassigned
     assigned_days?: number[];
+    assigned_at?: Record<number, string>;
     blocks?: PlanBlock[];
     exercises: Exercise[];
 }
@@ -114,6 +115,7 @@ export interface WorkoutLog extends BaseModel {
     date: string; // ISO string for time.Time
     workout_plan_id?: number | null;
     workout_plan?: WorkoutPlan | null;
+    workout_plans?: WorkoutPlan[];
     exercises: LoggedExercise[];
     cardio?: Cardio | null;
 }

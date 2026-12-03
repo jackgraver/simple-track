@@ -4,7 +4,6 @@ import {
     ASSIGN_FIELDS,
     BLOCK_FIELDS,
     addBlockExercise,
-    assignAffected,
     assignDay,
     findPlan,
     insertBlock,
@@ -30,11 +29,18 @@ const data = (): ProgramsData => ({
 const days = (d: ProgramsData, id: number) => d.programs.flatMap((g) => g.plans).find((p) => p.ID === id)?.assigned_days;
 
 describe("assignDay", () => {
-    it("adds the day and clears it from the program's other routines only", () => {
+    it("adds the day and leaves other routines on it", () => {
         const next = assignDay(data(), 1, 3);
         expect(days(next, 1)).toEqual([1, 3]);
-        expect(days(next, 2)).toEqual([5]);
+        expect(days(next, 2)).toEqual([3, 5]);
         expect(days(next, 3)).toEqual([3]);
+    });
+    it("stamps when the routine joined the day", () => {
+        const plan1 = assignDay(data(), 1, 3).programs[0]!.plans[0]!;
+        expect(Date.parse(plan1.assigned_at?.[3] ?? "")).toBeGreaterThan(0);
+    });
+    it("adds a day the routine already has only once", () => {
+        expect(days(assignDay(data(), 2, 3), 2)).toEqual([3, 5]);
     });
     it("does not mutate its input", () => {
         const d = data();
@@ -56,9 +62,7 @@ describe("revert", () => {
         const snap = data();
         let cur = assignDay(snap, 1, 3);
         cur = { programs: cur.programs.map((g) => ({ ...g, plans: g.plans.map((p) => (p.ID === 3 ? { ...p, name: "renamed" } : p)) })) };
-        const affected = assignAffected(snap, 1, 3);
-        expect(affected.sort()).toEqual([1, 2]);
-        const back = restoreFields(cur, snap, affected, ASSIGN_FIELDS);
+        const back = restoreFields(cur, snap, [1], ASSIGN_FIELDS);
         expect(days(back, 1)).toEqual([1]);
         expect(days(back, 2)).toEqual([3, 5]);
         expect(back.programs[1]!.plans[0]!.name).toBe("renamed");

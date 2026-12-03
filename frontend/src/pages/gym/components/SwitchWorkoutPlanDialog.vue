@@ -57,7 +57,7 @@ const handleSwitchPlan = async (v: string) => {
     const planId = v === "" ? null : Number(v);
     if (planId === props.currentPlanId) return;
     try {
-        await switchPlanMutation.mutateAsync({ date: offsetToDate(props.dayOffset), planId });
+        await switchPlanMutation.mutateAsync({ date: offsetToDate(props.dayOffset), planIds: planId === null ? [] : [planId] });
         toast.push("Workout plan updated", "success");
         props.onResolve?.(true);
     } catch {

@@ -15,6 +15,7 @@ const props = defineProps<{
     workoutName: string;
     dateLabel: string;
     blocks: LogBlock[];
+    routineOf?: Record<number, string>;
     setupRoute?: RouteLocationRaw | null;
     addingBlock?: boolean;
 }>();
@@ -148,6 +149,7 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
                 :block="b"
                 :open="expanded.has(b.id)"
                 :current="currentId === b.id"
+                :routine="routineOf?.[b.id]"
                 @toggle="toggle(b.id)"
                 @open-exercise="(id: number) => emit('open-exercise', b.id, id)"
                 @open-cardio="emit('open-cardio', b.id)"

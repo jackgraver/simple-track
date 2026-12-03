@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestUpdateWorkoutPlanID_clearsPlan(t *testing.T) {
+func TestSetLogPlans_clearsPlan(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := models.WorkoutPlan{Name: "Temp"}
@@ -18,7 +18,7 @@ func TestUpdateWorkoutPlanID_clearsPlan(t *testing.T) {
 	if err := db.Create(&wl).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := workoutrepo.UpdateWorkoutPlanID(ctx, wl.ID, nil); err != nil {
+	if err := workoutrepo.SetLogPlans(ctx, wl.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	var reloaded models.WorkoutLog

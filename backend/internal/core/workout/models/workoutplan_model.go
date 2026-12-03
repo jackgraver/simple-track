@@ -1,6 +1,8 @@
 package models
 
 import (
+	"time"
+
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -18,6 +20,7 @@ type WorkoutPlan struct {
 	Blocks           []WorkoutPlanBlock `json:"blocks" gorm:"foreignKey:WorkoutPlanID"`
 	Exercises        []Exercise         `gorm:"many2many:workout_plan_exercises;" json:"exercises"`
 	AssignedDays     []int              `json:"assigned_days" gorm:"-"`
+	AssignedAt       map[int]time.Time  `json:"assigned_at" gorm:"-"`
 }
 
 // TableName sets the gorm table name.

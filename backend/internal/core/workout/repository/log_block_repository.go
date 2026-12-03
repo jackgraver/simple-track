@@ -130,11 +130,67 @@ func untouchedBlockIDs(ctx context.Context, tx *gorm.DB, blocks []models.Workout
 	return out, nil
 }
 
-// ReplaceUntouchedLogBlocks drops the log's untouched plan blocks and appends the blocks of
-// planID (none when nil) after the ones that stay.
-func ReplaceUntouchedLogBlocks(ctx context.Context, logID uint, planID *uint) error {
+func LogPlanIDs(ctx context.Context, log models.WorkoutLog) ([]uint, error) {
+	return logPlanIDs(ctx, database.From(ctx), log.ID, log.WorkoutPlanID)
+}
+
+func logPlanIDs(ctx context.Context, tx *gorm.DB, logID uint, legacy *uint) ([]uint, error) {
+	var ids []uint
+	if err := tx.Model(&models.WorkoutLogPlan{}).Scopes(database.Owned(ctx)).Where("workout_log_id = ?", logID).
+		Order("position ASC").Pluck("workout_plan_id", &ids).Error; err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 && legacy != nil {
+		ids = []uint{*legacy}
+	}
+	return ids, nil
+}
+
+// workout_plan_id keeps the first routine for older readers.
+func writeLogPlans(ctx context.Context, tx *gorm.DB, logID uint, planIDs []uint) error {
+	own := database.Owned(ctx)
+	if err := tx.Scopes(own).Where("workout_log_id = ?", logID).Delete(&models.WorkoutLogPlan{}).Error; err != nil {
+		return err
+	}
+	for i, id := range planIDs {
+		if err := tx.Omit(clause.Associations).Create(&models.WorkoutLogPlan{WorkoutLogID: logID, WorkoutPlanID: id, Position: i}).Error; err != nil {
+			return err
+		}
+	}
+	var first any
+	if len(planIDs) > 0 {
+		first = planIDs[0]
+	}
+	return tx.Model(&models.WorkoutLog{}).Scopes(own).Where("id = ?", logID).Update("workout_plan_id", first).Error
+}
+
+func planOfBlocks(ctx context.Context, tx *gorm.DB, blocks []models.WorkoutLogBlock) (map[uint]uint, error) {
+	ids := []uint{}
+	for _, b := range blocks {
+		if b.PlanBlockID != nil {
+			ids = append(ids, *b.PlanBlockID)
+		}
+	}
+	out := map[uint]uint{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []models.WorkoutPlanBlock
+	if err := tx.Scopes(database.Owned(ctx)).Select("id", "workout_plan_id").Where("id IN ?", ids).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.ID] = r.WorkoutPlanID
+	}
+	return out, nil
+}
+
+func SetLogPlans(ctx context.Context, logID uint, planIDs []uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockLog(ctx, tx, logID); err != nil {
+			return err
+		}
+		if err := writeLogPlans(ctx, tx, logID, planIDs); err != nil {
 			return err
 		}
 		blocks, err := logBlocks(ctx, tx, logID)
@@ -142,9 +198,27 @@ func ReplaceUntouchedLogBlocks(ctx context.Context, logID uint, planID *uint) er
 			return err
 		}
 		if len(blocks) > 0 {
-			drop, err := untouchedBlockIDs(ctx, tx, blocks)
+			untouched, err := untouchedBlockIDs(ctx, tx, blocks)
 			if err != nil {
 				return err
+			}
+			planOf, err := planOfBlocks(ctx, tx, blocks)
+			if err != nil {
+				return err
+			}
+			keep := map[uint]bool{}
+			for _, id := range planIDs {
+				keep[id] = true
+			}
+			byID := map[uint]models.WorkoutLogBlock{}
+			for _, b := range blocks {
+				byID[b.ID] = b
+			}
+			drop := []uint{}
+			for _, id := range untouched {
+				if pid, ok := planOf[*byID[id].PlanBlockID]; !ok || !keep[pid] {
+					drop = append(drop, id)
+				}
 			}
 			if len(drop) > 0 {
 				if err := deleteLogBlockRows(ctx, tx, drop); err != nil {
@@ -155,16 +229,18 @@ func ReplaceUntouchedLogBlocks(ctx context.Context, logID uint, planID *uint) er
 				return err
 			}
 		}
-		if planID == nil {
-			return nil
+		for _, id := range planIDs {
+			if err := appendPlanBlocks(ctx, tx, logID, id); err != nil {
+				return err
+			}
 		}
-		return appendPlanBlocks(ctx, tx, logID, *planID)
+		return nil
 	})
 }
 
-// SyncUntouchedLog re-copies the plan's blocks into a log nobody has started (every block
-// untouched), when the plan changed since the copy was made.
-func SyncUntouchedLog(ctx context.Context, logID uint, planID uint) (bool, error) {
+// SyncUntouchedLog re-copies the routines' blocks into a log nobody has started (every block
+// untouched), when a routine changed since the copy was made.
+func SyncUntouchedLog(ctx context.Context, logID uint, planIDs []uint) (bool, error) {
 	changed := false
 	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockLog(ctx, tx, logID); err != nil {
@@ -183,9 +259,13 @@ func SyncUntouchedLog(ctx context.Context, logID uint, planID uint) (bool, error
 				return nil
 			}
 		}
-		plan, err := planBlocks(ctx, tx, planID)
-		if err != nil {
-			return err
+		var plan []models.WorkoutPlanBlock
+		for _, id := range planIDs {
+			pb, err := planBlocks(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			plan = append(plan, pb...)
 		}
 		if blocksMatchPlan(blocks, plan) {
 			return nil
@@ -200,7 +280,12 @@ func SyncUntouchedLog(ctx context.Context, logID uint, planID uint) (bool, error
 				return err
 			}
 		}
-		return appendPlanBlocks(ctx, tx, logID, planID)
+		for _, id := range planIDs {
+			if err := appendPlanBlocks(ctx, tx, logID, id); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return changed, err
 }

@@ -74,6 +74,7 @@ export type WorkoutActivityRange = {
 
 export type WorkoutActivityResponse = {
     active_dates: string[];
+    day_plans?: Record<string, string[]>;
     range: WorkoutActivityRange;
     mode: string;
 };
@@ -86,11 +87,11 @@ export type WorkoutLogsPreviousResponse = {
 
 export async function switchWorkoutPlan(
     date: string,
-    planId: number | null,
+    planIds: number[],
 ): Promise<WorkoutLogsPreviousResponse> {
     return apiPATCH<WorkoutLogsPreviousResponse>(
         "/workout/logs/switch-plan",
-        { plan_id: planId },
+        { plan_ids: planIds },
         { params: dayParams(date) },
     );
 }

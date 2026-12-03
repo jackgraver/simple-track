@@ -130,7 +130,7 @@ describe("useSwitchWorkoutPlan", () => {
         const res = day({ planned_exercises: [{ planned: ex(1) }] });
         http.apiPATCH.mockResolvedValue(res);
         const m = scope.run(() => useSwitchWorkoutPlan())!;
-        await m.mutateAsync({ date: DATE, planId: 4 });
+        await m.mutateAsync({ date: DATE, planIds: [4] });
         expect(get()).toEqual(res);
         expect(spy).not.toHaveBeenCalledWith(expect.objectContaining({ queryKey: KEY }));
     });
@@ -146,7 +146,7 @@ describe("review fixes (nfix)", () => {
         await flush();
         http.apiPATCH.mockResolvedValue(day({ planned_exercises: [{ planned: ex(1) }] }));
         const sw = scope.run(() => useSwitchWorkoutPlan())!;
-        await sw.mutateAsync({ date: DATE, planId: 4 });
+        await sw.mutateAsync({ date: DATE, planIds: [4] });
         sib.resolve({ exercise: lg(5, 91) });
         await flush();
         // The add's reconcile wrote the day (clearing any stale flag); the deferred invalidate still lands.
@@ -162,7 +162,7 @@ describe("review fixes (nfix)", () => {
         const res = day({ planned_exercises: [{ planned: ex(1) }] });
         http.apiPATCH.mockResolvedValue(res);
         const sw = scope.run(() => useSwitchWorkoutPlan())!;
-        await sw.mutateAsync({ date: DATE, planId: 4 });
+        await sw.mutateAsync({ date: DATE, planIds: [4] });
         get$.resolve(day());
         await flush();
         expect(get()).toEqual(res);
@@ -172,7 +172,7 @@ describe("review fixes (nfix)", () => {
         qc.setQueryData(KEY, day());
         http.apiPATCH.mockRejectedValue(new Error("workout plan not found"));
         const sw = scope.run(() => useSwitchWorkoutPlan())!;
-        await sw.mutateAsync({ date: DATE, planId: 4 }).catch(() => undefined);
+        await sw.mutateAsync({ date: DATE, planIds: [4] }).catch(() => undefined);
         expect(push).toHaveBeenCalledWith("workout plan not found", "error");
     });
 

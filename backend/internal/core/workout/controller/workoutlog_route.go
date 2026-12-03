@@ -53,7 +53,8 @@ func GetPreviousWorkout(c *gin.Context) {
 }
 
 type switchPlanRequest struct {
-	PlanID *uint `json:"plan_id"`
+	PlanID  *uint   `json:"plan_id"`
+	PlanIDs *[]uint `json:"plan_ids"`
 }
 
 func SwitchPlan(c *gin.Context) {
@@ -63,7 +64,13 @@ func SwitchPlan(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	payload, err := services.SwitchPlan(c.Request.Context(), offset, req.PlanID)
+	var payload services.PreviousWorkoutResponse
+	var err error
+	if req.PlanIDs != nil {
+		payload, err = services.SetDayPlans(c.Request.Context(), offset, *req.PlanIDs)
+	} else {
+		payload, err = services.SwitchPlan(c.Request.Context(), offset, req.PlanID)
+	}
 	if err != nil {
 		respondError(c, err)
 		return
