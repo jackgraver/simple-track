@@ -8,7 +8,7 @@ const id = useId();
 </script>
 
 <template>
-    <section :aria-labelledby="id" class="grid grid-cols-[1.5rem_1fr] gap-x-3 lg:gap-x-4">
+    <section :aria-labelledby="id" class="grid grid-cols-[1.5rem_1fr] gap-x-2 lg:gap-x-3">
         <div class="flex flex-col items-center" aria-hidden="true">
             <span
                 class="flex size-6 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-semibold text-fg-muted tabular-nums"
@@ -21,9 +21,9 @@ const id = useId();
             <div class="flex items-start justify-between gap-3">
                 <h2 :id="id" class="m-0 flex min-w-0 flex-col text-base font-semibold text-fg">
                     <span class="truncate leading-6">{{ title }}</span>
-                    <span v-if="meta" class="truncate text-sm font-normal text-fg-muted">{{ meta }}</span>
+                    <span v-if="meta" class="truncate text-xs leading-4 font-normal text-fg-muted">{{ meta }}</span>
                 </h2>
-                <div v-if="$slots.actions" class="flex shrink-0 items-center gap-2"><slot name="actions" /></div>
+                <div v-if="$slots.actions" class="-mt-2.5 flex shrink-0 items-center gap-2 lg:-mt-1"><slot name="actions" /></div>
             </div>
             <slot />
         </div>
