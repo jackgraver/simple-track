@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LogBlock } from "~/api/workout/api";
-import { blockDetail, blockName, blockStarted, buildBlockSteps, liftRows, nextBlockIndex } from "./blocks";
+import { blockDetail, blockName, blockStarted, buildBlockSteps, liftRows, nextBlockIndex, skippedSummary } from "./blocks";
 
 const block = (over: Partial<LogBlock>): LogBlock => ({
     id: 1,
@@ -71,5 +71,38 @@ describe("blockStarted", () => {
         expect(blockStarted(block({ exercises: [lift(1, [[100, 5]])] }))).toBe(true);
         expect(blockStarted(block({ type: "mobility", mobility_items: ["a"], mobility_checked: ["a"] }))).toBe(true);
         expect(blockStarted(block({ type: "cardio", done_at: "t" }))).toBe(true);
+    });
+});
+
+describe("skippedSummary", () => {
+    const done = "2026-12-01T10:00:00Z";
+    const bike = { type: "Bike", minutes: 15 };
+    it("is null when every block is done", () => {
+        expect(skippedSummary([block({ done_at: done })])).toBeNull();
+    });
+    it("lists the open blocks when more than one is left", () => {
+        const s = skippedSummary([block({ id: 1, done_at: done }), block({ id: 2, type: "mobility" }), block({ id: 3, type: "cardio", planned_cardio: bike })]);
+        expect(s?.heading).toBe("These 2 blocks aren't done:");
+        expect(s?.items.map((i) => [i.name, i.kind])).toEqual([
+            ["Mobility", ""],
+            ["Bike", "Cardio"],
+        ]);
+    });
+    it("lists the unfinished parts when one block is left", () => {
+        const lifts = skippedSummary([block({ id: 1, type: "mobility", done_at: done }), block({ id: 2, exercises: [lift(1, [[100, 8]]), lift(2), lift(3)] })]);
+        expect(lifts?.heading).toBe("Still left in Lifts:");
+        expect(lifts?.items.map((i) => i.name)).toEqual(["Lift 2", "Lift 3"]);
+        const mobility = skippedSummary([block({ type: "mobility", mobility_items: ["a", "b", "c"], mobility_checked: ["b"] })]);
+        expect(mobility?.items.map((i) => [i.name, i.kind])).toEqual([
+            ["a", "Move"],
+            ["c", "Move"],
+        ]);
+        const cardio = skippedSummary([block({ type: "cardio", planned_cardio: bike })]);
+        expect(cardio?.items.map((i) => [i.name, i.kind])).toEqual([["Bike", "Cardio"]]);
+    });
+    it("falls back to the block when its parts are done but it isn't marked done", () => {
+        const s = skippedSummary([block({ exercises: [lift(1, [[100, 8]])] })]);
+        expect(s?.heading).toBe("This block isn't marked done:");
+        expect(s?.items.map((i) => i.name)).toEqual(["Lifts"]);
     });
 });

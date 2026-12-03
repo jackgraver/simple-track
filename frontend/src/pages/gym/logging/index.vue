@@ -8,7 +8,7 @@ import { ErrorState, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import FinishWorkoutDialog from "./dialog/FinishWorkoutDialog.vue";
-import { buildBlockSteps } from "./domain/blocks";
+import { buildBlockSteps, skippedSummary } from "./domain/blocks";
 import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
 
 const router = useRouter();
@@ -48,15 +48,14 @@ const dateLabel = computed(() => {
     return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 });
 
-// Leaving with blocks not done asks first, listing them. Nothing done at all is just "Back to Gym".
+// Leaving with work not done asks first, listing it. Nothing done at all is just "Back to Gym".
 const finish = async () => {
-    const steps = buildBlockSteps(blocks.value);
-    const skipped = steps.filter((s) => !s.done);
-    if (skipped.length > 0 && steps.some((s) => s.done)) {
+    const summary = skippedSummary(blocks.value);
+    if (summary && buildBlockSteps(blocks.value).some((s) => s.done)) {
         const ok = await dialogManager.custom<boolean>({
             title: "Finish workout?",
             component: FinishWorkoutDialog,
-            componentProps: { skipped },
+            componentProps: { summary },
         });
         if (!ok) return;
     }

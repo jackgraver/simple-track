@@ -104,3 +104,35 @@ export function liftRows(b: LogBlock): LiftRow[] {
         ];
     });
 }
+
+export type SkippedItem = { key: string; name: string; kind: string };
+export type SkippedSummary = { heading: string; items: SkippedItem[] };
+
+function unfinishedParts(b: LogBlock): SkippedItem[] {
+    switch (b.type) {
+        case "lifts":
+            return liftRows(b)
+                .filter((l) => !l.logged)
+                .map((l) => ({ key: l.key, name: l.name, kind: "Exercise" }));
+        case "mobility": {
+            const ticked = new Set(b.mobility_checked ?? []);
+            return (b.mobility_items ?? []).filter((i) => !ticked.has(i)).map((i) => ({ key: `move-${b.id}-${i}`, name: i, kind: "Move" }));
+        }
+        case "cardio":
+            return (b.cardio?.minutes ?? 0) > 0 ? [] : [{ key: `cardio-${b.id}`, name: blockName(b), kind: blockTypeLabel.cardio }];
+    }
+}
+
+export function skippedSummary(blocks: readonly LogBlock[]): SkippedSummary | null {
+    const open = blocks.filter((b) => b.done_at == null);
+    if (!open.length) return null;
+    const asBlocks = (): SkippedItem[] =>
+        open.map((b) => {
+            const name = blockName(b);
+            return { key: `block-${b.id}`, name, kind: name === blockTypeLabel[b.type] ? "" : blockTypeLabel[b.type] };
+        });
+    if (open.length > 1) return { heading: `These ${open.length} blocks aren't done:`, items: asBlocks() };
+    const parts = unfinishedParts(open[0]);
+    if (!parts.length) return { heading: "This block isn't marked done:", items: asBlocks() };
+    return { heading: `Still left in ${blockName(open[0])}:`, items: parts };
+}

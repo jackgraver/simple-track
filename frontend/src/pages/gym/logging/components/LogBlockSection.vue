@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-vue-next";
+import { ChevronDown, ChevronUp, CircleCheck, Plus, Trash2 } from "lucide-vue-next";
 import type { LogBlock } from "~/api/workout/api";
 import type { Exercise } from "~/types/workout";
 import { useExercisesPaginated } from "~/api/workout/queries";
 import { Button, Card, Checkbox, Combobox, Input, List, ListRow } from "~/shared/ui";
 import type { ComboboxOption, MenuItem } from "~/shared/ui";
-import StepMarker from "~/pages/gym/components/StepMarker.vue";
 import { addListItem } from "~/pages/gym/plans/domain/routine";
 import { overloadBadge, upNextSubtitle } from "../exercise/domain/upNext";
 import { blockDetail, blockName, blockTypeLabel, liftRows, type LiftRow } from "../domain/blocks";
@@ -14,7 +13,6 @@ import SessionStepRow from "./SessionStepRow.vue";
 
 const props = defineProps<{
     block: LogBlock;
-    n: number;
     open: boolean;
     current: boolean;
     last: boolean;
@@ -37,7 +35,6 @@ const subtitle = computed(() => {
     const type = blockTypeLabel[props.block.type];
     return [name.value === type ? null : type, blockDetail(props.block)].filter(Boolean).join(" · ");
 });
-const marker = computed(() => (done.value ? "done" : props.current ? "next" : "todo"));
 const statusText = computed(() => (done.value ? ", done" : props.current ? ", up next" : ""));
 const toggleIcon = computed(() => (props.open ? ChevronUp : ChevronDown));
 
@@ -88,34 +85,30 @@ const workDone = computed(() => {
     return cardioLogged.value;
 });
 const doneVariant = computed(() => (workDone.value ? "primary" : "secondary"));
-const railClass = computed(() => (done.value ? "bg-success/40" : "bg-line-strong"));
 const bodyClass = computed(() => {
-    if (props.last) return props.open ? "pt-1" : "";
-    return props.open ? "pt-1 pb-4" : "pb-3";
+    if (!props.open) return "";
+    return props.last ? "pt-1" : "pt-1 pb-4";
 });
 const cardioSubtitle = computed(() => blockDetail(props.block));
 </script>
 
 <template>
-    <section class="grid grid-cols-[2.75rem_1fr]" :aria-label="name">
-        <List class="col-span-2 overflow-hidden rounded-control">
+    <section class="flex flex-col" :class="last ? '' : 'mb-0.5 border-b border-line pb-0.5'" :aria-label="name">
+        <List class="overflow-hidden rounded-control">
             <ListRow flush :aria-expanded="open" @click="emit('toggle')">
-                <template #leading><StepMarker :n="n" :state="marker" /></template>
-                <span class="font-semibold">{{ name }}</span>
+                <span class="font-semibold" :class="current ? 'text-accent' : ''">{{ name }}</span>
                 <span class="sr-only">{{ statusText }}</span>
                 <template v-if="subtitle" #subtitle>
                     <span class="tabular-nums">{{ subtitle }}</span>
                 </template>
                 <template #trailing>
+                    <CircleCheck v-if="done" class="size-5 text-success" aria-hidden="true" />
                     <component :is="toggleIcon" class="size-5 text-fg-subtle" aria-hidden="true" />
                 </template>
             </ListRow>
         </List>
 
-        <div class="flex flex-col items-center" aria-hidden="true">
-            <span v-if="!last" class="w-px flex-1" :class="railClass" />
-        </div>
-        <div class="flex min-w-0 flex-col gap-4" :class="bodyClass">
+        <div class="flex min-w-0 flex-col gap-4 px-2" :class="bodyClass">
             <template v-if="open">
                 <template v-if="block.type === 'lifts'">
                     <section v-if="upNext" class="flex flex-col gap-2" aria-label="Up next">
@@ -203,11 +196,29 @@ const cardioSubtitle = computed(() => blockDetail(props.block));
                     </List>
                 </Card>
 
-                <Card v-else padding="none" class="overflow-hidden">
-                    <List>
-                        <SessionStepRow :name="name" :subtitle="cardioSubtitle" :done="cardioLogged" @select="emit('open-cardio')" />
-                    </List>
-                </Card>
+                <template v-else>
+                    <section v-if="cardioLogged" class="flex flex-col gap-2" aria-label="Done">
+                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h3>
+                        <Card padding="none" class="overflow-hidden">
+                            <List>
+                                <SessionStepRow :name="name" :subtitle="cardioSubtitle" done @select="emit('open-cardio')" />
+                            </List>
+                        </Card>
+                    </section>
+                    <section v-else-if="current" class="flex flex-col gap-2" aria-label="Up next">
+                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">Up next</h3>
+                        <Card padding="none" class="overflow-hidden ring-2 ring-accent">
+                            <List>
+                                <SessionStepRow :name="name" :subtitle="cardioSubtitle" featured @select="emit('open-cardio')" />
+                            </List>
+                        </Card>
+                    </section>
+                    <Card v-else padding="none" class="overflow-hidden">
+                        <List>
+                            <SessionStepRow :name="name" :subtitle="cardioSubtitle" @select="emit('open-cardio')" />
+                        </List>
+                    </Card>
+                </template>
 
                 <Button v-if="!done" :variant="doneVariant" block @click="emit('set-done', true)">Done with this block</Button>
                 <Button v-else variant="ghost" size="sm" class="self-start" @click="emit('set-done', false)">Not done yet</Button>
