@@ -18,6 +18,7 @@ type WorkoutLog struct {
 	Blocks              []WorkoutLogBlock `json:"blocks" gorm:"constraint:OnDelete:CASCADE;"`
 	Exercises           []LoggedExercise  `json:"exercises" gorm:"constraint:OnDelete:CASCADE;"`
 	Cardio              *Cardio           `json:"cardio" gorm:"constraint:OnDelete:CASCADE;"`
+	Cardios             []Cardio          `json:"cardios" gorm:"foreignKey:WorkoutLogID"`
 	PreMobilityChecked  []string          `json:"pre_mobility_checked,omitempty" gorm:"type:jsonb;serializer:json"`
 	PostMobilityChecked []string          `json:"post_mobility_checked,omitempty" gorm:"type:jsonb;serializer:json"`
 }

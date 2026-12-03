@@ -64,6 +64,9 @@ func SwitchPlan(ctx context.Context, offset int, planID *uint) (PreviousWorkoutR
 	if err := workoutrepo.UpdateWorkoutPlanID(ctx, day.ID, planID); err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
+	if err := workoutrepo.ReplaceUntouchedLogBlocks(ctx, day.ID, planID); err != nil {
+		return PreviousWorkoutResponse{}, err
+	}
 	return GetPreviousWorkoutView(ctx, offset)
 }
 
@@ -96,6 +99,7 @@ type PreviousWorkoutResponse struct {
 	LoggedPreMobility   *MobilityLoggedView  `json:"logged_pre_mobility"`
 	PlannedPostMobility *MobilityRoutineView `json:"planned_post_mobility"`
 	LoggedPostMobility  *MobilityLoggedView  `json:"logged_post_mobility"`
+	Blocks              []LogBlockView       `json:"blocks"`
 }
 
 type MobilityRoutineView struct {
@@ -262,6 +266,8 @@ func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutAct
 	}, nil
 }
 
+// UpsertCardio is the legacy one-cardio-per-day endpoint: it writes the day's first cardio block,
+// adding one when the day has none. An unplanned cardio with no type is saved as "Cardio".
 func UpsertCardio(ctx context.Context, offset int, minutes int, cardioType string, notes string) (*models.Cardio, error) {
 	t, err := GetOrCreateToday(ctx, offset)
 	if err != nil {
@@ -271,13 +277,26 @@ func UpsertCardio(ctx context.Context, offset int, minutes int, cardioType strin
 	if ctype == "" && t.WorkoutPlan != nil {
 		ctype = strings.TrimSpace(t.WorkoutPlan.PlannedCardioType)
 	}
-	if ctype == "" {
-		return nil, workoutrepo.Invalid("cardio type is required when the plan has no planned cardio")
+	blockID, err := workoutrepo.FirstOrNewCardioBlock(ctx, t.ID)
+	if err != nil {
+		return nil, err
 	}
-	existing, err := workoutrepo.FirstCardioByWorkoutLogID(ctx, t.ID)
+	return upsertBlockCardio(ctx, t.ID, blockID, minutes, ctype, notes)
+}
+
+func upsertBlockCardio(ctx context.Context, logID, blockID uint, minutes int, ctype, notes string) (*models.Cardio, error) {
+	if ctype == "" {
+		ctype = defaultCardioType
+	}
+	existing, err := workoutrepo.CardioByLogBlockID(ctx, blockID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		existing, err = workoutrepo.BlocklessCardio(ctx, logID)
+		existing.LogBlockID = &blockID
+	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		row := models.Cardio{
-			WorkoutLogID: t.ID,
+			WorkoutLogID: logID,
+			LogBlockID:   &blockID,
 			Minutes:      minutes,
 			Type:         ctype,
 			Notes:        notes,
@@ -308,6 +327,18 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
+	if today.WorkoutPlanID != nil {
+		changed, err := workoutrepo.SyncUntouchedLog(ctx, today.ID, *today.WorkoutPlanID)
+		if err != nil {
+			return PreviousWorkoutResponse{}, err
+		}
+		if changed {
+			if today, err = workoutrepo.LoadByDate(ctx, today.Date); err != nil {
+				return PreviousWorkoutResponse{}, err
+			}
+		}
+	}
+	pm := newPrevMax(ctx, today.Date)
 	logged := today.Exercises
 	var planned []models.Exercise
 	if today.WorkoutPlan != nil {
@@ -326,7 +357,7 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 			group.Logged = &log
 			delete(loggedMap, p.Name)
 		}
-		group.Previous, group.Max = previousAndMax(ctx, today.Date, p.Name)
+		group.Previous, group.Max = pm.get(p.Name)
 		results = append(results, group)
 	}
 	for _, l := range loggedMap {
@@ -335,10 +366,15 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 			continue
 		}
 		group := ExerciseGroup{Logged: &l}
-		group.Previous, group.Max = previousAndMax(ctx, today.Date, l.Exercise.Name)
+		group.Previous, group.Max = pm.get(l.Exercise.Name)
 		results = append(results, group)
 	}
+	blocks, err := logBlockViews(&today, pm)
+	if err != nil {
+		return PreviousWorkoutResponse{}, err
+	}
 	return PreviousWorkoutResponse{
+		Blocks:              blocks,
 		Day:                 today,
 		PlannedExercises:    results,
 		PlannedCardio:       plannedCardioFromPlan(today.WorkoutPlan),
@@ -414,6 +450,7 @@ var ErrExerciseNotFound = errors.New("exercise not found")
 type LogSetInput struct {
 	ClientID    string
 	Day         time.Time // local midnight of the workout day
+	LogBlockID  *uint
 	ExerciseID  uint
 	Reps        uint
 	Weight      float32
@@ -446,6 +483,7 @@ func LogSet(ctx context.Context, in LogSetInput) (LogSetResult, error) {
 	res, err := workoutrepo.CreateSet(ctx, workoutrepo.CreateSetInput{
 		ClientID:     in.ClientID,
 		WorkoutLogID: day.ID,
+		LogBlockID:   in.LogBlockID,
 		ExerciseID:   in.ExerciseID,
 		Reps:         in.Reps,
 		Weight:       in.Weight,

@@ -5,7 +5,6 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/core/workout/services"
 	"be-simpletracker/internal/core/workout/testutil"
-	"strings"
 	"testing"
 )
 
@@ -52,10 +51,14 @@ func TestUpsertCardio_updatesExistingRow(t *testing.T) {
 	}
 }
 
-func TestUpsertCardio_requiresTypeWhenNoPlan(t *testing.T) {
+// simple-track-48: unplanned cardio with no type used to answer 400.
+func TestUpsertCardio_defaultsTypeWhenNoPlan(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	_, err := services.UpsertCardio(ctx, 0, 20, "", "")
-	if err == nil || !strings.Contains(err.Error(), "cardio type is required") {
-		t.Fatalf("expected type required error, got %v", err)
+	c, err := services.UpsertCardio(ctx, 0, 20, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Type != "Cardio" || c.Minutes != 20 || c.LogBlockID == nil {
+		t.Fatalf("got %+v", c)
 	}
 }

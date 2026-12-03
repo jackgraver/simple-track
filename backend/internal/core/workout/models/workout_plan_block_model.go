@@ -27,13 +27,14 @@ type WorkoutPlanBlock struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	database.Owner
-	WorkoutPlanID uint      `gorm:"not null" json:"workout_plan_id"`
-	Position      int       `gorm:"not null" json:"position"`
-	Type          BlockType `gorm:"not null" json:"type"`
-	Label         string    `gorm:"not null;default:''" json:"label"`
-	MobilityItems []string  `gorm:"type:jsonb;serializer:json" json:"mobility_items,omitempty"`
-	CardioType    *string   `json:"cardio_type,omitempty"`
-	CardioMinutes *int      `json:"cardio_minutes,omitempty"`
+	WorkoutPlanID uint       `gorm:"not null" json:"workout_plan_id"`
+	Position      int        `gorm:"not null" json:"position"`
+	Type          BlockType  `gorm:"not null" json:"type"`
+	Label         string     `gorm:"not null;default:''" json:"label"`
+	MobilityItems []string   `gorm:"type:jsonb;serializer:json" json:"mobility_items,omitempty"`
+	CardioType    *string    `json:"cardio_type,omitempty"`
+	CardioMinutes *int       `json:"cardio_minutes,omitempty"`
+	Exercises     []Exercise `json:"exercises,omitempty" gorm:"-"`
 }
 
 func (WorkoutPlanBlock) TableName() string {

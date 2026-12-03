@@ -16,20 +16,20 @@ import (
 // live row for that exercise. The exercise's ID is set to the existing row.
 var ErrLoggedExerciseExists = errors.New("exercise already logged in this workout")
 
-// liveLoggedExerciseConflict targets idx_logged_exercises_workout_exercise (partial, live rows only).
+// liveLoggedExerciseConflict targets idx_logged_exercises_block_exercise (partial, live rows only).
 func liveLoggedExerciseConflict() clause.OnConflict {
 	return clause.OnConflict{
-		Columns:     []clause.Column{{Name: "workout_log_id"}, {Name: "exercise_id"}},
+		Columns:     []clause.Column{{Name: "log_block_id"}, {Name: "exercise_id"}},
 		TargetWhere: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "deleted_at IS NULL"}}},
 		DoNothing:   true,
 	}
 }
 
-// upsertLoggedExercise returns the live logged_exercise for (workoutLogID, exerciseID), inserting
-// it if missing. Safe under concurrency: the unique index decides which insert wins and the loser
-// reads the winner's row.
-func upsertLoggedExercise(ctx context.Context, tx *gorm.DB, workoutLogID, exerciseID uint, notes string) (uint, bool, error) {
-	le := models.LoggedExercise{WorkoutLogID: workoutLogID, ExerciseID: exerciseID, Notes: notes}
+// upsertLoggedExercise returns the live logged_exercise for (log block, exercise), inserting it if
+// missing. Safe under concurrency: the unique index decides which insert wins and the loser reads
+// the winner's row.
+func upsertLoggedExercise(ctx context.Context, tx *gorm.DB, workoutLogID, blockID, exerciseID uint, notes string) (uint, bool, error) {
+	le := models.LoggedExercise{WorkoutLogID: workoutLogID, LogBlockID: &blockID, ExerciseID: exerciseID, Notes: notes}
 	res := tx.Omit(clause.Associations).Clauses(liveLoggedExerciseConflict()).Create(&le)
 	if res.Error != nil {
 		return 0, false, res.Error
@@ -39,7 +39,7 @@ func upsertLoggedExercise(ctx context.Context, tx *gorm.DB, workoutLogID, exerci
 	}
 	var existing models.LoggedExercise
 	if err := tx.Select("id").Scopes(database.Owned(ctx)).
-		Where("workout_log_id = ? AND exercise_id = ?", workoutLogID, exerciseID).
+		Where("log_block_id = ? AND exercise_id = ?", blockID, exerciseID).
 		First(&existing).Error; err != nil {
 		return 0, false, err
 	}
@@ -58,15 +58,20 @@ func requireOwnLogAndExercise(ctx context.Context, tx *gorm.DB, workoutLogID, ex
 	return tx.Unscoped().Model(&models.Exercise{}).Select("id").First(&models.Exercise{}, exerciseID).Error
 }
 
-// CreateLoggedExercise inserts a logged exercise and its sets. If the workout log already has a
-// live row for the exercise, nothing is written and ErrLoggedExerciseExists is returned with
-// exercise.ID set to the existing row.
+// CreateLoggedExercise inserts a logged exercise and its sets in exercise.LogBlockID (or the block
+// liftsBlockFor picks). If that block already has a live row for the exercise, nothing is written
+// and ErrLoggedExerciseExists is returned with exercise.ID set to the existing row.
 func CreateLoggedExercise(ctx context.Context, exercise *models.LoggedExercise) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := requireOwnLogAndExercise(ctx, tx, exercise.WorkoutLogID, exercise.ExerciseID); err != nil {
 			return err
 		}
-		id, created, err := upsertLoggedExercise(ctx, tx, exercise.WorkoutLogID, exercise.ExerciseID, exercise.Notes)
+		blockID, err := liftsBlockFor(ctx, tx, exercise.WorkoutLogID, exercise.ExerciseID, exercise.LogBlockID)
+		if err != nil {
+			return err
+		}
+		exercise.LogBlockID = &blockID
+		id, created, err := upsertLoggedExercise(ctx, tx, exercise.WorkoutLogID, blockID, exercise.ExerciseID, exercise.Notes)
 		if err != nil {
 			return err
 		}
@@ -169,6 +174,25 @@ func RemoveLoggedExerciseForDay(ctx context.Context, day time.Time, exerciseID u
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+// RemoveLoggedExerciseFromBlock deletes an exercise and its sets from one log block.
+func RemoveLoggedExerciseFromBlock(ctx context.Context, blockID, exerciseID uint) error {
+	own := database.Owned(ctx)
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		var ids []uint
+		if err := tx.Model(&models.LoggedExercise{}).Scopes(own).
+			Where("log_block_id = ? AND exercise_id = ?", blockID, exerciseID).Pluck("id", &ids).Error; err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		if err := tx.Unscoped().Scopes(own).Where("logged_exercise_id IN ?", ids).Delete(&models.LoggedSet{}).Error; err != nil {
+			return err
+		}
+		return tx.Unscoped().Scopes(own).Where("id IN ?", ids).Delete(&models.LoggedExercise{}).Error
+	})
 }
 
 func LoadLoggedExercise(ctx context.Context, id uint) (models.LoggedExercise, error) {
