@@ -82,7 +82,7 @@ const doneVariant = computed(() => (workDone.value ? "primary" : "secondary"));
 const railClass = computed(() => (done.value ? "bg-success/40" : "bg-line-strong"));
 const bodyClass = computed(() => {
     if (props.last) return props.open ? "pt-1" : "";
-    return props.open ? "pt-1 pb-8" : "pb-3";
+    return props.open ? "pt-1 pb-4" : "pb-3";
 });
 const cardioSubtitle = computed(() => blockDetail(props.block));
 </script>
@@ -141,6 +141,15 @@ const cardioSubtitle = computed(() => blockDetail(props.block));
                             </List>
                         </Card>
                     </section>
+                    <Combobox
+                        :options="exerciseOptions"
+                        :has-more="hasNextPage ?? false"
+                        :loading="isFetching"
+                        placeholder="Add an exercise…"
+                        @select="addExercise"
+                        @load-more="() => hasNextPage && fetchNextPage()"
+                        @search="(q: string) => (exerciseSearch = q)"
+                    />
                     <section v-if="logged.length" class="flex flex-col gap-2" aria-label="Done">
                         <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h3>
                         <Card padding="none" class="overflow-hidden">
@@ -156,15 +165,6 @@ const cardioSubtitle = computed(() => blockDetail(props.block));
                             </List>
                         </Card>
                     </section>
-                    <Combobox
-                        :options="exerciseOptions"
-                        :has-more="hasNextPage ?? false"
-                        :loading="isFetching"
-                        placeholder="Add an exercise…"
-                        @select="addExercise"
-                        @load-more="() => hasNextPage && fetchNextPage()"
-                        @search="(q: string) => (exerciseSearch = q)"
-                    />
                 </template>
 
                 <Card v-else-if="block.type === 'mobility'" padding="none" class="overflow-hidden">
