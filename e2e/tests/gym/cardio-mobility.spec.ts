@@ -33,11 +33,9 @@ test.describe('gym cardio', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('textbox', { name: 'Notes' })).toHaveValue('Intervals');
   });
 
-  // Without planned cardio the session list has no cardio step and no way to add one; the route still
-  // opens by URL as "Cardio", but saving fails: the client sends no type and the server answers 400
-  // "cardio type is required when the plan has no planned cardio". Bug: simple-track-48.
+  // Without planned cardio the session list has no cardio step; the route still opens by URL as
+  // "Cardio", and the server saves it with the type "Cardio" (simple-track-48).
   test('unplanned cardio opened directly: the logged minutes show as a done step', async ({ page }) => {
-    test.fail(true, 'bug: unplanned cardio cannot be saved (400, no type); simple-track-48');
     await page.goto('/gym/logging');
     await expect(stepRow(page, 'Leg Curl')).toBeVisible();
     await expect(stepRow(page, 'Cardio')).toHaveCount(0);

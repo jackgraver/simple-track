@@ -24,8 +24,11 @@ type logSetRequest struct {
 	// Date is the workout day as YYYY-MM-DD (server local time). Required: resolving the day
 	// from ?offset= at request time would put a replay that crosses midnight on a different
 	// workout log, which then fails as a client_id conflict instead of returning the stored set.
-	Date        string  `json:"date"`
-	ExerciseID  uint    `json:"exercise_id"`
+	Date       string `json:"date"`
+	ExerciseID uint   `json:"exercise_id"`
+	// LogBlockID is the lifts block the set goes in. Omitted: the block that already holds the
+	// exercise, else the one whose plan lists it, else the first lifts block (added if none).
+	LogBlockID  *uint   `json:"log_block_id"`
 	Reps        uint    `json:"reps"`
 	Weight      float32 `json:"weight"`
 	WeightSetup string  `json:"weight_setup"`
@@ -80,6 +83,7 @@ func LogSet(c *gin.Context) {
 	res, err := services.LogSet(c.Request.Context(), services.LogSetInput{
 		ClientID:    clientID,
 		Day:         day,
+		LogBlockID:  req.LogBlockID,
 		ExerciseID:  req.ExerciseID,
 		Reps:        req.Reps,
 		Weight:      req.Weight,
@@ -91,11 +95,8 @@ func LogSet(c *gin.Context) {
 	case errors.Is(err, services.ErrExerciseNotFound):
 		apierr.NotFound(c, "Exercise not found")
 		return
-	case errors.Is(err, workoutrepo.ErrClientIDConflict):
-		apierr.Conflict(c, "client_id already used for a different set")
-		return
 	case err != nil:
-		apierr.Internal(c, err)
+		respondError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

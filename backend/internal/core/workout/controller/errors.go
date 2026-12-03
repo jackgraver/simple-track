@@ -1,6 +1,7 @@
 package controller
 
 import (
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/services"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/utils/apierr"
@@ -24,6 +25,12 @@ func respondError(c *gin.Context, err error) {
 		apierr.Forbidden(c, "You can't change this exercise")
 	case errors.Is(err, services.ErrExerciseInUse):
 		apierr.Conflict(c, "Exercise is still used by a routine or workout")
+	case errors.Is(err, workoutrepo.ErrNotInPlan):
+		apierr.NotFound(c, "Exercise not in plan")
+	case errors.Is(err, workoutrepo.ErrLoggedExerciseExists):
+		apierr.Conflict(c, "Exercise already in this block")
+	case errors.Is(err, workoutrepo.ErrClientIDConflict):
+		apierr.Conflict(c, "client_id already used for a different set")
 	case errors.Is(err, services.ErrExerciseNotFound):
 		apierr.NotFound(c, "Exercise not found")
 	case database.IsNotFound(err):

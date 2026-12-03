@@ -18,7 +18,8 @@ func LoadExercisesOrderedForPlan(ctx context.Context, planID uint) ([]models.Exe
 	var exercises []models.Exercise
 	err = database.From(ctx).Model(&models.Exercise{}).
 		Joins("INNER JOIN workout_plan_exercises AS wpe ON wpe.exercise_id = exercises.id AND wpe.workout_plan_id = ? AND wpe.user_id = ?", planID, uid).
-		Order("wpe.display_order ASC").
+		Joins("LEFT JOIN workout_plan_blocks AS wpb ON wpb.id = wpe.block_id").
+		Order("wpb.position IS NULL, wpb.position ASC, wpe.display_order ASC").
 		Find(&exercises).Error
 	if err != nil {
 		return nil, err
@@ -42,6 +43,9 @@ func LoadPlanWithOrderedExercises(ctx context.Context, planID uint) (*models.Wor
 		return nil, err
 	}
 	plan.Exercises = ex
+	if err := attachPlanBlocks(ctx, &plan); err != nil {
+		return nil, err
+	}
 	if err := loadAssignedDays(ctx, &plan); err != nil {
 		return nil, err
 	}
@@ -264,57 +268,38 @@ func refreshLegacyDay(ctx context.Context, planID uint) error {
 	return database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).Where("id = ?", planID).Update("day_of_week", row.DayOfWeek).Error
 }
 
+// AddExerciseToPlan appends an exercise to the plan's first lifts block, adding one at the end
+// when the plan has none.
 func AddExerciseToPlan(ctx context.Context, planID uint, exerciseID uint) error {
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).First(&models.WorkoutPlan{}, planID).Error; err != nil {
-		return err
-	}
-	if err := database.From(ctx).First(&models.Exercise{}, exerciseID).Error; err != nil {
-		return err
-	}
-	var n int64
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).Where("workout_plan_id = ? AND exercise_id = ?", planID, exerciseID).Count(&n).Error; err != nil {
-		return err
-	}
-	if n > 0 {
-		return Invalid("exercise already in plan")
-	}
-	var count int64
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).Where("workout_plan_id = ?", planID).Count(&count).Error; err != nil {
-		return err
-	}
-	return database.From(ctx).Omit(clause.Associations).Create(&models.WorkoutPlanExercise{
-		WorkoutPlanID: planID,
-		ExerciseID:    exerciseID,
-		DisplayOrder:  int(count),
-	}).Error
-}
-
-func renumberPlanExerciseDisplayOrder(ctx context.Context, planID uint) error {
-	var rows []models.WorkoutPlanExercise
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ?", planID).Order("display_order ASC").Find(&rows).Error; err != nil {
-		return err
-	}
-	for i := range rows {
-		if rows[i].DisplayOrder != i {
-			if err := database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).
-				Where("workout_plan_id = ? AND exercise_id = ?", planID, rows[i].ExerciseID).
-				Update("display_order", i).Error; err != nil {
-				return err
-			}
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockPlan(ctx, tx, planID); err != nil {
+			return err
 		}
-	}
-	return nil
+		blockID, err := firstOrNewLiftsBlock(ctx, tx, planID)
+		if err != nil {
+			return err
+		}
+		var count int64
+		if err := tx.Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).Where("block_id = ?", blockID).Count(&count).Error; err != nil {
+			return err
+		}
+		return insertPlanExercise(ctx, tx, planID, blockID, exerciseID, int(count))
+	})
 }
 
 func RemoveExerciseFromPlan(ctx context.Context, planID uint, exerciseID uint) error {
-	res := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND exercise_id = ?", planID, exerciseID).Delete(&models.WorkoutPlanExercise{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
+	var row models.WorkoutPlanExercise
+	err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND exercise_id = ?", planID, exerciseID).First(&row).Error
+	if err == gorm.ErrRecordNotFound {
 		return ErrNotInPlan
 	}
-	return renumberPlanExerciseDisplayOrder(ctx, planID)
+	if err != nil {
+		return err
+	}
+	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND exercise_id = ?", planID, exerciseID).Delete(&models.WorkoutPlanExercise{}).Error; err != nil {
+		return err
+	}
+	return renumberBlockExercises(ctx, database.From(ctx), planID, row.BlockID)
 }
 
 func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) error {

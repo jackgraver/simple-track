@@ -163,6 +163,7 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		{"Legs", 5, []int{8, 9, 10, 11}, "", 0},
 	}
 	created := make([]workm.WorkoutPlan, len(plans))
+	createdBlocks := make([][]workm.WorkoutPlanBlock, len(plans))
 	for i, p := range plans {
 		day := p.day
 		wp := workm.WorkoutPlan{
@@ -197,6 +198,7 @@ func seedGym(tx *gorm.DB, owner uint) error {
 				liftsID = blocks[pos].ID
 			}
 		}
+		createdBlocks[i] = blocks
 		if err := tx.Create(&workm.WorkoutPlanDay{Owner: database.Owner{UserID: owner}, WorkoutPlanID: wp.ID, DayOfWeek: p.day}).Error; err != nil {
 			return err
 		}
@@ -233,8 +235,23 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		if err := tx.Create(&log).Error; err != nil {
 			return err
 		}
+		logBlock := map[workm.BlockType]*uint{}
+		for pos, pb := range createdBlocks[pi] {
+			planBlockID, done := pb.ID, date
+			lb := workm.WorkoutLogBlock{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, PlanBlockID: &planBlockID,
+				Position: pos, Type: pb.Type, Label: pb.Label, MobilityItems: pb.MobilityItems, DoneAt: &done}
+			if pb.Type == workm.BlockTypeMobility {
+				lb.MobilityChecked = pb.MobilityItems
+			}
+			if err := tx.Create(&lb).Error; err != nil {
+				return err
+			}
+			if logBlock[pb.Type] == nil {
+				logBlock[pb.Type] = &lb.ID
+			}
+		}
 		for _, ei := range p.idx {
-			le := workm.LoggedExercise{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, ExerciseID: exs[ei].ID}
+			le := workm.LoggedExercise{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, LogBlockID: logBlock[workm.BlockTypeLifts], ExerciseID: exs[ei].ID}
 			if err := tx.Create(&le).Error; err != nil {
 				return err
 			}
@@ -247,7 +264,7 @@ func seedGym(tx *gorm.DB, owner uint) error {
 			}
 		}
 		if p.cardio != "" {
-			c := workm.Cardio{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, Minutes: p.minutes, Type: p.cardio}
+			c := workm.Cardio{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, LogBlockID: logBlock[workm.BlockTypeCardio], Minutes: p.minutes, Type: p.cardio}
 			if err := tx.Create(&c).Error; err != nil {
 				return err
 			}

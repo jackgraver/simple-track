@@ -15,7 +15,9 @@ func LoadByDate(ctx context.Context, date time.Time) (models.WorkoutLog, error) 
 	own := database.Owned(ctx)
 	var workoutDay models.WorkoutLog
 	err := database.From(ctx).WithContext(ctx).Scopes(own).
+		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return own(db).Order("position ASC, id ASC") }).
 		Preload("Cardio", own).
+		Preload("Cardios", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
 		Preload("Exercises", own).
 		Preload("Exercises.Sets", func(db *gorm.DB) *gorm.DB { return setsInLoggedOrder(own(db)) }).
 		Preload("Exercises.Exercise").
@@ -32,6 +34,9 @@ func LoadByDate(ctx context.Context, date time.Time) (models.WorkoutLog, error) 
 			return models.WorkoutLog{}, err
 		}
 		workoutDay.WorkoutPlan.Exercises = ex
+		if err := attachPlanBlocks(ctx, workoutDay.WorkoutPlan); err != nil {
+			return models.WorkoutLog{}, err
+		}
 	}
 	var logged []*models.Exercise
 	for i := range workoutDay.Exercises {
@@ -70,7 +75,9 @@ func GetByDateRange(ctx context.Context, start, end time.Time) ([]models.Workout
 	own := database.Owned(ctx)
 	var logs []models.WorkoutLog
 	err := database.From(ctx).WithContext(ctx).Scopes(own).
+		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return own(db).Order("position ASC, id ASC") }).
 		Preload("Cardio", own).
+		Preload("Cardios", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
 		Preload("Exercises", own).
 		Preload("Exercises.Sets", own).
 		Preload("Exercises.Exercise").
