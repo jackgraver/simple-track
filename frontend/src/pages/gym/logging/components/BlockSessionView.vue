@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { Dumbbell, PartyPopper } from "lucide-vue-next";
-import type { LogBlock } from "~/api/workout/api";
+import type { RouteLocationRaw } from "vue-router";
+import { Dumbbell, HeartPulse, Layers, PartyPopper, Plus, StretchHorizontal } from "lucide-vue-next";
+import type { BlockType, LogBlock } from "~/api/workout/api";
 import type { Exercise } from "~/types/workout";
-import { Button, Card, EmptyState } from "~/shared/ui";
+import { Button, Card, EmptyState, Menu, type MenuItem } from "~/shared/ui";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
-import { buildBlockSteps, nextBlockIndex } from "../domain/blocks";
+import { blockTypeLabel, buildBlockSteps, nextBlockIndex } from "../domain/blocks";
 import { buildSessionSummary } from "../domain/sessionSummary";
 import LogBlockSection from "./LogBlockSection.vue";
 import SessionSummary from "./SessionSummary.vue";
@@ -14,6 +15,8 @@ const props = defineProps<{
     workoutName: string;
     dateLabel: string;
     blocks: LogBlock[];
+    setupRoute?: RouteLocationRaw | null;
+    addingBlock?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -23,6 +26,9 @@ const emit = defineEmits<{
     (e: "remove-exercise", blockId: number, exerciseId: number): void;
     (e: "set-done", blockId: number, done: boolean): void;
     (e: "set-mobility", blockId: number, checked: string[]): void;
+    (e: "set-mobility-items", blockId: number, items: string[]): void;
+    (e: "add-block", type: BlockType): void;
+    (e: "remove-block", blockId: number): void;
     (e: "finish"): void;
 }>();
 
@@ -49,12 +55,33 @@ watch(
     },
     { immediate: true },
 );
+watch(
+    () => props.blocks.map((b) => b.id),
+    (ids, prev) => {
+        const before = new Set(prev);
+        for (const id of ids) if (!before.has(id)) setOpen(id, true);
+    },
+);
 const toggle = (id: number) => setOpen(id, !expanded.value.has(id));
 
 const setDone = (id: number, done: boolean) => {
     emit("set-done", id, done);
     setOpen(id, !done);
 };
+
+const blockTypeItems: MenuItem[] = [
+    { key: "mobility", label: blockTypeLabel.mobility, icon: StretchHorizontal },
+    { key: "lifts", label: blockTypeLabel.lifts, icon: Dumbbell },
+    { key: "cardio", label: blockTypeLabel.cardio, icon: HeartPulse },
+];
+const addBlock = (key: string) => emit("add-block", key as BlockType);
+
+const emptyTitle = computed(() => (props.setupRoute ? `${props.workoutName || "This plan"} isn't set up yet` : "Nothing planned"));
+const emptyDescription = computed(() =>
+    props.setupRoute
+        ? "It has no blocks. Set up the plan, or add blocks for this workout only."
+        : "Add blocks as you go: mobility, lifts or cardio, in any order.",
+);
 
 const blockCountLabel = computed(() => `${steps.value.length === 1 ? "block" : "blocks"} done`);
 const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Back to Gym"));
@@ -95,12 +122,21 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
         </Card>
         <SessionSummary v-if="allDone && hasGains" :summary="summary" complete />
 
-        <EmptyState
-            v-if="!blocks.length"
-            :icon="Dumbbell"
-            title="Nothing planned"
-            description="This day has no blocks. Pick a plan for it on the Gym page."
-        />
+        <Card v-if="!blocks.length" padding="none">
+            <EmptyState :icon="Layers" :title="emptyTitle" :description="emptyDescription">
+                <template #action>
+                    <div class="flex flex-wrap justify-center gap-2">
+                        <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                            <Button variant="primary" :loading="addingBlock">
+                                <template #icon-left><Plus class="size-4" /></template>
+                                Add first block
+                            </Button>
+                        </Menu>
+                        <Button v-if="setupRoute" variant="secondary" :to="setupRoute">Set up plan</Button>
+                    </div>
+                </template>
+            </EmptyState>
+        </Card>
         <div v-else class="flex flex-col">
             <LogBlockSection
                 v-for="(b, i) in blocks"
@@ -117,7 +153,19 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
                 @remove-exercise="(id: number) => emit('remove-exercise', b.id, id)"
                 @set-done="(done: boolean) => setDone(b.id, done)"
                 @set-mobility="(checked: string[]) => emit('set-mobility', b.id, checked)"
+                @set-mobility-items="(items: string[]) => emit('set-mobility-items', b.id, items)"
+                @remove="emit('remove-block', b.id)"
             />
+            <div class="grid grid-cols-[2.75rem_1fr] pt-3">
+                <div class="col-start-2">
+                    <Menu :items="blockTypeItems" align="start" @select="addBlock">
+                        <Button variant="ghost" :loading="addingBlock">
+                            <template #icon-left><Plus class="size-4" /></template>
+                            Add block
+                        </Button>
+                    </Menu>
+                </div>
+            </div>
         </div>
 
         <Button v-if="!allDone" variant="secondary" size="lg" block @click="emit('finish')">

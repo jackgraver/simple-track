@@ -2,12 +2,15 @@ import type { Exercise, LoggedExercise } from "~/types/workout";
 import { useWorkoutLogsPrevious } from "~/api/workout/queries";
 import {
     useAddExerciseToLogBlock,
+    useAddLogBlock,
+    useDeleteLogBlock,
+    useSetLogBlockMobilityItems,
     useRemoveExerciseFromLogBlock,
     useSetLogBlockDone,
     useSetLogBlockMobility,
     useUpsertLogBlockCardio,
 } from "~/api/workout/blockQueries";
-import type { LogBlock } from "~/api/workout/api";
+import type { BlockType, LogBlock } from "~/api/workout/api";
 import { userKey } from "~/utils/userStorage";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
 import { sortExerciseGroupsByLogOrder } from "./sortExerciseGroupsByLogOrder";
@@ -42,6 +45,9 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
     const blockDoneMutation = useSetLogBlockDone();
     const blockMobilityMutation = useSetLogBlockMobility();
     const blockCardioMutation = useUpsertLogBlockCardio();
+    const addBlockMutation = useAddLogBlock();
+    const deleteBlockMutation = useDeleteLogBlock();
+    const blockMobilityItemsMutation = useSetLogBlockMobilityItems();
 
     /** Planned exercises taken out of a block without logging anything (`block:exercise`), per workout log. */
     const hidden = ref<Set<string>>(new Set());
@@ -140,6 +146,22 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
         blockCardioMutation.mutate({ date: currentDate(), blockId, minutes, notes });
     };
 
+    const addBlock = async (type: BlockType): Promise<number | null> => {
+        try {
+            return (await addBlockMutation.mutateAsync({ date: currentDate(), type })).id;
+        } catch {
+            return null;
+        }
+    };
+
+    const removeBlock = (blockId: number): void => {
+        deleteBlockMutation.mutate({ date: currentDate(), blockId });
+    };
+
+    const setBlockMobilityItems = (blockId: number, items: string[]): void => {
+        blockMobilityItemsMutation.mutate({ date: currentDate(), blockId, items });
+    };
+
     return {
         log,
         blocks,
@@ -152,5 +174,9 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
         setBlockDone,
         setBlockMobility,
         saveBlockCardio,
+        addBlock,
+        addingBlock: computed(() => addBlockMutation.isPending.value),
+        removeBlock,
+        setBlockMobilityItems,
     };
 }
