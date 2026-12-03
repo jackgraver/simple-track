@@ -176,11 +176,32 @@ func seedGym(tx *gorm.DB, owner uint) error {
 			return err
 		}
 		created[i] = wp
+		blocks := []workm.WorkoutPlanBlock{
+			{Type: workm.BlockTypeMobility, MobilityItems: wp.PreMobilityItems},
+			{Type: workm.BlockTypeLifts},
+		}
+		if p.cardio != "" {
+			cardio, minutes := p.cardio, p.minutes
+			blocks = append(blocks, workm.WorkoutPlanBlock{Type: workm.BlockTypeCardio, CardioType: &cardio, CardioMinutes: &minutes})
+		}
+		blocks = append(blocks, workm.WorkoutPlanBlock{Type: workm.BlockTypeMobility, MobilityItems: wp.PostMobilityItems})
+		var liftsID uint
+		for pos := range blocks {
+			blocks[pos].Owner = database.Owner{UserID: owner}
+			blocks[pos].WorkoutPlanID = wp.ID
+			blocks[pos].Position = pos
+			if err := tx.Create(&blocks[pos]).Error; err != nil {
+				return err
+			}
+			if blocks[pos].Type == workm.BlockTypeLifts {
+				liftsID = blocks[pos].ID
+			}
+		}
 		if err := tx.Create(&workm.WorkoutPlanDay{Owner: database.Owner{UserID: owner}, WorkoutPlanID: wp.ID, DayOfWeek: p.day}).Error; err != nil {
 			return err
 		}
 		for order, ei := range p.idx {
-			if err := tx.Create(&workm.WorkoutPlanExercise{Owner: database.Owner{UserID: owner}, WorkoutPlanID: wp.ID, ExerciseID: exs[ei].ID, DisplayOrder: order}).Error; err != nil {
+			if err := tx.Create(&workm.WorkoutPlanExercise{Owner: database.Owner{UserID: owner}, WorkoutPlanID: wp.ID, BlockID: &liftsID, ExerciseID: exs[ei].ID, DisplayOrder: order}).Error; err != nil {
 				return err
 			}
 		}
