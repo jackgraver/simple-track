@@ -2,8 +2,8 @@
 import { computed } from "vue";
 import { Check, Moon, Plus } from "lucide-vue-next";
 import type { WorkoutPlan } from "~/types/workout";
-import { Button, List, ListRow, Overlay } from "~/shared/ui";
-import { type DaySlot, DAY_SHORT, assignedDays, planMeta } from "../domain/week";
+import { Badge, Button, List, ListRow, Overlay } from "~/shared/ui";
+import { type DaySlot, DAY_SHORT, assignedDays, isPlanSetUp, planMeta } from "../domain/week";
 
 // Pick what a weekday trains: one of the program's routines, or rest. The tap-friendly twin of drag-and-drop.
 const open = defineModel<boolean>("open", { required: true });
@@ -30,7 +30,12 @@ const subtitle = (p: WorkoutPlan) => [...planMeta(p), otherDays(p)].filter(Boole
                 @click="emit('choose', p)"
             >
                 {{ p.name }}
-                <template #subtitle>{{ subtitle(p) }}</template>
+                <template #subtitle>
+                    <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <Badge v-if="!isPlanSetUp(p)" tone="warn">Not set up</Badge>
+                        <span v-if="subtitle(p)">{{ subtitle(p) }}</span>
+                    </span>
+                </template>
                 <template v-if="current?.ID === p.ID" #trailing>
                     <Check class="size-4 text-accent" aria-hidden="true" />
                     <span class="sr-only">Current</span>
