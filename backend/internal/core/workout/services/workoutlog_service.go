@@ -151,9 +151,11 @@ const (
 var ErrInvalidActivityMode = errors.New("invalid activity mode")
 
 type WorkoutActivityResponse struct {
-	ActiveDates []string   `json:"active_dates"`
-	Range       MonthRange `json:"range"`
-	Mode        string     `json:"mode"`
+	ActiveDates []string `json:"active_dates"`
+	// DayPlans names the routines each logged day in the range ran (date -> names, [] for a rest day).
+	DayPlans map[string][]string `json:"day_plans"`
+	Range    MonthRange          `json:"range"`
+	Mode     string              `json:"mode"`
 }
 
 func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutActivityResponse, error) {
@@ -190,8 +192,18 @@ func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutAct
 		d = d.In(loc)
 		active = append(active, time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc).Format("2006-01-02"))
 	}
+	byDate, err := workoutrepo.LogPlanNames(ctx, start, end)
+	if err != nil {
+		return WorkoutActivityResponse{}, err
+	}
+	dayPlans := make(map[string][]string, len(byDate))
+	for d, names := range byDate {
+		d = d.In(loc)
+		dayPlans[time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc).Format("2006-01-02")] = names
+	}
 	return WorkoutActivityResponse{
 		ActiveDates: active,
+		DayPlans:    dayPlans,
 		Range:       MonthRange{Start: start, End: end},
 		Mode:        mode,
 	}, nil

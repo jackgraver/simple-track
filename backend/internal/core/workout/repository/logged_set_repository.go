@@ -39,6 +39,44 @@ func DatesWithLoggedSets(ctx context.Context, start, end time.Time) ([]time.Time
 	return out, nil
 }
 
+// LogPlanNames are the routine names of every log in the range, by date, in block order. A log
+// that follows no routine maps to an empty list. Deleted routines still name their logs.
+func LogPlanNames(ctx context.Context, start, end time.Time) (map[time.Time][]string, error) {
+	uid, err := callerID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		D    time.Time `gorm:"column:d"`
+		Name *string   `gorm:"column:name"`
+	}
+	err = database.From(ctx).WithContext(ctx).Raw(`
+		SELECT workout_logs.date AS d, workout_plans.name AS name
+		FROM workout_logs
+		LEFT JOIN workout_log_plans ON workout_log_plans.workout_log_id = workout_logs.id AND workout_log_plans.user_id = ?
+		LEFT JOIN workout_plans ON workout_plans.user_id = ?
+			AND workout_plans.id = COALESCE(workout_log_plans.workout_plan_id, workout_logs.workout_plan_id)
+		WHERE workout_logs.user_id = ? AND workout_logs.deleted_at IS NULL
+			AND workout_logs.date >= ? AND workout_logs.date <= ?
+		ORDER BY workout_logs.date ASC, workout_log_plans.position ASC
+		`, uid, uid, uid, start, end).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := map[time.Time][]string{}
+	for _, row := range rows {
+		names := out[row.D]
+		if names == nil {
+			names = []string{}
+		}
+		if row.Name != nil {
+			names = append(names, *row.Name)
+		}
+		out[row.D] = names
+	}
+	return out, nil
+}
+
 func DeleteLoggedSet(ctx context.Context, setID uint) error {
 	res, err := DeleteSet(ctx, SetRef{ID: setID})
 	if err != nil {

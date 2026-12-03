@@ -222,6 +222,15 @@ test.describe('gym home: week strip', { tag: ['@gym'] }, () => {
     await expect(tile(page, 'Thursday')).toHaveAttribute('aria-current', 'date');
   });
 
+  test('a logged past day keeps the routines it ran after the schedule changes', async ({ page, api }) => {
+    await api.logSet({ exerciseId: 1, reps: 8, weight: 100, date: MONDAY });
+    await api.post(`/workout/plans/${LEGS_PLAN}/assign-day`, { day_of_week: 1 });
+    await openHome(page);
+    await expect(tile(page, 'Monday')).toHaveAccessibleName(/^Monday, January 12, Push, trained$/);
+    await page.getByRole('button', { name: 'Next week' }).click();
+    await expect(tile(page, 'Monday')).toHaveAccessibleName(/^Monday, January 19, Push \+ Legs, planned$/);
+  });
+
   const streakBadge = (page: Page) => page.getByTitle(/sessions in a row/);
 
   test('streak: consecutive scheduled sessions count, rest days in between don\'t break it', async ({ page, api }) => {

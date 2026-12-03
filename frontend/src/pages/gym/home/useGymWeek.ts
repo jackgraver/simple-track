@@ -10,6 +10,8 @@ export type WeekDay = {
     weekday: string; // "Mon"
     dayOfMonth: number;
     scheduled: WorkoutPlan[];
+    /** What the day shows: a past day's logged routines when it has a log, else the schedule's. */
+    routines: string[];
     trained: boolean;
     isToday: boolean;
     isFuture: boolean;
@@ -107,16 +109,20 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
         const start = startOfWeek(selected.value);
         const selKey = dateKey(selected.value);
         const todayKey = dateKey(today.value);
+        const logged = activity.data.value?.day_plans ?? {};
         return Array.from({ length: 7 }, (_, i) => {
             const date = addDays(start, i);
             const key = dateKey(date);
+            const scheduled = schedule.value.get(date.getDay()) ?? [];
+            const ran = key < todayKey ? logged[key] : undefined;
             return {
                 key,
                 date,
                 offset: offsetOf(date, today.value),
                 weekday: WEEKDAY.format(date),
                 dayOfMonth: date.getDate(),
-                scheduled: schedule.value.get(date.getDay()) ?? [],
+                scheduled,
+                routines: ran ?? scheduled.map((p) => p.name),
                 trained: trainedSet.value.has(key),
                 isToday: key === todayKey,
                 isFuture: key > todayKey,

@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Flame } from "lucide-vue-next";
 import { Badge, Card, ErrorState, IconButton, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
 import { weekLandingOffset } from "~/utils/dateUtil";
-import { isPlanSetUp, planNames } from "~/pages/gym/plans/domain/week";
+import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
 import { useGymWeek, type WeekDay } from "./useGymWeek";
 
 const props = defineProps<{ week: ReturnType<typeof useGymWeek>; offset: number }>();
@@ -22,14 +22,14 @@ const nextDays = computed(() => unselect(nextWeek.days.value));
 
 const status = (d: WeekDay): "done" | "missed" | "planned" | "unset" | "rest" => {
     if (d.trained) return "done";
-    if (!d.scheduled.length) return "rest";
+    if (!d.routines.length) return "rest";
     if (!d.isFuture && !d.isToday) return "missed";
     return d.scheduled.every(isPlanSetUp) ? "planned" : "unset";
 };
 
 const dayLabel = (d: WeekDay) => {
     const words = { done: "trained", missed: "missed", planned: "planned", unset: "not set up", rest: "rest day" }[status(d)];
-    const plan = planNames(d.scheduled) || (d.trained ? "workout" : "");
+    const plan = d.routines.join(" + ") || (d.trained ? "workout" : "");
     return [d.date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), plan, words]
         .filter(Boolean)
         .join(", ");
@@ -124,7 +124,7 @@ const tileClass = (d: WeekDay) => [
                         </span>
                         <span class="text-base font-semibold tabular-nums">{{ d.dayOfMonth }}</span>
                         <span class="w-full truncate text-center text-2xs">
-                            {{ planNames(d.scheduled) || "Rest" }}
+                            {{ d.routines.join(" + ") || "Rest" }}
                         </span>
                         <span class="flex h-4 items-center" aria-hidden="true">
                             <Check v-if="status(d) === 'done'" class="size-3.5 text-success" stroke-width="3" />

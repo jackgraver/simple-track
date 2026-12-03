@@ -3,9 +3,11 @@ package services_test
 import (
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/services"
 	"be-simpletracker/internal/core/workout/testutil"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -83,5 +85,42 @@ func TestGetWorkoutActivity_invalidMode(t *testing.T) {
 	_, err := services.GetWorkoutActivity(ctx, "nope", 52)
 	if !errors.Is(err, services.ErrInvalidActivityMode) {
 		t.Fatalf("expected ErrInvalidActivityMode, got %v", err)
+	}
+}
+
+func TestGetWorkoutActivity_dayPlansNameWhatEachLogRan(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	pull := models.WorkoutPlan{Name: "Pull"}
+	push := models.WorkoutPlan{Name: "Push"}
+	for _, p := range []*models.WorkoutPlan{&pull, &push} {
+		if err := db.Create(p).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	shared := models.WorkoutLog{Date: clock.ZerodTime(3)}
+	legacy := models.WorkoutLog{Date: clock.ZerodTime(2), WorkoutPlanID: &push.ID}
+	rest := models.WorkoutLog{Date: clock.ZerodTime(1)}
+	for _, l := range []*models.WorkoutLog{&shared, &legacy, &rest} {
+		if err := db.Create(l).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := workoutrepo.SetLogPlans(ctx, shared.ID, []uint{pull.ID, push.ID}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := services.GetWorkoutActivity(ctx, "rolling", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := func(offset int) string {
+		names, ok := res.DayPlans[clock.ZerodTime(offset).Format("2006-01-02")]
+		if !ok {
+			return "-"
+		}
+		return strings.Join(names, "+")
+	}
+	if got(3) != "Pull+Push" || got(2) != "Push" || got(1) != "" || got(0) != "-" {
+		t.Fatalf("day plans: %+v", res.DayPlans)
 	}
 }

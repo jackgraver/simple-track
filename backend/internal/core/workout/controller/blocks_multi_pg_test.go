@@ -78,7 +78,7 @@ func TestLogBlocks_sharedDayRunsEveryRoutine(t *testing.T) {
 	}
 
 	day = setDayPlans(t, api, h.Alice, []uint{}, http.StatusOK)
-	if got := viewSummary(day.Blocks); got != "0:lifts/+Bench(1) " || planNames(day) != "" || day.Day.WorkoutPlan != nil {
+	if got := viewSummary(day.Blocks); got != fmt.Sprintf("0:lifts/+#%d(1) ", bench.ID) || planNames(day) != "" || day.Day.WorkoutPlan != nil {
 		t.Fatalf("a rest day keeps only started blocks: %q, routines %q", got, planNames(day))
 	}
 }
