@@ -77,8 +77,29 @@ func TestWorkoutPlanBlocksBackfill(t *testing.T) {
 	if err := db.Exec(`INSERT INTO workout_plan_blocks (user_id, workout_plan_id, position, type) VALUES (1, 4, 2, 'cardio')`).Error; err == nil {
 		t.Error("a block on another user's plan was accepted")
 	}
-	if err := db.Exec(`INSERT INTO workout_plan_blocks (user_id, workout_plan_id, position, type) VALUES (1, 3, 0, 'circuit')`).Error; err == nil {
-		t.Error("an unknown block type was accepted")
+	for _, bad := range []string{
+		`(1, 3, 0, 'circuit', NULL, NULL, NULL)`,
+		`(1, 3, 0, 'lifts', '["hips"]', NULL, NULL)`,
+		`(1, 3, 0, 'lifts', NULL, 'Run', NULL)`,
+		`(1, 3, 0, 'mobility', '"hips"', NULL, NULL)`,
+		`(1, 3, 0, 'mobility', '["hips"]', NULL, 10)`,
+		`(1, 3, 0, 'cardio', '["hips"]', 'Run', 10)`,
+		`(1, 3, 0, 'cardio', NULL, 'Run', 0)`,
+	} {
+		if err := db.Exec(`INSERT INTO workout_plan_blocks (user_id, workout_plan_id, position, type, mobility_items, cardio_type, cardio_minutes) VALUES ` + bad).Error; err == nil {
+			t.Errorf("block %s was accepted", bad)
+		}
+	}
+	for _, ok := range []string{
+		`(1, 3, 0, 'mobility', NULL, NULL, NULL)`,
+		`(1, 3, 1, 'mobility', '[]', NULL, NULL)`,
+		`(1, 3, 2, 'lifts', NULL, NULL, NULL)`,
+		`(1, 3, 3, 'cardio', NULL, NULL, NULL)`,
+		`(1, 3, 4, 'cardio', NULL, 'Run', 30)`,
+	} {
+		if err := db.Exec(`INSERT INTO workout_plan_blocks (user_id, workout_plan_id, position, type, mobility_items, cardio_type, cardio_minutes) VALUES ` + ok).Error; err != nil {
+			t.Errorf("block %s was refused: %v", ok, err)
+		}
 	}
 
 	all, err := migrate.Load(migrations.FS)

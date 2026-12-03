@@ -14,6 +14,13 @@ CREATE TABLE public.workout_plan_blocks (
     cardio_minutes integer,
     CONSTRAINT ck_workout_plan_blocks_type CHECK (type IN ('mobility', 'lifts', 'cardio')),
     CONSTRAINT ck_workout_plan_blocks_position CHECK (position >= 0),
+    CONSTRAINT ck_workout_plan_blocks_config CHECK (CASE type
+      WHEN 'mobility' THEN cardio_type IS NULL AND cardio_minutes IS NULL
+        AND (mobility_items IS NULL OR jsonb_typeof(mobility_items) = 'array')
+      WHEN 'lifts' THEN mobility_items IS NULL AND cardio_type IS NULL AND cardio_minutes IS NULL
+      WHEN 'cardio' THEN mobility_items IS NULL
+      ELSE false END),
+    CONSTRAINT ck_workout_plan_blocks_cardio_minutes CHECK (cardio_minutes IS NULL OR cardio_minutes > 0),
     CONSTRAINT uq_workout_plan_blocks_id_user UNIQUE (id, user_id),
     CONSTRAINT fk_workout_plan_blocks_user FOREIGN KEY (user_id) REFERENCES public.users (id),
     CONSTRAINT fk_workout_plan_blocks_plan FOREIGN KEY (workout_plan_id, user_id)
