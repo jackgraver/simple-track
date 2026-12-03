@@ -153,6 +153,8 @@ const routes: RouteRecordRaw[] = [
                     import("~/pages/gym/logging/exercise/[id].vue"),
                 meta: { breadcrumb: "Cardio", dated: false, focus: true },
             },
+            { path: "logging/cardio", redirect: { name: "logging" } },
+            { path: "logging/mobility/:slot", redirect: { name: "logging" } },
             {
                 path: "progression",
                 name: "progression",

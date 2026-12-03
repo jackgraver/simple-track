@@ -223,7 +223,7 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
-	if today.WorkoutPlanID != nil {
+	if today.WorkoutPlanID != nil && !today.Date.Before(clock.ZerodTime(0)) {
 		changed, err := workoutrepo.SyncUntouchedLog(ctx, today.ID, *today.WorkoutPlanID)
 		if err != nil {
 			return PreviousWorkoutResponse{}, err

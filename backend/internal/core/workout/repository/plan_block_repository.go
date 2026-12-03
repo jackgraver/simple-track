@@ -1,6 +1,7 @@
 package workoutrepo
 
 import (
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 	"context"
 
@@ -225,7 +226,8 @@ func DeletePlanBlock(ctx context.Context, planID, blockID uint) (models.WorkoutP
 // once plan_block_id is nulled they count as started and the day stops following its plan.
 func dropUntouchedCopies(ctx context.Context, tx *gorm.DB, planBlockID uint) error {
 	var copies []models.WorkoutLogBlock
-	if err := tx.Scopes(database.Owned(ctx)).Where("plan_block_id = ?", planBlockID).
+	ongoing := tx.Model(&models.WorkoutLog{}).Scopes(database.Owned(ctx)).Select("id").Where("date >= ?", clock.ZerodTime(0))
+	if err := tx.Scopes(database.Owned(ctx)).Where("plan_block_id = ? AND workout_log_id IN (?)", planBlockID, ongoing).
 		Order("workout_log_id ASC").Find(&copies).Error; err != nil || len(copies) == 0 {
 		return err
 	}

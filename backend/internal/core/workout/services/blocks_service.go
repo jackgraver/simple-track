@@ -5,6 +5,7 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"context"
+	"errors"
 	"strings"
 	"time"
 )
@@ -337,7 +338,7 @@ func AddExerciseToLogBlock(ctx context.Context, blockID, exerciseID uint) (model
 		return models.LoggedExercise{}, err
 	}
 	le := models.LoggedExercise{WorkoutLogID: block.WorkoutLogID, LogBlockID: &block.ID, ExerciseID: exerciseID, Sets: []models.LoggedSet{}}
-	if err := workoutrepo.CreateLoggedExercise(ctx, &le); err != nil {
+	if err := workoutrepo.CreateLoggedExercise(ctx, &le); err != nil && !errors.Is(err, workoutrepo.ErrLoggedExerciseExists) {
 		return models.LoggedExercise{}, err
 	}
 	return workoutrepo.LoadLoggedExercise(ctx, le.ID)
@@ -405,8 +406,11 @@ func logBlockViews(day *models.WorkoutLog, pm *prevMax) ([]LogBlockView, error) 
 		case models.BlockTypeLifts:
 			v.Exercises = liftsGroups(plan, loggedIn[b.ID], pm)
 		case models.BlockTypeCardio:
-			if plan != nil && plan.CardioType != nil {
-				pc := PlannedCardio{Type: *plan.CardioType}
+			if plan != nil && (plan.CardioType != nil || plan.CardioMinutes != nil) {
+				pc := PlannedCardio{Type: defaultCardioType}
+				if plan.CardioType != nil {
+					pc.Type = *plan.CardioType
+				}
 				if plan.CardioMinutes != nil {
 					pc.Minutes = *plan.CardioMinutes
 				}

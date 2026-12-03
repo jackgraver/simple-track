@@ -345,7 +345,7 @@ func TestLogBlocks_logBlockByBlock(t *testing.T) {
 	}
 
 	var ex struct{ Exercise loggedJSON }
-	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/workout/logs/blocks/%d/exercises", logCore), map[string]any{"exercise_id": squat.ID}).Status(t, http.StatusConflict)
+	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/workout/logs/blocks/%d/exercises", logCore), map[string]any{"exercise_id": squat.ID}).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/workout/logs/blocks/%d/exercises", logUpper), map[string]any{"exercise_id": plank.ID}).Status(t, http.StatusOK).JSON(t, &ex)
 	if len(ex.Exercise.Sets) != 0 {
 		t.Fatalf("added exercise: %+v", ex.Exercise)
@@ -425,3 +425,58 @@ func TestLogBlocks_unstartedDayFollowsDeletedPlanBlock(t *testing.T) {
 		t.Fatalf("and keeps following the plan: %q", got)
 	}
 }
+
+func TestLogBlocks_editedUntouchedBlockSurvivesReload(t *testing.T) {
+	h, api := workoutAPI(t)
+	plan := todaysPlan(t, api, h.Alice, "Today")
+	addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "mobility", "mobility_items": []string{"A", "B"}})
+	addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "lifts"})
+
+	mob := dayView(t, api, h.Alice)[0]
+	api.Do(h.Alice, http.MethodPatch, fmt.Sprintf("/workout/logs/blocks/%d", mob.ID), map[string]any{"mobility_items": []string{"A", "B", "C"}}).Status(t, http.StatusOK)
+	got := dayView(t, api, h.Alice)
+	if got[0].ID != mob.ID || len(got[0].MobilityItems) != 3 {
+		t.Fatalf("a log-only edit is kept on reload: %+v", got[0])
+	}
+}
+
+func TestLogBlocks_pastDayKeepsItsBlocks(t *testing.T) {
+	h, api := workoutAPI(t)
+	plan := todaysPlan(t, api, h.Alice, "Today")
+	_, warmup := addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "mobility", "mobility_items": []string{"Cat-cow"}})
+	addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "lifts", "label": "Main"})
+
+	past := clock.ZerodTime(7).Format("2006-01-02")
+	pastView := func() string {
+		var out struct {
+			Blocks []logBlockJSON `json:"blocks"`
+		}
+		api.Do(h.Alice, http.MethodGet, "/workout/logs/previous?date="+past, nil).Status(t, http.StatusOK).JSON(t, fresh(&out))
+		return viewSummary(out.Blocks)
+	}
+	if got := pastView(); got != "0:mobility/ 1:lifts/Main " {
+		t.Fatalf("the past day copies the plan: %q", got)
+	}
+	addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "cardio", "cardio_type": "Bike"})
+	if got := pastView(); got != "0:mobility/ 1:lifts/Main " {
+		t.Fatalf("a past day doesn't follow later plan edits: %q", got)
+	}
+	api.Do(h.Alice, http.MethodDelete, fmt.Sprintf("/workout/plans/%d/blocks/%d", plan.ID, warmup.ID), nil).Status(t, http.StatusOK)
+	if got := pastView(); got != "0:mobility/ 1:lifts/Main " {
+		t.Fatalf("deleting a plan block leaves past days alone: %q", got)
+	}
+	if got := viewSummary(dayView(t, api, h.Alice)); got != "0:lifts/Main 1:cardio/ " {
+		t.Fatalf("today still follows the plan: %q", got)
+	}
+}
+
+func TestLogBlocks_minutesOnlyCardioIsPlanned(t *testing.T) {
+	h, api := workoutAPI(t)
+	plan := todaysPlan(t, api, h.Alice, "Today")
+	addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "cardio", "cardio_minutes": 30})
+	b := dayView(t, api, h.Alice)[0]
+	if b.PlannedCardio == nil || b.PlannedCardio.Minutes != 30 || b.PlannedCardio.Type != "Cardio" {
+		t.Fatalf("planned cardio: %+v", b.PlannedCardio)
+	}
+}
+

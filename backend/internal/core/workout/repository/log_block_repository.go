@@ -41,7 +41,7 @@ func renumberLogBlocks(ctx context.Context, tx *gorm.DB, logID uint) error {
 			continue
 		}
 		if err := tx.Model(&models.WorkoutLogBlock{}).Scopes(database.Owned(ctx)).
-			Where("id = ?", b.ID).Update("position", i).Error; err != nil {
+			Where("id = ?", b.ID).UpdateColumn("position", i).Error; err != nil {
 			return err
 		}
 	}
@@ -122,7 +122,7 @@ func untouchedBlockIDs(ctx context.Context, tx *gorm.DB, blocks []models.Workout
 	}
 	out := []uint{}
 	for _, b := range blocks {
-		if b.PlanBlockID == nil || b.DoneAt != nil || len(b.MobilityChecked) > 0 || used[b.ID] {
+		if b.PlanBlockID == nil || b.DoneAt != nil || len(b.MobilityChecked) > 0 || used[b.ID] || b.UpdatedAt.After(b.CreatedAt) {
 			continue
 		}
 		out = append(out, b.ID)
