@@ -159,7 +159,8 @@ const onMenu = async (key: string) => {
                     {{ phase === "rest" && !plan ? "Rest day" : (plan?.name ?? "Workout") }}
                 </h2>
                 <p v-if="phase === 'unset'" class="m-0 text-sm text-fg-muted">
-                    This plan isn't set up yet. Add its blocks, or log today's workout as you go.
+                    This plan isn't set up yet. Add at least one block.<br />
+                    You can also log today's workout as you go.
                 </p>
                 <p v-else-if="phase === 'rest'" class="m-0 text-sm text-fg-muted">
                     <template v-if="plan">Nothing planned in {{ plan.name }}.</template>
