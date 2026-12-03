@@ -297,6 +297,32 @@ func TestEditLoggedMeal(t *testing.T) {
 	if ok {
 		t.Fatal("old meal should be unlinked")
 	}
+	var live, items int64
+	db.Model(&models.Meal{}).Where("id = ?", oldMeal.ID).Count(&live)
+	db.Model(&models.MealItem{}).Where("meal_id = ?", oldMeal.ID).Count(&items)
+	if live != 0 || items != 0 {
+		t.Fatalf("old meal left behind: meals=%d items=%d", live, items)
+	}
+}
+
+func TestEditLoggedMeal_keepsMealAPlannedMealUses(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Fish", testutil.DefaultMacros())
+	oldMeal := testutil.SeedMeal(t, db, "Planned Fish", food.ID, 1)
+	testutil.SeedPlannedMeal(t, db, day.ID, oldMeal.ID, 0, true)
+	testutil.SeedDayLog(t, db, day.ID, oldMeal.ID)
+	newMeal := &models.Meal{Name: "New Fish", Items: []models.MealItem{{FoodID: food.ID, Amount: 2}}}
+	if err := dietrepo.EditLoggedMeal(ctx, day.ID, oldMeal.ID, newMeal); err != nil {
+		t.Fatal(err)
+	}
+	var live int64
+	db.Model(&models.Meal{}).Where("id = ?", oldMeal.ID).Count(&live)
+	if live != 1 {
+		t.Fatal("a meal a planned meal points at must stay")
+	}
 }
 
 func TestPlansGetAll(t *testing.T) {

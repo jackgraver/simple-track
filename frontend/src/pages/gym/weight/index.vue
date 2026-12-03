@@ -16,6 +16,7 @@ import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
     buildTrackingLineChart,
+    trackingChartLabel,
     seriesThroughSelectedDay,
     trackingDayKey,
 } from "~/pages/gym/trackingLogChart";
@@ -80,6 +81,7 @@ const weightChart = computed(() => {
         "Weight (lbs)",
     );
 });
+const weightChartLabel = computed(() => trackingChartLabel("Body weight in lbs", weightSeries.value));
 const handleSave = async () => {
     const w = weightLbs.value;
     if (w <= 0) {
@@ -147,7 +149,7 @@ const metricsForDay = computed(() => {
         </template>
         <Section v-else title="Previous">
             <div v-if="hasChartData" class="h-72 min-h-72 w-full min-w-0 lg:h-80 lg:min-h-80">
-                <Chart type="line" :data="weightChart.data" :options="weightChart.options" class="h-full w-full" />
+                <Chart type="line" :data="weightChart.data" :options="weightChart.options" :label="weightChartLabel" class="h-full w-full" />
             </div>
             <p v-else class="m-0 text-sm text-fg-muted">No history through this day yet.</p>
         </Section>

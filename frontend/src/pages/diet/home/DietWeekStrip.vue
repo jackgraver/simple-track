@@ -10,7 +10,7 @@ import { averageLogged, dietWeek, formatInt, isMeaningfullyOver, remaining, type
 const props = defineProps<{ offset: number }>();
 
 const week = computed(() => dietWeek(props.offset));
-const queries = useDietDays(() => week.value.map((d) => d.offset));
+const queries = useDietDays(() => week.value.filter((d) => !d.isFuture).map((d) => d.offset));
 
 const isPending = computed(() => queries.value.some((q) => q.isPending));
 const failed = computed(() => queries.value.find((q) => q.isError));

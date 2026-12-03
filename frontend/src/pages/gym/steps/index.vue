@@ -12,6 +12,7 @@ import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
     buildTrackingBarChart,
+    trackingChartLabel,
     seriesLastDaysThroughSelectedDay,
     trackingDayKey,
 } from "~/pages/gym/trackingLogChart";
@@ -41,6 +42,7 @@ const stepChart = computed(() => {
     const s = stepSeries.value;
     return buildTrackingBarChart(s.labels, s.values, "Steps");
 });
+const stepChartLabel = computed(() => trackingChartLabel("Steps per day", stepSeries.value));
 const handleSave = async () => {
     const n = Number.parseInt(stepsInput.value.replace(/\s/g, ""), 10);
     if (Number.isNaN(n) || n < 0) {
@@ -84,7 +86,7 @@ const handleSave = async () => {
         </template>
         <Section v-else title="Previous">
             <div class="h-72 min-h-72 w-full min-w-0 lg:h-80 lg:min-h-80">
-                <Chart type="bar" :data="stepChart.data" :options="stepChart.options" class="h-full w-full" />
+                <Chart type="bar" :data="stepChart.data" :options="stepChart.options" :label="stepChartLabel" class="h-full w-full" />
             </div>
         </Section>
     </div>

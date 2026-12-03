@@ -44,6 +44,14 @@ describe("useToast", () => {
         expect(open()).toEqual(["Saved"]);
     });
 
+    it("a toast that waited more than 2s is dropped", () => {
+        const err = toast.push("Couldn't save", "error");
+        toast.push("Saved", "success");
+        vi.advanceTimersByTime(2001);
+        toast.dismiss(err);
+        expect(open()).toEqual([]);
+    });
+
     it("dismissing a waiting toast drops it", () => {
         const err = toast.push("Couldn't save", "error");
         const saved = toast.push("Saved", "success");
