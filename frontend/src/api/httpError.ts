@@ -31,6 +31,8 @@ export function isOfflineError(error: unknown): boolean {
 export function getApiErrorMessage(error: unknown, fallback: string): string {
     if (isOfflineError(error)) return OFFLINE_MESSAGE;
     if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
+        if (status !== undefined && status >= 500) return fallback;
         const data = error.response?.data;
         if (isApiErrorBody(data) && data.error.trim() !== "") return data.error;
         if (isRecord(data)) {

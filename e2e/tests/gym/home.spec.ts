@@ -131,8 +131,7 @@ test.describe('gym home: plan switching', { tag: ['@gym'] }, () => {
   });
 
   test.describe(() => {
-    // SwitchPlan maps every error to 400, so the browser logs a 4xx (see notes: bug).
-    test.use({ allowedErrors: [/status of (400|500)/] });
+    test.use({ allowedErrors: [/status of 500/] });
     async function failSwitch(page: Page, e2e: E2E) {
       await openHome(page);
       await expect(planHeading(page, 'Legs')).toBeVisible();
@@ -143,19 +142,12 @@ test.describe('gym home: plan switching', { tag: ['@gym'] }, () => {
 
     test('switch failure: error toast, the plan stays Legs', async ({ page, e2e }) => {
       await failSwitch(page, e2e);
-      // Today the toast carries the server's message (now a fixed "Internal server error"); accept it or the intended copy.
-      await expect(page.getByText(/^(e2e fault: update workout_logs|Internal server error|Couldn’t switch the plan)$/)).toBeVisible();
+      await expect(page.getByText('Couldn’t switch the plan', { exact: true })).toBeVisible();
       await expect(page.getByText('Workout plan updated')).toHaveCount(0);
       await expect(planHeading(page, 'Legs')).toBeVisible();
       await page.reload();
       await expect(planHeading(page, 'Legs')).toBeVisible();
       await expect(page.getByText('4 lifts', { exact: true })).toBeVisible();
-    });
-
-    test('switch failure: the toast says "Couldn’t switch the plan", not the server error', async ({ page, e2e }) => {
-      test.fail(true, 'bug: the switch-plan toast shows the server message, not "Couldn’t switch the plan" (simple-track-49)');
-      await failSwitch(page, e2e);
-      await expect(page.getByText('Couldn’t switch the plan', { exact: true })).toBeVisible({ timeout: 3_000 });
     });
   });
 });
