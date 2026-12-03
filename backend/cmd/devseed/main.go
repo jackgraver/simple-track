@@ -169,23 +169,20 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		wp := workm.WorkoutPlan{
 			Owner: database.Owner{UserID: owner},
 			Name:  p.name, WorkoutProgramID: &prog.ID, DayOfWeek: &day,
-			PlannedCardioType: p.cardio, PlannedCardioMinutes: p.minutes,
-			PreMobilityItems:  []string{"Arm circles", "Cat-cow"},
-			PostMobilityItems: []string{"Hamstring stretch", "Doorway chest stretch"},
 		}
 		if err := tx.Create(&wp).Error; err != nil {
 			return err
 		}
 		created[i] = wp
 		blocks := []workm.WorkoutPlanBlock{
-			{Type: workm.BlockTypeMobility, MobilityItems: wp.PreMobilityItems},
+			{Type: workm.BlockTypeMobility, MobilityItems: []string{"Arm circles", "Cat-cow"}},
 			{Type: workm.BlockTypeLifts},
 		}
 		if p.cardio != "" {
 			cardio, minutes := p.cardio, p.minutes
 			blocks = append(blocks, workm.WorkoutPlanBlock{Type: workm.BlockTypeCardio, CardioType: &cardio, CardioMinutes: &minutes})
 		}
-		blocks = append(blocks, workm.WorkoutPlanBlock{Type: workm.BlockTypeMobility, MobilityItems: wp.PostMobilityItems})
+		blocks = append(blocks, workm.WorkoutPlanBlock{Type: workm.BlockTypeMobility, MobilityItems: []string{"Hamstring stretch", "Doorway chest stretch"}})
 		var liftsID uint
 		for pos := range blocks {
 			blocks[pos].Owner = database.Owner{UserID: owner}

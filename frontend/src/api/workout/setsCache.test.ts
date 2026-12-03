@@ -42,12 +42,6 @@ function day(benchLogged?: LoggedExercise): WorkoutLogsPreviousResponse {
             { planned: exercise(BENCH, "Bench"), logged: benchLogged, previous: logged([set(10, null, 95, 8)], { ID: 40, notes: "last" }) },
             { planned: exercise(SQUAT, "Squat") },
         ],
-        planned_cardio: null,
-        logged_cardio: null,
-        planned_pre_mobility: null,
-        logged_pre_mobility: null,
-        planned_post_mobility: null,
-        logged_post_mobility: null,
         blocks: [],
     };
 }

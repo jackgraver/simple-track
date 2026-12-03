@@ -24,7 +24,12 @@ function plan(id: number, name: string, days: number[] | null, exercises = 4, ex
     } as WorkoutPlan;
 }
 
-const ppl = [plan(1, "Push", [1]), plan(2, "Pull", [3], 4, { planned_cardio_type: "Bike", planned_cardio_minutes: 15 }), plan(3, "Legs", [5])];
+const ppl = [plan(1, "Push", [1]), plan(2, "Pull", [3], 4, {
+        blocks: [
+            { id: 20, workout_plan_id: 2, position: 0, type: "lifts", label: "" },
+            { id: 21, workout_plan_id: 2, position: 1, type: "cardio", label: "", cardio_type: "Bike", cardio_minutes: 15 },
+        ],
+    }), plan(3, "Legs", [5])];
 
 describe("assignedDays", () => {
     it("prefers assigned_days and falls back to day_of_week", () => {

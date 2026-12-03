@@ -91,45 +91,9 @@ type MonthWorkoutLogsResponse struct {
 }
 
 type PreviousWorkoutResponse struct {
-	Day                 models.WorkoutLog    `json:"day"`
-	PlannedExercises    []ExerciseGroup      `json:"planned_exercises"`
-	PlannedCardio       any                  `json:"planned_cardio"`
-	LoggedCardio        *models.Cardio       `json:"logged_cardio"`
-	PlannedPreMobility  *MobilityRoutineView `json:"planned_pre_mobility"`
-	LoggedPreMobility   *MobilityLoggedView  `json:"logged_pre_mobility"`
-	PlannedPostMobility *MobilityRoutineView `json:"planned_post_mobility"`
-	LoggedPostMobility  *MobilityLoggedView  `json:"logged_post_mobility"`
-	Blocks              []LogBlockView       `json:"blocks"`
-}
-
-type MobilityRoutineView struct {
-	Title string   `json:"title"`
-	Items []string `json:"items"`
-}
-
-type MobilityLoggedView struct {
-	Title   string   `json:"title"`
-	Items   []string `json:"items"`
-	Checked []string `json:"checked"`
-}
-
-const (
-	preMobilityTitle  = "Dynamic warmup"
-	postMobilityTitle = "Static stretching"
-)
-
-func plannedPreMobilityFromPlan(plan *models.WorkoutPlan) *MobilityRoutineView {
-	if plan == nil || len(plan.PreMobilityItems) == 0 {
-		return nil
-	}
-	return &MobilityRoutineView{Title: preMobilityTitle, Items: append([]string{}, plan.PreMobilityItems...)}
-}
-
-func plannedPostMobilityFromPlan(plan *models.WorkoutPlan) *MobilityRoutineView {
-	if plan == nil || len(plan.PostMobilityItems) == 0 {
-		return nil
-	}
-	return &MobilityRoutineView{Title: postMobilityTitle, Items: append([]string{}, plan.PostMobilityItems...)}
+	Day              models.WorkoutLog `json:"day"`
+	PlannedExercises []ExerciseGroup   `json:"planned_exercises"`
+	Blocks           []LogBlockView    `json:"blocks"`
 }
 
 func filterCheckedToItems(items []string, checked []string) []string {
@@ -144,52 +108,6 @@ func filterCheckedToItems(items []string, checked []string) []string {
 		}
 	}
 	return out
-}
-
-func loggedPreMobilityView(plan *models.WorkoutPlan, log *models.WorkoutLog) *MobilityLoggedView {
-	var items []string
-	if plan != nil {
-		items = append([]string{}, plan.PreMobilityItems...)
-	}
-	checked := append([]string{}, log.PreMobilityChecked...)
-	if len(items) == 0 && len(checked) == 0 {
-		return nil
-	}
-	if len(items) == 0 {
-		items = append([]string{}, checked...)
-	}
-	checked = filterCheckedToItems(items, checked)
-	return &MobilityLoggedView{Title: preMobilityTitle, Items: items, Checked: checked}
-}
-
-func loggedPostMobilityView(plan *models.WorkoutPlan, log *models.WorkoutLog) *MobilityLoggedView {
-	var items []string
-	if plan != nil {
-		items = append([]string{}, plan.PostMobilityItems...)
-	}
-	checked := append([]string{}, log.PostMobilityChecked...)
-	if len(items) == 0 && len(checked) == 0 {
-		return nil
-	}
-	if len(items) == 0 {
-		items = append([]string{}, checked...)
-	}
-	checked = filterCheckedToItems(items, checked)
-	return &MobilityLoggedView{Title: postMobilityTitle, Items: items, Checked: checked}
-}
-
-func plannedCardioFromPlan(plan *models.WorkoutPlan) any {
-	if plan == nil {
-		return nil
-	}
-	t := strings.TrimSpace(plan.PlannedCardioType)
-	if t == "" {
-		return nil
-	}
-	return map[string]any{
-		"type":    t,
-		"minutes": plan.PlannedCardioMinutes,
-	}
 }
 
 func GetMonthWorkoutLogs(ctx context.Context, monthOffset int) (MonthWorkoutLogsResponse, error) {
@@ -266,24 +184,6 @@ func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutAct
 	}, nil
 }
 
-// UpsertCardio is the legacy one-cardio-per-day endpoint: it writes the day's first cardio block,
-// adding one when the day has none. An unplanned cardio with no type is saved as "Cardio".
-func UpsertCardio(ctx context.Context, offset int, minutes int, cardioType string, notes string) (*models.Cardio, error) {
-	t, err := GetOrCreateToday(ctx, offset)
-	if err != nil {
-		return nil, err
-	}
-	ctype := strings.TrimSpace(cardioType)
-	if ctype == "" && t.WorkoutPlan != nil {
-		ctype = strings.TrimSpace(t.WorkoutPlan.PlannedCardioType)
-	}
-	blockID, err := workoutrepo.FirstOrNewCardioBlock(ctx, t.ID)
-	if err != nil {
-		return nil, err
-	}
-	return upsertBlockCardio(ctx, t.ID, blockID, minutes, ctype, notes)
-}
-
 func upsertBlockCardio(ctx context.Context, logID, blockID uint, minutes int, ctype, notes string) (*models.Cardio, error) {
 	if ctype == "" {
 		ctype = defaultCardioType
@@ -316,10 +216,6 @@ func upsertBlockCardio(ctx context.Context, logID, blockID uint, minutes int, ct
 		return nil, err
 	}
 	return &existing, nil
-}
-
-func UpsertCardioForWorkoutLog(ctx context.Context, offset int, minutes int, cardioType string, notes string) (*models.Cardio, error) {
-	return UpsertCardio(ctx, offset, minutes, cardioType, notes)
 }
 
 func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutResponse, error) {
@@ -374,62 +270,10 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 		return PreviousWorkoutResponse{}, err
 	}
 	return PreviousWorkoutResponse{
-		Blocks:              blocks,
-		Day:                 today,
-		PlannedExercises:    results,
-		PlannedCardio:       plannedCardioFromPlan(today.WorkoutPlan),
-		LoggedCardio:        today.Cardio,
-		PlannedPreMobility:  plannedPreMobilityFromPlan(today.WorkoutPlan),
-		LoggedPreMobility:   loggedPreMobilityView(today.WorkoutPlan, &today),
-		PlannedPostMobility: plannedPostMobilityFromPlan(today.WorkoutPlan),
-		LoggedPostMobility:  loggedPostMobilityView(today.WorkoutPlan, &today),
+		Blocks:           blocks,
+		Day:              today,
+		PlannedExercises: results,
 	}, nil
-}
-
-func UpsertMobilityPre(ctx context.Context, offset int, checked []string) (*MobilityLoggedView, error) {
-	t, err := GetOrCreateToday(ctx, offset)
-	if err != nil {
-		return nil, err
-	}
-	var items []string
-	if t.WorkoutPlan != nil {
-		items = append([]string{}, t.WorkoutPlan.PreMobilityItems...)
-	}
-	if len(items) == 0 {
-		return nil, workoutrepo.Invalid("no dynamic warmup planned for this day")
-	}
-	filtered := filterCheckedToItems(items, checked)
-	if err := workoutrepo.UpdatePreMobilityChecked(ctx, t.ID, filtered); err != nil {
-		return nil, err
-	}
-	reloaded, err := workoutrepo.LoadByDate(ctx, clock.ZerodTime(offset))
-	if err != nil {
-		return nil, err
-	}
-	return loggedPreMobilityView(reloaded.WorkoutPlan, &reloaded), nil
-}
-
-func UpsertMobilityPost(ctx context.Context, offset int, checked []string) (*MobilityLoggedView, error) {
-	t, err := GetOrCreateToday(ctx, offset)
-	if err != nil {
-		return nil, err
-	}
-	var items []string
-	if t.WorkoutPlan != nil {
-		items = append([]string{}, t.WorkoutPlan.PostMobilityItems...)
-	}
-	if len(items) == 0 {
-		return nil, workoutrepo.Invalid("no static stretching planned for this day")
-	}
-	filtered := filterCheckedToItems(items, checked)
-	if err := workoutrepo.UpdatePostMobilityChecked(ctx, t.ID, filtered); err != nil {
-		return nil, err
-	}
-	reloaded, err := workoutrepo.LoadByDate(ctx, clock.ZerodTime(offset))
-	if err != nil {
-		return nil, err
-	}
-	return loggedPostMobilityView(reloaded.WorkoutPlan, &reloaded), nil
 }
 
 func LogExercise(ctx context.Context, exercise *models.LoggedExercise) error {
@@ -796,46 +640,6 @@ func ListExercises(ctx context.Context, page, pageSize int, search string) (Exer
 
 func LoadLoggedExercise(ctx context.Context, id uint) (models.LoggedExercise, error) {
 	return workoutrepo.LoadLoggedExercise(ctx, id)
-}
-
-func SetPlannedCardio(ctx context.Context, planID uint, cardioType string, minutes int) (*models.WorkoutPlan, error) {
-	if minutes < 0 {
-		return nil, workoutrepo.Invalid("planned cardio minutes cannot be negative")
-	}
-	cardioType = strings.TrimSpace(cardioType)
-	if cardioType == "" {
-		minutes = 0
-	}
-	if err := workoutrepo.UpdatePlannedCardio(ctx, planID, cardioType, minutes); err != nil {
-		return nil, err
-	}
-	return workoutrepo.LoadPlanWithOrderedExercises(ctx, planID)
-}
-
-func SetPlannedMobility(ctx context.Context, planID uint, preItems, postItems []string) (*models.WorkoutPlan, error) {
-	normalize := func(items []string) []string {
-		result := make([]string, 0, len(items))
-		seen := make(map[string]struct{}, len(items))
-		for _, item := range items {
-			item = strings.TrimSpace(item)
-			if item == "" {
-				continue
-			}
-			key := strings.ToLower(item)
-			if _, exists := seen[key]; exists {
-				continue
-			}
-			seen[key] = struct{}{}
-			result = append(result, item)
-		}
-		return result
-	}
-	preItems = normalize(preItems)
-	postItems = normalize(postItems)
-	if err := workoutrepo.UpdateMobilityItems(ctx, planID, preItems, postItems); err != nil {
-		return nil, err
-	}
-	return workoutrepo.LoadPlanWithOrderedExercises(ctx, planID)
 }
 
 func RenameWorkoutPlan(ctx context.Context, id uint, name string) (*models.WorkoutPlan, error) {

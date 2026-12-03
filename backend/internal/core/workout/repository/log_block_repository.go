@@ -440,14 +440,3 @@ func firstOrNewLogBlock(ctx context.Context, tx *gorm.DB, logID uint, t models.B
 	}
 	return block.ID, nil
 }
-
-// FirstOrNewCardioBlock is the cardio block the legacy cardio endpoint writes to.
-func FirstOrNewCardioBlock(ctx context.Context, logID uint) (uint, error) {
-	var id uint
-	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		var err error
-		id, err = firstOrNewLogBlock(ctx, tx, logID, models.BlockTypeCardio)
-		return err
-	})
-	return id, err
-}

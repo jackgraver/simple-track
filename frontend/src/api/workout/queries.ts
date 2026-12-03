@@ -7,24 +7,13 @@ import { useOptimisticMutation, usePendingIds, useServerMutation } from '~/api/o
 import { activateWorkoutProgram, createWorkoutPlan, createWorkoutProgram, getWorkoutPrograms, renameWorkoutProgram, switchWorkoutPlan, type WorkoutActivityResponse, WorkoutLogsPreviousResponse } from '~/api/workout/api';
 import { dayParams, offsetToDate } from '~/api/workout/dates';
 import { workoutKeys } from '~/api/workout/keys';
-import { upsertChain } from '~/api/workout/upsertChain';
 import { getApiErrorMessage } from '~/api/httpError';
 import {
     addExerciseGroup,
     applyAddedExercise,
-    applyCardioResponse,
-    applyMobilityResponse,
     removeExerciseGroup,
-    loggedMobility,
     restoreExerciseGroup,
-    setCardio,
-    setMobilityChecked,
-    withLoggedCardio,
-    withLoggedMobility,
     type AddExerciseVars,
-    type CardioVars,
-    type MobilitySlot,
-    type MobilityVars,
     type RemoveExerciseVars,
 } from '~/api/workout/dayCache';
 import {
@@ -48,7 +37,7 @@ import {
     type UpdateSetResponse,
     type UpdateSetVars,
 } from '~/api/workout/setsCache';
-import type { Cardio, Exercise, LoggedExercise, MobilityLogged, WorkoutPlan } from '~/types/workout';
+import type { Exercise, LoggedExercise, WorkoutPlan } from '~/types/workout';
 
 export type WorkoutActivityQueryOpts = {
     mode: 'year' | 'rolling';
@@ -589,98 +578,6 @@ export function useRemoveExerciseFromWorkout() {
         scope: (v) => setsScope({ date: v.date, exercise_id: v.exerciseId }),
         errorMessage: () => 'Couldn’t remove the exercise',
         retry: 1,
-        queryClient: qc,
-    });
-}
-
-function useUpsertMobility(slot: MobilitySlot) {
-    const qc = useQueryClient();
-    const key = slot === 'pre' ? workoutKeys.mutations.mobilityPre() : workoutKeys.mutations.mobilityPost();
-    const chain = upsertChain<MobilityLogged | null | undefined>(qc, key);
-    return useOptimisticMutation<Omit<MobilityVars, 'slot'>, MobilityLogged>({
-        mutationKey: key,
-        mutationFn: async (v) => {
-            const body = await apiPOST<{ mobility: MobilityLogged }>(
-                `/workout/logs/mobility/${slot}`,
-                { checked: v.checked },
-                { params: dayParams(v.date) },
-            );
-            return body.mobility;
-        },
-        optimistic: (v) => [
-            {
-                queryKey: workoutKeys.days.day(v.date),
-                apply: (day: Day) => setMobilityChecked(day, slot, v.checked),
-                revert: (day: Day, vars, snapshot: Day) => {
-                    const r = chain.rollback(vars, loggedMobility(snapshot, slot));
-                    return r.keep ? day : withLoggedMobility(day, slot, r.value);
-                },
-                alwaysRevert: true,
-            },
-        ],
-        // The next tick has already patched the cache while an earlier call is in flight; let the last one win.
-        reconcile: (mobility, v, client, { siblingsPending }) => {
-            chain.confirmed(v, mobility);
-            const dayKey = workoutKeys.days.day(v.date);
-            if (siblingsPending(dayKey) > 0) return;
-            client.setQueryData<Day>(dayKey, (day) => (day ? applyMobilityResponse(day, slot, mobility) : day));
-        },
-        invalidate: () => activityKeys(),
-        scope: (v) => ({ id: `mobility:${v.date}:${slot}` }),
-        errorMessage: () => 'Couldn’t save mobility',
-        retry: 2,
-        queryClient: qc,
-    });
-}
-
-/** Tick pre-workout mobility items. Upsert by workout log, so retries are safe. */
-export function useUpsertMobilityPre() {
-    return useUpsertMobility('pre');
-}
-
-export function useUpsertMobilityPost() {
-    return useUpsertMobility('post');
-}
-
-/** Save cardio. The logged cardio shows at once; the server upserts by workout log, so retries are safe. */
-export function useUpsertCardio() {
-    const qc = useQueryClient();
-    const chain = upsertChain<Day['logged_cardio']>(qc, workoutKeys.mutations.cardio());
-    return useOptimisticMutation<CardioVars, Cardio>({
-        mutationKey: workoutKeys.mutations.cardio(),
-        mutationFn: async (v) => {
-            const body = await apiPOST<{ cardio: Cardio }>(
-                '/workout/logs/cardio',
-                {
-                    minutes: v.minutes,
-                    ...(v.type !== undefined && v.type !== '' ? { type: v.type } : {}),
-                    ...(v.notes !== undefined ? { notes: v.notes } : {}),
-                },
-                { params: dayParams(v.date) },
-            );
-            return body.cardio;
-        },
-        optimistic: (v) => [
-            {
-                queryKey: workoutKeys.days.day(v.date),
-                apply: (day: Day) => setCardio(day, v),
-                revert: (day: Day, vars, snapshot: Day) => {
-                    const r = chain.rollback(vars, snapshot.logged_cardio);
-                    return r.keep ? day : withLoggedCardio(day, r.value);
-                },
-                alwaysRevert: true,
-            },
-        ],
-        reconcile: (cardio, v, client, { siblingsPending }) => {
-            chain.confirmed(v, cardio);
-            const dayKey = workoutKeys.days.day(v.date);
-            if (siblingsPending(dayKey) > 0) return;
-            client.setQueryData<Day>(dayKey, (day) => (day ? applyCardioResponse(day, cardio) : day));
-        },
-        invalidate: () => activityKeys(),
-        scope: (v) => ({ id: `cardio:${v.date}` }),
-        errorMessage: () => 'Couldn’t save cardio',
-        retry: 2,
         queryClient: qc,
     });
 }

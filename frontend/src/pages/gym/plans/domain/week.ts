@@ -75,7 +75,9 @@ export function isPlanSetUp(plan: WorkoutPlan): boolean {
 export function planMeta(plan: WorkoutPlan): string[] {
     if (!isPlanSetUp(plan)) return [];
     const parts = [plural(plan.exercises.length, "exercise")];
-    const cardio = plan.planned_cardio_type?.trim();
-    if (cardio) parts.push(plan.planned_cardio_minutes ? `${cardio} ${plan.planned_cardio_minutes} min` : cardio);
+    for (const b of plan.blocks ?? []) {
+        const cardio = b.type === "cardio" ? b.cardio_type?.trim() : "";
+        if (cardio) parts.push(b.cardio_minutes ? `${cardio} ${b.cardio_minutes} min` : cardio);
+    }
     return parts;
 }
