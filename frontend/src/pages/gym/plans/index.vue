@@ -327,12 +327,11 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                         v-for="slot in week"
                         :key="slot.dow"
                         padding="sm"
-                        interactive
                         fill
                         role="button"
                         tabindex="0"
                         :aria-label="slotLabel(slot)"
-                        class="min-h-36"
+                        class="min-h-36 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                         :class="[
                             slot.plans.length ? '' : 'border-dashed',
                             dropTarget === slot.dow ? 'outline-2 outline-accent' : '',
@@ -355,7 +354,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                                 v-for="p in slot.plans"
                                 :key="p.ID"
                                 draggable="true"
-                                class="-mx-1.5 flex cursor-grab items-start gap-1.5 rounded-control border border-transparent px-1.5 py-1 transition-colors duration-100 hover:border-line hover:bg-surface-2 active:cursor-grabbing"
+                                class="-mx-1.5 flex cursor-grab items-start gap-1.5 rounded-control px-1.5 py-1 transition-colors duration-100 hover:bg-surface-3 active:cursor-grabbing"
                                 :class="dragging?.plan.ID === p.ID && dragging.from === slot.dow ? 'opacity-60' : ''"
                                 @dragstart.stop="onDragStart($event, p, slot.dow)"
                                 @dragend="onDragEnd"
