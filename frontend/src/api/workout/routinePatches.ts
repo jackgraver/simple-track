@@ -27,9 +27,12 @@ export function patchRoutine(data: ProgramsData, planId: number, patch: (p: Work
     return mapPlans(data, (p) => (p.ID === planId ? patch(p) : p));
 }
 
-/** Put a routine on `dow`. A day can hold several routines; the program's others keep theirs. */
 export function assignDay(data: ProgramsData, planId: number, dow: number): ProgramsData {
-    return patchRoutine(data, planId, (p) => withDays(p, [...daysOf(p), dow]));
+    return patchRoutine(data, planId, (p) =>
+        daysOf(p).includes(dow)
+            ? p
+            : { ...withDays(p, [...daysOf(p), dow]), assigned_at: { ...p.assigned_at, [dow]: new Date().toISOString() } },
+    );
 }
 
 export function unassignDay(data: ProgramsData, planId: number, dow: number): ProgramsData {
@@ -53,7 +56,7 @@ export function restoreFields(
     });
 }
 
-export const ASSIGN_FIELDS: (keyof WorkoutPlan)[] = ["assigned_days", "day_of_week"];
+export const ASSIGN_FIELDS: (keyof WorkoutPlan)[] = ["assigned_days", "day_of_week", "assigned_at"];
 
 /** Sets the blocks and rebuilds `exercises` from the lifts blocks, in block order. */
 export function withBlocks(p: WorkoutPlan, blocks: PlanBlock[]): WorkoutPlan {

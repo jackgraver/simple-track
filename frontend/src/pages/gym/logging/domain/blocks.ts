@@ -137,7 +137,6 @@ export function skippedSummary(blocks: readonly LogBlock[]): SkippedSummary | nu
     return { heading: `Still left in ${blockName(open[0])}:`, items: parts };
 }
 
-/** Block id -> the routine it came from, when the day follows more than one (else empty). */
 export function blockRoutines(
     plans: { name: string; blocks?: { id: number }[] }[],
     blocks: { id: number; plan_block_id?: number | null }[],

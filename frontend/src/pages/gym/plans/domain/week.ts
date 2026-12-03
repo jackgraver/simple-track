@@ -18,13 +18,19 @@ export function assignedDays(plan: WorkoutPlan): number[] {
     return plan.day_of_week === null || plan.day_of_week === undefined ? [] : [plan.day_of_week];
 }
 
-/** The routines a day's log follows. Older responses only have `workout_plan`. */
+const assignedTime = (p: WorkoutPlan, dow: number) => Date.parse(p.assigned_at?.[dow] ?? "") || 0;
+
+export function plansOnDay(plans: WorkoutPlan[], dow: number): WorkoutPlan[] {
+    return plans
+        .filter((p) => assignedDays(p).includes(dow))
+        .sort((a, b) => assignedTime(a, dow) - assignedTime(b, dow) || a.ID - b.ID);
+}
+
 export function logPlans(log: { workout_plan?: WorkoutPlan | null; workout_plans?: WorkoutPlan[] } | null | undefined): WorkoutPlan[] {
     if (log?.workout_plans) return log.workout_plans;
     return log?.workout_plan ? [log.workout_plan] : [];
 }
 
-/** "Push + Core". */
 export function planNames(plans: WorkoutPlan[]): string {
     return plans.map((p) => p.name).join(" + ");
 }
@@ -43,13 +49,12 @@ export function pickDefaultProgram(programs: WorkoutProgram[]): WorkoutProgram |
     );
 }
 
-/** Seven slots, Sunday first. A day lists its routines in program order. */
 export function buildWeek(plans: WorkoutPlan[], todayDow: number): DaySlot[] {
     return DAY_NAMES.map((name, dow) => ({
         dow,
         name,
         short: DAY_SHORT[dow] ?? name.slice(0, 3),
-        plans: plans.filter((p) => assignedDays(p).includes(dow)),
+        plans: plansOnDay(plans, dow),
         isToday: dow === todayDow,
     }));
 }

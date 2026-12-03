@@ -1,6 +1,8 @@
 package workoutrepo
 
 import (
+	"time"
+
 	"be-simpletracker/internal/database"
 	"context"
 
@@ -58,8 +60,12 @@ func loadAssignedDays(ctx context.Context, plan *models.WorkoutPlan) error {
 		return err
 	}
 	plan.AssignedDays = make([]int, 0, len(rows))
+	plan.AssignedAt = make(map[int]time.Time, len(rows))
 	for _, row := range rows {
 		plan.AssignedDays = append(plan.AssignedDays, row.DayOfWeek)
+		if !row.CreatedAt.IsZero() {
+			plan.AssignedAt[row.DayOfWeek] = row.CreatedAt
+		}
 	}
 	if len(plan.AssignedDays) > 0 {
 		day := plan.AssignedDays[0]
@@ -178,7 +184,7 @@ func FindWorkoutPlansByProgramAndDay(ctx context.Context, programID uint, dayOfW
 	var plans []models.WorkoutPlan
 	err := database.From(ctx).Scopes(database.Owned(ctx)).Joins("INNER JOIN workout_plan_days AS wpd ON wpd.workout_plan_id = workout_plans.id").
 		Where("workout_plans.workout_program_id = ? AND wpd.day_of_week = ?", programID, dayOfWeek).
-		Order("workout_plans.id ASC").Find(&plans).Error
+		Order("wpd.created_at ASC NULLS FIRST, workout_plans.id ASC").Find(&plans).Error
 	if err != nil || len(plans) > 0 {
 		return plans, err
 	}
@@ -317,7 +323,6 @@ func SoftDeleteWorkoutPlan(ctx context.Context, id uint) error {
 	return nil
 }
 
-// RestoreWorkoutPlan undoes SoftDeleteWorkoutPlan.
 func RestoreWorkoutPlan(ctx context.Context, id uint) error {
 	res := database.From(ctx).Unscoped().Model(&models.WorkoutPlan{}).Scopes(database.Owned(ctx)).
 		Where("id = ? AND deleted_at IS NOT NULL", id).Update("deleted_at", nil)

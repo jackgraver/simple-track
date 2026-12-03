@@ -52,7 +52,6 @@ func GetPreviousWorkout(c *gin.Context) {
 	c.JSON(http.StatusOK, payload)
 }
 
-// plan_ids sets every routine of the day, in order; plan_id (null: rest day) sets just one.
 type switchPlanRequest struct {
 	PlanID  *uint   `json:"plan_id"`
 	PlanIDs *[]uint `json:"plan_ids"`

@@ -73,8 +73,7 @@ func CreateMinimalIfMissing(ctx context.Context, log *models.WorkoutLog, planIDs
 	})
 }
 
-// attachLogPlans loads the log's routines with their exercises and blocks. Unscoped: a routine
-// deleted after the session was logged still names and shapes that log.
+// Unscoped: a routine deleted after the session was logged still names and shapes that log.
 func attachLogPlans(ctx context.Context, log *models.WorkoutLog) error {
 	ids, err := LogPlanIDs(ctx, *log)
 	if err != nil {

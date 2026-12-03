@@ -9,6 +9,7 @@ import {
     pickDefaultProgram,
     planNames,
     planMeta,
+    plansOnDay,
     weekSummary,
 } from "./week";
 
@@ -51,6 +52,14 @@ describe("buildWeek", () => {
     it("puts a routine on every day it is assigned", () => {
         const week = buildWeek([plan(1, "Full body", [1, 3, 5])], 0);
         expect(week.filter((s) => s.plans.length).map((s) => s.dow)).toEqual([1, 3, 5]);
+    });
+
+    it("orders a shared day by when each routine was added to it", () => {
+        const push = plan(1, "Push", [1, 4], 4, { assigned_at: { 1: "2026-03-02T10:00:00Z", 4: "2026-03-01T10:00:00Z" } });
+        const core = plan(2, "Core", [1, 4], 4, { assigned_at: { 1: "2026-03-01T10:00:00Z", 4: "2026-03-02T10:00:00Z" } });
+        expect(plansOnDay([push, core], 1).map((p) => p.name)).toEqual(["Core", "Push"]);
+        expect(plansOnDay([push, core], 4).map((p) => p.name)).toEqual(["Push", "Core"]);
+        expect(plansOnDay([core, plan(3, "Legs", [1])], 1).map((p) => p.name)).toEqual(["Legs", "Core"]);
     });
 
     it("lists every routine on a shared day", () => {

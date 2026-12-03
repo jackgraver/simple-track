@@ -97,7 +97,6 @@ const loggingRoute = computed(() => ({
     query: props.offset === 0 ? {} : { offset: String(props.offset) },
 }));
 
-// The active program's routines toggle on and off the day, then "rest", then the full picker for other programs.
 const isScheduled = (id: number) => scheduled.value.some((s) => s.ID === id);
 const menuItems = computed<MenuItem[]>(() => {
     const items: MenuItem[] = (props.week.activeProgram.value?.plans ?? []).map((p) => ({

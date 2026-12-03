@@ -70,7 +70,7 @@ func TestDeleteAndRestoreWorkoutPlanKeepsExercisesAndDays(t *testing.T) {
 			t.Fatal("deleted routine still listed")
 		}
 	}
-	// Pull joins Monday while Push is deleted; days hold several routines, so Push keeps it.
+	// Pull joins Monday while Push is deleted.
 	if _, err := services.AssignPlanToDay(ctx, pull.ID, 1); err != nil {
 		t.Fatal(err)
 	}

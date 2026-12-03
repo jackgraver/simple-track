@@ -39,8 +39,7 @@ func DatesWithLoggedSets(ctx context.Context, start, end time.Time) ([]time.Time
 	return out, nil
 }
 
-// LogPlanNames are the routine names of every log in the range, by date, in block order. A log
-// that follows no routine maps to an empty list. Deleted routines still name their logs.
+// Deleted routines still name their logs.
 func LogPlanNames(ctx context.Context, start, end time.Time) (map[time.Time][]string, error) {
 	uid, err := callerID(ctx)
 	if err != nil {

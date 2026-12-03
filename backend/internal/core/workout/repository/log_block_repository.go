@@ -130,8 +130,6 @@ func untouchedBlockIDs(ctx context.Context, tx *gorm.DB, blocks []models.Workout
 	return out, nil
 }
 
-// LogPlanIDs are the routines the log was built from, in block order. A log from before
-// workout_log_plans has only its workout_plan_id.
 func LogPlanIDs(ctx context.Context, log models.WorkoutLog) ([]uint, error) {
 	return logPlanIDs(ctx, database.From(ctx), log.ID, log.WorkoutPlanID)
 }
@@ -148,7 +146,7 @@ func logPlanIDs(ctx context.Context, tx *gorm.DB, logID uint, legacy *uint) ([]u
 	return ids, nil
 }
 
-// writeLogPlans makes planIDs the log's routines; workout_plan_id keeps the first for older readers.
+// workout_plan_id keeps the first routine for older readers.
 func writeLogPlans(ctx context.Context, tx *gorm.DB, logID uint, planIDs []uint) error {
 	own := database.Owned(ctx)
 	if err := tx.Scopes(own).Where("workout_log_id = ?", logID).Delete(&models.WorkoutLogPlan{}).Error; err != nil {
@@ -166,7 +164,6 @@ func writeLogPlans(ctx context.Context, tx *gorm.DB, logID uint, planIDs []uint)
 	return tx.Model(&models.WorkoutLog{}).Scopes(own).Where("id = ?", logID).Update("workout_plan_id", first).Error
 }
 
-// planOfBlocks maps plan block ids to their routine.
 func planOfBlocks(ctx context.Context, tx *gorm.DB, blocks []models.WorkoutLogBlock) (map[uint]uint, error) {
 	ids := []uint{}
 	for _, b := range blocks {
@@ -188,9 +185,6 @@ func planOfBlocks(ctx context.Context, tx *gorm.DB, blocks []models.WorkoutLogBl
 	return out, nil
 }
 
-// SetLogPlans makes planIDs the log's routines. Untouched blocks of routines no longer on the log
-// go; started blocks stay whatever routine they came from. Routines' missing blocks are appended
-// in order, so adding one puts its blocks after the rest.
 func SetLogPlans(ctx context.Context, logID uint, planIDs []uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockLog(ctx, tx, logID); err != nil {

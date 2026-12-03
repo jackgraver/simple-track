@@ -31,7 +31,6 @@ export type DayToggle = {
     short: string;
     name: string;
     on: boolean;
-    /** The program's other routines on this day. */
     others: WorkoutPlan[];
 };
 

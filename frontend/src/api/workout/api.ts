@@ -74,7 +74,6 @@ export type WorkoutActivityRange = {
 
 export type WorkoutActivityResponse = {
     active_dates: string[];
-    /** Routine names each logged day ran (YYYY-MM-DD -> names, [] for a rest day). */
     day_plans?: Record<string, string[]>;
     range: WorkoutActivityRange;
     mode: string;

@@ -6,7 +6,6 @@ import (
 	"be-simpletracker/internal/database"
 )
 
-// WorkoutLogPlan is one of the routines a day's log was built from, in the order their blocks run.
 // A log with no rows uses its legacy workout_plan_id.
 type WorkoutLogPlan struct {
 	database.Owner

@@ -35,6 +35,10 @@ describe("assignDay", () => {
         expect(days(next, 2)).toEqual([3, 5]);
         expect(days(next, 3)).toEqual([3]);
     });
+    it("stamps when the routine joined the day", () => {
+        const plan1 = assignDay(data(), 1, 3).programs[0]!.plans[0]!;
+        expect(Date.parse(plan1.assigned_at?.[3] ?? "")).toBeGreaterThan(0);
+    });
     it("adds a day the routine already has only once", () => {
         expect(days(assignDay(data(), 2, 3), 2)).toEqual([3, 5]);
     });

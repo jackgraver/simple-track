@@ -1,6 +1,7 @@
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
 import { ROLLING_YEAR_ACTIVITY, useWorkoutActivity, useWorkoutPrograms } from "~/api/workout/queries";
 import type { WorkoutPlan } from "~/types/workout";
+import { DAY_NAMES, plansOnDay } from "~/pages/gym/plans/domain/week";
 
 export type WeekDay = {
     key: string; // YYYY-MM-DD
@@ -10,7 +11,6 @@ export type WeekDay = {
     weekday: string; // "Mon"
     dayOfMonth: number;
     scheduled: WorkoutPlan[];
-    /** What the day shows: a past day's logged routines when it has a log, else the schedule's. */
     routines: string[];
     trained: boolean;
     isToday: boolean;
@@ -89,18 +89,9 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
         return list.find((p) => p.is_active && p.plans?.length) ?? null;
     });
 
-    /** Routines scheduled per weekday (0 = Sunday), from the active program, in program order. */
     const schedule = computed(() => {
-        const map = new Map<number, WorkoutPlan[]>();
-        for (const plan of activeProgram.value?.plans ?? []) {
-            const days = plan.assigned_days?.length
-                ? plan.assigned_days
-                : plan.day_of_week != null
-                  ? [plan.day_of_week]
-                  : [];
-            for (const d of days) map.set(d, [...(map.get(d) ?? []), plan]);
-        }
-        return map;
+        const plans = activeProgram.value?.plans ?? [];
+        return new Map(DAY_NAMES.map((_, d) => [d, plansOnDay(plans, d)] as const).filter(([, p]) => p.length));
     });
 
     const trainedSet = computed(() => new Set(activity.data.value?.active_dates ?? []));

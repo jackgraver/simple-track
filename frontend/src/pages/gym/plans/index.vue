@@ -183,7 +183,7 @@ const slotMeta = (slot: DaySlot) => slot.plans.flatMap(planMeta).join(" · ");
 const slotNeedsSetup = (slot: DaySlot) => slot.plans.some((p) => !isPlanSetUp(p));
 const slotLabel = (slot: DaySlot) => `${slot.name}: ${slot.plans.length ? slotTitle(slot) : "rest day"}. Choose routine`;
 
-// Day picker (tap on mobile, click or Enter on desktop). It stays open so a day can take several routines.
+// The picker stays open so a day can take several routines.
 const pickerDow = ref<number | null>(null);
 const pickerSlot = computed(() => (pickerDow.value === null ? null : (week.value[pickerDow.value] ?? null)));
 const pickerOpen = computed({
@@ -292,7 +292,6 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
             </div>
 
             <Section title="This week">
-                <!-- Mobile: one row per day; tap to choose routines or rest. -->
                 <Card padding="none" class="lg:hidden">
                     <List>
                         <ListRow
@@ -321,7 +320,6 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                     </List>
                 </Card>
 
-                <!-- Desktop: seven columns. Drag a routine between days or back to Routines; click to choose. -->
                 <div class="hidden grid-cols-7 gap-2 lg:grid">
                     <Card
                         v-for="slot in week"

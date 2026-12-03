@@ -5,7 +5,6 @@ import type { WorkoutPlan } from "~/types/workout";
 import { Badge, Button, List, ListRow, Overlay } from "~/shared/ui";
 import { type DaySlot, DAY_SHORT, assignedDays, isPlanSetUp, planMeta } from "../domain/week";
 
-// Pick what a weekday trains: any of the program's routines, or rest. The tap-friendly twin of drag-and-drop.
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ day: DaySlot | null; plans: WorkoutPlan[]; programId: number | null }>();
 const emit = defineEmits<{ toggle: [plan: WorkoutPlan]; rest: []; create: [] }>();

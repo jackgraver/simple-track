@@ -46,7 +46,6 @@ func GetOrCreateDay(ctx context.Context, day time.Time) (models.WorkoutLog, erro
 	return workoutrepo.LoadByDate(ctx, day)
 }
 
-// SwitchPlan makes planID the day's only routine (nil: a rest day).
 func SwitchPlan(ctx context.Context, offset int, planID *uint) (PreviousWorkoutResponse, error) {
 	if planID == nil {
 		return SetDayPlans(ctx, offset, nil)
@@ -54,8 +53,6 @@ func SwitchPlan(ctx context.Context, offset int, planID *uint) (PreviousWorkoutR
 	return SetDayPlans(ctx, offset, []uint{*planID})
 }
 
-// SetDayPlans sets the routines the day's log follows, in order (none: a rest day). Blocks
-// already started stay.
 func SetDayPlans(ctx context.Context, offset int, planIDs []uint) (PreviousWorkoutResponse, error) {
 	day, err := GetOrCreateToday(ctx, offset)
 	if err != nil {
@@ -152,7 +149,6 @@ var ErrInvalidActivityMode = errors.New("invalid activity mode")
 
 type WorkoutActivityResponse struct {
 	ActiveDates []string `json:"active_dates"`
-	// DayPlans names the routines each logged day in the range ran (date -> names, [] for a rest day).
 	DayPlans map[string][]string `json:"day_plans"`
 	Range    MonthRange          `json:"range"`
 	Mode     string              `json:"mode"`
@@ -639,7 +635,6 @@ func unassignPlanFromDay(ctx context.Context, planID uint, dayOfWeek *int) (*mod
 	return reloaded, nil
 }
 
-// GetPlanByDay is the first of GetPlansByDay, or nil.
 func GetPlanByDay(ctx context.Context, dayOfWeek int) (*models.WorkoutPlan, error) {
 	plans, err := GetPlansByDay(ctx, dayOfWeek)
 	if err != nil || len(plans) == 0 {
@@ -648,7 +643,6 @@ func GetPlanByDay(ctx context.Context, dayOfWeek int) (*models.WorkoutPlan, erro
 	return &plans[0], nil
 }
 
-// GetPlansByDay are the active program's routines on a weekday, in program order.
 func GetPlansByDay(ctx context.Context, dayOfWeek int) ([]models.WorkoutPlan, error) {
 	if dayOfWeek < 0 || dayOfWeek > 6 {
 		return nil, workoutrepo.Invalid("day_of_week must be between 0 (Sunday) and 6 (Saturday)")

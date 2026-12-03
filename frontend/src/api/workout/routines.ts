@@ -218,7 +218,6 @@ export function useAddBlockExercise() {
 
 type DayVars = { planId: number; dayOfWeek: number };
 
-/** Put a routine on a weekday, alongside any others already on it. */
 export function useAssignPlanDay() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "assignPlanDay"],
