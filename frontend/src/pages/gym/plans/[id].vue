@@ -511,7 +511,7 @@ const rowDragClass = (block: PlanBlock, index: number) => {
                                 description="Add the exercises for this block, in the order you do them."
                             >
                                 <template #action>
-                                    <Button variant="primary" @click="openAdd(block)">
+                                    <Button variant="secondary" @click="openAdd(block)">
                                         <template #icon-left><Plus class="size-4" /></template>
                                         Add exercise
                                     </Button>
@@ -521,8 +521,8 @@ const rowDragClass = (block: PlanBlock, index: number) => {
                     </RoutineStep>
                 </div>
 
-                <Menu :items="blockTypeItems" align="center" @select="addBlock">
-                    <Button variant="primary" class="self-center" :loading="createBlock.isPending.value">
+                <Menu :items="blockTypeItems" align="end" @select="addBlock">
+                    <Button variant="primary" class="self-end" :loading="createBlock.isPending.value">
                         <template #icon-left><Plus class="size-4" /></template>
                         Add block
                     </Button>

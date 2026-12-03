@@ -39,7 +39,7 @@ const remove = (index: number) => emit("change", props.items.filter((_, i) => i 
             description="Add the moves for this block, in the order you do them."
         >
             <template #action>
-                <Button variant="primary" :disabled="disabled" @click="startAdding">
+                <Button variant="secondary" :disabled="disabled" @click="startAdding">
                     <template #icon-left><Plus class="size-4" /></template>
                     Add move
                 </Button>
