@@ -1,0 +1,407 @@
+package workoutrepo
+
+import (
+	"be-simpletracker/internal/database"
+	"context"
+
+	"be-simpletracker/internal/core/workout/models"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// MaxBlocks is the sanity cap on blocks per plan and per workout log. Validation only: the UI
+// never shows it.
+const MaxBlocks = 30
+
+// lockPlan loads the caller's plan with FOR UPDATE, serializing block position changes per plan.
+func lockPlan(ctx context.Context, tx *gorm.DB, planID uint) error {
+	var ids []uint
+	if err := tx.Model(&models.WorkoutPlan{}).Scopes(database.Owned(ctx)).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ?", planID).Pluck("id", &ids).Error; err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func planBlocks(ctx context.Context, tx *gorm.DB, planID uint) ([]models.WorkoutPlanBlock, error) {
+	var blocks []models.WorkoutPlanBlock
+	err := tx.Scopes(database.Owned(ctx)).Where("workout_plan_id = ?", planID).
+		Order("position ASC, id ASC").Find(&blocks).Error
+	return blocks, err
+}
+
+// attachPlanBlocks loads plan.Blocks in order, each lifts block with its exercises taken from
+// plan.Exercises (which must already be loaded).
+func attachPlanBlocks(ctx context.Context, plan *models.WorkoutPlan) error {
+	blocks, err := planBlocks(ctx, database.From(ctx), plan.ID)
+	if err != nil {
+		return err
+	}
+	var rows []models.WorkoutPlanExercise
+	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND block_id IS NOT NULL", plan.ID).
+		Find(&rows).Error; err != nil {
+		return err
+	}
+	blockOf := make(map[uint]uint, len(rows))
+	for _, r := range rows {
+		blockOf[r.ExerciseID] = *r.BlockID
+	}
+	index := make(map[uint]int, len(blocks))
+	for i := range blocks {
+		index[blocks[i].ID] = i
+		if blocks[i].Type == models.BlockTypeLifts {
+			blocks[i].Exercises = []models.Exercise{}
+		}
+	}
+	for _, ex := range plan.Exercises {
+		if i, ok := index[blockOf[ex.ID]]; ok {
+			blocks[i].Exercises = append(blocks[i].Exercises, ex)
+		}
+	}
+	if blocks == nil {
+		blocks = []models.WorkoutPlanBlock{}
+	}
+	plan.Blocks = blocks
+	return nil
+}
+
+func renumberPlanBlocks(ctx context.Context, tx *gorm.DB, planID uint) error {
+	blocks, err := planBlocks(ctx, tx, planID)
+	if err != nil {
+		return err
+	}
+	for i, b := range blocks {
+		if b.Position == i {
+			continue
+		}
+		if err := tx.Model(&models.WorkoutPlanBlock{}).Scopes(database.Owned(ctx)).
+			Where("id = ?", b.ID).Update("position", i).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type NewPlanBlock struct {
+	Type          models.BlockType
+	Label         string
+	MobilityItems []string
+	CardioType    *string
+	CardioMinutes *int
+	// Position inserts the block there (0 = first); nil or past the end appends.
+	Position *int
+	// ExerciseIDs fill a lifts block in this order (used to undo a delete).
+	ExerciseIDs []uint
+}
+
+// CreatePlanBlock inserts a block into the caller's plan, shifting later blocks down.
+func CreatePlanBlock(ctx context.Context, planID uint, in NewPlanBlock) (models.WorkoutPlanBlock, error) {
+	var block models.WorkoutPlanBlock
+	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockPlan(ctx, tx, planID); err != nil {
+			return err
+		}
+		existing, err := planBlocks(ctx, tx, planID)
+		if err != nil {
+			return err
+		}
+		if len(existing) >= MaxBlocks {
+			return Invalid("a plan can have at most %d blocks", MaxBlocks)
+		}
+		pos := len(existing)
+		if in.Position != nil && *in.Position >= 0 && *in.Position < pos {
+			pos = *in.Position
+		}
+		if err := renumberPlanBlocks(ctx, tx, planID); err != nil {
+			return err
+		}
+		if err := tx.Model(&models.WorkoutPlanBlock{}).Scopes(database.Owned(ctx)).
+			Where("workout_plan_id = ? AND position >= ?", planID, pos).
+			Update("position", gorm.Expr("position + 1")).Error; err != nil {
+			return err
+		}
+		block = models.WorkoutPlanBlock{
+			WorkoutPlanID: planID,
+			Position:      pos,
+			Type:          in.Type,
+			Label:         in.Label,
+			MobilityItems: in.MobilityItems,
+			CardioType:    in.CardioType,
+			CardioMinutes: in.CardioMinutes,
+		}
+		if err := tx.Omit(clause.Associations).Create(&block).Error; err != nil {
+			return err
+		}
+		for i, eid := range in.ExerciseIDs {
+			if err := insertPlanExercise(ctx, tx, planID, block.ID, eid, i); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return block, err
+}
+
+func insertPlanExercise(ctx context.Context, tx *gorm.DB, planID, blockID, exerciseID uint, order int) error {
+	if err := tx.Select("id").First(&models.Exercise{}, exerciseID).Error; err != nil {
+		return err
+	}
+	var n int64
+	if err := tx.Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).
+		Where("workout_plan_id = ? AND exercise_id = ?", planID, exerciseID).Count(&n).Error; err != nil {
+		return err
+	}
+	if n > 0 {
+		return Invalid("exercise already in plan")
+	}
+	return tx.Omit(clause.Associations).Create(&models.WorkoutPlanExercise{
+		WorkoutPlanID: planID,
+		ExerciseID:    exerciseID,
+		BlockID:       &blockID,
+		DisplayOrder:  order,
+	}).Error
+}
+
+// FindPlanBlock returns one block of the caller's plan.
+func FindPlanBlock(ctx context.Context, planID, blockID uint) (models.WorkoutPlanBlock, error) {
+	var block models.WorkoutPlanBlock
+	err := database.From(ctx).Scopes(database.Owned(ctx)).
+		Where("id = ? AND workout_plan_id = ?", blockID, planID).First(&block).Error
+	return block, err
+}
+
+// UpdatePlanBlock writes the given columns of one block (column name to value).
+func UpdatePlanBlock(ctx context.Context, planID, blockID uint, updates map[string]any) error {
+	if len(updates) == 0 {
+		_, err := FindPlanBlock(ctx, planID, blockID)
+		return err
+	}
+	return database.Affected(database.From(ctx).Model(&models.WorkoutPlanBlock{}).Scopes(database.Owned(ctx)).
+		Where("id = ? AND workout_plan_id = ?", blockID, planID).Updates(updates))
+}
+
+// DeletePlanBlock removes a block and its exercise rows and closes the gap. It returns the block
+// as it was, with its exercises in order, so the client can recreate it to undo.
+func DeletePlanBlock(ctx context.Context, planID, blockID uint) (models.WorkoutPlanBlock, error) {
+	var block models.WorkoutPlanBlock
+	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockPlan(ctx, tx, planID); err != nil {
+			return err
+		}
+		if err := tx.Scopes(database.Owned(ctx)).Where("id = ? AND workout_plan_id = ?", blockID, planID).First(&block).Error; err != nil {
+			return err
+		}
+		uid, err := callerID(ctx)
+		if err != nil {
+			return err
+		}
+		if block.Type == models.BlockTypeLifts {
+			if err := tx.Model(&models.Exercise{}).
+				Joins("INNER JOIN workout_plan_exercises AS wpe ON wpe.exercise_id = exercises.id AND wpe.block_id = ? AND wpe.user_id = ?", blockID, uid).
+				Order("wpe.display_order ASC").Find(&block.Exercises).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Scopes(database.Owned(ctx)).Where("block_id = ?", blockID).Delete(&models.WorkoutPlanExercise{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Scopes(database.Owned(ctx)).Delete(&models.WorkoutPlanBlock{}, blockID).Error; err != nil {
+			return err
+		}
+		return renumberPlanBlocks(ctx, tx, planID)
+	})
+	return block, err
+}
+
+// ReorderPlanBlocks sets the block order; ids must list every block of the plan once.
+func ReorderPlanBlocks(ctx context.Context, planID uint, ids []uint) error {
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockPlan(ctx, tx, planID); err != nil {
+			return err
+		}
+		existing, err := planBlocks(ctx, tx, planID)
+		if err != nil {
+			return err
+		}
+		if !samePermutation(existing, ids, func(b models.WorkoutPlanBlock) uint { return b.ID }) {
+			return Invalid("block_ids must list every block of the plan once")
+		}
+		for i, id := range ids {
+			if err := tx.Model(&models.WorkoutPlanBlock{}).Scopes(database.Owned(ctx)).
+				Where("id = ?", id).Update("position", i).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func samePermutation[T any](existing []T, ids []uint, id func(T) uint) bool {
+	if len(existing) != len(ids) {
+		return false
+	}
+	want := make(map[uint]struct{}, len(existing))
+	for _, e := range existing {
+		want[id(e)] = struct{}{}
+	}
+	for _, i := range ids {
+		if _, ok := want[i]; !ok {
+			return false
+		}
+		delete(want, i)
+	}
+	return len(want) == 0
+}
+
+func requireLiftsBlock(ctx context.Context, tx *gorm.DB, planID, blockID uint) error {
+	var block models.WorkoutPlanBlock
+	if err := tx.Scopes(database.Owned(ctx)).Where("id = ? AND workout_plan_id = ?", blockID, planID).First(&block).Error; err != nil {
+		return err
+	}
+	if block.Type != models.BlockTypeLifts {
+		return Invalid("exercises go in a lifts block")
+	}
+	return nil
+}
+
+// AddExerciseToPlanBlock appends an exercise to a lifts block. An exercise is in a plan at most
+// once (workout_plan_exercises is keyed by plan and exercise).
+func AddExerciseToPlanBlock(ctx context.Context, planID, blockID, exerciseID uint) error {
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockPlan(ctx, tx, planID); err != nil {
+			return err
+		}
+		if err := requireLiftsBlock(ctx, tx, planID, blockID); err != nil {
+			return err
+		}
+		var count int64
+		if err := tx.Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).
+			Where("block_id = ?", blockID).Count(&count).Error; err != nil {
+			return err
+		}
+		return insertPlanExercise(ctx, tx, planID, blockID, exerciseID, int(count))
+	})
+}
+
+// RemoveExerciseFromPlanBlock takes an exercise out of one block.
+func RemoveExerciseFromPlanBlock(ctx context.Context, planID, blockID, exerciseID uint) error {
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := requireLiftsBlock(ctx, tx, planID, blockID); err != nil {
+			return err
+		}
+		res := tx.Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND block_id = ? AND exercise_id = ?", planID, blockID, exerciseID).
+			Delete(&models.WorkoutPlanExercise{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrNotInPlan
+		}
+		return renumberBlockExercises(ctx, tx, planID, &blockID)
+	})
+}
+
+// ReorderPlanBlockExercises sets the order inside one lifts block; ids must list each of its
+// exercises once.
+func ReorderPlanBlockExercises(ctx context.Context, planID, blockID uint, ids []uint) error {
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := requireLiftsBlock(ctx, tx, planID, blockID); err != nil {
+			return err
+		}
+		var rows []models.WorkoutPlanExercise
+		if err := tx.Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND block_id = ?", planID, blockID).Find(&rows).Error; err != nil {
+			return err
+		}
+		if !samePermutation(rows, ids, func(r models.WorkoutPlanExercise) uint { return r.ExerciseID }) {
+			return Invalid("exercise_ids must list every exercise of the block once")
+		}
+		for i, eid := range ids {
+			if err := tx.Model(&models.WorkoutPlanExercise{}).Scopes(database.Owned(ctx)).
+				Where("workout_plan_id = ? AND exercise_id = ?", planID, eid).
+				Update("display_order", i).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// renumberBlockExercises closes gaps in display_order inside one block (nil: exercises with no
+// block).
+func renumberBlockExercises(ctx context.Context, tx *gorm.DB, planID uint, blockID *uint) error {
+	q := tx.Scopes(database.Owned(ctx)).Where("workout_plan_id = ?", planID)
+	if blockID == nil {
+		q = q.Where("block_id IS NULL")
+	} else {
+		q = q.Where("block_id = ?", *blockID)
+	}
+	var rows []models.WorkoutPlanExercise
+	if err := q.Order("display_order ASC").Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		if rows[i].DisplayOrder == i {
+			continue
+		}
+		if err := tx.Model(&models.WorkoutPlanExercise{}).Scopes(database.Owned(ctx)).
+			Where("workout_plan_id = ? AND exercise_id = ?", planID, rows[i].ExerciseID).
+			Update("display_order", i).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// firstOrNewLiftsBlock returns the plan's first lifts block, appending one when it has none, and
+// moves any exercise still without a block into it. The caller holds the plan lock.
+func firstOrNewLiftsBlock(ctx context.Context, tx *gorm.DB, planID uint) (uint, error) {
+	blocks, err := planBlocks(ctx, tx, planID)
+	if err != nil {
+		return 0, err
+	}
+	var blockID uint
+	for _, b := range blocks {
+		if b.Type == models.BlockTypeLifts {
+			blockID = b.ID
+			break
+		}
+	}
+	if blockID == 0 {
+		if len(blocks) >= MaxBlocks {
+			return 0, Invalid("a plan can have at most %d blocks", MaxBlocks)
+		}
+		block := models.WorkoutPlanBlock{WorkoutPlanID: planID, Position: len(blocks), Type: models.BlockTypeLifts}
+		if err := tx.Omit(clause.Associations).Create(&block).Error; err != nil {
+			return 0, err
+		}
+		blockID = block.ID
+	}
+	var held int64
+	if err := tx.Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).Where("block_id = ?", blockID).Count(&held).Error; err != nil {
+		return 0, err
+	}
+	if err := tx.Model(&models.WorkoutPlanExercise{}).Scopes(database.Owned(ctx)).
+		Where("workout_plan_id = ? AND block_id IS NULL", planID).
+		Updates(map[string]any{"block_id": blockID, "display_order": gorm.Expr("display_order + ?", held)}).Error; err != nil {
+		return 0, err
+	}
+	return blockID, nil
+}
+
+func UpdatePlanBlockMobilityItems(ctx context.Context, planID, blockID uint, items []string) error {
+	block := models.WorkoutPlanBlock{MobilityItems: items}
+	return database.Affected(database.From(ctx).Model(&models.WorkoutPlanBlock{}).Scopes(database.Owned(ctx)).
+		Where("id = ? AND workout_plan_id = ?", blockID, planID).Select("MobilityItems", "UpdatedAt").Updates(&block))
+}
+
+// FindPlanBlockByID returns one of the caller's plan blocks, whatever plan it is in.
+func FindPlanBlockByID(ctx context.Context, blockID uint) (models.WorkoutPlanBlock, error) {
+	var block models.WorkoutPlanBlock
+	err := database.From(ctx).Scopes(database.Owned(ctx)).Where("id = ?", blockID).First(&block).Error
+	return block, err
+}

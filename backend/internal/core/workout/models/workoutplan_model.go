@@ -19,7 +19,7 @@ type WorkoutPlan struct {
 	PlannedCardioMinutes int                `json:"planned_cardio_minutes,omitempty"` // Defaults the cardio log time for this plan.
 	PreMobilityItems     []string           `json:"pre_mobility_items,omitempty" gorm:"type:jsonb;serializer:json"`
 	PostMobilityItems    []string           `json:"post_mobility_items,omitempty" gorm:"type:jsonb;serializer:json"`
-	Blocks               []WorkoutPlanBlock `json:"blocks,omitempty" gorm:"foreignKey:WorkoutPlanID"`
+	Blocks               []WorkoutPlanBlock `json:"blocks" gorm:"foreignKey:WorkoutPlanID"`
 	Exercises            []Exercise         `gorm:"many2many:workout_plan_exercises;" json:"exercises"`
 	AssignedDays         []int              `json:"assigned_days" gorm:"-"`
 }
