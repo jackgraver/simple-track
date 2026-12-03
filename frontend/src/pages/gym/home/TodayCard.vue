@@ -2,6 +2,7 @@
 import { offsetToDate } from "~/api/workout/dates";
 import { computed, ref } from "vue";
 import { ArrowLeftRight, Check, ChevronDown, Moon, Plus } from "lucide-vue-next";
+import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
 import { useSwitchWorkoutPlan } from "~/api/workout/queries";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
@@ -26,8 +27,9 @@ const listOpen = ref(false);
 const next = computed(() => nextBlockIndex(steps.value));
 const doneCount = computed(() => steps.value.filter((s) => s.done).length);
 
-type Phase = "rest" | "fresh" | "progress" | "complete";
+type Phase = "unset" | "rest" | "fresh" | "progress" | "complete";
 const phase = computed<Phase>(() => {
+    if (plan.value && !isPlanSetUp(plan.value) && !steps.value.length) return "unset";
     if (!steps.value.length) return "rest";
     if (next.value === -1) return "complete";
     return store.blocks.value.some(blockStarted) ? "progress" : "fresh";
@@ -77,6 +79,12 @@ const primaryLabel = computed(() => {
     if (phase.value === "complete") return "Review workout";
     if (isFuture.value) return "View plan";
     return props.offset === 0 ? "Start workout" : "Log this workout";
+});
+
+const setupRoute = computed(() => {
+    const p = plan.value;
+    if (!p?.workout_program_id) return { name: "gym-plans" };
+    return { name: "gym-program-day-detail", params: { programId: String(p.workout_program_id), id: String(p.ID) } };
 });
 
 const loggingRoute = computed(() => ({
@@ -143,7 +151,15 @@ const onMenu = async (key: string) => {
                 <h2 class="m-0 text-display font-semibold tracking-tight text-fg">
                     {{ phase === "rest" && !plan ? "Rest day" : (plan?.name ?? "Workout") }}
                 </h2>
-                <p v-if="phase === 'rest'" class="m-0 text-sm text-fg-muted">
+                <p v-if="phase === 'unset'" class="m-0 text-sm text-fg-muted">
+                    This plan isn't set up yet.
+                    <router-link
+                        :to="setupRoute"
+                        class="rounded-sm font-medium text-fg underline decoration-line-strong underline-offset-4 transition-colors duration-100 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >Add at least one block.</router-link><br />
+                    You can also log today's workout as you go.
+                </p>
+                <p v-else-if="phase === 'rest'" class="m-0 text-sm text-fg-muted">
                     <template v-if="plan">Nothing planned in {{ plan.name }}.</template>
                     <template v-else-if="nextUp">{{ nextUp }}</template>
                     <template v-else>Nothing scheduled.</template>
@@ -154,8 +170,19 @@ const onMenu = async (key: string) => {
             </header>
 
             <!-- Actions: under the heading on mobile, right of it on desktop -->
-            <div class="flex gap-2 lg:col-start-2 lg:row-start-1 lg:self-start">
-                <template v-if="phase === 'rest'">
+            <div class="flex flex-wrap gap-2 lg:col-start-2 lg:row-start-1 lg:flex-nowrap lg:self-start">
+                <template v-if="phase === 'unset'">
+                    <Button variant="primary" size="lg" class="basis-full lg:basis-auto" :to="setupRoute">Set up plan</Button>
+                    <Button v-if="!isFuture" variant="secondary" size="lg" class="flex-1 lg:flex-none" :to="loggingRoute">
+                        Add first block
+                    </Button>
+                    <Menu :items="menuItems" align="end" @select="onMenu">
+                        <Button variant="ghost" size="lg" :loading="switchPlan.isPending.value" aria-label="Change workout">
+                            <ArrowLeftRight aria-hidden="true" class="size-4" />
+                        </Button>
+                    </Menu>
+                </template>
+                <template v-else-if="phase === 'rest'">
                     <Menu :items="menuItems" align="start" @select="onMenu">
                         <Button variant="secondary" size="lg" class="flex-1 lg:flex-none" :loading="switchPlan.isPending.value">
                             <ArrowLeftRight aria-hidden="true" class="size-4" />
