@@ -32,19 +32,19 @@ const subtitleClass = computed(() => (props.done ? "text-fg-subtle" : ""));
         <template v-if="subtitle" #subtitle>
             <span class="tabular-nums" :class="subtitleClass">{{ subtitle }}</span>
         </template>
-        <template v-if="badge" #trailing>
-            <Badge :tone="badge.tone" class="-mr-2">{{ badge.text }}</Badge>
+        <template v-if="badge || !menu" #trailing>
+            <Badge v-if="badge" :tone="badge.tone" :class="menu ? '-mr-2' : ''">{{ badge.text }}</Badge>
+            <span v-if="!menu" aria-hidden="true" class="-mr-2 flex size-touch items-center justify-center lg:size-row">
+                <Check v-if="done" class="size-5 text-success" />
+                <ChevronRight v-else class="size-5 text-fg-subtle" />
+            </span>
         </template>
-        <template #end>
-            <Menu v-if="menu" :items="menu" @select="emit('menu', $event)">
+        <template v-if="menu" #end>
+            <Menu :items="menu" @select="emit('menu', $event)">
                 <IconButton :label="`More actions for ${name}`">
                     <MoreVertical />
                 </IconButton>
             </Menu>
-            <span v-else aria-hidden="true" class="flex size-touch items-center justify-center lg:size-row">
-                <Check v-if="done" class="size-5 text-success" />
-                <ChevronRight v-else class="size-5 text-fg-subtle" />
-            </span>
         </template>
     </ListRow>
 </template>

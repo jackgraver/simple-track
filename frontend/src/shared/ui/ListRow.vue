@@ -33,7 +33,7 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             disabled ? 'opacity-50' : '',
             error ? 'ring-1 ring-inset ring-danger' : '',
             selected ? 'bg-surface-2' : '',
-            interactive ? 'transition-colors duration-100 hover:bg-surface-3' : '',
+            interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
         ]"
         :aria-busy="pending || undefined"
     >
@@ -45,7 +45,7 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             :class="[
                 flush ? 'px-2' : 'px-3 lg:px-4',
                 interactive
-                    ? 'cursor-pointer active:bg-surface-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
+                    ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
                     : '',
                 disabled ? 'cursor-not-allowed' : '',
             ]"

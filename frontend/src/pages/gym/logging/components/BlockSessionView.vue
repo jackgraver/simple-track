@@ -143,13 +143,11 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
         </Card>
         <div v-else class="flex flex-col">
             <LogBlockSection
-                v-for="(b, i) in blocks"
+                v-for="b in blocks"
                 :key="b.id"
                 :block="b"
-                :n="i + 1"
                 :open="expanded.has(b.id)"
                 :current="currentId === b.id"
-                :last="i === blocks.length - 1"
                 @toggle="toggle(b.id)"
                 @open-exercise="(id: number) => emit('open-exercise', b.id, id)"
                 @open-cardio="emit('open-cardio', b.id)"
@@ -159,15 +157,13 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
                 @set-mobility="(checked: string[]) => emit('set-mobility', b.id, checked)"
                 @set-mobility-items="(items: string[]) => emit('set-mobility-items', b.id, items)"
             />
-            <div class="grid grid-cols-[2.75rem_1fr] pt-3">
-                <div class="col-start-2 flex justify-center">
-                    <Menu :items="blockTypeItems" align="center" @select="addBlock">
-                        <Button variant="ghost" :loading="addingBlock">
-                            <template #icon-left><Plus class="size-4" /></template>
-                            Add to this workout
-                        </Button>
-                    </Menu>
-                </div>
+            <div class="flex justify-center pt-3">
+                <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                    <Button variant="ghost" :loading="addingBlock">
+                        <template #icon-left><Plus class="size-4" /></template>
+                        Add to this workout
+                    </Button>
+                </Menu>
             </div>
         </div>
 

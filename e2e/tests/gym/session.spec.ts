@@ -110,6 +110,21 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(page).toHaveURL(/\/gym(\?.*)?$/);
   });
 
+  test('finish workout with one block left: the dialog lists what is left in it', async ({ page, api }) => {
+    await api.addPlanBlock(LEGS_PLAN, { type: 'mobility', label: 'Warmup', mobility_items: ['Leg swings'], position: 0 });
+    const [warmup] = await api.logBlocks(TODAY);
+    await api.setLogBlockDone(warmup!.id);
+    await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
+    await page.goto('/gym/logging');
+    await page.getByRole('button', { name: 'Finish workout' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Finish workout?' });
+    await expect(dialog).toContainText('Still left in Lifts');
+    for (const ex of [LEGS.rdl, LEGS.legPress, LEGS.legCurl]) await expect(dialog).toContainText(ex.name);
+    await expect(dialog).not.toContainText(LEGS.squat.name);
+    await expect(dialog).not.toContainText('Warmup');
+  });
+
   test('finish workout with blocks not done: a dialog lists them and asks to confirm', async ({ page, api }) => {
     await api.addPlanBlock(LEGS_PLAN, { type: 'mobility', label: 'Warmup', mobility_items: ['Leg swings'], position: 0 });
     await api.addPlanBlock(LEGS_PLAN, { type: 'cardio', cardio_type: 'Bike', cardio_minutes: 10 });
