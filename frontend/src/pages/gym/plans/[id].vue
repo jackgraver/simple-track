@@ -521,12 +521,16 @@ const rowDragClass = (block: PlanBlock, index: number) => {
                     </RoutineStep>
                 </div>
 
-                <Menu :items="blockTypeItems" align="end" @select="addBlock">
-                    <Button variant="primary" class="self-end" :loading="createBlock.isPending.value">
-                        <template #icon-left><Plus class="size-4" /></template>
-                        Add block
-                    </Button>
-                </Menu>
+                <div class="grid grid-cols-[1.5rem_1fr] gap-x-3 lg:gap-x-4">
+                    <div class="col-start-2 flex justify-center">
+                        <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                            <Button variant="primary" :loading="createBlock.isPending.value">
+                                <template #icon-left><Plus class="size-4" /></template>
+                                Add block
+                            </Button>
+                        </Menu>
+                    </div>
+                </div>
             </div>
 
             <NameDialog
