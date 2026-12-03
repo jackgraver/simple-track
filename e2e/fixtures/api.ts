@@ -108,6 +108,12 @@ export class Api {
 
   // gym session
 
+  /** A new routine in a program (no blocks), optionally on a weekday (0 = Sunday). Returns its id. */
+  async createPlan(programId: number, name: string, dayOfWeek?: number) {
+    const r = await this.post<{ plan: { ID: number } }>(`/workout/programs/${programId}/plans`, { name, day_of_week: dayOfWeek });
+    return r.plan.ID;
+  }
+
   /** Adds a block to a workout plan (last, or at `position`). Returns the plan block's id. */
   async addPlanBlock(
     planId: number,
@@ -118,6 +124,7 @@ export class Api {
       cardio_type?: string;
       cardio_minutes?: number;
       position?: number;
+      exercise_ids?: number[];
     },
   ) {
     const r = await this.post<{ block: { id: number } }>(`/workout/plans/${planId}/blocks`, block);
