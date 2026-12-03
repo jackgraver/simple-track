@@ -38,7 +38,6 @@ import {
     DAY_NAMES,
     buildWeek,
     formatWeekSummary,
-    isPlanSetUp,
     pickDefaultProgram,
     planMeta,
     weekSummary,
@@ -301,10 +300,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                             </template>
                             <span v-if="slot.plan" class="font-medium">{{ slot.plan.name }}</span>
                             <span v-else class="text-fg-subtle">Rest</span>
-                            <template v-if="slot.plan" #subtitle>
-                                <Badge v-if="!isPlanSetUp(slot.plan)" tone="warn">Not set up</Badge>
-                                <template v-else>{{ planMeta(slot.plan).join(" · ") }}</template>
-                            </template>
+                            <template v-if="slot.plan" #subtitle>{{ planMeta(slot.plan).join(" · ") }}</template>
                             <template #trailing>
                                 <Badge v-if="slot.isToday" tone="accent">Today</Badge>
                                 <ChevronRight v-if="slot.plan" class="size-4 text-fg-subtle" aria-hidden="true" />
@@ -352,8 +348,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                                 <GripVertical class="mt-0.5 size-4 shrink-0 cursor-grab text-fg-subtle" aria-hidden="true" />
                                 <div class="flex min-w-0 flex-col gap-1">
                                     <span class="text-sm font-semibold break-words text-fg">{{ slot.plan.name }}</span>
-                                    <Badge v-if="!isPlanSetUp(slot.plan)" tone="warn" class="self-start">Not set up</Badge>
-                                    <span v-else class="flex flex-col gap-0.5 text-xs text-fg-muted">
+                                    <span class="flex flex-col gap-0.5 text-xs text-fg-muted">
                                         <span v-for="m in planMeta(slot.plan)" :key="m">{{ m }}</span>
                                     </span>
                                 </div>
@@ -393,10 +388,9 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                             @dragend="onDragEnd"
                         >
                             <GripVertical class="mt-0.5 hidden size-4 shrink-0 text-fg-subtle lg:block" aria-hidden="true" />
-                            <span class="flex min-w-0 flex-col items-start gap-0.5">
-                                <span class="max-w-full truncate text-sm font-medium text-fg">{{ p.name }}</span>
-                                <Badge v-if="!isPlanSetUp(p)" tone="warn">Not set up</Badge>
-                                <span v-else class="text-xs text-fg-muted">{{ planMeta(p).join(" · ") }}</span>
+                            <span class="flex min-w-0 flex-col">
+                                <span class="truncate text-sm font-medium text-fg">{{ p.name }}</span>
+                                <span class="text-xs text-fg-muted">{{ planMeta(p).join(" · ") }}</span>
                             </span>
                         </div>
                     </div>

@@ -35,12 +35,14 @@ function fieldsOf(v: SetFields): SetFields {
 }
 
 /** `POST /workout/sets`. `created_at` is fixed at tap time so re-applying the patch is idempotent. */
-export type LogSetVars = SetFields & { client_id: string; date: string; exercise_id: number; created_at: string };
+/** `log_block_id`: the lifts block the exercise is logged in (omitted: the server picks, see `LogSet`). */
+type InBlock = { log_block_id?: number | null };
+export type LogSetVars = SetFields & InBlock & { client_id: string; date: string; exercise_id: number; created_at: string };
 /** `PATCH /workout/sets/:ref`. `client_id` is the set's key (see `setKey`). */
-export type UpdateSetVars = SetFields & { client_id: string; date: string; exercise_id: number };
+export type UpdateSetVars = SetFields & InBlock & { client_id: string; date: string; exercise_id: number };
 /** `DELETE /workout/sets/:ref`. `client_id` is the set's key. */
-export type DeleteSetVars = { client_id: string; date: string; exercise_id: number };
-export type SaveNotesVars = { date: string; exercise_id: number; notes: string };
+export type DeleteSetVars = InBlock & { client_id: string; date: string; exercise_id: number };
+export type SaveNotesVars = InBlock & { date: string; exercise_id: number; notes: string };
 
 export type LogSetResponse = { exercise: LoggedExercise; set: LoggedSet; created: boolean; first_set_of_day: boolean };
 export type UpdateSetResponse = { exercise: LoggedExercise; set: LoggedSet };
@@ -72,24 +74,58 @@ export function groupMatches(group: ExerciseGroup, exerciseId: number): boolean 
     return group.planned?.ID === exerciseId || group.logged?.exercise_id === exerciseId;
 }
 
-export function findGroup(day: Day | undefined, exerciseId: number): ExerciseGroup | undefined {
+/** The log block holding the exercise: `blockId` when given, else the first lifts block that has it. */
+function blockIndexFor(day: Day | undefined, exerciseId: number, blockId?: number | null): number {
+    const blocks = day?.blocks ?? [];
+    if (blockId != null) return blocks.findIndex((b) => b.id === blockId);
+    return blocks.findIndex((b) => b.type === "lifts" && !!b.exercises?.some((g) => groupMatches(g, exerciseId)));
+}
+
+export function findGroup(day: Day | undefined, exerciseId: number, blockId?: number | null): ExerciseGroup | undefined {
+    const block = day?.blocks?.[blockIndexFor(day, exerciseId, blockId)];
+    const inBlock = block?.exercises?.find((g) => groupMatches(g, exerciseId));
+    if (inBlock || (block && blockId != null)) return inBlock;
     return day?.planned_exercises?.find((g) => groupMatches(g, exerciseId));
 }
 
-/**
- * Replace the group for `exerciseId` with `fn(group)` (`null` removes it). Returns `day` itself when
- * no group matches or nothing changed, so `setQueryData` is a no-op then.
- */
-export function withGroup(day: Day, exerciseId: number, fn: (g: ExerciseGroup) => ExerciseGroup | null): Day {
-    const groups = day.planned_exercises ?? [];
+function patchGroups(
+    groups: ExerciseGroup[],
+    exerciseId: number,
+    fn: (g: ExerciseGroup) => ExerciseGroup | null,
+): ExerciseGroup[] | null {
     const index = groups.findIndex((g) => groupMatches(g, exerciseId));
-    if (index < 0) return day;
+    if (index < 0) return null;
     const next = fn(groups[index]);
-    if (next === groups[index]) return day;
-    const planned_exercises = [...groups];
-    if (next === null) planned_exercises.splice(index, 1);
-    else planned_exercises[index] = next;
-    return { ...day, planned_exercises };
+    if (next === groups[index]) return null;
+    const out = [...groups];
+    if (next === null) out.splice(index, 1);
+    else out[index] = next;
+    return out;
+}
+
+/**
+ * Replace the group for `exerciseId` with `fn(group)` (`null` removes it), in its log block (see
+ * `blockIndexFor`) and in the legacy `planned_exercises` view. Returns `day` itself when no group
+ * matches or nothing changed, so `setQueryData` is a no-op then.
+ */
+export function withGroup(
+    day: Day,
+    exerciseId: number,
+    fn: (g: ExerciseGroup) => ExerciseGroup | null,
+    blockId?: number | null,
+): Day {
+    let out = day;
+    const legacy = patchGroups(day.planned_exercises ?? [], exerciseId, fn);
+    if (legacy) out = { ...out, planned_exercises: legacy };
+    const bi = blockIndexFor(day, exerciseId, blockId);
+    const block = bi >= 0 ? day.blocks[bi] : undefined;
+    const inBlock = block ? patchGroups(block.exercises ?? [], exerciseId, fn) : null;
+    if (block && inBlock) {
+        const blocks = [...day.blocks];
+        blocks[bi] = { ...block, exercises: inBlock };
+        out = { ...out, blocks };
+    }
+    return out;
 }
 
 function emptyLogged(day: Day, group: ExerciseGroup, exerciseId: number, at: string): LoggedExercise {
@@ -137,17 +173,17 @@ export function appendSet(day: Day, v: LogSetVars): Day {
             });
         }
         return { ...g, logged: { ...logged, sets } };
-    });
+    }, v.log_block_id);
 }
 
 /** Log set (revert) and delete set (apply): remove by key. */
-export function removeSetByKey(day: Day, v: { exercise_id: number; client_id: string }): Day {
+export function removeSetByKey(day: Day, v: InBlock & { exercise_id: number; client_id: string }): Day {
     return withGroup(day, v.exercise_id, (g) => {
         if (!g.logged) return g;
         const sets = g.logged.sets.filter((s) => setKey(s) !== v.client_id);
         if (sets.length === g.logged.sets.length) return g;
         return dropIfEmptyLocal(g, { ...g.logged, sets });
-    });
+    }, v.log_block_id);
 }
 
 /** Edit set (apply). Idempotent. */
@@ -158,7 +194,7 @@ export function patchSet(day: Day, v: UpdateSetVars): Day {
             setKey(s) === v.client_id ? { ...s, ...fieldsOf(v) } : s,
         );
         return { ...g, logged: { ...g.logged, sets } };
-    });
+    }, v.log_block_id);
 }
 
 /**
@@ -166,7 +202,7 @@ export function patchSet(day: Day, v: UpdateSetVars): Day {
  * Recreates `logged` from the snapshot when the delete had removed it.
  */
 export function restoreSet(cur: Day, v: DeleteSetVars, snapshot: Day): Day {
-    const before = findGroup(snapshot, v.exercise_id)?.logged;
+    const before = findGroup(snapshot, v.exercise_id, v.log_block_id)?.logged;
     const index = before?.sets.findIndex((s) => setKey(s) === v.client_id) ?? -1;
     if (!before || index < 0) return cur;
     const set = before.sets[index];
@@ -176,15 +212,15 @@ export function restoreSet(cur: Day, v: DeleteSetVars, snapshot: Day): Day {
         const sets = [...logged.sets];
         sets.splice(Math.min(index, sets.length), 0, set);
         return { ...g, logged: { ...logged, sets } };
-    });
+    }, v.log_block_id);
 }
 
 /** Notes (apply/revert). Only patches an existing logged exercise. */
-export function setNotes(day: Day, v: { exercise_id: number; notes: string }): Day {
+export function setNotes(day: Day, v: InBlock & { exercise_id: number; notes: string }): Day {
     return withGroup(day, v.exercise_id, (g) => {
         if (!g.logged || g.logged.notes === v.notes) return g;
         return { ...g, logged: { ...g.logged, notes: v.notes } };
-    });
+    }, v.log_block_id);
 }
 
 /** Writes other mutations still have in flight (or failed and marked) for this day. */
@@ -212,6 +248,7 @@ export function mergeLoggedExercise(
     exerciseId: number,
     saved: LoggedExercise,
     intents: LocalSetIntents = NO_INTENTS,
+    blockId?: number | null,
 ): Day {
     return withGroup(day, exerciseId, (g) => {
         const current = g.logged;
@@ -238,7 +275,7 @@ export function mergeLoggedExercise(
         const exercise = saved.exercise?.ID ? saved.exercise : (current?.exercise ?? saved.exercise);
         const notes = intents.keepNotes && current ? current.notes : saved.notes;
         return { ...g, logged: { ...saved, exercise, notes, sets } };
-    });
+    }, blockId);
 }
 
 /**
@@ -246,7 +283,7 @@ export function mergeLoggedExercise(
  * Unsaved local sets keep a local parent (their create will upsert it again); otherwise the logged
  * exercise goes, and so does the group when it wasn't planned (it only existed because of the log).
  */
-export function dropRemovedExercise(day: Day, exerciseId: number): Day {
+export function dropRemovedExercise(day: Day, exerciseId: number, blockId?: number | null): Day {
     return withGroup(day, exerciseId, (g) => {
         if (!g.logged) return g;
         const unsaved = g.logged.sets.filter(isUnsavedSet);
@@ -254,7 +291,7 @@ export function dropRemovedExercise(day: Day, exerciseId: number): Day {
         if (!g.planned) return null;
         const { logged: _drop, ...rest } = g;
         return rest;
-    });
+    }, blockId);
 }
 
 // ── View rows ──────────────────────────────────────────────────────────────────────────────────
@@ -310,10 +347,12 @@ export const EMPTY_SET_INTENTS: SetIntentState = {
 export function deriveSetRows(
     sets: readonly LoggedSet[] | undefined,
     intents: SetIntentState,
-    target: { date: string; exercise_id: number },
+    target: InBlock & { date: string; exercise_id: number },
 ): SetRow[] {
-    const mine = <T extends { date: string; exercise_id: number }>(v: T) =>
-        v.date === target.date && v.exercise_id === target.exercise_id;
+    const mine = <T extends InBlock & { date: string; exercise_id: number }>(v: T) =>
+        v.date === target.date &&
+        v.exercise_id === target.exercise_id &&
+        (target.log_block_id == null || v.log_block_id == null || v.log_block_id === target.log_block_id);
 
     const rows: SetRow[] = (sets ?? []).map((s) => ({
         key: setKey(s),

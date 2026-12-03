@@ -36,7 +36,6 @@ export const navGroups: NavGroup[] = [
                     "logging",
                     "logging-exercise",
                     "logging-cardio",
-                    "logging-mobility",
                 ],
             },
             {

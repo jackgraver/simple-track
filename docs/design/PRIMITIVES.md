@@ -142,14 +142,6 @@ Rule: no cards inside cards. Inside a card, use `List` dividers or a `Section` h
 `class` lands on the outer element; the content sits in an inner padded div, so layout classes
 (`flex flex-col gap-4`) go on your own wrapper inside the Card.
 
-## Inline text link
-A link inside a sentence (not a button) is a plain `router-link` with neutral colour and a quiet
-underline, never accent-blue text:
-`font-medium text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg` plus
-the focus ring (`focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`).
-The always-on underline and `text-fg` against the surrounding `text-fg-muted` show it's a link without
-relying on hover. Example: the not-set-up line on the /gym Today card.
-
 ## ListRow (+ List)
 `<List :inset>` is a vertical group with `divide-y divide-line`, optionally inside a Card.
 `<ListRow :to :selected :pending :disabled @click>` has slots `#leading` (icon/avatar, 20–32px),

@@ -243,7 +243,7 @@ export function useExercisesPaginated(search: MaybeRefOrGetter<string> = '', pag
  * An edit or delete of a set that is still being created waits for the create, and the notes save
  * (a full replace on the legacy endpoint) never races a set create. Cache patches apply at once.
  */
-const setsScope = (v: { date: string; exercise_id: number }) => ({ id: `sets:${v.date}:${v.exercise_id}` });
+export const setsScope = (v: { date: string; exercise_id: number }) => ({ id: `sets:${v.date}:${v.exercise_id}` });
 
 type SetMutationVars = Partial<LogSetVars & UpdateSetVars & SaveNotesVars> & { date?: string };
 
@@ -289,10 +289,15 @@ function localSetIntents(qc: QueryClient, date: string, exerciseId: number, self
     return { keepFields, deleting, keepNotes };
 }
 
-function reconcileExercise(qc: QueryClient, v: { date: string; exercise_id: number }, exercise: LoggedExercise) {
+function reconcileExercise(
+    qc: QueryClient,
+    v: { date: string; exercise_id: number; log_block_id?: number | null },
+    exercise: LoggedExercise,
+) {
     const intents = localSetIntents(qc, v.date, v.exercise_id, v);
+    const block = v.log_block_id ?? exercise.log_block_id;
     qc.setQueryData<WorkoutLogsPreviousResponse>(workoutKeys.days.day(v.date), (day) =>
-        day ? mergeLoggedExercise(day, v.exercise_id, exercise, intents) : day,
+        day ? mergeLoggedExercise(day, v.exercise_id, exercise, intents, block) : day,
     );
 }
 
@@ -310,6 +315,7 @@ export function useLogSet() {
                 client_id: v.client_id,
                 date: v.date,
                 exercise_id: v.exercise_id,
+                ...(v.log_block_id != null && { log_block_id: v.log_block_id }),
                 reps: v.reps,
                 weight: v.weight,
                 weight_setup: v.weight_setup,
@@ -387,7 +393,7 @@ export function useDeleteSet() {
             dismissFailedSetWrites(qc, v);
             if (!res.exercise_removed) return;
             qc.setQueryData<WorkoutLogsPreviousResponse>(workoutKeys.days.day(v.date), (day) =>
-                day ? dropRemovedExercise(day, v.exercise_id) : day,
+                day ? dropRemovedExercise(day, v.exercise_id, v.log_block_id) : day,
             );
         },
         // The day may have lost its last log; only then can the heatmap change.
@@ -413,7 +419,7 @@ export function useSaveExerciseNotes() {
         mutationKey: workoutKeys.mutations.notes(),
         mutationFn: async (v) => {
             const day = await apiGET<WorkoutLogsPreviousResponse>('/workout/logs/previous', { params: dayParams(v.date) });
-            const logged = findGroup(day, v.exercise_id)?.logged;
+            const logged = findGroup(day, v.exercise_id, v.log_block_id)?.logged;
             if (!logged || !(logged.ID > 0)) throw new Error('Log a set before saving notes');
             const body = await apiPOST<{ exercise: LoggedExercise }>('/workout/exercises/log', {
                 type: 'logged',
@@ -430,7 +436,11 @@ export function useSaveExerciseNotes() {
                 queryKey: workoutKeys.days.day(v.date),
                 apply: (day: WorkoutLogsPreviousResponse) => setNotes(day, v),
                 revert: (day: WorkoutLogsPreviousResponse, _v, snapshot: WorkoutLogsPreviousResponse) =>
-                    setNotes(day, { exercise_id: v.exercise_id, notes: findGroup(snapshot, v.exercise_id)?.logged?.notes ?? '' }),
+                    setNotes(day, {
+                        exercise_id: v.exercise_id,
+                        log_block_id: v.log_block_id,
+                        notes: findGroup(snapshot, v.exercise_id, v.log_block_id)?.logged?.notes ?? '',
+                    }),
             },
         ],
         reconcile: (exercise, v) => reconcileExercise(qc, v, exercise),

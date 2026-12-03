@@ -66,14 +66,8 @@ export function formatWeekSummary(s: WeekSummary): string {
     return [plural(s.sessions, "session"), plural(s.exercises, "exercise"), plural(s.restDays, "rest day")].join(" · ");
 }
 
-/** A routine with no blocks has nothing to log yet: lists flag it and starting it offers setup. */
-export function isPlanSetUp(plan: WorkoutPlan): boolean {
-    return (plan.blocks?.length ?? 0) > 0;
-}
-
 /** Short facts about a routine: "4 exercises", "Bike 15 min". */
 export function planMeta(plan: WorkoutPlan): string[] {
-    if (!isPlanSetUp(plan)) return [];
     const parts = [plural(plan.exercises.length, "exercise")];
     const cardio = plan.planned_cardio_type?.trim();
     if (cardio) parts.push(plan.planned_cardio_minutes ? `${cardio} ${plan.planned_cardio_minutes} min` : cardio);

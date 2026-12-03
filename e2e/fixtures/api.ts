@@ -108,17 +108,32 @@ export class Api {
 
   // gym session
 
-  /** Planned cardio for a workout plan (an empty type clears it). */
-  async setPlannedCardio(planId: number, type: string, minutes: number) {
-    const path = `/workout/plans/${planId}/planned-cardio`;
-    await this.check(await this.request.put(this.baseUrl + path, { data: { type, minutes } }), `PUT ${path}`);
+  /** Adds a block to a workout plan (last, or at `position`). Returns the plan block's id. */
+  async addPlanBlock(
+    planId: number,
+    block: {
+      type: 'mobility' | 'lifts' | 'cardio';
+      label?: string;
+      mobility_items?: string[];
+      cardio_type?: string;
+      cardio_minutes?: number;
+      position?: number;
+    },
+  ) {
+    const r = await this.post<{ block: { id: number } }>(`/workout/plans/${planId}/blocks`, block);
+    return r.block.id;
   }
 
-  /** Planned warmup (pre) and stretching (post) checklists for a workout plan. */
-  async setPlannedMobility(planId: number, items: { pre?: string[]; post?: string[] }) {
-    const path = `/workout/plans/${planId}/planned-mobility`;
-    const data = { pre_mobility_items: items.pre ?? [], post_mobility_items: items.post ?? [] };
-    await this.check(await this.request.put(this.baseUrl + path, { data }), `PUT ${path}`);
+  /** The day's log blocks, in order (`GET /workout/logs/previous`). */
+  async logBlocks(date: string) {
+    const r = await this.get<{ blocks: { id: number; type: string; label: string; done_at: string | null }[] }>(
+      `/workout/logs/previous?date=${date}`,
+    );
+    return r.blocks;
+  }
+
+  async setLogBlockDone(blockId: number, done = true) {
+    await this.patch(`/workout/logs/blocks/${blockId}`, { done });
   }
 
   // diet home
