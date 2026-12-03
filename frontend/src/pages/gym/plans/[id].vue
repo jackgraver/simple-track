@@ -521,7 +521,7 @@ const rowDragClass = (block: PlanBlock, index: number) => {
                     </RoutineStep>
                 </div>
 
-                <div class="grid grid-cols-[1rem_1fr] gap-x-2 lg:gap-x-3">
+                <div class="grid grid-cols-[1.5rem_1fr] gap-x-2 lg:gap-x-3">
                     <div class="col-start-2 flex justify-center">
                         <Menu :items="blockTypeItems" align="center" @select="addBlock">
                             <Button variant="primary" :loading="createBlock.isPending.value">

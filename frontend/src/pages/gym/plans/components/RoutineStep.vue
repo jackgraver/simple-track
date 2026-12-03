@@ -8,10 +8,10 @@ const id = useId();
 </script>
 
 <template>
-    <section :aria-labelledby="id" class="grid grid-cols-[1rem_1fr] gap-x-2 lg:gap-x-3">
+    <section :aria-labelledby="id" class="grid grid-cols-[1.5rem_1fr] gap-x-2 lg:gap-x-3">
         <div class="flex flex-col items-center" aria-hidden="true">
             <span
-                class="mt-1.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-2xs font-semibold text-fg-muted tabular-nums"
+                class="flex size-6 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-xs font-semibold text-fg-muted tabular-nums"
             >
                 {{ step }}
             </span>
