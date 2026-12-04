@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Owner kit (docs/multi-user/README.md "Ownership", DECISIONS.md "B3 owner kit").
+// Owner kit (docs/ARCHITECTURE.md "Ownership", docs/multi-user/DECISIONS.md "B3 owner kit").
 //
 // Owned tables: the model embeds Owner, reads go through Owned(ctx), creates are stamped by
 // Owner's BeforeCreate hook. Shared catalogs: the model embeds Creator, stamped the same way.
@@ -76,7 +76,7 @@ func Owned(ctx context.Context) func(*gorm.DB) *gorm.DB {
 }
 
 // Owner is embedded in every owned-table model. Its BeforeCreate hook is the only code that sets
-// user_id (BACKLOG #1): request code never assigns UserID, and `json:"-"` keeps it out of request
+// user_id: request code never assigns UserID, and `json:"-"` keeps it out of request
 // bodies and responses.
 //
 // A model that declares its own BeforeCreate must call Owner.BeforeCreate from it (the rules test

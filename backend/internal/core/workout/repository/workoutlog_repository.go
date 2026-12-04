@@ -15,23 +15,19 @@ func LoadByDate(ctx context.Context, date time.Time) (models.WorkoutLog, error) 
 	own := database.Owned(ctx)
 	var workoutDay models.WorkoutLog
 	err := database.From(ctx).WithContext(ctx).Scopes(own).
+		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return own(db).Order("position ASC, id ASC") }).
 		Preload("Cardio", own).
+		Preload("Cardios", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
 		Preload("Exercises", own).
 		Preload("Exercises.Sets", func(db *gorm.DB) *gorm.DB { return setsInLoggedOrder(own(db)) }).
 		Preload("Exercises.Exercise").
-		// Unscoped: a routine deleted after the session was logged still names and shapes that log.
-		Preload("WorkoutPlan", func(db *gorm.DB) *gorm.DB { return own(db.Unscoped()) }).
 		Where("date = ?", date).
 		First(&workoutDay).Error
 	if err != nil {
 		return models.WorkoutLog{}, err
 	}
-	if workoutDay.WorkoutPlan != nil {
-		ex, err := LoadExercisesOrderedForPlan(ctx, workoutDay.WorkoutPlan.ID)
-		if err != nil {
-			return models.WorkoutLog{}, err
-		}
-		workoutDay.WorkoutPlan.Exercises = ex
+	if err := attachLogPlans(ctx, &workoutDay); err != nil {
+		return models.WorkoutLog{}, err
 	}
 	var logged []*models.Exercise
 	for i := range workoutDay.Exercises {
@@ -50,7 +46,7 @@ func LoadByDate(ctx context.Context, date time.Time) (models.WorkoutLog, error) 
 // advisory lock (database.XactLock puts the user in the key, so two users never wait on each
 // other), and the count only sees the caller's rows. If a row already exists, log is left without
 // an ID and nil is returned. idx_workout_logs_user_date (migration 0017) is the backstop.
-func CreateMinimalIfMissing(ctx context.Context, log *models.WorkoutLog) error {
+func CreateMinimalIfMissing(ctx context.Context, log *models.WorkoutLog, planIDs []uint) error {
 	return database.From(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := database.XactLock(ctx, tx, "workout_logs.date", log.Date.Format("2006-01-02")); err != nil {
 			return err
@@ -62,15 +58,60 @@ func CreateMinimalIfMissing(ctx context.Context, log *models.WorkoutLog) error {
 		if count > 0 {
 			return nil
 		}
-		return tx.Omit(clause.Associations).Create(log).Error
+		if err := tx.Omit(clause.Associations).Create(log).Error; err != nil {
+			return err
+		}
+		if err := writeLogPlans(ctx, tx, log.ID, planIDs); err != nil {
+			return err
+		}
+		for _, id := range planIDs {
+			if err := appendPlanBlocks(ctx, tx, log.ID, id); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
+}
+
+// Unscoped: a routine deleted after the session was logged still names and shapes that log.
+func attachLogPlans(ctx context.Context, log *models.WorkoutLog) error {
+	ids, err := LogPlanIDs(ctx, *log)
+	if err != nil {
+		return err
+	}
+	log.WorkoutPlans = make([]models.WorkoutPlan, 0, len(ids))
+	log.WorkoutPlan = nil
+	for _, id := range ids {
+		var plan models.WorkoutPlan
+		err := database.From(ctx).Unscoped().Scopes(database.Owned(ctx)).Where("id = ?", id).First(&plan).Error
+		if err == gorm.ErrRecordNotFound {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if plan.Exercises, err = LoadExercisesOrderedForPlan(ctx, plan.ID); err != nil {
+			return err
+		}
+		if err := attachPlanBlocks(ctx, &plan); err != nil {
+			return err
+		}
+		log.WorkoutPlans = append(log.WorkoutPlans, plan)
+	}
+	if len(log.WorkoutPlans) > 0 {
+		first := log.WorkoutPlans[0]
+		log.WorkoutPlan = &first
+	}
+	return nil
 }
 
 func GetByDateRange(ctx context.Context, start, end time.Time) ([]models.WorkoutLog, error) {
 	own := database.Owned(ctx)
 	var logs []models.WorkoutLog
 	err := database.From(ctx).WithContext(ctx).Scopes(own).
+		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return own(db).Order("position ASC, id ASC") }).
 		Preload("Cardio", own).
+		Preload("Cardios", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
 		Preload("Exercises", own).
 		Preload("Exercises.Sets", own).
 		Preload("Exercises.Exercise").
@@ -78,41 +119,4 @@ func GetByDateRange(ctx context.Context, start, end time.Time) ([]models.Workout
 		Order("date ASC").
 		Find(&logs).Error
 	return logs, err
-}
-
-func UpdateWorkoutPlanID(ctx context.Context, workoutLogID uint, planID *uint) error {
-	var wid any
-	if planID == nil {
-		wid = nil
-	} else {
-		wid = *planID
-	}
-	return database.Affected(database.From(ctx).WithContext(ctx).Model(&models.WorkoutLog{}).Scopes(database.Owned(ctx)).
-		Where("id = ?", workoutLogID).Updates(map[string]any{
-		"workout_plan_id": wid,
-	}))
-}
-
-func UpdatePreMobilityChecked(ctx context.Context, workoutLogID uint, checked []string) error {
-	return updateMobilityChecked(ctx, workoutLogID, "pre_mobility_checked", checked)
-}
-
-func UpdatePostMobilityChecked(ctx context.Context, workoutLogID uint, checked []string) error {
-	return updateMobilityChecked(ctx, workoutLogID, "post_mobility_checked", checked)
-}
-
-func updateMobilityChecked(ctx context.Context, workoutLogID uint, column string, checked []string) error {
-	var wl models.WorkoutLog
-	if err := database.From(ctx).WithContext(ctx).Scopes(database.Owned(ctx)).First(&wl, workoutLogID).Error; err != nil {
-		return err
-	}
-	if column == "pre_mobility_checked" {
-		wl.PreMobilityChecked = checked
-	} else {
-		wl.PostMobilityChecked = checked
-	}
-	// Only the one column: Save would rewrite every column, user_id included.
-	field := map[string]string{"pre_mobility_checked": "PreMobilityChecked", "post_mobility_checked": "PostMobilityChecked"}[column]
-	return database.Affected(database.From(ctx).WithContext(ctx).Model(&wl).Scopes(database.Owned(ctx)).
-		Select(field).Updates(&wl))
 }

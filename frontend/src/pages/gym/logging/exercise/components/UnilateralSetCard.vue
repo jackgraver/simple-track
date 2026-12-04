@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { RotateCcw } from "lucide-vue-next";
 import type { SetSide } from "~/types/workout";
-import { Button, Card, IconButton } from "~/shared/ui";
+import { Button, Card, IconButton, PendingSave } from "~/shared/ui";
 import { useOnline } from "~/api/online";
 import type { LoggedSetWithStatus } from "../../store/useWorkoutStore";
 import { formatWeight, sideLabel, type SetPair } from "../domain/unilateral";
@@ -71,16 +71,15 @@ function select(index: number, ev: MouseEvent) {
                          classes passed to it. The ghost Button fills the tile as the tap target. -->
                     <div
                         v-if="h.entry"
-                        class="flex rounded-control"
-                        :class="[
-                            editingIndex === h.entry.index ? 'bg-surface-3' : 'bg-canvas',
-                            h.entry.set.status === 'pending' ? 'opacity-60' : '',
-                        ]"
+                        class="relative flex overflow-hidden rounded-control"
+                        :class="editingIndex === h.entry.index ? 'bg-surface-3' : 'bg-canvas'"
                     >
+                        <PendingSave v-slot="{ saving }" :pending="h.entry.set.status === 'pending'" :failed="h.entry.set.status === 'error'">
                         <Button
                             variant="ghost"
                             block
                             class="min-h-16 justify-start px-3 py-2 text-left"
+                            :class="saving ? 'opacity-60' : ''"
                             :aria-pressed="editingIndex === h.entry.index"
                             :aria-label="`Edit set ${number} ${h.side}`"
                             @click="(ev: MouseEvent) => select(h.entry!.index, ev)"
@@ -98,6 +97,7 @@ function select(index: number, ev: MouseEvent) {
                                 <span v-else class="text-xs text-fg-muted">{{ lastText(h.side) }}</span>
                             </span>
                         </Button>
+                        </PendingSave>
                     </div>
                     <div v-else class="flex min-h-16 flex-col justify-center gap-0.5 rounded-control bg-canvas px-3 py-2">
                         <span class="text-xs font-semibold tracking-wide text-fg-subtle uppercase">{{ sideLabel(h.side) }}</span>

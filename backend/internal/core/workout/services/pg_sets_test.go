@@ -111,8 +111,10 @@ func TestPostgres_setsMigrationAndConcurrency(t *testing.T) {
 	if n := count(t, sqlDB, `SELECT count(*) FROM logged_exercises WHERE id = 13 AND notes = 'solo'`); n != 1 {
 		t.Fatalf("non-duplicate parent changed")
 	}
-	if _, err := sqlDB.Exec(`INSERT INTO logged_exercises (workout_log_id, exercise_id, user_id) VALUES (1, 1, 1)`); err == nil {
-		t.Fatalf("unique (workout_log_id, exercise_id) not enforced")
+	// Since 0022 the unique key is (log_block_id, exercise_id).
+	if _, err := sqlDB.Exec(`INSERT INTO logged_exercises (workout_log_id, exercise_id, user_id, log_block_id)
+		SELECT 1, 1, 1, log_block_id FROM logged_exercises WHERE id = 10`); err == nil {
+		t.Fatalf("unique (log_block_id, exercise_id) not enforced")
 	}
 	if _, err := m.Down(ctx, 1); err != nil {
 		t.Fatalf("down: %v", err)

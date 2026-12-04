@@ -42,12 +42,7 @@ function day(benchLogged?: LoggedExercise): WorkoutLogsPreviousResponse {
             { planned: exercise(BENCH, "Bench"), logged: benchLogged, previous: logged([set(10, null, 95, 8)], { ID: 40, notes: "last" }) },
             { planned: exercise(SQUAT, "Squat") },
         ],
-        planned_cardio: null,
-        logged_cardio: null,
-        planned_pre_mobility: null,
-        logged_pre_mobility: null,
-        planned_post_mobility: null,
-        logged_post_mobility: null,
+        blocks: [],
     };
 }
 
@@ -367,5 +362,43 @@ describe("planSetRetry", () => {
         });
         const edited = planSetRetry({ create }, { reps: 3, weight: 50, weight_setup: "" });
         expect(edited).toEqual({ kind: "create", vars: { ...create, reps: 3, weight: 50 } });
+    });
+});
+
+describe("set patches in log blocks", () => {
+    const blockDay = (): WorkoutLogsPreviousResponse => {
+        const d = day();
+        const bench = (id: number) => ({ planned: exercise(BENCH, "Bench"), logged: logged([set(id, `b${id}`, 100, 5)], { ID: id }) });
+        return {
+            ...d,
+            planned_exercises: [],
+            blocks: [
+                { id: 1, workout_log_id: 3, plan_block_id: null, position: 0, type: "lifts", label: "", done_at: null, exercises: [bench(1)] },
+                { id: 2, workout_log_id: 3, plan_block_id: null, position: 1, type: "lifts", label: "", done_at: null, exercises: [bench(2)] },
+            ],
+        };
+    };
+    const add = (log_block_id?: number): LogSetVars => ({
+        client_id: "new",
+        date: DATE,
+        exercise_id: BENCH,
+        log_block_id,
+        reps: 8,
+        weight: 100,
+        weight_setup: "",
+        created_at: "t",
+    });
+
+    it("writes to the given block when the exercise is in two", () => {
+        const out = appendSet(blockDay(), add(2));
+        expect(out.blocks[0].exercises?.[0].logged?.sets).toHaveLength(1);
+        expect(out.blocks[1].exercises?.[0].logged?.sets.map((s) => s.client_id)).toEqual(["b2", "new"]);
+        expect(findGroup(out, BENCH, 2)?.logged?.sets).toHaveLength(2);
+    });
+
+    it("falls back to the first lifts block that has the exercise", () => {
+        const out = appendSet(blockDay(), add());
+        expect(out.blocks[0].exercises?.[0].logged?.sets).toHaveLength(2);
+        expect(out.blocks[1].exercises?.[0].logged?.sets).toHaveLength(1);
     });
 });

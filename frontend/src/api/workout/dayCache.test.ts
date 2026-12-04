@@ -6,11 +6,7 @@ import {
     addExerciseGroup,
     applyAddedExercise,
     removeExerciseGroup,
-    restoreCardio,
     restoreExerciseGroup,
-    restoreMobility,
-    setCardio,
-    setMobilityChecked,
 } from "./dayCache";
 
 const ex = (ID: number): Exercise => ({ ID, name: `E${ID}`, rep_rollover: 10, cues: "", created_at: "", updated_at: "" });
@@ -27,50 +23,8 @@ const lg = (exercise_id: number): LoggedExercise => ({
 const base = (over: Partial<WorkoutLogsPreviousResponse> = {}): WorkoutLogsPreviousResponse => ({
     day: { ID: 3 } as WorkoutLogsPreviousResponse["day"],
     planned_exercises: [],
-    planned_cardio: null,
-    logged_cardio: null,
-    planned_pre_mobility: null,
-    logged_pre_mobility: null,
-    planned_post_mobility: null,
-    logged_post_mobility: null,
+    blocks: [],
     ...over,
-});
-
-describe("mobility", () => {
-    it("ticks the logged row, or starts from the planned routine", () => {
-        const withLogged = base({ logged_pre_mobility: { title: "Pre", items: ["a", "b"], checked: ["a"] } });
-        expect(setMobilityChecked(withLogged, "pre", ["a", "b"]).logged_pre_mobility?.checked).toEqual(["a", "b"]);
-        const planned = base({ planned_post_mobility: { title: "Post", items: ["x"] } });
-        const next = setMobilityChecked(planned, "post", ["x"]);
-        expect(next.logged_post_mobility).toEqual({ title: "Post", items: ["x"], checked: ["x"] });
-        expect(next.logged_pre_mobility).toBeNull();
-    });
-    it("does nothing when the slot has no routine", () => {
-        const d = base();
-        expect(setMobilityChecked(d, "pre", ["a"])).toBe(d);
-    });
-    it("restores only its slot from the snapshot", () => {
-        const snap = base({ logged_pre_mobility: { title: "P", items: ["a"], checked: [] } });
-        const cur = base({ logged_pre_mobility: { title: "P", items: ["a"], checked: ["a"] }, logged_cardio: { ID: 1 } as never });
-        const out = restoreMobility(cur, snap, "pre");
-        expect(out.logged_pre_mobility?.checked).toEqual([]);
-        expect(out.logged_cardio).toBe(cur.logged_cardio);
-    });
-});
-
-describe("cardio", () => {
-    it("creates a logged cardio with the planned type", () => {
-        const d = base({ planned_cardio: { type: "Run", minutes: 20 } });
-        const c = setCardio(d, { date: "d", minutes: 25, notes: "n" }).logged_cardio!;
-        expect(c).toMatchObject({ minutes: 25, type: "Run", notes: "n", workout_log_id: 3 });
-    });
-    it("keeps existing type/notes when omitted and restores from the snapshot", () => {
-        const prev = { ID: 5, workout_log_id: 3, minutes: 10, type: "Bike", notes: "old", created_at: "", updated_at: "" };
-        const d = base({ logged_cardio: prev });
-        const next = setCardio(d, { date: "d", minutes: 30 });
-        expect(next.logged_cardio).toMatchObject({ ID: 5, minutes: 30, type: "Bike", notes: "old" });
-        expect(restoreCardio(next, d).logged_cardio).toBe(prev);
-    });
 });
 
 describe("add / remove exercise", () => {

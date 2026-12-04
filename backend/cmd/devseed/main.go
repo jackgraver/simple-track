@@ -109,26 +109,27 @@ func seed(tx *gorm.DB, owner uint) error {
 
 func seedGym(tx *gorm.DB, owner uint) error {
 	type ex struct {
-		name string
-		lt   workm.ExerciseLoadType
+		name       string
+		lt         workm.ExerciseLoadType
+		unilateral bool
 	}
 	defs := []ex{
-		{"Barbell Bench Press", workm.ExerciseLoadTypePlateLoadedWithBar},
-		{"Overhead Press", workm.ExerciseLoadTypePlateLoadedWithBar},
-		{"Incline Dumbbell Press", workm.ExerciseLoadTypeFreeWeights},
-		{"Triceps Pushdown", workm.ExerciseLoadTypeWeightStack},
-		{"Barbell Row", workm.ExerciseLoadTypePlateLoadedWithBar},
-		{"Lat Pulldown", workm.ExerciseLoadTypeWeightStack},
-		{"Dumbbell Curl", workm.ExerciseLoadTypeFreeWeights},
-		{"Face Pull", workm.ExerciseLoadTypeWeightStack},
-		{"Back Squat", workm.ExerciseLoadTypePlateLoadedWithBar},
-		{"Romanian Deadlift", workm.ExerciseLoadTypePlateLoadedWithBar},
-		{"Leg Press", workm.ExerciseLoadTypePlateLoadedWithoutBar},
-		{"Leg Curl", workm.ExerciseLoadTypeWeightStack},
+		{"Barbell Bench Press", workm.ExerciseLoadTypePlateLoadedWithBar, false},
+		{"Overhead Press", workm.ExerciseLoadTypePlateLoadedWithBar, false},
+		{"Incline Dumbbell Press", workm.ExerciseLoadTypeFreeWeights, false},
+		{"Triceps Pushdown", workm.ExerciseLoadTypeWeightStack, false},
+		{"Barbell Row", workm.ExerciseLoadTypePlateLoadedWithBar, false},
+		{"Lat Pulldown", workm.ExerciseLoadTypeWeightStack, false},
+		{name: "Dumbbell Curl", lt: workm.ExerciseLoadTypeFreeWeights, unilateral: true},
+		{"Face Pull", workm.ExerciseLoadTypeWeightStack, false},
+		{"Back Squat", workm.ExerciseLoadTypePlateLoadedWithBar, false},
+		{"Romanian Deadlift", workm.ExerciseLoadTypePlateLoadedWithBar, false},
+		{"Leg Press", workm.ExerciseLoadTypePlateLoadedWithoutBar, false},
+		{"Leg Curl", workm.ExerciseLoadTypeWeightStack, false},
 	}
 	exs := make([]workm.Exercise, len(defs))
 	for i, d := range defs {
-		exs[i] = workm.Exercise{Creator: database.Creator{CreatedBy: owner}, Name: d.name, LoadType: d.lt, RepRollover: 12, Cues: "Controlled tempo, full range of motion."}
+		exs[i] = workm.Exercise{Creator: database.Creator{CreatedBy: owner}, Name: d.name, LoadType: d.lt, Unilateral: d.unilateral, RepRollover: 12, Cues: "Controlled tempo, full range of motion."}
 	}
 	if err := tx.Create(&exs).Error; err != nil {
 		return err
@@ -162,24 +163,44 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		{"Legs", 5, []int{8, 9, 10, 11}, "", 0},
 	}
 	created := make([]workm.WorkoutPlan, len(plans))
+	createdBlocks := make([][]workm.WorkoutPlanBlock, len(plans))
 	for i, p := range plans {
 		day := p.day
 		wp := workm.WorkoutPlan{
 			Owner: database.Owner{UserID: owner},
 			Name:  p.name, WorkoutProgramID: &prog.ID, DayOfWeek: &day,
-			PlannedCardioType: p.cardio, PlannedCardioMinutes: p.minutes,
-			PreMobilityItems:  []string{"Arm circles", "Cat-cow"},
-			PostMobilityItems: []string{"Hamstring stretch", "Doorway chest stretch"},
 		}
 		if err := tx.Create(&wp).Error; err != nil {
 			return err
 		}
 		created[i] = wp
+		blocks := []workm.WorkoutPlanBlock{
+			{Type: workm.BlockTypeMobility, MobilityItems: []string{"Arm circles", "Cat-cow"}},
+			{Type: workm.BlockTypeLifts},
+		}
+		if p.cardio != "" {
+			cardio, minutes := p.cardio, p.minutes
+			blocks = append(blocks, workm.WorkoutPlanBlock{Type: workm.BlockTypeCardio, CardioType: &cardio, CardioMinutes: &minutes})
+		}
+		blocks = append(blocks, workm.WorkoutPlanBlock{Type: workm.BlockTypeMobility, MobilityItems: []string{"Hamstring stretch", "Doorway chest stretch"}})
+		var liftsID uint
+		for pos := range blocks {
+			blocks[pos].Owner = database.Owner{UserID: owner}
+			blocks[pos].WorkoutPlanID = wp.ID
+			blocks[pos].Position = pos
+			if err := tx.Create(&blocks[pos]).Error; err != nil {
+				return err
+			}
+			if blocks[pos].Type == workm.BlockTypeLifts {
+				liftsID = blocks[pos].ID
+			}
+		}
+		createdBlocks[i] = blocks
 		if err := tx.Create(&workm.WorkoutPlanDay{Owner: database.Owner{UserID: owner}, WorkoutPlanID: wp.ID, DayOfWeek: p.day}).Error; err != nil {
 			return err
 		}
 		for order, ei := range p.idx {
-			if err := tx.Create(&workm.WorkoutPlanExercise{Owner: database.Owner{UserID: owner}, WorkoutPlanID: wp.ID, ExerciseID: exs[ei].ID, DisplayOrder: order}).Error; err != nil {
+			if err := tx.Create(&workm.WorkoutPlanExercise{Owner: database.Owner{UserID: owner}, WorkoutPlanID: wp.ID, BlockID: &liftsID, ExerciseID: exs[ei].ID, DisplayOrder: order}).Error; err != nil {
 				return err
 			}
 		}
@@ -211,8 +232,23 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		if err := tx.Create(&log).Error; err != nil {
 			return err
 		}
+		logBlock := map[workm.BlockType]*uint{}
+		for pos, pb := range createdBlocks[pi] {
+			planBlockID, done := pb.ID, date
+			lb := workm.WorkoutLogBlock{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, PlanBlockID: &planBlockID,
+				Position: pos, Type: pb.Type, Label: pb.Label, MobilityItems: pb.MobilityItems, DoneAt: &done}
+			if pb.Type == workm.BlockTypeMobility {
+				lb.MobilityChecked = pb.MobilityItems
+			}
+			if err := tx.Create(&lb).Error; err != nil {
+				return err
+			}
+			if logBlock[pb.Type] == nil {
+				logBlock[pb.Type] = &lb.ID
+			}
+		}
 		for _, ei := range p.idx {
-			le := workm.LoggedExercise{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, ExerciseID: exs[ei].ID}
+			le := workm.LoggedExercise{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, LogBlockID: logBlock[workm.BlockTypeLifts], ExerciseID: exs[ei].ID}
 			if err := tx.Create(&le).Error; err != nil {
 				return err
 			}
@@ -225,7 +261,7 @@ func seedGym(tx *gorm.DB, owner uint) error {
 			}
 		}
 		if p.cardio != "" {
-			c := workm.Cardio{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, Minutes: p.minutes, Type: p.cardio}
+			c := workm.Cardio{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, LogBlockID: logBlock[workm.BlockTypeCardio], Minutes: p.minutes, Type: p.cardio}
 			if err := tx.Create(&c).Error; err != nil {
 				return err
 			}

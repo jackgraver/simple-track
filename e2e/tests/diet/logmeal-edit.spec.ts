@@ -35,6 +35,8 @@ const amounts = (day: any) =>
 test.describe('diet: edit a logged meal', { tag: ['@diet'] }, () => {
   test('Update replaces the meal: after a reload exactly one logged meal with the new amounts', async ({ page, api, db }) => {
     await api.logCatalogueMeal('Dinner', DINNER);
+    const liveMeals = 'select count(*)::int as n from meals where deleted_at is null';
+    const mealsBefore = (await db.query(liveMeals)).rows[0].n;
     await openEdit(page, 'Dinner');
     await expect(page.getByRole('textbox', { name: 'Meal name' })).toHaveValue('Dinner');
 
@@ -58,6 +60,7 @@ test.describe('diet: edit a logged meal', { tag: ['@diet'] }, () => {
     ]);
     const logs = await db.query('select count(*)::int as n from day_logs where deleted_at is null');
     expect(logs.rows[0].n).toBe(1);
+    expect((await db.query(liveMeals)).rows[0].n).toBe(mealsBefore);
   });
 
   // The old "create, then delete" edit is now one transaction. Whichever statement fails, the user

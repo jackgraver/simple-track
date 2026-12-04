@@ -52,7 +52,7 @@ const wide = computed(() => route.meta.wide === true);
             </main>
         </div>
         <MobileDrawer v-if="showNav" />
-        <ToastContainer :top="route.meta.focus === true" />
+        <ToastContainer />
         <DialogContainer />
     </MotionConfig>
 </template>

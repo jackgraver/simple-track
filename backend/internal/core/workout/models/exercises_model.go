@@ -12,10 +12,11 @@ import (
 type LoggedExercise struct {
 	gorm.Model
 	database.Owner
-	// One live row per (workout_log_id, exercise_id): idx_logged_exercises_workout_exercise
-	// (migration 0004). The tags mirror it for the SQLite module tests.
-	WorkoutLogID  uint        `json:"workout_log_id" gorm:"uniqueIndex:idx_logged_exercises_workout_exercise,where:deleted_at IS NULL"`
-	ExerciseID    uint        `json:"exercise_id" gorm:"uniqueIndex:idx_logged_exercises_workout_exercise,where:deleted_at IS NULL"`
+	// One live row per (log_block_id, exercise_id): idx_logged_exercises_block_exercise
+	// (migration 0021). The tags mirror it for the SQLite module tests.
+	WorkoutLogID  uint        `json:"workout_log_id"`
+	ExerciseID    uint        `json:"exercise_id" gorm:"uniqueIndex:idx_logged_exercises_block_exercise,where:deleted_at IS NULL"`
+	LogBlockID    *uint       `json:"log_block_id" gorm:"uniqueIndex:idx_logged_exercises_block_exercise,where:deleted_at IS NULL"`
 	Exercise      *Exercise   `json:"exercise"`
 	Sets          []LoggedSet `json:"sets" gorm:"constraint:OnDelete:CASCADE;"`
 	Notes         string      `json:"notes"`
@@ -135,7 +136,8 @@ func (ExerciseSetting) TableName() string { return "exercise_settings" }
 type Cardio struct {
 	gorm.Model
 	database.Owner
-	WorkoutLogID uint   `json:"workout_log_id" gorm:"uniqueIndex;not null"`
+	WorkoutLogID uint   `json:"workout_log_id" gorm:"not null"`
+	LogBlockID   *uint  `json:"log_block_id" gorm:"uniqueIndex:idx_cardios_log_block,where:deleted_at IS NULL"`
 	Minutes      int    `json:"minutes"`
 	Type         string `json:"type"`
 	Notes        string `json:"notes"`

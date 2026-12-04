@@ -39,6 +39,7 @@ import {
     revertMoveToBottom,
     type GroceryItemRef,
 } from "~/api/tracking/groceryCache";
+import { CALLER_TOASTS } from "~/api/queryClient";
 import {
     addWaterPatch,
     deleteWaterPatch,
@@ -71,6 +72,7 @@ export function useProfile() {
 export function useSaveProfile() {
     const queryClient = useQueryClient();
     return useMutation({
+        meta: CALLER_TOASTS, // settings/profile and diet/targets toast the error
         mutationFn: saveProfile,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: trackingKeys.profile });
@@ -111,6 +113,7 @@ export function useImportWeightCsv() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (csv: string) => importWeightCsv(csv),
+        meta: CALLER_TOASTS, // ImportWeightDialog toasts the error
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: trackingKeys.weight });
         },
@@ -204,6 +207,7 @@ export function useCreateGroceryItem() {
 
 export function useParseGroceryList() {
     return useMutation({
+        meta: CALLER_TOASTS, // AddListDialog toasts the error
         mutationFn: (text: string) => parseGroceryList(text),
     });
 }
@@ -211,6 +215,7 @@ export function useParseGroceryList() {
 export function useCreateGroceryItems() {
     const queryClient = useQueryClient();
     return useMutation({
+        meta: CALLER_TOASTS, // AddListDialog toasts the error
         mutationFn: (names: string[]) => createGroceryItems(names),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: trackingKeys.groceryItems });
@@ -345,6 +350,7 @@ export function useDrinkSizePresets() {
 export function useCreateDrinkSizePreset() {
     const queryClient = useQueryClient();
     return useMutation({
+        meta: CALLER_TOASTS, // the water sizes page toasts the error
         mutationFn: ({
             name,
             amountOz,
@@ -363,6 +369,7 @@ export function useCreateDrinkSizePreset() {
 export function useUpdateDrinkSizePreset() {
     const queryClient = useQueryClient();
     return useMutation({
+        meta: CALLER_TOASTS, // the water sizes page toasts the error
         mutationFn: ({
             id,
             name,
@@ -384,6 +391,7 @@ export function useUpdateDrinkSizePreset() {
 export function useDeleteDrinkSizePreset() {
     const queryClient = useQueryClient();
     return useMutation({
+        meta: CALLER_TOASTS, // the water sizes page toasts the error
         mutationFn: (id: number) => deleteDrinkSizePreset(id),
         onSuccess: () => {
             queryClient.invalidateQueries({

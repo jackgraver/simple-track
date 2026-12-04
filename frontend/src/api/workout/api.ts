@@ -6,11 +6,11 @@ import type {
     LoggedExercise,
     PlannedCardio,
     Cardio,
-    MobilityRoutine,
-    MobilityLogged,
     WorkoutPlan,
     WorkoutProgram,
 } from "~/types/workout";
+
+export type BlockType = "mobility" | "lifts" | "cardio";
 
 export async function getWorkoutPrograms(): Promise<{ programs: WorkoutProgram[] }> {
     return apiGET<{ programs: WorkoutProgram[] }>("/workout/programs");
@@ -51,6 +51,22 @@ export type ExerciseGroup = {
     max?: LoggedExercise;
 };
 
+/** One block of the day's workout, in order (`GET /workout/logs/previous` -> `blocks`). */
+export type LogBlock = {
+    id: number;
+    workout_log_id: number;
+    plan_block_id: number | null;
+    position: number;
+    type: BlockType;
+    label: string;
+    mobility_items?: string[];
+    mobility_checked?: string[];
+    done_at: string | null;
+    exercises?: ExerciseGroup[];
+    planned_cardio?: PlannedCardio;
+    cardio?: Cardio | null;
+};
+
 export type WorkoutActivityRange = {
     start: string;
     end: string;
@@ -58,6 +74,7 @@ export type WorkoutActivityRange = {
 
 export type WorkoutActivityResponse = {
     active_dates: string[];
+    day_plans?: Record<string, string[]>;
     range: WorkoutActivityRange;
     mode: string;
 };
@@ -65,21 +82,16 @@ export type WorkoutActivityResponse = {
 export type WorkoutLogsPreviousResponse = {
     day: WorkoutLog;
     planned_exercises: ExerciseGroup[];
-    planned_cardio: PlannedCardio | null;
-    logged_cardio: Cardio | null;
-    planned_pre_mobility: MobilityRoutine | null;
-    logged_pre_mobility: MobilityLogged | null;
-    planned_post_mobility: MobilityRoutine | null;
-    logged_post_mobility: MobilityLogged | null;
+    blocks: LogBlock[];
 };
 
 export async function switchWorkoutPlan(
     date: string,
-    planId: number | null,
+    planIds: number[],
 ): Promise<WorkoutLogsPreviousResponse> {
     return apiPATCH<WorkoutLogsPreviousResponse>(
         "/workout/logs/switch-plan",
-        { plan_id: planId },
+        { plan_ids: planIds },
         { params: dayParams(date) },
     );
 }

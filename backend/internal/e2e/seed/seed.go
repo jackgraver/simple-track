@@ -149,11 +149,17 @@ func seedGym(tx *gorm.DB) error {
 		if err := tx.Create(&wp).Error; err != nil {
 			return err
 		}
-		if err := tx.Create(&workm.WorkoutPlanDay{Owner: o, WorkoutPlanID: wp.ID, DayOfWeek: day}).Error; err != nil {
+		// Before any test clock, so a day a test assigns sorts after the seeded routine.
+		seeded := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+		if err := tx.Create(&workm.WorkoutPlanDay{Owner: o, WorkoutPlanID: wp.ID, DayOfWeek: day, CreatedAt: seeded}).Error; err != nil {
+			return err
+		}
+		lifts := workm.WorkoutPlanBlock{Owner: o, WorkoutPlanID: wp.ID, Position: 0, Type: workm.BlockTypeLifts}
+		if err := tx.Create(&lifts).Error; err != nil {
 			return err
 		}
 		for order, ei := range p.idx {
-			if err := tx.Create(&workm.WorkoutPlanExercise{Owner: o, WorkoutPlanID: wp.ID, ExerciseID: exs[ei].ID, DisplayOrder: order}).Error; err != nil {
+			if err := tx.Create(&workm.WorkoutPlanExercise{Owner: o, WorkoutPlanID: wp.ID, BlockID: &lifts.ID, ExerciseID: exs[ei].ID, DisplayOrder: order}).Error; err != nil {
 				return err
 			}
 		}

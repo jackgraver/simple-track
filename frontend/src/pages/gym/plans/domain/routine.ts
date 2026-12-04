@@ -1,4 +1,4 @@
-import type { WorkoutPlan, WorkoutProgram } from "~/types/workout";
+import type { BlockType, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/types/workout";
 import { DAY_NAMES, DAY_SHORT, assignedDays, plural } from "./week";
 
 /**
@@ -31,8 +31,7 @@ export type DayToggle = {
     short: string;
     name: string;
     on: boolean;
-    /** Another routine in the same program that has this day, if any. */
-    takenBy: WorkoutPlan | null;
+    others: WorkoutPlan[];
 };
 
 /** The seven day toggles for a routine, Sunday first like the week board and /gym. */
@@ -43,7 +42,7 @@ export function dayToggles(plan: WorkoutPlan, programPlans: WorkoutPlan[]): DayT
         short: DAY_SHORT[dow] ?? "",
         name: DAY_NAMES[dow] ?? "",
         on: mine.has(dow),
-        takenBy: programPlans.find((p) => p.ID !== plan.ID && assignedDays(p).includes(dow)) ?? null,
+        others: programPlans.filter((p) => p.ID !== plan.ID && assignedDays(p).includes(dow)),
     }));
 }
 
@@ -56,8 +55,8 @@ export function formatDays(toggles: DayToggle[]): string {
 /** Other routines' days, for context under the toggles: "Wed Pull · Fri Legs". */
 export function otherDaysLine(toggles: DayToggle[]): string {
     return toggles
-        .filter((t) => t.takenBy)
-        .map((t) => `${t.short} ${t.takenBy?.name ?? ""}`)
+        .filter((t) => t.others.length)
+        .map((t) => `${t.short} ${t.others.map((p) => p.name).join(" + ")}`)
         .join(" · ");
 }
 
@@ -87,6 +86,26 @@ export function normaliseCardio(type: string, minutes: number | null | undefined
     return { type: type.trim(), minutes: Math.max(0, Math.round(Number(minutes) || 0)) };
 }
 
-export function cardioChanged(plan: WorkoutPlan, next: { type: string; minutes: number }): boolean {
-    return (plan.planned_cardio_type?.trim() ?? "") !== next.type || (plan.planned_cardio_minutes ?? 0) !== next.minutes;
+export function cardioChanged(block: PlanBlock, next: { type: string; minutes: number }): boolean {
+    return (block.cardio_type?.trim() ?? "") !== next.type || (block.cardio_minutes ?? 0) !== next.minutes;
+}
+
+export const BLOCK_TYPE_NAMES: Record<BlockType, string> = { mobility: "Mobility", lifts: "Lifts", cardio: "Cardio" };
+
+/** "Upper" when labelled, else the type name. */
+export function blockTitle(block: PlanBlock): string {
+    return block.label.trim() || BLOCK_TYPE_NAMES[block.type];
+}
+
+/** What the block holds, with the type name first when the title is a label: "Lifts - 3 exercises". */
+export function blockSummary(block: PlanBlock): string {
+    const parts = block.label.trim() ? [BLOCK_TYPE_NAMES[block.type]] : [];
+    if (block.type === "lifts") parts.push(plural(block.exercises?.length ?? 0, "exercise"));
+    if (block.type === "mobility") parts.push(plural(block.mobility_items?.length ?? 0, "move"));
+    if (block.type === "cardio") {
+        const type = block.cardio_type?.trim();
+        const minutes = block.cardio_minutes ? `${block.cardio_minutes} min` : "";
+        parts.push([type, minutes].filter(Boolean).join(", ") || "Not set");
+    }
+    return parts.join(" - ");
 }

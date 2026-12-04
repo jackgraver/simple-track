@@ -65,7 +65,7 @@ func GetAllExercises(c *gin.Context) {
 
 // logExerciseRequest is the legacy full-replace body. It is a DTO, not models.LoggedExercise, so
 // nothing but these fields is ever read from the client: no user_id, no nested exercise, no
-// client_id (BACKLOG #1).
+// client_id.
 type logExerciseRequest struct {
 	Log  loggedExerciseBody `json:"exercise"`
 	Type string             `json:"type"`

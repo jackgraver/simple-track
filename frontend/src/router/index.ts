@@ -147,19 +147,14 @@ const routes: RouteRecordRaw[] = [
                 },
             },
             {
-                path: "logging/cardio",
+                path: "logging/cardio/:block(\\d+)",
                 name: "logging-cardio",
                 component: () =>
                     import("~/pages/gym/logging/exercise/[id].vue"),
-                meta: { breadcrumb: "Cardio", dated: true, focus: true },
+                meta: { breadcrumb: "Cardio", dated: false, focus: true },
             },
-            {
-                path: "logging/mobility/:slot",
-                name: "logging-mobility",
-                component: () =>
-                    import("~/pages/gym/logging/exercise/[id].vue"),
-                meta: { breadcrumb: "Mobility", dated: true, focus: true },
-            },
+            { path: "logging/cardio", redirect: { name: "logging" } },
+            { path: "logging/mobility/:slot", redirect: { name: "logging" } },
             {
                 path: "progression",
                 name: "progression",

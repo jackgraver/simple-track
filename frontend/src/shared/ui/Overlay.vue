@@ -3,7 +3,7 @@
 // and restore, Esc, scroll lock and ARIA; the look, the sheet and swipe-to-close are ours.
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
 import { X } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import IconButton from "./IconButton.vue";
 import { useIsDesktop } from "./useIsDesktop";
 
@@ -60,14 +60,13 @@ function onUp(e: PointerEvent) {
     if (dragY.value > 96 || (dragY.value > 40 && velocity > 0.6)) open.value = false;
     else dragY.value = 0;
 }
-function afterClose(isOpen: boolean) {
-    open.value = isOpen;
-    if (!isOpen) dragY.value = 0;
-}
+watch(open, (isOpen) => {
+    if (isOpen) dragY.value = 0;
+});
 </script>
 
 <template>
-    <DialogRoot :open="open" @update:open="afterClose">
+    <DialogRoot v-model:open="open">
         <DialogPortal>
             <DialogOverlay
                 class="fixed inset-0 z-overlay bg-overlay"
@@ -79,7 +78,7 @@ function afterClose(isOpen: boolean) {
                     sheet
                         ? 'inset-x-0 bottom-0 max-h-[90dvh] rounded-t-dialog border-b-0 pb-safe data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in'
                         : [
-                              'top-[10vh] left-1/2 max-h-[80vh] max-w-[90vw] -translate-x-1/2 rounded-dialog',
+                              'top-1/2 left-1/2 max-h-[80vh] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-dialog lg:top-[10vh] lg:translate-y-0',
                               width[size],
                           ]
                 "

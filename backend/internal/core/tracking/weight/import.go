@@ -55,7 +55,7 @@ func isBlank(s string) bool {
 	return s == "" || s == "--"
 }
 
-// MaxImportRows caps the days in one import (BACKLOG #8), so one request can't hold a
+// MaxImportRows caps the days in one import, so one request can't hold a
 // transaction open for an unbounded number of upserts: about 27 years of history. Rows on the
 // same day collapse first, so frequent weigh-ins don't count against it; the route's body limit
 // (cmd/server bodyLimits) bounds the raw rows.

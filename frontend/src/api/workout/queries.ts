@@ -2,30 +2,19 @@ import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient, 
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import axios from 'axios';
 import { apiDELETE, apiGET, apiPATCH, apiPOST } from '~/api/client';
-import { isClientError } from '~/api/queryClient';
+import { CALLER_TOASTS, isClientError } from '~/api/queryClient';
 import { useOptimisticMutation, usePendingIds, useServerMutation } from '~/api/optimistic';
 import { activateWorkoutProgram, createWorkoutPlan, createWorkoutProgram, getWorkoutPrograms, renameWorkoutProgram, switchWorkoutPlan, type WorkoutActivityResponse, WorkoutLogsPreviousResponse } from '~/api/workout/api';
 import { dayParams, offsetToDate } from '~/api/workout/dates';
 import { workoutKeys } from '~/api/workout/keys';
-import { upsertChain } from '~/api/workout/upsertChain';
 import { getApiErrorMessage } from '~/api/httpError';
 import { SEARCH_LIMIT, searchParams, useServerSearch, useServerSearchPages } from '~/composables/useServerSearch';
 import {
     addExerciseGroup,
     applyAddedExercise,
-    applyCardioResponse,
-    applyMobilityResponse,
     removeExerciseGroup,
-    loggedMobility,
     restoreExerciseGroup,
-    setCardio,
-    setMobilityChecked,
-    withLoggedCardio,
-    withLoggedMobility,
     type AddExerciseVars,
-    type CardioVars,
-    type MobilitySlot,
-    type MobilityVars,
     type RemoveExerciseVars,
 } from '~/api/workout/dayCache';
 import {
@@ -49,7 +38,7 @@ import {
     type UpdateSetResponse,
     type UpdateSetVars,
 } from '~/api/workout/setsCache';
-import type { Cardio, Exercise, LoggedExercise, MobilityLogged, WorkoutPlan } from '~/types/workout';
+import type { Exercise, LoggedExercise, WorkoutPlan } from '~/types/workout';
 
 export type WorkoutActivityQueryOpts = {
     mode: 'year' | 'rolling';
@@ -151,9 +140,6 @@ export function useWorkoutPrograms() {
     return useQuery(workoutQueries.programs());
 }
 
-/** The pages catch these and toast in context, so the global mutation toast stays quiet. */
-const CALLER_TOASTS = { handled: true } as const;
-
 function invalidateWorkoutPrograms(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: workoutKeys.programs });
     queryClient.invalidateQueries({ queryKey: workoutKeys.plans.all });
@@ -232,7 +218,7 @@ export function useExerciseSearchPages(text: MaybeRefOrGetter<string>, exclude: 
  * An edit or delete of a set that is still being created waits for the create, and the notes save
  * (a full replace on the legacy endpoint) never races a set create. Cache patches apply at once.
  */
-const setsScope = (v: { date: string; exercise_id: number }) => ({ id: `sets:${v.date}:${v.exercise_id}` });
+export const setsScope = (v: { date: string; exercise_id: number }) => ({ id: `sets:${v.date}:${v.exercise_id}` });
 
 type SetMutationVars = Partial<LogSetVars & UpdateSetVars & SaveNotesVars> & { date?: string };
 
@@ -278,10 +264,15 @@ function localSetIntents(qc: QueryClient, date: string, exerciseId: number, self
     return { keepFields, deleting, keepNotes };
 }
 
-function reconcileExercise(qc: QueryClient, v: { date: string; exercise_id: number }, exercise: LoggedExercise) {
+function reconcileExercise(
+    qc: QueryClient,
+    v: { date: string; exercise_id: number; log_block_id?: number | null },
+    exercise: LoggedExercise,
+) {
     const intents = localSetIntents(qc, v.date, v.exercise_id, v);
+    const block = v.log_block_id ?? exercise.log_block_id;
     qc.setQueryData<WorkoutLogsPreviousResponse>(workoutKeys.days.day(v.date), (day) =>
-        day ? mergeLoggedExercise(day, v.exercise_id, exercise, intents) : day,
+        day ? mergeLoggedExercise(day, v.exercise_id, exercise, intents, block) : day,
     );
 }
 
@@ -299,6 +290,7 @@ export function useLogSet() {
                 client_id: v.client_id,
                 date: v.date,
                 exercise_id: v.exercise_id,
+                ...(v.log_block_id != null && { log_block_id: v.log_block_id }),
                 reps: v.reps,
                 weight: v.weight,
                 weight_setup: v.weight_setup,
@@ -376,7 +368,7 @@ export function useDeleteSet() {
             dismissFailedSetWrites(qc, v);
             if (!res.exercise_removed) return;
             qc.setQueryData<WorkoutLogsPreviousResponse>(workoutKeys.days.day(v.date), (day) =>
-                day ? dropRemovedExercise(day, v.exercise_id) : day,
+                day ? dropRemovedExercise(day, v.exercise_id, v.log_block_id) : day,
             );
         },
         // The day may have lost its last log; only then can the heatmap change.
@@ -402,7 +394,7 @@ export function useSaveExerciseNotes() {
         mutationKey: workoutKeys.mutations.notes(),
         mutationFn: async (v) => {
             const day = await apiGET<WorkoutLogsPreviousResponse>('/workout/logs/previous', { params: dayParams(v.date) });
-            const logged = findGroup(day, v.exercise_id)?.logged;
+            const logged = findGroup(day, v.exercise_id, v.log_block_id)?.logged;
             if (!logged || !(logged.ID > 0)) throw new Error('Log a set before saving notes');
             const body = await apiPOST<{ exercise: LoggedExercise }>('/workout/exercises/log', {
                 type: 'logged',
@@ -419,7 +411,11 @@ export function useSaveExerciseNotes() {
                 queryKey: workoutKeys.days.day(v.date),
                 apply: (day: WorkoutLogsPreviousResponse) => setNotes(day, v),
                 revert: (day: WorkoutLogsPreviousResponse, _v, snapshot: WorkoutLogsPreviousResponse) =>
-                    setNotes(day, { exercise_id: v.exercise_id, notes: findGroup(snapshot, v.exercise_id)?.logged?.notes ?? '' }),
+                    setNotes(day, {
+                        exercise_id: v.exercise_id,
+                        log_block_id: v.log_block_id,
+                        notes: findGroup(snapshot, v.exercise_id, v.log_block_id)?.logged?.notes ?? '',
+                    }),
             },
         ],
         reconcile: (exercise, v) => reconcileExercise(qc, v, exercise),
@@ -572,110 +568,18 @@ export function useRemoveExerciseFromWorkout() {
     });
 }
 
-function useUpsertMobility(slot: MobilitySlot) {
-    const qc = useQueryClient();
-    const key = slot === 'pre' ? workoutKeys.mutations.mobilityPre() : workoutKeys.mutations.mobilityPost();
-    const chain = upsertChain<MobilityLogged | null | undefined>(qc, key);
-    return useOptimisticMutation<Omit<MobilityVars, 'slot'>, MobilityLogged>({
-        mutationKey: key,
-        mutationFn: async (v) => {
-            const body = await apiPOST<{ mobility: MobilityLogged }>(
-                `/workout/logs/mobility/${slot}`,
-                { checked: v.checked },
-                { params: dayParams(v.date) },
-            );
-            return body.mobility;
-        },
-        optimistic: (v) => [
-            {
-                queryKey: workoutKeys.days.day(v.date),
-                apply: (day: Day) => setMobilityChecked(day, slot, v.checked),
-                revert: (day: Day, vars, snapshot: Day) => {
-                    const r = chain.rollback(vars, loggedMobility(snapshot, slot));
-                    return r.keep ? day : withLoggedMobility(day, slot, r.value);
-                },
-                alwaysRevert: true,
-            },
-        ],
-        // The next tick has already patched the cache while an earlier call is in flight; let the last one win.
-        reconcile: (mobility, v, client, { siblingsPending }) => {
-            chain.confirmed(v, mobility);
-            const dayKey = workoutKeys.days.day(v.date);
-            if (siblingsPending(dayKey) > 0) return;
-            client.setQueryData<Day>(dayKey, (day) => (day ? applyMobilityResponse(day, slot, mobility) : day));
-        },
-        invalidate: () => activityKeys(),
-        scope: (v) => ({ id: `mobility:${v.date}:${slot}` }),
-        errorMessage: () => 'Couldn’t save mobility',
-        retry: 2,
-        queryClient: qc,
-    });
-}
-
-/** Tick pre-workout mobility items. Upsert by workout log, so retries are safe. */
-export function useUpsertMobilityPre() {
-    return useUpsertMobility('pre');
-}
-
-export function useUpsertMobilityPost() {
-    return useUpsertMobility('post');
-}
-
-/** Save cardio. The logged cardio shows at once; the server upserts by workout log, so retries are safe. */
-export function useUpsertCardio() {
-    const qc = useQueryClient();
-    const chain = upsertChain<Day['logged_cardio']>(qc, workoutKeys.mutations.cardio());
-    return useOptimisticMutation<CardioVars, Cardio>({
-        mutationKey: workoutKeys.mutations.cardio(),
-        mutationFn: async (v) => {
-            const body = await apiPOST<{ cardio: Cardio }>(
-                '/workout/logs/cardio',
-                {
-                    minutes: v.minutes,
-                    ...(v.type !== undefined && v.type !== '' ? { type: v.type } : {}),
-                    ...(v.notes !== undefined ? { notes: v.notes } : {}),
-                },
-                { params: dayParams(v.date) },
-            );
-            return body.cardio;
-        },
-        optimistic: (v) => [
-            {
-                queryKey: workoutKeys.days.day(v.date),
-                apply: (day: Day) => setCardio(day, v),
-                revert: (day: Day, vars, snapshot: Day) => {
-                    const r = chain.rollback(vars, snapshot.logged_cardio);
-                    return r.keep ? day : withLoggedCardio(day, r.value);
-                },
-                alwaysRevert: true,
-            },
-        ],
-        reconcile: (cardio, v, client, { siblingsPending }) => {
-            chain.confirmed(v, cardio);
-            const dayKey = workoutKeys.days.day(v.date);
-            if (siblingsPending(dayKey) > 0) return;
-            client.setQueryData<Day>(dayKey, (day) => (day ? applyCardioResponse(day, cardio) : day));
-        },
-        invalidate: () => activityKeys(),
-        scope: (v) => ({ id: `cardio:${v.date}` }),
-        errorMessage: () => 'Couldn’t save cardio',
-        retry: 2,
-        queryClient: qc,
-    });
-}
-
 /**
- * Switch the day's plan. Waits for the server (it rebuilds the planned exercises) and writes the full
+ * Set the day's routines (none: a rest day). Waits for the server (it rebuilds the planned exercises) and writes the full
  * day it returns into the cache, so no follow-up GET. A day GET already in flight is cancelled first so
  * it can't land the old plan on top. If another write to the day is still pending the response would
  * erase its optimistic rows, so the day is refetched once the last of those writes settles instead.
  */
 export function useSwitchWorkoutPlan() {
     const qc = useQueryClient();
-    return useServerMutation<{ date: string; planId: number | null }, Day>({
+    return useServerMutation<{ date: string; planIds: number[] }, Day>({
         mutationKey: workoutKeys.mutations.switchPlan(),
-        mutationFn: async ({ date, planId }) => {
-            const res = await switchWorkoutPlan(date, planId);
+        mutationFn: async ({ date, planIds }) => {
+            const res = await switchWorkoutPlan(date, planIds);
             // The response is newer than any GET still in flight for the day.
             await qc.cancelQueries({ queryKey: workoutKeys.days.day(date), exact: true });
             return res;

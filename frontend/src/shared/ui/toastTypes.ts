@@ -6,5 +6,7 @@ export type ToastItem = {
     tone: ToastTone;
     action?: ToastAction;
     duration: number;
+    /** High-priority toasts (errors, actions by default) aren't replaced by a plain toast; see useToast. */
+    priority?: boolean;
     open: boolean;
 };

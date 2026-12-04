@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Check, ChevronLeft, ChevronRight, Flame } from "lucide-vue-next";
+import { Check, ChevronLeft, ChevronRight, CircleAlert, Flame } from "lucide-vue-next";
 import { Badge, Card, ErrorState, IconButton, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
 import { weekLandingOffset } from "~/utils/dateUtil";
+import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
 import { useGymWeek, type WeekDay } from "./useGymWeek";
 
 const props = defineProps<{ week: ReturnType<typeof useGymWeek>; offset: number }>();
@@ -19,15 +20,16 @@ const nextWeek = useGymWeek(() => props.offset - 7);
 const prevDays = computed(() => unselect(prevWeek.days.value));
 const nextDays = computed(() => unselect(nextWeek.days.value));
 
-const status = (d: WeekDay): "done" | "missed" | "planned" | "rest" => {
+const status = (d: WeekDay): "done" | "missed" | "planned" | "unset" | "rest" => {
     if (d.trained) return "done";
-    if (!d.scheduled) return "rest";
-    return d.isFuture || d.isToday ? "planned" : "missed";
+    if (!d.routines.length) return "rest";
+    if (!d.isFuture && !d.isToday) return "missed";
+    return d.scheduled.every(isPlanSetUp) ? "planned" : "unset";
 };
 
 const dayLabel = (d: WeekDay) => {
-    const words = { done: "trained", missed: "missed", planned: "planned", rest: "rest day" }[status(d)];
-    const plan = d.scheduled?.name ?? (d.trained ? "workout" : "");
+    const words = { done: "trained", missed: "missed", planned: "planned", unset: "not set up", rest: "rest day" }[status(d)];
+    const plan = d.routines.join(" + ") || (d.trained ? "workout" : "");
     return [d.date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), plan, words]
         .filter(Boolean)
         .join(", ");
@@ -122,11 +124,12 @@ const tileClass = (d: WeekDay) => [
                         </span>
                         <span class="text-base font-semibold tabular-nums">{{ d.dayOfMonth }}</span>
                         <span class="w-full truncate text-center text-2xs">
-                            {{ d.scheduled?.name ?? "Rest" }}
+                            {{ d.routines.join(" + ") || "Rest" }}
                         </span>
                         <span class="flex h-4 items-center" aria-hidden="true">
                             <Check v-if="status(d) === 'done'" class="size-3.5 text-success" stroke-width="3" />
                             <span v-else-if="status(d) === 'planned'" class="size-1.5 rounded-full bg-fg-muted" />
+                            <CircleAlert v-else-if="status(d) === 'unset'" class="size-3.5 text-warn" />
                             <span
                                 v-else-if="status(d) === 'missed'"
                                 class="size-1.5 rounded-full border border-fg-subtle"

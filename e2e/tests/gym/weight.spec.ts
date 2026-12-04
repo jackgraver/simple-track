@@ -112,17 +112,21 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
       expect(rows[0].n).toBe(0);
     });
 
-    // Bug (e2e/notes/gym-tracking.md): the dialog toasts the error and so does the global
-    // MutationCache.onError (the import mutation has no `meta.handled`), so it shows twice.
+    // The dialog toasts the error itself, so the global MutationCache toast must stay quiet
+    // (`useImportWeightCsv` has `meta.handled`).
     test('the import error is shown once', async ({ page }) => {
-      test.fail(true, 'duplicate error toast on import, see e2e/notes/gym-tracking.md');
       await page.goto('/gym/weight');
       await page.getByRole('button', { name: 'Import' }).click();
       const dialog = page.getByRole('dialog', { name: 'Import from Renpho' });
       await dialog.getByRole('textbox').fill('Date,Steps\n2026.01.14,8000');
-      await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-      await expect(page.getByText('missing Weight(lb) column', { exact: true }).first()).toBeVisible();
-      await expect(page.getByText('missing Weight(lb) column', { exact: true })).toHaveCount(1, { timeout: 1_000 });
+      const importButton = dialog.getByRole('button', { name: 'Import', exact: true });
+      await importButton.click();
+      const toastText = page.getByText('missing Weight(lb) column', { exact: true });
+      await expect(toastText.first()).toBeVisible();
+      // Both toasts (when buggy) are pushed before the button re-enables; count once it has.
+      await expect(importButton).toBeEnabled();
+      await expect(importButton).toHaveText('Import');
+      await expect(toastText).toHaveCount(1);
     });
   });
 

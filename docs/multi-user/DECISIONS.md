@@ -1,4 +1,7 @@
-# Decisions
+# Multi-user and security hardening: decisions
+
+> Finished project; this log is kept as the record of why. The project's README (its design now lives in `docs/ARCHITECTURE.md` "Multi-user data model"), TASKS, ROLLOUT, the security BACKLOG that "BACKLOG #N" refers to, and the one-off `prod-prep.sql` were removed on 2026-12-01
+> (see git history before that date); open follow-ups are j-task tickets.
 
 Newest at the bottom. One entry per decision: what, why, and who/when.
 

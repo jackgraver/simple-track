@@ -5,19 +5,23 @@ import { useQueryClient } from "@tanstack/vue-query";
 import { getApiErrorMessage } from "~/api/httpError";
 import {
     ASSIGN_FIELDS,
-    addExercise,
-    assignAffected,
+    BLOCK_FIELDS,
+    addBlockExercise,
     assignDay,
     findPlan,
+    insertBlock,
     patchRoutine,
-    removeExercise,
-    reorderExercises,
+    removeBlock,
+    removeBlockExercise,
+    reorderBlockExercises,
+    reorderBlocks,
     restoreFields,
     unassignDay,
+    updateBlock,
     type ProgramsData,
 } from "~/api/workout/routinePatches";
 import { searchListKeys } from "~/shared/searchListKeys";
-import type { Exercise, ExerciseLoadType, MachineSetting, WorkoutPlan } from "~/types/workout";
+import type { BlockType, Exercise, ExerciseLoadType, MachineSetting, PlanBlock, WorkoutPlan } from "~/types/workout";
 
 /**
  * Mutations for routines (a `WorkoutPlan` inside a program) and the exercises they hold.
@@ -76,59 +80,133 @@ export function useRestoreRoutine() {
     });
 }
 
-export function useReorderRoutineExercises() {
+type BlockConfig = {
+    label?: string;
+    mobility_items?: string[];
+    cardio_type?: string;
+    cardio_minutes?: number;
+};
+
+export type CreateBlockVars = BlockConfig & {
+    planId: number;
+    type: BlockType;
+    /** Insert here (0 = first); omitted appends. With `exercise_ids` this recreates a deleted block. */
+    position?: number;
+    exercise_ids?: number[];
+};
+
+/** Waits for the server (the block needs its id before it can be edited), then inserts it into the cache. */
+export function useCreatePlanBlock() {
+    return useServerMutation({
+        mutationKey: ["workout", "mutations", "createPlanBlock"],
+        mutationFn: ({ planId, ...body }: CreateBlockVars) =>
+            apiPOST<{ plan: WorkoutPlan; block: PlanBlock }>(`/workout/plans/${planId}/blocks`, body),
+        reconcile: (data, v, qc) => {
+            const block = data.plan.blocks?.find((b) => b.id === data.block.id) ?? data.block;
+            qc.setQueryData<ProgramsData>(PROGRAMS, (old) => old && patchRoutine(old, v.planId, (p) => insertBlock(p, block)));
+        },
+        invalidate: settleKeys,
+        scope,
+        errorMessage: () => "Couldn’t add the block",
+    });
+}
+
+type UpdateBlockVars = BlockConfig & { planId: number; blockId: number };
+
+export function useUpdatePlanBlock() {
     return useOptimisticMutation({
-        mutationKey: ["workout", "mutations", "reorderRoutineExercises"],
-        mutationFn: ({ planId, exerciseIds }: { planId: number; exerciseIds: number[] }) =>
-            apiPUT(`/workout/plans/${planId}/exercises/reorder`, { exercise_ids: exerciseIds }),
-        optimistic: (v) => [routinePatch(v, (p) => reorderExercises(p, v.exerciseIds), ["exercises"])],
+        mutationKey: ["workout", "mutations", "updatePlanBlock"],
+        mutationFn: ({ planId, blockId, ...body }: UpdateBlockVars) =>
+            apiPATCH<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/blocks/${blockId}`, body),
+        optimistic: (v) => [
+            routinePatch(v, (p, x) => {
+                const { planId: _p, blockId, ...patch } = x;
+                return updateBlock(p, blockId, patch);
+            }, BLOCK_FIELDS),
+        ],
+        invalidate: settleKeys,
+        scope,
+        errorMessage: () => "Couldn’t save the block",
+    });
+}
+
+export function useDeletePlanBlock() {
+    return useOptimisticMutation({
+        mutationKey: ["workout", "mutations", "deletePlanBlock"],
+        mutationFn: ({ planId, blockId }: { planId: number; blockId: number }) =>
+            apiDELETE(`/workout/plans/${planId}/blocks/${blockId}`),
+        optimistic: (v) => [routinePatch(v, (p, x) => removeBlock(p, x.blockId), BLOCK_FIELDS)],
+        invalidate: settleKeys,
+        scope,
+        errorMessage: () => "Couldn’t delete the block",
+    });
+}
+
+export function useReorderPlanBlocks() {
+    return useOptimisticMutation({
+        mutationKey: ["workout", "mutations", "reorderPlanBlocks"],
+        mutationFn: ({ planId, blockIds }: { planId: number; blockIds: number[] }) =>
+            apiPUT(`/workout/plans/${planId}/blocks/reorder`, { block_ids: blockIds }),
+        optimistic: (v) => [routinePatch(v, (p, x) => reorderBlocks(p, x.blockIds), BLOCK_FIELDS)],
+        invalidate: settleKeys,
+        scope,
+        errorMessage: () => "Couldn’t reorder the blocks",
+    });
+}
+
+export function useReorderBlockExercises() {
+    return useOptimisticMutation({
+        mutationKey: ["workout", "mutations", "reorderBlockExercises"],
+        mutationFn: ({ planId, blockId, exerciseIds }: { planId: number; blockId: number; exerciseIds: number[] }) =>
+            apiPUT(`/workout/plans/${planId}/blocks/${blockId}/exercises/reorder`, { exercise_ids: exerciseIds }),
+        optimistic: (v) => [routinePatch(v, (p, x) => reorderBlockExercises(p, x.blockId, x.exerciseIds), BLOCK_FIELDS)],
         invalidate: settleKeys,
         scope,
         errorMessage: () => "Couldn’t reorder the exercises",
     });
 }
 
-export function useRemoveRoutineExercise() {
+export function useRemoveBlockExercise() {
     return useOptimisticMutation({
-        mutationKey: ["workout", "mutations", "removeRoutineExercise"],
-        mutationFn: ({ planId, exerciseId }: { planId: number; exerciseId: number }) =>
-            apiDELETE(`/workout/plans/${planId}/exercises/remove`, { data: { exercise_id: exerciseId } }),
-        optimistic: (v) => [routinePatch(v, (p) => removeExercise(p, v.exerciseId), ["exercises"])],
+        mutationKey: ["workout", "mutations", "removeBlockExercise"],
+        mutationFn: ({ planId, blockId, exerciseId }: { planId: number; blockId: number; exerciseId: number }) =>
+            apiDELETE(`/workout/plans/${planId}/blocks/${blockId}/exercises/${exerciseId}`),
+        optimistic: (v) => [routinePatch(v, (p, x) => removeBlockExercise(p, x.blockId, x.exerciseId), BLOCK_FIELDS)],
         invalidate: settleKeys,
         scope,
         errorMessage: () => "Couldn’t remove the exercise",
     });
 }
 
-type AddExerciseVars = { planId: number; exercise: Exercise; /** Put it back here (Undo of a remove). */ index?: number };
+type AddExerciseVars = { planId: number; blockId: number; exercise: Exercise; /** Put it back here (Undo of a remove). */ index?: number };
 
 /**
- * Add an exercise from the library. Shown at once (the picker has the full row); a failure rolls it
- * back with Retry. The backend appends, so a given `index` is sent as a reorder in the same call.
- * A replay after a lost answer gets "already in plan", which means it worked.
+ * Shown at once (the picker has the full row); a failure rolls it back with Retry. The backend
+ * appends, so a given `index` is sent as a reorder in the same call. A replay after a lost answer
+ * gets "already in plan", which means it worked.
  */
-export function useAddRoutineExercise() {
+export function useAddBlockExercise() {
     const qc = useQueryClient();
     return useOptimisticMutation({
-        mutationKey: ["workout", "mutations", "addRoutineExercise"],
-        mutationFn: async ({ planId, exercise, index }: AddExerciseVars) => {
+        mutationKey: ["workout", "mutations", "addBlockExercise"],
+        mutationFn: async ({ planId, blockId, exercise, index }: AddExerciseVars) => {
             try {
-                await apiPOST(`/workout/plans/${planId}/exercises/add`, { exercise_id: exercise.ID });
+                await apiPOST(`/workout/plans/${planId}/blocks/${blockId}/exercises`, { exercise_id: exercise.ID });
             } catch (err) {
                 if (!/already in plan/i.test(getApiErrorMessage(err, ""))) throw err;
             }
             if (index === undefined) return;
-            // The cache already holds the order we want, including writes queued after this one.
-            const order = findPlan(qc.getQueryData<ProgramsData>(PROGRAMS), planId)?.exercises.map((e) => e.ID);
-            if (order) await apiPUT(`/workout/plans/${planId}/exercises/reorder`, { exercise_ids: order });
+            const block = findPlan(qc.getQueryData<ProgramsData>(PROGRAMS), planId)?.blocks?.find((b) => b.id === blockId);
+            const order = block?.exercises?.map((e) => e.ID);
+            if (order) await apiPUT(`/workout/plans/${planId}/blocks/${blockId}/exercises/reorder`, { exercise_ids: order });
         },
         optimistic: () => [
             {
                 queryKey: PROGRAMS,
                 apply: (old: ProgramsData, x: AddExerciseVars) =>
-                    patchRoutine(old, x.planId, (p) => addExercise(p, x.exercise, x.index)),
+                    patchRoutine(old, x.planId, (p) => addBlockExercise(p, x.blockId, x.exercise, x.index)),
                 revert: (cur: ProgramsData, x: AddExerciseVars) =>
-                    patchRoutine(cur, x.planId, (p) => removeExercise(p, x.exercise.ID)),
+                    patchRoutine(cur, x.planId, (p) => removeBlockExercise(p, x.blockId, x.exercise.ID)),
             } satisfies CachePatch<AddExerciseVars, ProgramsData>,
         ],
         invalidate: settleKeys,
@@ -138,43 +216,8 @@ export function useAddRoutineExercise() {
     });
 }
 
-export function useSetRoutineMobility() {
-    return useOptimisticMutation({
-        mutationKey: ["workout", "mutations", "setRoutineMobility"],
-        mutationFn: ({ planId, pre, post }: { planId: number; pre: string[]; post: string[] }) =>
-            apiPUT(`/workout/plans/${planId}/planned-mobility`, { pre_mobility_items: pre, post_mobility_items: post }),
-        optimistic: (v) => [
-            routinePatch(v, (p) => ({ ...p, pre_mobility_items: v.pre, post_mobility_items: v.post }), [
-                "pre_mobility_items",
-                "post_mobility_items",
-            ]),
-        ],
-        invalidate: settleKeys,
-        scope,
-        errorMessage: () => "Couldn’t save the mobility",
-    });
-}
-
-export function useSetRoutineCardio() {
-    return useOptimisticMutation({
-        mutationKey: ["workout", "mutations", "setRoutineCardio"],
-        mutationFn: ({ planId, type, minutes }: { planId: number; type: string; minutes: number }) =>
-            apiPUT(`/workout/plans/${planId}/planned-cardio`, { type, minutes }),
-        optimistic: (v) => [
-            routinePatch(v, (p) => ({ ...p, planned_cardio_type: v.type, planned_cardio_minutes: v.minutes }), [
-                "planned_cardio_type",
-                "planned_cardio_minutes",
-            ]),
-        ],
-        invalidate: settleKeys,
-        scope,
-        errorMessage: () => "Couldn’t save cardio",
-    });
-}
-
 type DayVars = { planId: number; dayOfWeek: number };
 
-/** Put a routine on a weekday. The backend clears whichever routine had that day in the same program. */
 export function useAssignPlanDay() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "assignPlanDay"],
@@ -185,7 +228,7 @@ export function useAssignPlanDay() {
                 queryKey: PROGRAMS,
                 apply: (old: ProgramsData, x: DayVars) => assignDay(old, x.planId, x.dayOfWeek),
                 revert: (cur: ProgramsData, x: DayVars, snap: ProgramsData) =>
-                    restoreFields(cur, snap, assignAffected(snap, x.planId, x.dayOfWeek), ASSIGN_FIELDS),
+                    restoreFields(cur, snap, [x.planId], ASSIGN_FIELDS),
             } satisfies CachePatch<DayVars, ProgramsData>,
         ],
         invalidate: settleKeys,

@@ -98,7 +98,7 @@
     --animate-sheet-out: sheet-out 150ms ease-in;
     --animate-toast-in: toast-in 250ms ease-out;
     --animate-toast-out: toast-out 150ms ease-in;
-    --animate-row-loading: row-loading 1.2s ease-in-out infinite;
+    --animate-row-loading: row-loading 1.2s linear infinite;
     @keyframes row-loading {
         from { transform: translateX(-100%); }
         to { transform: translateX(300%); }
@@ -116,11 +116,13 @@
         from { transform: translateY(var(--sheet-drag, 0px)); }
         to { transform: translateY(100%); }
     }
+    /* Mobile toasts come down from the top and, when replaced, sink back behind the new one (z-stack);
+       desktop slides up from the bottom and just fades. The vars are set on the toast (Toaster.vue). */
     @keyframes toast-in {
-        from { opacity: 0; transform: translateY(0.5rem); }
+        from { opacity: 0; transform: translateY(var(--toast-enter-y, 0.5rem)); }
     }
     @keyframes toast-out {
-        to { opacity: 0; }
+        to { opacity: 0; transform: translateY(var(--toast-exit-y, 0)) scale(var(--toast-exit-scale, 1)); }
     }
 
 }
@@ -139,22 +141,22 @@
     --color-line: oklch(calc(var(--n-l) - 0.04) var(--n-c) var(--n-h));
     --color-line-strong: oklch(calc(var(--n-l) - 0.1) var(--n-c) var(--n-h));
     --color-fg: oklch(0.23 var(--t-c) var(--n-h));
-    --color-fg-muted: oklch(0.48 var(--t-c) var(--n-h));
-    --color-fg-subtle: oklch(0.6 var(--t-c) var(--n-h));
+    --color-fg-muted: oklch(0.43 var(--t-c) var(--n-h));
+    --color-fg-subtle: oklch(0.54 var(--t-c) var(--n-h));
     --color-fg-inverse: var(--color-canvas);
     --color-accent: hsl(217 85% 46%);
     --color-primary: hsl(217 85% 46%);
     --color-thumb: var(--color-surface-2);
     --color-accent-soft: color-mix(in oklab, var(--color-accent) 12%, transparent);
-    --color-success: hsl(142 70% 27%);
+    --color-success: hsl(142 64% 33%);
     --color-success-soft: color-mix(in oklab, var(--color-success) 12%, transparent);
-    --color-warn: hsl(32 95% 31%);
+    --color-warn: hsl(30 94% 42%);
     --color-warn-soft: color-mix(in oklab, var(--color-warn) 12%, transparent);
-    --color-rest-wait: hsl(22 90% 40%);
-    --color-rest-near: hsl(42 100% 29%);
-    --color-danger: hsl(0 72% 44%);
+    --color-rest-wait: hsl(22 92% 48%);
+    --color-rest-near: hsl(44 96% 40%);
+    --color-danger: hsl(0 74% 48%);
     --color-danger-soft: color-mix(in oklab, var(--color-danger) 12%, transparent);
-    --color-info: hsl(200 90% 32%);
+    --color-info: hsl(203 88% 40%);
     --color-info-soft: color-mix(in oklab, var(--color-info) 12%, transparent);
     --color-macro-calories: #ea580c;
     --color-macro-protein: #2563eb;
@@ -247,3 +249,9 @@
 }
 /* Pair with app-content for multi-column workspaces (route meta `wide`, e.g. diet/log). */
 @utility app-content-wide { --content-max: var(--spacing-content-wide); }
+
+/* Grayscale smoothing thins dark text on a light background: only use it in dark mode. */
+:root:not([data-theme="light"]) body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}

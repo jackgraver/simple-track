@@ -33,6 +33,7 @@ import {
 } from "../domain/weightProgression";
 import { useGymWeightPrefs } from "./useGymWeightPrefs";
 import type { SetSide } from "~/types/workout";
+import { sideStarts } from "../domain/sideStarts";
 import {
     carriedSideWeight,
     defaultFirstSide,
@@ -75,6 +76,8 @@ export type ExerciseLoggingSessionViewModel = {
     currentWeightSetup: string;
     notes: string;
     weightProgression: WeightProgression | null;
+    /** The draft's side (bilateral: the exercise) has a set today, so the go up / stay choice is closed. */
+    draftSideStarted: boolean;
     editingSetIndex: number | null;
     weightIncrement: number;
     stepWeight: (direction: "plus" | "minus") => void;
@@ -103,11 +106,13 @@ export type ExerciseLoggingSessionViewModel = {
  */
 export function useExerciseLoggingSession(options: {
     exerciseGroup: ComputedRef<ExerciseGroup | null>;
+    logBlockId?: ComputedRef<number | null>;
     pending: Ref<boolean>;
     offset: ComputedRef<number>;
     router: Router;
 }): ExerciseLoggingSessionViewModel {
     const { exerciseGroup, pending, offset, router } = options;
+    const logBlockId = () => options.logBlockId?.value ?? null;
     const loggingRoute = () => ({
         name: "logging" as const,
         query: buildLoggingListQuery(offset.value),
@@ -131,6 +136,8 @@ export function useExerciseLoggingSession(options: {
     const currentReps = ref(0);
     const currentWeightSetup = ref("");
     const weightProgression = ref<WeightProgression | null>(null);
+    /** Each side's own opening weight when last session's sides differed (see `sideStarts`), else null. */
+    const startsBySide = ref<ReturnType<typeof sideStarts>>(null);
     const editingSetIndex = ref<number | null>(null);
     const { weightIncrement, setWeightIncrement } = useGymWeightPrefs();
 
@@ -171,6 +178,7 @@ export function useExerciseLoggingSession(options: {
         deriveSetRows(exerciseGroup.value?.logged?.sets, intents.value, {
             date: date.value,
             exercise_id: exerciseIdentity.value,
+            log_block_id: logBlockId(),
         }),
     );
 
@@ -236,7 +244,7 @@ export function useExerciseLoggingSession(options: {
     const draftStorageKey = computed(
         () =>
             userKey(
-                `gym-draft:v2:date:${date.value}:exercise:${exerciseIdentity.value}`,
+                `gym-draft:v2:date:${date.value}:exercise:${exerciseIdentity.value}:block:${logBlockId() ?? ""}`,
             ) ?? "",
     );
 
@@ -287,10 +295,25 @@ export function useExerciseLoggingSession(options: {
     const applyCarriedSideWeight = () => {
         const side = currentSide.value;
         const carried = side ? carriedSideWeight(loggedSets.value, side) : null;
-        if (!carried) return;
-        currentWeight.value = carried.weight;
-        currentWeightSetup.value = carried.weight_setup;
+        if (carried) {
+            currentWeight.value = carried.weight;
+            currentWeightSetup.value = carried.weight_setup;
+            return;
+        }
+        // A side with nothing logged today opens at its own weight from last session, when the
+        // sides differed there (so the left starts where the left finished, not at the weaker right).
+        const start = side ? startsBySide.value?.[side] : null;
+        if (!side || !start || sideStartedToday(side)) return;
+        weightProgression.value = start.progression;
+        currentWeight.value = start.progression?.nextWeight ?? start.weight;
+        currentWeightSetup.value = start.weightSetup;
     };
+
+    /** Has `side` (bilateral: anything) been logged today? Once it has, its weight is the draft's to carry. */
+    const sideStartedToday = (side: SetSide | null) =>
+        loggedSets.value.some((s) => side == null || s.side == null || s.side === side);
+    /** The weight choice (go up / stay) is open until the draft's side has its first set. */
+    const draftSideStarted = computed(() => sideStartedToday(currentSide.value));
 
     /**
      * Point the draft's reps at the next set's starting reps (see `initialReps`, the only reps rule):
@@ -330,6 +353,13 @@ export function useExerciseLoggingSession(options: {
                 : null;
         currentWeight.value = weightProgression.value?.nextWeight ?? weight;
         currentWeightSetup.value = weightSetup;
+        // Kept even with sets logged today, so a side not yet started after a reload mid-session still
+        // opens at its own weight (applyCarriedSideWeight skips sides that already have a set today).
+        startsBySide.value = sideStarts(
+            group.previous?.sets,
+            group.previous?.exercise?.rep_rollover,
+            WEIGHT_PROGRESSION_INCREASE_LBS,
+        );
         applyCarriedSideWeight();
         seedReps();
         draftDirty.value = false;
@@ -338,7 +368,7 @@ export function useExerciseLoggingSession(options: {
             // Coming back before set 1 with one of the two weights (go up / stay): keep the choice.
             const p = weightProgression.value;
             const stillChoosing =
-                p != null && loggedSets.value.length === 0 && [p.previousWeight, p.nextWeight].includes(currentWeight.value);
+                p != null && !draftSideStarted.value && [p.previousWeight, p.nextWeight].includes(currentWeight.value);
             if (!stillChoosing) weightProgression.value = null;
             if (editingSetIndex.value != null && !loggedSets.value[editingSetIndex.value]) {
                 editingSetIndex.value = null;
@@ -398,7 +428,7 @@ export function useExerciseLoggingSession(options: {
      */
     const syncNotes = (day: string, exerciseId: number, afterSet = false) => {
         const saved = exerciseGroup.value?.logged?.notes ?? "";
-        const vars = { date: day, exercise_id: exerciseId, notes: notes.value };
+        const vars = { date: day, exercise_id: exerciseId, log_block_id: logBlockId(), notes: notes.value };
         if (notes.value === saved || notesSavePending(qc, vars)) return;
         // Without a logged exercise there is nothing to attach notes to yet; the first set does it.
         if (!afterSet && !exerciseGroup.value?.logged && loggedSets.value.length === 0) return;
@@ -534,6 +564,7 @@ export function useExerciseLoggingSession(options: {
                 client_id: clientId,
                 date: day,
                 exercise_id: exerciseId,
+                log_block_id: logBlockId(),
                 created_at: new Date().toISOString(),
                 ...fields,
                 ...(pairId && { pair_id: pairId }),
@@ -607,7 +638,7 @@ export function useExerciseLoggingSession(options: {
      */
     const saveEditedSet = (row: LoggedSetWithStatus, day: string, exerciseId: number, fields: SetFields) => {
         if (row.status === "error" && runRetry(row.key, fields)) return;
-        updateSet.mutate({ client_id: row.key, date: day, exercise_id: exerciseId, ...fields });
+        updateSet.mutate({ client_id: row.key, date: day, exercise_id: exerciseId, log_block_id: logBlockId(), ...fields });
     };
 
     const retrySet = (setIndex: number) => {
@@ -644,7 +675,7 @@ export function useExerciseLoggingSession(options: {
         const wasEditing = editingSetIndex.value === setIndex;
         if (wasEditing) editingSetIndex.value = null;
         else if (editingSetIndex.value != null && editingSetIndex.value > setIndex) editingSetIndex.value--;
-        deleteSetMutation.mutate({ client_id: row.key, date: date.value, exercise_id: exerciseId });
+        deleteSetMutation.mutate({ client_id: row.key, date: date.value, exercise_id: exerciseId, log_block_id: logBlockId() });
         if (wasEditing) {
             // Leave the deleted set's values behind: go back to this session's last set, as on cancel.
             editingSide.value = null;
@@ -696,7 +727,7 @@ export function useExerciseLoggingSession(options: {
     // Keeps `weightProgression` so the choice can be flipped back until the first set is logged.
     const chooseWeightProgression = (choice: "up" | "stay") => {
         const p = weightProgression.value;
-        if (!p || loggedSets.value.length > 0) return;
+        if (!p || draftSideStarted.value) return;
         updateWeightAndDefaultReps(choice === "up" ? p.nextWeight : p.previousWeight);
     };
 
@@ -712,6 +743,7 @@ export function useExerciseLoggingSession(options: {
         currentWeightSetup,
         notes,
         weightProgression,
+        draftSideStarted,
         editingSetIndex,
         weightIncrement,
         stepWeight,

@@ -1,5 +1,5 @@
 // Package twousers is the two-user Postgres test harness for ownership tests
-// (docs/multi-user/README.md "Rules for every lane": Alice's data, Bob's token).
+// (docs/ARCHITECTURE.md "Rules for new code": Alice's data, Bob's token).
 //
 //	h := twousers.New(t)                       // skipped without TEST_DATABASE_URL (fails in CI)
 //	api := h.Router(func(g *gin.RouterGroup) { water.RegisterWaterRoutes(g.Group("/water")) })

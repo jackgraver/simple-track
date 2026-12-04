@@ -53,7 +53,7 @@ func TestSwitchPlan_updatesPlanAndReturnsView(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	today := clock.ZerodTime(0)
 	dow := int(today.Weekday())
-	plan := models.WorkoutPlan{Name: "Legs", DayOfWeek: &dow, PlannedCardioType: "Run", PlannedCardioMinutes: 30}
+	plan := models.WorkoutPlan{Name: "Legs", DayOfWeek: &dow}
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -75,13 +75,6 @@ func TestSwitchPlan_updatesPlanAndReturnsView(t *testing.T) {
 	}
 	if res.Day.WorkoutPlanID == nil || *res.Day.WorkoutPlanID != plan.ID {
 		t.Fatalf("day plan %+v", res.Day.WorkoutPlanID)
-	}
-	if res.PlannedCardio == nil {
-		t.Fatal("expected planned cardio")
-	}
-	cardio, ok := res.PlannedCardio.(map[string]any)
-	if !ok || cardio["minutes"] != 30 {
-		t.Fatalf("planned cardio %+v", res.PlannedCardio)
 	}
 	if len(res.PlannedExercises) != 1 || res.PlannedExercises[0].Planned.Name != "Squat" {
 		t.Fatalf("planned exercises %+v", res.PlannedExercises)

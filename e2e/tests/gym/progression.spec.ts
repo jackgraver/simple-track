@@ -54,13 +54,10 @@ test.describe('gym progression', { tag: ['@gym'] }, () => {
     await expect(sets(page)).toHaveCount(0);
   });
 
-  // Bug (e2e/notes/gym-tracking.md): the "All" range builds "No data in the this exercise".
   test('the empty state reads correctly for the "All" range', async ({ page }) => {
-    test.fail(true, 'copy bug "No data in the this exercise", see e2e/notes/gym-tracking.md');
     await openExercise(page, 'Leg Curl');
     await control(page, 'Range').getByRole('button', { name: 'All' }).click();
-    await expect(page.getByText(/^No data /)).toBeVisible();
-    await expect(page.getByText(/the this/)).toHaveCount(0, { timeout: 1_000 });
+    await expect(page.getByText('No data yet')).toBeVisible();
   });
 
   test('switching exercise swaps the data', async ({ page, api }) => {

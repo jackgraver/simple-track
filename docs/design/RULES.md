@@ -2,7 +2,7 @@
 
 Apply these to **any** change that touches `frontend/src/**/*.vue` or UI-facing `.ts`, in any
 project. Background: [PRINCIPLES.md](PRINCIPLES.md), [TOKENS.md](TOKENS.md),
-[PRIMITIVES.md](PRIMITIVES.md). Migration tracking lives in `docs/projects/ui-overhaul/`.
+[PRIMITIVES.md](PRIMITIVES.md).
 
 ## Rules
 1. **Tokens only.** No hex/rgb/hsl literals, no Tailwind palette classes (`zinc-*`, `green-*`,

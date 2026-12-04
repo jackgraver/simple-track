@@ -120,7 +120,7 @@ async function confirmDelete(index: number) {
                     <span v-else-if="diff(index).text" class="text-sm font-medium tabular-nums" :class="diff(index).tone">{{ diff(index).text }}</span>
                     <span
                         aria-hidden="true"
-                        class="flex shrink-0 items-center transition-colors duration-100"
+                        class="ml-4 flex shrink-0 items-center transition-colors duration-100"
                         :class="editingIndex === index ? 'text-accent' : 'text-fg-muted hover:text-fg'"
                     >
                         <Pencil class="size-5" />

@@ -150,6 +150,38 @@ onBeforeUnmount(() => {
     window.clearTimeout(clearTimer);
 });
 
+// With the add field focused, a tap on a row ticks it without taking focus, so the keyboard stays up.
+// A tap that turns into a scroll gets pointercancel and ticks nothing.
+const TAP_SLOP_PX = 10;
+let tap: { pointerId: number; key: string; x: number; y: number } | null = null;
+let swallowClickUntil = 0;
+
+function onListPointerdown(event: PointerEvent) {
+    if (!inputFocused.value) return;
+    const row = (event.target as HTMLElement).closest<HTMLElement>("[data-row-key]");
+    if (!row?.dataset.rowKey) return;
+    event.preventDefault();
+    tap = { pointerId: event.pointerId, key: row.dataset.rowKey, x: event.clientX, y: event.clientY };
+}
+
+function onListPointerup(event: PointerEvent) {
+    const start = tap;
+    tap = null;
+    if (!start || start.pointerId !== event.pointerId) return;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_SLOP_PX) return;
+    const item = items.value.find((row) => rowKey(row) === start.key);
+    if (!item) return;
+    onItemCheck(item, !isChecked(item));
+    swallowClickUntil = performance.now() + 600;
+}
+
+function onListClickCapture(event: MouseEvent) {
+    if (performance.now() > swallowClickUntil) return;
+    swallowClickUntil = 0;
+    event.preventDefault();
+    event.stopPropagation();
+}
+
 function acceptSuggestion() {
     if (!activeSuggestion.value) return;
     newItem.value = activeSuggestion.value;
@@ -219,10 +251,19 @@ function onInputKeydown(event: KeyboardEvent) {
         <SkeletonList v-else-if="showSkeleton" :rows="5" :leading="false" />
         <!-- Items and the add row share one gap, so every row sits the same distance from the next. -->
         <div v-else-if="!isPending" class="flex flex-col gap-1.5">
-            <ul v-if="items.length" class="m-0 flex list-none flex-col gap-1.5 p-0">
+            <ul
+                v-if="items.length"
+                class="m-0 flex list-none flex-col gap-1.5 p-0"
+                @pointerdown="onListPointerdown"
+                @pointerup="onListPointerup"
+                @pointercancel="tap = null"
+                @mousedown="inputFocused && $event.preventDefault()"
+                @click.capture="onListClickCapture"
+            >
                 <GroceryRow
                     v-for="item in items"
                     :key="rowKey(item)"
+                    :data-row-key="rowKey(item)"
                     kind="item"
                     :checked="isChecked(item)"
                     :label="`Complete ${item.name}`"

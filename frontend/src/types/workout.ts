@@ -18,11 +18,23 @@ export interface WorkoutPlan extends BaseModel {
     workout_program_id?: number | null;
     day_of_week: number | null; // 0=Sunday, 1=Monday, ..., 6=Saturday, null=unassigned
     assigned_days?: number[];
-    planned_cardio_type?: string;
-    planned_cardio_minutes?: number;
-    pre_mobility_items?: string[];
-    post_mobility_items?: string[];
+    assigned_at?: Record<number, string>;
+    blocks?: PlanBlock[];
     exercises: Exercise[];
+}
+
+export type BlockType = "mobility" | "lifts" | "cardio";
+
+export interface PlanBlock {
+    id: number;
+    workout_plan_id: number;
+    position: number;
+    type: BlockType;
+    label: string;
+    mobility_items?: string[];
+    cardio_type?: string | null;
+    cardio_minutes?: number | null;
+    exercises?: Exercise[];
 }
 
 export interface WorkoutProgram extends BaseModel {
@@ -53,6 +65,7 @@ export type SetSide = "left" | "right";
 
 export interface LoggedExercise extends BaseModel {
     workout_log_id: number;
+    log_block_id?: number | null;
     exercise_id: number;
     exercise: Exercise;
     sets: LoggedSet[];
@@ -92,26 +105,17 @@ export const DEFAULT_EXERCISE_LOAD_TYPE: ExerciseLoadType =
 
 export interface Cardio extends BaseModel {
     workout_log_id: number;
+    log_block_id?: number | null;
     minutes: number;
     type: string;
     notes: string;
-}
-
-export interface MobilityRoutine {
-    title: string;
-    items: string[];
-}
-
-export interface MobilityLogged extends MobilityRoutine {
-    checked: string[];
 }
 
 export interface WorkoutLog extends BaseModel {
     date: string; // ISO string for time.Time
     workout_plan_id?: number | null;
     workout_plan?: WorkoutPlan | null;
+    workout_plans?: WorkoutPlan[];
     exercises: LoggedExercise[];
     cardio?: Cardio | null;
-    pre_mobility_checked?: string[];
-    post_mobility_checked?: string[];
 }

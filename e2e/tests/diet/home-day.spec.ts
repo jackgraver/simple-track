@@ -74,11 +74,9 @@ test.describe('diet home: week strip', { tag: ['@diet'] }, () => {
     await expect(page).not.toHaveURL(/offset=/);
   });
 
-  // BUG (notes/diet-home.md, "week strip creates future days"): `GET /diet/logs/today` creates the day
-  // row with the plan in force right now, and the strip reads Fri and Sat too. prefetchDays.ts leaves
-  // future days out for exactly this reason ("an early fetch would pin tomorrow's plan"), but the strip
-  // does not. Intended: looking at the week writes nothing for days that have not happened.
-  test.fail('viewing the week creates no rows for future days', async ({ page, db }) => {
+  // `GET /diet/logs/today` creates the day row with the plan in force now, so the strip must not read
+  // future days (simple-track-43).
+  test('viewing the week creates no rows for future days', async ({ page, db }) => {
     await page.goto('/diet');
     await expect(tile(page, /^Saturday, January 17/)).toBeVisible(); // the strip has loaded all 7 days
     const { rows } = await db.query(`SELECT count(*)::int AS n FROM days WHERE date >= '2026-01-16'`);
@@ -117,11 +115,11 @@ test.describe('diet home: water', { tag: ['@diet'] }, () => {
   });
 });
 
-// The day view and the week strip load the same `GET /diet/logs/today?offset=N` (7 days, one shared
-// query for the selected day). Queries retry twice on 5xx (3 attempts, ~1s then ~2s backoff), and each
-// day read is one `days` SELECT, so a fault with `times: 7 * 3` fails every attempt of every day and is
-// used up exactly; which request takes which hit does not matter.
-const DAYS = 7;
+// The day view and the week strip load the same `GET /diet/logs/today?offset=N` (Sun to Thu: the strip
+// skips future days, and the selected day's query is shared). Queries retry twice on 5xx (3 attempts,
+// ~1s then ~2s backoff), and each day read is one `days` SELECT, so a fault with `times: 5 * 3` fails
+// every attempt of every day and is used up exactly; which request takes which hit does not matter.
+const DAYS = 5;
 const ATTEMPTS = 3;
 
 test.describe('diet home: load error', { tag: ['@diet'] }, () => {

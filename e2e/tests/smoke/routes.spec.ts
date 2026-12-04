@@ -10,7 +10,6 @@ const routes = [
   '/gym',
   '/gym/plans',
   '/gym/logging',
-  '/gym/logging/cardio',
   '/gym/progression',
   '/gym/weight',
   '/gym/steps',

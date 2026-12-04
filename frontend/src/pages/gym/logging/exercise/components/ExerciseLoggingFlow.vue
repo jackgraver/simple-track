@@ -2,14 +2,15 @@
 import { computed, defineAsyncComponent, h, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
+import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { DEFAULT_EXERCISE_LOAD_TYPE, type ExerciseLoadType } from "~/types/workout";
 import { ChartLine } from "lucide-vue-next";
 import { Button, IconButton, SegmentedControl, Skeleton } from "~/shared/ui";
 import type { SetSide } from "~/types/workout";
 import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";
-import { formatSets } from "../../domain/workoutSteps";
-import { findExerciseGroupByExerciseId, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
+import { formatSets } from "../../domain/formatSets";
+import { findBlockExercise, parseBlockRef, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
 import { previousRepsForSetAtWeight } from "../domain/loggedSetDefaults";
 import {
     formatExerciseWeightSetup,
@@ -24,6 +25,7 @@ import {
     isOpen,
     pairSets,
     previousSideSet,
+    defaultFirstSide,
     recommendedFirstSide,
     setsForProgression,
     sideLabel,
@@ -53,14 +55,16 @@ const route = useRoute();
 const router = useRouter();
 const { offset, goBackToLogging } = useLoggingRouteContext();
 const store = useWorkoutStore(offset);
-const { log, pending } = store;
+const { blocks, pending } = store;
 
 const exerciseId = computed(() => parseExerciseIdParam(route));
-const exerciseGroup = computed(() => {
+const found = computed(() => {
     if (exerciseId.value == null || pending.value) return null;
-    return findExerciseGroupByExerciseId(log.value, exerciseId.value);
+    return findBlockExercise(blocks.value, exerciseId.value, parseBlockRef(route));
 });
-const session = useExerciseLoggingSession({ exerciseGroup, pending, offset, router });
+const exerciseGroup = computed(() => found.value?.group ?? null);
+const logBlockId = computed(() => found.value?.block.id ?? null);
+const session = useExerciseLoggingSession({ exerciseGroup, logBlockId, pending, offset, router });
 
 /* ---------- exercise facts ---------- */
 const exercise = computed(() => session.exerciseGroup?.planned ?? session.exerciseGroup?.logged?.exercise ?? null);
@@ -146,11 +150,15 @@ watch(exerciseId, () => {
     extraSetOpen.value = false;
 });
 
+const restTimer = useGlobalRestTimer();
+
 /* ---------- first side (unilateral) ---------- */
 // Asked on entering a unilateral exercise that has no sets yet, before anything can be logged. Asked
 // once per visit: deleting every set later doesn't bring it back. ✕ or Esc backs out to the list.
 const sideAskedFor = ref<string | null>(null);
 const recommendedSide = computed(() => recommendedFirstSide(previousSets.value));
+// No weaker side to recommend (no complete pair, or an even one): fall back to last session's first side.
+const lastFirstSide = computed(() => (previousSets.value?.length ? defaultFirstSide(previousSets.value) : null));
 const needsFirstSide = computed(
     () =>
         exerciseId.value != null &&
@@ -161,9 +169,15 @@ const needsFirstSide = computed(
 const askFirstSide = async () => {
     sideAskedFor.value = String(exerciseId.value);
     const side = await dialogManager.custom<SetSide>({
-        title: "Which side first?",
+        title: "Please select starting side",
         component: FirstSideDialog,
-        componentProps: { side: recommendedSide.value ?? session.currentSide ?? "left", recommended: recommendedSide.value },
+        // A blocking question: a centred dialog on phones too, not the swipe-away bottom sheet.
+        presentation: "dialog",
+        componentProps: {
+            side: recommendedSide.value ?? session.currentSide ?? "left",
+            recommended: recommendedSide.value,
+            lastTime: recommendedSide.value ? null : lastFirstSide.value,
+        },
     });
     if (side == null) {
         goBackToLogging();
@@ -233,8 +247,12 @@ const finish = async () => {
         if (action === "retry") session.retryUnsaved();
         return;
     }
-    // Back to the session list, where the next exercise is waiting.
-    if (session.finishLogging()) goBackToLogging();
+    // Back to the session list, where the next exercise is waiting. A unilateral's clock has been
+    // counting from its first side; finishing it restarts the rest from 0:00.
+    if (session.finishLogging()) {
+        if (session.unilateral) restTimer.start(exerciseName.value);
+        goBackToLogging();
+    }
 };
 
 const openPlatesDialog = async () => {
@@ -257,7 +275,7 @@ const openPlatesDialog = async () => {
 // A weight typed in the sheet that's neither of the two ends the choice.
 const progressionChoice = computed(() => {
     const p = session.weightProgression;
-    if (!p || session.loggedSets.length > 0) return null;
+    if (!p || session.draftSideStarted) return null;
     return session.currentWeight === p.nextWeight || session.currentWeight === p.previousWeight ? p : null;
 });
 
@@ -292,7 +310,7 @@ const openProgression = () => {
 </script>
 
 <template>
-    <div class="flex w-full flex-col gap-4 pb-6">
+    <div class="flex w-full flex-col gap-7 pb-6">
         <LoggingHeader
             :title="exerciseName"
             :subtitle="
@@ -335,8 +353,12 @@ const openProgression = () => {
                 @update:model-value="session.setSide"
             />
         </section>
-        <section v-if="showSlider" class="flex flex-col gap-1" aria-label="Reps">
-            <p class="m-0 text-xs font-semibold tracking-wide uppercase" :class="editing ? 'text-accent' : 'text-fg-muted'">
+        <section v-if="showSlider" class="relative" aria-label="Reps">
+            <!-- Sits in the empty space beside the big number (which is always centred), level with it. -->
+            <p
+                class="absolute top-0 left-0 m-0 flex h-8 max-w-[calc(50%-4rem)] items-center text-xs leading-tight font-semibold tracking-wide uppercase"
+                :class="editing ? 'text-accent' : 'text-fg-muted'"
+            >
                 {{ editing ? `Editing set ${session.currentSetNumber}${sideSuffix}` : "Reps" }}
             </p>
             <NumberSlider
@@ -350,13 +372,22 @@ const openProgression = () => {
         </section>
 
         <!-- Pinned above the tab bar so Log/Finish stays on screen on short phones. -->
-        <div class="sticky bottom-at-tabbar z-raised -mx-4 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:p-0">
+        <div class="sticky bottom-at-tabbar z-raised -mx-4 -mt-5 -mb-2 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:-mt-3 lg:mb-0 lg:p-0">
             <Button v-if="showSlider" variant="primary" size="lg" block @click="logSet">
                 {{
                     editing
                         ? `Save Set ${session.currentSetNumber}${sideSuffix}`
                         : `Log Set ${session.currentSetNumber}${sideSuffix}`
                 }}
+            </Button>
+            <!-- Phone, before the first set: the header only has the menu, so offer the way out of a wrong pick. -->
+            <Button
+                v-if="setupExpanded && !editing"
+                variant="ghost"
+                class="self-center lg:hidden"
+                @click="goBackToLogging"
+            >
+                Pick a different exercise
             </Button>
             <Button v-if="plannedDone && !editing && !extraSetOpen" variant="primary" size="lg" block @click="finish">
                 Finish {{ exerciseName }}
@@ -381,7 +412,7 @@ const openProgression = () => {
                 }}
             </Button>
         </div>
-        <div class="mt-4 flex flex-col gap-4 border-t border-dashed border-line pt-6">
+        <div class="flex flex-col gap-7">
             <TodayVsLastList
                 :sets="session.loggedSets"
                 :previous="previousSets"

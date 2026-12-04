@@ -39,6 +39,43 @@ func DatesWithLoggedSets(ctx context.Context, start, end time.Time) ([]time.Time
 	return out, nil
 }
 
+// Deleted routines still name their logs.
+func LogPlanNames(ctx context.Context, start, end time.Time) (map[time.Time][]string, error) {
+	uid, err := callerID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		D    time.Time `gorm:"column:d"`
+		Name *string   `gorm:"column:name"`
+	}
+	err = database.From(ctx).WithContext(ctx).Raw(`
+		SELECT workout_logs.date AS d, workout_plans.name AS name
+		FROM workout_logs
+		LEFT JOIN workout_log_plans ON workout_log_plans.workout_log_id = workout_logs.id AND workout_log_plans.user_id = ?
+		LEFT JOIN workout_plans ON workout_plans.user_id = ?
+			AND workout_plans.id = COALESCE(workout_log_plans.workout_plan_id, workout_logs.workout_plan_id)
+		WHERE workout_logs.user_id = ? AND workout_logs.deleted_at IS NULL
+			AND workout_logs.date >= ? AND workout_logs.date <= ?
+		ORDER BY workout_logs.date ASC, workout_log_plans.position ASC
+		`, uid, uid, uid, start, end).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := map[time.Time][]string{}
+	for _, row := range rows {
+		names := out[row.D]
+		if names == nil {
+			names = []string{}
+		}
+		if row.Name != nil {
+			names = append(names, *row.Name)
+		}
+		out[row.D] = names
+	}
+	return out, nil
+}
+
 func DeleteLoggedSet(ctx context.Context, setID uint) error {
 	res, err := DeleteSet(ctx, SetRef{ID: setID})
 	if err != nil {
@@ -71,12 +108,14 @@ func (r SetRef) where(ctx context.Context, tx *gorm.DB) *gorm.DB {
 type CreateSetInput struct {
 	ClientID     string
 	WorkoutLogID uint
-	ExerciseID   uint
-	Reps         uint
-	Weight       float32
-	WeightSetup  string
-	Side         *string
-	PairID       *string
+	// LogBlockID is the lifts block to log in; nil lets liftsBlockFor pick it.
+	LogBlockID  *uint
+	ExerciseID  uint
+	Reps        uint
+	Weight      float32
+	WeightSetup string
+	Side        *string
+	PairID      *string
 }
 
 type CreateSetResult struct {
@@ -105,7 +144,11 @@ func CreateSet(ctx context.Context, in CreateSetInput) (CreateSetResult, error) 
 			return err
 		}
 
-		parentID, err := upsertAndLockParent(ctx, tx, in.WorkoutLogID, in.ExerciseID)
+		blockID, err := liftsBlockFor(ctx, tx, in.WorkoutLogID, in.ExerciseID, in.LogBlockID)
+		if err != nil {
+			return err
+		}
+		parentID, err := upsertAndLockParent(ctx, tx, in.WorkoutLogID, blockID, in.ExerciseID)
 		if err != nil {
 			return err
 		}
@@ -152,15 +195,15 @@ func CreateSet(ctx context.Context, in CreateSetInput) (CreateSetResult, error) 
 	return out, err
 }
 
-// upsertAndLockParent returns the live logged_exercise for (workout log, exercise), creating it
+// upsertAndLockParent returns the live logged_exercise for (log block, exercise), creating it
 // if needed, and holds a KEY SHARE lock on it until the transaction ends. DeleteSet takes FOR
 // UPDATE on the parent before deciding to delete it, so the two serialize: either the delete sees
 // this transaction's set and keeps the parent, or it deletes the parent first and the lock here
 // finds no row, in which case the upsert runs again and creates a fresh parent. Without the lock
 // a racing delete of the last set would cascade away a set this transaction already committed.
-func upsertAndLockParent(ctx context.Context, tx *gorm.DB, workoutLogID, exerciseID uint) (uint, error) {
+func upsertAndLockParent(ctx context.Context, tx *gorm.DB, workoutLogID, blockID, exerciseID uint) (uint, error) {
 	for attempt := 0; attempt < 5; attempt++ {
-		parentID, _, err := upsertLoggedExercise(ctx, tx, workoutLogID, exerciseID, "")
+		parentID, _, err := upsertLoggedExercise(ctx, tx, workoutLogID, blockID, exerciseID, "")
 		if err != nil {
 			return 0, err
 		}
@@ -179,7 +222,7 @@ func upsertAndLockParent(ctx context.Context, tx *gorm.DB, workoutLogID, exercis
 }
 
 // findReplay returns the set already stored under in.ClientID, if any. It fails with
-// ErrClientIDConflict when that set belongs to another workout log or exercise.
+// ErrClientIDConflict when that set belongs to another workout log, exercise or requested block.
 func findReplay(ctx context.Context, tx *gorm.DB, in CreateSetInput) (CreateSetResult, bool, error) {
 	var set models.LoggedSet
 	if err := tx.Scopes(database.Owned(ctx)).Where("client_id = ?", in.ClientID).Limit(1).Find(&set).Error; err != nil {
@@ -189,11 +232,12 @@ func findReplay(ctx context.Context, tx *gorm.DB, in CreateSetInput) (CreateSetR
 		return CreateSetResult{}, false, nil
 	}
 	var parent models.LoggedExercise
-	if err := tx.Unscoped().Scopes(database.Owned(ctx)).Select("id", "workout_log_id", "exercise_id").
+	if err := tx.Unscoped().Scopes(database.Owned(ctx)).Select("id", "workout_log_id", "exercise_id", "log_block_id").
 		First(&parent, set.LoggedExerciseID).Error; err != nil {
 		return CreateSetResult{}, false, err
 	}
-	if parent.WorkoutLogID != in.WorkoutLogID || parent.ExerciseID != in.ExerciseID {
+	otherBlock := in.LogBlockID != nil && (parent.LogBlockID == nil || *parent.LogBlockID != *in.LogBlockID)
+	if parent.WorkoutLogID != in.WorkoutLogID || parent.ExerciseID != in.ExerciseID || otherBlock {
 		return CreateSetResult{}, false, ErrClientIDConflict
 	}
 	return CreateSetResult{Set: set, LoggedExerciseID: parent.ID}, true, nil

@@ -2,6 +2,7 @@
 import { offsetToDate } from "~/api/workout/dates";
 import { computed, ref } from "vue";
 import { ArrowLeftRight, Check, ChevronDown, Moon, Plus } from "lucide-vue-next";
+import { isPlanSetUp, logPlans, planNames } from "~/pages/gym/plans/domain/week";
 import { useSwitchWorkoutPlan } from "~/api/workout/queries";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
@@ -9,7 +10,7 @@ import SwitchWorkoutPlanDialog from "~/pages/gym/components/SwitchWorkoutPlanDia
 import StepMarker from "~/pages/gym/components/StepMarker.vue";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import { useWorkoutStore } from "~/pages/gym/logging/store/useWorkoutStore";
-import { buildWorkoutSteps, nextStepIndex } from "~/pages/gym/logging/domain/workoutSteps";
+import { blockName, blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex } from "~/pages/gym/logging/domain/blocks";
 import { Button, Card, ErrorState, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
 import { weekdayLong, type useGymWeek } from "./useGymWeek";
 
@@ -20,27 +21,20 @@ const store = useWorkoutStore(() => props.offset);
 const switchPlan = useSwitchWorkoutPlan();
 const showSkeleton = useDelayedFlag(() => store.pending.value);
 
-const plan = computed(() => store.data.value?.day?.workout_plan ?? null);
-const steps = computed(() =>
-    buildWorkoutSteps({
-        log: store.log.value,
-        plannedCardio: store.plannedCardio.value,
-        loggedCardio: store.loggedCardio.value,
-        plannedPreMobility: store.plannedPreMobility.value,
-        loggedPreMobility: store.loggedPreMobility.value,
-        plannedPostMobility: store.plannedPostMobility.value,
-        loggedPostMobility: store.loggedPostMobility.value,
-    }),
-);
+const plans = computed(() => logPlans(store.data.value?.day));
+const plan = computed(() => plans.value[0] ?? null);
+const title = computed(() => planNames(plans.value));
+const steps = computed(() => buildBlockSteps(store.blocks.value));
 const listOpen = ref(false);
-const next = computed(() => nextStepIndex(steps.value));
+const next = computed(() => nextBlockIndex(steps.value));
 const doneCount = computed(() => steps.value.filter((s) => s.done).length);
 
-type Phase = "rest" | "fresh" | "progress" | "complete";
+type Phase = "unset" | "rest" | "fresh" | "progress" | "complete";
 const phase = computed<Phase>(() => {
+    if (plans.value.length && !plans.value.some(isPlanSetUp) && !steps.value.length) return "unset";
     if (!steps.value.length) return "rest";
     if (next.value === -1) return "complete";
-    return doneCount.value > 0 ? "progress" : "fresh";
+    return store.blocks.value.some(blockStarted) ? "progress" : "fresh";
 });
 
 const selected = computed(() => props.week.selected.value);
@@ -59,23 +53,29 @@ const dateLine = computed(() =>
 );
 
 const scheduled = computed(() => props.week.scheduledFor(selected.value));
+const isOn = (id: number) => plans.value.some((p) => p.ID === id);
 const swappedFrom = computed(() =>
-    scheduled.value && plan.value && scheduled.value.ID !== plan.value.ID ? scheduled.value.name : null,
+    plans.value.length && scheduled.value.length && !scheduled.value.some((s) => isOn(s.ID))
+        ? planNames(scheduled.value)
+        : null,
 );
 
-const counts = computed(() => {
-    const lifts = steps.value.filter((s) => s.kind === "lift").length;
-    const parts: string[] = [];
-    if (lifts) parts.push(`${lifts} ${lifts === 1 ? "lift" : "lifts"}`);
-    for (const s of steps.value) if (s.kind !== "lift") parts.push(s.name);
-    return parts.join(" · ");
-});
+const counts = computed(() =>
+    store.blocks.value
+        .map((b) => {
+            const n = b.exercises?.length ?? 0;
+            return b.type === "lifts" && !b.label.trim() ? `${n} ${n === 1 ? "lift" : "lifts"}` : blockName(b);
+        })
+        .join(" · "),
+);
+const stepType = (s: { type: keyof typeof blockTypeLabel; name: string }) =>
+    s.name === blockTypeLabel[s.type] ? null : blockTypeLabel[s.type];
 
 const nextUp = computed(() => {
     const n = props.week.nextScheduled.value;
     if (!n) return null;
     const when = n.inDays === 1 ? "tomorrow" : weekdayLong(n.date);
-    return `Next up: ${n.plan.name}, ${when}`;
+    return `Next up: ${planNames(n.plans)}, ${when}`;
 });
 
 const isFuture = computed(() => props.offset < 0);
@@ -86,20 +86,25 @@ const primaryLabel = computed(() => {
     return props.offset === 0 ? "Start workout" : "Log this workout";
 });
 
+const setupRoute = computed(() => {
+    const p = plan.value;
+    if (!p?.workout_program_id) return { name: "gym-plans" };
+    return { name: "gym-program-day-detail", params: { programId: String(p.workout_program_id), id: String(p.ID) } };
+});
+
 const loggingRoute = computed(() => ({
     name: "logging",
     query: props.offset === 0 ? {} : { offset: String(props.offset) },
 }));
 
-// Plan switching: the active program's days first, then "rest", then the full picker for other programs.
+const isScheduled = (id: number) => scheduled.value.some((s) => s.ID === id);
 const menuItems = computed<MenuItem[]>(() => {
     const items: MenuItem[] = (props.week.activeProgram.value?.plans ?? []).map((p) => ({
         key: `plan:${p.ID}`,
-        label: p.ID === scheduled.value?.ID && p.ID !== plan.value?.ID ? `${p.name} (scheduled)` : p.name,
-        icon: p.ID === plan.value?.ID ? Check : undefined,
-        disabled: p.ID === plan.value?.ID,
+        label: isScheduled(p.ID) && !isOn(p.ID) ? `${p.name} (scheduled)` : p.name,
+        icon: isOn(p.ID) ? Check : undefined,
     }));
-    if (plan.value) items.push({ key: "none", label: "Make it a rest day", icon: Moon });
+    if (plans.value.length) items.push({ key: "none", label: "Make it a rest day", icon: Moon });
     items.push({ key: "more", label: "Other plans…", icon: Plus });
     return items;
 });
@@ -113,10 +118,14 @@ const onMenu = async (key: string) => {
         });
         return;
     }
-    const planId = key === "none" ? null : Number(key.slice("plan:".length));
+    const id = key === "none" ? null : Number(key.slice("plan:".length));
+    const current = plans.value.map((p) => p.ID);
+    const planIds = id === null ? [] : isOn(id) ? current.filter((x) => x !== id) : [...current, id];
+    const name = props.week.activeProgram.value?.plans.find((p) => p.ID === id)?.name ?? "Routine";
+    const message = id === null || !planIds.length ? "Marked as a rest day" : isOn(id) ? `${name} removed` : `${name} added`;
     try {
-        await switchPlan.mutateAsync({ date: offsetToDate(props.offset), planId });
-        toast.push(planId == null ? "Marked as a rest day" : "Workout plan updated", "success");
+        await switchPlan.mutateAsync({ date: offsetToDate(props.offset), planIds });
+        toast.push(message, "success");
     } catch {
         // The mutation already showed the error toast.
     }
@@ -148,10 +157,18 @@ const onMenu = async (key: string) => {
                     {{ dayName }}<template v-if="dayName !== dateLine"> · {{ dateLine }}</template>
                 </p>
                 <h2 class="m-0 text-display font-semibold tracking-tight text-fg">
-                    {{ phase === "rest" && !plan ? "Rest day" : (plan?.name ?? "Workout") }}
+                    {{ phase === "rest" && !plan ? "Rest day" : (title || "Workout") }}
                 </h2>
-                <p v-if="phase === 'rest'" class="m-0 text-sm text-fg-muted">
-                    <template v-if="plan">Nothing planned in {{ plan.name }}.</template>
+                <p v-if="phase === 'unset'" class="m-0 text-sm text-fg-muted">
+                    This plan isn't set up yet.
+                    <router-link
+                        :to="setupRoute"
+                        class="rounded-sm font-medium text-fg underline decoration-line-strong underline-offset-4 transition-colors duration-100 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >Add at least one block.</router-link><br />
+                    You can also log today's workout as you go.
+                </p>
+                <p v-else-if="phase === 'rest'" class="m-0 text-sm text-fg-muted">
+                    <template v-if="plan">Nothing planned in {{ title }}.</template>
                     <template v-else-if="nextUp">{{ nextUp }}</template>
                     <template v-else>Nothing scheduled.</template>
                 </p>
@@ -161,8 +178,19 @@ const onMenu = async (key: string) => {
             </header>
 
             <!-- Actions: under the heading on mobile, right of it on desktop -->
-            <div class="flex gap-2 lg:col-start-2 lg:row-start-1 lg:self-start">
-                <template v-if="phase === 'rest'">
+            <div class="flex flex-wrap gap-2 lg:col-start-2 lg:row-start-1 lg:flex-nowrap lg:self-start">
+                <template v-if="phase === 'unset'">
+                    <Button variant="primary" size="lg" class="basis-full lg:basis-auto" :to="setupRoute">Set up plan</Button>
+                    <Button v-if="!isFuture" variant="secondary" size="lg" class="flex-1 lg:flex-none" :to="loggingRoute">
+                        Add first block
+                    </Button>
+                    <Menu :items="menuItems" align="end" @select="onMenu">
+                        <Button variant="ghost" size="lg" :loading="switchPlan.isPending.value" aria-label="Change workout">
+                            <ArrowLeftRight aria-hidden="true" class="size-4" />
+                        </Button>
+                    </Menu>
+                </template>
+                <template v-else-if="phase === 'rest'">
                     <Menu :items="menuItems" align="start" @select="onMenu">
                         <Button variant="secondary" size="lg" class="flex-1 lg:flex-none" :loading="switchPlan.isPending.value">
                             <ArrowLeftRight aria-hidden="true" class="size-4" />
@@ -209,7 +237,7 @@ const onMenu = async (key: string) => {
                     aria-controls="today-steps"
                     @click="listOpen = !listOpen"
                 >
-                    {{ listOpen ? "Hide exercises" : "Show exercises" }}
+                    {{ listOpen ? "Hide blocks" : "Show blocks" }}
                     <ChevronDown
                         aria-hidden="true"
                         class="size-4 transition-transform duration-100"
@@ -223,7 +251,7 @@ const onMenu = async (key: string) => {
                             class="min-w-0 flex-1 truncate text-sm"
                             :class="s.done ? 'text-fg-muted' : 'text-fg'"
                         >
-                            {{ s.name }}
+                            {{ s.name }}<span v-if="stepType(s)" class="text-fg-muted"> · {{ stepType(s) }}</span>
                             <span class="sr-only">{{ s.done ? "(done)" : i === next ? "(up next)" : "" }}</span>
                         </span>
                         <span v-if="s.detail" class="max-w-[45%] shrink-0 truncate text-xs text-fg-muted tabular-nums">

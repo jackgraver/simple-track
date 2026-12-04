@@ -16,9 +16,9 @@ import (
 )
 
 // BenchmarkRun measures Run on Postgres against synthetic exercise/food/media-like names at three
-// table sizes (today's ~500 rows, 10x, 100x), with the same GIN trigram indexes migration 0020
-// puts on the real tables. Every query asks for 20 rows and WithTotal, like the exercise picker,
-// in a transaction of its own, like a request.
+// table sizes (today's ~500 rows, 10x, 100x), with GIN trigram indexes on the scratch table (the
+// real tables have none, see migration 0025). Every query asks for 20 rows and WithTotal, like the
+// exercise picker, in a transaction of its own, like a request.
 //
 //	cd backend
 //	TEST_DATABASE_URL=$(../bin/dev env | awk '/^postgres/{print $2}') \

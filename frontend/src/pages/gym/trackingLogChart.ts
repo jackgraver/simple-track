@@ -67,6 +67,21 @@ export function seriesLastDaysThroughSelectedDay(
     };
 }
 
+export function trackingChartLabel(
+    title: string,
+    series: { labels: string[]; values: number[] },
+    maxPoints = 14,
+): string {
+    const n = series.values.length;
+    if (n === 0) return `${title}: no entries`;
+    const from = Math.max(0, n - maxPoints);
+    const points = series.labels
+        .slice(from)
+        .map((label, i) => `${label} ${series.values[from + i]!.toLocaleString()}`)
+        .join(", ");
+    return from > 0 ? `${title}, last ${n - from} of ${n} entries: ${points}` : `${title}: ${points}`;
+}
+
 const Y_AXIS_PADDING = 5;
 
 function buildTrackingScaleOptions(

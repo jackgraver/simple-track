@@ -13,6 +13,7 @@ export { default as Card } from "./Card.vue";
 export { default as Badge } from "./Badge.vue";
 export { default as List } from "./List.vue";
 export { default as ListRow } from "./ListRow.vue";
+export { default as PendingSave } from "./PendingSave.vue";
 export { default as EmptyState } from "./EmptyState.vue";
 export { default as ErrorState } from "./ErrorState.vue";
 export { default as Skeleton } from "./Skeleton.vue";

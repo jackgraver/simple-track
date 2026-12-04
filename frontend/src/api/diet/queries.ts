@@ -51,6 +51,7 @@ import {
     revertUnlog,
     type QuickLogEntry,
 } from './dayPatches';
+import { CALLER_TOASTS } from "~/api/queryClient";
 import { createFood } from './food';
 import { dietKeys } from './keys';
 import { newClientId } from '~/api/ids';
@@ -181,7 +182,8 @@ function reconcileDay(data: DietLogsTodayResponse, v: DayVars, qc: QueryClient, 
 }
 
 type DayPatch<V> = CachePatch<V, DietLogsTodayResponse>;
-type LogVars = DayVars & { mealId: number; dayId: number; client_id: string };
+// No client_id: log and unlog are idempotent on the server by (day, meal), so they need none.
+type LogVars = DayVars & { mealId: number; dayId: number };
 type AddPlannedVars = DayVars & { savedMeal: SavedMeal; client_id: string };
 type DeletePlannedVars = DayVars & { plannedMealId: number; client_id: string };
 type ReorderVars = DayVars & { ids: number[]; client_id: string };
@@ -308,7 +310,7 @@ export function useReorderPlannedMealsAt() {
 export function useCopyPlannedDay() {
     const queryClient = useQueryClient();
     return useMutation({
-        meta: { handled: true }, // the page toasts the error
+        meta: CALLER_TOASTS, // the page toasts the error
         mutationFn: ({ from, to }: { from: number; to: number[] }) => copyPlannedDay(from, to),
         onMutate: ({ to }) => ({ dates: to.map(ymdForDayOffset) }),
         onSuccess: (_d, _vars, ctx) => {
@@ -325,6 +327,7 @@ export function useCopyPlannedDay() {
 export function useSavePlanMacros() {
     const queryClient = useQueryClient();
     return useMutation({
+        meta: CALLER_TOASTS, // the targets page toasts the error
         mutationFn: ({ planId, macros }: { planId: number; macros: UpdatePlanMacrosPayload }) =>
             updatePlanMacros(planId, macros),
         onSuccess: async () => {
@@ -403,6 +406,7 @@ export function useCreateSavedMeal() {
     const queryClient = useQueryClient();
 
     return useMutation({
+        meta: CALLER_TOASTS, // useLogMealSubmit toasts the error
         mutationFn: (payload: { name: string; items: SavedMealItemPayload[] }) =>
             createSavedMeal(payload),
         onSuccess: () => {
@@ -427,6 +431,7 @@ export function useCreateCompositeFood() {
     const queryClient = useQueryClient();
 
     return useMutation({
+        meta: CALLER_TOASTS, // LogMealGroupBlock toasts the error
         mutationFn: (payload: { name: string; items: { food_id: number; amount: number }[] }) =>
             createCompositeFood(payload),
         onSuccess: () => {
@@ -440,6 +445,7 @@ export function useCreateMeal() {
     const router = useRouter();
 
     return useMutation({
+        meta: CALLER_TOASTS, // useLogMealSubmit toasts the error
         mutationFn: ({
             meal,
             log,
@@ -465,6 +471,7 @@ export function useLogEditedMeal() {
     const router = useRouter();
 
     return useMutation({
+        meta: CALLER_TOASTS, // useLogMealSubmit toasts the error
         mutationFn: (vars: {
             meal: Meal;
             plannedSourceMealId?: number;
@@ -486,6 +493,7 @@ export function useUpdateLoggedMeal() {
     const router = useRouter();
 
     return useMutation({
+        meta: CALLER_TOASTS, // useLogMealSubmit toasts the error
         mutationFn: ({
             meal,
             oldMealId,
@@ -506,6 +514,7 @@ export function useUpdateSavedMeal() {
     const queryClient = useQueryClient();
 
     return useMutation({
+        meta: CALLER_TOASTS, // useLogMealSubmit toasts the error
         mutationFn: (payload: {
             savedMealId: number;
             name: string;
@@ -528,7 +537,7 @@ export function useUpdateSavedMeal() {
 export function useCreateFood() {
     const queryClient = useQueryClient();
     return useMutation({
-        meta: { handled: true }, // CreateFoodDialog toasts the error
+        meta: CALLER_TOASTS, // CreateFoodDialog toasts the error
         mutationFn: (vars: { food: Food; relatedFoodId?: number }) =>
             createFood(vars.food, vars.relatedFoodId),
         onSuccess: () => {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Exercise, WorkoutPlan, WorkoutProgram } from "~/types/workout";
+import type { Exercise, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/types/workout";
 import {
     addListItem,
+    blockSummary,
+    blockTitle,
     cardioChanged,
     dayToggles,
     findRoutine,
@@ -29,6 +31,7 @@ const push = plan(1, "Push", [1, 2], [ex(1), ex(2)]);
 const pull = plan(2, "Pull", [3]);
 const legs = plan(3, "Legs", [5]);
 const ppl = program(2, "Push Pull Legs", [push, pull, legs]);
+const cardio: PlanBlock = { id: 1, workout_plan_id: 1, position: 0, type: "cardio", label: "" };
 const other = program(5, "Upper Lower", [plan(9, "Upper", [1])]);
 
 describe("findRoutine", () => {
@@ -61,9 +64,9 @@ describe("dayToggles", () => {
         expect(t.map((d) => d.short)).toEqual(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
         expect(t.filter((d) => d.on).map((d) => d.dow)).toEqual([1, 2]);
     });
-    it("names the routine that holds another day", () => {
-        expect(t.find((d) => d.dow === 3)?.takenBy?.name).toBe("Pull");
-        expect(t.find((d) => d.dow === 1)?.takenBy).toBeNull();
+    it("names the other routines on each day", () => {
+        expect(t.find((d) => d.dow === 3)?.others.map((p) => p.name)).toEqual(["Pull"]);
+        expect(t.find((d) => d.dow === 1)?.others).toEqual([]);
     });
     it("formats the summary lines", () => {
         expect(formatDays(t)).toBe("Mon, Tue");
@@ -106,9 +109,25 @@ describe("cardio", () => {
         expect(normaliseCardio(" Bike ", 14.6)).toEqual({ type: "Bike", minutes: 15 });
         expect(normaliseCardio("", null)).toEqual({ type: "", minutes: 0 });
         expect(normaliseCardio("Run", -5)).toEqual({ type: "Run", minutes: 0 });
-        const p = { ...pull, planned_cardio_type: "Bike", planned_cardio_minutes: 15 };
-        expect(cardioChanged(p, { type: "Bike", minutes: 15 })).toBe(false);
-        expect(cardioChanged(p, { type: "Bike", minutes: 20 })).toBe(true);
-        expect(cardioChanged(push, { type: "", minutes: 0 })).toBe(false);
+        const b = { ...cardio, cardio_type: "Bike", cardio_minutes: 15 };
+        expect(cardioChanged(b, { type: "Bike", minutes: 15 })).toBe(false);
+        expect(cardioChanged(b, { type: "Bike", minutes: 20 })).toBe(true);
+        expect(cardioChanged(cardio, { type: "", minutes: 0 })).toBe(false);
+    });
+});
+
+describe("blockTitle / blockSummary", () => {
+    it("uses the label as the title and names the type in the summary", () => {
+        const lifts: PlanBlock = { ...cardio, type: "lifts", exercises: [ex(1)] };
+        expect(blockTitle(lifts)).toBe("Lifts");
+        expect(blockSummary(lifts)).toBe("1 exercise");
+        expect(blockTitle({ ...lifts, label: " Upper " })).toBe("Upper");
+        expect(blockSummary({ ...lifts, label: "Upper" })).toBe("Lifts - 1 exercise");
+    });
+    it("summarises mobility and cardio", () => {
+        expect(blockSummary({ ...cardio, type: "mobility", mobility_items: ["Hips", "Shoulders"] })).toBe("2 moves");
+        expect(blockSummary(cardio)).toBe("Not set");
+        expect(blockSummary({ ...cardio, cardio_type: "Bike", cardio_minutes: 20 })).toBe("Bike, 20 min");
+        expect(blockSummary({ ...cardio, cardio_minutes: 20 })).toBe("20 min");
     });
 });

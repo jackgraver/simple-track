@@ -1,6 +1,8 @@
 package workoutrepo
 
 import (
+	"time"
+
 	"be-simpletracker/internal/database"
 	"context"
 
@@ -18,7 +20,8 @@ func LoadExercisesOrderedForPlan(ctx context.Context, planID uint) ([]models.Exe
 	var exercises []models.Exercise
 	err = database.From(ctx).Model(&models.Exercise{}).
 		Joins("INNER JOIN workout_plan_exercises AS wpe ON wpe.exercise_id = exercises.id AND wpe.workout_plan_id = ? AND wpe.user_id = ?", planID, uid).
-		Order("wpe.display_order ASC").
+		Joins("LEFT JOIN workout_plan_blocks AS wpb ON wpb.id = wpe.block_id").
+		Order("wpb.position IS NULL, wpb.position ASC, wpe.display_order ASC").
 		Find(&exercises).Error
 	if err != nil {
 		return nil, err
@@ -42,6 +45,9 @@ func LoadPlanWithOrderedExercises(ctx context.Context, planID uint) (*models.Wor
 		return nil, err
 	}
 	plan.Exercises = ex
+	if err := attachPlanBlocks(ctx, &plan); err != nil {
+		return nil, err
+	}
 	if err := loadAssignedDays(ctx, &plan); err != nil {
 		return nil, err
 	}
@@ -54,8 +60,12 @@ func loadAssignedDays(ctx context.Context, plan *models.WorkoutPlan) error {
 		return err
 	}
 	plan.AssignedDays = make([]int, 0, len(rows))
+	plan.AssignedAt = make(map[int]time.Time, len(rows))
 	for _, row := range rows {
 		plan.AssignedDays = append(plan.AssignedDays, row.DayOfWeek)
+		if !row.CreatedAt.IsZero() {
+			plan.AssignedAt[row.DayOfWeek] = row.CreatedAt
+		}
 	}
 	if len(plan.AssignedDays) > 0 {
 		day := plan.AssignedDays[0]
@@ -170,63 +180,21 @@ func FindWorkoutPlanByDayOfWeek(ctx context.Context, dayOfWeek int) (models.Work
 	return plan, err
 }
 
-func FindWorkoutPlanByProgramAndDay(ctx context.Context, programID uint, dayOfWeek int) (models.WorkoutPlan, error) {
-	var plan models.WorkoutPlan
+func FindWorkoutPlansByProgramAndDay(ctx context.Context, programID uint, dayOfWeek int) ([]models.WorkoutPlan, error) {
+	var plans []models.WorkoutPlan
 	err := database.From(ctx).Scopes(database.Owned(ctx)).Joins("INNER JOIN workout_plan_days AS wpd ON wpd.workout_plan_id = workout_plans.id").
 		Where("workout_plans.workout_program_id = ? AND wpd.day_of_week = ?", programID, dayOfWeek).
-		First(&plan).Error
-	if err == gorm.ErrRecordNotFound {
-		err = database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_program_id = ? AND day_of_week = ?", programID, dayOfWeek).First(&plan).Error
+		Order("wpd.created_at ASC NULLS FIRST, workout_plans.id ASC").Find(&plans).Error
+	if err != nil || len(plans) > 0 {
+		return plans, err
 	}
-	return plan, err
-}
-
-func UpdatePlannedCardio(ctx context.Context, planID uint, cardioType string, minutes int) error {
-	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).
-		Where("id = ?", planID).
-		Updates(map[string]any{
-			"planned_cardio_type":    cardioType,
-			"planned_cardio_minutes": minutes,
-		}))
-}
-
-func UpdateMobilityItems(ctx context.Context, planID uint, preItems, postItems []string) error {
-	var plan models.WorkoutPlan
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).First(&plan, planID).Error; err != nil {
-		return err
-	}
-	plan.PreMobilityItems = preItems
-	plan.PostMobilityItems = postItems
-	return database.From(ctx).Scopes(database.Owned(ctx)).Model(&plan).
-		Select("PreMobilityItems", "PostMobilityItems").
-		Updates(&plan).Error
+	err = database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_program_id = ? AND day_of_week = ?", programID, dayOfWeek).
+		Order("id ASC").Find(&plans).Error
+	return plans, err
 }
 
 func AssignWorkoutPlanToProgram(ctx context.Context, planID uint, programID uint) error {
 	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).Where("id = ?", planID).Update("workout_program_id", programID))
-}
-
-func UnassignOtherPlansFromDay(ctx context.Context, dayOfWeek int, planID uint) error {
-	return database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).
-		Where("day_of_week = ? AND id != ?", dayOfWeek, planID).
-		Update("day_of_week", nil).Error
-}
-
-func UnassignOtherPlansFromProgramDay(ctx context.Context, programID uint, dayOfWeek int, planID uint) error {
-	var plans []models.WorkoutPlan
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_program_id = ? AND id != ?", programID, planID).Find(&plans).Error; err != nil {
-		return err
-	}
-	for _, plan := range plans {
-		if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND day_of_week = ?", plan.ID, dayOfWeek).
-			Delete(&models.WorkoutPlanDay{}).Error; err != nil {
-			return err
-		}
-		if err := refreshLegacyDay(ctx, plan.ID); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func AssignWorkoutPlanToDay(ctx context.Context, planID uint, dayOfWeek int) error {
@@ -264,57 +232,38 @@ func refreshLegacyDay(ctx context.Context, planID uint) error {
 	return database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).Where("id = ?", planID).Update("day_of_week", row.DayOfWeek).Error
 }
 
+// AddExerciseToPlan appends an exercise to the plan's first lifts block, adding one at the end
+// when the plan has none.
 func AddExerciseToPlan(ctx context.Context, planID uint, exerciseID uint) error {
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).First(&models.WorkoutPlan{}, planID).Error; err != nil {
-		return err
-	}
-	if err := database.From(ctx).First(&models.Exercise{}, exerciseID).Error; err != nil {
-		return err
-	}
-	var n int64
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).Where("workout_plan_id = ? AND exercise_id = ?", planID, exerciseID).Count(&n).Error; err != nil {
-		return err
-	}
-	if n > 0 {
-		return Invalid("exercise already in plan")
-	}
-	var count int64
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).Where("workout_plan_id = ?", planID).Count(&count).Error; err != nil {
-		return err
-	}
-	return database.From(ctx).Omit(clause.Associations).Create(&models.WorkoutPlanExercise{
-		WorkoutPlanID: planID,
-		ExerciseID:    exerciseID,
-		DisplayOrder:  int(count),
-	}).Error
-}
-
-func renumberPlanExerciseDisplayOrder(ctx context.Context, planID uint) error {
-	var rows []models.WorkoutPlanExercise
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ?", planID).Order("display_order ASC").Find(&rows).Error; err != nil {
-		return err
-	}
-	for i := range rows {
-		if rows[i].DisplayOrder != i {
-			if err := database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).
-				Where("workout_plan_id = ? AND exercise_id = ?", planID, rows[i].ExerciseID).
-				Update("display_order", i).Error; err != nil {
-				return err
-			}
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockPlan(ctx, tx, planID); err != nil {
+			return err
 		}
-	}
-	return nil
+		blockID, err := firstOrNewLiftsBlock(ctx, tx, planID)
+		if err != nil {
+			return err
+		}
+		var count int64
+		if err := tx.Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).Where("block_id = ?", blockID).Count(&count).Error; err != nil {
+			return err
+		}
+		return insertPlanExercise(ctx, tx, planID, blockID, exerciseID, int(count))
+	})
 }
 
 func RemoveExerciseFromPlan(ctx context.Context, planID uint, exerciseID uint) error {
-	res := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND exercise_id = ?", planID, exerciseID).Delete(&models.WorkoutPlanExercise{})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
+	var row models.WorkoutPlanExercise
+	err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND exercise_id = ?", planID, exerciseID).First(&row).Error
+	if err == gorm.ErrRecordNotFound {
 		return ErrNotInPlan
 	}
-	return renumberPlanExerciseDisplayOrder(ctx, planID)
+	if err != nil {
+		return err
+	}
+	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND exercise_id = ?", planID, exerciseID).Delete(&models.WorkoutPlanExercise{}).Error; err != nil {
+		return err
+	}
+	return renumberBlockExercises(ctx, database.From(ctx), planID, row.BlockID)
 }
 
 func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) error {
@@ -374,30 +323,16 @@ func SoftDeleteWorkoutPlan(ctx context.Context, id uint) error {
 	return nil
 }
 
-// RestoreWorkoutPlan undoes SoftDeleteWorkoutPlan. Days that another live routine of the same
-// program took in the meantime stay with that routine: this one drops them.
 func RestoreWorkoutPlan(ctx context.Context, id uint) error {
-	return database.From(ctx).Scopes(database.Owned(ctx)).Transaction(func(tx *gorm.DB) error {
-		own := database.Owned(ctx)
-		var plan models.WorkoutPlan
-		if err := tx.Unscoped().Scopes(own).Where("id = ? AND deleted_at IS NOT NULL", id).First(&plan).Error; err != nil {
-			return err
-		}
-		if err := tx.Unscoped().Model(&models.WorkoutPlan{}).Scopes(own).Where("id = ?", id).Update("deleted_at", nil).Error; err != nil {
-			return err
-		}
-		if plan.WorkoutProgramID == nil {
-			return nil
-		}
-		taken := tx.Model(&models.WorkoutPlanDay{}).Scopes(own).Select("workout_plan_days.day_of_week").
-			Joins("INNER JOIN workout_plans AS wp ON wp.id = workout_plan_days.workout_plan_id").
-			Where("wp.workout_program_id = ? AND wp.id != ? AND wp.deleted_at IS NULL", *plan.WorkoutProgramID, id)
-		if err := tx.Scopes(own).Where("workout_plan_id = ? AND day_of_week IN (?)", id, taken).
-			Delete(&models.WorkoutPlanDay{}).Error; err != nil {
-			return err
-		}
-		return nil
-	})
+	res := database.From(ctx).Unscoped().Model(&models.WorkoutPlan{}).Scopes(database.Owned(ctx)).
+		Where("id = ? AND deleted_at IS NOT NULL", id).Update("deleted_at", nil)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 // RefreshLegacyDay re-syncs workout_plans.day_of_week with the plan's day rows.

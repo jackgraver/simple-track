@@ -41,7 +41,7 @@ export const carouselSpring = (velocity = 0): Transition => spring(carousel.dura
  * than `openShare` of the panel is showing. */
 export const drawer = tunable("Nav drawer", {
     duration: {
-        value: 0.3, min: 0.1, max: 1, step: 0.01,
+        value: 0.15, min: 0.1, max: 1, step: 0.01,
         hint: "Roughly how long the drawer takes to slide open or closed (menu button, Esc, or after you let go of a swipe), in seconds.",
     },
     flingVelocity: {
@@ -49,8 +49,8 @@ export const drawer = tunable("Nav drawer", {
         hint: "Release speed (px per second) above which the drawer goes the way you flicked, however far it was pulled. Lower = easier to flick.",
     },
     openShare: {
-        value: 0.5, min: 0.2, max: 0.8, step: 0.01,
-        hint: "For a slow release: how much of the drawer has to be showing for it to stay open (0.5 = half), otherwise it closes.",
+        value: 0.2, min: 0.2, max: 0.8, step: 0.01,
+        hint: "For a slow release: how much of the drawer has to be showing for it to stay open (0.2 = a fifth), otherwise it closes.",
     },
 });
 // No bounce knob: the open edge is held (an overshoot would show a gap) and a closing one is off screen.

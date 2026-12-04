@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// defaultBodyLimit caps request bodies on every route not listed in bodyLimits (BACKLOG #8).
+// defaultBodyLimit caps request bodies on every route not listed in bodyLimits.
 // API requests are small JSON documents; Caddy's request_body max_size (deploy/Caddyfile) is the
 // outer guard and must stay at or above the largest limit here.
 const defaultBodyLimit int64 = 1 << 20 // 1 MiB
@@ -20,7 +20,7 @@ var bodyLimits = map[string]int64{
 	"POST /tracking/weight/import": 5 << 20,
 }
 
-// hardening applies to every response: Cache-Control: no-store (BACKLOG #17), since API responses
+// hardening applies to every response: Cache-Control: no-store, since API responses
 // carry personal data and must not sit in browser, bfcache or intermediary caches, and the
 // request body limit (#8). It runs after routing, so c.FullPath() is known.
 func hardening(def int64, limits map[string]int64) gin.HandlerFunc {
@@ -42,7 +42,7 @@ func hardening(def int64, limits map[string]int64) gin.HandlerFunc {
 
 // corsMiddleware allows credentialed requests from the listed origins only. The SPA and API share
 // one origin (Caddy in prod, the Vite proxy in dev and for `dev phone`), so there is no default
-// list (BACKLOG #18). With none listed it still runs, allowing no origin: same-origin requests
+// list. With none listed it still runs, allowing no origin: same-origin requests
 // pass (the library compares Origin with Host) and cross-origin ones get 403, which is what stops
 // cross-site POSTs to the /auth routes that AuthMiddleware's Sec-Fetch-Site check doesn't cover.
 func corsMiddleware(origins []string) gin.HandlerFunc {

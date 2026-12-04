@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useWorkoutStore } from "./store/useWorkoutStore";
-import ExerciseListView from "./components/ExerciseListView.vue";
+import BlockSessionView from "./components/BlockSessionView.vue";
 import { useRoute, useRouter } from "vue-router";
 import { computed } from "vue";
 import type { Exercise } from "~/types/workout";
@@ -8,43 +8,39 @@ import { ErrorState, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import FinishWorkoutDialog from "./dialog/FinishWorkoutDialog.vue";
-import { buildWorkoutSteps, type WorkoutStep } from "./domain/workoutSteps";
+import { blockRoutines, buildBlockSteps, skippedSummary } from "./domain/blocks";
+import { isPlanSetUp, logPlans, planNames } from "~/pages/gym/plans/domain/week";
 
 const router = useRouter();
 const route = useRoute();
-const { offset } = useLoggingRouteContext();
+const { offset, loggingListQuery } = useLoggingRouteContext();
 const {
-    log,
-    plannedCardio,
-    loggedCardio,
-    plannedPreMobility,
-    loggedPreMobility,
-    plannedPostMobility,
-    loggedPostMobility,
+    blocks,
     pending,
     error,
     data,
-    addExerciseToWorkout,
-    removeExerciseFromLog,
+    addExerciseToBlock,
+    removeExerciseFromBlock,
+    setBlockDone,
+    setBlockMobility,
+    setBlockMobilityItems,
+    addBlock,
+    addingBlock,
     refetch,
 } = useWorkoutStore(offset);
 
-// Fast loads show nothing instead of flashing a skeleton.
 const showSkeleton = useDelayedFlag(() => pending.value);
 
-const workoutName = computed(() => data.value?.day?.workout_plan?.name || "");
+const workoutName = computed(() => planNames(logPlans(data.value?.day)));
+const routineOf = computed(() => blockRoutines(logPlans(data.value?.day), blocks.value));
 
-const steps = computed(() =>
-    buildWorkoutSteps({
-        log: log.value,
-        plannedCardio: plannedCardio.value,
-        loggedCardio: loggedCardio.value,
-        plannedPreMobility: plannedPreMobility.value,
-        loggedPreMobility: loggedPreMobility.value,
-        plannedPostMobility: plannedPostMobility.value,
-        loggedPostMobility: loggedPostMobility.value,
-    }),
-);
+const setupRoute = computed(() => {
+    const plans = logPlans(data.value?.day);
+    const plan = plans[0];
+    if (!plan || plans.some(isPlanSetUp)) return null;
+    if (!plan.workout_program_id) return { name: "gym-plans" };
+    return { name: "gym-program-day-detail", params: { programId: String(plan.workout_program_id), id: String(plan.ID) } };
+});
 
 const dateLabel = computed(() => {
     if (offset.value === 0) return "Today";
@@ -54,108 +50,59 @@ const dateLabel = computed(() => {
     return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 });
 
-const selectStep = (step: WorkoutStep) => {
-    if (step.kind === "lift" && step.exerciseIndex != null) selectExercise(step.exerciseIndex);
-    else if (step.kind === "cardio") selectCardio();
-    else if (step.kind === "warmup") selectPreMobility();
-    else if (step.kind === "cooldown") selectPostMobility();
-};
-
-// Leaving with something not logged asks first, listing what was left. Nothing logged at all is just
-// "Back to Gym", and a fully logged session has nothing to confirm.
+// Leaving with work not done asks first, listing it. Nothing done at all is just "Back to Gym".
 const finish = async () => {
-    const skipped = steps.value.filter((s) => !s.done);
-    if (skipped.length > 0 && steps.value.some((s) => s.done)) {
+    const summary = skippedSummary(blocks.value);
+    if (summary && buildBlockSteps(blocks.value).some((s) => s.done)) {
         const ok = await dialogManager.custom<boolean>({
             title: "Finish workout?",
             component: FinishWorkoutDialog,
-            componentProps: { skipped },
+            componentProps: { summary },
         });
         if (!ok) return;
     }
     router.push({ name: "gym", query: route.query });
 };
 
-const selectExercise = (index: number) => {
-    const exerciseGroup = log.value[index];
-    if (!exerciseGroup) return;
-
-    const exerciseId =
-        exerciseGroup.planned?.ID || exerciseGroup.logged?.exercise_id;
-    if (!exerciseId) return;
-
+const openExercise = (blockId: number, exerciseId: number) => {
     router.push({
         name: "logging-exercise",
         params: { id: String(exerciseId) },
-        query: route.query,
+        query: { ...loggingListQuery.value, block: String(blockId) },
     });
 };
 
-const handleAddExercise = (exerciseId: number, exercise?: Exercise) => {
-    addExerciseToWorkout(exerciseId, exercise);
-    // Add and start in one step: with the exercise known, its group is in the cache at once
-    // (optimistic), so open its logger. Without it the row only appears once the add is saved.
-    // A failed add rolls back with a toast, and the logger sends the lifter to the gym home.
-    if (!exercise) return;
-    router.push({
-        name: "logging-exercise",
-        params: { id: String(exerciseId) },
-        query: route.query,
-    });
+const openCardio = (blockId: number) => {
+    router.push({ name: "logging-cardio", params: { block: String(blockId) }, query: loggingListQuery.value });
 };
 
-const selectCardio = () => {
-    router.push({
-        name: "logging-cardio",
-        query: route.query,
-    });
-};
-
-const selectPreMobility = () => {
-    router.push({
-        name: "logging-mobility",
-        params: { slot: "pre" },
-        query: route.query,
-    });
-};
-
-const selectPostMobility = () => {
-    router.push({
-        name: "logging-mobility",
-        params: { slot: "post" },
-        query: route.query,
-    });
-};
-
-const handleRemoveExercise = (index: number) => {
-    const exerciseGroup = log.value[index];
-    if (!exerciseGroup) return;
-
-    const exerciseId =
-        exerciseGroup.logged?.exercise_id || exerciseGroup.planned?.ID;
-    if (!exerciseId) return;
-    removeExerciseFromLog(exerciseId);
+// With the exercise known its row is in the cache at once (optimistic), so open its logger.
+const addExercise = (blockId: number, exerciseId: number, exercise?: Exercise) => {
+    addExerciseToBlock(blockId, exerciseId, exercise);
+    if (exercise) openExercise(blockId, exerciseId);
 };
 </script>
 
 <template>
     <div class="mx-auto flex w-full max-w-md flex-col gap-4 py-2 lg:py-0">
-        <ErrorState
-            v-if="error"
-            :error="error"
-            title="Couldn't load today's workout"
-            @retry="refetch()"
-        />
+        <ErrorState v-if="error" :error="error" title="Couldn't load today's workout" @retry="refetch()" />
         <SkeletonList v-else-if="pending && showSkeleton" :rows="5" :leading="false" />
-        <ExerciseListView
+        <BlockSessionView
             v-else-if="!pending"
             :workout-name="workoutName"
             :date-label="dateLabel"
-            :steps="steps"
-            :exercises="log"
-            @select-step="selectStep"
-            @add-exercise="handleAddExercise"
-            @remove-exercise="handleRemoveExercise"
+            :blocks="blocks"
+            :routine-of="routineOf"
+            :setup-route="setupRoute"
+            :adding-block="addingBlock"
+            @open-exercise="openExercise"
+            @open-cardio="openCardio"
+            @add-exercise="addExercise"
+            @remove-exercise="removeExerciseFromBlock"
+            @set-done="setBlockDone"
+            @set-mobility="setBlockMobility"
+            @set-mobility-items="setBlockMobilityItems"
+            @add-block="addBlock"
             @finish="finish"
         />
     </div>

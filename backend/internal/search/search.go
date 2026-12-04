@@ -1,5 +1,5 @@
 // Package search is the one server-side search pipeline behind every picker (simple-track-16):
-// typo-tolerant, accent-insensitive, ranked, on Postgres pg_trgm + unaccent (migration 0020).
+// typo-tolerant, accent-insensitive, ranked, on Postgres pg_trgm + unaccent (migration 0025).
 //
 // A module describes what to search with a Spec and hands Run a base query that already carries
 // its scopes (database.Owned, joins, filters, GROUP BY); Run never widens it. Run returns the
@@ -20,7 +20,7 @@
 //   - every token must match some field, in any order ("press bench" finds "Bench Press");
 //   - a token's naive singular ("eggs" -> "egg") is tried as well.
 //
-// Loose rules, for what trigrams can't see in short words (migration 0021 adds fuzzystrmatch):
+// Loose rules, for what trigrams can't see in short words (migration 0026 adds fuzzystrmatch):
 //
 //   - abbreviation: a 3-10 letter token with no vowel after its first letter matches a word that
 //     starts with that letter, contains the token's letters in order and is at most 3x as long
@@ -41,7 +41,7 @@
 // ties go to the name then the key. An empty query skips matching and returns rows in the Spec's
 // Browse order (recent/frequent first) with score 0.
 //
-// Performance: a text query is one sequential scan (the 0020 trigram indexes can't serve it:
+// Performance: a text query is one sequential scan (trigram indexes can't serve it:
 // every token ORs an unindexable similarity rule). Each row's fields are normalized once, cheap
 // tests gate the expensive ones, and the count is a window over the same scan. BenchmarkRun
 // (search_bench_test.go) measures it at 500, 5k and 50k rows; see there for how to run it.
@@ -74,7 +74,7 @@ const (
 // Field is a searchable text column.
 type Field struct {
 	// Column is a column reference, e.g. "exercises.name". Run matches on its lowercased,
-	// unaccented text (the same text as st_unaccent(lower(Column)), migration 0020).
+	// unaccented text (the same text as st_unaccent(lower(Column)), migration 0025).
 	Column string
 	// Weight multiplies the field's score; 0 means 1.
 	Weight float64

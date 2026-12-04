@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { computed } from "vue";
 import { isAdmin } from "~/composables/auth/session";
 import { createSetupLink, createUser, fetchAuthEvents, fetchUsers, setUserDisabled } from "./api";
+import { CALLER_TOASTS } from "~/api/queryClient";
 
 export const accountKeys = {
     users: ["admin", "users"] as const,
@@ -33,17 +34,18 @@ function useInvalidateAccounts() {
 
 export function useCreateUser() {
     const invalidate = useInvalidateAccounts();
-    return useMutation({ mutationFn: createUser, onSettled: invalidate });
+    return useMutation({ meta: CALLER_TOASTS, mutationFn: createUser, onSettled: invalidate });
 }
 
 export function useCreateSetupLink() {
     const invalidate = useInvalidateAccounts();
-    return useMutation({ mutationFn: createSetupLink, onSettled: invalidate });
+    return useMutation({ meta: CALLER_TOASTS, mutationFn: createSetupLink, onSettled: invalidate });
 }
 
 export function useSetUserDisabled() {
     const invalidate = useInvalidateAccounts();
     return useMutation({
+        meta: CALLER_TOASTS, // settings/users toasts the error
         mutationFn: ({ id, disabled }: { id: number; disabled: boolean }) => setUserDisabled(id, disabled),
         onSettled: invalidate,
     });

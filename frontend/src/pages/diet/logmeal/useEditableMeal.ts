@@ -11,6 +11,7 @@ import { toast } from "~/composables/toast/useToast";
 import { mealItemsToDisplayBlocks } from "~/utils/mealItemGroups";
 import { savedMealToMeal } from "~/utils/savedMealToMeal";
 import CreateFoodDialog from "./dialog/CreateFoodDialog.vue";
+import { isDefaultMealName } from "./domain/mealCard";
 import { formatNum } from "./logmealItemFormat";
 
 export type MealMacroTotals = {
@@ -334,10 +335,11 @@ export function useEditableMeal() {
             first && "saved_meal_id" in first
                 ? savedMealToMeal(item as SavedMeal)
                 : cloneMeal(item as Meal);
-        const keepName = meal.value.name.trim();
+        // Keep a name the user typed; replace the time-of-day default (or a blank).
+        const current = meal.value.name.trim();
         meal.value = {
             ...loaded,
-            name: keepName || loaded.name,
+            name: isDefaultMealName(current) ? loaded.name || current : current,
         };
         return true;
     }

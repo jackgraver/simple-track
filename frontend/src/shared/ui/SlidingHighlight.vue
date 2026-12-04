@@ -90,6 +90,16 @@ function hideHover() {
     animate(hoverPill.style.opacity, 0, { duration: reduceMotion() ? 0 : 0.12 });
 }
 
+// Click: slide the active pill to the item at once, instead of waiting for the router to flip
+// aria-current (which happens only after the next page's route resolves). Keyboard activation fires
+// click too. The MutationObserver still reconciles it once aria-current moves.
+function onClick(e: MouseEvent) {
+    const el = itemFrom(e);
+    if (!el || el === activePill.item) return;
+    moveTo(activePill, el, activePill.item !== null);
+    activePill.style.opacity.jump(1);
+}
+
 // Press: shrink the item and whichever pills sit under it; release (anywhere) restores them.
 let pressed: HTMLElement | null = null;
 function onPointerDown(e: PointerEvent) {
@@ -142,6 +152,7 @@ onBeforeUnmount(() => {
         @pointerover="onPointerOver"
         @pointerleave="hideHover"
         @pointerdown="onPointerDown"
+        @click="onClick"
     >
         <motion.div
             aria-hidden="true"

@@ -5,16 +5,16 @@
     - text: ""
   - list:
     - listitem:
-      - link "Plans":
+      - link "Workout Plans":
         - /url: /gym/plans
     - listitem:
-      - link "Progression":
+      - link "Exercise Progression":
         - /url: /gym/progression
     - listitem:
-      - link "Weight":
+      - link "Weight Log":
         - /url: /gym/weight
     - listitem:
-      - link "Steps":
+      - link "Step Log":
         - /url: /gym/steps
   - link "Food":
     - /url: /diet
@@ -22,13 +22,13 @@
     - text: ""
   - list:
     - listitem:
-      - link "Targets":
+      - link "Daily Targets":
         - /url: /diet/targets
     - listitem:
-      - link "Water presets":
+      - link "Water Presets":
         - /url: /diet/water-presets
     - listitem:
-      - link "Grocery":
+      - link "Grocery List":
         - /url: /grocery
   - link "Finance":
     - /url: /finances
@@ -36,7 +36,7 @@
     - text: ""
   - list:
     - listitem:
-      - link "Contribution room":
+      - link "Contribution Room":
         - /url: /finances/rules
   - link "Media":
     - /url: /media

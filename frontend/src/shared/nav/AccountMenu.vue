@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ChevronsUpDown, KeyRound, LogOut, Monitor, Moon, Sun, UserRound, UsersRound } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { profileColor } from "~/composables/auth/session";
 import { useAuth } from "~/composables/auth/useAuth";
 import { toast } from "~/composables/toast/useToast";
 import { useTheme, type ThemeMode } from "~/composables/useTheme";
+import { useNavDrawer } from "./mobile/useNavDrawer";
 import { Avatar, DropdownMenu, MenuAction, MenuLabel, MenuRadioGroup, MenuSeparator } from "~/shared/ui";
 
 const route = useRoute();
@@ -13,6 +14,18 @@ const { username, isAdmin, logout } = useAuth();
 const { mode, setThemeMode } = useTheme();
 const open = ref(false);
 const signingOut = ref(false);
+
+// The menu is portalled out of the drawer, so it would otherwise stay open when the drawer is
+// dismissed. A touch drag never produces the click Reka waits for to dismiss it, so close the menu
+// as soon as the drawer moves off fully-open (drag start) or closes.
+const { panel } = useNavDrawer();
+const stopWatching = panel.x.on("change", (x) => {
+    if (x < -1) open.value = false;
+});
+onScopeDispose(stopWatching);
+watch(panel.open, (v) => {
+    if (!v) open.value = false;
+});
 
 const onProfilePage = computed(() =>
     ["settings-profile", "settings-account", "settings-users"].includes(String(route.name)),

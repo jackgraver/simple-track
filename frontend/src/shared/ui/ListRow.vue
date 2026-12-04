@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useAttrs } from "vue";
 import { RouterLink } from "vue-router";
+import { usePendingSaveState } from "./usePendingSaveState";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
@@ -13,6 +14,10 @@ const props = defineProps<{
 }>();
 const attrs = useAttrs();
 
+// Optimistic rows are `pending` until the server confirms. Only show that once it has been slow
+// (a fast save would just flicker), and confirm a visibly slow save with a brief green fade.
+const { saving, justSaved } = usePendingSaveState(() => !!props.pending, { failed: () => !!props.error });
+
 // RouterLink for `to`, <button> when a click handler is attached, otherwise a plain <div>.
 // Actions (desktop hover) sit beside the main element, never inside it, so buttons never nest.
 const clickable = computed(() => !!attrs.onClick);
@@ -24,11 +29,11 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
     <li
         class="group relative flex flex-wrap items-center"
         :class="[
-            pending ? 'opacity-60' : '',
+            saving ? 'opacity-60' : '',
             disabled ? 'opacity-50' : '',
             error ? 'ring-1 ring-inset ring-danger' : '',
             selected ? 'bg-surface-2' : '',
-            interactive ? 'transition-colors duration-100 hover:bg-surface-3' : '',
+            interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
         ]"
         :aria-busy="pending || undefined"
     >
@@ -40,7 +45,7 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             :class="[
                 flush ? 'px-2' : 'px-3 lg:px-4',
                 interactive
-                    ? 'cursor-pointer active:bg-surface-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
+                    ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
                     : '',
                 disabled ? 'cursor-not-allowed' : '',
             ]"
@@ -54,9 +59,12 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
                 <slot name="trailing" />
             </span>
         </component>
-        <span v-if="pending" aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden">
+        <span v-if="saving" aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden">
             <span class="block h-full w-1/3 animate-row-loading bg-accent motion-reduce:animate-none"></span>
         </span>
+        <Transition leave-active-class="transition-opacity duration-250 ease-out" leave-to-class="opacity-0">
+            <span v-if="justSaved" aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-success"></span>
+        </Transition>
         <!-- Always visible, at every width: a sibling of the main element so a clickable row can hold a
              44px IconButton or a Menu trigger without nesting buttons. -->
         <div v-if="$slots.end" class="flex shrink-0 items-center gap-1 pr-1 lg:pr-2"><slot name="end" /></div>

@@ -81,14 +81,13 @@ Never run bare `./bin/dev` (it opens an interactive TUI). Use the background com
 process-compose always runs with `-U` (unix socket). Its default TCP API port is 8080, the
 same as the backend.
 
-## Long-running projects
+## Planned work and past decisions
 
-UI overhaul, optimistic UI and performance work are tracked in `docs/projects/`. Before working on any
-of them, read `docs/projects/README.md` (session protocol) and that project's README/TASKS. Update
-TASKS/DECISIONS in the same PR as the code.
-
-Multi-user and security hardening: `docs/multi-user/` on the `proj/multi-user` branch (base for
-all its lane PRs). Starter prompt for a lane session: `docs/multi-user/START.md`.
+Open work, bugs and follow-ups are j-task tickets; don't track them in markdown files. Finished
+projects left only their decision logs, kept because code links to them: `docs/multi-user/DECISIONS.md`
+(accounts, ownership, RLS, security hardening; the design itself is in `docs/ARCHITECTURE.md`),
+`docs/projects/ui-overhaul/DECISIONS.md` and `docs/projects/optimistic-ui/DECISIONS.md`. Read the
+relevant one before changing what it decided.
 
 ## UI / design system
 
@@ -126,9 +125,9 @@ server, which refuses to start while any are pending, and into `cmd/migrate`, wh
 
 ## Deployment
 
-Prod deployments go through j-cicd (config in `.cicd.yaml`): run `j-cicd guide` for how it
-works, and `j-cicd run --plan` to preview what a deploy would do. Don't build images or SSH to
-the VPS by hand. `docker-compose.vps.yml` is only the compose file j-cicd's VPS agent uses, not
+Prod deployments go through j-cicd (config in `.cicd.yaml`): read `j-cicd guide` before
+previewing, deploying or rolling back; it matches the installed version. Don't build images or
+SSH to the VPS by hand. `docker-compose.vps.yml` is only the compose file j-cicd's VPS agent uses, not
 a deploy path.
 
 - Commit and push to `main` first. Pipelines build main's latest commit, not the working tree.

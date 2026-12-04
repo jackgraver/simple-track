@@ -13,7 +13,7 @@ import (
 )
 
 // Ranking tests run on Postgres (TEST_DATABASE_URL; `./bin/dev test`): pg_trgm and unaccent come
-// from migration 0020, so the database is a migrated one. They search a scratch table, not a
+// from migration 0025, so the database is a migrated one. They search a scratch table, not a
 // module's, so they pin the pipeline itself.
 
 type thing struct {

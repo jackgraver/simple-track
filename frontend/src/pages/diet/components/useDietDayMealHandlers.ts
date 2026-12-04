@@ -9,7 +9,6 @@ import {
     dayRef,
 } from "~/api/diet/queries";
 import { isTempId } from "~/api/diet/dayPatches";
-import { newClientId } from "~/api/ids";
 import { LOG_TYPE, EDIT_TYPE, EDIT_LOGGED_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { mealHasQuickEntryFood } from "~/utils/dietMealQuickLog";
@@ -31,7 +30,6 @@ export function useDietDayMealHandlers(getOffset: () => number) {
             mealId: meal.ID,
             dayId,
             ...dayRef(getOffset()),
-            client_id: newClientId(),
         });
     };
 
@@ -104,7 +102,6 @@ export function useDietDayMealHandlers(getOffset: () => number) {
             mealClientId: meal.client_id,
             dayId: data.value.day.ID,
             ...dayRef(getOffset()),
-            client_id: newClientId(),
         });
     };
 

@@ -38,6 +38,7 @@ import {
     DAY_NAMES,
     buildWeek,
     formatWeekSummary,
+    isPlanSetUp,
     pickDefaultProgram,
     planMeta,
     weekSummary,
@@ -176,28 +177,34 @@ const moveDay = (plan: WorkoutPlan, from: number, to: number) => {
         );
 };
 
-// Day picker (tap on mobile, click or Enter on desktop).
-const pickerSlot = ref<DaySlot | null>(null);
+const onDay = (slot: DaySlot, plan: WorkoutPlan) => slot.plans.some((p) => p.ID === plan.ID);
+const slotTitle = (slot: DaySlot) => slot.plans.map((p) => p.name).join(" + ");
+const slotMeta = (slot: DaySlot) => slot.plans.flatMap(planMeta).join(" · ");
+const slotNeedsSetup = (slot: DaySlot) => slot.plans.some((p) => !isPlanSetUp(p));
+const slotLabel = (slot: DaySlot) => `${slot.name}: ${slot.plans.length ? slotTitle(slot) : "rest day"}. Choose routine`;
+
+// The picker stays open so a day can take several routines.
+const pickerDow = ref<number | null>(null);
+const pickerSlot = computed(() => (pickerDow.value === null ? null : (week.value[pickerDow.value] ?? null)));
 const pickerOpen = computed({
-    get: () => pickerSlot.value !== null,
+    get: () => pickerDow.value !== null,
     set: (v: boolean) => {
-        if (!v) pickerSlot.value = null;
+        if (!v) pickerDow.value = null;
     },
 });
-const onPick = (plan: WorkoutPlan) => {
+const onPickToggle = (plan: WorkoutPlan) => {
     const slot = pickerSlot.value;
-    pickerSlot.value = null;
-    if (!slot || slot.plan?.ID === plan.ID) return;
-    void putOnDay(plan, slot.dow);
+    if (!slot) return;
+    void (onDay(slot, plan) ? makeRest(plan, slot.dow) : putOnDay(plan, slot.dow));
 };
 const onPickRest = () => {
     const slot = pickerSlot.value;
-    pickerSlot.value = null;
-    if (slot?.plan) void makeRest(slot.plan, slot.dow);
+    pickerDow.value = null;
+    if (slot) for (const p of slot.plans) void makeRest(p, slot.dow);
 };
 const onPickCreate = () => {
-    const dow = pickerSlot.value?.dow ?? null;
-    pickerSlot.value = null;
+    const dow = pickerDow.value;
+    pickerDow.value = null;
     nameDialog.value = { mode: "new-routine", dow };
 };
 
@@ -223,7 +230,8 @@ const onDropDay = (dow: number) => {
     const d = dragging.value;
     onDragEnd();
     if (!d || d.from === dow) return;
-    if (week.value[dow]?.plan?.ID === d.plan.ID) return;
+    const target = week.value[dow];
+    if (target && onDay(target, d.plan)) return;
     void (d.from === null ? putOnDay(d.plan, dow) : moveDay(d.plan, d.from, dow));
 };
 const onDropPool = () => {
@@ -284,13 +292,12 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
             </div>
 
             <Section title="This week">
-                <!-- Mobile: one row per day; tap to choose a routine or rest. -->
                 <Card padding="none" class="lg:hidden">
                     <List>
                         <ListRow
                             v-for="slot in week"
                             :key="slot.dow"
-                            @click="pickerSlot = slot"
+                            @click="pickerDow = slot.dow"
                         >
                             <template #leading>
                                 <span
@@ -298,41 +305,38 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                                     :class="slot.isToday ? 'text-accent' : 'text-fg-muted'"
                                 >{{ slot.short }}</span>
                             </template>
-                            <span v-if="slot.plan" class="font-medium">{{ slot.plan.name }}</span>
+                            <span v-if="slot.plans.length" class="font-medium">{{ slotTitle(slot) }}</span>
                             <span v-else class="text-fg-subtle">Rest</span>
-                            <template v-if="slot.plan" #subtitle>{{ planMeta(slot.plan).join(" · ") }}</template>
+                            <template v-if="slot.plans.length" #subtitle>
+                                <Badge v-if="slotNeedsSetup(slot)" tone="warn">Not set up</Badge>
+                                <template v-else>{{ slotMeta(slot) }}</template>
+                            </template>
                             <template #trailing>
                                 <Badge v-if="slot.isToday" tone="accent">Today</Badge>
-                                <ChevronRight v-if="slot.plan" class="size-4 text-fg-subtle" aria-hidden="true" />
+                                <ChevronRight v-if="slot.plans.length" class="size-4 text-fg-subtle" aria-hidden="true" />
                                 <Plus v-else class="size-4 text-fg-subtle" aria-hidden="true" />
                             </template>
                         </ListRow>
                     </List>
                 </Card>
 
-                <!-- Desktop: seven columns. Drag a routine between days or to "Not scheduled"; click to choose. -->
                 <div class="hidden grid-cols-7 gap-2 lg:grid">
                     <Card
                         v-for="slot in week"
                         :key="slot.dow"
                         padding="sm"
-                        interactive
                         fill
                         role="button"
                         tabindex="0"
-                        :aria-label="`${slot.name}: ${slot.plan ? slot.plan.name : 'rest day'}. Choose routine`"
-                        :draggable="slot.plan ? 'true' : 'false'"
-                        class="min-h-36"
+                        :aria-label="slotLabel(slot)"
+                        class="min-h-36 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                         :class="[
-                            slot.plan ? '' : 'border-dashed',
+                            slot.plans.length ? '' : 'border-dashed',
                             dropTarget === slot.dow ? 'outline-2 outline-accent' : '',
-                            dragging && dragging.from === slot.dow ? 'opacity-60' : '',
                         ]"
-                        @click="pickerSlot = slot"
-                        @keydown.enter.prevent="pickerSlot = slot"
-                        @keydown.space.prevent="pickerSlot = slot"
-                        @dragstart="slot.plan && onDragStart($event, slot.plan, slot.dow)"
-                        @dragend="onDragEnd"
+                        @click="pickerDow = slot.dow"
+                        @keydown.enter.prevent="pickerDow = slot.dow"
+                        @keydown.space.prevent="pickerDow = slot.dow"
                         @dragover="onDragOver($event, slot.dow)"
                         @dragleave="dropTarget === slot.dow && (dropTarget = null)"
                         @drop.prevent="onDropDay(slot.dow)"
@@ -344,16 +348,25 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                                 </span>
                                 <Badge v-if="slot.isToday" tone="accent">Today</Badge>
                             </div>
-                            <div v-if="slot.plan" class="flex items-start gap-1.5">
-                                <GripVertical class="mt-0.5 size-4 shrink-0 cursor-grab text-fg-subtle" aria-hidden="true" />
+                            <div
+                                v-for="p in slot.plans"
+                                :key="p.ID"
+                                draggable="true"
+                                class="-mx-1.5 flex cursor-grab items-start gap-1.5 rounded-control px-1.5 py-1 transition-colors duration-100 hover:bg-surface-3 active:cursor-grabbing"
+                                :class="dragging?.plan.ID === p.ID && dragging.from === slot.dow ? 'opacity-60' : ''"
+                                @dragstart.stop="onDragStart($event, p, slot.dow)"
+                                @dragend="onDragEnd"
+                            >
+                                <GripVertical class="mt-0.5 size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
                                 <div class="flex min-w-0 flex-col gap-1">
-                                    <span class="text-sm font-semibold break-words text-fg">{{ slot.plan.name }}</span>
-                                    <span class="flex flex-col gap-0.5 text-xs text-fg-muted">
-                                        <span v-for="m in planMeta(slot.plan)" :key="m">{{ m }}</span>
+                                    <span class="text-sm font-semibold break-words text-fg">{{ p.name }}</span>
+                                    <Badge v-if="!isPlanSetUp(p)" tone="warn" class="self-start">Not set up</Badge>
+                                    <span v-else class="flex flex-col gap-0.5 text-xs text-fg-muted">
+                                        <span v-for="m in planMeta(p)" :key="m">{{ m }}</span>
                                     </span>
                                 </div>
                             </div>
-                            <span v-else class="flex flex-1 items-center justify-center text-xs text-fg-subtle">Rest</span>
+                            <span v-if="!slot.plans.length" class="flex flex-1 items-center justify-center text-xs text-fg-subtle">Rest</span>
                         </div>
                     </Card>
                 </div>
@@ -388,9 +401,10 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                             @dragend="onDragEnd"
                         >
                             <GripVertical class="mt-0.5 hidden size-4 shrink-0 text-fg-subtle lg:block" aria-hidden="true" />
-                            <span class="flex min-w-0 flex-col">
-                                <span class="truncate text-sm font-medium text-fg">{{ p.name }}</span>
-                                <span class="text-xs text-fg-muted">{{ planMeta(p).join(" · ") }}</span>
+                            <span class="flex min-w-0 flex-col items-start gap-0.5">
+                                <span class="max-w-full truncate text-sm font-medium text-fg">{{ p.name }}</span>
+                                <Badge v-if="!isPlanSetUp(p)" tone="warn">Not set up</Badge>
+                                <span v-else class="text-xs text-fg-muted">{{ planMeta(p).join(" · ") }}</span>
                             </span>
                         </div>
                     </div>
@@ -413,7 +427,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
             :day="pickerSlot"
             :plans="plans"
             :program-id="program?.ID ?? null"
-            @choose="onPick"
+            @toggle="onPickToggle"
             @rest="onPickRest"
             @create="onPickCreate"
         />

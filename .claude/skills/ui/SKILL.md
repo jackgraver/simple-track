@@ -12,9 +12,6 @@ Read these, in order:
 3. As needed: `docs/design/TOKENS.md` (any colour/size/radius/z/motion choice) and
    `docs/design/PRIMITIVES.md` (any shared component).
 
-If the work is part of the ui-overhaul project, also follow `docs/projects/README.md`
-(session protocol) and read `docs/projects/ui-overhaul/{README,TASKS,DECISIONS}.md`.
-
 ## 2. Before writing markup
 - Look in `frontend/src/shared/ui/` (and Storybook: `npm run storybook` in `frontend/`) for a component that already
   does the job. Use it. Don't copy its markup.
@@ -36,6 +33,6 @@ If the work is part of the ui-overhaul project, also follow `docs/projects/READM
 4. Stop the stack if you started it. Report what you checked and attach screenshots.
 
 ## 5. When the rules don't cover something
-Pick the plainest option consistent with PRINCIPLES.md, then record it in
-`docs/projects/ui-overhaul/DECISIONS.md` while the overhaul is running. If it's a new token,
+Pick the plainest option consistent with PRINCIPLES.md, and if it's a rule others should follow,
+add it to RULES.md or PRIMITIVES.md in the same change. If it's a new token,
 add it to TOKENS.md and `style.css` in the same change.

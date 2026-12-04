@@ -108,17 +108,39 @@ export class Api {
 
   // gym session
 
-  /** Planned cardio for a workout plan (an empty type clears it). */
-  async setPlannedCardio(planId: number, type: string, minutes: number) {
-    const path = `/workout/plans/${planId}/planned-cardio`;
-    await this.check(await this.request.put(this.baseUrl + path, { data: { type, minutes } }), `PUT ${path}`);
+  /** A new routine in a program (no blocks), optionally on a weekday (0 = Sunday). Returns its id. */
+  async createPlan(programId: number, name: string, dayOfWeek?: number) {
+    const r = await this.post<{ plan: { ID: number } }>(`/workout/programs/${programId}/plans`, { name, day_of_week: dayOfWeek });
+    return r.plan.ID;
   }
 
-  /** Planned warmup (pre) and stretching (post) checklists for a workout plan. */
-  async setPlannedMobility(planId: number, items: { pre?: string[]; post?: string[] }) {
-    const path = `/workout/plans/${planId}/planned-mobility`;
-    const data = { pre_mobility_items: items.pre ?? [], post_mobility_items: items.post ?? [] };
-    await this.check(await this.request.put(this.baseUrl + path, { data }), `PUT ${path}`);
+  /** Adds a block to a workout plan (last, or at `position`). Returns the plan block's id. */
+  async addPlanBlock(
+    planId: number,
+    block: {
+      type: 'mobility' | 'lifts' | 'cardio';
+      label?: string;
+      mobility_items?: string[];
+      cardio_type?: string;
+      cardio_minutes?: number;
+      position?: number;
+      exercise_ids?: number[];
+    },
+  ) {
+    const r = await this.post<{ block: { id: number } }>(`/workout/plans/${planId}/blocks`, block);
+    return r.block.id;
+  }
+
+  /** The day's log blocks, in order (`GET /workout/logs/previous`). */
+  async logBlocks(date: string) {
+    const r = await this.get<{ blocks: { id: number; type: string; label: string; done_at: string | null }[] }>(
+      `/workout/logs/previous?date=${date}`,
+    );
+    return r.blocks;
+  }
+
+  async setLogBlockDone(blockId: number, done = true) {
+    await this.patch(`/workout/logs/blocks/${blockId}`, { done });
   }
 
   // diet home

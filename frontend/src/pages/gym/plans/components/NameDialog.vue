@@ -5,8 +5,17 @@ import { Button, Field, Input, Overlay } from "~/shared/ui";
 // A one-field naming dialog (new program, rename program, new routine). Replaces window.prompt.
 const open = defineModel<boolean>("open", { required: true });
 const props = withDefaults(
-    defineProps<{ title: string; label: string; initial?: string; confirmText?: string; loading?: boolean; placeholder?: string }>(),
-    { initial: "", confirmText: "Save", loading: false, placeholder: "" },
+    defineProps<{
+        title: string;
+        label: string;
+        initial?: string;
+        confirmText?: string;
+        loading?: boolean;
+        placeholder?: string;
+        /** An empty name is allowed (it clears the name). */
+        optional?: boolean;
+    }>(),
+    { initial: "", confirmText: "Save", loading: false, placeholder: "", optional: false },
 );
 const emit = defineEmits<{ submit: [name: string] }>();
 
@@ -21,7 +30,7 @@ watch(open, (isOpen) => {
 const submit = () => {
     touched.value = true;
     const trimmed = name.value.trim();
-    if (!trimmed || props.loading) return;
+    if ((!trimmed && !props.optional) || props.loading) return;
     emit("submit", trimmed);
 };
 </script>
@@ -29,7 +38,7 @@ const submit = () => {
 <template>
     <Overlay v-model:open="open" :title="title" size="sm">
         <form id="name-dialog-form" class="flex flex-col gap-4" @submit.prevent="submit">
-            <Field :label="label" :error="touched && !name.trim() ? 'Enter a name' : undefined" required>
+            <Field :label="label" :error="touched && !optional && !name.trim() ? 'Enter a name' : undefined" :required="!optional">
                 <Input v-model="name" :placeholder="placeholder" autocomplete="off" />
             </Field>
         </form>

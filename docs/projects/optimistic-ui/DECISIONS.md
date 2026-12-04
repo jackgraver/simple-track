@@ -1,4 +1,7 @@
-# Decisions (append, newest last; 3-5 lines each)
+# Optimistic UI: decisions
+
+> Finished project; this log is kept as the record of why. The project's README, TASKS, AUDIT, DESIGN, MUTATIONS and ID-STRATEGY were removed on 2026-12-01
+> (see git history before that date); open follow-ups are j-task tickets.
 
 ## 2026-11-19: Stay on TanStack Query, not a sync engine
 Cache + optimistic mutations give most of the "Linear feel" at a fraction of the cost. Revisit only after stage 3.

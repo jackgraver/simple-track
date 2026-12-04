@@ -1232,7 +1232,10 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 			if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, params.ReplaceMealID).First(&log).Error; err != nil {
 				return err
 			}
-			return database.Affected(ownedTx(ctx, tx).Model(&log).Update("meal_id", meal.ID))
+			if err := database.Affected(ownedTx(ctx, tx).Model(&log).Update("meal_id", meal.ID)); err != nil {
+				return err
+			}
+			return deleteMealIfUnusedTx(ctx, tx, params.ReplaceMealID)
 		}
 		return tx.Omit(clause.Associations).Create(&models.DayLog{
 			DayID:  dayID,
@@ -1251,8 +1254,32 @@ func EditLoggedMeal(ctx context.Context, dayID uint, oldMealID uint, meal *model
 		if err := createMealTx(ctx, tx, meal); err != nil {
 			return err
 		}
-		return database.Affected(ownedTx(ctx, tx).Model(&log).Update("meal_id", meal.ID))
+		if err := database.Affected(ownedTx(ctx, tx).Model(&log).Update("meal_id", meal.ID)); err != nil {
+			return err
+		}
+		return deleteMealIfUnusedTx(ctx, tx, oldMealID)
 	})
+}
+
+// deleteMealIfUnusedTx soft-deletes a meal and its items once no day log or planned meal points at it.
+func deleteMealIfUnusedTx(ctx context.Context, tx *gorm.DB, mealID uint) error {
+	var refs int64
+	if err := ownedTx(ctx, tx).Model(&models.DayLog{}).Where("meal_id = ?", mealID).Count(&refs).Error; err != nil {
+		return err
+	}
+	if refs > 0 {
+		return nil
+	}
+	if err := ownedTx(ctx, tx).Model(&models.PlannedMeal{}).Where("meal_id = ?", mealID).Count(&refs).Error; err != nil {
+		return err
+	}
+	if refs > 0 {
+		return nil
+	}
+	if err := ownedTx(ctx, tx).Where("meal_id = ?", mealID).Delete(&models.MealItem{}).Error; err != nil {
+		return err
+	}
+	return ownedTx(ctx, tx).Delete(&models.Meal{}, mealID).Error
 }
 
 // CopyPlannedMeals appends a copy of every unlogged planned meal on the source day (in its order) to
