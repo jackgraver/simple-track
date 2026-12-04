@@ -15,12 +15,12 @@ const LEGS = 3;
 const FACE_PULL = 8;
 const LAT_PULLDOWN = 6;
 
-/** A routine page's "Add to …" dialog (AddExerciseDialog, a SearchList); Legs by default. */
+/** A routine's "Add to Lifts" dialog (AddExerciseDialog, a SearchList); Legs by default. */
 async function openAddExercise(page: Page, day = LEGS, name = 'Legs') {
   await page.goto(`/gym/plans/1/days/${day}`);
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   await page.getByRole('button', { name: 'Add exercise' }).click();
-  return page.getByRole('dialog', { name: `Add to ${name}` });
+  return page.getByRole('dialog', { name: 'Add to Lifts' });
 }
 
 /** Type into a SearchList and wait until its rows are for that query. */
@@ -37,12 +37,14 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     const dialog = await openAddExercise(page);
     await searchIn(dialog, 'dumbell curl');
     await expect(rows(dialog).first()).toHaveText('Dumbbell Curl');
-    const added = waitForApi(page, 'POST /workout/plans/:id/exercises/add');
+    const added = waitForApi(page, 'POST /workout/plans/:id/blocks/:blockId/exercises');
     await rows(dialog).first().click();
     await added;
     await expect(dialog).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole('region', { name: /^Lifts/ }).getByRole('listitem').last()).toContainText('Dumbbell Curl');
+    await expect(
+      page.getByRole('region', { name: /^Lifts/ }).getByRole('listitem').filter({ hasNotText: 'Add exercise' }).last(),
+    ).toContainText('Dumbbell Curl');
   });
 
   test('add exercise: words in any order find the exercise', { tag: ['@gym'] }, async ({ page }) => {
