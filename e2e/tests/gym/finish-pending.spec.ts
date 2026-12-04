@@ -3,10 +3,6 @@ import type { Client } from 'pg';
 import { expect, test, waitForApi } from '../../fixtures';
 import { LAST_WEEK, LEGS, SETS, logButton, openExercise, setRow } from './logger';
 
-// Finish on the per-exercise logger while the last set is still saving (simple-track-99): it waits
-// for the save (up to 3s) instead of opening "Sets not saved yet", and the dialog it does open
-// (slow save, offline) follows the save live and finishes by itself.
-
 const finishButton = (page: Page) => page.getByRole('button', { name: `Finish ${LEGS.squat.name}` });
 const savingButton = (page: Page) => page.getByRole('button', { name: 'Saving…' });
 const unsavedDialog = (page: Page) => page.getByRole('dialog', { name: 'Sets not saved yet' });
