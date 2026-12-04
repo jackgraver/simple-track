@@ -31,8 +31,8 @@ nothing and is reachable only as `postgres:5432` from the backend container.
 ## Caddy
 
 Caddy runs on the VPS host as a systemd service (not in compose) and is the public entry point.
-Its config is `deploy/Caddyfile`, shipped by its own j-cicd project (`.cicd-caddy.yaml`,
-`j-cicd run simple-track-caddy`), separate from the app deploy because j-cicd projects install
+Its config is `deploy/Caddyfile`, shipped by its own j-cicd project (`simple-track-caddy`,
+config `.cicd-caddy.yaml`), separate from the app deploy because j-cicd projects install
 files *or* run compose services, not both. A run validates and `caddy fmt`-checks the file, the VPS
 agent installs it atomically at `/opt/simple-track/Caddyfile`, restarts `caddy.service` (a restart,
 not a reload: connections drop for a second or two), and checks `https://st.jackgraver.ca/version.json`

@@ -125,9 +125,9 @@ server, which refuses to start while any are pending, and into `cmd/migrate`, wh
 
 ## Deployment
 
-Prod deployments go through j-cicd (config in `.cicd.yaml`): run `j-cicd guide` for how it
-works, and `j-cicd run --plan` to preview what a deploy would do. Don't build images or SSH to
-the VPS by hand. `docker-compose.vps.yml` is only the compose file j-cicd's VPS agent uses, not
+Prod deployments go through j-cicd (config in `.cicd.yaml`): read `j-cicd guide` before
+previewing, deploying or rolling back; it matches the installed version. Don't build images or
+SSH to the VPS by hand. `docker-compose.vps.yml` is only the compose file j-cicd's VPS agent uses, not
 a deploy path.
 
 - Commit and push to `main` first. Pipelines build main's latest commit, not the working tree.
