@@ -71,6 +71,35 @@ export function blockStarted(b: LogBlock): boolean {
     return mobilityProgress(b).checked > 0;
 }
 
+export function blockWorkDone(b: LogBlock): boolean {
+    switch (b.type) {
+        case "lifts": {
+            const rows = liftRows(b);
+            return rows.length > 0 && rows.every((l) => l.logged);
+        }
+        case "mobility": {
+            const { checked, total } = mobilityProgress(b);
+            return total > 0 && checked === total;
+        }
+        case "cardio":
+            return (b.cardio?.minutes ?? 0) > 0;
+    }
+}
+
+export const onlyBlock = (blocks: readonly LogBlock[]): LogBlock | null => (blocks.length === 1 ? blocks[0]! : null);
+
+export type FinishPlan = { confirm: SkippedSummary | null; markDone: number | null };
+
+export function finishPlan(blocks: readonly LogBlock[]): FinishPlan {
+    const only = onlyBlock(blocks);
+    if (only && only.done_at == null) {
+        if (!blockStarted(only)) return { confirm: null, markDone: null };
+        return { confirm: blockWorkDone(only) ? null : skippedSummary(blocks), markDone: only.id };
+    }
+    const summary = skippedSummary(blocks);
+    return { confirm: summary && blocks.some((b) => b.done_at != null) ? summary : null, markDone: null };
+}
+
 export function buildBlockSteps(blocks: readonly LogBlock[]): BlockStep[] {
     return blocks.map((b) => ({
         key: `block-${b.id}`,

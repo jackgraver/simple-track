@@ -8,7 +8,7 @@ import { Button, Card, Checkbox, Combobox, Input, List, ListRow } from "~/shared
 import type { ComboboxOption, MenuItem } from "~/shared/ui";
 import { addListItem } from "~/pages/gym/plans/domain/routine";
 import { overloadBadge, upNextSubtitle } from "../exercise/domain/upNext";
-import { blockDetail, blockName, blockTypeLabel, liftRows, type LiftRow } from "../domain/blocks";
+import { blockDetail, blockName, blockTypeLabel, blockWorkDone, liftRows, type LiftRow } from "../domain/blocks";
 import SessionStepRow from "./SessionStepRow.vue";
 
 const props = defineProps<{
@@ -16,6 +16,7 @@ const props = defineProps<{
     open: boolean;
     current: boolean;
     routine?: string;
+    single?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -86,12 +87,7 @@ const addMove = () => {
 };
 
 const cardioLogged = computed(() => (props.block.cardio?.minutes ?? 0) > 0);
-const workDone = computed(() => {
-    if (props.block.type === "lifts") return lifts.value.length > 0 && left.value.length === 0;
-    if (props.block.type === "mobility") return mobilityItems.value.length > 0 && mobilityItems.value.every((i) => checked.value.has(i));
-    return cardioLogged.value;
-});
-const doneVariant = computed(() => (workDone.value ? "primary" : "secondary"));
+const doneVariant = computed(() => (blockWorkDone(props.block) ? "primary" : "secondary"));
 const bodyClass = computed(() => (props.open ? "pt-1 pb-4" : ""));
 const cardioSubtitle = computed(() => blockDetail(props.block));
 </script>
@@ -226,7 +222,7 @@ const cardioSubtitle = computed(() => blockDetail(props.block));
                     </Card>
                 </template>
 
-                <Button v-if="!done" :variant="doneVariant" block @click="emit('set-done', true)">Done with this block</Button>
+                <Button v-if="!done && !single" :variant="doneVariant" block @click="emit('set-done', true)">Done with this block</Button>
                 <Button v-else variant="ghost" size="sm" class="self-start" @click="emit('set-done', false)">Not done yet</Button>
             </template>
         </div>

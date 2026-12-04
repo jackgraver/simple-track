@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { LogBlock } from "~/api/workout/api";
-import { blockDetail, blockName, blockRoutines, blockStarted, buildBlockSteps, liftRows, nextBlockIndex, skippedSummary } from "./blocks";
+import {
+    blockDetail,
+    blockName,
+    blockRoutines,
+    blockStarted,
+    blockWorkDone,
+    buildBlockSteps,
+    finishPlan,
+    liftRows,
+    nextBlockIndex,
+    skippedSummary,
+} from "./blocks";
 
 const block = (over: Partial<LogBlock>): LogBlock => ({
     id: 1,
@@ -118,5 +129,43 @@ describe("blockRoutines", () => {
     });
     it("names nothing for a single routine", () => {
         expect(blockRoutines([plans[0]!], [{ id: 1, plan_block_id: 10 }])).toEqual({});
+    });
+});
+
+describe("blockWorkDone", () => {
+    it("needs every lift logged, every move ticked, or cardio minutes", () => {
+        expect(blockWorkDone(block({ exercises: [] }))).toBe(false);
+        expect(blockWorkDone(block({ exercises: [lift(1, [[100, 8]]), lift(2)] }))).toBe(false);
+        expect(blockWorkDone(block({ exercises: [lift(1, [[100, 8]])] }))).toBe(true);
+        expect(blockWorkDone(block({ type: "mobility", mobility_items: [] }))).toBe(false);
+        expect(blockWorkDone(block({ type: "mobility", mobility_items: ["a", "b"], mobility_checked: ["a"] }))).toBe(false);
+        expect(blockWorkDone(block({ type: "mobility", mobility_items: ["a"], mobility_checked: ["a"] }))).toBe(true);
+        expect(blockWorkDone(block({ type: "cardio", cardio: { minutes: 5 } as never }))).toBe(true);
+    });
+});
+
+describe("finishPlan", () => {
+    const at = "2026-12-04T10:00:00Z";
+    it("a lone block with nothing logged just leaves", () => {
+        expect(finishPlan([block({ exercises: [lift(1)] })])).toEqual({ confirm: null, markDone: null });
+    });
+    it("a lone block with its work done is marked done without asking", () => {
+        expect(finishPlan([block({ id: 7, exercises: [lift(1, [[100, 8]])] })])).toEqual({ confirm: null, markDone: 7 });
+    });
+    it("a lone block with work left asks, listing it, then is marked done", () => {
+        const p = finishPlan([block({ id: 7, exercises: [lift(1, [[100, 8]]), lift(2)] })]);
+        expect(p.markDone).toBe(7);
+        expect(p.confirm?.heading).toBe("Still left in Lifts:");
+        expect(p.confirm?.items.map((i) => i.name)).toEqual(["Lift 2"]);
+    });
+    it("a lone block already done just leaves", () => {
+        expect(finishPlan([block({ done_at: at, exercises: [lift(1, [[100, 8]])] })])).toEqual({ confirm: null, markDone: null });
+    });
+    it("several blocks ask only once one is done, and mark nothing", () => {
+        const open = [block({ id: 1, exercises: [lift(1, [[100, 8]])] }), block({ id: 2, type: "mobility", mobility_items: ["a"] })];
+        expect(finishPlan(open)).toEqual({ confirm: null, markDone: null });
+        const p = finishPlan([{ ...open[0]!, done_at: at }, open[1]!]);
+        expect(p.markDone).toBeNull();
+        expect(p.confirm?.heading).toBe("Still left in Mobility:");
     });
 });
