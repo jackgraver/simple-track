@@ -425,22 +425,13 @@ const openProgression = () => {
         </section>
 
         <!-- Pinned above the tab bar so Log/Finish stays on screen on short phones. -->
-        <div class="sticky bottom-at-tabbar z-raised -mx-4 -mt-5 -mb-2 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:-mt-3 lg:mb-0 lg:p-0">
+        <div class="sticky bottom-at-tabbar z-raised -mx-4 -mt-2 -mb-2 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:mt-0 lg:mb-0 lg:p-0">
             <Button v-if="showSlider" variant="primary" size="lg" block @click="logSet">
                 {{
                     editing
                         ? `Save Set ${session.currentSetNumber}${sideSuffix}`
                         : `Log Set ${session.currentSetNumber}${sideSuffix}`
                 }}
-            </Button>
-            <!-- Phone, before the first set: the header only has the menu, so offer the way out of a wrong pick. -->
-            <Button
-                v-if="setupExpanded && !editing"
-                variant="ghost"
-                class="self-center lg:hidden"
-                @click="goBackToLogging"
-            >
-                Pick a different exercise
             </Button>
             <Button
                 v-if="plannedDone && !editing && !extraSetOpen"
@@ -475,6 +466,15 @@ const openProgression = () => {
                 }}
             </Button>
         </div>
+        <!-- Phone, before the first set: the header only has the menu, so offer the way out of a wrong pick. Outside the pinned bar so it doesn't push the bar over the reps slider. -->
+        <Button
+            v-if="setupExpanded && !editing"
+            variant="ghost"
+            class="-mt-5 self-center lg:hidden"
+            @click="goBackToLogging"
+        >
+            Pick a different exercise
+        </Button>
         <div class="flex flex-col gap-7">
             <TodayVsLastList
                 :sets="session.loggedSets"
