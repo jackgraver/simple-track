@@ -6,7 +6,7 @@ import type { BlockType, LogBlock } from "~/api/workout/api";
 import type { Exercise } from "~/types/workout";
 import { Button, Card, EmptyState, Menu, type MenuItem } from "~/shared/ui";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
-import { blockTypeLabel, buildBlockSteps, nextBlockIndex } from "../domain/blocks";
+import { blockStarted, blockTypeLabel, blockWorkDone, buildBlockSteps, nextBlockIndex, onlyBlock } from "../domain/blocks";
 import { buildSessionSummary } from "../domain/sessionSummary";
 import LogBlockSection from "./LogBlockSection.vue";
 import SessionSummary from "./SessionSummary.vue";
@@ -35,7 +35,8 @@ const emit = defineEmits<{
 const steps = computed(() => buildBlockSteps(props.blocks));
 const next = computed(() => nextBlockIndex(steps.value));
 const doneCount = computed(() => steps.value.filter((s) => s.done).length);
-const allDone = computed(() => steps.value.length > 0 && next.value === -1);
+const only = computed(() => onlyBlock(props.blocks));
+const allDone = computed(() => (steps.value.length > 0 && next.value === -1) || (only.value != null && blockWorkDone(only.value)));
 const currentId = computed(() => steps.value[next.value]?.id ?? null);
 
 const summary = computed(() => buildSessionSummary(props.blocks.flatMap((b) => b.exercises ?? [])));
@@ -89,7 +90,8 @@ const emptyDescription = computed(() =>
 );
 
 const blockCountLabel = computed(() => `${steps.value.length === 1 ? "block" : "blocks"} done`);
-const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Back to Gym"));
+const started = computed(() => doneCount.value > 0 || (only.value != null && blockStarted(only.value)));
+const finishLabel = computed(() => (started.value ? "Finish workout" : "Back to Gym"));
 </script>
 
 <template>
@@ -104,11 +106,11 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
                         {{ workoutName || "Workout" }}
                     </h1>
                 </div>
-                <p v-if="steps.length" class="m-0 shrink-0 text-sm text-fg-muted tabular-nums">
+                <p v-if="steps.length > 1" class="m-0 shrink-0 text-sm text-fg-muted tabular-nums">
                     <span class="font-semibold text-fg">{{ doneCount }}</span> / {{ steps.length }} {{ blockCountLabel }}
                 </p>
             </div>
-            <StepProgress v-if="steps.length" :steps="steps" :next="next" />
+            <StepProgress v-if="steps.length > 1" :steps="steps" :next="next" />
         </header>
 
         <Card v-if="allDone">
@@ -119,7 +121,7 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
                     </span>
                     <div class="flex min-w-0 flex-col">
                         <h2 class="m-0 text-lg font-semibold text-fg">Workout complete</h2>
-                        <p class="m-0 text-sm text-fg-muted tabular-nums">All {{ steps.length }} {{ blockCountLabel }}</p>
+                        <p v-if="!only" class="m-0 text-sm text-fg-muted tabular-nums">All {{ steps.length }} {{ blockCountLabel }}</p>
                     </div>
                 </div>
                 <Button variant="primary" size="lg" block @click="emit('finish')">Finish workout</Button>
@@ -149,6 +151,7 @@ const finishLabel = computed(() => (doneCount.value > 0 ? "Finish workout" : "Ba
                 :block="b"
                 :open="expanded.has(b.id)"
                 :current="currentId === b.id"
+                :single="only != null"
                 :routine="routineOf?.[b.id]"
                 @toggle="toggle(b.id)"
                 @open-exercise="(id: number) => emit('open-exercise', b.id, id)"

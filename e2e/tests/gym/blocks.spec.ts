@@ -226,7 +226,9 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
 
   test('add blocks mid-workout: they join today\'s log only, the plan is untouched', async ({ page, db }) => {
     await page.goto('/gym/logging');
-    await expect(progress(page, 0, 1)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Legs', level: 1 })).toBeVisible();
+    await expect(page.getByText(/block done/)).toHaveCount(0);
+    await expect(blockSection(page, 'Lifts').getByRole('button', { name: 'Done with this block' })).toHaveCount(0);
 
     let added = waitForApi(page, 'POST /workout/logs/blocks');
     await page.getByRole('button', { name: 'Add to this workout' }).click();
@@ -235,6 +237,7 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
     await expect(blockRow(page, 'Mobility')).toHaveAttribute('aria-expanded', 'true');
     await expect(blockRow(page, 'Lifts')).toHaveAccessibleName(/^Lifts , up next/);
     await expect(progress(page, 0, 2)).toBeVisible();
+    await expect(blockSection(page, 'Mobility').getByRole('button', { name: 'Done with this block' })).toBeVisible();
 
     const move = page.getByRole('textbox', { name: 'Add a move to Mobility' });
     for (const item of ['Hip circles', 'Pigeon stretch']) {

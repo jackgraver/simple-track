@@ -21,7 +21,8 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
     await page.goto('/gym/logging');
     await expect(page.getByRole('heading', { name: 'Legs', level: 1 })).toBeVisible();
-    await expect(page.getByText('0 / 1 block done')).toBeVisible();
+    await expect(page.getByText(/block done/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Done with this block' })).toHaveCount(0);
     await expect(stepRow(page, 'Lifts')).toHaveAccessibleName(/^Lifts , up next\s*1 of 4 exercises · 1 set$/);
     await expect(stepRow(page, 'Lifts')).toHaveAttribute('aria-expanded', 'true');
 
@@ -74,7 +75,7 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(stepRow(page, LEGS.squat.name)).toHaveCount(0);
   });
 
-  test('finish workout: the last block done completes the session and the summary adds up', async ({ page, api }) => {
+  test('finish workout: a lone block completes once its work is logged, and finishing marks it done', async ({ page, api }) => {
     await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
     await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
     await api.logSet({ exerciseId: LEGS.rdl.id, reps: 10, weight: 80, date: TODAY });
@@ -87,14 +88,11 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(setRow(page, 1)).toContainText('50 × 10');
     await saved;
     await page.getByRole('button', { name: 'Finish Leg Curl' }).click();
-    await expect(page.getByRole('heading', { name: 'Workout complete' })).toHaveCount(0);
-    const done = waitForApi(page, 'PATCH /workout/logs/blocks/:id');
-    await page.getByRole('button', { name: 'Done with this block' }).click();
 
     // 100x8 + 100x8 + 80x10 + 200x12 + 50x10 = 5,300 lb over 5 sets and 48 reps.
     const expectComplete = async () => {
       await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible();
-      await expect(page.getByText('All 1 block done')).toBeVisible();
+      await expect(page.getByText(/block done/)).toHaveCount(0);
       const summary = page.getByRole('region', { name: 'Session summary' });
       await expect(summary.getByRole('definition').first()).toHaveText(/^5,300\s*lb$/);
       await expect(summary).toContainText(/Sets\s*5\s*48 reps/);
@@ -102,12 +100,30 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
       await expect(summary.getByRole('listitem').filter({ hasText: 'Leg Curl' })).toContainText('Top set 50 lb × 10');
     };
     await expectComplete();
-    await done;
     await page.reload();
     await expectComplete();
 
+    const done = waitForApi(page, 'PATCH /workout/logs/blocks/:id');
     await page.getByRole('button', { name: 'Finish workout' }).click();
     await expect(page).toHaveURL(/\/gym(\?.*)?$/);
+    await done;
+    expect((await api.logBlocks(TODAY))[0]?.done_at).toBeTruthy();
+  });
+
+  test('finish workout with a lone block part done: the dialog lists what is left, and finishing marks it done', async ({ page, api }) => {
+    await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
+    await page.goto('/gym/logging');
+    await expect(page.getByRole('heading', { name: 'Workout complete' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Finish workout' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Finish workout?' });
+    await expect(dialog).toContainText('Still left in Lifts');
+    await expect(dialog).not.toContainText(LEGS.squat.name);
+    const done = waitForApi(page, 'PATCH /workout/logs/blocks/:id');
+    await dialog.getByRole('button', { name: 'Finish anyway' }).click();
+    await expect(page).toHaveURL(/\/gym(\?.*)?$/);
+    await done;
+    expect((await api.logBlocks(TODAY))[0]?.done_at).toBeTruthy();
   });
 
   test('finish workout with one block left: the dialog lists what is left in it', async ({ page, api }) => {

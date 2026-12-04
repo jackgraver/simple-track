@@ -8,7 +8,7 @@ import { ErrorState, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import FinishWorkoutDialog from "./dialog/FinishWorkoutDialog.vue";
-import { blockRoutines, buildBlockSteps, skippedSummary } from "./domain/blocks";
+import { blockRoutines, finishPlan } from "./domain/blocks";
 import { isPlanSetUp, logPlans, planNames } from "~/pages/gym/plans/domain/week";
 
 const router = useRouter();
@@ -52,15 +52,16 @@ const dateLabel = computed(() => {
 
 // Leaving with work not done asks first, listing it. Nothing done at all is just "Back to Gym".
 const finish = async () => {
-    const summary = skippedSummary(blocks.value);
-    if (summary && buildBlockSteps(blocks.value).some((s) => s.done)) {
+    const { confirm, markDone } = finishPlan(blocks.value);
+    if (confirm) {
         const ok = await dialogManager.custom<boolean>({
             title: "Finish workout?",
             component: FinishWorkoutDialog,
-            componentProps: { summary },
+            componentProps: { summary: confirm },
         });
         if (!ok) return;
     }
+    if (markDone != null) setBlockDone(markDone, true);
     router.push({ name: "gym", query: route.query });
 };
 
