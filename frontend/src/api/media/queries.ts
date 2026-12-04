@@ -23,6 +23,7 @@ import {
 } from "./api";
 import { patchItem, patchList, replaceInList, revertItem, revertList, type MediaQuickFields } from "./cache";
 import { mediaKeys } from "./keys";
+import { useServerSearch } from "~/composables/useServerSearch";
 
 export { mediaKeys };
 
@@ -163,14 +164,16 @@ export function useDeleteMedia() {
     });
 }
 
-/** Search the shared catalog (what everyone has added). Off until there is something to search for. */
+/**
+ * Search the shared catalog (what everyone has added), ranked by the server. Off until 2 characters
+ * are typed; debounced, and the last matches stay up while the next search loads.
+ */
 export function useCatalogSearch(q: MaybeRefOrGetter<string>, type: MaybeRefOrGetter<MediaType | undefined>) {
-    return useQuery({
-        queryKey: computed(() => mediaKeys.catalog(toValue(q).trim(), toValue(type))),
-        queryFn: () => searchCatalog(toValue(q).trim(), toValue(type)),
-        enabled: computed(() => toValue(q).trim().length >= 2),
-        staleTime: STALE.default,
-        placeholderData: (previous) => previous,
+    return useServerSearch({
+        key: () => mediaKeys.catalog(toValue(type)),
+        text: q,
+        minLength: 2,
+        fetch: (query, signal) => searchCatalog(query, toValue(type), signal),
     });
 }
 

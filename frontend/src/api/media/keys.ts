@@ -10,5 +10,6 @@ export const mediaKeys = {
     stats: ["media", "stats"] as const,
     /** Prefix of every shared-catalog search. */
     catalogs: ["media", "catalog"] as const,
-    catalog: (q: string, type?: MediaType) => ["media", "catalog", q, type ?? ""] as const,
+    /** Base key of a catalog search; `useServerSearch` appends the query. */
+    catalog: (type?: MediaType) => ["media", "catalog", type ?? ""] as const,
 };

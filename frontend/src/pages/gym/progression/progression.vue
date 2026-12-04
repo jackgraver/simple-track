@@ -5,70 +5,57 @@ import { computed, ref, watch } from "vue";
 import { Dumbbell } from "lucide-vue-next";
 import type { ComboboxOption } from "~/shared/ui";
 import { Combobox, EmptyState, ErrorState, PageHeader } from "~/shared/ui";
-import {
-    normalizeExercisesListPayload,
-    useWorkoutExercisesAllQuery,
-} from "~/api/workout/queries";
+import { useExerciseSearch } from "~/api/workout/queries";
 
-const exerciseId = ref<number | null>(null);
-
+// The picker searches through the server (ranked, fuzzy). The empty query lists recent/frequent
+// exercises, and the most recent one is shown first.
+const exerciseSearch = ref("");
 const {
-    data: exercisesPayload,
+    data: results,
     isPending: exercisesLoading,
     isError: exercisesError,
     error: exercisesErr,
     refetch,
-} = useWorkoutExercisesAllQuery();
+    isSlow,
+    q,
+} = useExerciseSearch(exerciseSearch);
 
-const exercises = computed(() =>
-    normalizeExercisesListPayload(exercisesPayload.value),
-);
+const exercises = computed<Exercise[]>(() => results.value?.exercises ?? []);
+const selectedExercise = ref<Exercise | null>(null);
+const exerciseId = computed(() => selectedExercise.value?.ID ?? null);
 
 const exerciseOptions = computed<ComboboxOption[]>(() =>
-    [...exercises.value]
-        .sort((a, b) =>
-            a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-        )
-        .map((e: Exercise) => ({ label: e.name, value: e.ID })),
+    exercises.value.map((e: Exercise) => ({ label: e.name, value: e.ID })),
 );
 
 const onExerciseSelect = (option: ComboboxOption) => {
-    exerciseId.value = option.value as number;
+    selectedExercise.value = exercises.value.find((e) => e.ID === option.value) ?? selectedExercise.value;
 };
 
-const selectedExercise = computed(() => {
-    const id = exerciseId.value;
-    if (id == null) return null;
-    return exercises.value.find((e) => e.ID === id) ?? null;
-});
-
+// Nothing picked yet: start on the first of the recent list.
 watch(
     exercises,
     (list) => {
-        if (list.length === 0) {
-            exerciseId.value = null;
-            return;
-        }
-        const cur = exerciseId.value;
-        if (cur == null || !list.some((e) => e.ID === cur)) {
-            exerciseId.value = list[0]!.ID;
-        }
+        if (selectedExercise.value == null && !q.value && list.length) selectedExercise.value = list[0]!;
     },
     { immediate: true },
 );
+
+/** No exercises at all (not just no match for what's typed). */
+const noExercises = computed(() => !exercisesLoading.value && !q.value && exercises.value.length === 0);
 </script>
 
 <template>
     <div class="flex flex-col gap-6 py-2 lg:py-4">
         <PageHeader title="Exercise progression" />
         <ErrorState
-            v-if="exercisesError"
+            v-if="exercisesError && !selectedExercise"
             :error="exercisesErr"
             title="Couldn't load your exercises"
             @retry="refetch()"
         />
         <EmptyState
-            v-else-if="!exercisesLoading && exercises.length === 0"
+            v-else-if="noExercises && !selectedExercise"
             :icon="Dumbbell"
             title="No exercises yet"
             description="Create exercises in a workout plan to track progression."
@@ -79,9 +66,13 @@ watch(
                 <p v-if="selectedExercise" class="m-0 text-base font-medium text-fg">{{ selectedExercise.name }}</p>
                 <Combobox
                     :options="exerciseOptions"
+                    :filter="false"
+                    :stale="isSlow"
                     placeholder="Search exercises…"
                     :loading="exercisesLoading && exerciseOptions.length === 0"
+                    :empty-text="exercisesError ? 'Couldn’t search exercises' : 'No matches'"
                     @select="onExerciseSelect"
+                    @search="(text: string) => (exerciseSearch = text)"
                 />
             </div>
             <ExerciseProgressionChartPanel v-if="exerciseId != null" :exercise-id="exerciseId" />

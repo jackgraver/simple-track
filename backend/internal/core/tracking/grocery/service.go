@@ -3,6 +3,7 @@ package grocery
 import (
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/search"
 	"context"
 	"errors"
 	"strings"
@@ -198,27 +199,33 @@ func DeleteItem(ctx context.Context, ref itemRef) error {
 	return db.Scopes(database.Owned(ctx)).Delete(&row).Error
 }
 
-func ListSuggestions(ctx context.Context, query string) ([]string, error) {
-	db := database.From(ctx)
-	query = strings.TrimSpace(query)
-	rows := make([]struct {
-		Name string
-	}, 0)
-	tx := db.Model(&GroceryItem{}).Scopes(database.Owned(ctx)).
-		Select("name, MAX(completed_at) AS last_completed_at").
-		Where("completed_at IS NOT NULL").
-		Group("name").
-		Order("last_completed_at DESC").
-		Limit(suggestionLimit)
-	if query != "" {
-		tx = tx.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(query)+"%")
+// suggestionSpec ranks the caller's distinct completed item names. Browse (empty query) is most
+// recently completed first; a text match gets a small boost for names bought often.
+var suggestionSpec = search.Spec{
+	ID:            "MIN(grocery_items.id)",
+	Name:          "grocery_items.name",
+	Fields:        []search.Field{{Column: "grocery_items.name"}},
+	Boost:         "LEAST(0.3, 0.08 * ln(COUNT(*)))",
+	Browse:        "MAX(grocery_items.completed_at) DESC, grocery_items.name ASC",
+	ExcludeColumn: "grocery_items.id",
+}
+
+// ListSuggestions returns names from the caller's completed items: ranked matches for q.Text, or
+// the most recently completed ones when it is empty (suggestionLimit unless q.Limit says otherwise).
+func ListSuggestions(ctx context.Context, q search.Query) ([]string, error) {
+	if !q.HasText() && q.Limit <= 0 {
+		q.Limit = suggestionLimit
 	}
-	if err := tx.Scan(&rows).Error; err != nil {
+	base := database.From(ctx).Model(&GroceryItem{}).Scopes(database.Owned(ctx)).
+		Where("grocery_items.completed_at IS NOT NULL").
+		Group("grocery_items.name")
+	res, err := search.Run(ctx, base, suggestionSpec, q)
+	if err != nil {
 		return nil, err
 	}
-	suggestions := make([]string, 0, len(rows))
-	for _, row := range rows {
-		suggestions = append(suggestions, row.Name)
+	suggestions := make([]string, 0, len(res.Hits))
+	for _, h := range res.Hits {
+		suggestions = append(suggestions, h.Name)
 	}
 	return suggestions, nil
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"be-simpletracker/internal/core/workout/models"
+	"be-simpletracker/internal/search"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -82,30 +83,44 @@ func FindAllExercises(ctx context.Context, excludeIDs []uint) ([]models.Exercise
 	return exercises, nil
 }
 
-func ListExercises(ctx context.Context, page, pageSize int, search string) (ExerciseListResult, error) {
-	query := database.From(ctx).Model(&models.Exercise{})
-	if search != "" {
-		query = query.Where("name ILIKE ?", "%"+search+"%")
-	}
-	query = query.Order("name ASC")
+// exerciseSpec: exercise names, boosted (and, with no query, ordered) by the caller's own use:
+// the ex_usage join that ListExercises adds.
+var exerciseSpec = search.Spec{
+	ID:     "exercises.id",
+	Name:   "exercises.name",
+	Fields: []search.Field{{Column: "exercises.name"}},
+	Boost:  "LEAST(0.3, 0.08 * ln(1 + ex_usage.uses))",
+	Browse: "ex_usage.last_used IS NULL, ex_usage.last_used DESC, exercises.name ASC, exercises.id ASC",
+}
 
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
+// ListExercises searches the shared exercise catalog (ranked; see internal/search). An empty
+// query lists the exercises the caller logged most recently first, then the rest by name. Total
+// counts every match.
+func ListExercises(ctx context.Context, q search.Query) (ExerciseListResult, error) {
+	usage := database.From(ctx).Model(&models.LoggedExercise{}).Scopes(database.Owned(ctx)).
+		Select("exercise_id, MAX(created_at) AS last_used, COUNT(*) AS uses").Group("exercise_id")
+	base := database.From(ctx).Model(&models.Exercise{}).
+		Joins("LEFT JOIN (?) AS ex_usage ON ex_usage.exercise_id = exercises.id", usage)
+	q.WithTotal = true
+	res, err := search.Run(ctx, base, exerciseSpec, q)
+	if err != nil {
 		return ExerciseListResult{}, err
 	}
-
-	var exercises []models.Exercise
-	if pageSize > 0 {
-		query = query.Limit(pageSize).Offset((page - 1) * pageSize)
+	exercises := []models.Exercise{}
+	if ids := res.IDs(); len(ids) > 0 {
+		if err := database.From(ctx).Where("id IN ?", ids).Find(&exercises).Error; err != nil {
+			return ExerciseListResult{}, err
+		}
+		exercises = search.InOrder(exercises, ids, func(e models.Exercise) uint { return e.ID })
 	}
-	if err := query.Find(&exercises).Error; err != nil {
-		return ExerciseListResult{}, err
+	scores := res.Scores()
+	for i := range exercises {
+		exercises[i].Score = scores[exercises[i].ID]
 	}
 	if err := decorateAll(ctx, exercises); err != nil {
 		return ExerciseListResult{}, err
 	}
-
-	return ExerciseListResult{Exercises: exercises, Total: total}, nil
+	return ExerciseListResult{Exercises: exercises, Total: res.Total}, nil
 }
 
 // GetExerciseProgression is the caller's sets for one exercise: every table in the join is

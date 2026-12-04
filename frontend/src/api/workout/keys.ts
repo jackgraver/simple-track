@@ -19,8 +19,9 @@ export const workoutKeys = {
     },
     exercises: {
         all: ['workout', 'exercises'] as const,
-        list: () => ['workout', 'exercises', 'all'] as const,
-        paginated: (search: string) => ['workout', 'exercises', 'paginated', search] as const,
+        /** Picker search base keys (one per exclusion set); `useServerSearch` appends the query. */
+        search: (exclude: string) => ['workout', 'exercises', 'search', exclude] as const,
+        searchPages: (exclude: string) => ['workout', 'exercises', 'search-pages', exclude] as const,
     },
     plans: {
         all: ['workout', 'plans'] as const,

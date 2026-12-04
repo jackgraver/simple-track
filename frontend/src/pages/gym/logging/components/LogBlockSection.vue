@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import { ChevronDown, ChevronUp, CircleCheck, Plus, Trash2 } from "lucide-vue-next";
 import type { LogBlock } from "~/api/workout/api";
 import type { Exercise } from "~/types/workout";
-import { useExercisesPaginated } from "~/api/workout/queries";
+import { useExerciseSearchPages } from "~/api/workout/queries";
 import { Button, Card, Checkbox, Combobox, Input, List, ListRow } from "~/shared/ui";
 import type { ComboboxOption, MenuItem } from "~/shared/ui";
 import { addListItem } from "~/pages/gym/plans/domain/routine";
@@ -51,10 +51,17 @@ const onRowMenu = (l: LiftRow, key: string) => {
 };
 
 const exerciseSearch = ref("");
-const { data: pages, fetchNextPage, hasNextPage, isFetching } = useExercisesPaginated(exerciseSearch);
-const catalog = computed(() => pages.value?.pages.flatMap((p) => p.exercises) ?? []);
+const existingIds = computed(() => lifts.value.map((l) => l.exerciseId));
+const {
+    items: catalog,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isPending: catalogPending,
+    isSlow: catalogSlow,
+} = useExerciseSearchPages(exerciseSearch, existingIds);
 const exerciseOptions = computed<ComboboxOption[]>(() => {
-    const existing = new Set(lifts.value.map((l) => l.exerciseId));
+    const existing = new Set(existingIds.value);
     return catalog.value.filter((ex) => !existing.has(ex.ID)).map((ex) => ({ label: ex.name, value: ex.ID }));
 });
 const addExercise = (o: ComboboxOption) => {
@@ -142,8 +149,10 @@ const cardioSubtitle = computed(() => blockDetail(props.block));
                     </section>
                     <Combobox
                         :options="exerciseOptions"
+                        :filter="false"
                         :has-more="hasNextPage ?? false"
-                        :loading="isFetching"
+                        :loading="isFetchingNextPage || (catalogPending && !exerciseOptions.length)"
+                        :stale="catalogSlow"
                         placeholder="Add an exercise…"
                         @select="addExercise"
                         @load-more="() => hasNextPage && fetchNextPage()"

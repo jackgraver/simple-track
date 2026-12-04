@@ -1,0 +1,132 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, test, waitForApi } from '../../fixtures';
+import { FOODS, foodPicker, openLog, savedPicker } from '../diet/logmeal-helpers';
+
+// Server-side picker search (simple-track-16): every picker sends what's typed to the server, which
+// ranks fuzzy matches (typos, word order; prefix before fuzzy) and lists recently used rows for an
+// empty query. The pickers debounce and keep the previous results on screen while the next query
+// loads, so a SearchList is read only once its list stops being aria-busy (the results are then for
+// what's typed). Seed: Legs (plan 3, today's routine) has Back Squat, Romanian Deadlift, Leg Press,
+// Leg Curl; the other seeded exercises include Barbell Bench Press, Dumbbell Curl, Face Pull, Lat
+// Pulldown. Push (plan 1) has none of the Legs or Curl exercises.
+
+const PUSH = 1;
+const LEGS = 3;
+const FACE_PULL = 8;
+const LAT_PULLDOWN = 6;
+
+/** A routine's "Add to Lifts" dialog (AddExerciseDialog, a SearchList); Legs by default. */
+async function openAddExercise(page: Page, day = LEGS, name = 'Legs') {
+  await page.goto(`/gym/plans/1/days/${day}`);
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  await page.getByRole('button', { name: 'Add exercise' }).click();
+  return page.getByRole('dialog', { name: 'Add to Lifts' });
+}
+
+/** Type into a SearchList and wait until its rows are for that query. */
+async function searchIn(scope: Locator, text: string) {
+  await scope.getByRole('textbox', { name: 'Search' }).fill(text);
+  await expect(scope.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+}
+
+/** A SearchList's rows (their buttons), in display order. */
+const rows = (scope: Locator) => scope.getByRole('list').getByRole('listitem').getByRole('button');
+
+test.describe('picker search', { tag: ['@search'] }, () => {
+  test('add exercise: a typo finds the exercise, and picking it adds it', { tag: ['@smoke', '@gym'] }, async ({ page }) => {
+    const dialog = await openAddExercise(page);
+    await searchIn(dialog, 'dumbell curl');
+    await expect(rows(dialog).first()).toHaveText('Dumbbell Curl');
+    const added = waitForApi(page, 'POST /workout/plans/:id/blocks/:blockId/exercises');
+    await rows(dialog).first().click();
+    await added;
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect(
+      page.getByRole('region', { name: /^Lifts/ }).getByRole('listitem').filter({ hasNotText: 'Add exercise' }).last(),
+    ).toContainText('Dumbbell Curl');
+  });
+
+  test('add exercise: words in any order find the exercise', { tag: ['@gym'] }, async ({ page }) => {
+    const dialog = await openAddExercise(page);
+    await searchIn(dialog, 'press bench');
+    await expect(rows(dialog).first()).toHaveText('Barbell Bench Press');
+  });
+
+  test('add exercise: an abbreviation finds the exercise, shorter names first', { tag: ['@gym'] }, async ({ page }) => {
+    const dialog = await openAddExercise(page, PUSH, 'Push');
+    await searchIn(dialog, 'crl');
+    await expect(rows(dialog).nth(0)).toHaveText('Leg Curl');
+    await expect(rows(dialog).nth(1)).toHaveText('Dumbbell Curl');
+  });
+
+  test('add exercise: a typo in a short word finds the exercise', { tag: ['@gym'] }, async ({ page }) => {
+    const dialog = await openAddExercise(page, PUSH, 'Push');
+    await searchIn(dialog, 'sqat');
+    await expect(rows(dialog).first()).toHaveText('Back Squat');
+  });
+
+  test('add exercise: exercises already in the routine are not offered', { tag: ['@gym'] }, async ({ page }) => {
+    const dialog = await openAddExercise(page);
+    // Empty query (the recent/browse list) and a query that names one exactly.
+    await expect(dialog.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+    await expect(rows(dialog).filter({ hasText: 'Face Pull' })).toHaveCount(1);
+    for (const name of ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']) {
+      await expect(rows(dialog).filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(0);
+    }
+    await searchIn(dialog, 'back squat');
+    await expect(rows(dialog)).toHaveText(['Create and add "back squat"']);
+  });
+
+  test('add exercise: the empty query lists recently logged exercises first', { tag: ['@gym'] }, async ({ page, api }) => {
+    // Alphabetically Face Pull comes before Lat Pulldown; logged later, Lat Pulldown comes first.
+    await api.logSet({ exerciseId: FACE_PULL, reps: 10, weight: 30, date: '2026-01-12' });
+    await api.logSet({ exerciseId: LAT_PULLDOWN, reps: 10, weight: 100, date: '2026-01-13' });
+    const dialog = await openAddExercise(page);
+    await expect(dialog.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+    await expect(rows(dialog).nth(0)).toHaveText('Lat Pulldown');
+    await expect(rows(dialog).nth(1)).toHaveText('Face Pull');
+  });
+
+  test('add exercise: "%" is a character, not a wildcard', { tag: ['@gym'] }, async ({ page }) => {
+    const dialog = await openAddExercise(page);
+    await searchIn(dialog, '%');
+    await expect(rows(dialog)).toHaveText(['Create and add "%"']);
+  });
+
+  test('workout logging: "Add an exercise…" matches a typo and skips exercises in the workout', { tag: ['@gym'] }, async ({ page }) => {
+    await page.goto('/gym/logging');
+    const box = page.getByRole('combobox', { name: 'Add an exercise…' });
+    await box.fill('dumbell');
+    await expect(page.getByRole('option', { name: 'Dumbbell Curl' })).toBeVisible();
+    // Back Squat is in today's workout (Legs): the server finds it, the picker leaves it out.
+    const searched = page.waitForResponse((r) => r.url().includes('/api/workout/exercises/all') && r.url().includes('q=squat'));
+    await box.fill('squat');
+    await searched;
+    await expect(page.getByRole('option', { name: 'Leg Curl' })).toHaveCount(0);
+    await expect(page.getByRole('option', { name: 'Back Squat' })).toHaveCount(0);
+  });
+
+  test('log meal: a typo finds the food', { tag: ['@diet'] }, async ({ page }) => {
+    await openLog(page);
+    await searchIn(foodPicker(page), 'chiken');
+    await expect(rows(foodPicker(page)).first()).toContainText(FOODS.chicken.name);
+  });
+
+  test('log meal: an exact name ranks before a longer match', { tag: ['@diet'] }, async ({ page, api }) => {
+    await api.createFood({ name: 'Protein Oats' });
+    await openLog(page);
+    await searchIn(foodPicker(page), 'oat');
+    await expect(rows(foodPicker(page)).nth(0)).toContainText(/^Oats/);
+    await expect(rows(foodPicker(page)).nth(1)).toContainText(/^Protein Oats/);
+  });
+
+  test('log meal: saved meals match a typo too', { tag: ['@diet'] }, async ({ page, api }) => {
+    await api.createSavedMeal('Breakfast Burrito', [{ food_id: FOODS.egg.id, amount: 2 }]);
+    await api.createSavedMeal('Chicken Rice Bowl', [{ food_id: FOODS.chicken.id, amount: 1 }]);
+    await openLog(page);
+    await searchIn(savedPicker(page), 'burito');
+    await expect(rows(savedPicker(page)).first()).toContainText('Breakfast Burrito');
+    await expect(rows(savedPicker(page)).filter({ hasText: 'Chicken Rice Bowl' })).toHaveCount(0);
+  });
+});

@@ -186,3 +186,35 @@ func TestGrocery_rlsBackstop(t *testing.T) {
 		t.Fatal("insert of a row for Alice as Bob succeeded; want a row-level security error")
 	}
 }
+
+// Suggestions are ranked (internal/search): the ghost text only uses a suggestion that starts with
+// what was typed, so prefix matches come first; a typo still finds the name; nothing of Bob's.
+func TestGrocery_suggestionsRankPrefixFirst(t *testing.T) {
+	h, api := groceryAPI(t)
+	for _, name := range []string{"Almond Milk", "Milk", "Oat milk", "Mild Salsa", "Bananas"} {
+		it := addItem(t, api, h.Alice, name, "")
+		api.Do(h.Alice, http.MethodPatch, fmt.Sprintf("/grocery/items/%d/complete", it.ID), nil).Status(t, http.StatusOK)
+	}
+	bobs := addItem(t, api, h.Bob, "Milkshake", "")
+	api.Do(h.Bob, http.MethodPatch, fmt.Sprintf("/grocery/items/%d/complete", bobs.ID), nil).Status(t, http.StatusOK)
+
+	get := func(q string) []string {
+		var out struct{ Suggestions []string }
+		api.Do(h.Alice, http.MethodGet, "/grocery/suggestions?q="+q, nil).Status(t, http.StatusOK).JSON(t, &out)
+		return out.Suggestions
+	}
+	if got := get("mil"); len(got) < 3 || got[0] != "Milk" || got[1] != "Mild Salsa" {
+		t.Fatalf("mil: %v, want Milk then Mild Salsa first", got)
+	}
+	for _, s := range get("mil") {
+		if s == "Milkshake" {
+			t.Fatalf("Alice sees Bob's suggestion")
+		}
+	}
+	if got := get("banana"); len(got) != 1 || got[0] != "Bananas" {
+		t.Fatalf("banana: %v", got)
+	}
+	if got := get("bananna"); len(got) != 1 || got[0] != "Bananas" {
+		t.Fatalf("typo: %v", got)
+	}
+}

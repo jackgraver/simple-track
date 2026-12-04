@@ -1,5 +1,10 @@
-/** Query keys used by `SearchList.vue` (keyed by route only; exclusion is client-side). */
+/**
+ * Query keys used by `SearchList.vue`. Every search for a route sits under `path(route)`, so
+ * invalidating `path(route)` (or `all`) refreshes every query and exclusion set for it.
+ */
 export const searchListKeys = {
     all: ['searchList'] as const,
     path: (route: string) => ['searchList', route] as const,
+    /** Base key of one route + exclusion set; `useServerSearch` appends the query. */
+    search: (route: string, exclude: string) => ['searchList', route, exclude] as const,
 };

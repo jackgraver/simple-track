@@ -104,7 +104,9 @@ type Exercise struct {
 	// exercise: repositories fill this field for the caller (see workoutrepo.FillMachineSettings).
 	MachineSettings []MachineSetting `gorm:"-" json:"machine_settings"`
 	// CanEdit is true when the caller may change the shared exercise (its creator or the admin).
-	CanEdit      bool          `gorm:"-" json:"can_edit"`
+	CanEdit bool `gorm:"-" json:"can_edit"`
+	// Score is the search rank (internal/search) when the list answers a text query.
+	Score        float64       `gorm:"-" json:"score,omitempty"`
 	WorkoutPlans []WorkoutPlan `gorm:"many2many:workout_plan_exercises;" json:"workout_plans"`
 }
 

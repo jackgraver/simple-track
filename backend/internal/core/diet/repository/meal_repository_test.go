@@ -4,6 +4,7 @@ import (
 	"be-simpletracker/internal/core/diet/models"
 	dietrepo "be-simpletracker/internal/core/diet/repository"
 	"be-simpletracker/internal/core/diet/testutil"
+	"be-simpletracker/internal/search"
 	"strings"
 	"testing"
 )
@@ -52,7 +53,7 @@ func TestSavedMealCRUD(t *testing.T) {
 	if err != nil || sm.Name != "Snack Plate" {
 		t.Fatalf("sm %+v err %v", sm, err)
 	}
-	all, err := dietrepo.SavedMealsAll(ctx, nil)
+	all, err := dietrepo.SavedMealsSearch(ctx, search.Query{})
 	if err != nil || len(all) != 1 {
 		t.Fatalf("all %+v err %v", all, err)
 	}

@@ -25,6 +25,7 @@ import {
     updateDrinkSizePreset,
 } from "~/api/tracking/api";
 import axios from "axios";
+import { useServerSearch } from "~/composables/useServerSearch";
 import { getApiErrorMessage } from "~/api/httpError";
 import { useOptimisticMutation } from "~/api/optimistic";
 import {
@@ -160,15 +161,19 @@ export function useGroceryItems() {
     return useQuery(trackingQueries.groceryItems());
 }
 
+/**
+ * Saved names for the add box's ghost text, ranked by the server (prefix matches first). Not
+ * debounced, so the ghost keeps up with typing; stale requests are aborted and the last suggestions
+ * stay while the next load (the ghost only uses ones the typed text starts).
+ */
 export function useGrocerySuggestions(query: MaybeRefOrGetter<string>) {
-    const trimmed = computed(() => toValue(query).trim());
-    return useQuery({
-        queryKey: computed(() =>
-            trackingKeys.grocerySuggestions(trimmed.value.toLowerCase()),
-        ),
-        queryFn: () => fetchGrocerySuggestions(trimmed.value),
-        enabled: () => trimmed.value.length > 0,
+    return useServerSearch({
+        key: trackingKeys.grocerySuggestionsAll,
+        text: query,
+        minLength: 1,
         staleTime: 5 * 60_000,
+        debounceMs: 0,
+        fetch: (q, signal) => fetchGrocerySuggestions(q, signal),
     });
 }
 

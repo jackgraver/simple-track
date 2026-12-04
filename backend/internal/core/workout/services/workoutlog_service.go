@@ -5,6 +5,7 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/search"
 	"context"
 	"errors"
 	"fmt"
@@ -675,8 +676,8 @@ func UpdateExerciseCues(ctx context.Context, exerciseID uint, cues string) (*mod
 
 type ExerciseListResult = workoutrepo.ExerciseListResult
 
-func ListExercises(ctx context.Context, page, pageSize int, search string) (ExerciseListResult, error) {
-	return workoutrepo.ListExercises(ctx, page, pageSize, search)
+func ListExercises(ctx context.Context, q search.Query) (ExerciseListResult, error) {
+	return workoutrepo.ListExercises(ctx, q)
 }
 
 func LoadLoggedExercise(ctx context.Context, id uint) (models.LoggedExercise, error) {

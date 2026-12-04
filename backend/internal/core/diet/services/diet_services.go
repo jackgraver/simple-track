@@ -7,6 +7,7 @@ import (
 
 	"be-simpletracker/internal/core/diet/models"
 	dietrepo "be-simpletracker/internal/core/diet/repository"
+	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/utils"
 )
 
@@ -103,8 +104,8 @@ func AllFoods(ctx context.Context, excludeIDs []uint) ([]models.Food, error) {
 	return dietrepo.FoodsAll(ctx, excludeIDs)
 }
 
-func AllFoodsForPicker(ctx context.Context, excludeIDs []uint) ([]models.FoodWithVariants, error) {
-	return dietrepo.FoodsAllWithVariantSiblings(ctx, excludeIDs)
+func AllFoodsForPicker(ctx context.Context, q search.Query) ([]models.FoodWithVariants, error) {
+	return dietrepo.FoodsSearch(ctx, q)
 }
 
 func CreateFood(ctx context.Context, food *models.Food, relatedFoodID *uint) (*models.Food, error) {
@@ -130,8 +131,8 @@ func DeleteFood(ctx context.Context, id uint) error {
 	return dietrepo.FoodDelete(ctx, id)
 }
 
-func AllCompositeFoods(ctx context.Context) ([]models.CompositeFood, error) {
-	return dietrepo.CompositeFoodsAll(ctx)
+func AllCompositeFoods(ctx context.Context, q search.Query) ([]models.CompositeFood, error) {
+	return dietrepo.CompositeFoodsSearch(ctx, q)
 }
 
 func CreateCompositeFood(ctx context.Context, cf *models.CompositeFood) (uint, error) {
@@ -166,8 +167,8 @@ func CreateMeal(ctx context.Context, meal *models.Meal) (uint, error) {
 	return dietrepo.MealCreate(ctx, meal)
 }
 
-func AllSavedMeals(ctx context.Context, excludeIDs []uint) ([]models.SavedMeal, error) {
-	return dietrepo.SavedMealsAll(ctx, excludeIDs)
+func AllSavedMeals(ctx context.Context, q search.Query) ([]models.SavedMeal, error) {
+	return dietrepo.SavedMealsSearch(ctx, q)
 }
 
 func CreateSavedMeal(ctx context.Context, sm *models.SavedMeal) (uint, error) {
