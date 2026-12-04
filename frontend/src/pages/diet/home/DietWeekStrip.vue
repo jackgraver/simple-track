@@ -56,7 +56,10 @@ const title = computed(() => {
 
 // Future days have nothing eaten yet, so they don't pull the average down.
 const average = computed(() => averageLogged(tiles.value.filter((t) => !t.isFuture).map((t) => t.kcal)));
-const target = computed(() => tiles.value.find((t) => t.isSelected)?.target ?? tiles.value[0]?.target ?? 0);
+const loadedTiles = computed(() => tiles.value.filter((t) => t.kcal != null));
+const target = computed(
+    () => (loadedTiles.value.find((t) => t.isSelected) ?? loadedTiles.value.at(-1))?.target ?? 0,
+);
 const daysLogged = computed(() => tiles.value.filter((t) => !t.isFuture && (t.kcal ?? 0) > 0).length);
 
 const to = (d: DietWeekDay) => ({ name: "diet", query: withDietDayOffsetQuery(d.offset, {}) });
