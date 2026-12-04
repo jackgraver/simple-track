@@ -3,7 +3,7 @@ import type { SetRowStatus } from "~/api/workout/setsCache";
 
 export type UnsavedSetCounts = { failed: number; pending: number };
 
-export type PendingSetsResult = "saved" | "failed" | "timeout" | "cancelled";
+export type PendingSetsResult = "saved" | "failed" | "cancelled";
 
 export function countUnsavedSets(rows: readonly { status: SetRowStatus }[]): UnsavedSetCounts {
     let failed = 0;
@@ -21,13 +21,12 @@ const settledAs = ({ failed, pending }: UnsavedSetCounts): "saved" | "failed" | 
 };
 
 /**
- * Waits until no set is pending ("saved"), any set has failed ("failed"), `timeoutMs` passes
- * ("timeout", only when given) or any of `signals` aborts ("cancelled"). Resolves at once when
- * nothing is pending.
+ * Waits until no set is pending ("saved"), any set has failed ("failed") or any of `signals` aborts
+ * ("cancelled"). Resolves at once when nothing is pending.
  */
 export function waitForPendingSets(
     rows: () => readonly { status: SetRowStatus }[],
-    { timeoutMs, signals = [] }: { timeoutMs?: number; signals?: readonly (AbortSignal | undefined)[] } = {},
+    signals: readonly (AbortSignal | undefined)[] = [],
 ): Promise<PendingSetsResult> {
     const active = signals.filter((s) => s != null);
     if (active.some((s) => s.aborted)) return Promise.resolve("cancelled");
@@ -37,7 +36,6 @@ export function waitForPendingSets(
     return new Promise((resolve) => {
         const done = (result: PendingSetsResult) => {
             stop();
-            if (timer != null) clearTimeout(timer);
             for (const s of active) s.removeEventListener("abort", onAbort);
             resolve(result);
         };
@@ -48,7 +46,6 @@ export function waitForPendingSets(
                 if (result) done(result);
             },
         );
-        const timer = timeoutMs != null ? setTimeout(() => done("timeout"), timeoutMs) : null;
         for (const s of active) s.addEventListener("abort", onAbort);
     });
 }

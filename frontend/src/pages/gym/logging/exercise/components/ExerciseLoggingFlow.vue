@@ -282,7 +282,7 @@ const finish = async () => {
         const wait = new AbortController();
         finishWait = wait;
         finishing.value = true;
-        const result = await session.waitForPendingSets({ signal: wait.signal });
+        const result = await session.waitForPendingSets(wait.signal);
         if (wait.signal.aborted || result === "cancelled") return;
         finishWait = null;
         finishing.value = false;

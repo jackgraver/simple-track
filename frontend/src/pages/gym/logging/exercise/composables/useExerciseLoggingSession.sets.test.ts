@@ -504,7 +504,7 @@ describe("waiting for pending sets before finishing", () => {
     it("resolves \"saved\" at once when nothing is pending", async () => {
         seed();
         const s = open();
-        await expect(s.waitForPendingSets({ timeoutMs: 3000 })).resolves.toBe("saved");
+        await expect(s.waitForPendingSets()).resolves.toBe("saved");
     });
 
     it("resolves \"saved\" once the pending set saves", async () => {
@@ -516,7 +516,7 @@ describe("waiting for pending sets before finishing", () => {
         expect(s.loggedSets[1]?.status).toBe("pending");
 
         let result: string | undefined;
-        void s.waitForPendingSets({ timeoutMs: 3000 }).then((r) => (result = r));
+        void s.waitForPendingSets().then((r) => (result = r));
         await vi.advanceTimersByTimeAsync(400);
         expect(result).toBeUndefined();
         await vi.advanceTimersByTimeAsync(200);
@@ -524,7 +524,7 @@ describe("waiting for pending sets before finishing", () => {
         expect(s.finishLogging()).toBe(true);
     });
 
-    it("waits without a timeout until the set saves", async () => {
+    it("waits as long as the set takes to save", async () => {
         seed();
         savedAfter(60_000);
         const s = open();
@@ -553,21 +553,7 @@ describe("waiting for pending sets before finishing", () => {
         const s = open();
         s.addNextSet();
         await vi.advanceTimersByTimeAsync(10_000);
-        await expect(s.waitForPendingSets({ timeoutMs: 3000 })).resolves.toBe("failed");
-    });
-
-    it("resolves \"timeout\" when the set is still saving after the timeout", async () => {
-        seed();
-        http.apiPOST.mockReturnValue(new Promise(() => {}));
-        const s = open();
-        s.addNextSet();
-        let result: string | undefined;
-        void s.waitForPendingSets({ timeoutMs: 3000 }).then((r) => (result = r));
-        await vi.advanceTimersByTimeAsync(2999);
-        expect(result).toBeUndefined();
-        await vi.advanceTimersByTimeAsync(1);
-        expect(result).toBe("timeout");
-        expect(s.loggedSets[1]?.status).toBe("pending");
+        await expect(s.waitForPendingSets()).resolves.toBe("failed");
     });
 
     it("resolves \"cancelled\" when the session goes away mid-wait", async () => {
@@ -575,10 +561,10 @@ describe("waiting for pending sets before finishing", () => {
         http.apiPOST.mockReturnValue(new Promise(() => {}));
         const s = open();
         s.addNextSet();
-        const wait = s.waitForPendingSets({ timeoutMs: 3000 });
+        const wait = s.waitForPendingSets();
         scope.stop();
         await expect(wait).resolves.toBe("cancelled");
-        await expect(s.waitForPendingSets({ timeoutMs: 3000 })).resolves.toBe("cancelled");
+        await expect(s.waitForPendingSets()).resolves.toBe("cancelled");
     });
 
     it("resolves \"cancelled\" when the caller's signal aborts", async () => {
@@ -588,12 +574,12 @@ describe("waiting for pending sets before finishing", () => {
         s.addNextSet();
         const wait = new AbortController();
         let result: string | undefined;
-        void s.waitForPendingSets({ signal: wait.signal }).then((r) => (result = r));
+        void s.waitForPendingSets(wait.signal).then((r) => (result = r));
         await vi.advanceTimersByTimeAsync(10_000);
         expect(result).toBeUndefined();
         wait.abort();
         await vi.advanceTimersByTimeAsync(0);
         expect(result).toBe("cancelled");
-        await expect(s.waitForPendingSets({ signal: wait.signal })).resolves.toBe("cancelled");
+        await expect(s.waitForPendingSets(wait.signal)).resolves.toBe("cancelled");
     });
 });
