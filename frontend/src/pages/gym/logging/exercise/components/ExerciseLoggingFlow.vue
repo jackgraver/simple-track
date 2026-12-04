@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, nextTick, ref, watch } from "vue";
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
+import { useOnline } from "~/api/online";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { DEFAULT_EXERCISE_LOAD_TYPE, type ExerciseLoadType } from "~/types/workout";
 import { ChartLine } from "lucide-vue-next";
@@ -31,10 +32,12 @@ import {
     sideLabel,
 } from "../domain/unilateral";
 import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSession";
+import { countUnsavedSets } from "../composables/waitForPendingSets";
 import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
-import UnsavedSetsDialog from "../dialog/UnsavedSetsDialog.vue";
+import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedSetsDialog.vue";
+import { unsavedSets, unsavedSetsTitle } from "../domain/failedSets";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
@@ -194,6 +197,7 @@ watch(needsFirstSide, (need) => {
 // collapsing read as a flicker on the phone. No busy state either: the set appears on tap
 // (optimistic, saved in the background; a failed save is marked in the list below).
 const logSet = () => {
+    cancelFinish();
     if (session.addNextSet()) extraSetOpen.value = false;
 };
 
@@ -235,25 +239,74 @@ const selectSet = (index: number, row?: HTMLElement) => {
     }
 };
 
-const finish = async () => {
-    const failed = session.loggedSets.filter((s) => s.status === "error").length;
-    const pendingCount = session.loggedSets.filter((s) => s.status === "pending").length;
-    if (failed + pendingCount > 0) {
-        const action = await dialogManager.custom<"retry">({
-            title: "Sets not saved yet",
-            component: UnsavedSetsDialog,
-            componentProps: { failed, pending: pendingCount },
-        });
-        if (action === "retry") session.retryUnsaved();
-        return;
-    }
-    // Back to the session list, where the next exercise is waiting. A unilateral's clock has been
-    // counting from its first side; finishing it restarts the rest from 0:00.
+const online = useOnline();
+const finishing = ref(false);
+const failedDialogOpen = ref(false);
+let finishWait: AbortController | null = null;
+let unmounted = false;
+const waitingLabel = computed(() => (online.value ? "Saving…" : "Waiting for connection…"));
+const finishLabel = computed(() => (finishing.value ? waitingLabel.value : `Finish ${exerciseName.value}`));
+const finishEarlyLabel = computed(() => (finishing.value ? waitingLabel.value : "Finish early"));
+
+// Back to the session list, where the next exercise is waiting. A unilateral's clock has been
+// counting from its first side; finishing it restarts the rest from 0:00.
+const completeFinish = () => {
     if (session.finishLogging()) {
         if (session.unilateral) restTimer.start(exerciseName.value);
         goBackToLogging();
     }
 };
+
+const openFailedDialog = async () => {
+    const unsaved = unsavedSets(session.loggedSets);
+    const keys = unsaved.map((s) => s.key);
+    failedDialogOpen.value = true;
+    const action = await dialogManager.custom<FailedSetsDialogResult>({
+        title: unsavedSetsTitle(unsaved),
+        component: FailedSetsDialog,
+        componentProps: { rows: () => session.loggedSets, keys, retry: session.retryUnsaved },
+    });
+    if (!failedDialogOpen.value) return;
+    failedDialogOpen.value = false;
+    if (action === "discarded") {
+        await session.discardUnsaved(keys);
+        if (!unmounted && session.loggedSets.length > 0) void finish();
+    } else if (action === "saved") void finish();
+};
+
+const cancelFinish = () => {
+    finishWait?.abort();
+    finishWait = null;
+    finishing.value = false;
+};
+
+const finish = async () => {
+    if (finishing.value || failedDialogOpen.value) return;
+    const unsaved = countUnsavedSets(session.loggedSets);
+    if (unsaved.failed === 0 && unsaved.pending > 0) {
+        const wait = new AbortController();
+        finishWait = wait;
+        finishing.value = true;
+        const result = await session.waitForPendingSets(wait.signal);
+        if (wait.signal.aborted || result === "cancelled") return;
+        finishWait = null;
+        finishing.value = false;
+    }
+    if (countUnsavedSets(session.loggedSets).failed > 0) await openFailedDialog();
+    else completeFinish();
+};
+
+watch([editing, extraSetOpen], ([isEditing, extraOpen]) => {
+    if (isEditing || extraOpen) cancelFinish();
+});
+
+onBeforeUnmount(() => {
+    unmounted = true;
+    cancelFinish();
+    if (!failedDialogOpen.value) return;
+    failedDialogOpen.value = false;
+    dialogManager.cancel();
+});
 
 const openPlatesDialog = async () => {
     const result = await dialogManager.custom<WeightSetupDialogResult>({
@@ -389,16 +442,26 @@ const openProgression = () => {
             >
                 Pick a different exercise
             </Button>
-            <Button v-if="plannedDone && !editing && !extraSetOpen" variant="primary" size="lg" block @click="finish">
-                Finish {{ exerciseName }}
-            </Button>
             <Button
                 v-if="plannedDone && !editing && !extraSetOpen"
+                variant="primary"
+                size="lg"
+                block
+                :loading="finishing"
+                @click="finish"
+            >
+                {{ finishLabel }}
+            </Button>
+            <Button
+                v-if="plannedDone && !editing && !extraSetOpen && !finishing"
                 variant="ghost"
                 class="self-center"
                 @click="extraSetOpen = true"
             >
                 + Add set {{ loggedCount + 1 }}
+            </Button>
+            <Button v-if="plannedDone && finishing" variant="ghost" class="self-center" @click="cancelFinish">
+                Cancel
             </Button>
             <Button v-if="extraSetOpen && !editing" variant="ghost" class="self-center" @click="extraSetOpen = false">
                 Cancel extra set
@@ -423,15 +486,11 @@ const openProgression = () => {
                 @delete="session.deleteSet"
                 @retry="session.retrySet"
             />
-            <div class="flex justify-center">
-                <Button
-                    v-if="session.loggedSets.length > 0 && !plannedDone && !editing"
-                    variant="ghost"
-                    size="sm"
-                    @click="finish"
-                >
-                    Finish early
+            <div v-if="session.loggedSets.length > 0 && !plannedDone && !editing" class="flex justify-center gap-2">
+                <Button variant="ghost" size="sm" :loading="finishing" @click="finish">
+                    {{ finishEarlyLabel }}
                 </Button>
+                <Button v-if="finishing" variant="ghost" size="sm" @click="cancelFinish">Cancel</Button>
             </div>
         </div>
     </div>
