@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { countUnsavedSets } from "../composables/waitForPendingSets";
-import { combinedStatus, failedSets, failedSetsTitle, setNumbersLabel, setsWithKeys, unsavedSets } from "./failedSets";
+import { combinedStatus, failedSets, setNumbersLabel, setsWithKeys, unsavedSets, unsavedSetsTitle } from "./failedSets";
 
 describe("countUnsavedSets", () => {
     it("counts failed and pending rows, ignoring saved ones", () => {
@@ -75,9 +75,11 @@ describe("setNumbersLabel", () => {
     });
 });
 
-describe("failedSetsTitle", () => {
-    it("counts sets", () => {
-        expect(failedSetsTitle(1)).toBe("1 set didn't save");
-        expect(failedSetsTitle(5)).toBe("5 sets didn't save");
+describe("unsavedSetsTitle", () => {
+    it("counts every unsaved set, and says didn't save only when all failed", () => {
+        expect(unsavedSetsTitle([{ status: "error" }])).toBe("1 set didn't save");
+        expect(unsavedSetsTitle([{ status: "error" }, { status: "error" }])).toBe("2 sets didn't save");
+        expect(unsavedSetsTitle([{ status: "error" }, { status: "pending" }])).toBe("2 sets aren't saved");
+        expect(unsavedSetsTitle([{ status: "pending" }])).toBe("1 set isn't saved");
     });
 });

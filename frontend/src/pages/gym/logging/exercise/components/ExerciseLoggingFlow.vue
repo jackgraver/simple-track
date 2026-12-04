@@ -37,7 +37,7 @@ import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
 import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedSetsDialog.vue";
-import { failedSets, failedSetsTitle, unsavedSets } from "../domain/failedSets";
+import { unsavedSets, unsavedSetsTitle } from "../domain/failedSets";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
@@ -258,10 +258,11 @@ const completeFinish = () => {
 };
 
 const openFailedDialog = async () => {
-    const keys = unsavedSets(session.loggedSets).map((s) => s.key);
+    const unsaved = unsavedSets(session.loggedSets);
+    const keys = unsaved.map((s) => s.key);
     failedDialogOpen.value = true;
     const action = await dialogManager.custom<FailedSetsDialogResult>({
-        title: failedSetsTitle(failedSets(session.loggedSets).length),
+        title: unsavedSetsTitle(unsaved),
         component: FailedSetsDialog,
         componentProps: { rows: () => session.loggedSets, keys, retry: session.retryUnsaved },
     });

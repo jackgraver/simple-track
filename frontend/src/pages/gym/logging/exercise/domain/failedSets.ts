@@ -60,4 +60,9 @@ export function setNumbersLabel(numbers: readonly number[]): string {
     return `${sorted.length === 1 ? "Set" : "Sets"} ${runs.join(", ")}`;
 }
 
-export const failedSetsTitle = (count: number) => `${count} ${count === 1 ? "set" : "sets"} didn't save`;
+export function unsavedSetsTitle(sets: readonly { status: SetRowStatus }[]): string {
+    const n = sets.length;
+    const noun = n === 1 ? "set" : "sets";
+    if (sets.every((s) => s.status === "error")) return `${n} ${noun} didn't save`;
+    return `${n} ${noun} ${n === 1 ? "isn't" : "aren't"} saved`;
+}
