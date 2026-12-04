@@ -58,7 +58,7 @@ const title = computed(() => {
 const average = computed(() => averageLogged(tiles.value.filter((t) => !t.isFuture).map((t) => t.kcal)));
 const loadedTiles = computed(() => tiles.value.filter((t) => t.kcal != null));
 const target = computed(
-    () => (loadedTiles.value.find((t) => t.isSelected) ?? loadedTiles.value.at(-1))?.target ?? 0,
+    () => (loadedTiles.value.find((t) => t.isSelected) ?? loadedTiles.value[loadedTiles.value.length - 1])?.target ?? 0,
 );
 const daysLogged = computed(() => tiles.value.filter((t) => !t.isFuture && (t.kcal ?? 0) > 0).length);
 
