@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
 import type { Client } from 'pg';
 import { expect, test, waitForApi } from '../../fixtures';
-import { LAST_WEEK, LEGS, SETS, logButton, openExercise, setRow } from './logger';
+import { LAST_WEEK, LEGS, SETS, logButton, openExercise, setRow, setsList } from './logger';
 
 const finishButton = (page: Page) => page.getByRole('button', { name: `Finish ${LEGS.squat.name}` });
-const savingButton = (page: Page) => page.getByRole('button', { name: 'Saving…' });
-const unsavedDialog = (page: Page) => page.getByRole('dialog', { name: 'Sets not saved yet' });
+const waitingButton = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const cancelButton = (page: Page) => page.getByRole('button', { name: 'Cancel', exact: true });
+const anyDialog = (page: Page) => page.getByRole('dialog');
 const squatRow = (page: Page) => page.getByRole('main').getByRole('button', { name: new RegExp(`^${LEGS.squat.name}\\b`) });
 
 async function expectBackOnSessionList(page: Page) {
@@ -28,59 +29,90 @@ test.describe('gym finish with a set still saving', { tag: ['@gym'] }, () => {
     await openExercise(page, LEGS.squat);
   });
 
-  test('slow save: Finish shows "Saving…", waits without a dialog and lands on the session list', async ({ page, e2e, db }) => {
+  test('slow save: Finish shows "Saving…" with no dialog and lands on the session list', async ({ page, e2e, db }) => {
     const gate = await e2e.hold(SETS);
     await logButton(page, 1).click();
     await expect(setRow(page, 1)).toContainText('100 × 8');
     await gate.arrived();
 
     await finishButton(page).click();
-    await expect(savingButton(page)).toHaveAttribute('aria-busy', 'true');
-    await expect(unsavedDialog(page)).toHaveCount(0);
+    await expect(waitingButton(page, 'Saving…')).toHaveAttribute('aria-busy', 'true');
+    await expect(cancelButton(page)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^\+ Add set/ })).toHaveCount(0);
+    await page.clock.runFor(10_000);
+    await expect(anyDialog(page)).toHaveCount(0);
 
     const saved = waitForApi(page, SETS);
     await gate.release();
     await saved;
     await expectBackOnSessionList(page);
-    await expect(unsavedDialog(page)).toHaveCount(0);
+    await expect(anyDialog(page)).toHaveCount(0);
     await expectPersisted(page, db);
   });
 
-  test('save slower than the wait: the dialog says "still saving" and finishes by itself once saved', async ({ page, e2e, db }) => {
-    const gate = await e2e.hold(SETS);
-    await logButton(page, 1).click();
-    await gate.arrived();
-
-    await finishButton(page).click();
-    await expect(savingButton(page)).toBeVisible();
-    await page.clock.runFor(3_000);
-    const dialog = unsavedDialog(page);
-    await expect(dialog).toContainText('1 set still saving. Finishes once saved.');
-    await expect(dialog.getByRole('button', { name: /^Retry/ })).toHaveCount(0);
-
-    const saved = waitForApi(page, SETS);
-    await gate.release();
-    await saved;
-    await expect(dialog).toHaveCount(0);
-    await expectBackOnSessionList(page);
-    await expectPersisted(page, db);
-  });
-
-  test('offline: Finish opens "waiting for connection" at once and finishes by itself when back online', async ({ page, context, db }) => {
+  test('offline: Finish reads "Waiting for connection…" and finishes by itself when back online', async ({ page, context, db }) => {
     await context.setOffline(true);
     await logButton(page, 1).click();
     await expect(setRow(page, 1)).toContainText('100 × 8');
 
     await finishButton(page).click();
-    const dialog = unsavedDialog(page);
-    await expect(dialog).toContainText("1 set waiting for connection. Finishes once you're back online.");
+    await expect(waitingButton(page, 'Waiting for connection…')).toHaveAttribute('aria-busy', 'true');
+    await expect(anyDialog(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/gym\/logging\/9/);
 
     const saved = waitForApi(page, SETS);
     await context.setOffline(false);
     await saved;
-    await expect(dialog).toHaveCount(0);
     await expectBackOnSessionList(page);
+    await expect(anyDialog(page)).toHaveCount(0);
     await expectPersisted(page, db);
+  });
+
+  test('Cancel during the wait stays on the page and does not finish once the save lands', async ({ page, e2e }) => {
+    const gate = await e2e.hold(SETS);
+    await logButton(page, 1).click();
+    await gate.arrived();
+
+    await finishButton(page).click();
+    await expect(waitingButton(page, 'Saving…')).toBeVisible();
+    await cancelButton(page).click();
+    await expect(finishButton(page)).toBeVisible();
+    await expect(cancelButton(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '+ Add set 2' })).toBeVisible();
+
+    const saved = waitForApi(page, SETS);
+    await gate.release();
+    await saved;
+    await expect(setsList(page).getByRole('listitem')).not.toHaveAttribute('aria-busy');
+    await expect(page).toHaveURL(/\/gym\/logging\/9/);
+    await expect(finishButton(page)).toBeVisible();
+  });
+
+  test('a save that fails during the wait opens the failed-sets dialog', async ({ page, e2e }) => {
+    await e2e.fault({ table: 'logged_sets', op: 'create', times: 3 }); // the first try and both auto-retries
+    const failedSet = () =>
+      page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/workout/sets') && r.status() === 500);
+
+    const first = failedSet();
+    await logButton(page, 1).click();
+    await first;
+
+    await finishButton(page).click();
+    await expect(waitingButton(page, 'Saving…')).toBeVisible();
+    for (let i = 0; i < 2; i++) {
+      const retried = failedSet();
+      await page.clock.runFor(5_000); // skip the retry backoff
+      await retried;
+    }
+
+    const dialog = page.getByRole('dialog', { name: "1 set didn't save" });
+    await expect(dialog.getByRole('listitem')).toHaveText(/^Set 1 · 100 × 8\s*Didn't save$/);
+    await expect(dialog).toContainText('Retry, or delete it from the list before finishing.');
+    await expect(dialog.getByRole('button', { name: 'Retry set', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/gym\/logging\/9/);
+
+    await dialog.getByRole('button', { name: 'Keep logging', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(finishButton(page)).toBeVisible();
   });
 });
