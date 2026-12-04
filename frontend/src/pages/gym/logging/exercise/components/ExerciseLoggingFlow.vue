@@ -425,7 +425,7 @@ const openProgression = () => {
         </section>
 
         <!-- Pinned above the tab bar so Log/Finish stays on screen on short phones. -->
-        <div class="sticky bottom-at-tabbar z-raised -mx-4 -mt-5 -mb-2 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:-mt-3 lg:mb-0 lg:p-0">
+        <div class="sticky bottom-at-tabbar z-raised -mx-4 -mt-2 -mb-2 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:mt-0 lg:mb-0 lg:p-0">
             <Button v-if="showSlider" variant="primary" size="lg" block @click="logSet">
                 {{
                     editing
