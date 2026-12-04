@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, nextTick, ref, watch } from "vue";
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
+import { useOnline } from "~/api/online";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { DEFAULT_EXERCISE_LOAD_TYPE, type ExerciseLoadType } from "~/types/workout";
 import { ChartLine } from "lucide-vue-next";
@@ -31,10 +32,11 @@ import {
     sideLabel,
 } from "../domain/unilateral";
 import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSession";
+import { countUnsavedSets } from "../composables/waitForPendingSets";
 import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
-import UnsavedSetsDialog from "../dialog/UnsavedSetsDialog.vue";
+import UnsavedSetsDialog, { type UnsavedSetsDialogResult } from "../dialog/UnsavedSetsDialog.vue";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
@@ -235,25 +237,54 @@ const selectSet = (index: number, row?: HTMLElement) => {
     }
 };
 
-const finish = async () => {
-    const failed = session.loggedSets.filter((s) => s.status === "error").length;
-    const pendingCount = session.loggedSets.filter((s) => s.status === "pending").length;
-    if (failed + pendingCount > 0) {
-        const action = await dialogManager.custom<"retry">({
-            title: "Sets not saved yet",
-            component: UnsavedSetsDialog,
-            componentProps: { failed, pending: pendingCount },
-        });
-        if (action === "retry") session.retryUnsaved();
-        return;
-    }
-    // Back to the session list, where the next exercise is waiting. A unilateral's clock has been
-    // counting from its first side; finishing it restarts the rest from 0:00.
+const FINISH_WAIT_MS = 3000;
+const online = useOnline();
+const unsaved = computed(() => countUnsavedSets(session.loggedSets));
+const finishing = ref(false);
+const unsavedDialogOpen = ref(false);
+const finishLabel = computed(() => (finishing.value ? "Saving…" : `Finish ${exerciseName.value}`));
+const finishEarlyLabel = computed(() => (finishing.value ? "Saving…" : "Finish early"));
+
+// Back to the session list, where the next exercise is waiting. A unilateral's clock has been
+// counting from its first side; finishing it restarts the rest from 0:00.
+const completeFinish = () => {
     if (session.finishLogging()) {
         if (session.unilateral) restTimer.start(exerciseName.value);
         goBackToLogging();
     }
 };
+
+const openUnsavedDialog = async () => {
+    unsavedDialogOpen.value = true;
+    const action = await dialogManager.custom<UnsavedSetsDialogResult>({
+        title: "Sets not saved yet",
+        component: UnsavedSetsDialog,
+        componentProps: { counts: () => unsaved.value, online: () => online.value },
+    });
+    if (!unsavedDialogOpen.value) return;
+    unsavedDialogOpen.value = false;
+    if (action === "retry") session.retryUnsaved();
+    else if (action === "saved") completeFinish();
+};
+
+const finish = async () => {
+    if (finishing.value || unsavedDialogOpen.value) return;
+    const { failed, pending: pendingSets } = unsaved.value;
+    if (failed === 0 && pendingSets > 0 && online.value) {
+        finishing.value = true;
+        const result = await session.waitForPendingSets(FINISH_WAIT_MS);
+        finishing.value = false;
+        if (result === "cancelled") return;
+    }
+    if (unsaved.value.failed + unsaved.value.pending > 0) await openUnsavedDialog();
+    else completeFinish();
+};
+
+onBeforeUnmount(() => {
+    if (!unsavedDialogOpen.value) return;
+    unsavedDialogOpen.value = false;
+    dialogManager.cancel();
+});
 
 const openPlatesDialog = async () => {
     const result = await dialogManager.custom<WeightSetupDialogResult>({
@@ -389,8 +420,15 @@ const openProgression = () => {
             >
                 Pick a different exercise
             </Button>
-            <Button v-if="plannedDone && !editing && !extraSetOpen" variant="primary" size="lg" block @click="finish">
-                Finish {{ exerciseName }}
+            <Button
+                v-if="plannedDone && !editing && !extraSetOpen"
+                variant="primary"
+                size="lg"
+                block
+                :loading="finishing"
+                @click="finish"
+            >
+                {{ finishLabel }}
             </Button>
             <Button
                 v-if="plannedDone && !editing && !extraSetOpen"
@@ -428,9 +466,10 @@ const openProgression = () => {
                     v-if="session.loggedSets.length > 0 && !plannedDone && !editing"
                     variant="ghost"
                     size="sm"
+                    :loading="finishing"
                     @click="finish"
                 >
-                    Finish early
+                    {{ finishEarlyLabel }}
                 </Button>
             </div>
         </div>

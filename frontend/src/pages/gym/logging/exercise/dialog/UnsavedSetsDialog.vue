@@ -1,27 +1,35 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { Button } from "~/shared/ui";
+import type { UnsavedSetCounts } from "../composables/waitForPendingSets";
+import { unsavedSetsSummary } from "../domain/unsavedSets";
+
+export type UnsavedSetsDialogResult = "retry" | "saved";
 
 const props = defineProps<{
-    failed: number;
-    pending: number;
-    onResolve?: (action: "retry" | null) => void;
+    counts: () => UnsavedSetCounts;
+    online: () => boolean;
+    onResolve?: (action: UnsavedSetsDialogResult | null) => void;
 }>();
 
-const setWord = (n: number) => (n === 1 ? "set" : "sets");
-const summary = computed(() => {
-    const parts: string[] = [];
-    if (props.failed) parts.push(`${props.failed} ${setWord(props.failed)} didn't save`);
-    if (props.pending) parts.push(`${props.pending} still saving`);
-    return parts.join(", ") + ".";
-});
+const counts = computed(() => props.counts());
+const summary = computed(() => unsavedSetsSummary(counts.value, props.online()));
+const retryLabel = computed(() => (counts.value.failed === 1 ? "Retry set" : `Retry ${counts.value.failed} sets`));
+
+watch(
+    () => counts.value.failed === 0 && counts.value.pending === 0,
+    (allSaved) => {
+        if (allSaved) props.onResolve?.("saved");
+    },
+    { immediate: true },
+);
 </script>
 
 <template>
     <div class="flex w-full min-w-0 flex-col gap-4">
-        <p class="m-0 text-sm text-fg-muted">{{ summary }} Finish once they've all saved.</p>
-        <Button v-if="failed" variant="primary" size="lg" block @click="onResolve?.('retry')">
-            Retry {{ failed === 1 ? "set" : `${failed} sets` }}
+        <p class="m-0 text-sm text-fg-muted" aria-live="polite">{{ summary }}</p>
+        <Button v-if="counts.failed" variant="primary" size="lg" block @click="onResolve?.('retry')">
+            {{ retryLabel }}
         </Button>
         <Button variant="ghost" size="lg" block @click="onResolve?.(null)">Keep logging</Button>
     </div>
