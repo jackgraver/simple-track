@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { countUnsavedSets } from "../composables/waitForPendingSets";
-import { combinedStatus, failedSets, failedSetsTitle, setNumbersLabel, setsWithKeys } from "./failedSets";
+import { combinedStatus, failedSets, failedSetsTitle, setNumbersLabel, setsWithKeys, unsavedSets } from "./failedSets";
 
 describe("countUnsavedSets", () => {
     it("counts failed and pending rows, ignoring saved ones", () => {
@@ -31,6 +31,17 @@ describe("failedSets", () => {
             { key: "2l", weight: 40, reps: 8, side: "left", pair_id: "p2", status: "error" },
         ] as const;
         expect(failedSets(rows).map((s) => s.label)).toEqual(["Set 2 · Left · 40 × 8", "Set 2 · Right · 40 × 9"]);
+    });
+});
+
+describe("unsavedSets", () => {
+    it("lists failed and still-saving sets", () => {
+        const rows = [
+            { key: "a", weight: 100, reps: 8, status: "success" },
+            { key: "b", weight: 100, reps: 7, status: "error" },
+            { key: "c", weight: 105, reps: 6, status: "pending" },
+        ] as const;
+        expect(unsavedSets(rows).map((s) => s.key)).toEqual(["b", "c"]);
     });
 });
 

@@ -37,7 +37,7 @@ import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
 import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedSetsDialog.vue";
-import { failedSets, failedSetsTitle } from "../domain/failedSets";
+import { failedSets, failedSetsTitle, unsavedSets } from "../domain/failedSets";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
@@ -243,6 +243,7 @@ const online = useOnline();
 const finishing = ref(false);
 const failedDialogOpen = ref(false);
 let finishWait: AbortController | null = null;
+let unmounted = false;
 const waitingLabel = computed(() => (online.value ? "Saving…" : "Waiting for connection…"));
 const finishLabel = computed(() => (finishing.value ? waitingLabel.value : `Finish ${exerciseName.value}`));
 const finishEarlyLabel = computed(() => (finishing.value ? waitingLabel.value : "Finish early"));
@@ -257,16 +258,19 @@ const completeFinish = () => {
 };
 
 const openFailedDialog = async () => {
-    const keys = failedSets(session.loggedSets).map((s) => s.key);
+    const keys = unsavedSets(session.loggedSets).map((s) => s.key);
     failedDialogOpen.value = true;
     const action = await dialogManager.custom<FailedSetsDialogResult>({
-        title: failedSetsTitle(keys.length),
+        title: failedSetsTitle(failedSets(session.loggedSets).length),
         component: FailedSetsDialog,
         componentProps: { rows: () => session.loggedSets, keys, retry: session.retryUnsaved },
     });
     if (!failedDialogOpen.value) return;
     failedDialogOpen.value = false;
-    if (action === "saved") void finish();
+    if (action === "discarded") {
+        await session.discardUnsaved(keys);
+        if (!unmounted && session.loggedSets.length > 0) void finish();
+    } else if (action === "saved") void finish();
 };
 
 const cancelFinish = () => {
@@ -296,6 +300,7 @@ watch([editing, extraSetOpen], ([isEditing, extraOpen]) => {
 });
 
 onBeforeUnmount(() => {
+    unmounted = true;
     cancelFinish();
     if (!failedDialogOpen.value) return;
     failedDialogOpen.value = false;

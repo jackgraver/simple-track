@@ -6,7 +6,7 @@ import type { SidedSet } from "../domain/unilateral";
 import { MAX_FAILED_ROWS, combinedStatus, setNumbersLabel, setsWithKeys } from "../domain/failedSets";
 import LoggedSetRow from "../components/LoggedSetRow.vue";
 
-export type FailedSetsDialogResult = "saved";
+export type FailedSetsDialogResult = "saved" | "discarded";
 
 const props = defineProps<{
     rows: () => readonly (SidedSet & { status: SetRowStatus })[];
@@ -32,7 +32,7 @@ watch(status, (now) => {
 
 <template>
     <div class="flex w-full min-w-0 flex-col gap-4">
-        <List class="rounded-card border border-line bg-surface" aria-label="Sets that didn't save">
+        <List class="rounded-card border border-line bg-surface" aria-label="Sets not saved">
             <LoggedSetRow v-if="compact" :status="status">
                 <span class="tabular-nums">{{ numbersLabel }}</span>
             </LoggedSetRow>
@@ -43,7 +43,7 @@ watch(status, (now) => {
             </template>
         </List>
         <div class="grid grid-cols-2 gap-2">
-            <Button variant="secondary" size="lg" block @click="onResolve?.(null)">Keep logging</Button>
+            <Button variant="danger" size="lg" block @click="onResolve?.('discarded')">Discard unsaved</Button>
             <Button variant="primary" size="lg" block :loading="status === 'pending'" @click="retry">{{ retryLabel }}</Button>
         </div>
     </div>

@@ -112,13 +112,18 @@ test.describe('gym finish with a set still saving', { tag: ['@gym'] }, () => {
     return dialog;
   }
 
-  test('a save that fails during the wait opens the failed-sets dialog; Keep logging closes it', async ({ page, e2e }) => {
+  test('Discard unsaved deletes the failed set and stays when no set is left', async ({ page, e2e, db }) => {
     const dialog = await failDuringFinish(page, e2e);
     await expect(dialog.getByRole('button', { name: 'Retry set', exact: true })).toBeVisible();
 
-    await dialog.getByRole('button', { name: 'Keep logging', exact: true }).click();
+    const deleted = waitForApi(page, 'DELETE /workout/sets/:id');
+    await dialog.getByRole('button', { name: 'Discard unsaved', exact: true }).click();
+    await deleted;
     await expect(dialog).toBeHidden();
-    await expect(finishButton(page)).toBeVisible();
+    await expect(setsList(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/gym\/logging\/9/);
+    const { rows } = await db.query(`SELECT count(*)::int AS n FROM logged_sets`);
+    expect(rows[0].n).toBe(1); // last week's set only
   });
 
   test('Retry keeps the dialog open while the set saves, then finishes', async ({ page, e2e, db }) => {

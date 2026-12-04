@@ -91,6 +91,8 @@ export type ExerciseLoggingSessionViewModel = {
     waitForPendingSets: (signal?: AbortSignal) => Promise<PendingSetsResult>;
     retrySet: (setIndex: number) => void;
     retryUnsaved: () => void;
+    /** Delete the given sets that haven't saved yet (failed or still saving); resolves once they're off the list. */
+    discardUnsaved: (keys: readonly string[]) => Promise<void>;
     deleteSet: (setIndex: number) => void;
     editSet: (setIndex: number) => void;
     cancelEditingSet: () => void;
@@ -660,6 +662,24 @@ export function useExerciseLoggingSession(options: {
         }
     };
 
+    const discardUnsaved = (keys: readonly string[]): Promise<void> => {
+        const rows = loggedSets.value;
+        const indices = rows.flatMap((row, i) => (keys.includes(row.key) && row.status !== "success" ? [i] : []));
+        const gone = new Set(indices.map((i) => rows[i]!.key));
+        for (const i of [...indices].reverse()) deleteSet(i);
+        return new Promise((resolve) => {
+            const stop = watch(
+                () => loggedSets.value.some((row) => gone.has(row.key)),
+                (shown) => {
+                    if (shown) return;
+                    queueMicrotask(() => stop());
+                    resolve();
+                },
+                { immediate: true },
+            );
+        });
+    };
+
     /**
      * Delete any row, saved or not. The server delete is idempotent (by client_id), so it is safe
      * even if a failed create did reach the server. `useDeleteSet` dismisses the row's failed writes
@@ -762,6 +782,7 @@ export function useExerciseLoggingSession(options: {
         waitForPendingSets,
         retrySet,
         retryUnsaved,
+        discardUnsaved,
         deleteSet,
         editSet,
         cancelEditingSet,

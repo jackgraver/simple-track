@@ -34,6 +34,8 @@ function numberedSets(rows: readonly StatusRow[]): NumberedSet[] {
 
 export const failedSets = (rows: readonly StatusRow[]) => numberedSets(rows).filter((s) => s.status === "error");
 
+export const unsavedSets = (rows: readonly StatusRow[]) => numberedSets(rows).filter((s) => s.status !== "success");
+
 export function setsWithKeys(rows: readonly StatusRow[], keys: readonly string[]): NumberedSet[] {
     const wanted = new Set(keys);
     return numberedSets(rows).filter((s) => wanted.has(s.key));

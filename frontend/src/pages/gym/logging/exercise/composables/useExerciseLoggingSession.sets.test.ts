@@ -537,6 +537,24 @@ describe("waiting for pending sets before finishing", () => {
         expect(result).toBe("saved");
     });
 
+    it("discardUnsaved deletes the given sets that haven't saved and keeps saved ones", async () => {
+        seed();
+        http.apiPOST.mockRejectedValue(new Error("offline"));
+        http.apiDELETE.mockResolvedValue(deleteOk);
+        const s = open();
+        s.addNextSet();
+        await vi.advanceTimersByTimeAsync(10_000);
+        const failedKey = s.loggedSets[1]!.key;
+        expect(s.loggedSets[1]?.status).toBe("error");
+
+        let discarded = false;
+        void s.discardUnsaved(["s0", failedKey]).then(() => (discarded = true));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(discarded).toBe(true);
+        expect(http.apiDELETE).toHaveBeenCalledTimes(1);
+        expect(s.loggedSets.map((r) => r.key)).toEqual(["s0"]);
+    });
+
     it("resolves \"failed\" when the pending set fails", async () => {
         seed();
         http.apiPOST.mockRejectedValue(new Error("offline"));
