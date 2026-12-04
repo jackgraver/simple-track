@@ -2,12 +2,14 @@ import type { SetRowStatus } from "~/api/workout/setsCache";
 import type { SetSide } from "~/types/workout";
 import { hasSides, pairSets, sideLabel, type SidedSet } from "./unilateral";
 
-export type FailedSet = { key: string; label: string; number: number };
+export type NumberedSet = { key: string; label: string; number: number; status: SetRowStatus };
 
 export const MAX_FAILED_ROWS = 4;
 
-/** Failed sets numbered as in the logging list: by pair when any set has a side, else by row. */
-export function failedSets(rows: readonly (SidedSet & { status: SetRowStatus })[]): FailedSet[] {
+type StatusRow = SidedSet & { status: SetRowStatus };
+
+/** Sets numbered as in the logging list: by pair when any set has a side, else by row. */
+function numberedSets(rows: readonly StatusRow[]): NumberedSet[] {
     const numbered: { index: number; number: number; side: SetSide | null }[] = [];
     if (hasSides(rows)) {
         pairSets(rows).forEach((pair, p) => {
@@ -18,13 +20,29 @@ export function failedSets(rows: readonly (SidedSet & { status: SetRowStatus })[
     } else {
         rows.forEach((_, index) => numbered.push({ index, number: index + 1, side: null }));
     }
-    return numbered
-        .filter(({ index }) => rows[index]?.status === "error")
-        .map(({ index, number, side }) => {
-            const row = rows[index]!;
-            const sideText = side ? ` · ${sideLabel(side)}` : "";
-            return { key: row.key ?? String(index), number, label: `Set ${number}${sideText} · ${row.weight} × ${row.reps}` };
-        });
+    return numbered.map(({ index, number, side }) => {
+        const row = rows[index]!;
+        const sideText = side ? ` · ${sideLabel(side)}` : "";
+        return {
+            key: row.key ?? String(index),
+            number,
+            status: row.status,
+            label: `Set ${number}${sideText} · ${row.weight} × ${row.reps}`,
+        };
+    });
+}
+
+export const failedSets = (rows: readonly StatusRow[]) => numberedSets(rows).filter((s) => s.status === "error");
+
+export function setsWithKeys(rows: readonly StatusRow[], keys: readonly string[]): NumberedSet[] {
+    const wanted = new Set(keys);
+    return numberedSets(rows).filter((s) => wanted.has(s.key));
+}
+
+/** One status for a combined row: failed beats saving beats saved. */
+export function combinedStatus(sets: readonly { status: SetRowStatus }[]): SetRowStatus {
+    if (sets.some((s) => s.status === "error")) return "error";
+    return sets.some((s) => s.status === "pending") ? "pending" : "success";
 }
 
 /** "Sets 2–4, 6": the distinct set numbers, runs collapsed. */

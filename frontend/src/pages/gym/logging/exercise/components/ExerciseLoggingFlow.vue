@@ -257,16 +257,16 @@ const completeFinish = () => {
 };
 
 const openFailedDialog = async () => {
-    const sets = failedSets(session.loggedSets);
+    const keys = failedSets(session.loggedSets).map((s) => s.key);
     failedDialogOpen.value = true;
     const action = await dialogManager.custom<FailedSetsDialogResult>({
-        title: failedSetsTitle(sets.length),
+        title: failedSetsTitle(keys.length),
         component: FailedSetsDialog,
-        componentProps: { sets },
+        componentProps: { rows: () => session.loggedSets, keys, retry: session.retryUnsaved },
     });
     if (!failedDialogOpen.value) return;
     failedDialogOpen.value = false;
-    if (action === "retry") session.retryUnsaved();
+    if (action === "saved") void finish();
 };
 
 const cancelFinish = () => {

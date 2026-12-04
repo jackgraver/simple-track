@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Client } from 'pg';
 import { expect, test, waitForApi } from '../../fixtures';
+import type { E2E } from '../../fixtures/e2e';
 import { LAST_WEEK, LEGS, SETS, logButton, openExercise, setRow, setsList } from './logger';
 
 const finishButton = (page: Page) => page.getByRole('button', { name: `Finish ${LEGS.squat.name}` });
@@ -88,7 +89,7 @@ test.describe('gym finish with a set still saving', { tag: ['@gym'] }, () => {
     await expect(finishButton(page)).toBeVisible();
   });
 
-  test('a save that fails during the wait opens the failed-sets dialog', async ({ page, e2e }) => {
+  async function failDuringFinish(page: Page, e2e: E2E) {
     await e2e.fault({ table: 'logged_sets', op: 'create', times: 3 }); // the first try and both auto-retries
     const failedSet = () =>
       page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/workout/sets') && r.status() === 500);
@@ -107,12 +108,34 @@ test.describe('gym finish with a set still saving', { tag: ['@gym'] }, () => {
 
     const dialog = page.getByRole('dialog', { name: "1 set didn't save" });
     await expect(dialog.getByRole('listitem')).toHaveText(/^Set 1 · 100 × 8\s*Didn't save$/);
-    await expect(dialog).toContainText('Retry, or delete it from the list before finishing.');
-    await expect(dialog.getByRole('button', { name: 'Retry set', exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/gym\/logging\/9/);
+    return dialog;
+  }
+
+  test('a save that fails during the wait opens the failed-sets dialog; Keep logging closes it', async ({ page, e2e }) => {
+    const dialog = await failDuringFinish(page, e2e);
+    await expect(dialog.getByRole('button', { name: 'Retry set', exact: true })).toBeVisible();
 
     await dialog.getByRole('button', { name: 'Keep logging', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(finishButton(page)).toBeVisible();
+  });
+
+  test('Retry keeps the dialog open while the set saves, then finishes', async ({ page, e2e, db }) => {
+    const dialog = await failDuringFinish(page, e2e);
+    const gate = await e2e.hold(SETS);
+
+    await dialog.getByRole('button', { name: 'Retry set', exact: true }).click();
+    await gate.arrived();
+    await expect(dialog.getByRole('listitem')).toHaveAttribute('aria-busy', 'true');
+    await expect(dialog.getByRole('listitem')).not.toContainText("Didn't save");
+    await expect(dialog.getByRole('button', { name: 'Saving…', exact: true })).toHaveAttribute('aria-busy', 'true');
+
+    const saved = waitForApi(page, SETS);
+    await gate.release();
+    await saved;
+    await expect(dialog).toBeHidden();
+    await expectBackOnSessionList(page);
+    await expectPersisted(page, db);
   });
 });

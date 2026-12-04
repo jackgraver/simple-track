@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { Pencil, RotateCcw, Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
-import { IconButton, List, ListRow } from "~/shared/ui";
+import { IconButton, List } from "~/shared/ui";
 import type { SetSide } from "~/types/workout";
 import type { LoggedSetWithStatus } from "../../store/useWorkoutStore";
 import { setsTally } from "../domain/liveLogging";
-import { useOnline } from "~/api/online";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { hasSides, pairSets, setsForProgression, sideSet, type SetPair } from "../domain/unilateral";
+import LoggedSetRow from "./LoggedSetRow.vue";
 import UnilateralSetCard from "./UnilateralSetCard.vue";
 
 // Below the fold: every set today next to the same set last session, and whether the weight goes up next time.
@@ -27,8 +27,6 @@ const emit = defineEmits<{
     (e: "delete", index: number): void;
     (e: "retry", index: number): void;
 }>();
-
-const online = useOnline();
 
 function diff(index: number): { text: string; tone: string } {
     return diffOf(props.sets[index], previousFlat.value[index]);
@@ -100,11 +98,10 @@ async function confirmDelete(index: number) {
             />
         </div>
         <List v-else class="rounded-card border border-line bg-surface">
-            <ListRow
+            <LoggedSetRow
                 v-for="(set, index) in sets"
                 :key="set.key"
-                :pending="set.status === 'pending'"
-                :error="set.status === 'error'"
+                :status="set.status"
                 :selected="editingIndex === index"
                 @click="(ev: MouseEvent) => emit('select', index, ev.currentTarget as HTMLElement)"
             >
@@ -114,10 +111,10 @@ async function confirmDelete(index: number) {
                         Last {{ previousFlat[index] ? `${previousFlat[index].weight} × ${previousFlat[index].reps}` : "—" }}
                     </span>
                 </template>
+                <template #detail>
+                    <span v-if="diff(index).text" class="text-sm font-medium tabular-nums" :class="diff(index).tone">{{ diff(index).text }}</span>
+                </template>
                 <template #trailing>
-                    <span v-if="set.status === 'error'" class="text-xs text-danger">Didn't save</span>
-                    <span v-else-if="set.status === 'pending' && !online" class="text-xs text-fg-muted">Waiting for connection</span>
-                    <span v-else-if="diff(index).text" class="text-sm font-medium tabular-nums" :class="diff(index).tone">{{ diff(index).text }}</span>
                     <span
                         aria-hidden="true"
                         class="ml-4 flex shrink-0 items-center transition-colors duration-100"
@@ -139,7 +136,7 @@ async function confirmDelete(index: number) {
                         <IconButton :label="`Delete set ${index + 1}`" variant="danger" @click="confirmDelete(index)"><Trash2 /></IconButton>
                     </div>
                 </template>
-            </ListRow>
+            </LoggedSetRow>
         </List>
     </section>
 </template>

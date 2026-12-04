@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { countUnsavedSets } from "../composables/waitForPendingSets";
-import { failedSets, failedSetsTitle, setNumbersLabel } from "./failedSets";
+import { combinedStatus, failedSets, failedSetsTitle, setNumbersLabel, setsWithKeys } from "./failedSets";
 
 describe("countUnsavedSets", () => {
     it("counts failed and pending rows, ignoring saved ones", () => {
@@ -18,8 +18,8 @@ describe("failedSets", () => {
             { key: "d", weight: 105, reps: 5, status: "error" },
         ] as const;
         expect(failedSets(rows)).toEqual([
-            { key: "b", number: 2, label: "Set 2 · 100 × 7" },
-            { key: "d", number: 4, label: "Set 4 · 105 × 5" },
+            { key: "b", number: 2, status: "error", label: "Set 2 · 100 × 7" },
+            { key: "d", number: 4, status: "error", label: "Set 4 · 105 × 5" },
         ]);
     });
 
@@ -31,6 +31,28 @@ describe("failedSets", () => {
             { key: "2l", weight: 40, reps: 8, side: "left", pair_id: "p2", status: "error" },
         ] as const;
         expect(failedSets(rows).map((s) => s.label)).toEqual(["Set 2 · Left · 40 × 8", "Set 2 · Right · 40 × 9"]);
+    });
+});
+
+describe("setsWithKeys", () => {
+    it("follows the given sets through later status changes", () => {
+        const rows = [
+            { key: "a", weight: 100, reps: 8, status: "success" },
+            { key: "b", weight: 100, reps: 7, status: "pending" },
+            { key: "c", weight: 105, reps: 6, status: "success" },
+        ] as const;
+        expect(setsWithKeys(rows, ["b", "c"]).map((s) => [s.label, s.status])).toEqual([
+            ["Set 2 · 100 × 7", "pending"],
+            ["Set 3 · 105 × 6", "success"],
+        ]);
+    });
+});
+
+describe("combinedStatus", () => {
+    it("is failed if any failed, else saving if any is saving", () => {
+        expect(combinedStatus([{ status: "success" }, { status: "error" }, { status: "pending" }])).toBe("error");
+        expect(combinedStatus([{ status: "success" }, { status: "pending" }])).toBe("pending");
+        expect(combinedStatus([{ status: "success" }])).toBe("success");
     });
 });
 

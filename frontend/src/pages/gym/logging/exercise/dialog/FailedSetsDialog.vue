@@ -1,41 +1,50 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { Button, List, ListRow } from "~/shared/ui";
-import { MAX_FAILED_ROWS, setNumbersLabel, type FailedSet } from "../domain/failedSets";
+import { computed, watch } from "vue";
+import type { SetRowStatus } from "~/api/workout/setsCache";
+import { Button, List } from "~/shared/ui";
+import type { SidedSet } from "../domain/unilateral";
+import { MAX_FAILED_ROWS, combinedStatus, setNumbersLabel, setsWithKeys } from "../domain/failedSets";
+import LoggedSetRow from "../components/LoggedSetRow.vue";
 
-export type FailedSetsDialogResult = "retry";
+export type FailedSetsDialogResult = "saved";
 
 const props = defineProps<{
-    sets: FailedSet[];
+    rows: () => readonly (SidedSet & { status: SetRowStatus })[];
+    keys: readonly string[];
+    retry: () => void;
     onResolve?: (action: FailedSetsDialogResult | null) => void;
 }>();
 
-const compact = computed(() => props.sets.length > MAX_FAILED_ROWS);
-const numbersLabel = computed(() => setNumbersLabel(props.sets.map((s) => s.number)));
-const hint = computed(
-    () => `Retry, or delete ${props.sets.length === 1 ? "it" : "them"} from the list before finishing.`,
-);
-const retryLabel = computed(() => (props.sets.length === 1 ? "Retry set" : `Retry ${props.sets.length} sets`));
+const sets = computed(() => setsWithKeys(props.rows(), props.keys));
+const compact = computed(() => sets.value.length > MAX_FAILED_ROWS);
+const numbersLabel = computed(() => setNumbersLabel(sets.value.map((s) => s.number)));
+const status = computed(() => combinedStatus(sets.value));
+const failedCount = computed(() => sets.value.filter((s) => s.status === "error").length);
+const retryLabel = computed(() => {
+    if (status.value === "pending") return "Saving…";
+    return failedCount.value === 1 ? "Retry set" : `Retry ${failedCount.value} sets`;
+});
+
+watch(status, (now) => {
+    if (now === "success") props.onResolve?.("saved");
+});
 </script>
 
 <template>
     <div class="flex w-full min-w-0 flex-col gap-4">
         <List class="rounded-card border border-line bg-surface" aria-label="Sets that didn't save">
-            <ListRow v-if="compact" error>
+            <LoggedSetRow v-if="compact" :status="status">
                 <span class="tabular-nums">{{ numbersLabel }}</span>
-                <template #trailing><span class="text-xs text-danger">Didn't save</span></template>
-            </ListRow>
+            </LoggedSetRow>
             <template v-else>
-                <ListRow v-for="set in sets" :key="set.key" error>
+                <LoggedSetRow v-for="set in sets" :key="set.key" :status="set.status">
                     <span class="tabular-nums">{{ set.label }}</span>
-                    <template #trailing><span class="text-xs text-danger">Didn't save</span></template>
-                </ListRow>
+                </LoggedSetRow>
             </template>
         </List>
-        <p class="m-0 text-sm text-fg-muted">{{ hint }}</p>
-        <div class="flex flex-col-reverse gap-2 lg:flex-row lg:justify-end">
-            <Button variant="secondary" size="lg" @click="onResolve?.(null)">Keep logging</Button>
-            <Button variant="primary" size="lg" @click="onResolve?.('retry')">{{ retryLabel }}</Button>
+        <div class="grid grid-cols-2 gap-2">
+            <Button variant="secondary" size="lg" block @click="onResolve?.(null)">Keep logging</Button>
+            <Button variant="primary" size="lg" block :loading="status === 'pending'" @click="retry">{{ retryLabel }}</Button>
         </div>
     </div>
 </template>
