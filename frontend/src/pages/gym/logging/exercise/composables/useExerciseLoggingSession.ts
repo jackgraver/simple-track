@@ -1,5 +1,5 @@
 import type { ComputedRef, Ref } from "vue";
-import { computed, reactive, ref, watch } from "vue";
+import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
 import type { Router } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 import { buildLoggingListQuery } from "../../composables/useLoggingRouteContext";
@@ -32,6 +32,7 @@ import {
     WEIGHT_PROGRESSION_INCREASE_LBS,
 } from "../domain/weightProgression";
 import { useGymWeightPrefs } from "./useGymWeightPrefs";
+import { waitForPendingSets as waitForRows, type PendingSetsResult } from "./waitForPendingSets";
 import type { SetSide } from "~/types/workout";
 import { sideStarts } from "../domain/sideStarts";
 import {
@@ -86,6 +87,8 @@ export type ExerciseLoggingSessionViewModel = {
     commitRepsFromInput: (value: number) => void;
     addNextSet: () => boolean;
     finishLogging: () => boolean;
+    /** Settles when no set is pending, one fails, or `timeoutMs` passes; "cancelled" once the session is gone. */
+    waitForPendingSets: (timeoutMs: number) => Promise<PendingSetsResult>;
     retrySet: (setIndex: number) => void;
     retryUnsaved: () => void;
     deleteSet: (setIndex: number) => void;
@@ -619,6 +622,10 @@ export function useExerciseLoggingSession(options: {
         return true;
     };
 
+    const disposed = new AbortController();
+    if (getCurrentScope()) onScopeDispose(() => disposed.abort());
+    const waitForPendingSets = (timeoutMs: number) => waitForRows(() => loggedSets.value, timeoutMs, disposed.signal);
+
     /** Re-send a failed row: its create (with the newest values) if that failed, else its edit. */
     const runRetry = (key: string, fields?: SetFields): boolean => {
         const plan = planSetRetry(findFailedSetWrites(qc, key), fields);
@@ -752,6 +759,7 @@ export function useExerciseLoggingSession(options: {
         commitRepsFromInput,
         addNextSet,
         finishLogging,
+        waitForPendingSets,
         retrySet,
         retryUnsaved,
         deleteSet,
