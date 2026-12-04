@@ -87,8 +87,8 @@ export type ExerciseLoggingSessionViewModel = {
     commitRepsFromInput: (value: number) => void;
     addNextSet: () => boolean;
     finishLogging: () => boolean;
-    /** Settles when no set is pending, one fails, or `timeoutMs` passes; "cancelled" once the session is gone. */
-    waitForPendingSets: (timeoutMs: number) => Promise<PendingSetsResult>;
+    /** Settles when no set is pending, one fails, or the optional `timeoutMs` passes; "cancelled" once `signal` aborts or the session is gone. */
+    waitForPendingSets: (options?: { timeoutMs?: number; signal?: AbortSignal }) => Promise<PendingSetsResult>;
     retrySet: (setIndex: number) => void;
     retryUnsaved: () => void;
     deleteSet: (setIndex: number) => void;
@@ -624,7 +624,8 @@ export function useExerciseLoggingSession(options: {
 
     const disposed = new AbortController();
     if (getCurrentScope()) onScopeDispose(() => disposed.abort());
-    const waitForPendingSets = (timeoutMs: number) => waitForRows(() => loggedSets.value, timeoutMs, disposed.signal);
+    const waitForPendingSets = ({ timeoutMs, signal }: { timeoutMs?: number; signal?: AbortSignal } = {}) =>
+        waitForRows(() => loggedSets.value, { timeoutMs, signals: [disposed.signal, signal] });
 
     /** Re-send a failed row: its create (with the newest values) if that failed, else its edit. */
     const runRetry = (key: string, fields?: SetFields): boolean => {

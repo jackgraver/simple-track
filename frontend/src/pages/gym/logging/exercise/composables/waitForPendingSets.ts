@@ -22,22 +22,23 @@ const settledAs = ({ failed, pending }: UnsavedSetCounts): "saved" | "failed" | 
 
 /**
  * Waits until no set is pending ("saved"), any set has failed ("failed"), `timeoutMs` passes
- * ("timeout") or `signal` aborts ("cancelled"). Resolves at once when nothing is pending.
+ * ("timeout", only when given) or any of `signals` aborts ("cancelled"). Resolves at once when
+ * nothing is pending.
  */
 export function waitForPendingSets(
     rows: () => readonly { status: SetRowStatus }[],
-    timeoutMs: number,
-    signal?: AbortSignal,
+    { timeoutMs, signals = [] }: { timeoutMs?: number; signals?: readonly (AbortSignal | undefined)[] } = {},
 ): Promise<PendingSetsResult> {
-    if (signal?.aborted) return Promise.resolve("cancelled");
+    const active = signals.filter((s) => s != null);
+    if (active.some((s) => s.aborted)) return Promise.resolve("cancelled");
     const now = settledAs(countUnsavedSets(rows()));
     if (now) return Promise.resolve(now);
 
     return new Promise((resolve) => {
         const done = (result: PendingSetsResult) => {
             stop();
-            clearTimeout(timer);
-            signal?.removeEventListener("abort", onAbort);
+            if (timer != null) clearTimeout(timer);
+            for (const s of active) s.removeEventListener("abort", onAbort);
             resolve(result);
         };
         const onAbort = () => done("cancelled");
@@ -47,7 +48,7 @@ export function waitForPendingSets(
                 if (result) done(result);
             },
         );
-        const timer = setTimeout(() => done("timeout"), timeoutMs);
-        signal?.addEventListener("abort", onAbort);
+        const timer = timeoutMs != null ? setTimeout(() => done("timeout"), timeoutMs) : null;
+        for (const s of active) s.addEventListener("abort", onAbort);
     });
 }

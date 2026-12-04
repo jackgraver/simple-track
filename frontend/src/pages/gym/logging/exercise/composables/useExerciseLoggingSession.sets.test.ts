@@ -504,7 +504,7 @@ describe("waiting for pending sets before finishing", () => {
     it("resolves \"saved\" at once when nothing is pending", async () => {
         seed();
         const s = open();
-        await expect(s.waitForPendingSets(3000)).resolves.toBe("saved");
+        await expect(s.waitForPendingSets({ timeoutMs: 3000 })).resolves.toBe("saved");
     });
 
     it("resolves \"saved\" once the pending set saves", async () => {
@@ -516,7 +516,7 @@ describe("waiting for pending sets before finishing", () => {
         expect(s.loggedSets[1]?.status).toBe("pending");
 
         let result: string | undefined;
-        void s.waitForPendingSets(3000).then((r) => (result = r));
+        void s.waitForPendingSets({ timeoutMs: 3000 }).then((r) => (result = r));
         await vi.advanceTimersByTimeAsync(400);
         expect(result).toBeUndefined();
         await vi.advanceTimersByTimeAsync(200);
@@ -524,12 +524,25 @@ describe("waiting for pending sets before finishing", () => {
         expect(s.finishLogging()).toBe(true);
     });
 
+    it("waits without a timeout until the set saves", async () => {
+        seed();
+        savedAfter(60_000);
+        const s = open();
+        s.addNextSet();
+        let result: string | undefined;
+        void s.waitForPendingSets().then((r) => (result = r));
+        await vi.advanceTimersByTimeAsync(59_000);
+        expect(result).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(result).toBe("saved");
+    });
+
     it("resolves \"failed\" when the pending set fails", async () => {
         seed();
         http.apiPOST.mockRejectedValue(new Error("offline"));
         const s = open();
         s.addNextSet();
-        const wait = s.waitForPendingSets(60_000);
+        const wait = s.waitForPendingSets();
         await vi.advanceTimersByTimeAsync(10_000);
         await expect(wait).resolves.toBe("failed");
     });
@@ -540,7 +553,7 @@ describe("waiting for pending sets before finishing", () => {
         const s = open();
         s.addNextSet();
         await vi.advanceTimersByTimeAsync(10_000);
-        await expect(s.waitForPendingSets(3000)).resolves.toBe("failed");
+        await expect(s.waitForPendingSets({ timeoutMs: 3000 })).resolves.toBe("failed");
     });
 
     it("resolves \"timeout\" when the set is still saving after the timeout", async () => {
@@ -549,7 +562,7 @@ describe("waiting for pending sets before finishing", () => {
         const s = open();
         s.addNextSet();
         let result: string | undefined;
-        void s.waitForPendingSets(3000).then((r) => (result = r));
+        void s.waitForPendingSets({ timeoutMs: 3000 }).then((r) => (result = r));
         await vi.advanceTimersByTimeAsync(2999);
         expect(result).toBeUndefined();
         await vi.advanceTimersByTimeAsync(1);
@@ -562,9 +575,25 @@ describe("waiting for pending sets before finishing", () => {
         http.apiPOST.mockReturnValue(new Promise(() => {}));
         const s = open();
         s.addNextSet();
-        const wait = s.waitForPendingSets(3000);
+        const wait = s.waitForPendingSets({ timeoutMs: 3000 });
         scope.stop();
         await expect(wait).resolves.toBe("cancelled");
-        await expect(s.waitForPendingSets(3000)).resolves.toBe("cancelled");
+        await expect(s.waitForPendingSets({ timeoutMs: 3000 })).resolves.toBe("cancelled");
+    });
+
+    it("resolves \"cancelled\" when the caller's signal aborts", async () => {
+        seed();
+        http.apiPOST.mockReturnValue(new Promise(() => {}));
+        const s = open();
+        s.addNextSet();
+        const wait = new AbortController();
+        let result: string | undefined;
+        void s.waitForPendingSets({ signal: wait.signal }).then((r) => (result = r));
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(result).toBeUndefined();
+        wait.abort();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(result).toBe("cancelled");
+        await expect(s.waitForPendingSets({ signal: wait.signal })).resolves.toBe("cancelled");
     });
 });

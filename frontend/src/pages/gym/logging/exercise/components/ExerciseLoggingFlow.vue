@@ -36,7 +36,8 @@ import { countUnsavedSets } from "../composables/waitForPendingSets";
 import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
-import UnsavedSetsDialog, { type UnsavedSetsDialogResult } from "../dialog/UnsavedSetsDialog.vue";
+import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedSetsDialog.vue";
+import { failedSets, failedSetsTitle } from "../domain/failedSets";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
@@ -196,6 +197,7 @@ watch(needsFirstSide, (need) => {
 // collapsing read as a flicker on the phone. No busy state either: the set appears on tap
 // (optimistic, saved in the background; a failed save is marked in the list below).
 const logSet = () => {
+    cancelFinish();
     if (session.addNextSet()) extraSetOpen.value = false;
 };
 
@@ -237,13 +239,13 @@ const selectSet = (index: number, row?: HTMLElement) => {
     }
 };
 
-const FINISH_WAIT_MS = 3000;
 const online = useOnline();
-const unsaved = computed(() => countUnsavedSets(session.loggedSets));
 const finishing = ref(false);
-const unsavedDialogOpen = ref(false);
-const finishLabel = computed(() => (finishing.value ? "Saving…" : `Finish ${exerciseName.value}`));
-const finishEarlyLabel = computed(() => (finishing.value ? "Saving…" : "Finish early"));
+const failedDialogOpen = ref(false);
+let finishWait: AbortController | null = null;
+const waitingLabel = computed(() => (online.value ? "Saving…" : "Waiting for connection…"));
+const finishLabel = computed(() => (finishing.value ? waitingLabel.value : `Finish ${exerciseName.value}`));
+const finishEarlyLabel = computed(() => (finishing.value ? waitingLabel.value : "Finish early"));
 
 // Back to the session list, where the next exercise is waiting. A unilateral's clock has been
 // counting from its first side; finishing it restarts the rest from 0:00.
@@ -254,35 +256,49 @@ const completeFinish = () => {
     }
 };
 
-const openUnsavedDialog = async () => {
-    unsavedDialogOpen.value = true;
-    const action = await dialogManager.custom<UnsavedSetsDialogResult>({
-        title: "Sets not saved yet",
-        component: UnsavedSetsDialog,
-        componentProps: { counts: () => unsaved.value, online: () => online.value },
+const openFailedDialog = async () => {
+    const sets = failedSets(session.loggedSets);
+    failedDialogOpen.value = true;
+    const action = await dialogManager.custom<FailedSetsDialogResult>({
+        title: failedSetsTitle(sets.length),
+        component: FailedSetsDialog,
+        componentProps: { sets },
     });
-    if (!unsavedDialogOpen.value) return;
-    unsavedDialogOpen.value = false;
+    if (!failedDialogOpen.value) return;
+    failedDialogOpen.value = false;
     if (action === "retry") session.retryUnsaved();
-    else if (action === "saved") completeFinish();
+};
+
+const cancelFinish = () => {
+    finishWait?.abort();
+    finishWait = null;
+    finishing.value = false;
 };
 
 const finish = async () => {
-    if (finishing.value || unsavedDialogOpen.value) return;
-    const { failed, pending: pendingSets } = unsaved.value;
-    if (failed === 0 && pendingSets > 0 && online.value) {
+    if (finishing.value || failedDialogOpen.value) return;
+    const unsaved = countUnsavedSets(session.loggedSets);
+    if (unsaved.failed === 0 && unsaved.pending > 0) {
+        const wait = new AbortController();
+        finishWait = wait;
         finishing.value = true;
-        const result = await session.waitForPendingSets(FINISH_WAIT_MS);
+        const result = await session.waitForPendingSets({ signal: wait.signal });
+        if (wait.signal.aborted || result === "cancelled") return;
+        finishWait = null;
         finishing.value = false;
-        if (result === "cancelled" || editing.value || extraSetOpen.value) return;
     }
-    if (unsaved.value.failed + unsaved.value.pending > 0) await openUnsavedDialog();
+    if (countUnsavedSets(session.loggedSets).failed > 0) await openFailedDialog();
     else completeFinish();
 };
 
+watch([editing, extraSetOpen], ([isEditing, extraOpen]) => {
+    if (isEditing || extraOpen) cancelFinish();
+});
+
 onBeforeUnmount(() => {
-    if (!unsavedDialogOpen.value) return;
-    unsavedDialogOpen.value = false;
+    cancelFinish();
+    if (!failedDialogOpen.value) return;
+    failedDialogOpen.value = false;
     dialogManager.cancel();
 });
 
@@ -431,12 +447,15 @@ const openProgression = () => {
                 {{ finishLabel }}
             </Button>
             <Button
-                v-if="plannedDone && !editing && !extraSetOpen"
+                v-if="plannedDone && !editing && !extraSetOpen && !finishing"
                 variant="ghost"
                 class="self-center"
                 @click="extraSetOpen = true"
             >
                 + Add set {{ loggedCount + 1 }}
+            </Button>
+            <Button v-if="plannedDone && finishing" variant="ghost" class="self-center" @click="cancelFinish">
+                Cancel
             </Button>
             <Button v-if="extraSetOpen && !editing" variant="ghost" class="self-center" @click="extraSetOpen = false">
                 Cancel extra set
@@ -461,16 +480,11 @@ const openProgression = () => {
                 @delete="session.deleteSet"
                 @retry="session.retrySet"
             />
-            <div class="flex justify-center">
-                <Button
-                    v-if="session.loggedSets.length > 0 && !plannedDone && !editing"
-                    variant="ghost"
-                    size="sm"
-                    :loading="finishing"
-                    @click="finish"
-                >
+            <div v-if="session.loggedSets.length > 0 && !plannedDone && !editing" class="flex justify-center gap-2">
+                <Button variant="ghost" size="sm" :loading="finishing" @click="finish">
                     {{ finishEarlyLabel }}
                 </Button>
+                <Button v-if="finishing" variant="ghost" size="sm" @click="cancelFinish">Cancel</Button>
             </div>
         </div>
     </div>
