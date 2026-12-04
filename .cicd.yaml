@@ -9,35 +9,49 @@ steps:
   # in the same snapshot checkout.
   - name: stamp-version
     run: echo "{\"commit\":\"$(git rev-parse --short=12 HEAD)\"}" > frontend/public/version.json
+  # On its own, before the checks: the frontend checks need node_modules, and
+  # e2e's setup installs it itself when it's missing (e2e/infra/build.ts),
+  # which would race this npm ci if they ran together.
+  - name: frontend-install
+    run: mise exec node@22 -- npm ci --no-audit --no-fund
+    dir: frontend
+  # Everything below runs at the same time (group: checks), so the stage takes
+  # about as long as e2e. The first failure stops the rest. They share no
+  # files they write: backend-test and e2e each start their own Postgres
+  # container on a random port, and e2e builds the frontend into e2e/.cache.
   - name: backend-vet
+    group: checks
     run: go vet ./... && go vet -tags e2e ./...
     dir: backend
   # Postgres-backed tests run against a throwaway container and fail instead of skipping
   # (dev/ci/backend-test.sh). Needs Docker, like the e2e step.
   - name: backend-test
+    group: checks
     run: ../dev/ci/backend-test.sh
     dir: backend
   # Known vulnerabilities in reachable Go code. Fetches the tool and the vuln DB,
   # so a network outage fails the run; pinned so the step doesn't change under us.
   - name: backend-vulncheck
+    group: checks
     run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
     dir: backend
-  - name: frontend-install
-    run: mise exec node@22 -- npm ci --no-audit --no-fund
-    dir: frontend
   # High/critical advisories in what ships (runtime deps only; dev tooling isn't in the image).
   - name: frontend-audit
+    group: checks
     run: mise exec node@22 -- npm audit --omit=dev --audit-level=high
     dir: frontend
   - name: frontend-lint
+    group: checks
     run: mise exec node@22 -- npx eslint .
     dir: frontend
   - name: frontend-test
+    group: checks
     run: mise exec node@22 -- npx vitest run
     dir: frontend
   # Playwright suite against the real stack (e2e/README.md). Blocking: a red or flaky suite stops
   # the deploy. ci.sh also records every run (npm run ci:history). Needs Docker.
   - name: e2e
+    group: checks
     run: E2E_BLOCKING=1 mise exec node@22 -- ./ci.sh
     dir: e2e
 images:
