@@ -274,7 +274,7 @@ const finish = async () => {
         finishing.value = true;
         const result = await session.waitForPendingSets(FINISH_WAIT_MS);
         finishing.value = false;
-        if (result === "cancelled") return;
+        if (result === "cancelled" || editing.value || extraSetOpen.value) return;
     }
     if (unsaved.value.failed + unsaved.value.pending > 0) await openUnsavedDialog();
     else completeFinish();
