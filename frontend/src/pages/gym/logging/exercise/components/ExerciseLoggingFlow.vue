@@ -406,26 +406,26 @@ const openProgression = () => {
                 @update:model-value="session.setSide"
             />
         </section>
-        <section v-if="showSlider" class="relative" aria-label="Reps">
-            <!-- Sits in the empty space beside the big number (which is always centred), level with it. -->
-            <p
-                class="absolute top-0 left-0 m-0 flex h-8 max-w-[calc(50%-4rem)] items-center text-xs leading-tight font-semibold tracking-wide uppercase"
-                :class="editing ? 'text-accent' : 'text-fg-muted'"
-            >
-                {{ editing ? `Editing set ${session.currentSetNumber}${sideSuffix}` : "Reps" }}
-            </p>
-            <NumberSlider
-                label=""
-                :model-value="session.currentReps"
-                :markers="sliderMarkers"
-                integer-only
-                :max="50"
-                @update:model-value="session.commitRepsFromInput"
-            />
-        </section>
 
-        <!-- Pinned above the tab bar so Log/Finish stays on screen on short phones. -->
-        <div class="sticky bottom-at-tabbar z-raised -mx-4 -mt-5 -mb-2 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:-mt-3 lg:mb-0 lg:p-0">
+        <!-- Pinned above the tab bar so the reps slider and Log/Finish stay on screen on short phones. -->
+        <div class="sticky bottom-at-tabbar z-raised -mx-4 -mb-2 flex flex-col gap-2 bg-canvas px-4 py-2 lg:static lg:mx-0 lg:mb-0 lg:gap-4 lg:p-0">
+            <section v-if="showSlider" class="relative" aria-label="Reps">
+                <!-- Sits in the empty space beside the big number (which is always centred), level with it. -->
+                <p
+                    class="absolute top-0 left-0 m-0 flex h-8 max-w-[calc(50%-4rem)] items-center text-xs leading-tight font-semibold tracking-wide uppercase"
+                    :class="editing ? 'text-accent' : 'text-fg-muted'"
+                >
+                    {{ editing ? `Editing set ${session.currentSetNumber}${sideSuffix}` : "Reps" }}
+                </p>
+                <NumberSlider
+                    label=""
+                    :model-value="session.currentReps"
+                    :markers="sliderMarkers"
+                    integer-only
+                    :max="50"
+                    @update:model-value="session.commitRepsFromInput"
+                />
+            </section>
             <Button v-if="showSlider" variant="primary" size="lg" block @click="logSet">
                 {{
                     editing
