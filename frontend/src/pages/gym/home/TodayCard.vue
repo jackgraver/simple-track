@@ -107,13 +107,6 @@ const rowHighlight = (i: number) => (hovered.value == null ? "" : hovered.value 
 const stepType = (s: { type: keyof typeof blockTypeLabel; name: string }) =>
     s.name === blockTypeLabel[s.type] ? null : blockTypeLabel[s.type];
 
-const nextUp = computed(() => {
-    const n = props.week.nextScheduled.value;
-    if (!n) return null;
-    const when = n.inDays === 1 ? "tomorrow" : weekdayLong(n.date);
-    return `Next up: ${planNames(n.plans)}, ${when}`;
-});
-
 const isFuture = computed(() => props.offset < 0);
 const primaryLabel = computed(() => {
     if (phase.value === "progress") return "Continue workout";
@@ -132,6 +125,7 @@ const loggingRoute = computed(() => ({
     name: "logging",
     query: withDietDayOffsetQuery(props.offset, {}),
 }));
+const primaryRoute = computed(() => (phase.value === "fresh" && isFuture.value ? setupRoute.value : loggingRoute.value));
 
 const isScheduled = (id: number) => scheduled.value.some((s) => s.ID === id);
 const menuItems = computed<MenuItem[]>(() => {
@@ -195,19 +189,6 @@ const onMenu = async (key: string) => {
                 <h2 class="m-0 text-display font-semibold tracking-tight text-fg">
                     {{ phase === "rest" && !plan ? "Rest day" : (title || "Workout") }}
                 </h2>
-                <p v-if="phase === 'unset'" class="m-0 text-sm text-fg-muted">
-                    This plan isn't set up yet.
-                    <router-link
-                        :to="setupRoute"
-                        class="rounded-sm font-medium text-fg underline decoration-line-strong underline-offset-4 transition-colors duration-100 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    >Add at least one block.</router-link><br />
-                    You can also log today's workout as you go.
-                </p>
-                <p v-else-if="phase === 'rest'" class="m-0 text-sm text-fg-muted">
-                    <template v-if="plan">Nothing planned in {{ title }}.</template>
-                    <template v-else-if="nextUp">{{ nextUp }}</template>
-                    <template v-else>Nothing scheduled.</template>
-                </p>
             </header>
 
             <!-- Actions: under the heading on mobile, right of it on desktop -->
@@ -237,7 +218,7 @@ const onMenu = async (key: string) => {
                         :variant="phase === 'complete' ? 'secondary' : 'primary'"
                         size="lg"
                         class="flex-1"
-                        :to="loggingRoute"
+                        :to="primaryRoute"
                     >
                         {{ primaryLabel }}
                     </Button>
