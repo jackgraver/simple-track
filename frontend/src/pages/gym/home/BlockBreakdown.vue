@@ -51,7 +51,7 @@ const moves = computed(() => {
                 <span v-else />
                 <span
                     v-if="l.gain"
-                    class="flex items-center justify-end gap-0.5 whitespace-nowrap text-sm font-medium tabular-nums"
+                    class="flex items-center gap-0.5 whitespace-nowrap text-sm font-medium tabular-nums"
                     :class="liftDeltaClass[liftDelta(l.gain).tone]"
                 >
                     <ArrowUp v-if="liftDelta(l.gain).tone === 'up'" aria-hidden="true" class="size-3.5" />

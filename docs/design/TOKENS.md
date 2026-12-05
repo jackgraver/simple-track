@@ -130,6 +130,10 @@ Overlay animations are tokens in `style.css` (`animate-overlay-in/out`, `animate
 | `z-toast` | 70 | Toasts (above dialogs) |
 A popover inside a dialog stacks inside the dialog's context, so 50 < 60 isn't a problem.
 
+### Patterns
+- `bg-skipped`: diagonal light/dark grey stripes for something skipped or missing (a skipped block's
+  progress segment). Distinct from the flat `bg-surface-3` of "still to do".
+
 ### Safe areas and breakpoint
 - `pt-safe`, `pb-safe`, `px-safe`: `env(safe-area-inset-*)`. `pb-above-tabbar`: bottom padding that
   clears the tab bar + inset (replaces `pb-[4.5rem]`, `pb-[calc(5.5rem_+_env(...))]`).
