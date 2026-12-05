@@ -9,7 +9,6 @@ import {
 } from "~/api/money/queries";
 import type { Account, AccountKind } from "~/api/money/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import ModuleTitleBar, { type ModuleTitleLink } from "~/shared/ModuleTitleBar.vue";
 import AccountFormDialog from "./components/AccountFormDialog.vue";
 import UpdateBalancesDialog from "./components/UpdateBalancesDialog.vue";
 import RoomCard from "./components/RoomCard.vue";
@@ -24,20 +23,7 @@ import {
     formatSignedMoney,
     changeClass,
 } from "./format";
-import {
-    Badge,
-    Button,
-    Card,
-    EmptyState,
-    ErrorState,
-    List,
-    ListRow,
-    Section,
-    SegmentedControl,
-    Skeleton,
-    SkeletonList,
-    useDelayedFlag,
-} from "~/shared/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, List, ListRow, Section, SegmentedControl, Skeleton, SkeletonList, useDelayedFlag, Page, type PageLink } from "~/shared/ui";
 import { useRouter } from "vue-router";
 
 const router = useRouter();
@@ -166,7 +152,7 @@ function openUpdateBalances() {
     });
 }
 
-const navLinks = computed<ModuleTitleLink[]>(() => [
+const navLinks = computed<PageLink[]>(() => [
     { name: "Update balances", onClick: openUpdateBalances },
     { name: "Add account", onClick: openAddAccount },
 ]);
@@ -177,9 +163,7 @@ const loadError = computed(() => accountsQuery.error.value);
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-5xl flex-col gap-6">
-        <ModuleTitleBar title="Finances" :links="navLinks" />
-
+    <Page title="Finances" :links="navLinks" class="max-w-5xl">
         <Card v-if="loadError" padding="none">
             <ErrorState :error="loadError" title="Couldn't load accounts" @retry="accountsQuery.refetch()" />
         </Card>
@@ -329,5 +313,5 @@ const loadError = computed(() => accountsQuery.error.value);
                 </Button>
             </div>
         </template>
-    </div>
+    </Page>
 </template>

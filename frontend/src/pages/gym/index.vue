@@ -1,20 +1,28 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRoute } from "vue-router";
-import { parseDietDayOffsetQuery } from "~/utils/dateUtil";
+import { useDayOffset } from "~/composables/useDayOffset";
 import { gymDayOptions, useAdjacentDayPrefetch } from "~/api/prefetchDays";
+import { Page, type PageLink } from "~/shared/ui";
 import GymHome from "./home/GymHome.vue";
 
 const route = useRoute();
 const isGymHome = computed(() => route.name === "gym");
-const dayOffset = computed(() => parseDietDayOffsetQuery(route.query.offset));
+const dayOffset = useDayOffset();
 
 useAdjacentDayPrefetch(dayOffset, gymDayOptions, isGymHome);
+
+const gymLinks: PageLink[] = [
+    { name: "Schedule", to: { name: "gym-plans" } },
+    { name: "Progression", to: { name: "progression" } },
+];
 </script>
 
 <template>
-    <div class="flex w-full flex-col gap-6">
-        <GymHome v-if="isGymHome" :offset="dayOffset" />
-        <router-view v-else />
+    <Page v-if="isGymHome" title="Gym" :links="gymLinks">
+        <GymHome :offset="dayOffset" />
+    </Page>
+    <div v-else class="flex w-full flex-col gap-6">
+        <router-view />
     </div>
 </template>

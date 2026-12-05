@@ -11,7 +11,7 @@ import { newClientId } from "~/api/ids";
 import type { GroceryItem } from "~/api/tracking/types";
 import { isTempGroceryId } from "~/api/tracking/groceryCache";
 import { ClipboardList } from "lucide-vue-next";
-import { Button, ErrorState, Input, PageHeader, SkeletonList, useDelayedFlag } from "~/shared/ui";
+import { Button, ErrorState, Input, Page, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import GroceryRow from "./GroceryRow.vue";
 import { openAddListDialog } from "./dialog/useListDialog";
 
@@ -232,15 +232,13 @@ function onInputKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
-        <PageHeader title="Grocery list" row>
-            <template #actions>
-                <Button @click="openAddListDialog">
-                    <template #icon-left><ClipboardList aria-hidden="true" class="size-4" /></template>
-                    Paste list
-                </Button>
-            </template>
-        </PageHeader>
+    <Page title="Grocery list" class="max-w-3xl">
+        <template #actions>
+            <Button @click="openAddListDialog">
+                <template #icon-left><ClipboardList aria-hidden="true" class="size-4" /></template>
+                Paste list
+            </Button>
+        </template>
 
         <ErrorState
             v-if="isError"
@@ -299,5 +297,5 @@ function onInputKeydown(event: KeyboardEvent) {
                 </GroceryRow>
             </div>
         </div>
-    </div>
+    </Page>
 </template>

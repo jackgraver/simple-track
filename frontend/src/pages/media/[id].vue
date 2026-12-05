@@ -42,7 +42,7 @@ import {
     Input,
     List,
     ListRow,
-    PageHeader,
+    Page,
     SegmentedControl,
     Select,
     Skeleton,
@@ -357,8 +357,7 @@ async function remove() {
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-4xl flex-col gap-6">
-        <PageHeader :title="isNew ? 'Add media' : form.title || 'Media'" />
+    <Page :title="isNew ? 'Add media' : form.title || 'Media'" class="max-w-4xl">
 
         <ErrorState v-if="hasError" :error="loadError" title="Couldn't load this item" @retry="load" />
         <div v-else-if="isLoading" class="grid grid-cols-1 gap-6 lg:grid-cols-[200px_1fr]">
@@ -531,5 +530,5 @@ async function remove() {
                 </div>
             </div>
         </form>
-    </div>
+    </Page>
 </template>

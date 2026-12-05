@@ -15,7 +15,7 @@ import {
     List,
     ListRow,
     Menu,
-    PageHeader,
+    Page,
     Section,
     Select,
     Skeleton,
@@ -244,16 +244,14 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
 </script>
 
 <template>
-    <div class="flex w-full flex-col gap-6 pb-8 pt-2">
-        <PageHeader title="Schedule">
-            <template v-if="program" #meta>{{ summary }}</template>
-            <template v-if="program" #actions>
-                <Button variant="primary" class="max-lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
-                    <template #icon-left><Plus class="size-4" /></template>
-                    New routine
-                </Button>
-            </template>
-        </PageHeader>
+    <Page title="Schedule" class="pb-8">
+        <template v-if="program" #meta>{{ summary }}</template>
+        <template v-if="program" #actions>
+            <Button variant="primary" class="max-lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
+                <template #icon-left><Plus class="size-4" /></template>
+                New routine
+            </Button>
+        </template>
 
         <ErrorState v-if="isError" :error="error" title="Couldn't load your programs" @retry="refetch()" />
 
@@ -441,5 +439,5 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
             :loading="nameDialogLoading"
             @submit="onNameSubmit"
         />
-    </div>
+    </Page>
 </template>

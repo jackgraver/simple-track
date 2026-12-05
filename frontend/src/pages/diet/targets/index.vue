@@ -12,7 +12,7 @@ import {
     ErrorState,
     List,
     ListRow,
-    PageHeader,
+    Page,
     Section,
     Skeleton,
     SkeletonList,
@@ -150,19 +150,17 @@ const showSkeleton = useDelayedFlag(isPending);
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-4xl flex-col gap-6 pt-2 pb-above-tabbar lg:pb-10">
-        <PageHeader title="Macro targets">
-            <template v-if="plan" #meta>
-                {{ plan.name }}<template v-if="plan.effective_from"> · since {{ fmtSince(plan.effective_from) }}</template>
-            </template>
-            <template v-if="plan && (dirty || isDesktop)" #actions>
-                <Badge v-if="dirty" tone="warn">Unsaved changes</Badge>
-                <Button v-if="dirty" variant="ghost" size="sm" :disabled="saving" @click="resetToSaved">Reset</Button>
-                <Button v-if="isDesktop" variant="primary" :loading="saving" :disabled="!canSave" @click="save">
-                    Save targets
-                </Button>
-            </template>
-        </PageHeader>
+    <Page title="Macro targets" class="max-w-4xl pb-above-tabbar lg:pb-10">
+        <template v-if="plan" #meta>
+            {{ plan.name }}<template v-if="plan.effective_from"> · since {{ fmtSince(plan.effective_from) }}</template>
+        </template>
+        <template v-if="plan && (dirty || isDesktop)" #actions>
+            <Badge v-if="dirty" tone="warn">Unsaved changes</Badge>
+            <Button v-if="dirty" variant="ghost" size="sm" :disabled="saving" @click="resetToSaved">Reset</Button>
+            <Button v-if="isDesktop" variant="primary" :loading="saving" :disabled="!canSave" @click="save">
+                Save targets
+            </Button>
+        </template>
 
         <ErrorState v-if="loadError" title="Couldn't load your targets" :error="loadError" @retry="refetchDay()" />
         <div v-else-if="isPending" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -248,5 +246,5 @@ const showSkeleton = useDelayedFlag(isPending);
                 {{ dirty ? "Save targets" : "Targets saved" }}
             </Button>
         </template>
-    </div>
+    </Page>
 </template>

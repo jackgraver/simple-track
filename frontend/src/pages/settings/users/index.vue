@@ -21,7 +21,7 @@ import {
     List,
     ListRow,
     Menu,
-    PageHeader,
+    Page,
     Section,
     SkeletonList,
     useDelayedFlag,
@@ -110,8 +110,7 @@ async function onMenu(u: AdminUser, key: string) {
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-2xl flex-col gap-6 pb-8">
-        <PageHeader title="Users" />
+    <Page title="Users" class="max-w-2xl pb-8">
 
         <Section title="Add someone">
             <form class="flex flex-col gap-3 lg:flex-row lg:items-end" @submit.prevent="create">
@@ -188,5 +187,5 @@ async function onMenu(u: AdminUser, key: string) {
         </Section>
 
         <SetupLinkOverlay v-model:open="linkOpen" :username="shownFor" :link="shownLink" />
-    </div>
+    </Page>
 </template>

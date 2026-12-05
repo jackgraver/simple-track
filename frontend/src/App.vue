@@ -1,28 +1,24 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, provide } from "vue";
 import { useRoute } from "vue-router";
 import ToastContainer from "./composables/toast/ToastContainer.vue";
 import DialogContainer from "./composables/dialog/DialogContainer.vue";
 import { isAuthenticated } from "./composables/auth/session";
-import DateAndBreadcrumbs from "./shared/DateAndBreadcrumbs.vue";
 // Breadcrumbs (./shared/Breadcrumbs.vue) are kept but not displayed for now.
 import SideNav from "./shared/nav/SideNav.vue";
 import MobileHeader from "./shared/nav/mobile/MobileHeader.vue";
+import MobileNavButtons from "./shared/nav/mobile/MobileNavButtons.vue";
 import MobileDrawer from "./shared/nav/mobile/MobileDrawer.vue";
 import { useDrawerGesture } from "./shared/nav/mobile/useDrawerGesture";
-import { MotionConfig, useIsDesktop } from "./shared/ui";
+import { MotionConfig, pageLeadingKey, useIsDesktop } from "./shared/ui";
 
 const route = useRoute();
 useDrawerGesture(useIsDesktop());
 
 // Public pages (the setup link) stand alone even when someone is signed in on this device.
 const showNav = computed(() => isAuthenticated.value && route.meta.public !== true);
-// Focus pages (e.g. exercise logging) bring their own header, so the mobile top bar
-// (which holds the menu button for the nav drawer) is dropped there.
-const showMobileHeader = computed(
-    () => showNav.value && route.meta.focus !== true,
-);
-const showDate = computed(() => route.meta.dated === true);
+const showMobileHeader = computed(() => showNav.value && route.meta.topBar === true);
+provide(pageLeadingKey, MobileNavButtons);
 const wide = computed(() => route.meta.wide === true);
 
 </script>
@@ -43,10 +39,6 @@ const wide = computed(() => route.meta.wide === true);
                     ]"
                 >
                     <MobileHeader v-if="showMobileHeader" class="lg:hidden" />
-                    <DateAndBreadcrumbs
-                        v-if="showDate"
-                        :class="showNav ? 'pb-4 lg:pt-4' : 'py-4'"
-                    />
                     <RouterView />
                 </div>
             </main>

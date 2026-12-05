@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight, X } from "lucide-vue-next";
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
 import {
     dayRef,
     useAddPlannedFromSavedAt,
@@ -18,12 +17,13 @@ import { toast } from "~/composables/toast/useToast";
 import { dietWeek, formatInt } from "~/pages/diet/home/dietDay";
 import { CREATE_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import type { SavedMeal } from "~/types/diet";
-import { parseDietDayOffsetQuery, withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { useDayOffset } from "~/composables/useDayOffset";
 import {
     Button,
     ErrorState,
     IconButton,
-    PageHeader,
+    Page,
     Skeleton,
     useDelayedFlag,
     useIsDesktop,
@@ -42,11 +42,9 @@ import {
     type PlanDay,
 } from "./domain/planWeek";
 
-const route = useRoute();
-const router = useRouter();
 
 // `?offset=` is any day in the week to show (0 = today, positive = past), as on /diet.
-const offset = computed(() => parseDietDayOffsetQuery(route.query.offset));
+const offset = useDayOffset();
 const week = computed(() => dietWeek(offset.value));
 const queries = useDietDays(() => week.value.map((d) => d.offset));
 
@@ -60,10 +58,10 @@ const isCurrentWeek = computed(() => week.value.some((d) => d.isToday));
 const rangeLabel = computed(() => weekRangeLabel(week.value[0]!.date, week.value[6]!.date));
 
 function shiftWeek(delta: number) {
-    router.replace({ query: { ...route.query, offset: String(offset.value + delta) } });
+    offset.value += delta;
 }
 function thisWeek() {
-    router.replace({ query: { ...route.query, offset: "0" } });
+    offset.value = 0;
 }
 
 // ---- Saved meals: the desktop tray and the add overlay ----------------------------------------
@@ -175,28 +173,26 @@ function onCopyTo(day: PlanDay) {
 </script>
 
 <template>
-    <div class="flex w-full flex-col gap-6 pt-2 pb-above-tabbar lg:pb-10">
-        <PageHeader title="Plan meals">
-            <template #meta>
-                <span class="tabular-nums">{{ isCurrentWeek ? "This week" : rangeLabel }}</span>
-                <template v-if="summary && !loading">
-                    ·
-                    <span :class="summary.tone === 'warn' ? 'text-warn' : summary.tone === 'success' ? 'text-success' : ''">{{
-                        summary.text
-                    }}</span>
-                </template>
+    <Page title="Plan meals" class="pb-above-tabbar lg:pb-10">
+        <template #meta>
+            <span class="tabular-nums">{{ isCurrentWeek ? "This week" : rangeLabel }}</span>
+            <template v-if="summary && !loading">
+                ·
+                <span :class="summary.tone === 'warn' ? 'text-warn' : summary.tone === 'success' ? 'text-success' : ''">{{
+                    summary.text
+                }}</span>
             </template>
-            <template #actions>
-                <IconButton label="Previous week" variant="secondary" @click="shiftWeek(7)">
-                    <ChevronLeft class="size-5" />
-                </IconButton>
-                <Button v-if="!isCurrentWeek" size="sm" variant="ghost" @click="thisWeek">This week</Button>
-                <span v-else class="min-w-28 text-center text-sm text-fg-muted tabular-nums">{{ rangeLabel }}</span>
-                <IconButton label="Next week" variant="secondary" @click="shiftWeek(-7)">
-                    <ChevronRight class="size-5" />
-                </IconButton>
-            </template>
-        </PageHeader>
+        </template>
+        <template #actions>
+            <IconButton label="Previous week" variant="secondary" @click="shiftWeek(7)">
+                <ChevronLeft class="size-5" />
+            </IconButton>
+            <Button v-if="!isCurrentWeek" size="sm" variant="ghost" @click="thisWeek">This week</Button>
+            <span v-else class="min-w-28 text-center text-sm text-fg-muted tabular-nums">{{ rangeLabel }}</span>
+            <IconButton label="Next week" variant="secondary" @click="shiftWeek(-7)">
+                <ChevronRight class="size-5" />
+            </IconButton>
+        </template>
 
         <!-- Desktop tray: pick a saved meal, then add it to days with one click each. -->
         <div class="hidden flex-col gap-2 lg:flex">
@@ -286,5 +282,5 @@ function onCopyTo(day: PlanDay) {
             :pending="copyDay.isPending.value"
             @copy="(to) => copySource && copy(copySource, to)"
         />
-    </div>
+    </Page>
 </template>

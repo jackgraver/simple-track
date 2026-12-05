@@ -219,12 +219,18 @@ and a `<SkeletonList :rows>` preset that matches ListRow height. Also `useDelaye
 so fast loads never flash a skeleton. Replaces the 16 "Loading…" / 2 "Loading..." strings and the
 "Set —" placeholder header in `LoggingPageShell.vue`.
 
-## PageHeader / Section
-- `<PageHeader :title>` with `#actions` and `#meta` slots: title `text-xl font-semibold
-  tracking-tight`, actions right-aligned on desktop. On mobile, actions collapse into a primary
-  Button below or an IconButton menu. `inline` keeps a single icon action (a ⋯ menu) beside the
-  title at every width. Use alongside `ModuleTitleBar.vue` (module sub-nav), not
-  instead of it; decide on a merge when diet/gym migrate.
+## Page / PageHeader / Section
+- `<Page :title :links class="max-w-*">` is the frame of every page: an optional header (shown only
+  when `title` is set) above a `gap-6` column, with the page's top padding (`lg:pt-4`). Width is the
+  caller's class.
+- `<PageHeader :title :links>` (what `Page` renders; use it directly only when the header sits
+  inside a state branch) with `#meta` and `#actions` slots. `links` are optional quick links
+  (`{ name, to? | onClick? }`), ghost buttons measured against the free width that collapse into a ⋯
+  `Menu` when they don't fit.
+- One row at every width. Below lg the row starts with the app's menu and back buttons
+  (`pageLeadingKey`, provided by `App.vue`): `[☰ ‹] Title [links/actions]`.
+- Pages without a `Page` header get no chrome on mobile, unless their route sets `meta.topBar`
+  (the old top bar: menu, back, breadcrumb; gym logging, log meal, not found).
 - `<Section :title>` with `#actions`: `text-base font-semibold`, `gap-3`, `gap-6` between sections.
 
 ## Chart
@@ -246,7 +252,7 @@ theme). Callers pass `type`, `data`, `options` and an accessible `label`.
   List + ListRow.
 - `<Menu :items="[{ key, label, icon?, tone?: 'danger', disabled? }]" align @select="key">` with
   the trigger in the default slot: an overflow action menu (Reka DropdownMenu), 44px items below
-  lg. `ModuleTitleBar` overflow uses it.
+  lg. `PageHeader` link overflow uses it.
 - `<DropdownMenu :align :side width="sm|md">` is the composable shell under `Menu` (Reka
   DropdownMenu). Trigger: `#trigger` (as-child, pass one focusable primitive such as an IconButton)
   or `#trigger-content` inside a built-in button with `shape="row|circle"`, `trigger-label` and

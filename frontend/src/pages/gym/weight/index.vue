@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
 import {
     latestWeightLbs,
     useSaveWeight,
     useWeightLogs,
 } from "~/api/tracking/queries";
 import {
+    dayOffsetFromYmd,
     formatDateLong,
-    parseDietDayOffsetQuery,
     ymdForDayOffset,
 } from "~/utils/dateUtil";
+import { useDayOffset } from "~/composables/useDayOffset";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -22,17 +22,19 @@ import {
 } from "~/pages/gym/trackingLogChart";
 import { ClipboardList } from "lucide-vue-next";
 import { openImportWeightDialog } from "./dialog/useImportDialog";
-import { Button, Card, ErrorState, PageHeader, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
 import NumberSlider from "~/pages/gym/logging/exercise/components/NumberSlider.vue";
 
 const WEIGHT_SLIDER_PADDING = 25;
 
-const route = useRoute();
-const dateOffset = computed(() => parseDietDayOffsetQuery(route.query.offset));
-const dateStr = computed(() => ymdForDayOffset(dateOffset.value));
-const gymHomeQuery = computed(() =>
-    dateOffset.value === 0 ? {} : { offset: String(dateOffset.value) },
-);
+const offset = useDayOffset();
+const dateStr = computed({
+    get: () => ymdForDayOffset(offset.value),
+    set: (ymd: string) => {
+        const next = dayOffsetFromYmd(ymd);
+        if (next !== null) offset.value = next;
+    },
+});
 const weightLbs = ref(0);
 const { data: logs, isPending, isError, error, refetch } = useWeightLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
@@ -62,9 +64,6 @@ const sliderMin = computed(() =>
 );
 const sliderMax = computed(() =>
     Math.min(500, Math.round((sliderAnchor.value + WEIGHT_SLIDER_PADDING) * 10) / 10),
-);
-const weightLabel = computed(
-    () => `Weight in lbs (${formatDateLong(`${dateStr.value}T12:00:00`)})`,
 );
 const weightSeries = computed(() =>
     seriesThroughSelectedDay(
@@ -119,19 +118,19 @@ const metricsForDay = computed(() => {
 });
 </script>
 <template>
-    <div class="flex w-full min-w-0 flex-col gap-6">
-        <PageHeader title="Body weight">
-            <template #actions>
-                <Button variant="secondary" @click="openImportWeightDialog">
-                    <ClipboardList class="size-4" aria-hidden="true" />
-                    Import
-                </Button>
-                <Button variant="ghost" :to="{ name: 'gym', query: gymHomeQuery }">Back</Button>
-            </template>
-        </PageHeader>
+    <Page title="Body weight">
+        <template #actions>
+            <Button variant="secondary" @click="openImportWeightDialog">
+                <ClipboardList class="size-4" aria-hidden="true" />
+                Import
+            </Button>
+        </template>
         <Card>
             <form class="flex flex-col gap-3" @submit.prevent="handleSave">
-                <NumberSlider v-model="weightLbs" :label="weightLabel" :step="0.1" :min="sliderMin" :max="sliderMax" />
+                <Field label="Date">
+                    <Input v-model="dateStr" type="date" />
+                </Field>
+                <NumberSlider v-model="weightLbs" label="Weight (lbs)" :step="0.1" :min="sliderMin" :max="sliderMax" />
                 <Button type="submit" variant="primary">Save</Button>
             </form>
         </Card>
@@ -153,5 +152,5 @@ const metricsForDay = computed(() => {
             </div>
             <p v-else class="m-0 text-sm text-fg-muted">No history through this day yet.</p>
         </Section>
-    </div>
+    </Page>
 </template>

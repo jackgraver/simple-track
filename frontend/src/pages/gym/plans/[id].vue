@@ -366,7 +366,7 @@ const rowDragClass = (block: PlanBlock, index: number) => {
 </script>
 
 <template>
-    <div class="flex w-full max-w-3xl flex-col gap-6 pb-8 pt-2">
+    <div class="flex w-full max-w-3xl flex-col gap-6 pb-8 lg:pt-4">
         <ErrorState v-if="isError" :error="error" title="Couldn't load this routine" @retry="refetch()" />
 
         <template v-else-if="isPending">
@@ -389,7 +389,7 @@ const rowDragClass = (block: PlanBlock, index: number) => {
         </EmptyState>
 
         <template v-else>
-            <PageHeader :title="plan.name" inline>
+            <PageHeader :title="plan.name">
                 <template #meta>{{ routineMeta(program, plan) }}</template>
                 <template #actions>
                     <Menu :items="routineMenu" align="end" @select="onRoutineMenu">

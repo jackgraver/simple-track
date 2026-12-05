@@ -23,7 +23,7 @@ export const WithActionsAndMeta: Story = {
     }),
 };
 
-/** A page: header, then `gap-6` between sections. Below lg the actions stack under the title. */
+/** A page: header, then `gap-6` between sections. Below lg the title moves to the mobile top bar and actions wrap under the meta. */
 export const PageWithSections: Story = {
     render: (args) => ({
         components: { PageHeader, Section, Card, Button },
@@ -37,12 +37,14 @@ export const PageWithSections: Story = {
     }),
 };
 
-/** `inline`: one icon action (a ⋯ menu) stays beside the title on mobile too. */
-export const InlineIconAction: Story = {
-    args: { title: "Push", inline: true },
-    render: (args) => ({
-        components: { PageHeader, Button },
-        setup: () => ({ args }),
-        template: `<PageHeader v-bind="args"><template #meta>Push Pull Legs · 4 exercises</template><template #actions><Button variant="ghost" size="sm" aria-label="Routine actions">⋯</Button></template></PageHeader>`,
-    }),
+/** Quick links: ghost buttons that collapse into a ⋯ menu when they don't fit. */
+export const WithLinks: Story = {
+    args: {
+        title: "Diet",
+        links: [
+            { name: "Plan meals", onClick: () => {} },
+            { name: "Targets", onClick: () => {} },
+            { name: "New saved meal", onClick: () => {} },
+        ],
+    },
 };

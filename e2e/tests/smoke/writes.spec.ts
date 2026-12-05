@@ -11,7 +11,7 @@ const saved = (page: Page, method: string, pathRe: RegExp) =>
 
 test('gym: log steps', { tag: ['@smoke', '@gym'] }, async ({ page, api }) => {
   await page.goto('/gym/steps');
-  await page.getByLabel(/^Steps \(/).fill('8420');
+  await page.getByLabel('Steps', { exact: true }).fill('8420');
   const done = saved(page, 'POST', /\/steps$/);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await done;

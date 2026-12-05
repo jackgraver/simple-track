@@ -16,10 +16,8 @@ import { prefetchRoute, warmNavigation, type RouteQueries } from "./prefetch";
 declare module "vue-router" {
     interface RouteMeta {
         breadcrumb?: string;
-        /** Show the day picker (pages that read `?offset=`). Inherited by children. */
-        dated?: boolean;
-        /** Page supplies its own header: hide the mobile top bar (sidebar and drawer stay). */
-        focus?: boolean;
+        /** Mobile top bar (menu, back, breadcrumb) for pages without a Page header. */
+        topBar?: boolean;
         /** Route name of this page's parent. Header Back goes there instead of through history. */
         backTo?: string;
         /** Reachable signed out (the setup link page). */
@@ -60,7 +58,6 @@ const routes: RouteRecordRaw[] = [
         component: () => import("~/pages/diet/index.vue"),
         meta: {
             breadcrumb: "Diet",
-            dated: true,
             queries: (to) => [dietQueries.day(parseDietDayOffsetQuery(to.query.offset))],
         },
         children: [
@@ -68,25 +65,25 @@ const routes: RouteRecordRaw[] = [
                 path: "log",
                 name: "diet-log",
                 component: () => import("~/pages/diet/logmeal/logmeal.vue"),
-                meta: { breadcrumb: "Log meal", wide: true },
+                meta: { breadcrumb: "Log meal", wide: true, topBar: true },
             },
             {
                 path: "edit-planned",
                 name: "diet-edit-planned",
                 component: () => import("~/pages/diet/edit-planned/index.vue"),
-                meta: { breadcrumb: "Plan meals", wide: true, dated: false },
+                meta: { breadcrumb: "Plan meals", wide: true },
             },
             {
                 path: "targets",
                 name: "diet-targets",
                 component: () => import("~/pages/diet/targets/index.vue"),
-                meta: { breadcrumb: "Targets", dated: false },
+                meta: { breadcrumb: "Targets" },
             },
             {
                 path: "water-presets",
                 name: "diet-water-presets",
                 component: () => import("~/pages/diet/water-presets/index.vue"),
-                meta: { breadcrumb: "Water presets", dated: false },
+                meta: { breadcrumb: "Water presets" },
             },
         ],
     },
@@ -96,8 +93,6 @@ const routes: RouteRecordRaw[] = [
         component: () => import("~/pages/gym/index.vue"),
         meta: {
             breadcrumb: "Gym",
-            // No dated: the home page's week strip is its day picker. Children that log or read a
-            // day opt back in.
             // The week strip and heatmap read programs + activity: start them with the day so they
             // don't land after first paint and push the Today card down.
             queries: (to) => [
@@ -111,19 +106,19 @@ const routes: RouteRecordRaw[] = [
                 path: "plans",
                 name: "gym-plans",
                 component: () => import("~/pages/gym/plans/index.vue"),
-                meta: { breadcrumb: "Plans", dated: false },
+                meta: { breadcrumb: "Plans" },
             },
             {
                 path: "plans/:id(\\d+)",
                 name: "gym-plan-detail",
                 component: () => import("~/pages/gym/plans/[id].vue"),
-                meta: { breadcrumb: "Plan", dated: false },
+                meta: { breadcrumb: "Plan" },
             },
             {
                 path: "plans/:programId(\\d+)/days/:id(\\d+)",
                 name: "gym-program-day-detail",
                 component: () => import("~/pages/gym/plans/[id].vue"),
-                meta: { breadcrumb: "Plan day", dated: false },
+                meta: { breadcrumb: "Plan day" },
             },
             {
                 path: "logging",
@@ -131,8 +126,8 @@ const routes: RouteRecordRaw[] = [
                 component: () => import("~/pages/gym/logging/index.vue"),
                 meta: {
                     breadcrumb: "Logging",
-                    dated: false,
                     backTo: "gym",
+                    topBar: true,
                 },
             },
             {
@@ -142,8 +137,6 @@ const routes: RouteRecordRaw[] = [
                     import("~/pages/gym/logging/exercise/[id].vue"),
                 meta: {
                     breadcrumb: "Exercise",
-                    dated: false,
-                    focus: true,
                 },
             },
             {
@@ -151,7 +144,7 @@ const routes: RouteRecordRaw[] = [
                 name: "logging-cardio",
                 component: () =>
                     import("~/pages/gym/logging/exercise/[id].vue"),
-                meta: { breadcrumb: "Cardio", dated: false, focus: true },
+                meta: { breadcrumb: "Cardio" },
             },
             { path: "logging/cardio", redirect: { name: "logging" } },
             { path: "logging/mobility/:slot", redirect: { name: "logging" } },
@@ -160,19 +153,19 @@ const routes: RouteRecordRaw[] = [
                 name: "progression",
                 component: () =>
                     import("~/pages/gym/progression/progression.vue"),
-                meta: { breadcrumb: "Progression", dated: false },
+                meta: { breadcrumb: "Progression" },
             },
             {
                 path: "weight",
                 name: "gym-weight",
                 component: () => import("~/pages/gym/weight/index.vue"),
-                meta: { breadcrumb: "Weight", dated: true },
+                meta: { breadcrumb: "Weight" },
             },
             {
                 path: "steps",
                 name: "gym-steps",
                 component: () => import("~/pages/gym/steps/index.vue"),
-                meta: { breadcrumb: "Steps", dated: true },
+                meta: { breadcrumb: "Steps" },
             },
         ],
     },
@@ -237,14 +230,13 @@ const routes: RouteRecordRaw[] = [
         path: "/auth/signin",
         name: "signin",
         component: () => import("~/pages/auth/signin/index.vue"),
-        meta: { focus: true },
     },
     {
         // One-time link to set or reset a password. Public; the token stays out of saved routes.
         path: "/setup/:token",
         name: "setup",
         component: () => import("~/pages/setup/index.vue"),
-        meta: { focus: true, public: true },
+        meta: { public: true },
     },
     {
         path: "/settings/account",
@@ -268,6 +260,7 @@ const routes: RouteRecordRaw[] = [
         path: "/:pathMatch(.*)*",
         name: "not-found",
         component: () => import("~/pages/not-found/index.vue"),
+        meta: { topBar: true },
     },
 ];
 

@@ -7,13 +7,13 @@ import { expect, test, waitForApi } from '../../fixtures';
 const SAVE = 'POST /tracking/steps';
 const TODAY_LABEL = 'Thursday January 15th, 2026';
 
-const stepsInput = (page: Page) => page.getByLabel(/^Steps \(/);
+const stepsInput = (page: Page) => page.getByLabel('Steps', { exact: true });
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
 
 test.describe('gym steps', { tag: ['@gym'] }, () => {
   test('save, then save again for the same day: overwrite prompt, exactly one row', async ({ page, db }) => {
     await page.goto('/gym/steps');
-    await expect(page.getByText(`Steps (${TODAY_LABEL})`)).toBeVisible();
+    await expect(page.getByLabel('Date')).toHaveValue('2026-01-15');
     await stepsInput(page).fill('8420');
     const first = waitForApi(page, SAVE);
     await saveButton(page).click();

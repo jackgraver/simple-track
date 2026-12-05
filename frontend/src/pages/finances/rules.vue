@@ -12,26 +12,12 @@ import type { ContributionType } from "~/api/money/types";
 import { isAdmin } from "~/composables/auth/session";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
-import ModuleTitleBar, { type ModuleTitleLink } from "~/shared/ModuleTitleBar.vue";
 import ContributionTypeDialog from "./components/ContributionTypeDialog.vue";
 import PresetDialog from "./components/PresetDialog.vue";
 import RoomBreakdown from "./components/RoomBreakdown.vue";
 import RoomCard from "./components/RoomCard.vue";
 import { formatMoney, parseAmount } from "./format";
-import {
-    Button,
-    Badge,
-    Card,
-    EmptyState,
-    ErrorState,
-    Field,
-    IconButton,
-    Input,
-    List,
-    ListRow,
-    Skeleton,
-    useDelayedFlag,
-} from "~/shared/ui";
+import { Button, Badge, Card, EmptyState, ErrorState, Field, IconButton, Input, List, ListRow, Skeleton, useDelayedFlag, Page, type PageLink } from "~/shared/ui";
 
 const typesQuery = useContributionTypes();
 const types = computed(() => typesQuery.data.value?.contribution_types ?? []);
@@ -180,16 +166,14 @@ async function submitBirthYear() {
     }
 }
 
-const navLinks: ModuleTitleLink[] = [
+const navLinks: PageLink[] = [
     { name: "Add TFSA / RRSP / FHSA", onClick: openPreset },
     { name: "Custom type", onClick: openCustom },
 ];
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-5xl flex-col gap-6">
-        <ModuleTitleBar title="Contribution room" :links="navLinks" />
-
+    <Page title="Contribution room" :links="navLinks" class="max-w-5xl">
         <Card v-if="typesQuery.error.value" padding="none">
             <ErrorState
                 :error="typesQuery.error.value"
@@ -324,5 +308,5 @@ const navLinks: ModuleTitleLink[] = [
               </div>
             </Card>
         </template>
-    </div>
+    </Page>
 </template>

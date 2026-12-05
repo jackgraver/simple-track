@@ -1,0 +1,15 @@
+<script setup lang="ts">
+import PageHeader, { type PageLink } from "./PageHeader.vue";
+
+withDefaults(defineProps<{ title?: string; links?: PageLink[] }>(), { links: () => [] });
+</script>
+
+<template>
+    <div class="mx-auto flex w-full min-w-0 flex-col gap-6 lg:pt-4">
+        <PageHeader v-if="title" :title="title" :links="links">
+            <template v-if="$slots.meta" #meta><slot name="meta" /></template>
+            <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+        </PageHeader>
+        <slot />
+    </div>
+</template>

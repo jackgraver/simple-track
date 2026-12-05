@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref } from "vue";
-import { useRoute } from "vue-router";
 import { useStepLogs, useSaveSteps } from "~/api/tracking/queries";
 import {
+    dayOffsetFromYmd,
     formatDateLong,
-    parseDietDayOffsetQuery,
     ymdForDayOffset,
 } from "~/utils/dateUtil";
+import { useDayOffset } from "~/composables/useDayOffset";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -16,14 +16,16 @@ import {
     seriesLastDaysThroughSelectedDay,
     trackingDayKey,
 } from "~/pages/gym/trackingLogChart";
-import { Button, Card, ErrorState, Field, Input, PageHeader, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
 
-const route = useRoute();
-const dateOffset = computed(() => parseDietDayOffsetQuery(route.query.offset));
-const dateStr = computed(() => ymdForDayOffset(dateOffset.value));
-const gymHomeQuery = computed(() =>
-    dateOffset.value === 0 ? {} : { offset: String(dateOffset.value) },
-);
+const offset = useDayOffset();
+const dateStr = computed({
+    get: () => ymdForDayOffset(offset.value),
+    set: (ymd: string) => {
+        const next = dayOffsetFromYmd(ymd);
+        if (next !== null) offset.value = next;
+    },
+});
 const stepsInput = ref("");
 const { data: logs, isPending, isError, error, refetch } = useStepLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
@@ -62,19 +64,17 @@ const handleSave = async () => {
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
     saveMutation.mutate({ date: dateStr.value, steps: n });
     toast.push("Saved", "success");
-        stepsInput.value = "";
+    stepsInput.value = "";
 };
 </script>
 <template>
-    <div class="flex w-full min-w-0 flex-col gap-6">
-        <PageHeader title="Steps">
-            <template #actions>
-                <Button variant="ghost" :to="{ name: 'gym', query: gymHomeQuery }">Back</Button>
-            </template>
-        </PageHeader>
+    <Page title="Steps">
         <Card>
             <form class="flex flex-col gap-3" @submit.prevent="handleSave">
-                <Field :label="`Steps (${formatDateLong(`${dateStr}T12:00:00`)})`">
+                <Field label="Date">
+                    <Input v-model="dateStr" type="date" />
+                </Field>
+                <Field label="Steps">
                     <Input v-model="stepsInput" inputmode="numeric" autocomplete="off" placeholder="e.g. 8420" />
                 </Field>
                 <Button type="submit" variant="primary">Save</Button>
@@ -89,5 +89,5 @@ const handleSave = async () => {
                 <Chart type="bar" :data="stepChart.data" :options="stepChart.options" :label="stepChartLabel" class="h-full w-full" />
             </div>
         </Section>
-    </div>
+    </Page>
 </template>

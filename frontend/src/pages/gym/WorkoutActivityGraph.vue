@@ -7,7 +7,7 @@ import {
     type WorkoutActivityQueryOpts,
 } from "~/api/workout/queries";
 import { ErrorState, SegmentedControl, Skeleton, useDelayedFlag } from "~/shared/ui";
-import { formatDateLong } from "~/utils/dateUtil";
+import { formatDateLong, withDietDayOffsetQuery } from "~/utils/dateUtil";
 
 const router = useRouter();
 
@@ -163,7 +163,7 @@ function goToGymDay(key: string) {
     const offset = offsetForDateKey(key);
     router.push({
         name: "gym",
-        query: offset === 0 ? {} : { offset: String(offset) },
+        query: withDietDayOffsetQuery(offset, {}),
     });
 }
 

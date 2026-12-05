@@ -59,7 +59,7 @@ import { dateToOffset } from '~/api/workout/dates';
 import { useOptimisticMutation, type CachePatch, type ReconcileHelpers } from '~/api/optimistic';
 import { toast } from '~/composables/toast/useToast';
 import { searchListKeys } from '~/shared/searchListKeys';
-import { parseDietDayOffsetQuery, ymdForDayOffset } from '~/utils/dateUtil';
+import { parseDietDayOffsetQuery, withDietDayOffsetQuery, ymdForDayOffset } from '~/utils/dateUtil';
 import type { Food, Meal, SavedMeal } from '~/types/diet';
 
 const DAY_STALE_MS = 1000 * 60 * 2;
@@ -362,7 +362,7 @@ function afterMealLogNavigate(router: ReturnType<typeof useRouter>) {
         const offset = parseDietDayOffsetQuery(route.query.offset);
         router.push({
             name: 'diet',
-            query: offset === 0 ? {} : { offset: String(offset) },
+            query: withDietDayOffsetQuery(offset, {}),
         });
         return;
     }

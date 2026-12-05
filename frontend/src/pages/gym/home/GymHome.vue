@@ -6,6 +6,7 @@ import { workoutQueries } from "~/api/workout/queries";
 import { useRouter } from "vue-router";
 import WorkoutActivityGraph from "~/pages/gym/WorkoutActivityGraph.vue";
 import { preloadRouteChunks } from "~/router/preloadChunks";
+import { useDayOffset } from "~/composables/useDayOffset";
 import { Card } from "~/shared/ui";
 import InsightsSection from "./InsightsSection.vue";
 import TodayCard from "./TodayCard.vue";
@@ -15,6 +16,7 @@ import { useGymWeek } from "./useGymWeek";
 // Only the gym home reads the week (programs + 52-week activity), so sub-pages don't fetch it.
 const props = defineProps<{ offset: number }>();
 const router = useRouter();
+const dayOffset = useDayOffset();
 
 const week = useGymWeek(() => props.offset);
 
@@ -37,7 +39,7 @@ watch(
 );
 
 const setOffset = (offset: number) => {
-    void router.replace({ name: "gym", query: offset === 0 ? {} : { offset: String(offset) } });
+    dayOffset.value = offset;
 };
 
 // Where the home page leads (start workout -> logging -> exercise, schedule -> plan day): fetch
@@ -48,7 +50,7 @@ onMounted(() =>
 </script>
 
 <template>
-    <WeekStrip class="lg:mt-10" :week="week" :offset="offset" @update:offset="setOffset" />
+    <WeekStrip :week="week" :offset="offset" @update:offset="setOffset" />
     <TodayCard :offset="shownOffset" :week="shownWeek" />
     <InsightsSection />
     <Card padding="sm">
