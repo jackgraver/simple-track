@@ -48,6 +48,7 @@ describe("blockDetail", () => {
     it("shows mobility progress and cardio minutes", () => {
         const mobility = block({ type: "mobility", mobility_items: ["a", "b", "c"], mobility_checked: ["b", "gone"] });
         expect(blockDetail(mobility)).toBe("1 of 3 done");
+        expect(blockDetail(block({ type: "mobility", mobility_items: ["a"], done_at: "t" }))).toBe("Done");
         expect(blockDetail(block({ type: "cardio", planned_cardio: { type: "Bike", minutes: 15 } }))).toBe("15 min planned");
         expect(blockDetail(block({ type: "cardio", cardio: { minutes: 12 } as never }))).toBe("12 min");
     });

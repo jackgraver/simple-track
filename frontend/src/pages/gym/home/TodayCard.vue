@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { offsetToDate } from "~/api/workout/dates";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { ArrowLeftRight, Check, Moon, Plus } from "lucide-vue-next";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { ArrowLeftRight, Check, ChevronDown, Moon, Plus } from "lucide-vue-next";
 import { isPlanSetUp, logPlans, planNames } from "~/pages/gym/plans/domain/week";
 import { useSwitchWorkoutPlan, useWorkoutTiming } from "~/api/workout/queries";
 import { dialogManager } from "~/composables/dialog/useDialog";
@@ -11,10 +11,11 @@ import SwitchWorkoutPlanDialog from "~/pages/gym/components/SwitchWorkoutPlanDia
 import StepMarker from "~/pages/gym/components/StepMarker.vue";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import SessionSummary from "~/pages/gym/components/SessionSummary.vue";
+import BlockBreakdown from "./BlockBreakdown.vue";
 import { buildSessionSummary, lastTimeSets, minutesSoFar, workoutMinutes } from "~/pages/gym/logging/domain/sessionSummary";
 import { useWorkoutStore } from "~/pages/gym/logging/store/useWorkoutStore";
-import { blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex } from "~/pages/gym/logging/domain/blocks";
-import { Button, Card, ErrorState, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
+import { blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex, type BlockStep } from "~/pages/gym/logging/domain/blocks";
+import { Button, Card, ErrorState, ListRow, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
 import { weekdayLong, type useGymWeek } from "./useGymWeek";
 
 const props = defineProps<{ offset: number; week: ReturnType<typeof useGymWeek> }>();
@@ -104,6 +105,18 @@ const scheduled = computed(() => props.week.scheduledFor(selected.value));
 const isOn = (id: number) => plans.value.some((p) => p.ID === id);
 const hovered = ref<number | null>(null);
 const rowHighlight = (i: number) => (hovered.value == null ? "" : hovered.value === i ? "bg-surface-2" : "opacity-40");
+const blockById = computed(() => new Map(store.blocks.value.map((b) => [b.id, b])));
+const expandable = (s: BlockStep) => {
+    const b = blockById.value.get(s.id);
+    return !!b && ((b.type === "lifts" && !!b.exercises?.length) || (b.type === "mobility" && !!b.mobility_items?.length));
+};
+const openState = ref(new Map<number, boolean>());
+watch(() => props.offset, () => (openState.value = new Map()));
+const isOpen = (s: BlockStep) => expandable(s) && (openState.value.get(s.id) ?? (s.type === "lifts" && phase.value !== "fresh"));
+const toggle = (s: BlockStep) => openState.value.set(s.id, !isOpen(s));
+const open = (s: BlockStep | undefined) => {
+    if (s && expandable(s)) openState.value.set(s.id, true);
+};
 const stepType = (s: { type: keyof typeof blockTypeLabel; name: string }) =>
     s.name === blockTypeLabel[s.type] ? null : blockTypeLabel[s.type];
 
@@ -258,30 +271,46 @@ const onMenu = async (key: string) => {
                             {{ blocksStatus.text }}
                         </span>
                     </div>
-                    <StepProgress v-if="phase !== 'fresh'" :steps="steps" :next="next" class="mb-1" @hover="hovered = $event" />
-                    <ol
-                        class="m-0 flex list-none flex-col gap-2 p-0"
-                        :class="summaryPhase ? '' : 'lg:grid lg:grid-cols-2 lg:gap-x-8'"
-                    >
-                        <li
+                    <StepProgress
+                        v-if="phase !== 'fresh'"
+                        :steps="steps"
+                        :next="next"
+                        class="mb-1"
+                        @hover="hovered = $event"
+                        @select="(i) => open(steps[i])"
+                    />
+                    <ol class="-mx-2 m-0 flex list-none flex-col p-0">
+                        <ListRow
                             v-for="(s, i) in steps"
                             :key="s.key"
-                            class="-mx-2 flex min-w-0 items-center gap-3 rounded-control px-2 py-0.5 transition-[opacity,background-color] duration-100"
+                            flush
+                            class="rounded-control transition-[opacity,background-color] duration-100"
                             :class="rowHighlight(i)"
+                            :aria-expanded="expandable(s) ? isOpen(s) : undefined"
+                            v-on="expandable(s) ? { click: () => toggle(s) } : {}"
                         >
-                            <StepMarker :n="i + 1" :state="markerState(s, i)" size="sm" />
-                            <span
-                                class="min-w-0 flex-1 truncate text-sm"
-                                :class="s.done || s.skipped ? 'text-fg-muted' : 'text-fg'"
-                            >
+                            <template #leading><StepMarker :n="i + 1" :state="markerState(s, i)" size="sm" /></template>
+                            <span class="text-sm" :class="s.done || s.skipped ? 'text-fg-muted' : 'text-fg'">
                                 {{ s.name }}<span v-if="stepType(s)" class="text-fg-muted"> · {{ stepType(s) }}</span>
                                 <span class="sr-only">{{ s.done ? "(done)" : s.skipped ? "(skipped)" : i === next ? "(up next)" : "" }}</span>
                             </span>
-                            <span v-if="s.skipped" class="shrink-0 text-xs text-fg-muted">Skipped</span>
-                            <span v-else-if="s.detail" class="shrink-0 text-xs text-fg-muted tabular-nums">
-                                {{ s.detail }}
-                            </span>
-                        </li>
+                            <template #trailing>
+                                <span class="text-xs">{{ s.skipped ? "Skipped" : s.detail }}</span>
+                                <ChevronDown
+                                    v-if="expandable(s)"
+                                    aria-hidden="true"
+                                    class="size-4 transition-transform duration-100"
+                                    :class="isOpen(s) ? 'rotate-180' : ''"
+                                />
+                            </template>
+                            <template v-if="isOpen(s) && blockById.get(s.id)" #below>
+                                <BlockBreakdown
+                                    :block="blockById.get(s.id)!"
+                                    class="transition-opacity duration-100"
+                                    :class="hovered != null && hovered !== i ? 'opacity-40' : ''"
+                                />
+                            </template>
+                        </ListRow>
                     </ol>
                 </section>
             </div>

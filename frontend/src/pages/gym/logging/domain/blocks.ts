@@ -63,7 +63,8 @@ export function blockDetail(b: LogBlock): string | null {
         case "mobility": {
             const { checked, total } = mobilityProgress(b);
             if (!total) return "No items";
-            return checked > 0 ? `${checked} of ${total} done` : plural(total, "item");
+            if (checked > 0) return `${checked} of ${total} done`;
+            return b.done_at ? "Done" : plural(total, "item");
         }
     }
 }
