@@ -19,7 +19,7 @@ import {
     EmptyState,
     ErrorState,
     Input,
-    PageHeader,
+    Page,
     Select,
     Skeleton,
     useDelayedFlag,
@@ -93,23 +93,21 @@ function progressLabel(item: MediaItem) {
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-5xl flex-col gap-6">
-        <PageHeader title="Media">
-            <template #meta>
-                <template v-if="stats">
-                    {{ stats.completed_this_year }} finished this year<template v-if="stats.average_rating != null">
-                        · avg ★ {{ stats.average_rating.toFixed(1) }}</template>
-                </template>
-                <template v-else>Things you've watched, read and played</template>
+    <Page title="Media" class="max-w-5xl">
+        <template #meta>
+            <template v-if="stats">
+                {{ stats.completed_this_year }} finished this year<template v-if="stats.average_rating != null">
+                    · avg ★ {{ stats.average_rating.toFixed(1) }}</template>
             </template>
-            <template #actions>
-                <Button
-                    variant="primary"
-                    :to="{ name: 'media-new', query: status === 'planned' ? { status: 'planned' } : undefined }"
-                    >Add</Button
-                >
-            </template>
-        </PageHeader>
+            <template v-else>Things you've watched, read and played</template>
+        </template>
+        <template #actions>
+            <Button
+                variant="primary"
+                :to="{ name: 'media-new', query: status === 'planned' ? { status: 'planned' } : undefined }"
+                >Add</Button
+            >
+        </template>
 
         <nav aria-label="Status" class="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0">
             <Button
@@ -184,5 +182,5 @@ function progressLabel(item: MediaItem) {
                 </div>
             </router-link>
         </section>
-    </div>
+    </Page>
 </template>

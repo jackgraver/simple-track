@@ -22,7 +22,7 @@ import {
     Input,
     List,
     ListRow,
-    PageHeader,
+    Page,
     Section,
     Select,
     SkeletonList,
@@ -179,14 +179,12 @@ function displayAmountLabel(amountOz: number): string {
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-        <PageHeader title="Water sizes & goal">
-            <template #actions>
-                <Button variant="ghost" size="sm" :to="{ name: 'diet' }"
-                    >Back to diet</Button
-                >
-            </template>
-        </PageHeader>
+    <Page title="Water sizes & goal" class="max-w-3xl pb-10">
+        <template #actions>
+            <Button variant="ghost" size="sm" :to="{ name: 'diet' }"
+                >Back to diet</Button
+            >
+        </template>
 
         <Section title="Display & daily goal">
             <Card>
@@ -328,5 +326,5 @@ function displayAmountLabel(amountOz: number): string {
                 </List>
             </Card>
         </Section>
-    </div>
+    </Page>
 </template>

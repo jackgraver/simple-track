@@ -230,3 +230,16 @@ production build contains none of it (checked by grepping `dist/`).
   (`surface-3`) that slide between rows in 100ms (owner-tuned), and a mouse press shrinks the row to 0.97.
   Owner asked for "snappy"; 0.97 rather than 0.9 because a full-width row shrinking 10% reads as a
   jump. Both are tunable with `?tune`.
+
+## 2026-12-04: one Page frame, no global day picker
+- `Page` (`shared/ui/Page.vue`) wraps every page: optional `PageHeader` with title, meta, quick links
+  and actions. `ModuleTitleBar` is gone; its measured link overflow moved into `PageHeader` (`links`).
+  This supersedes P7 (2026-11-19): module roots and sub-pages share one header.
+- One top padding for all pages, in `App.vue` (`lg:pt-4`); per-page `pt-2`/`py-*` removed. The header is
+  one row on mobile too (title + links/actions, overflow in ⋯), and the mobile top bar leaves its title
+  out while a page header shows one (`pageTitle`).
+- `/gym` gets a header (Gym, with Schedule and Progression links), replacing the 40px week-strip offset
+  from 2026-11-26.
+- The global date bar (`DateAndBreadcrumbs`, route `meta.dated`) is removed. Diet and gym homes pick the
+  day with their week strips; weight and steps have a native date input (`useLogDate`, still `?offset=`).
+

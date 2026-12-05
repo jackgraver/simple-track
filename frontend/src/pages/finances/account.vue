@@ -23,7 +23,6 @@ import type { Account, TransactionKind } from "~/api/money/types";
 import { getApiErrorMessage } from "~/api/httpError";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
-import ModuleTitleBar, { type ModuleTitleLink } from "~/shared/ModuleTitleBar.vue";
 import AccountFormDialog from "./components/AccountFormDialog.vue";
 import { buildMoneyLineChart } from "./chart";
 import {
@@ -39,24 +38,7 @@ import {
     changeClass,
     yearAllowance,
 } from "./format";
-import {
-    Badge,
-    Button,
-    Card,
-    Checkbox,
-    EmptyState,
-    ErrorState,
-    Field,
-    IconButton,
-    Input,
-    List,
-    ListRow,
-    Section,
-    SegmentedControl,
-    Skeleton,
-    SkeletonList,
-    useDelayedFlag,
-} from "~/shared/ui";
+import { Badge, Button, Card, Checkbox, EmptyState, ErrorState, Field, IconButton, Input, List, ListRow, Section, SegmentedControl, Skeleton, SkeletonList, useDelayedFlag, Page, type PageLink } from "~/shared/ui";
 
 const route = useRoute();
 const router = useRouter();
@@ -283,15 +265,13 @@ async function removeAccount() {
     }
 }
 
-const navLinks = computed<ModuleTitleLink[]>(() => [
+const navLinks = computed<PageLink[]>(() => [
     { name: "Edit", onClick: editAccount },
 ]);
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-5xl flex-col gap-6">
-        <ModuleTitleBar :title="account?.name ?? 'Account'" :links="navLinks" />
-
+    <Page :title="account?.name ?? 'Account'" :links="navLinks" class="max-w-5xl">
         <Card v-if="accountQuery.error.value" padding="none">
             <ErrorState
                 :error="accountQuery.error.value"
@@ -510,5 +490,5 @@ const navLinks = computed<ModuleTitleLink[]>(() => [
                 </Button>
             </section>
         </template>
-    </div>
+    </Page>
 </template>

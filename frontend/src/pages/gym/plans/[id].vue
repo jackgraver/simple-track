@@ -39,6 +39,7 @@ import {
     SkeletonList,
     useDelayedFlag,
     useIsDesktop,
+    usePageTitle,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
 import AddExerciseDialog from "./components/AddExerciseDialog.vue";
@@ -74,6 +75,7 @@ const planId = computed(() => parseId(route.params.id));
 const programId = computed(() => parseId(route.params.programId));
 const found = computed(() => findRoutine(data.value?.programs ?? [], programId.value, planId.value));
 const plan = computed(() => found.value?.plan ?? null);
+usePageTitle(() => plan.value?.name);
 const program = computed(() => found.value?.program ?? null);
 const toggles = computed(() => (plan.value && program.value ? dayToggles(plan.value, program.value.plans) : []));
 const otherDays = computed(() => otherDaysLine(toggles.value));
@@ -389,7 +391,7 @@ const rowDragClass = (block: PlanBlock, index: number) => {
         </EmptyState>
 
         <template v-else>
-            <PageHeader :title="plan.name" inline>
+            <PageHeader :title="plan.name">
                 <template #meta>{{ routineMeta(program, plan) }}</template>
                 <template #actions>
                     <Menu :items="routineMenu" align="end" @select="onRoutineMenu">

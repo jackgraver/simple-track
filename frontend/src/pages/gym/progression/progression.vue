@@ -4,7 +4,7 @@ import ExerciseProgressionChartPanel from "~/pages/gym/progression/ExerciseProgr
 import { computed, ref, watch } from "vue";
 import { Dumbbell } from "lucide-vue-next";
 import type { ComboboxOption } from "~/shared/ui";
-import { Combobox, EmptyState, ErrorState, PageHeader } from "~/shared/ui";
+import { Combobox, EmptyState, ErrorState, Page } from "~/shared/ui";
 import { useExerciseSearch } from "~/api/workout/queries";
 
 // The picker searches through the server (ranked, fuzzy). The empty query lists recent/frequent
@@ -46,8 +46,7 @@ const noExercises = computed(() => !exercisesLoading.value && !q.value && exerci
 </script>
 
 <template>
-    <div class="flex flex-col gap-6 py-2 lg:py-4">
-        <PageHeader title="Exercise progression" />
+    <Page title="Exercise progression">
         <ErrorState
             v-if="exercisesError && !selectedExercise"
             :error="exercisesErr"
@@ -77,5 +76,5 @@ const noExercises = computed(() => !exercisesLoading.value && !q.value && exerci
             </div>
             <ExerciseProgressionChartPanel v-if="exerciseId != null" :exercise-id="exerciseId" />
         </template>
-    </div>
+    </Page>
 </template>

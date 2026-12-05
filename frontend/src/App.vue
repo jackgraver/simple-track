@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, provide } from "vue";
 import { useRoute } from "vue-router";
 import ToastContainer from "./composables/toast/ToastContainer.vue";
 import DialogContainer from "./composables/dialog/DialogContainer.vue";
 import { isAuthenticated } from "./composables/auth/session";
-import DateAndBreadcrumbs from "./shared/DateAndBreadcrumbs.vue";
 // Breadcrumbs (./shared/Breadcrumbs.vue) are kept but not displayed for now.
 import SideNav from "./shared/nav/SideNav.vue";
 import MobileHeader from "./shared/nav/mobile/MobileHeader.vue";
+import MobileNavButtons from "./shared/nav/mobile/MobileNavButtons.vue";
 import MobileDrawer from "./shared/nav/mobile/MobileDrawer.vue";
 import { useDrawerGesture } from "./shared/nav/mobile/useDrawerGesture";
-import { MotionConfig, useIsDesktop } from "./shared/ui";
+import { MotionConfig, pageLeadingKey, pageTitle, useIsDesktop } from "./shared/ui";
 
 const route = useRoute();
 useDrawerGesture(useIsDesktop());
@@ -20,9 +20,11 @@ const showNav = computed(() => isAuthenticated.value && route.meta.public !== tr
 // Focus pages (e.g. exercise logging) bring their own header, so the mobile top bar
 // (which holds the menu button for the nav drawer) is dropped there.
 const showMobileHeader = computed(
-    () => showNav.value && route.meta.focus !== true,
+    () => showNav.value && route.matched.length > 0 && route.meta.focus !== true && !pageTitle.value,
 );
-const showDate = computed(() => route.meta.dated === true);
+// Nothing until the first route resolves, so the bar doesn't flash before a page header replaces it.
+// Page headers carry the menu/back buttons on mobile, so the title and its actions share their row.
+provide(pageLeadingKey, MobileNavButtons);
 const wide = computed(() => route.meta.wide === true);
 
 </script>
@@ -38,15 +40,11 @@ const wide = computed(() => route.meta.wide === true);
                 <div
                     class="flex w-full flex-col items-stretch"
                     :class="[
-                        showNav ? 'max-lg:mx-auto max-lg:max-w-6xl max-lg:px-4 lg:app-content' : 'mx-auto max-w-6xl px-4 lg:px-8',
+                        showNav ? 'max-lg:mx-auto max-lg:max-w-6xl max-lg:px-4 lg:app-content lg:pt-4' : 'mx-auto max-w-6xl px-4 lg:px-8',
                         showNav && wide ? 'lg:app-content-wide' : '',
                     ]"
                 >
                     <MobileHeader v-if="showMobileHeader" class="lg:hidden" />
-                    <DateAndBreadcrumbs
-                        v-if="showDate"
-                        :class="showNav ? 'pb-4 lg:pt-4' : 'py-4'"
-                    />
                     <RouterView />
                 </div>
             </main>

@@ -4,7 +4,7 @@ import { changePassword, passwordProblem } from "~/api/account/api";
 import { getApiErrorMessage } from "~/api/httpError";
 import { username } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";
-import { Button, Card, Field, Input, PageHeader, Section } from "~/shared/ui";
+import { Button, Card, Field, Input, Page, Section } from "~/shared/ui";
 import ProfileColorPopover from "./ProfileColorPopover.vue";
 
 const colorOpen = ref(false);
@@ -41,11 +41,9 @@ async function save() {
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-md flex-col gap-6 pb-8">
-        <PageHeader title="Account">
-            <template #meta>Signed in as {{ username }}</template>
-        </PageHeader>
-        <Section title="Profile">
+    <Page title="Account" class="max-w-md pb-8">
+        <template #meta>Signed in as {{ username }}</template>
+            <Section title="Profile">
             <Card>
                 <div class="flex items-center gap-4">
                     <ProfileColorPopover v-model:open="colorOpen" />
@@ -76,5 +74,5 @@ async function save() {
                 <Button type="submit" variant="primary" size="lg" block :loading="saving">Change password</Button>
             </form>
         </Section>
-    </div>
+    </Page>
 </template>

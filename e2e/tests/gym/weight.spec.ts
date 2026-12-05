@@ -35,7 +35,7 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
   test("save today's weight: the slider shows it after a reload, one row in the DB", async ({ page, api, db }) => {
     await api.saveWeight('2026-01-10', 180); // the slider starts at the latest log
     await page.goto('/gym/weight');
-    await expect(page.getByText('Weight in lbs (Thursday January 15th, 2026)')).toBeVisible();
+    await expect(page.getByLabel('Date')).toHaveValue('2026-01-15');
     await expect(sliderValue(page)).toHaveText('180');
 
     await pickWeight(page, '180.5');
@@ -88,7 +88,7 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
 
     // Yesterday (offset=1) shows its imported weight and metrics; today falls back to the latest.
     await page.goto('/gym/weight?offset=1');
-    await expect(page.getByText('Weight in lbs (Wednesday January 14th, 2026)')).toBeVisible();
+    await expect(page.getByLabel('Date')).toHaveValue('2026-01-14');
     await expect(sliderValue(page)).toHaveText('181.6');
     await expect(page.getByText('Body fat', { exact: true })).toBeVisible();
     await expect(page.getByText('17.9%', { exact: true })).toBeVisible();
@@ -137,7 +137,7 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     test('past day (offset=1): the weight lands on Jan 14, Toronto time', async ({ page, api, db }) => {
       await api.saveWeight('2026-01-10', 180);
       await page.goto('/gym/weight?offset=1');
-      await expect(page.getByText('Weight in lbs (Wednesday January 14th, 2026)')).toBeVisible();
+      await expect(page.getByLabel('Date')).toHaveValue('2026-01-14');
       await expect(sliderValue(page)).toHaveText('180');
       const saved = waitForApi(page, SAVE);
       await saveButton(page).click();
@@ -152,7 +152,7 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
       await page.reload();
       expect(await overwritePrompt(page)).toContain('You already logged 180 lbs for Wednesday January 14th, 2026');
       await page.goto('/gym/weight'); // today (Jan 15) has no log: Save goes straight through, no prompt
-      await expect(page.getByText('Weight in lbs (Thursday January 15th, 2026)')).toBeVisible();
+      await expect(page.getByLabel('Date')).toHaveValue('2026-01-15');
       const today = waitForApi(page, SAVE);
       await saveButton(page).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -48,7 +48,7 @@ onMounted(() =>
 </script>
 
 <template>
-    <WeekStrip class="lg:mt-10" :week="week" :offset="offset" @update:offset="setOffset" />
+    <WeekStrip :week="week" :offset="offset" @update:offset="setOffset" />
     <TodayCard :offset="shownOffset" :week="shownWeek" />
     <InsightsSection />
     <Card padding="sm">

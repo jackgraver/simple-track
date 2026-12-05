@@ -23,7 +23,7 @@ import {
     Button,
     ErrorState,
     IconButton,
-    PageHeader,
+    Page,
     Skeleton,
     useDelayedFlag,
     useIsDesktop,
@@ -175,28 +175,26 @@ function onCopyTo(day: PlanDay) {
 </script>
 
 <template>
-    <div class="flex w-full flex-col gap-6 pt-2 pb-above-tabbar lg:pb-10">
-        <PageHeader title="Plan meals">
-            <template #meta>
-                <span class="tabular-nums">{{ isCurrentWeek ? "This week" : rangeLabel }}</span>
-                <template v-if="summary && !loading">
-                    ·
-                    <span :class="summary.tone === 'warn' ? 'text-warn' : summary.tone === 'success' ? 'text-success' : ''">{{
-                        summary.text
-                    }}</span>
-                </template>
+    <Page title="Plan meals" class="pb-above-tabbar lg:pb-10">
+        <template #meta>
+            <span class="tabular-nums">{{ isCurrentWeek ? "This week" : rangeLabel }}</span>
+            <template v-if="summary && !loading">
+                ·
+                <span :class="summary.tone === 'warn' ? 'text-warn' : summary.tone === 'success' ? 'text-success' : ''">{{
+                    summary.text
+                }}</span>
             </template>
-            <template #actions>
-                <IconButton label="Previous week" variant="secondary" @click="shiftWeek(7)">
-                    <ChevronLeft class="size-5" />
-                </IconButton>
-                <Button v-if="!isCurrentWeek" size="sm" variant="ghost" @click="thisWeek">This week</Button>
-                <span v-else class="min-w-28 text-center text-sm text-fg-muted tabular-nums">{{ rangeLabel }}</span>
-                <IconButton label="Next week" variant="secondary" @click="shiftWeek(-7)">
-                    <ChevronRight class="size-5" />
-                </IconButton>
-            </template>
-        </PageHeader>
+        </template>
+        <template #actions>
+            <IconButton label="Previous week" variant="secondary" @click="shiftWeek(7)">
+                <ChevronLeft class="size-5" />
+            </IconButton>
+            <Button v-if="!isCurrentWeek" size="sm" variant="ghost" @click="thisWeek">This week</Button>
+            <span v-else class="min-w-28 text-center text-sm text-fg-muted tabular-nums">{{ rangeLabel }}</span>
+            <IconButton label="Next week" variant="secondary" @click="shiftWeek(-7)">
+                <ChevronRight class="size-5" />
+            </IconButton>
+        </template>
 
         <!-- Desktop tray: pick a saved meal, then add it to days with one click each. -->
         <div class="hidden flex-col gap-2 lg:flex">
@@ -286,5 +284,5 @@ function onCopyTo(day: PlanDay) {
             :pending="copyDay.isPending.value"
             @copy="(to) => copySource && copy(copySource, to)"
         />
-    </div>
+    </Page>
 </template>
