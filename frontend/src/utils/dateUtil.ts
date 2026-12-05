@@ -102,6 +102,13 @@ export function dateAtDietDayOffset(offsetDays: number): Date {
     );
 }
 
+/** Day offset of a `YYYY-MM-DD` date (as from `<input type="date">`); null if it doesn't parse. */
+export function dayOffsetFromYmd(ymd: string): number | null {
+    const [y, m, d] = ymd.split("-").map((s) => Number.parseInt(s, 10));
+    if (!y || !m || !d) return null;
+    return dietDayOffsetFromLocalDate(y, m - 1, d);
+}
+
 /** Inverse of `dateAtDietDayOffset`: API offset from a local calendar date (`monthIndex` 0–11). */
 export function dietDayOffsetFromLocalDate(
     year: number,

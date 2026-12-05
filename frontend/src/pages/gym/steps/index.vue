@@ -3,9 +3,11 @@ import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref } from "vue";
 import { useStepLogs, useSaveSteps } from "~/api/tracking/queries";
 import {
+    dayOffsetFromYmd,
     formatDateLong,
+    ymdForDayOffset,
 } from "~/utils/dateUtil";
-import { useLogDate } from "~/pages/gym/useLogDate";
+import { useDayOffset } from "~/composables/useDayOffset";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -16,7 +18,14 @@ import {
 } from "~/pages/gym/trackingLogChart";
 import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
 
-const dateStr = useLogDate();
+const offset = useDayOffset();
+const dateStr = computed({
+    get: () => ymdForDayOffset(offset.value),
+    set: (ymd: string) => {
+        const next = dayOffsetFromYmd(ymd);
+        if (next !== null) offset.value = next;
+    },
+});
 const stepsInput = ref("");
 const { data: logs, isPending, isError, error, refetch } = useStepLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);

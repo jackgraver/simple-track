@@ -10,20 +10,14 @@ import MobileHeader from "./shared/nav/mobile/MobileHeader.vue";
 import MobileNavButtons from "./shared/nav/mobile/MobileNavButtons.vue";
 import MobileDrawer from "./shared/nav/mobile/MobileDrawer.vue";
 import { useDrawerGesture } from "./shared/nav/mobile/useDrawerGesture";
-import { MotionConfig, pageLeadingKey, pageTitle, useIsDesktop } from "./shared/ui";
+import { MotionConfig, pageLeadingKey, useIsDesktop } from "./shared/ui";
 
 const route = useRoute();
 useDrawerGesture(useIsDesktop());
 
 // Public pages (the setup link) stand alone even when someone is signed in on this device.
 const showNav = computed(() => isAuthenticated.value && route.meta.public !== true);
-// Focus pages (e.g. exercise logging) bring their own header, so the mobile top bar
-// (which holds the menu button for the nav drawer) is dropped there.
-const showMobileHeader = computed(
-    () => showNav.value && route.matched.length > 0 && route.meta.focus !== true && !pageTitle.value,
-);
-// Nothing until the first route resolves, so the bar doesn't flash before a page header replaces it.
-// Page headers carry the menu/back buttons on mobile, so the title and its actions share their row.
+const showMobileHeader = computed(() => showNav.value && route.meta.topBar === true);
 provide(pageLeadingKey, MobileNavButtons);
 const wide = computed(() => route.meta.wide === true);
 
@@ -40,7 +34,7 @@ const wide = computed(() => route.meta.wide === true);
                 <div
                     class="flex w-full flex-col items-stretch"
                     :class="[
-                        showNav ? 'max-lg:mx-auto max-lg:max-w-6xl max-lg:px-4 lg:app-content lg:pt-4' : 'mx-auto max-w-6xl px-4 lg:px-8',
+                        showNav ? 'max-lg:mx-auto max-lg:max-w-6xl max-lg:px-4 lg:app-content' : 'mx-auto max-w-6xl px-4 lg:px-8',
                         showNav && wide ? 'lg:app-content-wide' : '',
                     ]"
                 >

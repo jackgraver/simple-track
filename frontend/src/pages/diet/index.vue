@@ -3,14 +3,15 @@ import { computed } from "vue";
 import { useRoute } from "vue-router";
 import DietDayView from "./components/DietDayView.vue";
 import { CREATE_TYPE } from "~/pages/diet/logmeal/logmealMode";
-import { parseDietDayOffsetQuery, withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { useDayOffset } from "~/composables/useDayOffset";
 import { dietDayOptions, useAdjacentDayPrefetch } from "~/api/prefetchDays";
 import { Page, type PageLink } from "~/shared/ui";
 
 const route = useRoute();
 const isDietHome = computed(() => route.name === "diet");
 
-const dateOffset = computed(() => parseDietDayOffsetQuery(route.query.offset));
+const dateOffset = useDayOffset();
 useAdjacentDayPrefetch(dateOffset, dietDayOptions, isDietHome);
 
 // Logging (meal, quick log, water) lives on the page itself; the title bar is for planning.

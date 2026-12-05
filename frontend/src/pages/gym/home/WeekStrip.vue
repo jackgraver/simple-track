@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { Check, ChevronLeft, ChevronRight, CircleAlert, Flame } from "lucide-vue-next";
 import { Badge, Card, ErrorState, IconButton, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
-import { weekLandingOffset } from "~/utils/dateUtil";
+import { weekLandingOffset, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
 import { useGymWeek, type WeekDay } from "./useGymWeek";
 
@@ -35,7 +35,7 @@ const dayLabel = (d: WeekDay) => {
         .join(", ");
 };
 
-const to = (d: WeekDay) => ({ name: "gym", query: d.offset === 0 ? {} : { offset: String(d.offset) } });
+const to = (d: WeekDay) => ({ name: "gym", query: withDietDayOffsetQuery(d.offset, {}) });
 
 const rangeLabel = computed(() => {
     const first = days.value[0]?.date;

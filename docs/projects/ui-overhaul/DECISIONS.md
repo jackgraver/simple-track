@@ -235,11 +235,11 @@ production build contains none of it (checked by grepping `dist/`).
 - `Page` (`shared/ui/Page.vue`) wraps every page: optional `PageHeader` with title, meta, quick links
   and actions. `ModuleTitleBar` is gone; its measured link overflow moved into `PageHeader` (`links`).
   This supersedes P7 (2026-11-19): module roots and sub-pages share one header.
-- One top padding for all pages, in `App.vue` (`lg:pt-4`); per-page `pt-2`/`py-*` removed. The header is
-  one row on mobile too (title + links/actions, overflow in ⋯), and the mobile top bar leaves its title
-  out while a page header shows one (`pageTitle`).
+- The header is one row on mobile too: `[☰ ‹] Title [links/actions]`. The old mobile top bar shows only
+  on routes with `meta.topBar` (gym logging, log meal, not found, kept as they were); `meta.focus` is gone.
+- `Page` owns the top padding (`lg:pt-4`); per-page `pt-*`/`py-*` removed.
 - `/gym` gets a header (Gym, with Schedule and Progression links), replacing the 40px week-strip offset
   from 2026-11-26.
 - The global date bar (`DateAndBreadcrumbs`, route `meta.dated`) is removed. Diet and gym homes pick the
-  day with their week strips; weight and steps have a native date input (`useLogDate`, still `?offset=`).
-
+  day with their week strips; weight and steps have a native date input. Pages read and write
+  `?offset=` through `useDayOffset()` (gym logging keeps its own, untouched).

@@ -221,15 +221,16 @@ so fast loads never flash a skeleton. Replaces the 16 "Loading…" / 2 "Loading.
 
 ## Page / PageHeader / Section
 - `<Page :title :links class="max-w-*">` is the frame of every page: an optional header (shown only
-  when `title` is set) above a `gap-6` column. Width is the caller's class; the top padding comes
-  from `App.vue` (`lg:pt-4`), so pages never add their own `pt-*`/`py-*`.
+  when `title` is set) above a `gap-6` column, with the page's top padding (`lg:pt-4`). Width is the
+  caller's class.
 - `<PageHeader :title :links>` (what `Page` renders; use it directly only when the header sits
-  inside a state branch, plus `usePageTitle`) with `#meta` and `#actions` slots. Title `text-xl
-  font-semibold tracking-tight`. `links` are optional quick links (`{ name, to? | onClick? }`), ghost
-  buttons measured against the free width that collapse into a ⋯ `Menu` when they don't fit.
-- One row at every width: title (truncates) and meta on the left, links and actions on the right; links
-  that don't fit go into the ⋯ menu. The mobile top bar drops its own title while a page header shows
-  one (`pageTitle`), so it isn't repeated.
+  inside a state branch) with `#meta` and `#actions` slots. `links` are optional quick links
+  (`{ name, to? | onClick? }`), ghost buttons measured against the free width that collapse into a ⋯
+  `Menu` when they don't fit.
+- One row at every width. Below lg the row starts with the app's menu and back buttons
+  (`pageLeadingKey`, provided by `App.vue`): `[☰ ‹] Title [links/actions]`.
+- Pages without a `Page` header get no chrome on mobile, unless their route sets `meta.topBar`
+  (the old top bar: menu, back, breadcrumb; gym logging, log meal, not found).
 - `<Section :title>` with `#actions`: `text-base font-semibold`, `gap-3`, `gap-6` between sections.
 
 ## Chart

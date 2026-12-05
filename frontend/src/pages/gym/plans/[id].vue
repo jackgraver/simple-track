@@ -39,7 +39,6 @@ import {
     SkeletonList,
     useDelayedFlag,
     useIsDesktop,
-    usePageTitle,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
 import AddExerciseDialog from "./components/AddExerciseDialog.vue";
@@ -75,7 +74,6 @@ const planId = computed(() => parseId(route.params.id));
 const programId = computed(() => parseId(route.params.programId));
 const found = computed(() => findRoutine(data.value?.programs ?? [], programId.value, planId.value));
 const plan = computed(() => found.value?.plan ?? null);
-usePageTitle(() => plan.value?.name);
 const program = computed(() => found.value?.program ?? null);
 const toggles = computed(() => (plan.value && program.value ? dayToggles(plan.value, program.value.plans) : []));
 const otherDays = computed(() => otherDaysLine(toggles.value));
@@ -368,7 +366,7 @@ const rowDragClass = (block: PlanBlock, index: number) => {
 </script>
 
 <template>
-    <div class="flex w-full max-w-3xl flex-col gap-6 pb-8 pt-2">
+    <div class="flex w-full max-w-3xl flex-col gap-6 pb-8 lg:pt-4">
         <ErrorState v-if="isError" :error="error" title="Couldn't load this routine" @retry="refetch()" />
 
         <template v-else-if="isPending">

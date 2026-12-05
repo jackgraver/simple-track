@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRoute } from "vue-router";
-import { parseDietDayOffsetQuery } from "~/utils/dateUtil";
+import { useDayOffset } from "~/composables/useDayOffset";
 import { gymDayOptions, useAdjacentDayPrefetch } from "~/api/prefetchDays";
 import { Page, type PageLink } from "~/shared/ui";
 import GymHome from "./home/GymHome.vue";
 
 const route = useRoute();
 const isGymHome = computed(() => route.name === "gym");
-const dayOffset = computed(() => parseDietDayOffsetQuery(route.query.offset));
+const dayOffset = useDayOffset();
 
 useAdjacentDayPrefetch(dayOffset, gymDayOptions, isGymHome);
 

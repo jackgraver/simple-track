@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight, X } from "lucide-vue-next";
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
 import {
     dayRef,
     useAddPlannedFromSavedAt,
@@ -18,7 +17,8 @@ import { toast } from "~/composables/toast/useToast";
 import { dietWeek, formatInt } from "~/pages/diet/home/dietDay";
 import { CREATE_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import type { SavedMeal } from "~/types/diet";
-import { parseDietDayOffsetQuery, withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { useDayOffset } from "~/composables/useDayOffset";
 import {
     Button,
     ErrorState,
@@ -42,11 +42,9 @@ import {
     type PlanDay,
 } from "./domain/planWeek";
 
-const route = useRoute();
-const router = useRouter();
 
 // `?offset=` is any day in the week to show (0 = today, positive = past), as on /diet.
-const offset = computed(() => parseDietDayOffsetQuery(route.query.offset));
+const offset = useDayOffset();
 const week = computed(() => dietWeek(offset.value));
 const queries = useDietDays(() => week.value.map((d) => d.offset));
 
@@ -60,10 +58,10 @@ const isCurrentWeek = computed(() => week.value.some((d) => d.isToday));
 const rangeLabel = computed(() => weekRangeLabel(week.value[0]!.date, week.value[6]!.date));
 
 function shiftWeek(delta: number) {
-    router.replace({ query: { ...route.query, offset: String(offset.value + delta) } });
+    offset.value += delta;
 }
 function thisWeek() {
-    router.replace({ query: { ...route.query, offset: "0" } });
+    offset.value = 0;
 }
 
 // ---- Saved meals: the desktop tray and the add overlay ----------------------------------------

@@ -16,8 +16,8 @@ import { prefetchRoute, warmNavigation, type RouteQueries } from "./prefetch";
 declare module "vue-router" {
     interface RouteMeta {
         breadcrumb?: string;
-        /** Page supplies its own header: hide the mobile top bar (sidebar and drawer stay). */
-        focus?: boolean;
+        /** Mobile top bar (menu, back, breadcrumb) for pages without a Page header. */
+        topBar?: boolean;
         /** Route name of this page's parent. Header Back goes there instead of through history. */
         backTo?: string;
         /** Reachable signed out (the setup link page). */
@@ -65,7 +65,7 @@ const routes: RouteRecordRaw[] = [
                 path: "log",
                 name: "diet-log",
                 component: () => import("~/pages/diet/logmeal/logmeal.vue"),
-                meta: { breadcrumb: "Log meal", wide: true },
+                meta: { breadcrumb: "Log meal", wide: true, topBar: true },
             },
             {
                 path: "edit-planned",
@@ -127,6 +127,7 @@ const routes: RouteRecordRaw[] = [
                 meta: {
                     breadcrumb: "Logging",
                     backTo: "gym",
+                    topBar: true,
                 },
             },
             {
@@ -136,7 +137,6 @@ const routes: RouteRecordRaw[] = [
                     import("~/pages/gym/logging/exercise/[id].vue"),
                 meta: {
                     breadcrumb: "Exercise",
-                    focus: true,
                 },
             },
             {
@@ -144,7 +144,7 @@ const routes: RouteRecordRaw[] = [
                 name: "logging-cardio",
                 component: () =>
                     import("~/pages/gym/logging/exercise/[id].vue"),
-                meta: { breadcrumb: "Cardio", focus: true },
+                meta: { breadcrumb: "Cardio" },
             },
             { path: "logging/cardio", redirect: { name: "logging" } },
             { path: "logging/mobility/:slot", redirect: { name: "logging" } },
@@ -230,14 +230,13 @@ const routes: RouteRecordRaw[] = [
         path: "/auth/signin",
         name: "signin",
         component: () => import("~/pages/auth/signin/index.vue"),
-        meta: { focus: true },
     },
     {
         // One-time link to set or reset a password. Public; the token stays out of saved routes.
         path: "/setup/:token",
         name: "setup",
         component: () => import("~/pages/setup/index.vue"),
-        meta: { focus: true, public: true },
+        meta: { public: true },
     },
     {
         path: "/settings/account",
@@ -261,6 +260,7 @@ const routes: RouteRecordRaw[] = [
         path: "/:pathMatch(.*)*",
         name: "not-found",
         component: () => import("~/pages/not-found/index.vue"),
+        meta: { topBar: true },
     },
 ];
 

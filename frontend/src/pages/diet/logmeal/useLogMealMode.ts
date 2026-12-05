@@ -1,6 +1,6 @@
 import { computed } from "vue";
 import { useRoute } from "vue-router";
-import { parseDietDayOffsetQuery } from "~/utils/dateUtil";
+import { useDayOffset } from "~/composables/useDayOffset";
 import {
     EDIT_VARIANT,
     PAGE_MODE,
@@ -12,7 +12,7 @@ import {
 export function useLogMealMode() {
     const route = useRoute();
 
-    const dayOffset = computed(() => parseDietDayOffsetQuery(route.query.offset));
+    const dayOffset = useDayOffset();
 
     const queryType = computed(() => {
         const t = route.query.type;

@@ -27,7 +27,7 @@ export { default as Toaster } from "./Toaster.vue";
 export type { ToastItem, ToastTone, ToastAction } from "./toastTypes";
 export { default as Page } from "./Page.vue";
 export { default as PageHeader, type PageLink } from "./PageHeader.vue";
-export { pageLeadingKey, pageTitle, usePageTitle } from "./pageTitle";
+export { pageLeadingKey } from "./pageLeading";
 export { default as Section } from "./Section.vue";
 export { default as NumberField } from "./NumberField.vue";
 export { default as Menu } from "./Menu.vue";

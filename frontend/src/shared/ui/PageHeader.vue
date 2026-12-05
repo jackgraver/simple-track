@@ -5,7 +5,7 @@ import { useRouter, type RouteLocationRaw } from "vue-router";
 import Button from "./Button.vue";
 import IconButton from "./IconButton.vue";
 import Menu from "./Menu.vue";
-import { pageLeadingKey } from "./pageTitle";
+import { pageLeadingKey } from "./pageLeading";
 
 export type PageLink = { name: string; to?: RouteLocationRaw; onClick?: () => void };
 

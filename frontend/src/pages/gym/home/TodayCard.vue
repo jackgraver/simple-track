@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { offsetToDate } from "~/api/workout/dates";
+import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { computed, ref } from "vue";
 import { ArrowLeftRight, Check, ChevronDown, Moon, Plus } from "lucide-vue-next";
 import { isPlanSetUp, logPlans, planNames } from "~/pages/gym/plans/domain/week";
@@ -94,7 +95,7 @@ const setupRoute = computed(() => {
 
 const loggingRoute = computed(() => ({
     name: "logging",
-    query: props.offset === 0 ? {} : { offset: String(props.offset) },
+    query: withDietDayOffsetQuery(props.offset, {}),
 }));
 
 const isScheduled = (id: number) => scheduled.value.some((s) => s.ID === id);

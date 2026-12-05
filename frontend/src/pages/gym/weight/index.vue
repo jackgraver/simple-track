@@ -7,9 +7,11 @@ import {
     useWeightLogs,
 } from "~/api/tracking/queries";
 import {
+    dayOffsetFromYmd,
     formatDateLong,
+    ymdForDayOffset,
 } from "~/utils/dateUtil";
-import { useLogDate } from "~/pages/gym/useLogDate";
+import { useDayOffset } from "~/composables/useDayOffset";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -25,7 +27,14 @@ import NumberSlider from "~/pages/gym/logging/exercise/components/NumberSlider.v
 
 const WEIGHT_SLIDER_PADDING = 25;
 
-const dateStr = useLogDate();
+const offset = useDayOffset();
+const dateStr = computed({
+    get: () => ymdForDayOffset(offset.value),
+    set: (ymd: string) => {
+        const next = dayOffsetFromYmd(ymd);
+        if (next !== null) offset.value = next;
+    },
+});
 const weightLbs = ref(0);
 const { data: logs, isPending, isError, error, refetch } = useWeightLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
