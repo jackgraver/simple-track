@@ -13,7 +13,7 @@ import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import SessionSummary from "~/pages/gym/components/SessionSummary.vue";
 import { buildSessionSummary, lastTimeSets, minutesSoFar, workoutMinutes } from "~/pages/gym/logging/domain/sessionSummary";
 import { useWorkoutStore } from "~/pages/gym/logging/store/useWorkoutStore";
-import { blockName, blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex } from "~/pages/gym/logging/domain/blocks";
+import { blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex } from "~/pages/gym/logging/domain/blocks";
 import { Button, Card, ErrorState, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
 import { weekdayLong, type useGymWeek } from "./useGymWeek";
 
@@ -102,20 +102,8 @@ const dateLine = computed(() =>
 
 const scheduled = computed(() => props.week.scheduledFor(selected.value));
 const isOn = (id: number) => plans.value.some((p) => p.ID === id);
-const swappedFrom = computed(() =>
-    plans.value.length && scheduled.value.length && !scheduled.value.some((s) => isOn(s.ID))
-        ? planNames(scheduled.value)
-        : null,
-);
-
-const counts = computed(() =>
-    store.blocks.value
-        .map((b) => {
-            const n = b.exercises?.length ?? 0;
-            return b.type === "lifts" && !b.label.trim() ? `${n} ${n === 1 ? "lift" : "lifts"}` : blockName(b);
-        })
-        .join(" · "),
-);
+const hovered = ref<number | null>(null);
+const rowHighlight = (i: number) => (hovered.value == null ? "" : hovered.value === i ? "bg-surface-2" : "opacity-40");
 const stepType = (s: { type: keyof typeof blockTypeLabel; name: string }) =>
     s.name === blockTypeLabel[s.type] ? null : blockTypeLabel[s.type];
 
@@ -220,9 +208,6 @@ const onMenu = async (key: string) => {
                     <template v-else-if="nextUp">{{ nextUp }}</template>
                     <template v-else>Nothing scheduled.</template>
                 </p>
-                <p v-else class="m-0 text-sm text-fg-muted">
-                    {{ counts }}<template v-if="swappedFrom"> · swapped from {{ swappedFrom }}</template>
-                </p>
             </header>
 
             <!-- Actions: under the heading on mobile, right of it on desktop -->
@@ -256,7 +241,7 @@ const onMenu = async (key: string) => {
                     >
                         {{ primaryLabel }}
                     </Button>
-                    <Menu :items="menuItems" align="end" @select="onMenu">
+                    <Menu v-if="phase !== 'complete'" :items="menuItems" align="end" @select="onMenu">
                         <Button variant="secondary" size="lg" :loading="switchPlan.isPending.value" aria-label="Change workout">
                             <ArrowLeftRight aria-hidden="true" class="size-4" />
                             <span class="hidden sm:inline">Change</span>
@@ -267,7 +252,7 @@ const onMenu = async (key: string) => {
 
             <div
                 v-if="steps.length"
-                class="flex flex-col gap-5 lg:col-span-2"
+                class="mt-3 flex flex-col gap-5 lg:col-span-2"
                 :class="summaryPhase ? 'lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8' : ''"
             >
                 <section v-if="summaryPhase" aria-labelledby="today-summary" class="flex flex-col gap-2">
@@ -292,12 +277,17 @@ const onMenu = async (key: string) => {
                             {{ blocksStatus.text }}
                         </span>
                     </div>
-                    <StepProgress v-if="phase !== 'fresh'" :steps="steps" :next="next" class="mb-1" />
+                    <StepProgress v-if="phase !== 'fresh'" :steps="steps" :next="next" class="mb-1" @hover="hovered = $event" />
                     <ol
                         class="m-0 flex list-none flex-col gap-2 p-0"
                         :class="summaryPhase ? '' : 'lg:grid lg:grid-cols-2 lg:gap-x-8'"
                     >
-                        <li v-for="(s, i) in steps" :key="s.key" class="flex min-w-0 items-center gap-3">
+                        <li
+                            v-for="(s, i) in steps"
+                            :key="s.key"
+                            class="-mx-2 flex min-w-0 items-center gap-3 rounded-control px-2 py-0.5 transition-[opacity,background-color] duration-100"
+                            :class="rowHighlight(i)"
+                        >
                             <StepMarker :n="i + 1" :state="markerState(s, i)" size="sm" />
                             <span
                                 class="min-w-0 flex-1 truncate text-sm"

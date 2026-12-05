@@ -61,7 +61,7 @@ const topText = (l: LiftGain) => `Top set ${l.top.weight > 0 ? `${l.top.weight} 
 <template>
     <div class="overflow-hidden rounded-control border border-line">
         <dl class="m-0 grid grid-cols-3 divide-x divide-line" :class="lifts.length ? 'border-b border-line' : ''">
-            <div v-for="t in tiles" :key="t.label" class="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
+            <div v-for="t in tiles" :key="t.label" class="flex min-w-0 flex-col px-3 py-2.5">
                 <dt class="text-xs text-fg-muted">{{ t.label }}</dt>
                 <dd
                     class="m-0 flex items-center gap-1 truncate text-lg font-semibold tabular-nums"
@@ -83,7 +83,7 @@ const topText = (l: LiftGain) => `Top set ${l.top.weight > 0 ? `${l.top.weight} 
                     <Trophy aria-hidden="true" class="size-3" />
                     PR
                 </Badge>
-                <span class="flex shrink-0 items-center gap-0.5 text-sm font-medium tabular-nums" :class="toneClass[deltaOf(l).tone]">
+                <span class="flex w-24 shrink-0 items-center justify-end gap-0.5 text-sm font-medium tabular-nums" :class="toneClass[deltaOf(l).tone]">
                     <ArrowUp v-if="deltaOf(l).tone === 'up'" aria-hidden="true" class="size-3.5" />
                     <ArrowDown v-else-if="deltaOf(l).tone === 'down'" aria-hidden="true" class="size-3.5" />
                     {{ deltaOf(l).text }}
