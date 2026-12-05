@@ -33,7 +33,7 @@ const moves = computed(() => {
     >
         <ul
             v-if="block.type === 'lifts'"
-            class="-mt-px m-0 grid list-none grid-cols-[minmax(0,1fr)_auto_auto] p-0 lg:grid-cols-[minmax(0,1fr)_auto_auto_minmax(0,1fr)_auto_auto]"
+            class="-mt-px m-0 grid list-none grid-cols-[minmax(0,1fr)_6rem_auto] p-0 lg:grid-cols-[minmax(0,1fr)_6rem_auto_minmax(0,1fr)_6rem_auto]"
         >
             <li
                 v-for="l in lifts"
@@ -44,14 +44,9 @@ const moves = computed(() => {
                     <span class="truncate text-sm" :class="l.muted ? 'text-fg-muted' : 'text-fg'">{{ l.name }}</span>
                     <span class="truncate text-xs text-fg-muted tabular-nums">{{ l.sub }}</span>
                 </div>
-                <Badge v-if="l.gain?.isPR" tone="accent">
-                    <Trophy aria-hidden="true" class="size-3" />
-                    PR
-                </Badge>
-                <span v-else />
                 <span
                     v-if="l.gain"
-                    class="flex items-center gap-0.5 whitespace-nowrap text-sm font-medium tabular-nums"
+                    class="flex items-center justify-end gap-0.5 whitespace-nowrap text-sm font-medium tabular-nums"
                     :class="liftDeltaClass[liftDelta(l.gain).tone]"
                 >
                     <ArrowUp v-if="liftDelta(l.gain).tone === 'up'" aria-hidden="true" class="size-3.5" />
@@ -59,6 +54,14 @@ const moves = computed(() => {
                     {{ liftDelta(l.gain).text }}
                 </span>
                 <span v-else />
+                <Badge v-if="l.gain?.isPR" tone="accent">
+                    <Trophy aria-hidden="true" class="size-3" />
+                    PR
+                </Badge>
+                <Badge v-else tone="accent" aria-hidden="true" class="invisible">
+                    <Trophy class="size-3" />
+                    PR
+                </Badge>
             </li>
         </ul>
         <ul v-else class="-mt-px m-0 grid list-none grid-cols-1 p-0 lg:grid-cols-2">
