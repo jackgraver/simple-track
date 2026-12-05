@@ -22,6 +22,9 @@ const {
     addExerciseToBlock,
     removeExerciseFromBlock,
     setBlockDone,
+    setBlockSkipped,
+    setExerciseSkipped,
+    settleBlocks,
     setBlockMobility,
     setBlockMobilityItems,
     addBlock,
@@ -50,9 +53,10 @@ const dateLabel = computed(() => {
     return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 });
 
-// Leaving with work not done asks first, listing it. Nothing done at all is just "Back to Gym".
+// Finishing settles every open block (done, or skipped with what's left listed first). Nothing
+// started at all is just "Back to Gym".
 const finish = async () => {
-    const { confirm, markDone } = finishPlan(blocks.value);
+    const { confirm, settle } = finishPlan(blocks.value);
     if (confirm) {
         const ok = await dialogManager.custom<boolean>({
             title: "Finish workout?",
@@ -61,7 +65,7 @@ const finish = async () => {
         });
         if (!ok) return;
     }
-    if (markDone != null) setBlockDone(markDone, true);
+    settleBlocks(settle);
     router.push({ name: "gym", query: route.query });
 };
 
@@ -101,6 +105,8 @@ const addExercise = (blockId: number, exerciseId: number, exercise?: Exercise) =
             @add-exercise="addExercise"
             @remove-exercise="removeExerciseFromBlock"
             @set-done="setBlockDone"
+            @set-skipped="setBlockSkipped"
+            @set-exercise-skipped="setExerciseSkipped"
             @set-mobility="setBlockMobility"
             @set-mobility-items="setBlockMobilityItems"
             @add-block="addBlock"

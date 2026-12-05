@@ -62,6 +62,8 @@ export type LogBlock = {
     mobility_items?: string[];
     mobility_checked?: string[];
     done_at: string | null;
+    skipped_at?: string | null;
+    skipped_exercise_ids?: number[];
     exercises?: ExerciseGroup[];
     planned_cardio?: PlannedCardio;
     cardio?: Cardio | null;

@@ -15,6 +15,9 @@ import {
     revertAddedBlockExercise,
     setBlockCardio,
     setBlockDone,
+    setBlockSkips,
+    blockSkips,
+    withBlockSkips,
     setBlockMobility,
     withBlockCardio,
     withBlockDoneAt,
@@ -24,6 +27,8 @@ import {
     type BlockCardioVars,
     type BlockMobilityItemsVars,
     type BlockDoneVars,
+    type BlockSkipVars,
+    type BlockSkips,
     type BlockExerciseVars,
     type BlockMobilityVars,
     type SavedLogBlock,
@@ -66,6 +71,43 @@ export function useSetLogBlockDone() {
         },
         scope: (v) => ({ id: `block-done:${chainOf(v)}` }),
         errorMessage: () => 'Couldn’t save the block',
+        retry: 2,
+        queryClient: qc,
+    });
+}
+
+export function useSetLogBlockSkips() {
+    const qc = useQueryClient();
+    const key = workoutKeys.mutations.blockSkip();
+    const chain = upsertChain<BlockSkips, BlockSkipVars>(qc, key, chainOf);
+    return useOptimisticMutation<BlockSkipVars, SavedLogBlock>({
+        mutationKey: key,
+        mutationFn: async (v) =>
+            (
+                await apiPATCH<{ block: SavedLogBlock }>(blockUrl(v.blockId), {
+                    ...(v.skipped !== undefined ? { skipped: v.skipped } : {}),
+                    ...(v.skippedExerciseIds !== undefined ? { skipped_exercise_ids: v.skippedExerciseIds } : {}),
+                })
+            ).block,
+        optimistic: (v) => [
+            {
+                queryKey: workoutKeys.days.day(v.date),
+                apply: (day: Day) => setBlockSkips(day, v),
+                revert: (day: Day, vars, snapshot: Day) => {
+                    const r = chain.rollback(vars, blockSkips(findBlock(snapshot, v.blockId)));
+                    return r.keep ? day : withBlockSkips(day, v.blockId, r.value);
+                },
+                alwaysRevert: true,
+            },
+        ],
+        reconcile: (block, v, client, { siblingsPending }) => {
+            chain.confirmed(v, blockSkips(block as never));
+            const dayKey = workoutKeys.days.day(v.date);
+            if (siblingsPending(dayKey) > 0) return;
+            client.setQueryData<Day>(dayKey, (day) => (day ? withBlockSkips(day, v.blockId, blockSkips(block as never)) : day));
+        },
+        scope: (v) => ({ id: `block-skip:${chainOf(v)}` }),
+        errorMessage: () => 'Couldn’t save the skip',
         retry: 2,
         queryClient: qc,
     });

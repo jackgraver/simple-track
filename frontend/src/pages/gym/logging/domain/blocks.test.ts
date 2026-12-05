@@ -10,7 +10,6 @@ import {
     finishPlan,
     liftRows,
     nextBlockIndex,
-    skippedSummary,
 } from "./blocks";
 
 const block = (over: Partial<LogBlock>): LogBlock => ({
@@ -63,6 +62,15 @@ describe("steps", () => {
         expect(nextBlockIndex(steps)).toBe(1);
         expect(nextBlockIndex(steps.filter((s) => s.done))).toBe(-1);
     });
+    it("treats a skipped block as settled, and done wins over skipped", () => {
+        const steps = buildBlockSteps([
+            block({ id: 1, skipped_at: "t" }),
+            block({ id: 2, done_at: "t", skipped_at: "t" }),
+            block({ id: 3 }),
+        ]);
+        expect(steps.map((s) => [s.done, s.skipped])).toEqual([[false, true], [true, false], [false, false]]);
+        expect(nextBlockIndex(steps)).toBe(2);
+    });
 });
 
 describe("liftRows", () => {
@@ -82,39 +90,6 @@ describe("blockStarted", () => {
         expect(blockStarted(block({ exercises: [lift(1, [[100, 5]])] }))).toBe(true);
         expect(blockStarted(block({ type: "mobility", mobility_items: ["a"], mobility_checked: ["a"] }))).toBe(true);
         expect(blockStarted(block({ type: "cardio", done_at: "t" }))).toBe(true);
-    });
-});
-
-describe("skippedSummary", () => {
-    const done = "2026-12-01T10:00:00Z";
-    const bike = { type: "Bike", minutes: 15 };
-    it("is null when every block is done", () => {
-        expect(skippedSummary([block({ done_at: done })])).toBeNull();
-    });
-    it("lists the open blocks when more than one is left", () => {
-        const s = skippedSummary([block({ id: 1, done_at: done }), block({ id: 2, type: "mobility" }), block({ id: 3, type: "cardio", planned_cardio: bike })]);
-        expect(s?.heading).toBe("These 2 blocks aren't done:");
-        expect(s?.items.map((i) => [i.name, i.kind])).toEqual([
-            ["Mobility", ""],
-            ["Bike", "Cardio"],
-        ]);
-    });
-    it("lists the unfinished parts when one block is left", () => {
-        const lifts = skippedSummary([block({ id: 1, type: "mobility", done_at: done }), block({ id: 2, exercises: [lift(1, [[100, 8]]), lift(2), lift(3)] })]);
-        expect(lifts?.heading).toBe("Still left in Lifts:");
-        expect(lifts?.items.map((i) => i.name)).toEqual(["Lift 2", "Lift 3"]);
-        const mobility = skippedSummary([block({ type: "mobility", mobility_items: ["a", "b", "c"], mobility_checked: ["b"] })]);
-        expect(mobility?.items.map((i) => [i.name, i.kind])).toEqual([
-            ["a", "Move"],
-            ["c", "Move"],
-        ]);
-        const cardio = skippedSummary([block({ type: "cardio", planned_cardio: bike })]);
-        expect(cardio?.items.map((i) => [i.name, i.kind])).toEqual([["Bike", "Cardio"]]);
-    });
-    it("falls back to the block when its parts are done but it isn't marked done", () => {
-        const s = skippedSummary([block({ exercises: [lift(1, [[100, 8]])] })]);
-        expect(s?.heading).toBe("This block isn't marked done:");
-        expect(s?.items.map((i) => i.name)).toEqual(["Lifts"]);
     });
 });
 
@@ -141,31 +116,43 @@ describe("blockWorkDone", () => {
         expect(blockWorkDone(block({ type: "mobility", mobility_items: ["a", "b"], mobility_checked: ["a"] }))).toBe(false);
         expect(blockWorkDone(block({ type: "mobility", mobility_items: ["a"], mobility_checked: ["a"] }))).toBe(true);
         expect(blockWorkDone(block({ type: "cardio", cardio: { minutes: 5 } as never }))).toBe(true);
+        expect(blockWorkDone(block({ exercises: [lift(1, [[100, 8]]), lift(2)], skipped_exercise_ids: [2] }))).toBe(true);
+        expect(blockWorkDone(block({ exercises: [lift(1)], skipped_exercise_ids: [1] }))).toBe(false);
+    });
+});
+
+describe("liftRows skips", () => {
+    it("marks unlogged skipped lifts; a logged lift is never skipped", () => {
+        const rows = liftRows(block({ exercises: [lift(1, [[100, 8]]), lift(2)], skipped_exercise_ids: [1, 2] }));
+        expect(rows.map((r) => [r.logged, r.skipped])).toEqual([[true, false], [false, true]]);
     });
 });
 
 describe("finishPlan", () => {
     const at = "2026-12-04T10:00:00Z";
-    it("a lone block with nothing logged just leaves", () => {
-        expect(finishPlan([block({ exercises: [lift(1)] })])).toEqual({ confirm: null, markDone: null });
+    it("nothing started anywhere just leaves", () => {
+        expect(finishPlan([block({ exercises: [lift(1)] }), block({ id: 2, type: "cardio" })])).toEqual({ confirm: null, settle: [] });
     });
     it("a lone block with its work done is marked done without asking", () => {
-        expect(finishPlan([block({ id: 7, exercises: [lift(1, [[100, 8]])] })])).toEqual({ confirm: null, markDone: 7 });
+        expect(finishPlan([block({ id: 7, exercises: [lift(1, [[100, 8]])] })])).toEqual({ confirm: null, settle: [{ blockId: 7, done: true }] });
     });
-    it("a lone block with work left asks, listing it, then is marked done", () => {
-        const p = finishPlan([block({ id: 7, exercises: [lift(1, [[100, 8]]), lift(2)] })]);
-        expect(p.markDone).toBe(7);
-        expect(p.confirm?.heading).toBe("Still left in Lifts:");
+    it("a started lifts block is done and its unlogged lifts are skipped, after asking", () => {
+        const p = finishPlan([block({ id: 7, exercises: [lift(1, [[100, 8]]), lift(2), lift(3)], skipped_exercise_ids: [3] })]);
+        expect(p.settle).toEqual([{ blockId: 7, done: true, skipExerciseIds: [3, 2] }]);
+        expect(p.confirm?.heading).toBe("This will be marked skipped:");
         expect(p.confirm?.items.map((i) => i.name)).toEqual(["Lift 2"]);
     });
-    it("a lone block already done just leaves", () => {
-        expect(finishPlan([block({ done_at: at, exercises: [lift(1, [[100, 8]])] })])).toEqual({ confirm: null, markDone: null });
+    it("unstarted blocks are skipped, started ones done, settled ones left alone", () => {
+        const p = finishPlan([
+            block({ id: 1, done_at: at, exercises: [lift(1, [[100, 8]])] }),
+            block({ id: 2, type: "mobility", mobility_items: ["a", "b"], mobility_checked: ["a"] }),
+            block({ id: 3, type: "cardio", planned_cardio: { type: "Bike", minutes: 10 } }),
+            block({ id: 4, type: "mobility", skipped_at: at }),
+        ]);
+        expect(p.settle).toEqual([{ blockId: 2, done: true }, { blockId: 3, skipped: true }]);
+        expect(p.confirm?.items.map((i) => [i.name, i.kind])).toEqual([["Bike", "Cardio"]]);
     });
-    it("several blocks ask only once one is done, and mark nothing", () => {
-        const open = [block({ id: 1, exercises: [lift(1, [[100, 8]])] }), block({ id: 2, type: "mobility", mobility_items: ["a"] })];
-        expect(finishPlan(open)).toEqual({ confirm: null, markDone: null });
-        const p = finishPlan([{ ...open[0]!, done_at: at }, open[1]!]);
-        expect(p.markDone).toBeNull();
-        expect(p.confirm?.heading).toBe("Still left in Mobility:");
+    it("everything settled just leaves", () => {
+        expect(finishPlan([block({ done_at: at, exercises: [lift(1, [[100, 8]])] })])).toEqual({ confirm: null, settle: [] });
     });
 });

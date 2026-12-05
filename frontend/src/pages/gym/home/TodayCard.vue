@@ -28,7 +28,9 @@ const title = computed(() => planNames(plans.value));
 const steps = computed(() => buildBlockSteps(store.blocks.value));
 const listOpen = ref(false);
 const next = computed(() => nextBlockIndex(steps.value));
-const doneCount = computed(() => steps.value.filter((s) => s.done).length);
+const doneCount = computed(() => steps.value.filter((s) => s.done || s.skipped).length);
+const markerState = (s: { done: boolean; skipped: boolean }, i: number) =>
+    s.done ? "done" : s.skipped ? "skipped" : i === next.value ? "next" : "todo";
 
 type Phase = "unset" | "rest" | "fresh" | "progress" | "complete";
 const phase = computed<Phase>(() => {
@@ -247,13 +249,13 @@ const onMenu = async (key: string) => {
                 </Button>
                 <ol v-show="listOpen" id="today-steps" class="m-0 flex list-none flex-col gap-2 p-0 lg:grid lg:grid-cols-2 lg:gap-x-8">
                     <li v-for="(s, i) in steps" :key="s.key" class="flex min-w-0 items-center gap-3">
-                        <StepMarker :n="i + 1" :state="s.done ? 'done' : i === next ? 'next' : 'todo'" size="sm" />
+                        <StepMarker :n="i + 1" :state="markerState(s, i)" size="sm" />
                         <span
                             class="min-w-0 flex-1 truncate text-sm"
-                            :class="s.done ? 'text-fg-muted' : 'text-fg'"
+                            :class="s.done || s.skipped ? 'text-fg-muted' : 'text-fg'"
                         >
                             {{ s.name }}<span v-if="stepType(s)" class="text-fg-muted"> · {{ stepType(s) }}</span>
-                            <span class="sr-only">{{ s.done ? "(done)" : i === next ? "(up next)" : "" }}</span>
+                            <span class="sr-only">{{ s.done ? "(done)" : s.skipped ? "(skipped)" : i === next ? "(up next)" : "" }}</span>
                         </span>
                         <span v-if="s.detail" class="max-w-[45%] shrink-0 truncate text-xs text-fg-muted tabular-nums">
                             {{ s.detail }}

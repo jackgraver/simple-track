@@ -14,6 +14,7 @@ export type BlockStep = {
     type: BlockType;
     name: string;
     done: boolean;
+    skipped: boolean;
     detail: string | null;
 };
 
@@ -22,6 +23,7 @@ export type LiftRow = LiftPreview & {
     exerciseId: number;
     name: string;
     logged: boolean;
+    skipped: boolean;
 };
 
 export const exerciseIdOf = (g: ExerciseGroup): number | null => g.planned?.ID ?? g.logged?.exercise_id ?? null;
@@ -64,6 +66,10 @@ export function blockDetail(b: LogBlock): string | null {
     }
 }
 
+export const blockDone = (b: LogBlock): boolean => b.done_at != null;
+export const blockSkipped = (b: LogBlock): boolean => !blockDone(b) && b.skipped_at != null;
+export const blockSettled = (b: LogBlock): boolean => blockDone(b) || blockSkipped(b);
+
 export function blockStarted(b: LogBlock): boolean {
     if (b.done_at != null) return true;
     if (b.type === "lifts") return (b.exercises ?? []).some((g) => (g.logged?.sets.length ?? 0) > 0);
@@ -75,7 +81,7 @@ export function blockWorkDone(b: LogBlock): boolean {
     switch (b.type) {
         case "lifts": {
             const rows = liftRows(b);
-            return rows.length > 0 && rows.every((l) => l.logged);
+            return rows.some((l) => l.logged) && rows.every((l) => l.logged || l.skipped);
         }
         case "mobility": {
             const { checked, total } = mobilityProgress(b);
@@ -88,16 +94,30 @@ export function blockWorkDone(b: LogBlock): boolean {
 
 export const onlyBlock = (blocks: readonly LogBlock[]): LogBlock | null => (blocks.length === 1 ? blocks[0]! : null);
 
-export type FinishPlan = { confirm: SkippedSummary | null; markDone: number | null };
+export type BlockSettle = { blockId: number; done?: true; skipped?: true; skipExerciseIds?: number[] };
+export type FinishPlan = { confirm: SkippedSummary | null; settle: BlockSettle[] };
 
+function settleOf(b: LogBlock): { settle: BlockSettle; skipped: SkippedItem[] } {
+    const name = blockName(b);
+    const asBlock: SkippedItem = { key: `block-${b.id}`, name, kind: name === blockTypeLabel[b.type] ? "" : blockTypeLabel[b.type] };
+    if (!blockStarted(b)) return { settle: { blockId: b.id, skipped: true }, skipped: [asBlock] };
+    if (b.type !== "lifts") return { settle: { blockId: b.id, done: true }, skipped: [] };
+    const left = liftRows(b).filter((l) => !l.logged && !l.skipped);
+    if (!left.length) return { settle: { blockId: b.id, done: true }, skipped: [] };
+    return {
+        settle: { blockId: b.id, done: true, skipExerciseIds: [...(b.skipped_exercise_ids ?? []), ...left.map((l) => l.exerciseId)] },
+        skipped: left.map((l) => ({ key: l.key, name: l.name, kind: "Exercise" })),
+    };
+}
+
+/** Finish settles every open block: started ones are done (their unlogged lifts skipped), the rest skipped. Nothing started at all just leaves. */
 export function finishPlan(blocks: readonly LogBlock[]): FinishPlan {
-    const only = onlyBlock(blocks);
-    if (only && only.done_at == null) {
-        if (!blockStarted(only)) return { confirm: null, markDone: null };
-        return { confirm: blockWorkDone(only) ? null : skippedSummary(blocks), markDone: only.id };
-    }
-    const summary = skippedSummary(blocks);
-    return { confirm: summary && blocks.some((b) => b.done_at != null) ? summary : null, markDone: null };
+    const open = blocks.filter((b) => !blockSettled(b));
+    if (!open.length || !blocks.some(blockStarted)) return { confirm: null, settle: [] };
+    const parts = open.map(settleOf);
+    const items = parts.flatMap((p) => p.skipped);
+    const confirm = items.length ? { heading: items.length === 1 ? "This will be marked skipped:" : `These ${items.length} will be marked skipped:`, items } : null;
+    return { confirm, settle: parts.map((p) => p.settle) };
 }
 
 export function buildBlockSteps(blocks: readonly LogBlock[]): BlockStep[] {
@@ -106,16 +126,18 @@ export function buildBlockSteps(blocks: readonly LogBlock[]): BlockStep[] {
         id: b.id,
         type: b.type,
         name: blockName(b),
-        done: b.done_at != null,
+        done: blockDone(b),
+        skipped: blockSkipped(b),
         detail: blockDetail(b),
     }));
 }
 
-export function nextBlockIndex(steps: readonly { done: boolean }[]): number {
-    return steps.findIndex((s) => !s.done);
+export function nextBlockIndex(steps: readonly { done: boolean; skipped?: boolean }[]): number {
+    return steps.findIndex((s) => !s.done && !s.skipped);
 }
 
 export function liftRows(b: LogBlock): LiftRow[] {
+    const skippedIds = new Set(b.skipped_exercise_ids ?? []);
     return (b.exercises ?? []).flatMap((g, i) => {
         const exerciseId = exerciseIdOf(g);
         if (exerciseId == null) return [];
@@ -127,6 +149,7 @@ export function liftRows(b: LogBlock): LiftRow[] {
                 exerciseId,
                 name: g.planned?.name || g.logged?.exercise?.name || "Exercise",
                 logged: sets.length > 0,
+                skipped: sets.length === 0 && skippedIds.has(exerciseId),
                 ...preview,
                 detail: sets.length ? formatSets(sets) : preview.detail,
             },
@@ -136,35 +159,6 @@ export function liftRows(b: LogBlock): LiftRow[] {
 
 export type SkippedItem = { key: string; name: string; kind: string };
 export type SkippedSummary = { heading: string; items: SkippedItem[] };
-
-function unfinishedParts(b: LogBlock): SkippedItem[] {
-    switch (b.type) {
-        case "lifts":
-            return liftRows(b)
-                .filter((l) => !l.logged)
-                .map((l) => ({ key: l.key, name: l.name, kind: "Exercise" }));
-        case "mobility": {
-            const ticked = new Set(b.mobility_checked ?? []);
-            return (b.mobility_items ?? []).filter((i) => !ticked.has(i)).map((i) => ({ key: `move-${b.id}-${i}`, name: i, kind: "Move" }));
-        }
-        case "cardio":
-            return (b.cardio?.minutes ?? 0) > 0 ? [] : [{ key: `cardio-${b.id}`, name: blockName(b), kind: blockTypeLabel.cardio }];
-    }
-}
-
-export function skippedSummary(blocks: readonly LogBlock[]): SkippedSummary | null {
-    const open = blocks.filter((b) => b.done_at == null);
-    if (!open.length) return null;
-    const asBlocks = (): SkippedItem[] =>
-        open.map((b) => {
-            const name = blockName(b);
-            return { key: `block-${b.id}`, name, kind: name === blockTypeLabel[b.type] ? "" : blockTypeLabel[b.type] };
-        });
-    if (open.length > 1) return { heading: `These ${open.length} blocks aren't done:`, items: asBlocks() };
-    const parts = unfinishedParts(open[0]);
-    if (!parts.length) return { heading: "This block isn't marked done:", items: asBlocks() };
-    return { heading: `Still left in ${blockName(open[0])}:`, items: parts };
-}
 
 export function blockRoutines(
     plans: { name: string; blocks?: { id: number }[] }[],

@@ -6,7 +6,7 @@ import type { BlockType, LogBlock } from "~/api/workout/api";
 import type { Exercise } from "~/types/workout";
 import { Button, Card, EmptyState, Menu, type MenuItem } from "~/shared/ui";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
-import { blockStarted, blockTypeLabel, blockWorkDone, buildBlockSteps, nextBlockIndex, onlyBlock } from "../domain/blocks";
+import { blockSettled, blockStarted, blockTypeLabel, blockWorkDone, buildBlockSteps, nextBlockIndex, onlyBlock } from "../domain/blocks";
 import { buildSessionSummary } from "../domain/sessionSummary";
 import LogBlockSection from "./LogBlockSection.vue";
 import SessionSummary from "./SessionSummary.vue";
@@ -26,6 +26,8 @@ const emit = defineEmits<{
     (e: "add-exercise", blockId: number, exerciseId: number, exercise?: Exercise): void;
     (e: "remove-exercise", blockId: number, exerciseId: number): void;
     (e: "set-done", blockId: number, done: boolean): void;
+    (e: "set-skipped", blockId: number, skipped: boolean): void;
+    (e: "set-exercise-skipped", blockId: number, exerciseId: number, skipped: boolean): void;
     (e: "set-mobility", blockId: number, checked: string[]): void;
     (e: "set-mobility-items", blockId: number, items: string[]): void;
     (e: "add-block", type: BlockType): void;
@@ -34,7 +36,7 @@ const emit = defineEmits<{
 
 const steps = computed(() => buildBlockSteps(props.blocks));
 const next = computed(() => nextBlockIndex(steps.value));
-const doneCount = computed(() => steps.value.filter((s) => s.done).length);
+const doneCount = computed(() => steps.value.filter((s) => s.done || s.skipped).length);
 const only = computed(() => onlyBlock(props.blocks));
 const allDone = computed(() => (steps.value.length > 0 && next.value === -1) || (only.value != null && blockWorkDone(only.value)));
 const currentId = computed(() => steps.value[next.value]?.id ?? null);
@@ -65,14 +67,21 @@ watch(
 );
 const toggle = (id: number) => setOpen(id, !expanded.value.has(id));
 
-const setDone = (id: number, done: boolean) => {
-    emit("set-done", id, done);
-    setOpen(id, !done);
-    if (!done) return;
+const settle = (id: number, settled: boolean) => {
+    setOpen(id, !settled);
+    if (!settled) return;
     const i = props.blocks.findIndex((b) => b.id === id);
-    const left = props.blocks.filter((b) => b.id !== id && b.done_at == null);
+    const left = props.blocks.filter((b) => b.id !== id && !blockSettled(b));
     const following = left.find((b) => props.blocks.indexOf(b) > i) ?? left[0];
     if (following) setOpen(following.id, true);
+};
+const setDone = (id: number, done: boolean) => {
+    emit("set-done", id, done);
+    settle(id, done);
+};
+const setSkipped = (id: number, skipped: boolean) => {
+    emit("set-skipped", id, skipped);
+    settle(id, skipped);
 };
 
 const blockTypeItems: MenuItem[] = [
@@ -159,6 +168,8 @@ const finishLabel = computed(() => (started.value ? "Finish workout" : "Back to 
                 @add-exercise="(id: number, ex?: Exercise) => emit('add-exercise', b.id, id, ex)"
                 @remove-exercise="(id: number) => emit('remove-exercise', b.id, id)"
                 @set-done="(done: boolean) => setDone(b.id, done)"
+                @set-skipped="(skipped: boolean) => setSkipped(b.id, skipped)"
+                @set-exercise-skipped="(id: number, skipped: boolean) => emit('set-exercise-skipped', b.id, id, skipped)"
                 @set-mobility="(checked: string[]) => emit('set-mobility', b.id, checked)"
                 @set-mobility-items="(items: string[]) => emit('set-mobility-items', b.id, items)"
             />
