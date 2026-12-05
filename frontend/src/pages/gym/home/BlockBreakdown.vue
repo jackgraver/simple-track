@@ -29,9 +29,9 @@ const moves = computed(() => {
 <template>
     <ul
         v-if="block.type === 'lifts' && lifts.length"
-        class="m-0 grid list-none grid-cols-[minmax(0,1fr)_auto_auto] p-0 pl-9"
+        class="m-0 grid list-none grid-cols-[minmax(0,1fr)_auto_auto] p-0 pl-9 lg:grid-cols-[minmax(0,1fr)_auto_auto_1.5rem_minmax(0,1fr)_auto_auto]"
     >
-        <li v-for="l in lifts" :key="l.key" class="col-span-3 grid grid-cols-subgrid items-center gap-x-2 py-1.5">
+        <li v-for="l in lifts" :key="l.key" class="col-span-3 grid grid-cols-subgrid items-center gap-x-2 py-1.5 lg:even:col-start-5">
             <div class="flex min-w-0 flex-col">
                 <span class="truncate text-sm" :class="l.muted ? 'text-fg-muted' : 'text-fg'">{{ l.name }}</span>
                 <span class="truncate text-xs text-fg-muted tabular-nums">{{ l.sub }}</span>
@@ -53,7 +53,7 @@ const moves = computed(() => {
             <span v-else />
         </li>
     </ul>
-    <ul v-else-if="block.type === 'mobility' && moves.length" class="m-0 flex list-none flex-col gap-1 p-0 pl-9">
+    <ul v-else-if="block.type === 'mobility' && moves.length" class="m-0 grid list-none grid-cols-1 gap-1 p-0 pl-9 lg:grid-cols-2 lg:gap-x-6">
         <li v-for="m in moves" :key="m.name" class="flex items-center gap-2 text-sm" :class="m.done ? 'text-fg' : 'text-fg-muted'">
             <Check v-if="m.done" aria-hidden="true" class="size-3.5 shrink-0 text-success" />
             <span v-else aria-hidden="true" class="size-3.5 shrink-0" />

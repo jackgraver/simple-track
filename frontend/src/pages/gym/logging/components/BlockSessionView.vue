@@ -38,6 +38,16 @@ const doneCount = computed(() => steps.value.filter((s) => s.done || s.skipped).
 const only = computed(() => onlyBlock(props.blocks));
 const allDone = computed(() => (steps.value.length > 0 && next.value === -1) || (only.value != null && blockWorkDone(only.value)));
 const currentId = computed(() => steps.value[next.value]?.id ?? null);
+const finishedBefore = ref<boolean | null>(null);
+watch(
+    allDone,
+    (done) => {
+        if (finishedBefore.value === null && steps.value.length) finishedBefore.value = done;
+        else if (!done) finishedBefore.value = false;
+    },
+    { immediate: true },
+);
+const showComplete = computed(() => allDone.value && !finishedBefore.value);
 
 
 const expanded = ref<Set<number>>(new Set());
@@ -96,7 +106,7 @@ const emptyDescription = computed(() =>
 
 const blockCountLabel = computed(() => `${steps.value.length === 1 ? "block" : "blocks"} done`);
 const started = computed(() => props.blocks.some(blockStarted));
-const finishLabel = computed(() => (started.value ? "Finish workout" : "Back to Gym"));
+const finishLabel = computed(() => (started.value && !allDone.value ? "Finish workout" : "Back to Gym"));
 </script>
 
 <template>
@@ -118,7 +128,7 @@ const finishLabel = computed(() => (started.value ? "Finish workout" : "Back to 
             <StepProgress v-if="steps.length > 1" :steps="steps" :next="next" />
         </header>
 
-        <Card v-if="allDone">
+        <Card v-if="showComplete">
             <div class="flex flex-col gap-4">
                 <div class="flex items-center gap-3">
                     <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-success-soft text-success">
@@ -178,7 +188,7 @@ const finishLabel = computed(() => (started.value ? "Finish workout" : "Back to 
             </div>
         </div>
 
-        <Button v-if="!allDone" variant="secondary" size="lg" block @click="emit('finish')">
+        <Button v-if="!showComplete" variant="secondary" size="lg" block @click="emit('finish')">
             {{ finishLabel }}
         </Button>
     </div>

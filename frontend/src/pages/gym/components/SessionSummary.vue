@@ -45,7 +45,7 @@ const tiles = computed(() => [timeTile.value, setsTile.value, prTile.value]);
 
 <template>
     <div class="overflow-hidden rounded-control border border-line">
-        <dl class="m-0 grid grid-cols-3 divide-x divide-line lg:grid-cols-1 lg:divide-x-0 lg:divide-y">
+        <dl class="m-0 grid grid-cols-3 divide-x divide-line">
             <div v-for="t in tiles" :key="t.label" class="flex min-w-0 flex-col px-3 py-2.5">
                 <dt class="text-xs text-fg-muted">{{ t.label }}</dt>
                 <dd

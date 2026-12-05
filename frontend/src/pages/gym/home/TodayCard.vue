@@ -252,7 +252,6 @@ const onMenu = async (key: string) => {
             <div
                 v-if="steps.length"
                 class="mt-3 flex flex-col gap-5 lg:col-span-2"
-                :class="summaryPhase ? 'lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-x-8' : ''"
             >
                 <section v-if="summaryPhase" aria-labelledby="today-summary" class="flex flex-col gap-2">
                     <h3 id="today-summary" class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">
