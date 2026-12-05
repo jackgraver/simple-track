@@ -81,6 +81,23 @@ export type WorkoutActivityResponse = {
     mode: string;
 };
 
+export type DurationStat = {
+    count: number;
+    avg_seconds: number;
+    median_seconds: number;
+};
+
+/** `GET /workout/logs/timing`: from set save times; backfilled and bulk-entered days are left out. */
+export type WorkoutTimingStats = {
+    days: number;
+    start: string;
+    workout: DurationStat;
+    set_interval: DurationStat;
+    transition: DurationStat;
+    exercises: { exercise_id: number; name: string; set_interval: DurationStat; transition: DurationStat }[];
+    excluded_workouts: number;
+};
+
 export type WorkoutLogsPreviousResponse = {
     day: WorkoutLog;
     planned_exercises: ExerciseGroup[];

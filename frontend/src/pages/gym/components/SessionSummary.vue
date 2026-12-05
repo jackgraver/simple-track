@@ -4,11 +4,46 @@ import { ArrowDown, ArrowUp, Trophy } from "lucide-vue-next";
 import { Badge } from "~/shared/ui";
 import { formatMinutes, type LiftGain, type SessionSummary } from "~/pages/gym/logging/domain/sessionSummary";
 
-// What a finished day added up to, compared with last time. Gains are success, drops are warn (a lighter
-// day isn't an error, so never danger), unchanged/first-time are neutral. Always a word or sign too.
-const props = defineProps<{ summary: SessionSummary; minutes: number | null; skipped: string[] }>();
+// Before a workout: what to expect (usual time, last time's sets). During and after: what it adds up
+// to, compared with last time. Gains are success, drops are warn (a lighter day isn't an error, so
+// never danger), unchanged/first-time are neutral. Always a word or sign too.
+const props = defineProps<{
+    summary: SessionSummary;
+    phase: "fresh" | "progress" | "complete";
+    minutes: number | null;
+    usualMinutes: number | null;
+    lastSets: number;
+}>();
 
-const duration = computed(() => (props.minutes == null ? null : formatMinutes(props.minutes)));
+type Tile = { label: string; value: string; sub: string; trophy?: boolean };
+
+const timeTile = computed<Tile>(() => {
+    const usual = props.usualMinutes == null ? null : `~${formatMinutes(props.usualMinutes)}`;
+    if (props.phase === "fresh") return { label: "Time", value: usual ?? "—", sub: usual ? "usual for this plan" : "not timed yet" };
+    if (props.minutes == null) {
+        return { label: "Time", value: "—", sub: props.phase === "progress" ? "starts at the first set" : "not timed" };
+    }
+    const value = formatMinutes(props.minutes);
+    if (props.phase === "progress") return { label: "Time", value, sub: usual ? `so far, usually ${usual}` : "so far" };
+    return { label: "Time", value, sub: usual ? `usually ${usual}` : "first to last set" };
+});
+
+const setsTile = computed<Tile>(() => {
+    const last = props.lastSets;
+    if (props.phase === "fresh") return { label: "Sets", value: last ? String(last) : "—", sub: last ? "last time" : "first time" };
+    const sub = props.phase === "progress" && last ? `of ${last} last time` : `${props.summary.reps} reps`;
+    return { label: "Sets", value: String(props.summary.sets), sub };
+});
+
+const prTile = computed<Tile>(() => {
+    const n = props.summary.prCount;
+    if (props.phase === "fresh") return { label: "PRs", value: "—", sub: "none yet" };
+    const sub = props.phase === "progress" ? "so far" : n ? "new bests" : "none this time";
+    return { label: "PRs", value: String(n), sub, trophy: n > 0 };
+});
+
+const tiles = computed(() => [timeTile.value, setsTile.value, prTile.value]);
+const lifts = computed(() => (props.phase === "fresh" ? [] : props.summary.lifts));
 
 type Delta = { text: string; tone: "up" | "down" | "flat" };
 const deltaOf = (l: LiftGain): Delta => {
@@ -20,40 +55,29 @@ const deltaOf = (l: LiftGain): Delta => {
     return { text: "Same as last", tone: "flat" };
 };
 const toneClass = { up: "text-success", down: "text-warn", flat: "text-fg-muted" } as const;
+const topText = (l: LiftGain) => `Top set ${l.top.weight > 0 ? `${l.top.weight} lb` : "BW"} × ${l.top.reps}`;
 </script>
 
 <template>
-    <section aria-label="Session summary" class="flex flex-col gap-3">
-        <dl class="m-0 grid grid-cols-3 divide-x divide-line rounded-control border border-line">
-            <div class="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
-                <dt class="text-xs text-fg-muted">Time</dt>
-                <dd class="m-0 truncate text-lg font-semibold text-fg tabular-nums">{{ duration ?? "—" }}</dd>
-                <dd v-if="!duration" class="m-0 text-2xs text-fg-muted">not timed</dd>
-            </div>
-            <div class="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
-                <dt class="text-xs text-fg-muted">Sets</dt>
-                <dd class="m-0 text-lg font-semibold text-fg tabular-nums">{{ summary.sets }}</dd>
-                <dd class="m-0 text-2xs text-fg-muted tabular-nums">{{ summary.reps }} reps</dd>
-            </div>
-            <div class="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
-                <dt class="text-xs text-fg-muted">PRs</dt>
+    <div class="overflow-hidden rounded-control border border-line">
+        <dl class="m-0 grid grid-cols-3 divide-x divide-line" :class="lifts.length ? 'border-b border-line' : ''">
+            <div v-for="t in tiles" :key="t.label" class="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
+                <dt class="text-xs text-fg-muted">{{ t.label }}</dt>
                 <dd
-                    class="m-0 flex items-center gap-1 text-lg font-semibold tabular-nums"
-                    :class="summary.prCount ? 'text-accent' : 'text-fg'"
+                    class="m-0 flex items-center gap-1 truncate text-lg font-semibold tabular-nums"
+                    :class="t.trophy ? 'text-accent' : 'text-fg'"
                 >
-                    <Trophy v-if="summary.prCount" aria-hidden="true" class="size-4" />
-                    {{ summary.prCount }}
+                    <Trophy v-if="t.trophy" aria-hidden="true" class="size-4 shrink-0" />
+                    {{ t.value }}
                 </dd>
-                <dd class="m-0 text-2xs text-fg-muted">{{ summary.prCount ? "new bests" : "none this time" }}</dd>
+                <dd class="m-0 truncate text-2xs text-fg-muted tabular-nums">{{ t.sub }}</dd>
             </div>
         </dl>
-        <ul v-if="summary.lifts.length" class="m-0 flex list-none flex-col divide-y divide-line p-0">
-            <li v-for="l in summary.lifts" :key="l.key" class="flex min-h-touch items-center gap-3 py-2 lg:min-h-row">
+        <ul v-if="lifts.length" class="m-0 flex list-none flex-col divide-y divide-line p-0">
+            <li v-for="l in lifts" :key="l.key" class="flex items-center gap-3 px-3 py-2">
                 <div class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate text-sm text-fg">{{ l.name }}</span>
-                    <span class="text-xs text-fg-muted tabular-nums">
-                        Top set {{ l.top.weight > 0 ? `${l.top.weight} lb` : "BW" }} × {{ l.top.reps }}
-                    </span>
+                    <span class="text-xs text-fg-muted tabular-nums">{{ topText(l) }}</span>
                 </div>
                 <Badge v-if="l.isPR" tone="accent">
                     <Trophy aria-hidden="true" class="size-3" />
@@ -66,8 +90,5 @@ const toneClass = { up: "text-success", down: "text-warn", flat: "text-fg-muted"
                 </span>
             </li>
         </ul>
-        <p v-if="skipped.length" class="m-0 text-sm text-fg-muted">
-            <span class="font-medium text-fg">Skipped:</span> {{ skipped.join(", ") }}
-        </p>
-    </section>
+    </div>
 </template>

@@ -51,9 +51,11 @@ export function blockDetail(b: LogBlock): string | null {
             const logged = groups.filter((g) => (g.logged?.sets.length ?? 0) > 0);
             const sets = logged.reduce((n, g) => n + (g.logged?.sets.length ?? 0), 0);
             const skipped = liftRows(b).filter((l) => l.skipped).length;
-            const skippedNote = skipped ? ` · ${skipped} skipped` : "";
-            if (!logged.length) return `${plural(groups.length, "exercise")}${skippedNote}`;
-            return `${logged.length} of ${plural(groups.length, "exercise")} · ${plural(sets, "set")}${skippedNote}`;
+            if (!logged.length && !skipped) return plural(groups.length, "exercise");
+            const parts = [`${logged.length} of ${groups.length} done`];
+            if (skipped) parts.push(`${skipped} skipped`);
+            if (sets) parts.push(plural(sets, "set"));
+            return parts.join(" · ");
         }
         case "cardio": {
             const minutes = b.cardio?.minutes ?? 0;
@@ -176,7 +178,3 @@ export function blockRoutines(
     return out;
 }
 
-/** What the day skipped: whole blocks, then single lifts in blocks that weren't skipped. */
-export function skippedNames(blocks: readonly LogBlock[]): string[] {
-    return blocks.flatMap((b) => (blockSkipped(b) ? [blockName(b)] : liftRows(b).filter((l) => l.skipped).map((l) => l.name)));
-}

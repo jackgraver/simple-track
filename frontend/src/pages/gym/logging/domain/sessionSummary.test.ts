@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExerciseGroup, LogBlock } from "~/api/workout/api";
-import { buildSessionSummary, formatMinutes, topSet, workoutMinutes } from "./sessionSummary";
+import { buildSessionSummary, formatMinutes, lastTimeSets, minutesSoFar, topSet, workoutMinutes } from "./sessionSummary";
 
 const sets = (...s: [number, number][]) => s.map(([weight, reps]) => ({ weight, reps }));
 const group = (id: number, today?: [number, number][], prev?: [number, number][], max?: [number, number][]) =>
@@ -46,8 +46,8 @@ describe("workoutMinutes", () => {
     const at = (hm: string) => new Date(`2026-12-05T${hm}:00`).toISOString();
     const day = (setTimes: string[], cardioAt?: string) =>
         [
-            { type: "lifts", exercises: [{ logged: { sets: setTimes.map((t) => ({ created_at: at(t) })) } }] },
-            ...(cardioAt ? [{ type: "cardio", cardio: { minutes: 10, created_at: at(cardioAt) } }] : []),
+            { type: "lifts", exercises: [{ logged: { sets: setTimes.map((t, i) => (i % 2 ? { CreatedAt: at(t) } : { created_at: at(t) })) } }] },
+            ...(cardioAt ? [{ type: "cardio", cardio: { minutes: 10, CreatedAt: at(cardioAt) } }] : []),
         ] as unknown as LogBlock[];
     it("spans the first to the last set or cardio", () => {
         expect(workoutMinutes(day(["10:00", "10:20", "10:45"]), "2026-12-05")).toBe(45);
@@ -58,9 +58,21 @@ describe("workoutMinutes", () => {
         expect(workoutMinutes(day(["10:00"]))).toBeNull();
         expect(workoutMinutes(day(["10:00", "10:30"]), "2026-12-01")).toBeNull();
     });
+    it("counts minutes so far from the first set, on the same day only", () => {
+        expect(minutesSoFar(day(["10:00", "10:20"]), new Date(`2026-12-05T10:42:00`), "2026-12-05")).toBe(42);
+        expect(minutesSoFar(day([]), new Date(`2026-12-05T10:42:00`))).toBeNull();
+        expect(minutesSoFar(day(["10:00"]), new Date(`2026-12-05T10:42:00`), "2026-12-04")).toBeNull();
+    });
     it("formats minutes and hours", () => {
         expect(formatMinutes(48)).toBe("48 min");
         expect(formatMinutes(72)).toBe("1 h 12 min");
         expect(formatMinutes(120)).toBe("2 h");
+    });
+});
+
+describe("lastTimeSets", () => {
+    it("adds up last time's sets on today's lifts", () => {
+        const g = (n: number) => ({ previous: n ? { sets: Array.from({ length: n }, () => ({ weight: 100, reps: 8 })) } : undefined }) as never;
+        expect(lastTimeSets([g(3), g(0), g(4)])).toBe(7);
     });
 });

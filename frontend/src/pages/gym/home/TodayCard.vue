@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { offsetToDate } from "~/api/workout/dates";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
-import { computed, ref } from "vue";
-import { ArrowLeftRight, Check, ChevronDown, Moon, Plus } from "lucide-vue-next";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { ArrowLeftRight, Check, Moon, Plus } from "lucide-vue-next";
 import { isPlanSetUp, logPlans, planNames } from "~/pages/gym/plans/domain/week";
-import { useSwitchWorkoutPlan } from "~/api/workout/queries";
+import { useSwitchWorkoutPlan, useWorkoutTiming } from "~/api/workout/queries";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import SwitchWorkoutPlanDialog from "~/pages/gym/components/SwitchWorkoutPlanDialog.vue";
 import StepMarker from "~/pages/gym/components/StepMarker.vue";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import SessionSummary from "~/pages/gym/components/SessionSummary.vue";
-import { buildSessionSummary, workoutMinutes } from "~/pages/gym/logging/domain/sessionSummary";
+import { buildSessionSummary, lastTimeSets, minutesSoFar, workoutMinutes } from "~/pages/gym/logging/domain/sessionSummary";
 import { useWorkoutStore } from "~/pages/gym/logging/store/useWorkoutStore";
-import { blockName, blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex, skippedNames } from "~/pages/gym/logging/domain/blocks";
+import { blockName, blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex } from "~/pages/gym/logging/domain/blocks";
 import { Button, Card, ErrorState, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
 import { weekdayLong, type useGymWeek } from "./useGymWeek";
 
@@ -28,9 +28,9 @@ const plans = computed(() => logPlans(store.data.value?.day));
 const plan = computed(() => plans.value[0] ?? null);
 const title = computed(() => planNames(plans.value));
 const steps = computed(() => buildBlockSteps(store.blocks.value));
-const listOpen = ref(false);
 const next = computed(() => nextBlockIndex(steps.value));
-const doneCount = computed(() => steps.value.filter((s) => s.done || s.skipped).length);
+const doneCount = computed(() => steps.value.filter((s) => s.done).length);
+const skippedCount = computed(() => steps.value.filter((s) => s.skipped).length);
 const markerState = (s: { done: boolean; skipped: boolean }, i: number) =>
     s.done ? "done" : s.skipped ? "skipped" : i === next.value ? "next" : "todo";
 
@@ -42,9 +42,48 @@ const phase = computed<Phase>(() => {
     return store.blocks.value.some(blockStarted) ? "progress" : "fresh";
 });
 
-const summary = computed(() => buildSessionSummary(store.blocks.value.flatMap((b) => b.exercises ?? [])));
-const minutes = computed(() => workoutMinutes(store.blocks.value, offsetToDate(props.offset)));
-const skipped = computed(() => skippedNames(store.blocks.value));
+const date = computed(() => offsetToDate(props.offset));
+const lifts = computed(() => store.blocks.value.flatMap((b) => b.exercises ?? []));
+const summary = computed(() => buildSessionSummary(lifts.value));
+const lastSets = computed(() => lastTimeSets(lifts.value));
+
+const now = ref(new Date());
+let tick: ReturnType<typeof setInterval> | undefined;
+onMounted(() => (tick = setInterval(() => (now.value = new Date()), 30_000)));
+onBeforeUnmount(() => clearInterval(tick));
+const minutes = computed(() =>
+    phase.value === "progress" && props.offset === 0
+        ? minutesSoFar(store.blocks.value, now.value, date.value)
+        : workoutMinutes(store.blocks.value, date.value),
+);
+
+const timing = useWorkoutTiming(
+    () => ({ days: 90, planIds: plans.value.map((p) => p.ID), before: date.value }),
+    () => plans.value.length > 0 && steps.value.length > 0,
+);
+const usualMinutes = computed(() => {
+    const w = timing.data.value?.workout;
+    return w?.count ? Math.round(w.median_seconds / 60) : null;
+});
+
+type ActivePhase = "fresh" | "progress" | "complete";
+const summaryPhase = computed<ActivePhase | null>(() => {
+    const p = phase.value;
+    if (p === "progress" || p === "complete") return p;
+    return p === "fresh" && (usualMinutes.value != null || lastSets.value > 0) ? p : null;
+});
+const summaryHeading = computed(() =>
+    summaryPhase.value === "complete" ? "Summary" : summaryPhase.value === "progress" ? "So far" : "What to expect",
+);
+const blocksStatus = computed(() => {
+    const n = steps.value.length;
+    const skipped = skippedCount.value ? ` · ${skippedCount.value} skipped` : "";
+    if (phase.value === "fresh") return { text: `${n} ${n === 1 ? "block" : "blocks"}`, done: false };
+    if (phase.value === "complete") {
+        return { text: skippedCount.value ? `${doneCount.value} done${skipped}` : "All done", done: true };
+    }
+    return { text: `${doneCount.value} of ${n} done${skipped}`, done: false };
+});
 
 const selected = computed(() => props.week.selected.value);
 const dayName = computed(() => {
@@ -226,49 +265,54 @@ const onMenu = async (key: string) => {
                 </template>
             </div>
 
-            <!-- The session at a glance: collapsed by default, full width under the heading and actions -->
-            <div v-if="steps.length" class="flex flex-col gap-3 lg:col-span-2">
-                <SessionSummary v-if="phase === 'complete'" :summary="summary" :minutes="minutes" :skipped="skipped" />
-                <div v-if="phase !== 'fresh'" class="flex flex-col gap-1.5">
-                    <div class="flex items-baseline justify-between text-xs">
-                        <span class="font-medium" :class="phase === 'complete' ? 'text-success' : 'text-fg'">
-                            {{ phase === "complete" ? "All done" : "In progress" }}
-                        </span>
-                        <span class="text-fg-muted tabular-nums">{{ doneCount }} of {{ steps.length }}</span>
-                    </div>
-                    <StepProgress :steps="steps" :next="next" />
-                </div>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    class="-ml-3 self-start"
-                    :class="[listOpen ? '' : '-mb-3', phase === 'fresh' ? '-mt-3 lg:mt-0' : '']"
-                    :aria-expanded="listOpen"
-                    aria-controls="today-steps"
-                    @click="listOpen = !listOpen"
-                >
-                    {{ listOpen ? "Hide blocks" : "Show blocks" }}
-                    <ChevronDown
-                        aria-hidden="true"
-                        class="size-4 transition-transform duration-100"
-                        :class="listOpen ? 'rotate-180' : ''"
+            <div
+                v-if="steps.length"
+                class="flex flex-col gap-5 lg:col-span-2"
+                :class="summaryPhase ? 'lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8' : ''"
+            >
+                <section v-if="summaryPhase" aria-labelledby="today-summary" class="flex flex-col gap-2">
+                    <h3 id="today-summary" class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                        {{ summaryHeading }}
+                    </h3>
+                    <SessionSummary
+                        :summary="summary"
+                        :phase="summaryPhase"
+                        :minutes="minutes"
+                        :usual-minutes="usualMinutes"
+                        :last-sets="lastSets"
                     />
-                </Button>
-                <ol v-show="listOpen" id="today-steps" class="m-0 flex list-none flex-col gap-2 p-0 lg:grid lg:grid-cols-2 lg:gap-x-8">
-                    <li v-for="(s, i) in steps" :key="s.key" class="flex min-w-0 items-center gap-3">
-                        <StepMarker :n="i + 1" :state="markerState(s, i)" size="sm" />
+                </section>
+                <section aria-labelledby="today-blocks" class="flex flex-col gap-2">
+                    <div class="flex items-baseline justify-between gap-2">
+                        <h3 id="today-blocks" class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Blocks</h3>
                         <span
-                            class="min-w-0 flex-1 truncate text-sm"
-                            :class="s.done || s.skipped ? 'text-fg-muted' : 'text-fg'"
+                            class="text-xs tabular-nums"
+                            :class="blocksStatus.done ? 'font-medium text-success' : 'text-fg-muted'"
                         >
-                            {{ s.name }}<span v-if="stepType(s)" class="text-fg-muted"> · {{ stepType(s) }}</span>
-                            <span class="sr-only">{{ s.done ? "(done)" : s.skipped ? "(skipped)" : i === next ? "(up next)" : "" }}</span>
+                            {{ blocksStatus.text }}
                         </span>
-                        <span v-if="s.detail" class="max-w-[45%] shrink-0 truncate text-xs text-fg-muted tabular-nums">
-                            {{ s.detail }}
-                        </span>
-                    </li>
-                </ol>
+                    </div>
+                    <StepProgress v-if="phase !== 'fresh'" :steps="steps" :next="next" class="mb-1" />
+                    <ol
+                        class="m-0 flex list-none flex-col gap-2 p-0"
+                        :class="summaryPhase ? '' : 'lg:grid lg:grid-cols-2 lg:gap-x-8'"
+                    >
+                        <li v-for="(s, i) in steps" :key="s.key" class="flex min-w-0 items-center gap-3">
+                            <StepMarker :n="i + 1" :state="markerState(s, i)" size="sm" />
+                            <span
+                                class="min-w-0 flex-1 truncate text-sm"
+                                :class="s.done || s.skipped ? 'text-fg-muted' : 'text-fg'"
+                            >
+                                {{ s.name }}<span v-if="stepType(s)" class="text-fg-muted"> · {{ stepType(s) }}</span>
+                                <span class="sr-only">{{ s.done ? "(done)" : s.skipped ? "(skipped)" : i === next ? "(up next)" : "" }}</span>
+                            </span>
+                            <span v-if="s.skipped" class="shrink-0 text-xs text-fg-muted">Skipped</span>
+                            <span v-else-if="s.detail" class="shrink-0 text-xs text-fg-muted tabular-nums">
+                                {{ s.detail }}
+                            </span>
+                        </li>
+                    </ol>
+                </section>
             </div>
         </div>
     </Card>

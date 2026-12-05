@@ -1,12 +1,15 @@
 package controller
 
 import (
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/services"
 	"be-simpletracker/internal/utils"
 	"be-simpletracker/internal/utils/apierr"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -103,4 +106,37 @@ func GetWorkoutActivity(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, data)
+}
+
+func GetWorkoutTimingStats(c *gin.Context) {
+	days, err := utils.ParseQueryInt(c, utils.QueryIntVar{Key: "days", Default: 90, ErrInvalid: "days must be an integer"})
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	q := services.TimingQuery{Days: days}
+	if raw := c.Query("plan_ids"); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			id, err := strconv.ParseUint(strings.TrimSpace(part), 10, 64)
+			if err != nil || id == 0 {
+				apierr.BadRequest(c, "plan_ids must be comma-separated positive integers")
+				return
+			}
+			q.PlanIDs = append(q.PlanIDs, uint(id))
+		}
+	}
+	if raw := c.Query("before"); raw != "" {
+		before, err := time.ParseInLocation("2006-01-02", raw, clock.Now().Location())
+		if err != nil {
+			apierr.BadRequest(c, "before must be YYYY-MM-DD")
+			return
+		}
+		q.Before = &before
+	}
+	stats, err := services.GetWorkoutTimingStats(c.Request.Context(), q)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, stats)
 }
