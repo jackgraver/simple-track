@@ -42,6 +42,7 @@ describe("blockDetail", () => {
         expect(blockDetail(block({ exercises: [] }))).toBe("No exercises yet");
         expect(blockDetail(block({ exercises: [lift(1), lift(2)] }))).toBe("2 exercises");
         expect(blockDetail(block({ exercises: [lift(1, [[100, 8], [100, 8]]), lift(2)] }))).toBe("1 of 2 exercises · 2 sets");
+        expect(blockDetail(block({ exercises: [lift(1, [[100, 8]]), lift(2)], skipped_exercise_ids: [2] }))).toBe("1 of 2 exercises · 1 set · 1 skipped");
     });
     it("shows mobility progress and cardio minutes", () => {
         const mobility = block({ type: "mobility", mobility_items: ["a", "b", "c"], mobility_checked: ["b", "gone"] });

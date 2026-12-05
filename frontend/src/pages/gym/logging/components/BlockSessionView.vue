@@ -7,9 +7,7 @@ import type { Exercise } from "~/types/workout";
 import { Button, Card, EmptyState, Menu, type MenuItem } from "~/shared/ui";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import { blockSettled, blockStarted, blockTypeLabel, blockWorkDone, buildBlockSteps, nextBlockIndex, onlyBlock } from "../domain/blocks";
-import { buildSessionSummary } from "../domain/sessionSummary";
 import LogBlockSection from "./LogBlockSection.vue";
-import SessionSummary from "./SessionSummary.vue";
 
 const props = defineProps<{
     workoutName: string;
@@ -41,8 +39,6 @@ const only = computed(() => onlyBlock(props.blocks));
 const allDone = computed(() => (steps.value.length > 0 && next.value === -1) || (only.value != null && blockWorkDone(only.value)));
 const currentId = computed(() => steps.value[next.value]?.id ?? null);
 
-const summary = computed(() => buildSessionSummary(props.blocks.flatMap((b) => b.exercises ?? [])));
-const hasGains = computed(() => summary.value.lifts.length > 0);
 
 const expanded = ref<Set<number>>(new Set());
 const setOpen = (id: number, open: boolean) => {
@@ -99,7 +95,7 @@ const emptyDescription = computed(() =>
 );
 
 const blockCountLabel = computed(() => `${steps.value.length === 1 ? "block" : "blocks"} done`);
-const started = computed(() => doneCount.value > 0 || (only.value != null && blockStarted(only.value)));
+const started = computed(() => props.blocks.some(blockStarted));
 const finishLabel = computed(() => (started.value ? "Finish workout" : "Back to Gym"));
 </script>
 
@@ -136,7 +132,6 @@ const finishLabel = computed(() => (started.value ? "Finish workout" : "Back to 
                 <Button variant="primary" size="lg" block @click="emit('finish')">Finish workout</Button>
             </div>
         </Card>
-        <SessionSummary v-if="allDone && hasGains" :summary="summary" complete />
 
         <Card v-if="!blocks.length" padding="none">
             <EmptyState :icon="Layers" :title="emptyTitle" :description="emptyDescription">

@@ -10,8 +10,10 @@ import { toast } from "~/composables/toast/useToast";
 import SwitchWorkoutPlanDialog from "~/pages/gym/components/SwitchWorkoutPlanDialog.vue";
 import StepMarker from "~/pages/gym/components/StepMarker.vue";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
+import SessionSummary from "~/pages/gym/components/SessionSummary.vue";
+import { buildSessionSummary, workoutMinutes } from "~/pages/gym/logging/domain/sessionSummary";
 import { useWorkoutStore } from "~/pages/gym/logging/store/useWorkoutStore";
-import { blockName, blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex } from "~/pages/gym/logging/domain/blocks";
+import { blockName, blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex, skippedNames } from "~/pages/gym/logging/domain/blocks";
 import { Button, Card, ErrorState, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
 import { weekdayLong, type useGymWeek } from "./useGymWeek";
 
@@ -39,6 +41,10 @@ const phase = computed<Phase>(() => {
     if (next.value === -1) return "complete";
     return store.blocks.value.some(blockStarted) ? "progress" : "fresh";
 });
+
+const summary = computed(() => buildSessionSummary(store.blocks.value.flatMap((b) => b.exercises ?? [])));
+const minutes = computed(() => workoutMinutes(store.blocks.value, offsetToDate(props.offset)));
+const skipped = computed(() => skippedNames(store.blocks.value));
 
 const selected = computed(() => props.week.selected.value);
 const dayName = computed(() => {
@@ -222,6 +228,7 @@ const onMenu = async (key: string) => {
 
             <!-- The session at a glance: collapsed by default, full width under the heading and actions -->
             <div v-if="steps.length" class="flex flex-col gap-3 lg:col-span-2">
+                <SessionSummary v-if="phase === 'complete'" :summary="summary" :minutes="minutes" :skipped="skipped" />
                 <div v-if="phase !== 'fresh'" class="flex flex-col gap-1.5">
                     <div class="flex items-baseline justify-between text-xs">
                         <span class="font-medium" :class="phase === 'complete' ? 'text-success' : 'text-fg'">

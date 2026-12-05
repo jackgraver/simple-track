@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ExerciseGroup } from "~/api/workout/api";
-import { buildSessionSummary, topSet } from "./sessionSummary";
+import type { ExerciseGroup, LogBlock } from "~/api/workout/api";
+import { buildSessionSummary, formatMinutes, topSet, workoutMinutes } from "./sessionSummary";
 
 const sets = (...s: [number, number][]) => s.map(([weight, reps]) => ({ weight, reps }));
 const group = (id: number, today?: [number, number][], prev?: [number, number][], max?: [number, number][]) =>
@@ -28,20 +28,39 @@ describe("buildSessionSummary", () => {
         ]);
         expect(s.sets).toBe(4);
         expect(s.reps).toBe(40);
-        expect(s.volume).toBe(105 * 18 + 50 * 12 + 200);
         expect(s.lifts.map((l) => [l.deltaWeight, l.deltaReps, l.isPR])).toEqual([
             [5, null, true],
             [0, 2, false],
             [null, null, false],
         ]);
         expect(s.prCount).toBe(1);
-        // (1890 + 600) vs (1800 + 500): +8%
-        expect(s.volumeDeltaPct).toBe(8);
     });
 
     it("is empty before anything is logged", () => {
         const s = buildSessionSummary([group(1, undefined, [[100, 10]])]);
         expect(s.lifts).toEqual([]);
-        expect(s.volumeDeltaPct).toBeNull();
+    });
+});
+
+describe("workoutMinutes", () => {
+    const at = (hm: string) => new Date(`2026-12-05T${hm}:00`).toISOString();
+    const day = (setTimes: string[], cardioAt?: string) =>
+        [
+            { type: "lifts", exercises: [{ logged: { sets: setTimes.map((t) => ({ created_at: at(t) })) } }] },
+            ...(cardioAt ? [{ type: "cardio", cardio: { minutes: 10, created_at: at(cardioAt) } }] : []),
+        ] as unknown as LogBlock[];
+    it("spans the first to the last set or cardio", () => {
+        expect(workoutMinutes(day(["10:00", "10:20", "10:45"]), "2026-12-05")).toBe(45);
+        expect(workoutMinutes(day(["10:00", "10:20"], "11:05"), "2026-12-05")).toBe(65);
+    });
+    it("is null for bulk entry, a single set, or a backfilled day", () => {
+        expect(workoutMinutes(day(["10:00", "10:00"]))).toBeNull();
+        expect(workoutMinutes(day(["10:00"]))).toBeNull();
+        expect(workoutMinutes(day(["10:00", "10:30"]), "2026-12-01")).toBeNull();
+    });
+    it("formats minutes and hours", () => {
+        expect(formatMinutes(48)).toBe("48 min");
+        expect(formatMinutes(72)).toBe("1 h 12 min");
+        expect(formatMinutes(120)).toBe("2 h");
     });
 });
