@@ -110,12 +110,17 @@ const expandable = (s: BlockStep) => {
     const b = blockById.value.get(s.id);
     return !!b && ((b.type === "lifts" && !!b.exercises?.length) || (b.type === "mobility" && !!b.mobility_items?.length));
 };
-const openState = ref(new Map<number, boolean>());
-watch(() => props.offset, () => (openState.value = new Map()));
-const isOpen = (s: BlockStep) => expandable(s) && (openState.value.get(s.id) ?? (s.type === "lifts" && phase.value !== "fresh"));
-const toggle = (s: BlockStep) => openState.value.set(s.id, !isOpen(s));
-const open = (s: BlockStep | undefined) => {
-    if (s && expandable(s)) openState.value.set(s.id, true);
+const chosen = ref<number | null | undefined>(undefined);
+watch(() => props.offset, () => (chosen.value = undefined));
+const defaultOpen = computed(() => {
+    if (phase.value === "fresh") return null;
+    const upNext = steps.value[next.value];
+    if (upNext && expandable(upNext)) return upNext.id;
+    return steps.value.find((s) => s.type === "lifts" && expandable(s))?.id ?? null;
+});
+const openId = computed(() => (chosen.value === undefined ? defaultOpen.value : chosen.value));
+const toggle = (s: BlockStep) => {
+    if (expandable(s)) chosen.value = openId.value === s.id ? null : s.id;
 };
 const stepType = (s: { type: keyof typeof blockTypeLabel; name: string }) =>
     s.name === blockTypeLabel[s.type] ? null : blockTypeLabel[s.type];
@@ -247,7 +252,7 @@ const onMenu = async (key: string) => {
             <div
                 v-if="steps.length"
                 class="mt-3 flex flex-col gap-5 lg:col-span-2"
-                :class="summaryPhase ? 'lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8' : ''"
+                :class="summaryPhase ? 'lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-x-8' : ''"
             >
                 <section v-if="summaryPhase" aria-labelledby="today-summary" class="flex flex-col gap-2">
                     <h3 id="today-summary" class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">
@@ -277,16 +282,16 @@ const onMenu = async (key: string) => {
                         :next="next"
                         class="mb-1"
                         @hover="hovered = $event"
-                        @select="(i) => open(steps[i])"
+                        @select="(i) => steps[i] && toggle(steps[i])"
                     />
                     <ol class="-mx-2 m-0 flex list-none flex-col p-0">
+                        <template v-for="(s, i) in steps" :key="s.key">
                         <ListRow
-                            v-for="(s, i) in steps"
-                            :key="s.key"
                             flush
                             class="rounded-control transition-[opacity,background-color] duration-100"
                             :class="rowHighlight(i)"
-                            :aria-expanded="expandable(s) ? isOpen(s) : undefined"
+                            :aria-expanded="expandable(s) ? openId === s.id : undefined"
+                            :aria-controls="expandable(s) ? `today-block-${s.id}` : undefined"
                             v-on="expandable(s) ? { click: () => toggle(s) } : {}"
                         >
                             <template #leading><StepMarker :n="i + 1" :state="markerState(s, i)" size="sm" /></template>
@@ -300,17 +305,19 @@ const onMenu = async (key: string) => {
                                     v-if="expandable(s)"
                                     aria-hidden="true"
                                     class="size-4 transition-transform duration-100"
-                                    :class="isOpen(s) ? 'rotate-180' : ''"
-                                />
-                            </template>
-                            <template v-if="isOpen(s) && blockById.get(s.id)" #below>
-                                <BlockBreakdown
-                                    :block="blockById.get(s.id)!"
-                                    class="transition-opacity duration-100"
-                                    :class="hovered != null && hovered !== i ? 'opacity-40' : ''"
+                                    :class="openId === s.id ? 'rotate-180' : ''"
                                 />
                             </template>
                         </ListRow>
+                        <li
+                            v-if="openId === s.id && blockById.get(s.id)"
+                            :id="`today-block-${s.id}`"
+                            class="px-2 pb-2 transition-opacity duration-100"
+                            :class="hovered != null && hovered !== i ? 'opacity-40' : ''"
+                        >
+                            <BlockBreakdown :block="blockById.get(s.id)!" />
+                        </li>
+                        </template>
                     </ol>
                 </section>
             </div>
