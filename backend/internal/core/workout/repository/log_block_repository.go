@@ -360,12 +360,14 @@ func AddLogBlock(ctx context.Context, logID uint, in NewLogBlock) (models.Workou
 }
 
 type LogBlockPatch struct {
-	Label         *string
-	Done          *bool
-	MobilityItems *[]string
+	Label              *string
+	Done               *bool
+	Skipped            *bool
+	SkippedExerciseIDs *[]uint
+	MobilityItems      *[]string
 }
 
-// UpdateLogBlock applies patch; marking a block done again keeps its first done time.
+// UpdateLogBlock applies patch; marking a block done or skipped again keeps the first time.
 func UpdateLogBlock(ctx context.Context, block models.WorkoutLogBlock, patch LogBlockPatch, now time.Time) (models.WorkoutLogBlock, error) {
 	cols := []string{}
 	if patch.Label != nil {
@@ -380,6 +382,22 @@ func UpdateLogBlock(ctx context.Context, block models.WorkoutLogBlock, patch Log
 			block.DoneAt = nil
 		}
 		cols = append(cols, "DoneAt")
+	}
+	if patch.Skipped != nil {
+		switch {
+		case *patch.Skipped && block.SkippedAt == nil:
+			block.SkippedAt = &now
+		case !*patch.Skipped:
+			block.SkippedAt = nil
+		}
+		cols = append(cols, "SkippedAt")
+	}
+	if patch.SkippedExerciseIDs != nil {
+		block.SkippedExerciseIDs = *patch.SkippedExerciseIDs
+		if len(block.SkippedExerciseIDs) == 0 {
+			block.SkippedExerciseIDs = nil
+		}
+		cols = append(cols, "SkippedExerciseIDs")
 	}
 	if patch.MobilityItems != nil {
 		block.MobilityItems = *patch.MobilityItems

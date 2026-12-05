@@ -186,15 +186,17 @@ func TestPlanBlocks_capAndLegacyAdd(t *testing.T) {
 }
 
 type logBlockJSON struct {
-	ID              uint     `json:"id"`
-	PlanBlockID     *uint    `json:"plan_block_id"`
-	Position        int      `json:"position"`
-	Type            string   `json:"type"`
-	Label           string   `json:"label"`
-	MobilityItems   []string `json:"mobility_items"`
-	MobilityChecked []string `json:"mobility_checked"`
-	DoneAt          *string  `json:"done_at"`
-	Exercises       []struct {
+	ID                 uint     `json:"id"`
+	PlanBlockID        *uint    `json:"plan_block_id"`
+	Position           int      `json:"position"`
+	Type               string   `json:"type"`
+	Label              string   `json:"label"`
+	MobilityItems      []string `json:"mobility_items"`
+	MobilityChecked    []string `json:"mobility_checked"`
+	DoneAt             *string  `json:"done_at"`
+	SkippedAt          *string  `json:"skipped_at"`
+	SkippedExerciseIDs []uint   `json:"skipped_exercise_ids"`
+	Exercises          []struct {
 		Planned *exerciseJSON `json:"planned"`
 		Logged  *loggedJSON   `json:"logged"`
 	} `json:"exercises"`
@@ -480,3 +482,46 @@ func TestLogBlocks_minutesOnlyCardioIsPlanned(t *testing.T) {
 	}
 }
 
+func TestLogBlocks_skipMarks(t *testing.T) {
+	h, api := workoutAPI(t)
+	squat := createExercise(t, api, h.Alice, "Squat", nil)
+	bench := createExercise(t, api, h.Alice, "Bench", nil)
+	plan := todaysPlan(t, api, h.Alice, "Today")
+	base := fmt.Sprintf("/workout/plans/%d", plan.ID)
+	_, lifts := addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "lifts"})
+	addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "cardio", "cardio_type": "Bike", "cardio_minutes": 20})
+	for _, ex := range []uint{squat.ID, bench.ID} {
+		api.Do(h.Alice, http.MethodPost, fmt.Sprintf("%s/blocks/%d/exercises", base, lifts.ID), map[string]any{"exercise_id": ex}).Status(t, http.StatusOK)
+	}
+	blocks := dayView(t, api, h.Alice)
+	logLifts, logCardio := fmt.Sprintf("/workout/logs/blocks/%d", blocks[0].ID), fmt.Sprintf("/workout/logs/blocks/%d", blocks[1].ID)
+
+	var out struct{ Block logBlockJSON }
+	api.Do(h.Alice, http.MethodPatch, logLifts, map[string]any{"skipped_exercise_ids": []uint{bench.ID, bench.ID, 0}}).
+		Status(t, http.StatusOK).JSON(t, fresh(&out))
+	if got := out.Block.SkippedExerciseIDs; len(got) != 1 || got[0] != bench.ID {
+		t.Fatalf("skipped exercises are deduped: %v", got)
+	}
+	api.Do(h.Alice, http.MethodPatch, logCardio, map[string]any{"skipped_exercise_ids": []uint{squat.ID}}).Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPatch, logCardio, map[string]any{"skipped": true}).Status(t, http.StatusOK).JSON(t, fresh(&out))
+	if out.Block.SkippedAt == nil || out.Block.DoneAt != nil {
+		t.Fatalf("skipping a block stamps skipped_at only: %+v", out.Block)
+	}
+	first := dayView(t, api, h.Alice)[1].SkippedAt
+	api.Do(h.Alice, http.MethodPatch, logCardio, map[string]any{"skipped": true}).Status(t, http.StatusOK)
+	if again := dayView(t, api, h.Alice)[1].SkippedAt; again == nil || *again != *first {
+		t.Fatalf("skipping again keeps the first time: %v vs %v", again, *first)
+	}
+	api.Do(h.Bob, http.MethodPatch, logCardio, map[string]any{"skipped": false}).NotFound(t)
+
+	blocks = dayView(t, api, h.Alice)
+	if len(blocks[0].SkippedExerciseIDs) != 1 || blocks[1].SkippedAt == nil {
+		t.Fatalf("marks are in the day view: %+v / %+v", blocks[0], blocks[1])
+	}
+	api.Do(h.Alice, http.MethodPatch, logCardio, map[string]any{"skipped": false}).Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPatch, logLifts, map[string]any{"skipped_exercise_ids": []uint{}}).Status(t, http.StatusOK)
+	blocks = dayView(t, api, h.Alice)
+	if blocks[0].SkippedExerciseIDs != nil || blocks[1].SkippedAt != nil {
+		t.Fatalf("marks clear: %+v / %+v", blocks[0], blocks[1])
+	}
+}

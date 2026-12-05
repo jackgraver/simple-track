@@ -213,9 +213,11 @@ func AddLogBlock(c *gin.Context) {
 }
 
 type updateLogBlockRequest struct {
-	Label         *string   `json:"label"`
-	Done          *bool     `json:"done"`
-	MobilityItems *[]string `json:"mobility_items"`
+	Label              *string   `json:"label"`
+	Done               *bool     `json:"done"`
+	Skipped            *bool     `json:"skipped"`
+	SkippedExerciseIDs *[]uint   `json:"skipped_exercise_ids"`
+	MobilityItems      *[]string `json:"mobility_items"`
 }
 
 func UpdateLogBlock(c *gin.Context) {
@@ -229,9 +231,11 @@ func UpdateLogBlock(c *gin.Context) {
 		return
 	}
 	block, err := services.UpdateLogBlock(c.Request.Context(), blockID, services.LogBlockPatch{
-		Label:         req.Label,
-		Done:          req.Done,
-		MobilityItems: req.MobilityItems,
+		Label:              req.Label,
+		Done:               req.Done,
+		Skipped:            req.Skipped,
+		SkippedExerciseIDs: req.SkippedExerciseIDs,
+		MobilityItems:      req.MobilityItems,
 	})
 	if err != nil {
 		respondError(c, err)
