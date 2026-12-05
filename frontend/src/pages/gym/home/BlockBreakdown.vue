@@ -9,16 +9,18 @@ import { liftDelta, liftDeltaClass, topSetText } from "~/pages/gym/components/li
 
 const props = defineProps<{ block: LogBlock }>();
 
-type Row = { key: string; name: string; sub: string; muted: boolean; gain: LiftGain | null };
+type Row = { key: string; name: string; sub: string; muted: boolean; skipped: boolean; gain: LiftGain | null };
 
 const lifts = computed<Row[]>(() => {
     const groups = props.block.exercises ?? [];
     return liftRows(props.block).map((r, i) => {
         const gain = r.logged ? (buildSessionSummary([groups[i]!]).lifts[0] ?? null) : null;
         const sub = gain ? topSetText(gain) : r.skipped ? "Skipped" : r.detail;
-        return { key: r.key, name: r.name, sub, muted: !r.logged, gain };
+        return { key: r.key, name: r.name, sub, muted: !r.logged, skipped: r.skipped, gain };
     });
 });
+
+const cellClass = (l: Row) => (l.skipped ? "border-dashed" : l.muted ? "" : "bg-surface-2");
 
 const moves = computed(() => {
     const ticked = new Set(props.block.mobility_checked ?? []);
@@ -27,30 +29,32 @@ const moves = computed(() => {
 </script>
 
 <template>
-    <ul
-        v-if="block.type === 'lifts' && lifts.length"
-        class="m-0 grid list-none grid-cols-[minmax(0,1fr)_auto_auto] p-0 pl-9 lg:grid-cols-[minmax(0,1fr)_auto_auto_1.5rem_minmax(0,1fr)_auto_auto]"
-    >
-        <li v-for="l in lifts" :key="l.key" class="col-span-3 grid grid-cols-subgrid items-center gap-x-2 py-1.5 lg:even:col-start-5">
-            <div class="flex min-w-0 flex-col">
-                <span class="truncate text-sm" :class="l.muted ? 'text-fg-muted' : 'text-fg'">{{ l.name }}</span>
-                <span class="truncate text-xs text-fg-muted tabular-nums">{{ l.sub }}</span>
+    <ul v-if="block.type === 'lifts' && lifts.length" class="m-0 grid list-none grid-cols-1 gap-2 p-0 pl-9 lg:grid-cols-2">
+        <li
+            v-for="l in lifts"
+            :key="l.key"
+            class="flex min-w-0 flex-col gap-1 rounded-control border border-line px-3 py-2"
+            :class="cellClass(l)"
+        >
+            <div class="flex min-w-0 items-center justify-between gap-2">
+                <span class="truncate text-sm font-medium" :class="l.muted ? 'text-fg-muted' : 'text-fg'">{{ l.name }}</span>
+                <Badge v-if="l.gain?.isPR" tone="accent">
+                    <Trophy aria-hidden="true" class="size-3" />
+                    PR
+                </Badge>
             </div>
-            <Badge v-if="l.gain?.isPR" tone="accent">
-                <Trophy aria-hidden="true" class="size-3" />
-                PR
-            </Badge>
-            <span v-else />
-            <span
-                v-if="l.gain"
-                class="flex items-center justify-end gap-0.5 whitespace-nowrap text-sm font-medium tabular-nums"
-                :class="liftDeltaClass[liftDelta(l.gain).tone]"
-            >
-                <ArrowUp v-if="liftDelta(l.gain).tone === 'up'" aria-hidden="true" class="size-3.5" />
-                <ArrowDown v-else-if="liftDelta(l.gain).tone === 'down'" aria-hidden="true" class="size-3.5" />
-                {{ liftDelta(l.gain).text }}
-            </span>
-            <span v-else />
+            <div class="flex min-w-0 items-center justify-between gap-2">
+                <span class="truncate text-xs text-fg-muted tabular-nums">{{ l.sub }}</span>
+                <span
+                    v-if="l.gain"
+                    class="flex shrink-0 items-center gap-0.5 whitespace-nowrap text-xs font-medium tabular-nums"
+                    :class="liftDeltaClass[liftDelta(l.gain).tone]"
+                >
+                    <ArrowUp v-if="liftDelta(l.gain).tone === 'up'" aria-hidden="true" class="size-3" />
+                    <ArrowDown v-else-if="liftDelta(l.gain).tone === 'down'" aria-hidden="true" class="size-3" />
+                    {{ liftDelta(l.gain).text }}
+                </span>
+            </div>
         </li>
     </ul>
     <ul v-else-if="block.type === 'mobility' && moves.length" class="m-0 grid list-none grid-cols-1 gap-1 p-0 pl-9 lg:grid-cols-2 lg:gap-x-6">
