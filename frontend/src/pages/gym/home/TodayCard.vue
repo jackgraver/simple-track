@@ -311,7 +311,7 @@ const onMenu = async (key: string) => {
                         <li
                             v-if="openId === s.id && blockById.get(s.id)"
                             :id="`today-block-${s.id}`"
-                            class="px-2 pb-2 transition-opacity duration-100"
+                            class="px-2 pt-1 pb-3 transition-opacity duration-100"
                             :class="hovered != null && hovered !== i ? 'opacity-40' : ''"
                         >
                             <BlockBreakdown :block="blockById.get(s.id)!" />
