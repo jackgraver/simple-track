@@ -45,26 +45,16 @@ function offsetOf(d: Date, today: Date): number {
     return Math.round((today.getTime() - d.getTime()) / DAY_MS);
 }
 
-/**
- * Sessions in a row. Walking back from today: a trained day adds one, a rest day (nothing
- * scheduled) is skipped, and only a scheduled day that was missed breaks it. Today never breaks it,
- * since it may still happen. Without a schedule, seven days in a row with no session break it.
- */
-export function sessionStreak(trained: Set<string>, scheduledWeekdays: Set<number>, today: Date): number {
-    const hasSchedule = scheduledWeekdays.size > 0;
-    let count = 0;
-    let idle = 0;
-    for (let back = 0; back < 365; back++) {
-        const d = addDays(today, -back);
-        if (trained.has(dateKey(d))) {
-            count++;
-            idle = 0;
-            continue;
-        }
-        if (back === 0) continue;
-        if (hasSchedule ? scheduledWeekdays.has(d.getDay()) : ++idle >= 7) break;
-    }
-    return count;
+export type WeekProgress = { sessions: number; target: number; done: boolean; text: string };
+
+/** Null without a target (no active program). */
+export function weekProgress(sessions: number, target: number): WeekProgress | null {
+    if (target <= 0) return null;
+    const done = sessions >= target;
+    const extra = sessions - target;
+    let text = `${sessions} of ${target} sessions`;
+    if (done) text = extra > 0 ? `Week done · ${extra} extra` : "Week done";
+    return { sessions, target, done, text };
 }
 
 export function weekdayLong(d: Date): string {
@@ -73,8 +63,8 @@ export function weekdayLong(d: Date): string {
 
 /**
  * The week around the selected gym day: what the active program schedules on each day and
- * whether a session was logged. Also derives "sessions this week" and a weekly streak from the
- * same activity query the heatmap uses (shared cache, no extra request).
+ * whether a session was logged. Also derives "sessions this week" from the same activity query
+ * the heatmap uses (shared cache, no extra request).
  */
 export function useGymWeek(offset: MaybeRefOrGetter<number>) {
     const programs = useWorkoutPrograms();
@@ -123,11 +113,8 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
     });
 
     const isCurrentWeek = computed(() => days.value.some((d) => d.isToday));
-    /** Sessions the program asks for per week (at least 1, so a streak means something without a program). */
-    const weeklyTarget = computed(() => Math.max(1, schedule.value.size));
     const sessionsThisWeek = computed(() => days.value.filter((d) => d.trained).length);
-
-    const streak = computed(() => sessionStreak(trainedSet.value, new Set(schedule.value.keys()), today.value));
+    const progress = computed(() => weekProgress(sessionsThisWeek.value, schedule.value.size));
 
     /** The next scheduled training day after the selected one, within two weeks. */
     const nextScheduled = computed(() => {
@@ -144,9 +131,8 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
         selected,
         activeProgram,
         isCurrentWeek,
-        weeklyTarget,
         sessionsThisWeek,
-        streak,
+        progress,
         nextScheduled,
         scheduledFor: (d: Date) => schedule.value.get(d.getDay()) ?? [],
         isPending: computed(() => programs.isPending.value || activity.isPending.value),

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Check, ChevronLeft, ChevronRight, CircleAlert, Flame } from "lucide-vue-next";
-import { Badge, Card, ErrorState, IconButton, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
+import { Check, ChevronLeft, ChevronRight, CircleAlert } from "lucide-vue-next";
+import { Card, ErrorState, IconButton, ProgressRing, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
 import { weekLandingOffset, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
 import { useGymWeek, type WeekDay } from "./useGymWeek";
@@ -11,6 +11,7 @@ const emit = defineEmits<{ "update:offset": [offset: number] }>();
 
 const showSkeleton = useDelayedFlag(() => props.week.isPending.value);
 const days = computed(() => props.week.days.value);
+const progress = computed(() => props.week.progress.value);
 
 // The weeks either side, for the carousel to show while swiping and sliding. Built from the same
 // cached programs + activity, so no extra requests. Their selection is the current week's job.
@@ -51,7 +52,7 @@ const goToWeek = (step: 1 | -1) =>
 
 const tileClass = (d: WeekDay) => [
     d.isSelected ? "" : "hover:bg-surface-3",
-    status(d) === "rest" && !d.isSelected ? "text-fg-subtle" : "text-fg",
+    ["rest", "missed"].includes(status(d)) && !d.isSelected ? "text-fg-subtle" : "text-fg",
 ];
 </script>
 
@@ -64,23 +65,26 @@ const tileClass = (d: WeekDay) => [
                         {{ week.isCurrentWeek.value ? "This week" : rangeLabel }}
                     </h2>
                     <p class="m-0 text-xs text-fg-muted tabular-nums">
-                        <template v-if="week.activeProgram.value">
-                            {{ week.sessionsThisWeek.value }} of {{ week.weeklyTarget.value }} sessions ·
-                            {{ week.activeProgram.value.name }}
+                        <template v-if="progress && week.activeProgram.value">
+                            {{ progress.text }} · {{ week.activeProgram.value.name }}
                         </template>
                         <template v-else>{{ week.sessionsThisWeek.value }} sessions · no active program</template>
                     </p>
                 </div>
-                <Badge
-                    v-if="week.streak.value > 1"
-                    tone="warn"
-                    size="md"
-                    :title="`${week.streak.value} sessions in a row. Rest days don't break a streak, missed training days do.`"
+                <ProgressRing
+                    v-if="progress"
+                    :value="progress.sessions"
+                    :max="progress.target"
+                    :tone="progress.done ? 'success' : 'accent'"
+                    :label="`${progress.sessions} of ${progress.target} sessions this week`"
                 >
-                    <Flame aria-hidden="true" class="size-3.5" />
-                    <span class="tabular-nums">{{ week.streak.value }}</span>
-                    <span>in a row</span>
-                </Badge>
+                    <Check
+                        v-if="progress.done"
+                        aria-hidden="true"
+                        class="size-4 text-success"
+                        stroke-width="3"
+                    />
+                </ProgressRing>
                 <IconButton label="Previous week" size="sm" @click="goToWeek(-1)">
                     <ChevronLeft />
                 </IconButton>
@@ -130,10 +134,6 @@ const tileClass = (d: WeekDay) => [
                             <Check v-if="status(d) === 'done'" class="size-3.5 text-success" stroke-width="3" />
                             <span v-else-if="status(d) === 'planned'" class="size-1.5 rounded-full bg-fg-muted" />
                             <CircleAlert v-else-if="status(d) === 'unset'" class="size-3.5 text-warn" />
-                            <span
-                                v-else-if="status(d) === 'missed'"
-                                class="size-1.5 rounded-full border border-fg-subtle"
-                            />
                         </span>
                     </router-link>
                 </template>
