@@ -32,7 +32,7 @@ const detail = computed(() => {
         <div class="flex flex-col items-center gap-1">
             <p class="m-0 text-sm font-medium text-fg">{{ title }}</p>
             <p class="m-0 max-w-xs text-sm text-fg-muted">Check your connection and try again.</p>
-            <details v-if="detail" class="mt-1 max-w-xs text-xs text-fg-subtle">
+            <details v-if="detail" class="mt-1 max-w-xs text-xs text-fg-muted">
                 <summary class="cursor-pointer">Details</summary>
                 <p class="m-0 mt-1 break-words">{{ detail }}</p>
             </details>
