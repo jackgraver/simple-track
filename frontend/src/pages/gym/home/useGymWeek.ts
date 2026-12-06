@@ -45,6 +45,18 @@ function offsetOf(d: Date, today: Date): number {
     return Math.round((today.getTime() - d.getTime()) / DAY_MS);
 }
 
+export type WeekProgress = { sessions: number; target: number; done: boolean; text: string };
+
+/** Null without a target (no active program). */
+export function weekProgress(sessions: number, target: number): WeekProgress | null {
+    if (target <= 0) return null;
+    const done = sessions >= target;
+    const extra = sessions - target;
+    let text = `${sessions} of ${target} sessions`;
+    if (done) text = extra > 0 ? `Week done · ${extra} extra` : "Week done";
+    return { sessions, target, done, text };
+}
+
 export function weekdayLong(d: Date): string {
     return WEEKDAY_LONG.format(d);
 }
@@ -101,11 +113,8 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
     });
 
     const isCurrentWeek = computed(() => days.value.some((d) => d.isToday));
-    /** Sessions the program asks for per week; 0 without a program. */
-    const weeklyTarget = computed(() => schedule.value.size);
     const sessionsThisWeek = computed(() => days.value.filter((d) => d.trained).length);
-
-    const weekDone = computed(() => weeklyTarget.value > 0 && sessionsThisWeek.value >= weeklyTarget.value);
+    const progress = computed(() => weekProgress(sessionsThisWeek.value, schedule.value.size));
 
     /** The next scheduled training day after the selected one, within two weeks. */
     const nextScheduled = computed(() => {
@@ -122,9 +131,8 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
         selected,
         activeProgram,
         isCurrentWeek,
-        weeklyTarget,
         sessionsThisWeek,
-        weekDone,
+        progress,
         nextScheduled,
         scheduledFor: (d: Date) => schedule.value.get(d.getDay()) ?? [],
         isPending: computed(() => programs.isPending.value || activity.isPending.value),

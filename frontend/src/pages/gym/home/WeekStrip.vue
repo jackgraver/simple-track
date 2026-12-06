@@ -11,6 +11,7 @@ const emit = defineEmits<{ "update:offset": [offset: number] }>();
 
 const showSkeleton = useDelayedFlag(() => props.week.isPending.value);
 const days = computed(() => props.week.days.value);
+const progress = computed(() => props.week.progress.value);
 
 // The weeks either side, for the carousel to show while swiping and sliding. Built from the same
 // cached programs + activity, so no extra requests. Their selection is the current week's job.
@@ -19,15 +20,6 @@ const prevWeek = useGymWeek(() => props.offset + 7);
 const nextWeek = useGymWeek(() => props.offset - 7);
 const prevDays = computed(() => unselect(prevWeek.days.value));
 const nextDays = computed(() => unselect(nextWeek.days.value));
-
-const sessions = computed(() => props.week.sessionsThisWeek.value);
-const target = computed(() => props.week.weeklyTarget.value);
-const extra = computed(() => Math.max(0, sessions.value - target.value));
-
-const progressText = computed(() => {
-    if (!props.week.weekDone.value) return `${sessions.value} of ${target.value} sessions`;
-    return extra.value ? `Week done · ${extra.value} extra` : "Week done";
-});
 
 const status = (d: WeekDay): "done" | "missed" | "planned" | "unset" | "rest" => {
     if (d.trained) return "done";
@@ -73,21 +65,21 @@ const tileClass = (d: WeekDay) => [
                         {{ week.isCurrentWeek.value ? "This week" : rangeLabel }}
                     </h2>
                     <p class="m-0 text-xs text-fg-muted tabular-nums">
-                        <template v-if="week.activeProgram.value && target">
-                            {{ progressText }} · {{ week.activeProgram.value.name }}
+                        <template v-if="progress && week.activeProgram.value">
+                            {{ progress.text }} · {{ week.activeProgram.value.name }}
                         </template>
-                        <template v-else>{{ sessions }} sessions · no active program</template>
+                        <template v-else>{{ week.sessionsThisWeek.value }} sessions · no active program</template>
                     </p>
                 </div>
                 <ProgressRing
-                    v-if="week.activeProgram.value && target"
-                    :value="sessions"
-                    :max="target"
-                    :tone="week.weekDone.value ? 'success' : 'accent'"
-                    :label="`${sessions} of ${target} sessions this week`"
+                    v-if="progress"
+                    :value="progress.sessions"
+                    :max="progress.target"
+                    :tone="progress.done ? 'success' : 'accent'"
+                    :label="`${progress.sessions} of ${progress.target} sessions this week`"
                 >
                     <Check
-                        v-if="week.weekDone.value"
+                        v-if="progress.done"
                         aria-hidden="true"
                         class="size-4 text-success"
                         stroke-width="3"

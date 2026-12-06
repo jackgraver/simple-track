@@ -3,13 +3,14 @@ import { expect, test, waitForApi } from '../../fixtures';
 import type { E2E } from '../../fixtures/e2e';
 import { LEGS_PLAN } from './logger';
 
-// The /gym home page: the Today card (state, plan switching) and the week strip (status, weekly progress,
-// day and week navigation). Seed: the epoch is Thu 2026-01-15; the active program "Push Pull Legs"
-// schedules Push on Monday, Pull on Wednesday and Legs (Back Squat 9, Romanian Deadlift 10,
-// Leg Press 11, Leg Curl 12) on Thursday. Weeks start on Sunday. Insights (mock data) and the
-// heatmap are out of scope.
+// Seed: the epoch is Thu 2026-01-15; the active program "Push Pull Legs" schedules Push on Monday,
+// Pull on Wednesday and Legs (Back Squat 9, Romanian Deadlift 10, Leg Press 11, Leg Curl 12) on
+// Thursday. Weeks start on Sunday.
 const TODAY = '2026-01-15';
+const SUNDAY = '2026-01-11';
 const MONDAY = '2026-01-12';
+const WEDNESDAY = '2026-01-14';
+const LAST_WEEK = '2026-01-08';
 const LEGS = [9, 10, 11, 12];
 const LEGS_NAMES = ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl'];
 const SWITCH = 'PATCH /workout/logs/switch-plan';
@@ -219,9 +220,9 @@ test.describe('gym home: week strip', { tag: ['@gym'] }, () => {
   const weekRing = (page: Page) => page.getByRole('progressbar', { name: /sessions this week$/ });
 
   test('weekly progress: the ring fills with this week\'s sessions, a missed day only dims', async ({ page, api }) => {
-    // Program target is 3 (Mon, Wed, Thu). Monday 12 missed, Wednesday 14 trained, today not yet.
-    await api.logSet({ exerciseId: 1, reps: 8, weight: 100, date: '2026-01-14' });
-    await api.logSet({ exerciseId: 1, reps: 8, weight: 100, date: '2026-01-08' });
+    for (const date of [WEDNESDAY, LAST_WEEK]) {
+      await api.logSet({ exerciseId: 1, reps: 8, weight: 100, date });
+    }
     await openHome(page);
     await expect(weekRing(page)).toHaveAccessibleName('1 of 3 sessions this week');
     await expect(weekRing(page)).toHaveAttribute('aria-valuenow', '1');
@@ -231,7 +232,7 @@ test.describe('gym home: week strip', { tag: ['@gym'] }, () => {
   });
 
   test('weekly progress: hitting the target says week done, sessions past it count as extra', async ({ page, api }) => {
-    for (const date of ['2026-01-11', '2026-01-12', '2026-01-14', TODAY]) {
+    for (const date of [SUNDAY, MONDAY, WEDNESDAY, TODAY]) {
       await api.logSet({ exerciseId: 1, reps: 8, weight: 100, date });
     }
     await openHome(page);
