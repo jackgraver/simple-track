@@ -52,7 +52,10 @@ export interface LoggedSet extends BaseModel {
     logged_exercise_id: number;
     reps: number;
     weight: number;
+    /** Plate text (e.g. "45 + 2×10"), still written for plate-loaded sets; parsed for old sets. */
     weight_setup: string;
+    /** Plates the set was lifted with (plate-loaded exercises). Null before migration 0029. */
+    plate_setup?: PlateSetup | null;
     /** "left"/"right" for one side of a unilateral exercise; null/absent for a bilateral set. */
     side?: SetSide | null;
     /** Unilateral: the client_id of the side logged first, on both sides of a set number. */
@@ -62,6 +65,16 @@ export interface LoggedSet extends BaseModel {
 }
 
 export type SetSide = "left" | "right";
+
+export type PlateMode = "per_side" | "total";
+
+/** How a set was loaded: `plates` maps a plate's weight ("45", "2.5") to its count (per side in
+ *  per_side mode). `base` is the bar/sled weight at the time. */
+export interface PlateSetup {
+    base: number;
+    mode: PlateMode;
+    plates: Record<string, number>;
+}
 
 export interface LoggedExercise extends BaseModel {
     workout_log_id: number;
@@ -83,6 +96,10 @@ export interface Exercise extends BaseModel {
     unilateral?: boolean;
     /** The signed-in user's own machine positions (seat, pad, pulley); null/absent means none. */
     machine_settings?: MachineSetting[] | null;
+    /** The signed-in user's bar/sled/starting weight; null means the load type's default (see domain/plates.ts). */
+    base_weight?: number | null;
+    /** The signed-in user's weight change per step; null means 5 lb. */
+    weight_step?: number | null;
     /** Exercises are shared: only their creator (or an admin) may change the shared fields. */
     can_edit?: boolean;
     created_by?: number;

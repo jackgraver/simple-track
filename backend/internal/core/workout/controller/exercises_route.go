@@ -359,12 +359,16 @@ type machineSettingBody struct {
 }
 
 type exerciseSettingsRequest struct {
-	MachineSettings []machineSettingBody `json:"machine_settings"`
+	// MachineSettings: absent leaves them alone, null or an empty list clears them.
+	MachineSettings models.Optional[[]machineSettingBody] `json:"machine_settings"`
+	// BaseWeight / WeightStep: absent leaves them alone, null resets to the default.
+	BaseWeight models.Optional[float32] `json:"base_weight"`
+	WeightStep models.Optional[float32] `json:"weight_step"`
 }
 
-// SaveExerciseSettings handles PUT /workout/exercises/:id/settings: the caller's own machine
-// settings for a shared exercise. Any signed-in user may save theirs for any catalog exercise; an
-// empty list clears them.
+// SaveExerciseSettings handles PUT /workout/exercises/:id/settings: the caller's own settings for
+// a shared exercise (machine settings, base weight, weight step). Any signed-in user may save
+// theirs for any catalog exercise.
 func SaveExerciseSettings(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
@@ -376,11 +380,19 @@ func SaveExerciseSettings(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	settings := make([]models.MachineSetting, 0, len(req.MachineSettings))
-	for _, m := range req.MachineSettings {
-		settings = append(settings, models.MachineSetting{Label: m.Label, Value: m.Value})
+	in := services.ExerciseSettingsInput{BaseWeight: req.BaseWeight, WeightStep: req.WeightStep}
+	if req.MachineSettings.Set {
+		var body []machineSettingBody
+		if req.MachineSettings.Value != nil {
+			body = *req.MachineSettings.Value
+		}
+		settings := make([]models.MachineSetting, 0, len(body))
+		for _, m := range body {
+			settings = append(settings, models.MachineSetting{Label: m.Label, Value: m.Value})
+		}
+		in.MachineSettings = &settings
 	}
-	exercise, err := services.SaveMachineSettings(c.Request.Context(), uint(id64), settings)
+	exercise, err := services.SaveExerciseSettings(c.Request.Context(), uint(id64), in)
 	if err != nil {
 		respondError(c, err)
 		return

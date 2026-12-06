@@ -283,12 +283,20 @@ export function useCreateExercise() {
     });
 }
 
-/** Saves the caller's own machine settings for a shared exercise (an empty list clears them). */
-export function useSaveMachineSettings() {
+/** The caller's own settings for a shared exercise. Omitted fields are left alone; an empty
+ *  `machine_settings` clears them, a null weight resets it to the default. */
+export type ExerciseSettingsInput = {
+    id: number;
+    machine_settings?: MachineSetting[];
+    base_weight?: number | null;
+    weight_step?: number | null;
+};
+
+export function useSaveExerciseSettings() {
     return useServerMutation({
-        mutationKey: ["workout", "mutations", "saveMachineSettings"],
-        mutationFn: async ({ id, machine_settings }: { id: number; machine_settings: MachineSetting[] }) =>
-            (await apiPUT<{ exercise: Exercise }>(`/workout/exercises/${id}/settings`, { machine_settings })).exercise,
+        mutationKey: ["workout", "mutations", "saveExerciseSettings"],
+        mutationFn: async ({ id, ...settings }: ExerciseSettingsInput) =>
+            (await apiPUT<{ exercise: Exercise }>(`/workout/exercises/${id}/settings`, settings)).exercise,
         invalidate: exerciseKeys,
         errorMessage: false,
     });

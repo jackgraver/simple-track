@@ -1,11 +1,12 @@
-import type { SetSide } from "~/types/workout";
+import type { PlateSetup, SetSide } from "~/types/workout";
+import { platesOfSet, type PlateCounts } from "./plates";
 import { pairSets, sideSet, type SidedSet } from "./unilateral";
 import { getWeightProgression, type WeightProgression } from "./weightProgression";
 
 /** Where one side opens next session: its own last weight, and its own earned increase if any. */
 export type SideStart = {
     weight: number;
-    weightSetup: string;
+    plates: PlateCounts | null;
     progression: WeightProgression | null;
 };
 
@@ -18,7 +19,7 @@ export type SideStart = {
  * start weight on both. Then the collapsed path applies unchanged, so a side that merely did fewer
  * reps doesn't split the sides, and an increase still needs both sides to have earned it.
  */
-export function sideStarts<T extends SidedSet & { weight_setup?: string }>(
+export function sideStarts<T extends SidedSet & { weight_setup?: string; plate_setup?: PlateSetup | null }>(
     previous: readonly T[] | null | undefined,
     repRollover: number | undefined,
     increase?: number,
@@ -31,7 +32,7 @@ export function sideStarts<T extends SidedSet & { weight_setup?: string }>(
         if (!last) return null;
         return {
             weight: last.weight,
-            weightSetup: last.weight_setup || "",
+            plates: platesOfSet(last),
             progression: getWeightProgression(sets, repRollover, increase),
         };
     };

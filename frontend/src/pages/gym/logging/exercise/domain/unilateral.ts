@@ -1,4 +1,5 @@
-import type { SetSide } from "~/types/workout";
+import type { PlateSetup, SetSide } from "~/types/workout";
+import { platesOfSet, type PlateCounts } from "./plates";
 
 /**
  * Unilateral logging: each side is its own logged set (`side` = "left"/"right"), and one set number
@@ -202,19 +203,19 @@ export function formatWeight(weight: number): string {
 }
 
 /**
- * Weight (and setup) for the next log on `side`, when the last complete pair had a different weight
+ * Weight (and plates) for the next log on `side`, when the last complete pair had a different weight
  * on each side: each side keeps its own weight then. Null when the sides matched, so a weight change
  * made on one side (going up for both) carries to the other as usual.
  */
-export function carriedSideWeight<T extends SidedSet & { weight_setup?: string }>(
+export function carriedSideWeight<T extends SidedSet & { weight_setup?: string; plate_setup?: PlateSetup | null }>(
     today: readonly T[] | null | undefined,
     side: SetSide,
-): { weight: number; weight_setup: string } | null {
+): { weight: number; plates: PlateCounts | null } | null {
     const complete = pairSets(today).filter((p) => p.left && p.right);
     const ref = complete[complete.length - 1];
     if (!ref?.left || !ref.right || ref.left.set.weight === ref.right.set.weight) return null;
     const set = ref[side]!.set;
-    return { weight: set.weight, weight_setup: set.weight_setup ?? "" };
+    return { weight: set.weight, plates: platesOfSet(set) };
 }
 
 /** Last session's set for (0-based) set number `pairIndex` on `side`. */

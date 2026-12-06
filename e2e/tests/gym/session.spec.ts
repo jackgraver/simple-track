@@ -172,32 +172,30 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
 
   test('weight + plates: the setup is logged with the set and persists after a reload', async ({ page, db }) => {
     await openExercise(page, LEGS.squat);
+    // No history: it opens on the empty bar.
+    await expect(setupCard(page)).toHaveAccessibleName(/^Weight 45 pounds/);
     await setupCard(page).click();
     const sheet = page.getByRole('dialog', { name: 'Weight & setup · Back Squat' });
-    await sheet.getByRole('button', { name: /Not set\s*Edit/ }).click();
-
-    const plates = page.getByRole('dialog', { name: 'Plates' });
-    await plates.getByRole('button', { name: 'Increase 45 lb plates' }).click();
-    await plates.getByRole('button', { name: 'Increase 45 lb plates' }).click();
-    await expect(plates.getByText('225 lbs', { exact: true })).toBeVisible(); // 45 lb bar + 2 x 45 per side
-    await plates.getByRole('button', { name: 'Save & set weight to 225 lbs' }).click();
-    await expect(plates).toBeHidden();
+    await sheet.getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
+    await sheet.getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
+    await expect(sheet.getByText('225 lb', { exact: true })).toBeVisible(); // 45 lb bar + 2 x 45 per side
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    await expect(sheet).toBeHidden();
     await expect(setupCard(page)).toHaveAccessibleName(/^Weight 225 pounds/);
-    const plateText = (await setupCard(page).getByText(/45/).first().textContent())!.trim();
-    expect(plateText).not.toBe('');
+    await expect(setupCard(page)).toContainText('2×45 a side');
 
     await setReps(page, 5);
     const saved = waitForApi(page, SETS);
     await logButton(page, 1).click();
     await expect(setRow(page, 1)).toContainText('225 × 5');
     await saved;
-    const { rows } = await db.query(`SELECT weight::float AS weight, weight_setup FROM logged_sets WHERE deleted_at IS NULL`);
-    expect(rows).toEqual([{ weight: 225, weight_setup: plateText }]);
+    const { rows } = await db.query(`SELECT weight::float AS weight, weight_setup, plate_setup FROM logged_sets WHERE deleted_at IS NULL`);
+    expect(rows).toEqual([{ weight: 225, weight_setup: '2×45', plate_setup: { base: 45, mode: 'per_side', plates: { 45: 2 } } }]);
 
     await freshReload(page);
     await expect(setRow(page, 1)).toContainText('225 × 5');
     await expect(setupCard(page)).toHaveAccessibleName(/^Weight 225 pounds/);
-    await expect(setupCard(page)).toContainText(plateText);
+    await expect(setupCard(page)).toContainText('2×45 a side');
   });
 
   test.describe('save failures', () => {
@@ -286,8 +284,9 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('button', { name: 'Save Set 1', exact: true })).toBeVisible();
     await setupCard(page).click();
     const sheet = page.getByRole('dialog', { name: 'Weight & setup · Back Squat' });
-    await sheet.getByRole('spinbutton', { name: 'Weight (lb)' }).fill('110');
-    await sheet.getByRole('spinbutton', { name: 'Weight (lb)' }).press('Enter');
+    // Plate-loaded: no weight to type. 100 is 25 + 2.5 a side; a 5 each side makes 110.
+    await expect(sheet.getByRole('spinbutton')).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Add a 5 lb plate each side' }).click();
     await sheet.getByRole('button', { name: 'Done' }).click();
     await expect(setupCard(page)).toHaveAccessibleName(/^Weight 110 pounds/);
 

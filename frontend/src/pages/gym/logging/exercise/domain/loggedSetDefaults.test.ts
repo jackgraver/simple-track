@@ -3,32 +3,32 @@ import { initialWeight, previousRepsForSetAtWeight } from "./loggedSetDefaults";
 
 describe("initialWeight", () => {
     it("is 0 with no sets anywhere", () => {
-        expect(initialWeight(undefined, undefined)).toEqual({ weight: 0, weightSetup: "" });
-        expect(initialWeight([], [])).toEqual({ weight: 0, weightSetup: "" });
+        expect(initialWeight(undefined, undefined)).toEqual({ weight: 0, plates: null });
+        expect(initialWeight([], [])).toEqual({ weight: 0, plates: null });
     });
 
     it("uses this session's last set when there is one", () => {
         const today = [
-            { weight: 60, reps: 12, weight_setup: "first" },
-            { weight: 55, reps: 10, weight_setup: "last" },
+            { weight: 60, reps: 12, weight_setup: "45" },
+            { weight: 55, reps: 10, weight_setup: "25" },
         ];
-        expect(initialWeight(today, [{ weight: 100, reps: 3 }])).toEqual({ weight: 55, weightSetup: "last" });
+        expect(initialWeight(today, [{ weight: 100, reps: 3 }])).toEqual({ weight: 55, plates: { 25: 1 } });
     });
 
     it("else last session's final set (after a drop, the dropped weight)", () => {
         const previous = [
-            { weight: 100, reps: 10, weight_setup: "belt" },
+            { weight: 100, reps: 10, weight_setup: "45" },
             { weight: 90, reps: 8 },
         ];
-        expect(initialWeight([], previous)).toEqual({ weight: 90, weightSetup: "" });
+        expect(initialWeight([], previous)).toEqual({ weight: 90, plates: null });
     });
 
     it("after a ramp up, the final (heaviest) set", () => {
         const previous = [
             { weight: 80, reps: 6 },
-            { weight: 100, reps: 5, weight_setup: "belt" },
+            { weight: 100, reps: 5, plate_setup: { base: 0, mode: "per_side" as const, plates: { 25: 2 } } },
         ];
-        expect(initialWeight(undefined, previous)).toEqual({ weight: 100, weightSetup: "belt" });
+        expect(initialWeight(undefined, previous)).toEqual({ weight: 100, plates: { 25: 2 } });
     });
 });
 

@@ -3,10 +3,11 @@ import { getApiErrorMessage } from "~/api/httpError";
 import type { Exercise, ExerciseLoadType, MachineSetting } from "~/types/workout";
 import { DEFAULT_EXERCISE_LOAD_TYPE } from "~/types/workout";
 import { toast } from "~/composables/toast/useToast";
-import { useSaveMachineSettings, useUpdateExercise } from "~/api/workout/routines";
+import { useSaveExerciseSettings, useUpdateExercise } from "~/api/workout/routines";
 import { Button, Field, IconButton, Input, NumberField, Select, Textarea, Toggle } from "~/shared/ui";
 import { Plus, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
+import { DEFAULT_WEIGHT_STEP_LBS, defaultBaseWeight, isPlateLoaded } from "~/pages/gym/logging/exercise/domain/plates";
 
 const props = defineProps<{
     exercise: Exercise;
@@ -14,7 +15,7 @@ const props = defineProps<{
 }>();
 
 const updateExercise = useUpdateExercise();
-const saveSettings = useSaveMachineSettings();
+const saveSettings = useSaveExerciseSettings();
 // The exercise is shared: only its creator (or an admin) may change it. Machine settings are the
 // caller's own, so anyone can edit those.
 const canEdit = computed(() => props.exercise.can_edit !== false);
@@ -24,6 +25,10 @@ const repRollover = ref<number | null>(10);
 const cues = ref("");
 const unilateral = ref(false);
 const loadType = ref<ExerciseLoadType>(DEFAULT_EXERCISE_LOAD_TYPE);
+/** Empty (null) means the default, shown as the placeholder. */
+const baseWeight = ref<number | null>(null);
+const weightStep = ref<number | null>(null);
+const plateLoaded = computed(() => isPlateLoaded(loadType.value));
 const submitting = ref(false);
 const loadTypeOptions: { label: string; value: ExerciseLoadType }[] = [
     { label: "Plate loaded — count 45 lb bar", value: "plate_loaded_with_bar" },
@@ -42,6 +47,8 @@ watch(
         loadType.value = e.load_type ?? DEFAULT_EXERCISE_LOAD_TYPE;
         unilateral.value = e.unilateral ?? false;
         settings.value = (e.machine_settings ?? []).map((m) => ({ ...m }));
+        baseWeight.value = e.base_weight ?? null;
+        weightStep.value = e.weight_step ?? null;
     },
     { immediate: true },
 );
@@ -69,7 +76,12 @@ const submit = async () => {
                 unilateral: unilateral.value,
             });
         }
-        await saveSettings.mutateAsync({ id: props.exercise.ID, machine_settings: rows });
+        await saveSettings.mutateAsync({
+            id: props.exercise.ID,
+            machine_settings: rows,
+            ...(plateLoaded.value && { base_weight: baseWeight.value != null && baseWeight.value >= 0 ? baseWeight.value : null }),
+            weight_step: weightStep.value != null && weightStep.value > 0 ? weightStep.value : null,
+        });
         toast.push(`Updated ${n}`, "success");
         props.onResolve?.(true);
     } catch (err: unknown) {
@@ -102,6 +114,37 @@ const submit = async () => {
         <Field label="Cues">
             <Textarea v-model="cues" :rows="4" placeholder="Optional cues (e.g. bullet points)" :disabled="!canEdit" />
         </Field>
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Field v-if="plateLoaded" label="Your bar / base weight (lb)" hint="Loaded before any plates. 0 when the bar or sled isn't counted.">
+                <NumberField
+                    v-model="baseWeight"
+                    label="base weight"
+                    :min="0"
+                    :step="5"
+                    :decimals="1"
+                    unit="lb"
+                    :placeholder="`${defaultBaseWeight(loadType)} (default)`"
+                />
+            </Field>
+            <Field
+                label="Your weight increase (lb)"
+                :hint="
+                    plateLoaded
+                        ? `Added when every set hits the rollover. Empty uses ${DEFAULT_WEIGHT_STEP_LBS}; 10 is 5 a side on a barbell.`
+                        : `Added when every set hits the rollover, and the +/− step. Empty uses ${DEFAULT_WEIGHT_STEP_LBS}.`
+                "
+            >
+                <NumberField
+                    v-model="weightStep"
+                    label="weight increase"
+                    :min="0"
+                    :step="2.5"
+                    :decimals="1"
+                    unit="lb"
+                    :placeholder="`${DEFAULT_WEIGHT_STEP_LBS} (default)`"
+                />
+            </Field>
+        </div>
         <div class="flex flex-col gap-2">
             <span class="text-sm font-medium text-fg">Your machine settings</span>
             <p v-if="!settings.length" class="m-0 text-sm text-fg-muted">Seat, pad, pulley… shown while you log this exercise.</p>

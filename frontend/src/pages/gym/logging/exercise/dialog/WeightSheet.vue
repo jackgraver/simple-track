@@ -3,48 +3,44 @@ import { computed, ref } from "vue";
 import { Badge, Button, Field, NumberField } from "~/shared/ui";
 import type { MachineSetting } from "~/types/workout";
 import { overloadReason, type OverloadStatus } from "../domain/liveLogging";
+import type { PlateConfig, PlateCounts } from "../domain/plates";
+import PlatePicker from "../components/PlatePicker.vue";
 
-export type WeightSheetResult =
-    | { action: "set"; weight: number }
-    | { action: "plates"; weight: number };
+export type WeightSheetResult = { action: "plates"; plates: PlateCounts } | { action: "weight"; weight: number };
 
 // Weight and everything that depends on it, in one sheet: reachable from the screen, never in the way.
+// Plate-loaded lifts are set by their plates only; everything else by typing the weight.
 const props = defineProps<{
     weight: number;
     step: number;
     overload: OverloadStatus;
-    /** Stored plate summary for plate-loaded lifts, null otherwise. */
-    plates: string | null;
+    plateConfig: PlateConfig | null;
+    plates: PlateCounts;
     machineSettings: MachineSetting[];
     cues: string;
     onResolve?: (value: WeightSheetResult) => void;
 }>();
 
 const draft = ref(props.weight);
-const valid = computed(() => Number.isFinite(draft.value) && draft.value >= 0);
+const draftPlates = ref<PlateCounts>({ ...props.plates });
+const valid = computed(() => props.plateConfig != null || (Number.isFinite(draft.value) && draft.value >= 0));
 const reason = computed(() => overloadReason(props.overload));
 
 const done = () => {
     if (!valid.value) return;
-    props.onResolve?.({ action: "set", weight: draft.value });
+    props.onResolve?.(
+        props.plateConfig ? { action: "plates", plates: draftPlates.value } : { action: "weight", weight: draft.value },
+    );
 };
 </script>
 
 <template>
     <div class="flex w-full min-w-0 flex-col gap-5">
-        <Field label="Weight (lb)">
+        <PlatePicker v-if="plateConfig" v-model:plates="draftPlates" :config="plateConfig" />
+        <Field v-else label="Weight (lb)">
             <NumberField v-model="draft" label="weight" :step="step" :min="0" :decimals="1" size="lg" unit="lb" />
         </Field>
         <p class="m-0 text-sm text-fg-muted">{{ reason }}</p>
-        <section v-if="plates !== null" class="flex flex-col gap-2">
-            <p class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Plates</p>
-            <Button variant="secondary" block @click="onResolve?.({ action: 'plates', weight: draft })">
-                <span class="flex w-full min-w-0 items-baseline justify-between gap-2">
-                    <span class="truncate font-normal">{{ plates || "Not set" }}</span>
-                    <span class="text-sm text-fg-muted">Edit</span>
-                </span>
-            </Button>
-        </section>
         <section class="flex flex-col gap-2">
             <p class="m-0 flex items-center gap-2 text-xs font-semibold tracking-wide text-fg-muted uppercase">
                 Machine settings <Badge tone="warn">Preview</Badge>
