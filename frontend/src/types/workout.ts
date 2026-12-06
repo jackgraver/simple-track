@@ -54,7 +54,7 @@ export interface LoggedSet extends BaseModel {
     weight: number;
     /** Plate text (e.g. "45 + 2×10"), still written for plate-loaded sets; parsed for old sets. */
     weight_setup: string;
-    /** Plates the set was lifted with (plate-loaded exercises). Null before migration 0028. */
+    /** Plates the set was lifted with (plate-loaded exercises). Null before migration 0029. */
     plate_setup?: PlateSetup | null;
     /** "left"/"right" for one side of a unilateral exercise; null/absent for a bilateral set. */
     side?: SetSide | null;

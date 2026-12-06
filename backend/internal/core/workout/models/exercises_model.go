@@ -48,7 +48,7 @@ type LoggedSet struct {
 	PairID *string `json:"pair_id" gorm:"type:uuid"`
 	// PlateSetup is the plates the set was lifted with (plate-loaded exercises only). Weight stays
 	// the logged total and can differ from what the plates add up to (a typed override). NULL for
-	// sets logged before migration 0028 and for other load types; clients then fall back to
+	// sets logged before migration 0029 and for other load types; clients then fall back to
 	// parsing WeightSetup.
 	PlateSetup *PlateSetup `json:"plate_setup" gorm:"type:jsonb;serializer:json"`
 }
