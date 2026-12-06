@@ -179,7 +179,6 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await sheet.getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
     await sheet.getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
     await expect(sheet.getByText('225 lb', { exact: true })).toBeVisible(); // 45 lb bar + 2 x 45 per side
-    await expect(sheet.getByRole('spinbutton', { name: 'Weight (lb)' })).toHaveValue('225');
     await sheet.getByRole('button', { name: 'Done' }).click();
     await expect(sheet).toBeHidden();
     await expect(setupCard(page)).toHaveAccessibleName(/^Weight 225 pounds/);
@@ -285,8 +284,9 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('button', { name: 'Save Set 1', exact: true })).toBeVisible();
     await setupCard(page).click();
     const sheet = page.getByRole('dialog', { name: 'Weight & setup · Back Squat' });
-    await sheet.getByRole('spinbutton', { name: 'Weight (lb)' }).fill('110');
-    await sheet.getByRole('spinbutton', { name: 'Weight (lb)' }).press('Enter');
+    // Plate-loaded: no weight to type. 100 is 25 + 2.5 a side; a 5 each side makes 110.
+    await expect(sheet.getByRole('spinbutton')).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Add a 5 lb plate each side' }).click();
     await sheet.getByRole('button', { name: 'Done' }).click();
     await expect(setupCard(page)).toHaveAccessibleName(/^Weight 110 pounds/);
 

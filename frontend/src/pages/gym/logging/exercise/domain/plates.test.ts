@@ -7,7 +7,6 @@ import {
     loadFromPlates,
     parseLegacyPlates,
     plateConfigFor,
-    plateMismatch,
     platesForWeight,
     plateSetupText,
     platesOfSet,
@@ -145,12 +144,6 @@ describe("plate helpers", () => {
 
     it("stacks heaviest first", () => {
         expect(plateStack({ 10: 1, 45: 2 })).toEqual([45, 45, 10]);
-    });
-
-    it("flags a weight that doesn't match its plates", () => {
-        expect(plateMismatch(140, 135)).toBe(5);
-        expect(plateMismatch(135, 135)).toBeNull();
-        expect(plateMismatch(135.2, 135)).toBeNull();
     });
 });
 

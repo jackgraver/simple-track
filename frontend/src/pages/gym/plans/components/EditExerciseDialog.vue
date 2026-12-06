@@ -128,7 +128,11 @@ const submit = async () => {
             </Field>
             <Field
                 label="Your weight increase (lb)"
-                :hint="`Added when every set hits the rollover, and the +/− step. Empty uses ${DEFAULT_WEIGHT_STEP_LBS}; 10 is 5 a side on a barbell.`"
+                :hint="
+                    plateLoaded
+                        ? `Added when every set hits the rollover. Empty uses ${DEFAULT_WEIGHT_STEP_LBS}; 10 is 5 a side on a barbell.`
+                        : `Added when every set hits the rollover, and the +/− step. Empty uses ${DEFAULT_WEIGHT_STEP_LBS}.`
+                "
             >
                 <NumberField
                     v-model="weightStep"

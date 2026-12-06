@@ -84,8 +84,6 @@ export type ExerciseLoggingSessionViewModel = {
     currentPlates: PlateCounts;
     /** Base weight and per-side/total, null when the exercise isn't plate-loaded. */
     plateConfig: PlateConfig | null;
-    /** What `currentPlates` add up to, null when the exercise isn't plate-loaded. */
-    plateLoad: number | null;
     notes: string;
     weightProgression: WeightProgression | null;
     /** The draft's side (bilateral: the exercise) has a set today, so the go up / stay choice is closed. */
@@ -109,7 +107,7 @@ export type ExerciseLoggingSessionViewModel = {
     editSet: (setIndex: number) => void;
     cancelEditingSet: () => void;
     goBackToList: () => void;
-    /** Set the plates; the weight stays as it is (it may be a deliberate mismatch). */
+    /** Set the plates (plate-loaded exercises); the weight becomes what they make. */
     updatePlates: (plates: PlateCounts) => void;
     /** Before the first set: go up to the earned weight, or stay at last session's. Reversible. */
     chooseWeightProgression: (choice: "up" | "stay") => void;
@@ -246,26 +244,37 @@ export function useExerciseLoggingSession(options: {
 
     const exercise = computed(() => exerciseGroup.value?.planned ?? exerciseGroup.value?.logged?.exercise ?? null);
     const plateConfig = computed(() => plateConfigFor(exercise.value));
-    const plateLoad = computed(() => (plateConfig.value ? loadFromPlates(plateConfig.value, currentPlates.value) : null));
     const weightIncrement = computed(() => weightStepFor(exercise.value));
 
     /**
-     * Plates follow the weight: after any weight change (a step, a typed weight, the automatic
-     * increase or going back from it) load that weight, moving as few plates as possible. A weight
-     * that can't be loaded gets the nearest plates, and the screen shows the difference.
+     * Plate-loaded exercises: the weight is always what the plates make. A weight that comes from
+     * elsewhere (history, the automatic increase, going back from it) is loaded onto the plates,
+     * moving as few as possible, and becomes the nearest weight they can make. `keepPlates`: the
+     * plates are given (a set's own), so only the weight follows.
      */
-    const syncPlatesToWeight = () => {
+    const loadWeight = (keepPlates = false) => {
         const config = plateConfig.value;
-        if (!config || loadFromPlates(config, currentPlates.value) === currentWeight.value) return;
-        currentPlates.value = platesForWeight(currentWeight.value, config, currentPlates.value).plates;
+        if (!config) return;
+        if (!keepPlates && loadFromPlates(config, currentPlates.value) !== currentWeight.value) {
+            currentPlates.value = platesForWeight(currentWeight.value, config, currentPlates.value).plates;
+        }
+        currentWeight.value = loadFromPlates(config, currentPlates.value);
     };
 
-    /** Take a set's plates into the draft, after its weight. A set without stored plates gets them
-     *  worked out from its weight; plates that don't match their weight are kept, so the mismatch
-     *  stays visible. */
+    /** Take a set's plates into the draft, after its weight; a set without stored plates gets them
+     *  worked out from its weight. */
     const takePlates = (plates: PlateCounts | null) => {
         currentPlates.value = plates ?? {};
-        if (!plates) syncPlatesToWeight();
+        loadWeight(plates != null);
+    };
+
+    /** The automatic increase as the plates can make it (a 2.5 lb step needs 1.25 lb plates);
+     *  none when they can't go up at all. */
+    const fitProgression = (p: WeightProgression | null): WeightProgression | null => {
+        const config = plateConfig.value;
+        if (!p || !config) return p;
+        const nextWeight = platesForWeight(p.nextWeight, config, platesForWeight(p.previousWeight, config).plates).load;
+        return nextWeight > p.previousWeight ? { ...p, nextWeight, increase: nextWeight - p.previousWeight } : null;
     };
 
     const setupForSave = (): Pick<SetFields, "weight_setup" | "plate_setup"> => {
@@ -340,10 +349,10 @@ export function useExerciseLoggingSession(options: {
         // sides differed there (so the left starts where the left finished, not at the weaker right).
         const start = side ? startsBySide.value?.[side] : null;
         if (!side || !start || sideStartedToday(side)) return;
-        weightProgression.value = start.progression;
-        currentWeight.value = start.progression?.nextWeight ?? start.weight;
+        weightProgression.value = fitProgression(start.progression);
+        currentWeight.value = weightProgression.value?.nextWeight ?? start.weight;
         currentPlates.value = start.plates ?? {};
-        syncPlatesToWeight();
+        loadWeight();
     };
 
     /** Has `side` (bilateral: anything) been logged today? Once it has, its weight is the draft's to carry. */
@@ -382,14 +391,14 @@ export function useExerciseLoggingSession(options: {
         const { weight, plates } = initialWeight(group.logged?.sets, previousForProgression);
         weightProgression.value =
             (group.logged?.sets?.length ?? 0) === 0
-                ? getWeightProgression(previousForProgression, group.previous?.exercise?.rep_rollover, weightIncrement.value)
+                ? fitProgression(getWeightProgression(previousForProgression, group.previous?.exercise?.rep_rollover, weightIncrement.value))
                 : null;
         // No history: a plate-loaded lift starts on the empty bar, the least it can weigh.
         currentWeight.value = weightProgression.value?.nextWeight ?? (weight || (plateConfig.value?.base ?? 0));
         // Start from that set's plates; the automatic increase (or a set with no plates) then loads
         // today's weight from them.
         currentPlates.value = plates ?? {};
-        syncPlatesToWeight();
+        loadWeight();
         // Kept even with sets logged today, so a side not yet started after a reload mid-session still
         // opens at its own weight (applyCarriedSideWeight skips sides that already have a set today).
         startsBySide.value = sideStarts(group.previous?.sets, group.previous?.exercise?.rep_rollover, weightIncrement.value);
@@ -477,7 +486,7 @@ export function useExerciseLoggingSession(options: {
         if (value === currentWeight.value) return;
         draftDirty.value = true;
         currentWeight.value = value;
-        syncPlatesToWeight();
+        loadWeight();
         if (setBeforeDraft(loggedSets.value, currentSide.value)) return;
         seedReps();
     };
@@ -777,8 +786,11 @@ export function useExerciseLoggingSession(options: {
     };
 
     const updatePlates = (plates: PlateCounts) => {
+        const config = plateConfig.value;
+        if (!config) return;
         currentPlates.value = cleanPlates(plates);
         draftDirty.value = true;
+        updateWeightAndDefaultReps(loadFromPlates(config, currentPlates.value));
     };
 
     // Keeps `weightProgression` so the choice can be flipped back until the first set is logged.
@@ -799,7 +811,6 @@ export function useExerciseLoggingSession(options: {
         currentReps,
         currentPlates,
         plateConfig,
-        plateLoad,
         notes,
         weightProgression,
         draftSideStarted,

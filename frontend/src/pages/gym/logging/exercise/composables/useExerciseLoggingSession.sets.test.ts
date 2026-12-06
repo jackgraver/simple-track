@@ -33,7 +33,7 @@ const DATE = "2026-11-22";
 const BENCH = 7;
 const KEY = workoutKeys.days.day(DATE);
 
-const exercise: Exercise = { ID: BENCH, name: "Bench", rep_rollover: 10, cues: "", created_at: "", updated_at: "" };
+const exercise: Exercise = { ID: BENCH, name: "Bench", rep_rollover: 10, cues: "", load_type: "free_weights", created_at: "", updated_at: "" };
 const set = (ID: number, client_id: string | null, reps = 8): LoggedSet => ({
     ID,
     client_id,
@@ -423,7 +423,7 @@ describe("an exercise opened before its history is cached", () => {
     it("fills the draft from last session once the history arrives", async () => {
         qc.setQueryData(KEY, day(logged([])));
         const s = openSession();
-        expect(s.currentWeight).toBe(45); // no history: the empty bar
+        expect(s.currentWeight).toBe(0);
 
         const withHistory = day(logged([]));
         withHistory.planned_exercises![0]!.previous = logged([set(1, "p0", 6), set(2, "p1", 6)]);
@@ -442,7 +442,7 @@ describe("an exercise opened before its history is cached", () => {
         withHistory.planned_exercises![0]!.previous = logged([set(1, "p0", 6)]);
         qc.setQueryData(KEY, withHistory);
         await nextTick();
-        expect(s.currentWeight).toBe(45);
+        expect(s.currentWeight).toBe(0);
         expect(s.currentReps).toBe(5);
     });
 });
@@ -624,7 +624,6 @@ describe("plates follow the weight", () => {
         expect(s.weightProgression?.nextWeight).toBe(140);
         expect(s.currentWeight).toBe(140);
         expect(s.currentPlates).toEqual({ 45: 1, 2.5: 1 });
-        expect(s.plateLoad).toBe(140);
 
         s.chooseWeightProgression("stay");
         expect(s.currentWeight).toBe(135);
@@ -683,12 +682,30 @@ describe("plates follow the weight", () => {
         );
     });
 
-    it("keeps hand-picked plates that don't match the weight", async () => {
+    it("the plates set the weight", async () => {
         const s = openWith(lastTime(135, { 45: 1 }));
         await nextTick();
         s.updatePlates({ 45: 1, 25: 1 });
-        expect(s.currentWeight).toBe(140);
-        expect(s.plateLoad).toBe(185);
+        expect(s.currentWeight).toBe(185);
+        expect(s.currentPlates).toEqual({ 45: 1, 25: 1 });
+    });
+
+    it("a weight the plates can't make becomes the nearest they can", async () => {
+        // An old set at 137.5 (no stored plates), no increase earned.
+        const previous = lastTime(137.5, null);
+        previous.sets = previous.sets.map((x) => ({ ...x, reps: 5 }));
+        const s = openWith(previous);
+        await nextTick();
+        expect(s.currentWeight).toBe(135);
+        expect(s.currentPlates).toEqual({ 45: 1 });
+    });
+
+    it("an increase the plates can't make is no increase", async () => {
+        // +2.5 total is 1.25 a side: there's no such plate.
+        const s = openWith(lastTime(135, { 45: 1 }), { ...barbell, weight_step: 2.5 });
+        await nextTick();
+        expect(s.weightProgression).toBeNull();
+        expect(s.currentWeight).toBe(135);
     });
 
     it("sends no plates for an exercise that isn't plate-loaded", async () => {

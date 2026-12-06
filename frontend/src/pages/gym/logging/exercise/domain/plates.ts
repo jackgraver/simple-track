@@ -212,12 +212,6 @@ export function platesForWeight(
     return result(aboveLoad - target < target - belowLoad ? above : below, false);
 }
 
-/** Logged weight minus what the plates add up to, or null when they agree (within 0.25 lb). */
-export function plateMismatch(weight: number, load: number): number | null {
-    const delta = round2(weight - load);
-    return Math.abs(delta) > 0.25 ? delta : null;
-}
-
 /** "45 + 25 + 2×10", heaviest first; "" for no plates. */
 export function formatPlates(plates: PlateCounts): string {
     return sortedKeys(plates)

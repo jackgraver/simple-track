@@ -3,15 +3,13 @@ import { computed, ref } from "vue";
 import { Badge, Button, Field, NumberField } from "~/shared/ui";
 import type { MachineSetting } from "~/types/workout";
 import { overloadReason, type OverloadStatus } from "../domain/liveLogging";
-import { loadFromPlates, plateMismatch, type PlateConfig, type PlateCounts, platesForWeight } from "../domain/plates";
+import type { PlateConfig, PlateCounts } from "../domain/plates";
 import PlatePicker from "../components/PlatePicker.vue";
 
-/** `plates` is {} for exercises that aren't plate-loaded. */
-export type WeightSheetResult = { action: "set"; weight: number; plates: PlateCounts };
+export type WeightSheetResult = { action: "plates"; plates: PlateCounts } | { action: "weight"; weight: number };
 
 // Weight and everything that depends on it, in one sheet: reachable from the screen, never in the way.
-// Plate-loaded lifts lead with the plates: tapping plates sets the weight. Typing a weight loads the
-// nearest plates; one the plates can't make is kept as typed, with the difference shown.
+// Plate-loaded lifts are set by their plates only; everything else by typing the weight.
 const props = defineProps<{
     weight: number;
     step: number;
@@ -25,52 +23,23 @@ const props = defineProps<{
 
 const draft = ref(props.weight);
 const draftPlates = ref<PlateCounts>({ ...props.plates });
-const valid = computed(() => Number.isFinite(draft.value) && draft.value >= 0);
+const valid = computed(() => props.plateConfig != null || (Number.isFinite(draft.value) && draft.value >= 0));
 const reason = computed(() => overloadReason(props.overload));
-
-const load = computed(() => (props.plateConfig ? loadFromPlates(props.plateConfig, draftPlates.value) : null));
-const mismatch = computed(() => (load.value == null ? null : plateMismatch(draft.value, load.value)));
-
-const setPlates = (plates: PlateCounts) => {
-    draftPlates.value = plates;
-    if (props.plateConfig) draft.value = loadFromPlates(props.plateConfig, plates);
-};
-const setWeight = (value: number | null | undefined) => {
-    draft.value = value ?? 0;
-    if (props.plateConfig && valid.value) {
-        // From the plates the sheet opened with, not the draft's: typing "1", "14", "145" passes
-        // through weights that would strip the bar.
-        draftPlates.value = platesForWeight(draft.value, props.plateConfig, props.plates).plates;
-    }
-};
 
 const done = () => {
     if (!valid.value) return;
-    props.onResolve?.({ action: "set", weight: draft.value, plates: draftPlates.value });
+    props.onResolve?.(
+        props.plateConfig ? { action: "plates", plates: draftPlates.value } : { action: "weight", weight: draft.value },
+    );
 };
 </script>
 
 <template>
     <div class="flex w-full min-w-0 flex-col gap-5">
-        <PlatePicker v-if="plateConfig" :plates="draftPlates" :config="plateConfig" @update:plates="setPlates" />
-        <Field label="Weight (lb)">
-            <NumberField
-                :model-value="draft"
-                label="weight"
-                :step="step"
-                :min="0"
-                :decimals="1"
-                :size="plateConfig ? 'md' : 'lg'"
-                unit="lb"
-                @update:model-value="setWeight"
-            />
+        <PlatePicker v-if="plateConfig" v-model:plates="draftPlates" :config="plateConfig" />
+        <Field v-else label="Weight (lb)">
+            <NumberField v-model="draft" label="weight" :step="step" :min="0" :decimals="1" size="lg" unit="lb" />
         </Field>
-        <div v-if="mismatch != null && load != null" class="-mt-3 flex flex-wrap items-center gap-2">
-            <p class="m-0 text-sm text-warn">
-                Plates make {{ load }} lb ({{ mismatch > 0 ? "+" : "−" }}{{ Math.abs(mismatch) }} lb logged)
-            </p>
-            <Button variant="ghost" size="sm" @click="draft = load">Use {{ load }} lb</Button>
-        </div>
         <p class="m-0 text-sm text-fg-muted">{{ reason }}</p>
         <section class="flex flex-col gap-2">
             <p class="m-0 flex items-center gap-2 text-xs font-semibold tracking-wide text-fg-muted uppercase">

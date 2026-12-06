@@ -12,7 +12,7 @@ import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext
 import { formatSets } from "../../domain/formatSets";
 import { findBlockExercise, parseBlockRef, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
 import { previousRepsForSetAtWeight } from "../domain/loggedSetDefaults";
-import { formatPlates, plateMismatch } from "../domain/plates";
+import { formatPlates } from "../domain/plates";
 import { overloadStatus, plannedSetCount, visibleMachineSettings } from "../domain/liveLogging";
 import {
     completePairCount,
@@ -85,15 +85,13 @@ const repRollover = computed(() => {
 });
 const plates = computed(() => {
     const config = session.plateConfig;
-    if (!config || session.plateLoad == null) return null;
+    if (!config) return null;
     const perSide = config.mode === "per_side";
     const text = formatPlates(session.currentPlates);
     return {
         plates: session.currentPlates,
         perSide,
         text: text ? `${text}${perSide ? " a side" : ""}` : config.base > 0 ? "Empty bar" : "No plates",
-        mismatch: plateMismatch(session.currentWeight, session.plateLoad),
-        load: session.plateLoad,
     };
 });
 
@@ -326,12 +324,8 @@ const openWeightSheet = async () => {
         },
     });
     if (result == null) return;
-    // Weight first (it moves the plates to match), then the sheet's plates, which win: they may be
-    // a deliberate mismatch.
-    session.commitWeightFromInput(result.weight);
-    if (session.plateConfig && formatPlates(result.plates) !== formatPlates(session.currentPlates)) {
-        session.updatePlates(result.plates);
-    }
+    if (result.action === "plates") session.updatePlates(result.plates);
+    else session.commitWeightFromInput(result.weight);
 };
 
 const openProgression = () => {

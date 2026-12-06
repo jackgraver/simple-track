@@ -17,15 +17,8 @@ const props = defineProps<{
     /** Last session's sets, e.g. "100 lb × 10, 10, 9"; empty when there's no history. */
     lastTime: string;
     machineSettings: MachineSetting[];
-    /** Plate-loaded lifts only (null otherwise): the plates, their text, and how far the weight is
-     *  off what they make (null when it matches). */
-    plates: {
-        plates: PlateCounts;
-        perSide: boolean;
-        text: string;
-        mismatch: number | null;
-        load: number;
-    } | null;
+    /** Plate-loaded lifts only, null otherwise. */
+    plates: { plates: PlateCounts; perSide: boolean; text: string } | null;
     cues: string;
     /** Earned increase still open to change (before the first set); null hides the choice. */
     progression: WeightProgression | null;
@@ -89,7 +82,6 @@ const lastLine = computed(() => {
                         <span class="text-2xs tracking-wide text-fg-muted uppercase">Plates</span>
                         <span class="text-lg font-semibold text-fg tabular-nums">{{ plates.text }}</span>
                     </span>
-                    <Badge v-if="plates.mismatch != null" tone="warn" class="ml-auto shrink-0">Plates make {{ plates.load }}</Badge>
                 </span>
                 <span class="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     <span v-for="s in machineSettings" :key="s.label" class="flex flex-col rounded-control bg-surface-2 px-3 py-2">
@@ -123,9 +115,7 @@ const lastLine = computed(() => {
                         <Badge v-for="s in machineSettings.slice(0, 3)" :key="s.label" variant="outline">
                             {{ s.label }} {{ s.value.trim() || "—" }}
                         </Badge>
-                        <Badge v-if="plates" variant="outline" :tone="plates.mismatch != null ? 'warn' : 'neutral'">
-                            {{ plates.text }}{{ plates.mismatch != null ? ` (makes ${plates.load})` : "" }}
-                        </Badge>
+                        <Badge v-if="plates" variant="outline">{{ plates.text }}</Badge>
                     </span>
                     <ChevronRight class="size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
                 </span>
