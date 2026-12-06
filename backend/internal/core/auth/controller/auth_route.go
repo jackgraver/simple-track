@@ -34,7 +34,7 @@ func Register(c *gin.Context, service *services.AuthService, cookie CookieConfig
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16*1024)
 	var req RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
 		return
 	}
 
@@ -200,7 +200,7 @@ type updateProfileRequest struct {
 func UpdateCurrentUser(c *gin.Context, service *services.AuthService, userID uint) {
 	var req updateProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
 		return
 	}
 	if req.BirthYear == nil && req.ProfileColor == nil {

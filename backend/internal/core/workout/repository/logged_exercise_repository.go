@@ -27,23 +27,29 @@ func liveLoggedExerciseConflict() clause.OnConflict {
 
 // upsertLoggedExercise returns the live logged_exercise for (log block, exercise), inserting it if
 // missing. Safe under concurrency: the unique index decides which insert wins and the loser reads
-// the winner's row.
+// the winner's row. When the winner's row is deleted between the insert and the read (a racing
+// DeleteSet of its last set), the insert runs again.
 func upsertLoggedExercise(ctx context.Context, tx *gorm.DB, workoutLogID, blockID, exerciseID uint, notes string) (uint, bool, error) {
-	le := models.LoggedExercise{WorkoutLogID: workoutLogID, LogBlockID: &blockID, ExerciseID: exerciseID, Notes: notes}
-	res := tx.Omit(clause.Associations).Clauses(liveLoggedExerciseConflict()).Create(&le)
-	if res.Error != nil {
-		return 0, false, res.Error
+	for attempt := 0; attempt < 5; attempt++ {
+		le := models.LoggedExercise{WorkoutLogID: workoutLogID, LogBlockID: &blockID, ExerciseID: exerciseID, Notes: notes}
+		res := tx.Omit(clause.Associations).Clauses(liveLoggedExerciseConflict()).Create(&le)
+		if res.Error != nil {
+			return 0, false, res.Error
+		}
+		if res.RowsAffected == 1 && le.ID != 0 {
+			return le.ID, true, nil
+		}
+		var existing []uint
+		if err := tx.Model(&models.LoggedExercise{}).Scopes(database.Owned(ctx)).
+			Where("log_block_id = ? AND exercise_id = ?", blockID, exerciseID).
+			Limit(1).Pluck("id", &existing).Error; err != nil {
+			return 0, false, err
+		}
+		if len(existing) == 1 {
+			return existing[0], false, nil
+		}
 	}
-	if res.RowsAffected == 1 && le.ID != 0 {
-		return le.ID, true, nil
-	}
-	var existing models.LoggedExercise
-	if err := tx.Select("id").Scopes(database.Owned(ctx)).
-		Where("log_block_id = ? AND exercise_id = ?", blockID, exerciseID).
-		First(&existing).Error; err != nil {
-		return 0, false, err
-	}
-	return existing.ID, false, nil
+	return 0, false, errors.New("logged exercise kept disappearing while upserting it")
 }
 
 // requireOwnLogAndExercise is the up-front check for requests that name a workout log and an
