@@ -176,6 +176,21 @@ export const test = base.extend<Fixtures & Options, { stack: WorkerStack }>({
           ? route.fulfill({ status: 200, contentType: 'text/css', body: '' })
           : route.abort('blockedbyclient'),
     );
+
+    // Chrome cancels in-flight requests with ERR_NETWORK_CHANGED when any host interface changes
+    // (docker starting elsewhere), which blanks the page if a JS chunk is hit. Node isn't affected.
+    // /api stays on Chrome so the network-failure tests still see real failures.
+    await context.route(
+      (url) => url.href.startsWith(baseURL!) && !url.pathname.startsWith('/api/'),
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        try {
+          return await route.fulfill({ response: await route.fetch() });
+        } catch {
+          return route.fallback();
+        }
+      },
+    );
     await use(context);
   },
 
