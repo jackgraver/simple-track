@@ -33,4 +33,9 @@ test('rank the Want to list from the card menu, and the order persists', { tag: 
   await page.getByRole('link', { name: 'Back' }).click();
   await expect(page.getByLabel('Sort by')).toHaveValue('priority');
   await expect(titles).toHaveText(['Charlie', 'Alpha', 'Bravo']);
+
+  // Search results come back by relevance, so they carry no ranks to show or move.
+  await page.getByLabel('Search title or creator').fill('Bravo');
+  await expect(titles).toHaveText(['Bravo']);
+  await expect(page.getByRole('button', { name: 'Reorder Bravo' })).toHaveCount(0);
 });

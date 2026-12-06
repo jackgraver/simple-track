@@ -124,7 +124,8 @@ function load() {
     void statsQuery.refetch();
 }
 
-const ranking = computed(() => status.value === "planned" && sort.value === "priority");
+// A search comes back in relevance order, not by rank, so it can't show or change ranks.
+const ranking = computed(() => status.value === "planned" && sort.value === "priority" && !params.value.q);
 const isDesktop = useIsDesktop();
 const { movingId, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDragStart, onDragOver, onDragEnd, onDrop } =
     useRankedReorder(items, params);
