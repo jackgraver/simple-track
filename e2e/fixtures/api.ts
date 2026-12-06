@@ -133,7 +133,7 @@ export class Api {
 
   /** The day's log blocks, in order (`GET /workout/logs/previous`). */
   async logBlocks(date: string) {
-    const r = await this.get<{ blocks: { id: number; type: string; label: string; done_at: string | null }[] }>(
+    const r = await this.get<{ blocks: { id: number; type: string; label: string; done_at: string | null; skipped_exercise_ids?: number[] }[] }>(
       `/workout/logs/previous?date=${date}`,
     );
     return r.blocks;

@@ -283,7 +283,7 @@ const onMenu = async (key: string) => {
                         @hover="hovered = $event"
                         @select="(i) => steps[i] && toggle(steps[i])"
                     />
-                    <ol class="-mx-2 m-0 flex list-none flex-col p-0">
+                    <ol id="today-steps" class="-mx-2 m-0 flex list-none flex-col p-0">
                         <template v-for="(s, i) in steps" :key="s.key">
                         <ListRow
                             flush

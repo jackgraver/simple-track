@@ -23,7 +23,7 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('heading', { name: 'Legs', level: 1 })).toBeVisible();
     await expect(page.getByText(/block done/)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Done with this block' })).toHaveCount(0);
-    await expect(stepRow(page, 'Lifts')).toHaveAccessibleName(/^Lifts , up next\s*1 of 4 exercises · 1 set$/);
+    await expect(stepRow(page, 'Lifts')).toHaveAccessibleName(/^Lifts , up next\s*1 of 4 done$/);
     await expect(stepRow(page, 'Lifts')).toHaveAttribute('aria-expanded', 'true');
 
     await expect(stepRow(page, 'Back Squat')).toHaveAccessibleName(/^Back Squat , done\s*100 lb × 8$/);
@@ -89,15 +89,9 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await saved;
     await page.getByRole('button', { name: 'Finish Leg Curl' }).click();
 
-    // 100x8 + 100x8 + 80x10 + 200x12 + 50x10 = 5,300 lb over 5 sets and 48 reps.
     const expectComplete = async () => {
       await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible();
       await expect(page.getByText(/block done/)).toHaveCount(0);
-      const summary = page.getByRole('region', { name: 'Session summary' });
-      await expect(summary.getByRole('definition').first()).toHaveText(/^5,300\s*lb$/);
-      await expect(summary).toContainText(/Sets\s*5\s*48 reps/);
-      await expect(summary.getByRole('listitem')).toHaveCount(4);
-      await expect(summary.getByRole('listitem').filter({ hasText: 'Leg Curl' })).toContainText('Top set 50 lb × 10');
     };
     await expectComplete();
     await page.reload();
@@ -108,6 +102,15 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await expect(page).toHaveURL(/\/gym(\?.*)?$/);
     await done;
     expect((await api.logBlocks(TODAY))[0]?.done_at).toBeTruthy();
+
+    // 5 sets, 48 reps; the summary lives on the Today card now.
+    const summary = page.getByRole('region', { name: 'Summary' });
+    await expect(summary).toContainText(/Sets\s*5\s*48 reps/);
+    await expect(page.locator('[id^="today-block-"]').getByRole('listitem').filter({ hasText: 'Leg Curl' })).toContainText('Top set 50 lb × 10');
+
+    await page.goto('/gym/logging');
+    await expect(page.getByRole('heading', { name: 'Workout complete' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Back to Gym' })).toBeVisible();
   });
 
   test('finish workout with a lone block part done: the dialog lists what is left, and finishing marks it done', async ({ page, api }) => {
@@ -117,13 +120,15 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await page.getByRole('button', { name: 'Finish workout' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Finish workout?' });
-    await expect(dialog).toContainText('Still left in Lifts');
+    await expect(dialog).toContainText('These 3 will be marked skipped');
     await expect(dialog).not.toContainText(LEGS.squat.name);
     const done = waitForApi(page, 'PATCH /workout/logs/blocks/:id');
     await dialog.getByRole('button', { name: 'Finish anyway' }).click();
     await expect(page).toHaveURL(/\/gym(\?.*)?$/);
     await done;
-    expect((await api.logBlocks(TODAY))[0]?.done_at).toBeTruthy();
+    const [lifts] = await api.logBlocks(TODAY);
+    expect(lifts?.done_at).toBeTruthy();
+    expect(lifts?.skipped_exercise_ids).toEqual(expect.arrayContaining([LEGS.rdl.id, LEGS.legPress.id, LEGS.legCurl.id]));
   });
 
   test('finish workout with one block left: the dialog lists what is left in it', async ({ page, api }) => {
@@ -135,7 +140,7 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await page.getByRole('button', { name: 'Finish workout' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Finish workout?' });
-    await expect(dialog).toContainText('Still left in Lifts');
+    await expect(dialog).toContainText('These 3 will be marked skipped');
     for (const ex of [LEGS.rdl, LEGS.legPress, LEGS.legCurl]) await expect(dialog).toContainText(ex.name);
     await expect(dialog).not.toContainText(LEGS.squat.name);
     await expect(dialog).not.toContainText('Warmup');
@@ -151,8 +156,8 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
     await page.getByRole('button', { name: 'Finish workout' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Finish workout?' });
-    await expect(dialog).toContainText("These 2 blocks aren't done");
-    await expect(dialog).toContainText('Lifts');
+    await expect(dialog).toContainText('These 4 will be marked skipped');
+    await expect(dialog).toContainText(LEGS.rdl.name);
     await expect(dialog).toContainText('Bike');
     await expect(dialog).not.toContainText('Warmup');
 

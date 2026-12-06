@@ -18,16 +18,13 @@ const planHeading = (page: Page, name: string) => page.getByRole('heading', { le
 const tile = (page: Page, weekday: string) =>
   page.getByRole('list', { name: 'Days this week' }).getByRole('link', { name: new RegExp(`^${weekday},`) });
 const changeButton = (page: Page) => page.getByRole('button', { name: 'Change workout' });
-const blocksList = (page: Page) => page.locator('#today-steps');
+const blockRows = (page: Page) => page.locator('#today-steps > li:not([id^="today-block-"])');
+const blocksStatus = (page: Page, text: string) =>
+  page.getByRole('region', { name: 'Blocks' }).getByText(text, { exact: true });
 
 async function openHome(page: Page, query = '') {
   await page.goto(`/gym${query}`);
   await expect(page.getByRole('list', { name: 'Days this week' })).toBeVisible();
-}
-
-async function showBlocks(page: Page) {
-  await page.getByRole('button', { name: 'Show blocks' }).click();
-  await expect(page.getByRole('button', { name: 'Hide blocks' })).toHaveAttribute('aria-expanded', 'true');
 }
 
 /** Pick an entry from the Today card's plan menu ("Change" or "Train anyway") and wait for the write. */
@@ -44,10 +41,10 @@ test.describe('gym home: today card', { tag: ['@gym'] }, () => {
     await openHome(page);
     await expect(page.getByText('Today · Thursday, Jan 15', { exact: true })).toBeVisible();
     await expect(planHeading(page, 'Legs')).toBeVisible();
-    await expect(page.getByText('4 lifts · Bike', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Start workout' })).toBeVisible();
-    await showBlocks(page);
-    await expect(blocksList(page).getByRole('listitem')).toHaveText([
+    await expect(page.getByRole('heading', { name: 'What to expect' })).toHaveCount(0); // nothing logged before
+    await expect(blocksStatus(page, '2 blocks')).toBeVisible();
+    await expect(blockRows(page)).toHaveText([
       /^1\s*Lifts\s*\(up next\)\s*4 exercises$/,
       /^2\s*Bike · Cardio\s*10 min planned$/,
     ]);
@@ -57,20 +54,21 @@ test.describe('gym home: today card', { tag: ['@gym'] }, () => {
     await api.logSet({ exerciseId: 9, reps: 8, weight: 100, date: TODAY });
     await openHome(page);
     await expect(page.getByRole('link', { name: 'Continue workout' })).toBeVisible();
-    await expect(page.getByText('In progress', { exact: true })).toBeVisible();
-    await expect(page.getByText('0 of 1', { exact: true })).toBeVisible();
-    await showBlocks(page);
-    await expect(blocksList(page).getByRole('listitem')).toHaveText([/^1\s*Lifts\s*\(up next\)\s*1 of 4 exercises · 1 set$/]);
+    await expect(page.getByRole('heading', { name: 'So far' })).toBeVisible();
+    await expect(blocksStatus(page, '0 of 1 done')).toBeVisible();
+    await expect(blockRows(page)).toHaveText([/^1\s*Lifts\s*\(up next\)\s*1 of 4 done$/]);
+    await expect(page.locator('[id^="today-block-"]')).toContainText('Top set 100 lb × 8');
   });
 
-  test('complete: every block done -> Review workout, All done, 1 of 1', async ({ page, api }) => {
+  test('complete: every block done -> Review workout, All done, the summary, no Change', async ({ page, api }) => {
     for (const id of LEGS) await api.logSet({ exerciseId: id, reps: 8, weight: 100, date: TODAY });
     const [lifts] = await api.logBlocks(TODAY);
     await api.setLogBlockDone(lifts!.id);
     await openHome(page);
     await expect(page.getByRole('link', { name: 'Review workout' })).toBeVisible();
-    await expect(page.getByText('All done', { exact: true })).toBeVisible();
-    await expect(page.getByText('1 of 1', { exact: true })).toBeVisible();
+    await expect(blocksStatus(page, 'All done')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Change workout' })).toHaveCount(0);
   });
 
   test('Start workout opens the logging page with today\'s plan', async ({ page }) => {
@@ -89,14 +87,14 @@ test.describe('gym home: plan switching', { tag: ['@gym'] }, () => {
     await switchTo(page, 'Change workout', 'Push');
     await expect(page.getByText('Push added')).toBeVisible();
     await expect(planHeading(page, 'Legs + Push')).toBeVisible();
-    await expect(page.getByText('4 lifts · 4 lifts', { exact: true })).toBeVisible();
+    await expect(blocksStatus(page, '2 blocks')).toBeVisible();
     await switchTo(page, 'Change workout', /^Legs/);
     await expect(page.getByText('Legs removed')).toBeVisible();
     await expect(planHeading(page, 'Push')).toBeVisible();
-    await expect(page.getByText('4 lifts · swapped from Legs', { exact: true })).toBeVisible();
+    await expect(blocksStatus(page, '1 block')).toBeVisible();
     await page.reload();
     await expect(planHeading(page, 'Push')).toBeVisible();
-    await expect(page.getByText('4 lifts · swapped from Legs', { exact: true })).toBeVisible();
+    await expect(blocksStatus(page, '1 block')).toBeVisible();
     await expect(tile(page, 'Thursday')).toHaveAccessibleName(/, Legs, planned$/);
   });
 
@@ -105,22 +103,20 @@ test.describe('gym home: plan switching', { tag: ['@gym'] }, () => {
     await switchTo(page, 'Change workout', 'Make it a rest day');
     await expect(page.getByText('Marked as a rest day')).toBeVisible();
     await expect(planHeading(page, 'Rest day')).toBeVisible();
-    await expect(page.getByText('Next up: Push, Monday', { exact: true })).toBeVisible();
     await page.reload();
     await expect(planHeading(page, 'Rest day')).toBeVisible();
-    await expect(page.getByText('Next up: Push, Monday', { exact: true })).toBeVisible();
 
     await switchTo(page, 'Train anyway', 'Legs');
     await expect(planHeading(page, 'Legs')).toBeVisible();
     await page.reload();
     await expect(planHeading(page, 'Legs')).toBeVisible();
-    await expect(page.getByText('4 lifts', { exact: true })).toBeVisible();
+    await expect(blocksStatus(page, '1 block')).toBeVisible();
   });
 
   test('data loss: swapping away and back keeps the logged set', async ({ page, api, db }) => {
     await api.logSet({ exerciseId: 9, reps: 8, weight: 100, date: TODAY });
     await openHome(page);
-    await expect(page.getByText('0 of 1', { exact: true })).toBeVisible();
+    await expect(blocksStatus(page, '0 of 1 done')).toBeVisible();
     await switchTo(page, 'Change workout', 'Push');
     await switchTo(page, 'Change workout', /^Legs/);
     await expect(planHeading(page, 'Push')).toBeVisible();
@@ -129,9 +125,8 @@ test.describe('gym home: plan switching', { tag: ['@gym'] }, () => {
     await expect(planHeading(page, 'Legs')).toBeVisible();
     await page.reload();
     await expect(planHeading(page, 'Legs')).toBeVisible();
-    await expect(page.getByText('0 of 1', { exact: true })).toBeVisible();
-    await showBlocks(page);
-    await expect(blocksList(page).getByRole('listitem').first()).toHaveText(/1 of 4 exercises · 1 set$/);
+    await expect(blocksStatus(page, '0 of 1 done')).toBeVisible();
+    await expect(blockRows(page).first()).toHaveText(/1 of 4 done$/);
     const { rows } = await db.query(`SELECT count(*)::int AS n FROM logged_sets WHERE deleted_at IS NULL`);
     expect(rows[0].n).toBe(1);
   });
@@ -156,7 +151,7 @@ test.describe('gym home: plan switching', { tag: ['@gym'] }, () => {
       await expect(planHeading(page, 'Legs')).toBeVisible();
       await page.reload();
       await expect(planHeading(page, 'Legs')).toBeVisible();
-      await expect(page.getByText('4 lifts', { exact: true })).toBeVisible();
+      await expect(blocksStatus(page, '1 block')).toBeVisible();
     });
 
     test('switch failure: the toast says "Couldn’t switch the plan", not the server error', async ({ page, e2e }) => {
@@ -178,7 +173,7 @@ test.describe('gym home: a day with two routines', { tag: ['@gym'] }, () => {
   test('the day runs both routines in the order they were added, and the week shows both', async ({ page }) => {
     await openHome(page);
     await expect(planHeading(page, 'Legs + Push')).toBeVisible();
-    await expect(page.getByText('4 lifts · 4 lifts', { exact: true })).toBeVisible();
+    await expect(blocksStatus(page, '2 blocks')).toBeVisible();
     await expect(tile(page, 'Thursday')).toHaveAccessibleName(/^Thursday, January 15, Legs \+ Push, planned$/);
     await page.getByRole('link', { name: 'Start workout' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Legs + Push' })).toBeVisible();
@@ -196,8 +191,7 @@ test.describe('gym home: a day with two routines', { tag: ['@gym'] }, () => {
     await expect(planHeading(page, 'Legs')).toBeVisible();
     await page.reload();
     await expect(planHeading(page, 'Legs')).toBeVisible();
-    await showBlocks(page);
-    await expect(blocksList(page).getByRole('listitem')).toHaveText([/4 exercises$/, /· 1 set$/]);
+    await expect(blockRows(page)).toHaveText([/4 exercises$/, /1 of \d+ done$/]);
     const { rows } = await db.query(`SELECT count(*)::int AS n FROM logged_sets WHERE deleted_at IS NULL`);
     expect(rows[0].n).toBe(1);
   });
@@ -268,13 +262,12 @@ test.describe('gym home: week strip', { tag: ['@gym'] }, () => {
     await expect(page).toHaveURL(/\/gym\?offset=-1$/);
     await expect(planHeading(page, 'Rest day')).toBeVisible();
     await expect(page.getByText('Tomorrow · Friday, Jan 16', { exact: true })).toBeVisible();
-    await expect(page.getByText('Next up: Push, Monday', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Next week' }).click();
     await tile(page, 'Monday').click();
     await expect(page).toHaveURL(/\/gym\?offset=-4$/);
     await expect(planHeading(page, 'Push')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'View plan' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'View plan' })).toHaveAttribute('href', /^\/gym\/plans\/\d+\/days\/1$/);
   });
 
   test('week paging: previous week shows its range, next week returns to This week', async ({ page }) => {

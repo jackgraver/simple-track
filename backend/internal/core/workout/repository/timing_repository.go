@@ -40,7 +40,7 @@ func TimedSets(ctx context.Context, f TimedSetsFilter) ([]TimedSetRow, error) {
 	var rows []TimedSetRow
 	err = f.scope(q, uid).
 		Order("workout_logs.id ASC, logged_sets.created_at ASC, logged_sets.id ASC").
-		Scan(&rows).Error
+		Find(&rows).Error
 	return rows, err
 }
 
@@ -75,6 +75,6 @@ func TimedCardio(ctx context.Context, f TimedSetsFilter) ([]TimedCardioRow, erro
 		Joins("JOIN workout_logs ON workout_logs.id = cardios.workout_log_id AND workout_logs.user_id = ? AND workout_logs.deleted_at IS NULL", uid).
 		Where("cardios.user_id = ? AND cardios.minutes > 0 AND cardios.deleted_at IS NULL", uid)
 	var rows []TimedCardioRow
-	err = f.scope(q, uid).Scan(&rows).Error
+	err = f.scope(q, uid).Find(&rows).Error
 	return rows, err
 }

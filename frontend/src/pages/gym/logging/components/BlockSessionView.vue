@@ -40,13 +40,15 @@ const allDone = computed(() => (steps.value.length > 0 && next.value === -1) || 
 const currentId = computed(() => steps.value[next.value]?.id ?? null);
 const finishedBefore = ref<boolean | null>(null);
 watch(
-    allDone,
-    (done) => {
-        if (finishedBefore.value === null && steps.value.length) finishedBefore.value = done;
-        else if (!done) finishedBefore.value = false;
+    steps,
+    (all) => {
+        if (finishedBefore.value === null && all.length) finishedBefore.value = all.every((s) => s.done || s.skipped);
     },
     { immediate: true },
 );
+watch(allDone, (done) => {
+    if (!done) finishedBefore.value = false;
+});
 const showComplete = computed(() => allDone.value && !finishedBefore.value);
 
 

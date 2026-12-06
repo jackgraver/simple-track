@@ -207,7 +207,8 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
     await expect(page.getByText('All 4 blocks done')).toBeVisible();
 
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Workout complete' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Workout complete' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Back to Gym' })).toBeVisible();
     for (const b of ['Warmup', 'Lifts', 'Accessories', 'Bike']) await expect(blockRow(page, b)).toHaveAccessibleName(new RegExp(`^${b} , done`));
 
     const { rows } = await db.query(
@@ -299,7 +300,7 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
 
       await expect(page).toHaveURL(/\/gym\/logging(\?.*)?$/);
       await page.reload();
-      await expect(blockRow(page, 'Lifts')).toHaveAccessibleName(/1 of 1 exercise · 1 set$/);
+      await expect(blockRow(page, 'Lifts')).toHaveAccessibleName(/1 of 1 done$/);
       await expect(blockSection(page, 'Lifts').getByRole('region', { name: 'Done' })).toContainText(FACE_PULL.name);
       expect(await count(db, `workout_plan_blocks`)).toBe(3);
     });
@@ -307,7 +308,6 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
     test('a routine with no blocks: Today offers Set up plan / Add first block; logging adds to today only', async ({ page, api, db }) => {
       const planId = await api.createPlan(PPL, 'Upper', 5);
       await page.goto('/gym');
-      await expect(page.getByText("This plan isn't set up yet.")).toBeVisible();
       await expect(page.getByRole('link', { name: 'Set up plan' })).toBeVisible();
       await page.getByRole('link', { name: 'Add first block' }).click();
 
