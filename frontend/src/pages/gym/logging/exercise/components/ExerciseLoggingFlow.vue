@@ -9,7 +9,6 @@ import { Button, IconButton, SegmentedControl, Skeleton } from "~/shared/ui";
 import type { SetSide } from "~/types/workout";
 import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";
-import { formatSets } from "../../domain/formatSets";
 import { findBlockExercise, parseBlockRef, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
 import { previousRepsForSetAtWeight } from "../domain/loggedSetDefaults";
 import { formatPlates } from "../domain/plates";
@@ -366,10 +365,8 @@ const openProgression = () => {
             :expanded="setupExpanded"
             :weight="session.currentWeight"
             :overload="overload"
-            :last-time="formatSets(previousSets)"
             :machine-settings="machineSettings"
             :plates="plates"
-            :cues="cues"
             :progression="progressionChoice"
             @edit="openWeightSheet"
             @choose="session.chooseWeightProgression"

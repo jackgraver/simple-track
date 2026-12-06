@@ -160,7 +160,7 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     expect(await sides(db)).toEqual([{ side: 'left', weight: 100, reps: 8 }]);
   });
 
-  test('history: last session\'s weaker side is recommended first, compared side by side', async ({ page, api, db }) => {
+  test('history: last session\'s weaker side is recommended first', async ({ page, api, db }) => {
     await makeUnilateral(db);
     await api.logSet({ exerciseId: SQUAT.id, reps: 10, weight: 100, date: LAST_WEEK, side: 'right' });
     await api.logSet({ exerciseId: SQUAT.id, reps: 9, weight: 100, date: LAST_WEEK, side: 'left' });
@@ -169,7 +169,7 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     await expect(dialog.getByText('Recommended')).toBeVisible();
     await expect(dialog.getByRole('radio', { name: 'Left' }).or(dialog.getByRole('button', { name: 'Left' }))).toHaveAttribute('data-state', 'on');
     await dialog.getByRole('button', { name: 'Confirm' }).click();
-    await expect(page.getByText('Last 100 lb × L9 R10')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Reps' }).getByText('Last time')).toBeVisible();
   });
 
   test('bilateral history: an old set counts for both sides', async ({ page, api, db }) => {
