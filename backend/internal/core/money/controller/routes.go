@@ -85,7 +85,7 @@ type createAccountBody struct {
 func (h *Handler) createAccount(c *gin.Context) {
 	var body createAccountBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	date, ok := parseDate(c, body.BalanceDate)
@@ -107,7 +107,7 @@ func (h *Handler) updateAccount(c *gin.Context) {
 	}
 	var body service.AccountInput
 	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	account, err := service.UpdateAccount(c.Request.Context(), id, body)
@@ -157,7 +157,7 @@ func (h *Handler) setBalance(c *gin.Context) {
 	}
 	var body balanceBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	if body.Balance == nil {
@@ -183,7 +183,7 @@ type balancesBody struct {
 func (h *Handler) setBalances(c *gin.Context) {
 	var body balancesBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	date, ok := parseDate(c, body.Date)
@@ -249,7 +249,7 @@ func (h *Handler) createTransaction(c *gin.Context) {
 	}
 	var body transactionBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	date, ok := parseDate(c, body.Date)
@@ -321,7 +321,7 @@ func (h *Handler) listPresets(c *gin.Context) {
 func (h *Handler) createFromPreset(c *gin.Context) {
 	var body service.PresetInput
 	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	contributionType, err := service.CreateContributionTypeFromPreset(c.Request.Context(), body)
@@ -335,7 +335,7 @@ func (h *Handler) createFromPreset(c *gin.Context) {
 func (h *Handler) createContributionType(c *gin.Context) {
 	var body service.ContributionTypeCreateInput
 	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	contributionType, err := service.CreateContributionType(c.Request.Context(), body)
@@ -353,7 +353,7 @@ func (h *Handler) updateContributionType(c *gin.Context) {
 	}
 	var body service.ContributionTypeInput
 	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	contributionType, err := service.UpdateContributionType(c.Request.Context(), id, body)
@@ -373,7 +373,7 @@ func (h *Handler) setContributionRoom(c *gin.Context) {
 	}
 	var body service.RoomInput
 	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	if err := service.SetContributionRoom(c.Request.Context(), id, body); err != nil {
@@ -419,7 +419,7 @@ func (h *Handler) upsertLimit(c *gin.Context) {
 	}
 	var body limitBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	if body.AnnualLimit == nil {
