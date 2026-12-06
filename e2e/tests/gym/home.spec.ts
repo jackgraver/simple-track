@@ -101,7 +101,7 @@ test.describe('gym home: plan switching', { tag: ['@gym'] }, () => {
   test('Make it a rest day: persists; Train anyway -> Legs restores it', async ({ page }) => {
     await openHome(page);
     await switchTo(page, 'Change workout', 'Make it a rest day');
-    await expect(page.getByText('Marked as a rest day')).toBeVisible();
+    await expect(page.getByText('Marked as a rest day', { exact: true })).toBeVisible();
     await expect(planHeading(page, 'Rest day')).toBeVisible();
     await page.reload();
     await expect(planHeading(page, 'Rest day')).toBeVisible();

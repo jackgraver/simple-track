@@ -168,7 +168,7 @@ test.describe('diet plan: copy a day', { tag: ['@diet'] }, () => {
     const copied = waitForApi(page, COPY);
     await dialog.getByRole('button', { name: 'Copy to 2 days' }).click();
     await copied;
-    await expect(page.getByText('Copied Thu 15 to 2 days')).toBeVisible();
+    await expect(page.getByText('Copied Thu 15 to 2 days', { exact: true })).toBeVisible();
     await expect(dialog).toBeHidden();
 
     await page.reload();
@@ -200,7 +200,7 @@ test.describe('diet plan: copy a day', { tag: ['@diet'] }, () => {
     const copied = waitForApi(page, COPY);
     await page.getByRole('menuitem', { name: 'Copy from Fri' }).click();
     await copied;
-    await expect(page.getByText('Copied Fri 16 to 1 day')).toBeVisible();
+    await expect(page.getByText('Copied Fri 16 to 1 day', { exact: true })).toBeVisible();
     await expect(plannedChip(page, SAT, 'Chicken and rice')).toBeVisible();
 
     await page.reload();
