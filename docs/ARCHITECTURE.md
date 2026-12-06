@@ -379,9 +379,10 @@ a nullable `group_id` on tables that should be shareable, and the rule becomes
 ## Build and deploy
 
 `j-cicd` (`.cicd.yaml`) builds clean from `main`, runs vet/tests/lint/e2e, pushes both images to
-GHCR, and has the VPS agent pull and restart the compose stack. `.cicd.yaml` sets no
-`deploy.compose_file`, so the agent uses the VPS's own copy of `docker-compose.vps.yml` (the path
-in its config): **changes to that file reach production only when copied there by hand**. It then checks
+GHCR, and has the VPS agent pull and restart the compose stack. `deploy.compose_file` sends the
+release's `docker-compose.vps.yml` with each deploy, so compose changes ship through `main` like code,
+and a rollback restores the compose file that went with its images (the copy at the path in the agent's
+config only fixes the compose project directory). It then checks
 `https://st.jackgraver.ca/version.json` for the new commit.
 
 Steps that need more than the checkout: `backend-test` runs `dev/ci/backend-test.sh`, which starts
