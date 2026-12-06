@@ -265,9 +265,7 @@ async function removeAccount() {
     }
 }
 
-const navLinks = computed<PageLink[]>(() => [
-    { name: "Edit", onClick: editAccount },
-]);
+const navLinks = computed<PageLink[]>(() => (account.value ? [{ name: "Edit", onClick: editAccount }] : []));
 </script>
 
 <template>
