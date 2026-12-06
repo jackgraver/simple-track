@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Check, Heart } from "lucide-vue-next";
+import { Heart } from "lucide-vue-next";
 import { MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS, type MediaItem } from "~/api/media/api";
 import { Badge, CoverImage } from "~/shared/ui";
 import StarRating from "./StarRating.vue";
@@ -8,7 +8,6 @@ import StarRating from "./StarRating.vue";
 const props = defineProps<{
     item: MediaItem;
     rank?: number;
-    rankSaved?: boolean;
     showStatus?: boolean;
     draggable?: boolean;
 }>();
@@ -39,8 +38,7 @@ const byline = computed(() => [props.item.creator, props.item.release_year].filt
                     <Heart aria-hidden="true" class="size-4 fill-current" />
                     <span class="sr-only">Favourite</span>
                 </span>
-                <Badge v-if="rank" :tone="rankSaved ? 'success' : 'accent'" size="md" class="absolute bottom-1.5 left-1.5 tabular-nums">
-                    <Check v-if="rankSaved" aria-hidden="true" class="size-3.5" />
+                <Badge v-if="rank" tone="accent" size="md" class="absolute bottom-1.5 left-1.5 tabular-nums">
                     <span class="sr-only">Rank </span>#{{ rank }}
                 </Badge>
                 <Badge v-else-if="showStatus && item.status !== 'completed'" class="absolute bottom-1.5 left-1.5">

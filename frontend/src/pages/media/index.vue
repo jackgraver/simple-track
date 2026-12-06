@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, TransitionGroup, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, TransitionGroup, watch } from "vue";
 import {
     MEDIA_STATUS_LABELS,
     MEDIA_STATUSES,
@@ -10,7 +10,8 @@ import {
     type MediaStatus,
     type MediaType,
 } from "~/api/media/api";
-import { useMediaList, useMediaStats } from "~/api/media/queries";
+import { mediaQueries, useMediaList, useMediaStats } from "~/api/media/queries";
+import { useQueryClient } from "@tanstack/vue-query";
 import { Ellipsis, GripVertical } from "lucide-vue-next";
 import {
     Button,
@@ -64,21 +65,34 @@ const sortOptions = computed<{ label: string; value: Sort }[]>(() => [
     { label: "Title", value: "title" as const },
     { label: "Release year", value: "release" as const },
 ]);
-// Priority only exists on "Want to", and is its default.
-watch(status, (next, prev) => {
-    if (next === "planned" && sort.value === "updated") sort.value = "priority";
-    else if (prev === "planned" && sort.value === "priority") sort.value = "updated";
-});
+// Priority only exists on "Want to", and is its default there; other sorts carry across tabs.
+function sortForTab(tab: MediaStatus | "", current: Sort): Sort {
+    if (tab === "planned" && current === "updated") return "priority";
+    if (tab !== "planned" && current === "priority") return "updated";
+    return current;
+}
+watch(status, (tab) => (sort.value = sortForTab(tab, sort.value)));
 // Debounced copy of the search box drives the query key; filters change the key, cached lists show instantly.
 const debouncedSearch = ref(initial.search);
-const params = computed<MediaListParams>(() => ({
-    status: status.value || undefined,
-    type: type.value || undefined,
-    q: debouncedSearch.value.trim() || undefined,
-    favorite: favoritesOnly.value || undefined,
-    sort: sort.value,
-}));
+function listParams(tab: MediaStatus | "", tabSort: Sort): MediaListParams {
+    return {
+        status: tab || undefined,
+        type: type.value || undefined,
+        q: debouncedSearch.value.trim() || undefined,
+        favorite: favoritesOnly.value || undefined,
+        sort: tabSort,
+    };
+}
+const params = computed(() => listParams(status.value, sort.value));
 const listQuery = useMediaList(params);
+
+// Warm every other tab so switching tabs swaps the cards at once instead of showing the old list.
+const queryClient = useQueryClient();
+onMounted(() => {
+    for (const tab of ["", ...MEDIA_STATUSES] as const) {
+        if (tab !== status.value) void queryClient.prefetchQuery(mediaQueries.list(listParams(tab, sortForTab(tab, sort.value))));
+    }
+});
 const statsQuery = useMediaStats();
 const items = computed<MediaItem[]>(() => listQuery.data.value ?? []);
 const stats = computed(() => statsQuery.data.value ?? null);
@@ -112,7 +126,7 @@ function load() {
 
 const ranking = computed(() => status.value === "planned" && sort.value === "priority");
 const isDesktop = useIsDesktop();
-const { moved, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDragStart, onDragOver, onDragEnd, onDrop } =
+const { movingId, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDragStart, onDragOver, onDragEnd, onDrop } =
     useRankedReorder(items, params);
 </script>
 
@@ -172,8 +186,9 @@ const { moved, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDragSta
         </EmptyState>
         <TransitionGroup
             v-else-if="items.length"
+            :key="status"
             tag="section"
-            :move-class="ranking ? 'transition-transform duration-250 ease-out' : ''"
+            :move-class="movingId !== null ? 'transition-transform duration-250 ease-out' : ''"
             class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
             :class="isRefreshing ? 'opacity-60' : ''"
         >
@@ -182,13 +197,12 @@ const { moved, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDragSta
                 :key="item.ID"
                 :item
                 :rank="ranking ? index + 1 : undefined"
-                :rank-saved="moved?.id === item.ID && moved.phase === 'saved'"
                 :show-status="status === ''"
                 :draggable="ranking && isDesktop"
                 class="outline-offset-4 transition-[outline-color] duration-250"
                 :class="[
                     dragFrom === index ? 'opacity-60' : '',
-                    (dragOver === index && dragFrom !== index) || moved?.id === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent',
+                    (dragOver === index && dragFrom !== index) || movingId === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent',
                 ]"
                 @dragstart="ranking && onDragStart($event, index)"
                 @dragover="onDragOver($event, index)"

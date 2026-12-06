@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref, watch, type Ref } from "vue";
+import { ref, watch, type Ref } from "vue";
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine } from "lucide-vue-next";
 import type { MediaItem, MediaListParams } from "~/api/media/api";
 import { useReorderPlannedMedia } from "~/api/media/queries";
@@ -7,17 +7,14 @@ import type { MenuItem } from "~/shared/ui";
 type RankMenuKey = "top" | "up" | "down" | "bottom";
 
 /**
- * Reordering the ranked "Want to" list by card menu or drag. Feedback stays on the moved card: it's
- * outlined while saving, its rank badge shows a check once saved, and the page scrolls to it if it
- * lands off screen. A failed save snaps back with the mutation's error toast.
+ * Reordering the ranked "Want to" list by card menu or drag. The moved card is outlined while it
+ * saves and scrolled into view if it lands off screen; a failed save snaps back with the error toast.
  */
 export function useRankedReorder(items: Ref<MediaItem[]>, params: Ref<MediaListParams>) {
     const reorder = useReorderPlannedMedia();
-    const moved = ref<{ id: number; phase: "saving" | "saved" } | null>(null);
+    const movingId = ref<number | null>(null);
     const announcement = ref("");
     let followId: number | null = null;
-    let movedTimer: ReturnType<typeof setTimeout> | undefined;
-    onBeforeUnmount(() => clearTimeout(movedTimer));
 
     watch(
         items,
@@ -39,19 +36,14 @@ export function useRankedReorder(items: Ref<MediaItem[]>, params: Ref<MediaListP
         if (!item) return;
         next.splice(to, 0, item);
 
-        clearTimeout(movedTimer);
-        moved.value = { id: item.ID, phase: "saving" };
+        movingId.value = item.ID;
         followId = item.ID;
         announcement.value = `${item.title} moved to number ${to + 1}`;
         reorder.mutate(
             { params: params.value, ids: next.map((it) => it.ID) },
             {
                 // Per-call callbacks fire for the latest call only: the latest move is the one shown.
-                onSuccess: () => {
-                    moved.value = { id: item.ID, phase: "saved" };
-                    movedTimer = setTimeout(() => (moved.value = null), 1500);
-                },
-                onError: () => (moved.value = null),
+                onSettled: () => (movingId.value = null),
             },
         );
     }
@@ -95,5 +87,5 @@ export function useRankedReorder(items: Ref<MediaItem[]>, params: Ref<MediaListP
         if (from !== null) move(from, index);
     }
 
-    return { moved, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDragStart, onDragOver, onDragEnd, onDrop };
+    return { movingId, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDragStart, onDragOver, onDragEnd, onDrop };
 }
