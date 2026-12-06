@@ -94,3 +94,31 @@ func TestRulesFixture_beforeCreateThatCallsOwner(t *testing.T) {
 		t.Fatalf("errors: %v", r.errors)
 	}
 }
+
+func TestRulesFixture_preloadAndSelectAll(t *testing.T) {
+	r := fixture(t, map[string]string{
+		"repo.go": `package repo
+import "gorm.io/gorm/clause"
+func a(db DB) {
+	db.Preload("Sets").Find(&x)
+	db.Preload("Sets", database.Owned(ctx)).Find(&x)
+	db.Preload("Exercises.Exercise").Find(&x)
+	db.Select("*").Omit(clause.Associations, "user_id").Save(&x)
+	db.Select("*").Omit(clause.Associations).Save(&x)
+	db.Select("*").Updates(&x)
+}
+`,
+	})
+	if got := r.barePreloads["repo.go"]; len(got) != 1 || !strings.HasPrefix(got[0], "repo.go:4:") {
+		t.Errorf("bare preloads = %v, want only repo.go:4", got)
+	}
+	var selectAll []string
+	for _, e := range r.errors {
+		if strings.Contains(e, `Select("*")`) {
+			selectAll = append(selectAll, e[:strings.Index(e, ": ")])
+		}
+	}
+	if strings.Join(selectAll, ",") != "repo.go:8,repo.go:9" {
+		t.Errorf(`Select("*") errors at %v, want repo.go:8 and repo.go:9`, selectAll)
+	}
+}

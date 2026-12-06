@@ -29,6 +29,15 @@ var createWithAssociationsAllowed = map[string]int{
 // Advisory locks taken without LockKey: C2 and C3 move them to database.XactLock.
 var rawAdvisoryLockAllowed = map[string]int{}
 
+// Preload with no condition: scopes on the parent query don't reach a preload, so an owned
+// relation needs Preload("X", database.Owned(ctx)) (or a func applying it). Shared catalog
+// relations need none.
+var barePreloadAllowed = map[string]int{
+	"internal/utils/query_helper.go": 1, // generic helper; callers pass catalog relations
+}
+
+var catalogRelations = map[string]bool{"Exercise": true, "Food": true, "MediaItem": true, "ContributionType": true}
+
 // Code that sets user_id / created_by (or a field named UserID / CreatedBy) other than the
 // Owner / Creator create hooks. Each entry needs a reason.
 var ownerFieldWriteAllowed = map[string]int{
@@ -108,11 +117,39 @@ func TestOwnerKitRules(t *testing.T) {
 	checkCounts(t, "create/save without Omit(clause.Associations)", r.createWithAssoc, createWithAssociationsAllowed)
 	checkCounts(t, "pg_advisory lock without database.XactLock/LockKey", r.rawLocks, rawAdvisoryLockAllowed)
 	checkCounts(t, "UserID/CreatedBy/user_id/created_by written outside the Owner/Creator hooks", r.ownerWrites, ownerFieldWriteAllowed)
+	checkCounts(t, "Preload of an owned relation without database.Owned(ctx)", r.barePreloads, barePreloadAllowed)
+}
+
+// Postgres tests get their database from pgtest (or twousers, built on it), which skips without
+// TEST_DATABASE_URL and fails instead under TEST_DATABASE_REQUIRED=1. A test reading the variables
+// itself can skip silently in CI. internal/migrate can't import pgtest (pgtest imports it).
+func TestPostgresTestsUsePgtest(t *testing.T) {
+	root := filepath.Join("..", "..")
+	allowed := map[string]bool{"internal/database/pgtest/pgtest.go": true, "internal/migrate/migrate_test.go": true}
+	envRead := regexp.MustCompile(`(Getenv|LookupEnv)\("TEST_DATABASE_`)
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !allowed[rel] && envRead.Match(src) {
+			t.Errorf("%s reads TEST_DATABASE_* itself: use pgtest.Migrated / pgtest.Admin (or twousers)", rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 type ruleResult struct {
-	errors                                 []string
-	createWithAssoc, rawLocks, ownerWrites map[string][]string // file -> sites
+	errors                                               []string
+	createWithAssoc, rawLocks, ownerWrites, barePreloads map[string][]string // file -> sites
 }
 
 // checkCounts fails for a file with more sites than its allowlist entry.
@@ -136,6 +173,7 @@ func checkOwnerKitRules(files []goFile) ruleResult {
 		createWithAssoc: map[string][]string{},
 		rawLocks:        map[string][]string{},
 		ownerWrites:     map[string][]string{},
+		barePreloads:    map[string][]string{},
 	}
 	owned := ownerBearingTypes(files)
 	for _, gf := range files {
@@ -171,7 +209,16 @@ func checkOwnerKitRules(files []goFile) ruleResult {
 				checkBinds(n, owned, pos, &r)
 			case *ast.CallExpr:
 				sel, ok := n.Fun.(*ast.SelectorExpr)
-				if !ok || !gormWriteMethods[sel.Sel.Name] {
+				if !ok {
+					return true
+				}
+				if sel.Sel.Name == "Preload" && len(n.Args) == 1 && !preloadsCatalog(n.Args[0]) {
+					r.barePreloads[gf.rel] = append(r.barePreloads[gf.rel], pos(n.Pos())+": Preload")
+				}
+				if (sel.Sel.Name == "Save" || sel.Sel.Name == "Updates") && chainSelectsAll(sel.X) && !chainOmits(sel.X, `"user_id"`) {
+					r.errors = append(r.errors, fmt.Sprintf(`%s: Select("*").%s writes user_id too; add Omit("user_id")`, pos(n.Pos()), sel.Sel.Name))
+				}
+				if !gormWriteMethods[sel.Sel.Name] {
 					return true
 				}
 				if id, ok := sel.X.(*ast.Ident); ok && imports[id.Name] {
@@ -185,6 +232,63 @@ func checkOwnerKitRules(files []goFile) ruleResult {
 		})
 	}
 	return r
+}
+
+// preloadsCatalog reports whether a Preload path ends at a shared catalog relation.
+func preloadsCatalog(arg ast.Expr) bool {
+	lit, ok := arg.(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return false
+	}
+	path := strings.Trim(lit.Value, "`\"")
+	return catalogRelations[path[strings.LastIndex(path, ".")+1:]]
+}
+
+// chainCalls returns the calls of a gorm chain, outermost first.
+func chainCalls(x ast.Expr) []*ast.CallExpr {
+	var calls []*ast.CallExpr
+	for {
+		switch e := x.(type) {
+		case *ast.CallExpr:
+			sel, ok := e.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return calls
+			}
+			calls = append(calls, e)
+			x = sel.X
+		case *ast.SelectorExpr:
+			x = e.X
+		case *ast.ParenExpr:
+			x = e.X
+		default:
+			return calls
+		}
+	}
+}
+
+func chainSelectsAll(x ast.Expr) bool {
+	for _, c := range chainCalls(x) {
+		if c.Fun.(*ast.SelectorExpr).Sel.Name == "Select" && len(c.Args) == 1 {
+			if lit, ok := c.Args[0].(*ast.BasicLit); ok && lit.Value == `"*"` {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func chainOmits(x ast.Expr, value string) bool {
+	for _, c := range chainCalls(x) {
+		if c.Fun.(*ast.SelectorExpr).Sel.Name != "Omit" {
+			continue
+		}
+		for _, a := range c.Args {
+			if lit, ok := a.(*ast.BasicLit); ok && lit.Value == value {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // chainOmitsAssociations reports whether a gorm call chain contains Omit(clause.Associations).
