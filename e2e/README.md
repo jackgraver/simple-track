@@ -220,6 +220,11 @@ test also gets, in `test-results/<test>/` and the HTML report:
 - `db-changes.txt`: only the rows this test created, updated or soft-deleted (also inlined in
   `failures.md`). "API said 200 but the row didn't change" shows up here.
 
+A blank page or `ERR_NETWORK_CHANGED` on `/assets/*.js`: Chrome cancels in-flight requests when any host
+network interface changes (docker starting elsewhere). The context fixture serves the front door's
+static files through Node (`route.fetch`) to avoid it; `/api` still goes through Chrome. To reproduce,
+run a spec with `--repeat-each 4` while looping `docker network create x; docker network rm x`.
+
 Every test starts from the seed with a fixed clock, so re-running the single test reproduces it.
 
 ## Adding a test

@@ -176,6 +176,23 @@ export const test = base.extend<Fixtures & Options, { stack: WorkerStack }>({
           ? route.fulfill({ status: 200, contentType: 'text/css', body: '' })
           : route.abort('blockedbyclient'),
     );
+
+    // Chrome cancels in-flight requests with ERR_NETWORK_CHANGED whenever a host network interface
+    // appears or disappears (docker stacks starting elsewhere on this machine), even on loopback.
+    // A cancelled JS chunk leaves a blank page. The front end's static files are fetched from Node
+    // instead, which that notifier doesn't touch. /api stays on Chrome's stack so network-failure
+    // tests still see real failures.
+    await context.route(
+      (url) => url.href.startsWith(baseURL!) && !url.pathname.startsWith('/api/'),
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        try {
+          return await route.fulfill({ response: await route.fetch() });
+        } catch {
+          return route.fallback();
+        }
+      },
+    );
     await use(context);
   },
 
