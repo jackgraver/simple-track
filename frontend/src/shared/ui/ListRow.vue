@@ -36,6 +36,7 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
         ]"
         :aria-busy="pending || undefined"
+        :aria-disabled="disabled || undefined"
     >
         <component
             :is="main"

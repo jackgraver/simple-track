@@ -7,6 +7,7 @@
     "flake": "playwright test --repeat-each=10 --retries=0",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint . && tsc --noEmit",
     "down": "docker rm -f simple-track-e2e",
     "ci": "./ci.sh",
     "ci:history": "node --no-warnings infra/ci-history.ts"
@@ -15,8 +16,11 @@
     "@playwright/test": "1.65.1",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-playwright": "^2.12.2",
     "pg": "^8.13.0",
     "source-map-js": "^1.2.2",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.74.0"
   }
 }

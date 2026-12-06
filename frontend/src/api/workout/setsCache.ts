@@ -1,5 +1,5 @@
 /**
- * Pure cache patches for per-set gym logging (optimistic-ui G2). They operate on the
+ * Pure cache patches for per-set gym logging. They operate on the
  * `workoutKeys.days.day(date)` entry (`GET /workout/logs/previous`) and are used by the set hooks in
  * `queries.ts`. Nothing here touches the network or the QueryClient.
  *

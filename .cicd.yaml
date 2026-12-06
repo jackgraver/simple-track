@@ -17,8 +17,8 @@ steps:
     dir: frontend
   # Postgres-backed tests run against a throwaway container and fail instead of skipping
   # (dev/ci/backend-test.sh). Needs Docker, like the e2e step. On its own, not in the
-  # group: under the group's CPU load a stress test catches a real LogSet/DeleteSet race
-  # (simple-track-96). Join it to the group once that's fixed.
+  # group: its container starting and stopping adds and removes a network interface, and
+  # Chrome fails e2e's in-flight requests with net::ERR_NETWORK_CHANGED.
   - name: backend-test
     run: ../dev/ci/backend-test.sh
     dir: backend
@@ -47,7 +47,7 @@ steps:
     dir: frontend
   - name: frontend-test
     group: checks
-    run: mise exec node@22 -- npx vitest run
+    run: mise exec node@22 -- npx playwright install chromium && mise exec node@22 -- npx vitest run
     dir: frontend
   # Playwright suite against the real stack (e2e/README.md). Blocking: a red or flaky suite stops
   # the deploy. ci.sh also records every run (npm run ci:history). Needs Docker.

@@ -16,7 +16,7 @@ export const SEARCH_STALE_MS = 30_000;
 export const SEARCH_LIMIT = 20;
 export const SEARCH_MAX_LIMIT = 50;
 
-/** Dim results while a slow request is in flight (the optimistic-ui pending convention). */
+/** Dim results while a slow request is in flight (the pending convention for optimistic rows). */
 export const SLOW_RESULTS_CLASS = "opacity-60";
 
 /** The query as sent: trimmed, inner whitespace collapsed, lowercased (the server ignores case). */

@@ -13,7 +13,7 @@
  * - A success that settles while siblings are pending may have skipped its reconcile, so the key is
  *   remembered; if the last writer then fails and rolls back, it invalidates that key.
  * - Per-entity ordering (`scope`) is a promise chain per scope id, not TanStack's `scope` option,
- *   because TanStack's scope is fixed per `useMutation` instance (DECISIONS.md, F6). The cache patch
+ *   because TanStack's scope is fixed per `useMutation` instance. The cache patch
  *   still applies immediately; only the request waits for the previous same-scope mutation to settle.
  */
 import {

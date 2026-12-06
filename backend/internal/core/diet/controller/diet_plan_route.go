@@ -73,7 +73,7 @@ func PutPlanMacros(c *gin.Context) {
 	}
 	var req updatePlanMacrosRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	if req.Calories < 0 || req.Protein < 0 || req.Fiber < 0 || req.Carbs < 0 || req.Fat < 0 {

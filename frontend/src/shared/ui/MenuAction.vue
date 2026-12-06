@@ -43,6 +43,6 @@ function onSelect(e: Event) {
         <Loader2 v-if="loading" aria-hidden="true" class="size-4 shrink-0 animate-spin" />
         <component :is="icon" v-else-if="icon" aria-hidden="true" class="size-4 shrink-0" />
         <span class="min-w-0 flex-1 truncate"><slot /></span>
-        <span v-if="$slots.trailing" class="shrink-0 text-xs text-fg-subtle"><slot name="trailing" /></span>
+        <span v-if="$slots.trailing" class="shrink-0 text-xs text-fg-muted"><slot name="trailing" /></span>
     </DropdownMenuItem>
 </template>

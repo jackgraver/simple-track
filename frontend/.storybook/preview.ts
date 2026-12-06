@@ -1,6 +1,11 @@
-import type { Preview } from "@storybook/vue3-vite";
+import { setup, type Preview } from "@storybook/vue3-vite";
+import { createMemoryHistory, createRouter } from "vue-router";
 import { withThemeByDataAttribute } from "@storybook/addon-themes";
 import "../src/style.css";
+
+setup((app) => {
+    app.use(createRouter({ history: createMemoryHistory(), routes: [{ path: "/:p(.*)*", component: { render: () => null } }] }));
+});
 
 // Same contract as the app: tokens flip on <html data-theme="dark|light">.
 const preview: Preview = {
@@ -13,7 +18,7 @@ const preview: Preview = {
                 desktop: { name: "Desktop 1280×800", styles: { width: "1280px", height: "800px" }, type: "desktop" },
             },
         },
-        a11y: { test: "todo" },
+        a11y: { test: "error" },
         backgrounds: { disable: true },
     },
     decorators: [

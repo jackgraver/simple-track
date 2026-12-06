@@ -47,7 +47,7 @@ const sections = computed(() => {
                 props.invalid || field?.invalid()
                     ? 'border-danger ring-danger focus:border-danger'
                     : 'border-line-strong ring-accent focus:border-accent',
-                model === '' ? 'text-fg-subtle' : '',
+                model === '' ? 'text-fg-muted' : '',
             ]"
         >
             <option v-if="placeholder" value="" disabled>{{ placeholder }}</option>

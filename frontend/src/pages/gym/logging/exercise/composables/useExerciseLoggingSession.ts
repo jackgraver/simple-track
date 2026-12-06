@@ -104,8 +104,8 @@ export type ExerciseLoggingSessionViewModel = {
 };
 
 /**
- * The lift → log → rest loop for one exercise. Sets are written per set and optimistically
- * (optimistic-ui G2): the row appears on tap, the rest clock starts on tap, and a failed save stays
+ * The lift → log → rest loop for one exercise. Sets are written per set and optimistically:
+ * the row appears on tap, the rest clock starts on tap, and a failed save stays
  * in the list marked "Didn't save" with an inline retry. The only local state is the draft (weight,
  * reps, setup, notes, which set is being edited).
  */

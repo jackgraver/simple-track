@@ -18,6 +18,8 @@ import (
 	dietm "be-simpletracker/internal/core/diet/models"
 	mediam "be-simpletracker/internal/core/media/models"
 	moneym "be-simpletracker/internal/core/money/models"
+	"be-simpletracker/internal/core/tracking/grocery"
+	"be-simpletracker/internal/core/tracking/profile"
 	"be-simpletracker/internal/core/tracking/steps"
 	"be-simpletracker/internal/core/tracking/water"
 	"be-simpletracker/internal/core/tracking/weight"
@@ -363,9 +365,25 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 }
 
 func seedTracking(tx *gorm.DB, owner uint) error {
-	for _, p := range []water.DrinkSizePreset{{Name: "Glass", AmountOz: 8}, {Name: "Bottle", AmountOz: 24}} {
-		p.Owner = database.Owner{UserID: owner}
-		if err := tx.Create(&p).Error; err != nil {
+	own := database.Owner{UserID: owner}
+	presets := []water.DrinkSizePreset{{Owner: own, Name: "Glass", AmountOz: 8}, {Owner: own, Name: "Bottle", AmountOz: 24}}
+	if err := tx.Create(&presets).Error; err != nil {
+		return err
+	}
+	for i := 2; i >= 0; i-- {
+		for j, p := range presets {
+			l := water.WaterLog{Owner: own, Date: today().AddDate(0, 0, -i), AmountOz: p.AmountOz, PresetID: &presets[j].ID}
+			if err := tx.Omit(clause.Associations).Create(&l).Error; err != nil {
+				return err
+			}
+		}
+	}
+	if err := tx.Create(&profile.UserProfile{Owner: own, HeightIn: 70, Age: 30, Sex: "male", ActivityLevel: "moderately_active"}).Error; err != nil {
+		return err
+	}
+	done := today().Add(-time.Hour)
+	for _, it := range []grocery.GroceryItem{{Owner: own, Name: "Eggs"}, {Owner: own, Name: "Greek yogurt"}, {Owner: own, Name: "Bananas", CompletedAt: &done}} {
+		if err := tx.Create(&it).Error; err != nil {
 			return err
 		}
 	}
@@ -428,5 +446,20 @@ func seedMoney(tx *gorm.DB, owner uint) error {
 			}
 		}
 	}
-	return tx.Create(&moneym.AccountTransaction{Owner: own, AccountID: accts[2].ID, Kind: moneym.TransactionDeposit, Amount: 500, Date: today().AddDate(0, -1, 0), Note: "Monthly contribution"}).Error
+	if err := tx.Create(&moneym.AccountTransaction{Owner: own, AccountID: accts[2].ID, Kind: moneym.TransactionDeposit, Amount: 500, Date: today().AddDate(0, -1, 0), Note: "Monthly contribution"}).Error; err != nil {
+		return err
+	}
+	age := 18
+	tfsa := moneym.ContributionType{Creator: database.Creator{CreatedBy: owner}, Name: "TFSA", EligibilityAge: &age, WithdrawalsRestoreRoom: true}
+	if err := tx.Omit(clause.Associations).Create(&tfsa).Error; err != nil {
+		return err
+	}
+	for _, l := range []moneym.ContributionLimit{{Year: 2024, AnnualLimit: 7000}, {Year: 2025, AnnualLimit: 7000}} {
+		l.CreatedBy, l.ContributionTypeID = owner, tfsa.ID
+		if err := tx.Create(&l).Error; err != nil {
+			return err
+		}
+	}
+	openYear, openRoom := today().Year(), 14000.0
+	return tx.Create(&moneym.ContributionRoom{Owner: own, ContributionTypeID: tfsa.ID, OpeningRoomYear: &openYear, OpeningRoom: &openRoom}).Error
 }

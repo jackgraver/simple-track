@@ -80,7 +80,7 @@ func main() {
 	// Test-only /__e2e endpoints; a no-op unless built with -tags e2e (e2e/README.md).
 	e2e.Install(router, db)
 	// After e2e.Install (its holds must not sit in an open transaction), before every route that
-	// reaches the database (docs/multi-user/DECISIONS.md, "B2").
+	// reaches the database.
 	router.Use(database.Middleware(db))
 	CreateFeatures(db, router)
 	// Last, after the schema check: see healthHandler.

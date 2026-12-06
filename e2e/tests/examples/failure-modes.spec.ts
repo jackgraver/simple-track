@@ -62,7 +62,7 @@ test.describe('grocery add: failure modes', { tag: ['@examples', '@grocery'] }, 
     await failures;
     const toast = page.getByRole('button', { name: 'Retry' });
     await expect(toast).toBeVisible();
-    await expect(page.getByText('Internal server error', { exact: true })).toBeVisible(); // the server's own message
+    await expect(page.getByText('Couldn’t add item', { exact: true })).toBeVisible();
     await expect(page.getByText('Milk', { exact: true })).toHaveCount(0); // rolled back
 
     const saved = created(page);

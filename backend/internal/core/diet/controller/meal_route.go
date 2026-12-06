@@ -174,7 +174,7 @@ func dayWithTotalsResponse(result services.DayWithTotals) gin.H {
 func PostQuickLog(c *gin.Context) {
 	var req QuickLogRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	displayName := strings.TrimSpace(req.Name)
@@ -208,7 +208,7 @@ func PostQuickLog(c *gin.Context) {
 func PostFood(c *gin.Context) {
 	var req CreateFoodRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	if msg := req.validate(); msg != "" {
@@ -607,7 +607,7 @@ type CreateMealRequest struct {
 func PostNewMeal(c *gin.Context) {
 	var req CreateMealRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	clientID, ok := normalizeClientID(c, req.Meal.ClientID)
@@ -657,7 +657,7 @@ type LogPlannedMealRequest struct {
 func PostLogPlanned(c *gin.Context) {
 	var req LogPlannedMealRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	day, err := services.FindMealPlanDayByRowIDOrToday(c.Request.Context(), req.DayID)
@@ -699,7 +699,7 @@ type EditLoggedMealRequest struct {
 func PostLogEdited(c *gin.Context) {
 	var req EditLoggedMealRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	clientID, ok := normalizeClientID(c, req.Meal.ClientID)
@@ -745,7 +745,7 @@ func PostLogEdited(c *gin.Context) {
 func PostEditLogged(c *gin.Context) {
 	var req EditLoggedMealRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	day, err := services.FindMealPlanDayByRowIDOrToday(c.Request.Context(), req.DayID)
@@ -782,7 +782,7 @@ type DeleteLoggedMealRequest struct {
 func DeleteLoggedMeal(c *gin.Context) {
 	var req DeleteLoggedMealRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	day, err := services.FindMealPlanDayByRowIDOrToday(c.Request.Context(), req.DayID)
@@ -819,7 +819,7 @@ type AddPlannedFromSavedRequest struct {
 func PostPlannedFromSaved(c *gin.Context) {
 	var req AddPlannedFromSavedRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	if req.SavedMealID == 0 {
@@ -860,7 +860,7 @@ type CopyPlannedDayRequest struct {
 func PostPlannedCopyDay(c *gin.Context) {
 	var req CopyPlannedDayRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	if len(req.ToOffsets) == 0 {
@@ -887,7 +887,7 @@ type ReorderPlannedMealsRequest struct {
 func PostPlannedReorder(c *gin.Context) {
 	var req ReorderPlannedMealsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	if len(req.PlannedMealIDs) == 0 {
@@ -923,7 +923,7 @@ type DeletePlannedMealRequest struct {
 func DeletePlannedMeal(c *gin.Context) {
 	var req DeletePlannedMealRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, err.Error())
+		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
 	if req.PlannedMealID == 0 {

@@ -1,5 +1,5 @@
--- The SQL patterns C lanes copy (docs/multi-user/DECISIONS.md, "B3 owner kit"), run against
--- the tables in rls_patterns_before.sql by TestRLSPatterns. Keep DECISIONS and this file in step.
+-- The RLS patterns to copy into a migration for a new owned, child or catalog table, run
+-- against the tables in rls_patterns_before.sql by TestRLSPatterns.
 -- app_user_id(), app_is_admin() and catalog_guard() come from migration 0011.
 
 -- ── Owned table (parent) ─────────────────────────────────────────────────────────────────────

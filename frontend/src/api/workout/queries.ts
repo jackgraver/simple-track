@@ -228,7 +228,7 @@ export function useExerciseSearchPages(text: MaybeRefOrGetter<string>, exclude: 
     });
 }
 
-// ── Per-set logging (optimistic-ui G2, endpoints from G1) ─────────────────────────────────────────
+// ── Per-set logging ───────────────────────────────────────────────────────────────────────────────
 
 /**
  * All writes to one exercise's sets on one day (create, edit, delete, notes) run one after another.
@@ -501,7 +501,7 @@ export function notesSavePending(qc: QueryClient, v: SaveNotesVars): boolean {
         });
 }
 
-// ── Rest of logging (optimistic-ui G3): add/remove exercise, cardio, mobility, switch plan ───────
+// ── Rest of logging: add/remove exercise, cardio, mobility, switch plan ───────
 
 type Day = WorkoutLogsPreviousResponse;
 

@@ -16,7 +16,8 @@ time in other worktrees. Do only your lane.
 ## Rules
 - Follow e2e/README.md exactly: real stack, no mocks, arrange via API, act + assert via UI, reload after
   every write, role-first selectors, web-first assertions, no waitForTimeout, faults/holds for failures.
-- Tag every test `@<module>` (plus `@smoke` only where your lane says so).
+- Tag every test `@<module>` (plus `@smoke` only where your lane says so); the fixtures fail an untagged test.
+- `cd e2e && mise exec -- npm run lint` must pass: it catches class selectors, `waitForTimeout` and `route.fulfill`.
 - Queries retry twice on 5xx (3 attempts), so a load-error fault needs `times: 3`; skip the backoff with
   `page.clock.runFor` after a failed response lands. Find the real table/op for each fault (a gorm
   `Scan` or raw query is op `row`/`raw`).

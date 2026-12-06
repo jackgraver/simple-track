@@ -1,5 +1,5 @@
 /**
- * Pure cache patches for adding and removing an exercise (optimistic-ui G3). They operate on the
+ * Pure cache patches for adding and removing an exercise. They operate on the
  * `workoutKeys.days.day(date)` entry (`GET /workout/logs/previous`). Per-set patches live in `setsCache.ts`.
  */
 import type { ExerciseGroup, WorkoutLogsPreviousResponse } from "~/api/workout/api";

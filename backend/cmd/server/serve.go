@@ -14,7 +14,7 @@ import (
 
 // HTTP server timeouts. Requests are small JSON calls; the slowest handlers are the media lookups
 // (10 s outbound client timeout) and queries bounded by the app role's 15 s statement_timeout,
-// so writeTimeout leaves room for both. Reasoning: docs/multi-user/DECISIONS.md.
+// so writeTimeout leaves room for both.
 const (
 	readHeaderTimeout = 5 * time.Second   // slow-loris guard: headers must arrive promptly
 	readTimeout       = 30 * time.Second  // whole request incl. body (imports are small CSVs)
