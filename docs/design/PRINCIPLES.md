@@ -79,7 +79,7 @@ Every view that loads data shows all of these. A primitive exists for each one.
 | Empty | `EmptyState`: one line of what this is + the action that fills it | "No data", an empty card |
 | Error | Inline `ErrorState` with a short message + Retry. Toast only for failed *actions* | Raw `error.message` dumps, silent failure |
 | Pending action | The button shows a spinner and disables itself. With optimistic-ui, the row renders now and dims (`opacity-60`) until confirmed | Double submits, a frozen UI |
-| Offline | Banner "Offline – changes will sync" (once optimistic-ui lands); disable actions that can't queue | Pretending a save succeeded |
+| Offline | Optimistic writes queue and the row says "Waiting for connection"; actions that can't queue fail at once with a toast | Pretending a save succeeded |
 
 ## 7. Accessibility basics
 - Contrast: body text ≥ 4.5:1, large text and icons ≥ 3:1, in **both** themes.
@@ -91,16 +91,3 @@ Every view that loads data shows all of these. A primitive exists for each one.
   hover actions need a keyboard or menu equivalent).
 - Numbers that update use `tabular-nums`. Status is never shown by colour alone: add an icon or
   a word.
-
-## 8. Do / don't (from this codebase)
-| Don't (today) | Do |
-|---|---|
-| `class="text-zinc-500"`, `border-zinc-700` (500+ raw palette classes, e.g. `diet/edit-planned/index.vue`) | `text-fg-muted`, `border-line` |
-| `bg-green-700` primary in `finances/format.ts` `ui.btnPrimary`, undefined `bg-primary` in `media/index.vue` (renders with no background) | `<Button variant="primary">` |
-| `.confirm-btn { background: rgb(34,139,34) }` in `DialogContainer.vue`, `#28a745` in `ToastContainer.vue` | `Dialog`/`Toast` primitives using `success`/`danger` tokens |
-| Global `button { padding:6px 12px; margin:4px 0; box-shadow }` in `App.vue`, then `m-0! p-0! shadow-none!` to undo it (BottomTabBar) | No global element styling beyond reset; primitives style themselves |
-| `text-[10px]`, `text-[0.65rem]`, `text-[rgb(150,150,150)]` (NumberSlider, edit-planned) | `text-2xs`, `text-fg-muted` |
-| Macro colours as `orange`/`red`/`green` scoped to `.diet-module`, with *different* fallbacks in `SimpleMacros.vue` | Global `--color-macro-*` tokens, same everywhere |
-| `<div>Error: {{ error.message }}</div>` (`LoggingPageShell.vue`) | `<ErrorState :error @retry>` |
-| Hard-coded `.dark` wrapper in `App.vue`; `.light` exists but nothing sets it | `data-theme` on `<html>`, set before first paint |
-| Chart theme read from CSS vars in two copies (`trackingLogChart.ts`, `useProgressionCharts.ts`) | One `shared/chart/theme.ts` reading `--color-chart-*` |

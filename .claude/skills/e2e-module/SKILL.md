@@ -54,8 +54,9 @@ For each PR, read the spec diff (not every line; look for these):
 - **Bugs pinned as passing behaviour.** A test that asserts the bug's output (raw error text, wrong
   copy) must instead assert something that also holds after the fix, plus a separate `test.fail` that
   states the intended behaviour.
-- Violations of e2e/README principles: CSS selectors, `waitForTimeout`, arranging through the UI or
-  `db` when the API could do it, a write without a reload check, mocks (`route.fulfill`).
+- Violations of e2e/README principles that lint can't see: arranging through the UI or `db` when the
+  API could do it, a write without a reload check. (`npm run lint` in `e2e/` catches class selectors,
+  `waitForTimeout` and `route.fulfill`.)
 - Helpers duplicated across lanes (extract them into a shared non-spec file, e.g.
   `tests/<module>/<helpers>.ts`, when merging).
 - Things that hide real behaviour (for example clearing storage before a reload). Keep them only with

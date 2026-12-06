@@ -303,14 +303,18 @@ CREATE POLICY owner ON water_logs
 
 ### Rules for new code
 
-- Never use `database.GetDB()` / `conn()` in request code. Use `database.From(ctx)`.
-- Every new owned table: `user_id NOT NULL`, per-user uniques, RLS policy, two-user test.
+Enforced by tests (`internal/database/{guard,rules,ownerkit_pg}_test.go`,
+`internal/utils/apierr/rules_test.go`, `cmd/devseed/main_pg_test.go`, `migrations/migrations_test.go`):
+`database.From(ctx)` instead of `GetDB()` in request code; RLS and a NOT NULL `user_id` FK on every
+table; request DTOs instead of gorm models; `Omit(clause.Associations)` on writes; advisory locks
+through `database.XactLock`; no raw errors in 500s; owned preloads scoped; `Select("*")` writes omit
+`user_id`; Postgres tests through `pgtest`; devseed fills every table; no GRANTs in migrations.
+
+Not enforced:
+- Per-user uniques on every owned table.
 - Two-user test per endpoint: Alice's data, Bob's token. Bob gets 404 or an empty list, never Alice's rows.
   Bob can't create a child under Alice's parent.
-- Request bodies bind into request DTOs, never gorm models; writes `Omit(clause.Associations)`; advisory
-  locks go through `database.XactLock` / `LockKey` (per user); a 500 never carries the raw error
-  (`apierr.Internal`). `internal/database/rules_test.go` and `internal/utils/apierr/rules_test.go` enforce these.
-- Update `cmd/devseed`, `internal/e2e/seed` and `cmd/devuser` for any table you change.
+- Update `internal/e2e/seed` and `cmd/devuser` when a table they use changes.
 - Security-sensitive code (auth, tokens, RLS policies, roles) gets a `/code-review` pass before
   the PR is marked ready.
 
@@ -350,7 +354,8 @@ a nullable `group_id` on tables that should be shareable, and the rule becomes
   ID. Children and anything pointing at an owned row use a composite FK on `(id, user_id)`.
 - **gorm soft delete is an UPDATE**, so catalog "only admin deletes" needs the
   `catalog_guard` trigger, not just a DELETE policy.
-- **Scopes don't reach preloads**: `Preload("X", database.Owned(ctx))`. RLS hides the rest.
+- **Scopes don't reach preloads**: `Preload("X", database.Owned(ctx))`. RLS hides the rest. The
+  rules test flags a bare `Preload` of anything but a catalog relation.
 - **Postgres tests skip without `TEST_DATABASE_URL`** but fail with `TEST_DATABASE_REQUIRED=1`
   (CI). New Postgres tests use `internal/database/pgtest` or `twousers`, never their own skip.
 - **RLS + `RETURNING`**. An INSERT whose new row fails the table's SELECT policy errors if
@@ -388,9 +393,5 @@ Steps that need more than the checkout: `backend-test` runs `dev/ci/backend-test
 a throwaway `postgres:16-alpine` container (random localhost port, tmpfs) and runs the Go tests
 with `TEST_DATABASE_REQUIRED=1`, so the Postgres-only tests (RLS, two-user, migrations) fail
 instead of skipping; `e2e` has its own container (`e2e/infra`). Both need Docker on the build host.
+`frontend-test` installs Playwright's Chromium for the Storybook stories, which run as browser tests.
 `backend-vulncheck` (`govulncheck`) and `frontend-audit` (`npm audit`) need the network.
-
-## Stale artifact
-
-`frontend/fly.toml` is a leftover from an old Fly.io deployment (`st-backend.fly.dev`). Production
-does not use it; safe to delete.

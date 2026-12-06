@@ -107,6 +107,10 @@ stub. On top of that the server refuses to start with `E2E` set in production. I
 
 ## Principles
 
+Lint (`npm run lint`, also in `ci.sh` and `dev check`) and the fixtures enforce 1 (no
+`route.fulfill` in `tests/`), 4 (`authenticated: false` only under `tests/auth/`), 8 (no class
+selectors) and 9 (no `waitForTimeout`), plus a module tag on every test.
+
 1. **Real stack, no mocks.** Vue, then API, then Postgres. No `route.fulfill` with made-up bodies.
 2. **Trigger the real cause, never the response.** Every non-2xx has a cause; the test produces the
    cause and the real handler produces the response:
@@ -199,7 +203,7 @@ test.use({ authenticated: false });       // no auth cookie (login UI tests)
 ```
 
 Worked examples of every failure mode: `tests/examples/failure-modes.spec.ts`. Self-tests that prove
-the guards still fail tests: `tests/examples/guards.spec.ts` (`@infra`).
+the guards still fail tests: `tests/examples/guards.spec.ts` (`@examples @infra`).
 
 ## Reading a failure
 
@@ -218,34 +222,16 @@ test also gets, in `test-results/<test>/` and the HTML report:
 
 Every test starts from the seed with a fixed clock, so re-running the single test reproduces it.
 
-## Layout
-
-```
-e2e/
-  playwright.config.ts
-  global-setup.ts             # builds, Postgres, template DB, front door
-  ci.sh                       # the j-cicd step (history, kept reports, E2E_BLOCKING)
-  infra/                      # build cache, postgres, backend process, front door, summary reporter
-  .cache/                     # (gitignored) binaries, dist, backend logs, run lock
-  fixtures/
-    index.ts                  # extended `test`: worker stack, auth, reset, clock, guards, artifacts
-    api.ts                    # typed arrange helpers, grown per module
-    e2e.ts                    # /__e2e client: reset, clock, fault, hold
-  pages/                      # page objects ONLY for complex screens (gym logging)
-  tests/
-    smoke/  examples/  scale/  aria/  auth/  gym/  diet/  finances/  media/  grocery/  settings/
-    search/                   # cross-module picker search (fuzzy, ranked; simple-track-16)
-```
-
-Mirrors `frontend/src/pages`, so an agent knows which lane to run for the module it touched. Prefer
-fixtures over page objects; don't wrap every locator.
-
 ## Adding a test
 
-New route in `frontend/src/router/index.ts`? Add it to `tests/smoke/routes.spec.ts`: a page that
-crashes on load is otherwise caught only if a deeper spec happens to open it.
+`tests/` mirrors `frontend/src/pages`, so the folder says which lane to run. Prefer fixtures over page
+objects (`pages/` is only for complex screens like gym logging).
 
-1. Put it under `tests/<module>/`, tag it (`{ tag: ['@gym'] }`, plus `@smoke` if it belongs there).
+1. Put it under `tests/<module>/` and tag it `@<module>` (plus `@smoke` if it belongs there). The
+   fixtures fail an untagged test.
 2. Arrange with `api` helpers (add one to `fixtures/api.ts` if missing), act through the UI, assert,
    await the write (`waitForApi`), then `page.reload()` and assert again.
-3. `npm run flake -- <spec>` before committing.
+3. `npm run lint` and `npm run flake -- <spec>` before committing.
+
+A new page route needs nothing here: `tests/smoke/routes.spec.ts` fails until it's in its list, and
+then renders it on both projects and at 360px.

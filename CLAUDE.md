@@ -69,10 +69,10 @@ Never run bare `./bin/dev` (it opens an interactive TUI). Use the background com
 ### Layout (plug-and-play)
 
 - `bin/dev`: entrypoint (`./bin/dev help`). `dev/env.sh`: slot/port/env computation.
-- `dev/services/*.yaml`: one process-compose file per service, merged at startup. Use
-  `${DEV_*_PORT}` vars, never literal ports. Long-running services need a
-  `readiness_probe`, and one-shot steps must not have one, because `dev start` waits for the
-  probes to pass and for the one-shots to exit 0. Toggle locally with `dev off|on <svc>`.
+- `dev/services/*.yaml`: one process-compose file per service, merged at startup. A one-shot step
+  starts with a `# One-shot` comment. `dev check` (`dev/lint-services.sh`) fails on literal ports
+  (use `${DEV_*_PORT}`), a service without a `readiness_probe` or a one-shot with one, because
+  `dev start` waits for the probes and for the one-shots to exit 0. Toggle locally with `dev off|on <svc>`.
 - `dev/tasks/`: executable scripts become mise tasks (`dev/tasks/db/psql` -> `dev db:psql`),
   described by a `#MISE description="..."` header. Run them via `./bin/dev <task>` so the
   slot env applies.
@@ -92,8 +92,9 @@ relevant one before changing what it decided.
 ## UI / design system
 
 Any frontend UI change follows `docs/design/` (start with `docs/design/README.md`; the `ui` skill and
-`frontend/CLAUDE.md` summarise the rules). `npm run lint` in `frontend/` enforces them for new code
-and runs in `dev check` and the j-cicd pipeline.
+`frontend/CLAUDE.md` summarise the rules). Most are enforced: ESLint, `vitest run` (token contrast,
+conventions, and the Storybook stories as browser tests with axe) and the e2e smoke routes, all in the
+j-cicd pipeline.
 
 ## Notes
 
@@ -116,8 +117,8 @@ server, which refuses to start while any are pending, and into `cmd/migrate`, wh
   `-- migrate:down` (or `-- migrate:down irreversible`).
 - `./bin/dev migrate up | down [n] | redo | status | check`.
 - Migrations run as the schema owner; the server logs in as `simpletrack_app`, which gets DML on
-  new tables and sequences through default privileges (migration 0010), so don't add GRANTs.
-  A table the server must not write needs an explicit `REVOKE`.
+  new tables and sequences through default privileges (migration 0010), so later migrations have no
+  GRANTs (`migrations/migrations_test.go`). A table the server must not write needs an explicit `REVOKE`.
 - Never edit a migration that has been applied anywhere but your dev DB. Write a new one instead.
   In dev, `migrate redo` re-runs the latest one after you've edited it.
 - Tests for `internal/migrate` need `TEST_DATABASE_URL` (`dev test` sets it). Module tests

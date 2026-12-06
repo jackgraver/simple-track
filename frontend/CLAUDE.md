@@ -1,17 +1,12 @@
 # frontend
 
 Vue 3 + Vite + Tailwind v4. Node tooling via `mise exec -- npm run <script>` (`type-check`,
-`lint`, `test:run`, `build`).
+`lint`, `test:run`, `build`, `storybook`).
 
-## UI rules (full version: docs/design/RULES.md)
-Any change to a `.vue` file or UI-facing `.ts` follows the design system in `docs/design/`.
-Read `docs/design/PRINCIPLES.md` once and `docs/design/RULES.md` before your first UI edit, or
-use the `ui` skill.
-- Tokens only: no hex/rgb/hsl, no Tailwind palette classes (`zinc-*`, `white`), no arbitrary
-  colour/type/radius/shadow/z values. Theme lives in `src/style.css`.
-- Shared components from `src/shared/ui/` only (no raw `<button>`/`<input>`/`<select>`/`<textarea>`
-  elsewhere). No `<style>` blocks, no `!` overrides.
-- Every data view has loading, empty and error states. Every action shows pending and failure.
-- Check mobile (390px) and desktop (1280px), dark and light. Layout switches at `lg` only.
-- `npm run lint` must pass. `eslint-suppressions.json` is empty: never add to it. A real exception
-  gets an inline `eslint-disable-next-line <rule> -- <why>`.
+UI changes follow `docs/design/` (or the `ui` skill). Most rules are lint and tests, so
+`npm run lint` and `npx vitest run` tell you when you break one; `docs/design/RULES.md` lists them
+and the few that are judgement: every data view has loading, empty and error states, every action
+shows pending and failure, and layout switches at `lg` only.
+
+A new shared component goes in `src/shared/ui/` with a `*.stories.ts`: the stories are the
+component catalogue and also run as browser tests with axe.
