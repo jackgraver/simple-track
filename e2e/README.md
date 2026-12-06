@@ -230,7 +230,9 @@ objects (`pages/` is only for complex screens like gym logging).
 1. Put it under `tests/<module>/` and tag it `@<module>` (plus `@smoke` if it belongs there). The
    fixtures fail an untagged test.
 2. Arrange with `api` helpers (add one to `fixtures/api.ts` if missing), act through the UI, assert,
-   await the write (`waitForApi`), then `page.reload()` and assert again.
+   await the write (`waitForApi`), then `page.reload()` and assert again. Match toast text with
+   `{ exact: true }`: the toaster briefly mirrors it into a hidden live region, so a substring match
+   hits two elements.
 3. `npm run lint` and `npm run flake -- <spec>` before committing.
 
 A new page route needs nothing here: `tests/smoke/routes.spec.ts` fails until it's in its list, and

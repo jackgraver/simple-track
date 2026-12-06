@@ -67,7 +67,7 @@ test('the admin can disable an account, which signs it out', { tag: '@auth' }, a
   const row = page.getByRole('listitem').filter({ hasText: 'leo' });
   await row.getByRole('button', { name: 'Actions for leo' }).click();
   await page.getByRole('menuitem', { name: 'Disable and sign out' }).click();
-  await expect(page.getByText('leo is disabled and signed out').first()).toBeVisible();
+  await expect(page.getByText('leo is disabled and signed out', { exact: true }).first()).toBeVisible();
   await expect(row.getByText('Disabled', { exact: true })).toBeVisible();
 
   const { rows } = await db.query(`SELECT disabled_at, token_version FROM users WHERE username = 'leo'`);
