@@ -86,6 +86,7 @@ type Entry struct {
 	StartedAt     *time.Time         `json:"started_at"`
 	FinishedAt    *time.Time         `json:"finished_at"`
 	TimesConsumed int                `json:"times_consumed"`
+	Priority      *int               `json:"priority"`
 }
 
 // CatalogEntry is a catalog item as the add picker shows it: SavedID is the caller's own save of it
@@ -129,6 +130,7 @@ var sortOrders = map[string]string{
 	"rating":   "user_media.rating IS NULL, user_media.rating DESC, LOWER(media_items.title) ASC",
 	"finished": "user_media.finished_at IS NULL, user_media.finished_at DESC, user_media.id DESC",
 	"release":  "media_items.release_year IS NULL, media_items.release_year DESC, LOWER(media_items.title) ASC",
+	"priority": "user_media.priority IS NULL, user_media.priority ASC, user_media.updated_at DESC, user_media.id DESC",
 }
 
 const entryColumns = `user_media.id AS id, user_media.created_at AS created_at, user_media.updated_at AS updated_at,
@@ -139,7 +141,8 @@ const entryColumns = `user_media.id AS id, user_media.created_at AS created_at, 
 	media_items.external_id AS external_id,
 	user_media.status AS status, user_media.rating AS rating, user_media.review AS review,
 	user_media.favorite AS favorite, user_media.progress AS progress, user_media.started_at AS started_at,
-	user_media.finished_at AS finished_at, user_media.times_consumed AS times_consumed`
+	user_media.finished_at AS finished_at, user_media.times_consumed AS times_consumed,
+	user_media.priority AS priority`
 
 var (
 	ErrInvalid = errors.New("invalid media item")
@@ -289,15 +292,93 @@ func UpdateMedia(ctx context.Context, id uint, in PersonalInput, now time.Time) 
 	if err != nil {
 		return nil, err
 	}
+	prevStatus := save.Status
 	if err := applyPersonal(&save, item, in, now); err != nil {
 		return nil, err
 	}
+	if err := placePlanned(ctx, &save, prevStatus); err != nil {
+		return nil, err
+	}
 	if err := database.Affected(db.Scopes(database.Owned(ctx)).Model(&models.UserMedia{}).Where("id = ?", save.ID).
-		Select("Status", "Rating", "Review", "Favorite", "Progress", "StartedAt", "FinishedAt", "TimesConsumed").
+		Select("Status", "Rating", "Review", "Favorite", "Progress", "StartedAt", "FinishedAt", "TimesConsumed", "Priority").
 		Updates(&save)); err != nil {
 		return nil, err
 	}
 	return GetMedia(ctx, id)
+}
+
+// placePlanned keeps Priority in step with Status: a save that becomes planned goes to the bottom
+// of the caller's planned list, one that leaves it drops its rank.
+func placePlanned(ctx context.Context, save *models.UserMedia, prevStatus models.MediaStatus) error {
+	if save.Status != models.MediaStatusPlanned {
+		save.Priority = nil
+		return nil
+	}
+	if prevStatus == models.MediaStatusPlanned && save.Priority != nil {
+		return nil
+	}
+	var last int
+	if err := database.From(ctx).Model(&models.UserMedia{}).Scopes(database.Owned(ctx)).
+		Where("status = ?", models.MediaStatusPlanned).
+		Select("COALESCE(MAX(priority), 0)").Scan(&last).Error; err != nil {
+		return err
+	}
+	next := last + 1
+	save.Priority = &next
+	return nil
+}
+
+// ReorderPlanned puts the given planned saves (user_media ids) in the given order, first = top.
+// ids may be a subset of the caller's planned list (a filtered view): they swap among the places
+// they already hold and every other save keeps its place. Every id must be one of the caller's
+// planned saves, once.
+func ReorderPlanned(ctx context.Context, ids []uint) error {
+	if len(ids) == 0 {
+		return invalid("ids is required")
+	}
+	db := database.From(ctx)
+	var all []models.UserMedia
+	if err := db.Scopes(database.Owned(ctx)).Where("status = ?", models.MediaStatusPlanned).
+		Order("priority IS NULL, priority ASC, updated_at DESC, id DESC").
+		Select("id", "priority").Find(&all).Error; err != nil {
+		return err
+	}
+	moving := make(map[uint]bool, len(ids))
+	for _, id := range ids {
+		if moving[id] {
+			return invalid("duplicate id %d", id)
+		}
+		moving[id] = true
+	}
+	found := 0
+	for _, s := range all {
+		if moving[s.ID] {
+			found++
+		}
+	}
+	if found != len(ids) {
+		return invalid("ids must all be your planned items")
+	}
+	// Walk the current order; each slot a moving save holds takes the next id of the new order.
+	next := 0
+	return db.Transaction(func(tx *gorm.DB) error {
+		for i, s := range all {
+			id := s.ID
+			if moving[id] {
+				id = ids[next]
+				next++
+			}
+			rank := i + 1
+			if id == s.ID && s.Priority != nil && *s.Priority == rank {
+				continue
+			}
+			if err := tx.Model(&models.UserMedia{}).Scopes(database.Owned(ctx)).Where("id = ?", id).
+				UpdateColumn("priority", rank).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // DeleteMedia removes the caller's save. The catalog entry stays.
@@ -363,6 +444,9 @@ func saveItem(ctx context.Context, item *models.MediaItem, in PersonalInput, now
 	}
 	save := models.UserMedia{MediaItemID: item.ID, Status: models.MediaStatusPlanned}
 	if err := applyPersonal(&save, item, in, now); err != nil {
+		return nil, false, err
+	}
+	if err := placePlanned(ctx, &save, ""); err != nil {
 		return nil, false, err
 	}
 	createErr := db.Transaction(func(tx *gorm.DB) error {
