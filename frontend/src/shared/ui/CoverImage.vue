@@ -22,7 +22,7 @@ onMounted(() => {
 <template>
     <span class="relative block h-full w-full overflow-hidden" :aria-busy="src && state === 'loading' ? 'true' : undefined">
         <template v-if="src && state !== 'error'">
-            <span v-if="state === 'loading'" aria-hidden="true" class="absolute inset-0 animate-pulse bg-surface-3"></span>
+            <span v-if="state === 'loading'" aria-hidden="true" class="absolute inset-0 animate-pulse bg-line-strong"></span>
             <img
                 ref="img"
                 :key="src"
