@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, TransitionGroup, watch } from "vue";
 import {
     MEDIA_STATUS_LABELS,
     MEDIA_STATUSES,
@@ -10,50 +10,89 @@ import {
     type MediaStatus,
     type MediaType,
 } from "~/api/media/api";
-import { useMediaList, useMediaStats } from "~/api/media/queries";
-import { Heart } from "lucide-vue-next";
+import { mediaQueries, useMediaList, useMediaStats } from "~/api/media/queries";
+import { useQueryClient } from "@tanstack/vue-query";
+import { Ellipsis, GripVertical } from "lucide-vue-next";
 import {
-    Badge,
     Button,
     Checkbox,
     EmptyState,
     ErrorState,
+    IconButton,
     Input,
+    Menu,
     Page,
     Select,
     Skeleton,
     useDelayedFlag,
+    useIsDesktop,
 } from "~/shared/ui";
-import StarRating from "./StarRating.vue";
+import { loadMediaListState, saveMediaListState } from "./listState";
+import MediaCard from "./MediaCard.vue";
+import { useRankedReorder } from "./useRankedReorder";
 
-const status = ref<MediaStatus | "">("");
-const type = ref<MediaType | "">("");
-const search = ref("");
-const sort = ref<NonNullable<MediaListParams["sort"]>>("updated");
-const favoritesOnly = ref(false);
+// Filters survive a trip to an item and back (and a reload) for a while: see listState.ts.
+const initial = loadMediaListState();
+const status = ref<MediaStatus | "">(initial.status);
+const type = ref<MediaType | "">(initial.type);
+const search = ref(initial.search);
+const sort = ref<NonNullable<MediaListParams["sort"]>>(initial.sort);
+const favoritesOnly = ref(initial.favoritesOnly);
+watch(
+    [status, type, search, sort, favoritesOnly],
+    () =>
+        saveMediaListState({
+            status: status.value,
+            type: type.value,
+            search: search.value,
+            sort: sort.value,
+            favoritesOnly: favoritesOnly.value,
+        }),
+    { immediate: true },
+);
 
 const typeOptions = [
     { label: "All types", value: "" as const },
     ...MEDIA_TYPES.map((t) => ({ label: MEDIA_TYPE_LABELS[t], value: t })),
 ];
-const sortOptions = [
+type Sort = NonNullable<MediaListParams["sort"]>;
+const sortOptions = computed<{ label: string; value: Sort }[]>(() => [
+    ...(status.value === "planned" ? [{ label: "Priority", value: "priority" as const }] : []),
     { label: "Recently updated", value: "updated" as const },
     { label: "Recently added", value: "created" as const },
     { label: "Recently finished", value: "finished" as const },
     { label: "Rating", value: "rating" as const },
     { label: "Title", value: "title" as const },
     { label: "Release year", value: "release" as const },
-];
+]);
+// Priority only exists on "Want to", and is its default there; other sorts carry across tabs.
+function sortForTab(tab: MediaStatus | "", current: Sort): Sort {
+    if (tab === "planned" && current === "updated") return "priority";
+    if (tab !== "planned" && current === "priority") return "updated";
+    return current;
+}
+watch(status, (tab) => (sort.value = sortForTab(tab, sort.value)));
 // Debounced copy of the search box drives the query key; filters change the key, cached lists show instantly.
-const debouncedSearch = ref("");
-const params = computed<MediaListParams>(() => ({
-    status: status.value || undefined,
-    type: type.value || undefined,
-    q: debouncedSearch.value.trim() || undefined,
-    favorite: favoritesOnly.value || undefined,
-    sort: sort.value,
-}));
+const debouncedSearch = ref(initial.search);
+function listParams(tab: MediaStatus | "", tabSort: Sort): MediaListParams {
+    return {
+        status: tab || undefined,
+        type: type.value || undefined,
+        q: debouncedSearch.value.trim() || undefined,
+        favorite: favoritesOnly.value || undefined,
+        sort: tabSort,
+    };
+}
+const params = computed(() => listParams(status.value, sort.value));
 const listQuery = useMediaList(params);
+
+// Warm every other tab so switching tabs swaps the cards at once instead of showing the old list.
+const queryClient = useQueryClient();
+onMounted(() => {
+    for (const tab of ["", ...MEDIA_STATUSES] as const) {
+        if (tab !== status.value) void queryClient.prefetchQuery(mediaQueries.list(listParams(tab, sortForTab(tab, sort.value))));
+    }
+});
 const statsQuery = useMediaStats();
 const items = computed<MediaItem[]>(() => listQuery.data.value ?? []);
 const stats = computed(() => statsQuery.data.value ?? null);
@@ -85,11 +124,11 @@ function load() {
     void statsQuery.refetch();
 }
 
-function progressLabel(item: MediaItem) {
-    if (item.progress == null) return "";
-    return item.length ? `${item.progress}/${item.length}` : `${item.progress}`;
-}
-
+// A search comes back in relevance order, not by rank, so it can't show or change ranks.
+const ranking = computed(() => status.value === "planned" && sort.value === "priority" && !params.value.q);
+const isDesktop = useIsDesktop();
+const { movingId, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDragStart, onDragOver, onDragEnd, onDrop } =
+    useRankedReorder(items, params);
 </script>
 
 <template>
@@ -129,6 +168,7 @@ function progressLabel(item: MediaItem) {
             <Checkbox v-model="favoritesOnly" label="Favourites" />
         </div>
 
+        <p class="sr-only" aria-live="polite">{{ announcement }}</p>
         <ErrorState v-if="hasError" :error="loadError" title="Couldn't load media" @retry="load" />
         <div v-else-if="showSkeleton" class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             <div v-for="n in 10" :key="n" class="flex flex-col gap-2">
@@ -145,42 +185,42 @@ function progressLabel(item: MediaItem) {
                 <Button variant="primary" :to="{ name: 'media-new' }">Add something</Button>
             </template>
         </EmptyState>
-        <section v-else-if="items.length" class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5" :class="isRefreshing ? 'opacity-60' : ''">
-            <router-link
-                v-for="item in items"
+        <TransitionGroup
+            v-else-if="items.length"
+            :key="status"
+            tag="section"
+            :move-class="movingId !== null ? 'transition-transform duration-250 ease-out' : ''"
+            class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+            :class="isRefreshing ? 'opacity-60' : ''"
+        >
+            <MediaCard
+                v-for="(item, index) in items"
                 :key="item.ID"
-                :to="{ name: 'media-detail', params: { id: item.ID } }"
-                class="group flex flex-col gap-2 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                :item
+                :rank="ranking ? index + 1 : undefined"
+                :show-status="status === ''"
+                :draggable="ranking && isDesktop"
+                class="outline-offset-4 transition-[outline-color] duration-250"
+                :class="[
+                    dragFrom === index ? 'opacity-60' : '',
+                    (dragOver === index && dragFrom !== index) || movingId === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent',
+                ]"
+                @dragstart="ranking && onDragStart($event, index)"
+                @dragover="onDragOver($event, index)"
+                @drop.prevent="onDrop(index)"
+                @dragend="onDragEnd"
             >
-                <div class="relative aspect-[2/3] overflow-hidden rounded-card border border-line bg-surface-2">
-                    <img
-                        v-if="item.cover_url"
-                        :src="item.cover_url"
-                        :alt="item.title"
-                        loading="lazy"
-                        referrerpolicy="no-referrer"
-                        class="h-full w-full object-cover transition group-hover:scale-[1.02]"
-                    />
-                    <div v-else class="flex h-full items-center justify-center p-3 text-center text-sm text-fg-muted">
-                        {{ item.title }}
+                <template v-if="ranking" #actions>
+                    <div class="flex items-center rounded-control border border-line bg-surface shadow-sm">
+                        <span v-if="isDesktop" title="Drag to reorder" class="flex size-control-sm cursor-grab items-center justify-center text-fg-muted">
+                            <GripVertical aria-hidden="true" class="size-4" />
+                        </span>
+                        <Menu :items="rankMenu(index)" align="end" @select="onRankMenu($event, index)">
+                            <IconButton :label="`Reorder ${item.title}`" size="sm" variant="secondary"><Ellipsis /></IconButton>
+                        </Menu>
                     </div>
-                    <Badge class="absolute top-1.5 left-1.5 uppercase">{{ MEDIA_TYPE_LABELS[item.type] }}</Badge>
-                    <span v-if="item.favorite" class="absolute top-1.5 right-1.5 text-danger">
-                        <Heart aria-hidden="true" class="size-4 fill-current" />
-                        <span class="sr-only">Favourite</span>
-                    </span>
-                    <Badge v-if="status === '' && item.status !== 'completed'" class="absolute bottom-1.5 left-1.5">
-                        {{ MEDIA_STATUS_LABELS[item.status] }}<template v-if="progressLabel(item)"> · {{ progressLabel(item) }}</template>
-                    </Badge>
-                </div>
-                <div class="min-w-0">
-                    <p class="m-0 truncate text-sm font-medium text-fg">{{ item.title }}</p>
-                    <p class="m-0 truncate text-xs text-fg-muted">
-                        {{ [item.creator, item.release_year].filter(Boolean).join(" · ") || " " }}
-                    </p>
-                    <StarRating v-if="item.rating != null" :model-value="item.rating" readonly size="sm" />
-                </div>
-            </router-link>
-        </section>
+                </template>
+            </MediaCard>
+        </TransitionGroup>
     </Page>
 </template>

@@ -403,17 +403,26 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 func seedMedia(tx *gorm.DB, owner uint) error {
 	year := func(y int) *int { return &y }
 	rating := func(r float64) *float64 { return &r }
+	rank := func(p int) *int { return &p }
+	// Real OpenLibrary book covers (an allowed cover host) stand in for every type so the loading
+	// state shows in dev. Severance and Hades have none and In Rainbows' 404s, for the fallbacks.
+	cover := func(isbn string) string {
+		return "https://covers.openlibrary.org/b/isbn/" + isbn + "-L.jpg?default=false"
+	}
 	type seeded struct {
 		item mediam.MediaItem
 		save mediam.UserMedia
 	}
 	rows := []seeded{
-		{mediam.MediaItem{Type: mediam.MediaTypeMovie, Title: "Blade Runner 2049", Author: "Denis Villeneuve", ReleaseYear: year(2017), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(4.5), Favorite: true, TimesConsumed: 2}},
+		{mediam.MediaItem{Type: mediam.MediaTypeMovie, Title: "Blade Runner 2049", CoverURL: cover("9780441569595"), Author: "Denis Villeneuve", ReleaseYear: year(2017), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(4.5), Favorite: true, TimesConsumed: 2}},
 		{mediam.MediaItem{Type: mediam.MediaTypeTV, Title: "Severance", Author: "Dan Erickson", ReleaseYear: year(2022), Genres: "Thriller"}, mediam.UserMedia{Status: mediam.MediaStatusInProgress}},
-		{mediam.MediaItem{Type: mediam.MediaTypeBook, Title: "Project Hail Mary", Author: "Andy Weir", ReleaseYear: year(2021), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(5)}},
+		{mediam.MediaItem{Type: mediam.MediaTypeBook, Title: "Project Hail Mary", CoverURL: cover("9780593135204"), Author: "Andy Weir", ReleaseYear: year(2021), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(5)}},
 		{mediam.MediaItem{Type: mediam.MediaTypeGame, Title: "Hades", Author: "Supergiant Games", ReleaseYear: year(2020), Genres: "Roguelike"}, mediam.UserMedia{Status: mediam.MediaStatusOnHold}},
-		{mediam.MediaItem{Type: mediam.MediaTypeAnime, Title: "Frieren", Author: "Madhouse", ReleaseYear: year(2023), Genres: "Fantasy"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned}},
-		{mediam.MediaItem{Type: mediam.MediaTypeAlbum, Title: "In Rainbows", Author: "Radiohead", ReleaseYear: year(2007), Genres: "Rock"}, mediam.UserMedia{Status: mediam.MediaStatusDropped}},
+		{mediam.MediaItem{Type: mediam.MediaTypeAnime, Title: "Frieren", CoverURL: cover("9780547928227"), Author: "Madhouse", ReleaseYear: year(2023), Genres: "Fantasy"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned, Priority: rank(1)}},
+		{mediam.MediaItem{Type: mediam.MediaTypeMovie, Title: "Dune: Part Two", CoverURL: cover("9780441172719"), Author: "Denis Villeneuve", ReleaseYear: year(2024), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned, Priority: rank(2)}},
+		{mediam.MediaItem{Type: mediam.MediaTypeBook, Title: "The Left Hand of Darkness", CoverURL: cover("9780441478125"), Author: "Ursula K. Le Guin", ReleaseYear: year(1969), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned, Priority: rank(3)}},
+		{mediam.MediaItem{Type: mediam.MediaTypeGame, Title: "Outer Wilds", CoverURL: cover("9780553418026"), Author: "Mobius Digital", ReleaseYear: year(2019), Genres: "Adventure"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned, Priority: rank(4)}},
+		{mediam.MediaItem{Type: mediam.MediaTypeAlbum, Title: "In Rainbows", CoverURL: cover("0000000000"), Author: "Radiohead", ReleaseYear: year(2007), Genres: "Rock"}, mediam.UserMedia{Status: mediam.MediaStatusDropped}},
 	}
 	for _, r := range rows {
 		r.item.CreatedBy = owner
