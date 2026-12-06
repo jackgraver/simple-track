@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { Heart } from "lucide-vue-next";
 import { MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS, type MediaItem } from "~/api/media/api";
 import { Badge, CoverImage } from "~/shared/ui";
+import { MEDIA_TYPE_ICONS } from "./mediaTypeIcons";
 import StarRating from "./StarRating.vue";
 
 const props = defineProps<{
@@ -30,7 +31,9 @@ const byline = computed(() => [props.item.creator, props.item.release_year].filt
             <div class="relative aspect-[2/3] overflow-hidden rounded-card border border-line bg-surface-2">
                 <CoverImage :src="item.cover_url" :alt="item.title" class="transition group-hover:scale-[1.02]">
                     <template #fallback>
-                        <span class="flex h-full items-center justify-center p-3 text-center text-sm text-fg-muted">{{ item.title }}</span>
+                        <span class="flex h-full items-center justify-center text-fg-subtle">
+                            <component :is="MEDIA_TYPE_ICONS[item.type]" aria-hidden="true" class="size-10" stroke-width="1.5" />
+                        </span>
                     </template>
                 </CoverImage>
                 <Badge class="absolute top-1.5 left-1.5 uppercase">{{ MEDIA_TYPE_LABELS[item.type] }}</Badge>
