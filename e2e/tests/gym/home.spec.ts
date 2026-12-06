@@ -3,7 +3,7 @@ import { expect, test, waitForApi } from '../../fixtures';
 import type { E2E } from '../../fixtures/e2e';
 import { LEGS_PLAN } from './logger';
 
-// The /gym home page: the Today card (state, plan switching) and the week strip (status, streak,
+// The /gym home page: the Today card (state, plan switching) and the week strip (status, weekly progress,
 // day and week navigation). Seed: the epoch is Thu 2026-01-15; the active program "Push Pull Legs"
 // schedules Push on Monday, Pull on Wednesday and Legs (Back Squat 9, Romanian Deadlift 10,
 // Leg Press 11, Leg Curl 12) on Thursday. Weeks start on Sunday. Insights (mock data) and the
@@ -216,27 +216,27 @@ test.describe('gym home: week strip', { tag: ['@gym'] }, () => {
     await expect(tile(page, 'Monday')).toHaveAccessibleName(/^Monday, January 19, Push \+ Legs, planned$/);
   });
 
-  const streakBadge = (page: Page) => page.getByTitle(/sessions in a row/);
+  const weekRing = (page: Page) => page.getByRole('progressbar', { name: /sessions this week$/ });
 
-  test('streak: consecutive scheduled sessions count, rest days in between don\'t break it', async ({ page, api }) => {
-    // Back from today (not trained yet, doesn't count): Wed 14, Mon 12, Thu 8, Wed 7 trained; Tue/Fri-Sun
-    // are rest days; Mon 5 was scheduled and missed, so the streak stops at 4.
-    for (const date of ['2026-01-14', '2026-01-12', '2026-01-08', '2026-01-07']) {
-      await api.logSet({ exerciseId: 1, reps: 8, weight: 100, date });
-    }
+  test('weekly progress: the ring fills with this week\'s sessions, a missed day only dims', async ({ page, api }) => {
+    // Program target is 3 (Mon, Wed, Thu). Monday 12 missed, Wednesday 14 trained, today not yet.
+    await api.logSet({ exerciseId: 1, reps: 8, weight: 100, date: '2026-01-14' });
+    await api.logSet({ exerciseId: 1, reps: 8, weight: 100, date: '2026-01-08' });
     await openHome(page);
-    await expect(streakBadge(page)).toHaveText(/^4\s*in a row$/);
+    await expect(weekRing(page)).toHaveAccessibleName('1 of 3 sessions this week');
+    await expect(weekRing(page)).toHaveAttribute('aria-valuenow', '1');
+    await expect(weekRing(page)).toHaveText('1/3');
+    await expect(tile(page, 'Monday')).toHaveAccessibleName(/, Push, missed$/);
+    await expect(page.getByText(/in a row/)).toHaveCount(0);
   });
 
-  test('streak: a missed scheduled day breaks it', async ({ page, api }) => {
-    // Same history without Monday 12: Wed 14 counts, the missed Monday ends the streak at 1 (no badge).
-    for (const date of ['2026-01-14', '2026-01-08', '2026-01-07']) {
+  test('weekly progress: hitting the target says week done, sessions past it count as extra', async ({ page, api }) => {
+    for (const date of ['2026-01-11', '2026-01-12', '2026-01-14', TODAY]) {
       await api.logSet({ exerciseId: 1, reps: 8, weight: 100, date });
     }
     await openHome(page);
-    await expect(tile(page, 'Monday')).toHaveAccessibleName(/, Push, missed$/);
-    await expect(tile(page, 'Wednesday')).toHaveAccessibleName(/, Pull, trained$/);
-    await expect(streakBadge(page)).toHaveCount(0);
+    await expect(weekRing(page)).toHaveAccessibleName('4 of 3 sessions this week');
+    await expect(page.getByText('Week done · 1 extra · Push Pull Legs', { exact: true })).toBeVisible();
   });
 
   test('day navigation: a past training day, a future rest day, a future training day', async ({ page }) => {

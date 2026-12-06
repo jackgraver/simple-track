@@ -51,6 +51,9 @@ Checked by tests: every component is exported and rendered by a story
 - **Overlay:** `auto` is a Sheet below `lg` and a centred Dialog above. Open dialogs through
   `dialogManager` (`composables/dialog/useDialog.ts`: `confirm()`, `custom()`); `confirm()` with
   `tone: "danger"` gets a `danger-solid` confirm.
+- **ProgressRing:** a count toward a target (sessions this week). `label` is the accessible name;
+  when the target is met, switch to `tone="success"` and say so in words too (colour is never the
+  only signal).
 - **Toast:** for failed or undoable actions, never for load errors (those are `ErrorState`). Pass
   `action` for Undo.
 - **States:** `Skeleton`/`SkeletonList` for first loads (with `useDelayedFlag` so fast loads never
