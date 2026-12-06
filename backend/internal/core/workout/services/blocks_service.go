@@ -255,9 +255,23 @@ func AddLogBlock(ctx context.Context, offset int, in LogBlockInput) (models.Work
 }
 
 type LogBlockPatch struct {
-	Label         *string
-	Done          *bool
-	MobilityItems *[]string
+	Label              *string
+	Done               *bool
+	Skipped            *bool
+	SkippedExerciseIDs *[]uint
+	MobilityItems      *[]string
+}
+
+func uniqueIDs(ids []uint) []uint {
+	seen := make(map[uint]bool, len(ids))
+	out := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if id != 0 && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func UpdateLogBlock(ctx context.Context, blockID uint, patch LogBlockPatch) (models.WorkoutLogBlock, error) {
@@ -265,7 +279,14 @@ func UpdateLogBlock(ctx context.Context, blockID uint, patch LogBlockPatch) (mod
 	if err != nil {
 		return models.WorkoutLogBlock{}, err
 	}
-	rp := workoutrepo.LogBlockPatch{Done: patch.Done}
+	rp := workoutrepo.LogBlockPatch{Done: patch.Done, Skipped: patch.Skipped}
+	if patch.SkippedExerciseIDs != nil {
+		if block.Type != models.BlockTypeLifts {
+			return models.WorkoutLogBlock{}, workoutrepo.Invalid("only a lifts block has exercises to skip")
+		}
+		ids := uniqueIDs(*patch.SkippedExerciseIDs)
+		rp.SkippedExerciseIDs = &ids
+	}
 	if patch.Label != nil {
 		label, err := cleanLabel(*patch.Label)
 		if err != nil {

@@ -62,6 +62,8 @@ export type LogBlock = {
     mobility_items?: string[];
     mobility_checked?: string[];
     done_at: string | null;
+    skipped_at?: string | null;
+    skipped_exercise_ids?: number[];
     exercises?: ExerciseGroup[];
     planned_cardio?: PlannedCardio;
     cardio?: Cardio | null;
@@ -77,6 +79,22 @@ export type WorkoutActivityResponse = {
     day_plans?: Record<string, string[]>;
     range: WorkoutActivityRange;
     mode: string;
+};
+
+export type DurationStat = {
+    count: number;
+    avg_seconds: number;
+    median_seconds: number;
+};
+
+export type WorkoutTimingStats = {
+    days: number;
+    start: string;
+    workout: DurationStat;
+    set_interval: DurationStat;
+    transition: DurationStat;
+    exercises: { exercise_id: number; name: string; set_interval: DurationStat; transition: DurationStat }[];
+    excluded_workouts: number;
 };
 
 export type WorkoutLogsPreviousResponse = {

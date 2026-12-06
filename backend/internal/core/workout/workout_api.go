@@ -65,6 +65,7 @@ func RegisterRoutes(router *gin.Engine, authMiddleware gin.HandlerFunc) {
 			logs.GET("/month", controller.GetWorkoutMonth)
 			logs.GET("/previous", controller.GetPreviousWorkout)
 			logs.GET("/activity", controller.GetWorkoutActivity)
+			logs.GET("/timing", controller.GetWorkoutTimingStats)
 			logs.PATCH("/switch-plan", controller.SwitchPlan)
 			logs.POST("/blocks", controller.AddLogBlock)
 			logs.PATCH("/blocks/:blockId", controller.UpdateLogBlock)

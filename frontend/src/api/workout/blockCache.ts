@@ -5,6 +5,8 @@ import type { Cardio, Exercise, LoggedExercise } from "~/types/workout";
 type Day = WorkoutLogsPreviousResponse;
 
 export type BlockDoneVars = { date: string; blockId: number; done: boolean; at: string };
+export type BlockSkipVars = { date: string; blockId: number; skipped?: boolean; skippedExerciseIds?: number[]; at: string };
+export type BlockSkips = Pick<LogBlock, "skipped_at" | "skipped_exercise_ids">;
 export type BlockMobilityVars = { date: string; blockId: number; checked: string[] };
 export type BlockCardioVars = { date: string; blockId: number; minutes: number; type?: string; notes?: string };
 export type BlockExerciseVars = { date: string; blockId: number; exerciseId: number; exercise?: Exercise };
@@ -35,6 +37,23 @@ export function setBlockDone(day: Day, v: BlockDoneVars): Day {
 
 export function withBlockDoneAt(day: Day, blockId: number, done_at: string | null): Day {
     return withBlock(day, blockId, (b) => (b.done_at === done_at ? b : { ...b, done_at }));
+}
+
+export function setBlockSkips(day: Day, v: BlockSkipVars): Day {
+    return withBlock(day, v.blockId, (b) => ({
+        ...b,
+        ...(v.skipped !== undefined ? { skipped_at: v.skipped ? (b.skipped_at ?? v.at) : null } : {}),
+        ...(v.skippedExerciseIds !== undefined ? { skipped_exercise_ids: v.skippedExerciseIds } : {}),
+    }));
+}
+
+export const blockSkips = (b: LogBlock | undefined): BlockSkips => ({
+    skipped_at: b?.skipped_at ?? null,
+    skipped_exercise_ids: b?.skipped_exercise_ids ?? [],
+});
+
+export function withBlockSkips(day: Day, blockId: number, skips: BlockSkips): Day {
+    return withBlock(day, blockId, (b) => ({ ...b, ...skips }));
 }
 
 export function setBlockMobility(day: Day, v: BlockMobilityVars): Day {

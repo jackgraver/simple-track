@@ -4,9 +4,9 @@ import axios from 'axios';
 import { apiDELETE, apiGET, apiPATCH, apiPOST } from '~/api/client';
 import { CALLER_TOASTS, isClientError } from '~/api/queryClient';
 import { useOptimisticMutation, usePendingIds, useServerMutation } from '~/api/optimistic';
-import { activateWorkoutProgram, createWorkoutPlan, createWorkoutProgram, getWorkoutPrograms, renameWorkoutProgram, switchWorkoutPlan, type WorkoutActivityResponse, WorkoutLogsPreviousResponse } from '~/api/workout/api';
+import { activateWorkoutProgram, createWorkoutPlan, createWorkoutProgram, getWorkoutPrograms, renameWorkoutProgram, switchWorkoutPlan, type WorkoutActivityResponse, type WorkoutTimingStats, WorkoutLogsPreviousResponse } from '~/api/workout/api';
 import { dayParams, offsetToDate } from '~/api/workout/dates';
-import { workoutKeys } from '~/api/workout/keys';
+import { workoutKeys, type WorkoutTimingKeyOpts } from '~/api/workout/keys';
 import { getApiErrorMessage } from '~/api/httpError';
 import { SEARCH_LIMIT, searchParams, useServerSearch, useServerSearchPages } from '~/composables/useServerSearch';
 import {
@@ -97,6 +97,19 @@ export const workoutQueries = {
                 apiGET<WorkoutActivityResponse>('/workout/logs/activity', { params: activityParams(o) }),
             staleTime: STALE_HOT,
         }),
+    timing: (o: WorkoutTimingKeyOpts) =>
+        queryOptions({
+            queryKey: workoutKeys.timing.list(o),
+            queryFn: () =>
+                apiGET<WorkoutTimingStats>('/workout/logs/timing', {
+                    params: {
+                        days: o.days,
+                        ...(o.planIds.length ? { plan_ids: o.planIds.join(',') } : {}),
+                        ...(o.before ? { before: o.before } : {}),
+                    },
+                }),
+            staleTime: STALE_COLD,
+        }),
     programs: () =>
         queryOptions({
             queryKey: workoutKeys.programs,
@@ -107,6 +120,10 @@ export const workoutQueries = {
 
 export function useWorkoutActivity(opts: MaybeRefOrGetter<WorkoutActivityQueryOpts>) {
     return useQuery(computed(() => workoutQueries.activity(toValue(opts))));
+}
+
+export function useWorkoutTiming(opts: MaybeRefOrGetter<WorkoutTimingKeyOpts>, enabled: MaybeRefOrGetter<boolean> = true) {
+    return useQuery(computed(() => ({ ...workoutQueries.timing(toValue(opts)), enabled: toValue(enabled) })));
 }
 
 /** Offset in, date key out: the offset is converted here, at the edge. */

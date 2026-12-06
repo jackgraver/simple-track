@@ -5,6 +5,13 @@ export type WorkoutActivityKeyOpts = {
     days: number | null;
 };
 
+export type WorkoutTimingKeyOpts = {
+    days: number;
+    planIds: readonly number[];
+    /** YYYY-MM-DD: only logs dated before it. */
+    before: string | null;
+};
+
 export const workoutKeys = {
     all: ['workout'] as const,
     days: {
@@ -16,6 +23,10 @@ export const workoutKeys = {
         all: ['workout', 'activity'] as const,
         list: (opts: WorkoutActivityKeyOpts) =>
             ['workout', 'activity', opts.mode, opts.weeks, opts.days] as const,
+    },
+    timing: {
+        all: ['workout', 'timing'] as const,
+        list: (opts: WorkoutTimingKeyOpts) => ['workout', 'timing', opts.days, opts.planIds.join(','), opts.before] as const,
     },
     exercises: {
         all: ['workout', 'exercises'] as const,
@@ -39,6 +50,7 @@ export const workoutKeys = {
         removeExercise: () => ['workout', 'mutations', 'exercise', 'remove'] as const,
         switchPlan: () => ['workout', 'mutations', 'switch-plan'] as const,
         blockDone: () => ['workout', 'mutations', 'block', 'done'] as const,
+        blockSkip: () => ['workout', 'mutations', 'block', 'skip'] as const,
         blockMobility: () => ['workout', 'mutations', 'block', 'mobility'] as const,
         blockCardio: () => ['workout', 'mutations', 'block', 'cardio'] as const,
         blockAddExercise: () => ['workout', 'mutations', 'block', 'exercise', 'add'] as const,

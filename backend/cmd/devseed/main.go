@@ -232,9 +232,11 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		if err := tx.Create(&log).Error; err != nil {
 			return err
 		}
+		at := date.Add(17*time.Hour + 30*time.Minute + time.Duration(session%4*20)*time.Minute)
+		start := at
 		logBlock := map[workm.BlockType]*uint{}
 		for pos, pb := range createdBlocks[pi] {
-			planBlockID, done := pb.ID, date
+			planBlockID, done := pb.ID, start
 			lb := workm.WorkoutLogBlock{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, PlanBlockID: &planBlockID,
 				Position: pos, Type: pb.Type, Label: pb.Label, MobilityItems: pb.MobilityItems, DoneAt: &done}
 			if pb.Type == workm.BlockTypeMobility {
@@ -247,21 +249,31 @@ func seedGym(tx *gorm.DB, owner uint) error {
 				logBlock[pb.Type] = &lb.ID
 			}
 		}
-		for _, ei := range p.idx {
+		at = at.Add(8 * time.Minute)
+		for n, ei := range p.idx {
 			le := workm.LoggedExercise{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, LogBlockID: logBlock[workm.BlockTypeLifts], ExerciseID: exs[ei].ID}
 			if err := tx.Create(&le).Error; err != nil {
 				return err
 			}
+			if n > 0 {
+				at = at.Add(time.Duration(180+((session+ei)%5)*30) * time.Second)
+			}
 			base := float32(45 + ei*10 + session*2)
 			for s := 0; s < 3; s++ {
+				if s > 0 {
+					at = at.Add(time.Duration(120+((session*3+ei+s)%7)*15) * time.Second)
+				}
 				set := workm.LoggedSet{Owner: database.Owner{UserID: owner}, LoggedExerciseID: le.ID, Reps: uint(10 - s), Weight: base, WeightSetup: ""}
+				set.CreatedAt = at
 				if err := tx.Create(&set).Error; err != nil {
 					return err
 				}
 			}
 		}
 		if p.cardio != "" {
+			at = at.Add(time.Duration(3+p.minutes) * time.Minute)
 			c := workm.Cardio{Owner: database.Owner{UserID: owner}, WorkoutLogID: log.ID, LogBlockID: logBlock[workm.BlockTypeCardio], Minutes: p.minutes, Type: p.cardio}
+			c.CreatedAt = at
 			if err := tx.Create(&c).Error; err != nil {
 				return err
 			}

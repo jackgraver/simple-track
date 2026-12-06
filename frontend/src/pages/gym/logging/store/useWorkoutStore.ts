@@ -6,6 +6,7 @@ import {
     useSetLogBlockMobilityItems,
     useRemoveExerciseFromLogBlock,
     useSetLogBlockDone,
+    useSetLogBlockSkips,
     useSetLogBlockMobility,
     useUpsertLogBlockCardio,
 } from "~/api/workout/blockQueries";
@@ -16,7 +17,7 @@ import { sortExerciseGroupsByLogOrder } from "./sortExerciseGroupsByLogOrder";
 import { computed, ref, toValue, watch, type MaybeRefOrGetter } from "vue";
 import { offsetToDate } from "~/api/workout/dates";
 import type { SetRow } from "~/api/workout/setsCache";
-import { exerciseIdOf } from "../domain/blocks";
+import { exerciseIdOf, type BlockSettle } from "../domain/blocks";
 
 const HIDDEN_EXERCISES_STORAGE_PREFIX = "workout:hidden-block-exercises:";
 
@@ -42,6 +43,7 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
     const addExerciseMutation = useAddExerciseToLogBlock();
     const removeExerciseMutation = useRemoveExerciseFromLogBlock();
     const blockDoneMutation = useSetLogBlockDone();
+    const blockSkipMutation = useSetLogBlockSkips();
     const blockMobilityMutation = useSetLogBlockMobility();
     const blockCardioMutation = useUpsertLogBlockCardio();
     const addBlockMutation = useAddLogBlock();
@@ -136,6 +138,32 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
         blockDoneMutation.mutate({ date: currentDate(), blockId, done, at: new Date().toISOString() });
     };
 
+    const setBlockSkipped = (blockId: number, skipped: boolean): void => {
+        blockSkipMutation.mutate({ date: currentDate(), blockId, skipped, at: new Date().toISOString() });
+    };
+
+    const setExerciseSkipped = (blockId: number, exerciseId: number, skipped: boolean): void => {
+        const current = workoutLogsQuery.data.value?.blocks?.find((b) => b.id === blockId)?.skipped_exercise_ids ?? [];
+        const skippedExerciseIds = skipped ? [...new Set([...current, exerciseId])] : current.filter((id) => id !== exerciseId);
+        blockSkipMutation.mutate({ date: currentDate(), blockId, skippedExerciseIds, at: new Date().toISOString() });
+    };
+
+    const settleBlocks = (settle: readonly BlockSettle[]): void => {
+        const at = new Date().toISOString();
+        for (const s of settle) {
+            if (s.skipped || s.skipExerciseIds) {
+                blockSkipMutation.mutate({
+                    date: currentDate(),
+                    blockId: s.blockId,
+                    ...(s.skipped ? { skipped: true } : {}),
+                    ...(s.skipExerciseIds ? { skippedExerciseIds: s.skipExerciseIds } : {}),
+                    at,
+                });
+            }
+            if (s.done) blockDoneMutation.mutate({ date: currentDate(), blockId: s.blockId, done: true, at });
+        }
+    };
+
     const setBlockMobility = (blockId: number, checked: string[]): void => {
         blockMobilityMutation.mutate({ date: currentDate(), blockId, checked });
     };
@@ -166,6 +194,9 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
         addExerciseToBlock,
         removeExerciseFromBlock,
         setBlockDone,
+        setBlockSkipped,
+        setExerciseSkipped,
+        settleBlocks,
         setBlockMobility,
         saveBlockCardio,
         addBlock,

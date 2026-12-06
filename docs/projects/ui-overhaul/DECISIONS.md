@@ -243,3 +243,16 @@ production build contains none of it (checked by grepping `dist/`).
 - The global date bar (`DateAndBreadcrumbs`, route `meta.dated`) is removed. Diet and gym homes pick the
   day with their week strips; weight and steps have a native date input. Pages read and write
   `?offset=` through `useDayOffset()` (gym logging keeps its own, untouched).
+
+## 2026-12-05: gym finish, skips and the Today card summary (simple-track-6)
+- Done and skipped never lock anything: they show visually and settle a block or exercise for "what's
+  next" and for stats. Anything logged counts as done even if it was marked skipped.
+- Finish settles every open block: a started block is done (its unlogged lifts skipped), an untouched
+  one is skipped. It asks first when something would be marked skipped.
+- The session summary lives on the /gym Today card, not on /gym/logging: Time, Sets and PRs on top
+  (worded per phase: what to expect, so far, summary), then the blocks. One block opens at a time to
+  list its exercises in the old logging summary's row style. No volume.
+- Nothing goes under the workout name in any state (no "Next up", counts or "swapped from").
+- /gym/logging on a day that was already finished when opened shows no "Workout complete" card; it
+  comes back if a block is reopened and finished again.
+- A skipped progress segment is grey diagonal stripes (`bg-skipped`), not the flat grey of "to do".
