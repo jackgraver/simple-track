@@ -79,8 +79,6 @@ type reorderBody struct {
 	IDs []uint `json:"ids" binding:"required"`
 }
 
-// reorderPlanned ranks the caller's planned saves: ids (user_media ids) top first. A subset swaps
-// among the places it already holds (see service.ReorderPlanned).
 func (h *MediaHandler) reorderPlanned(c *gin.Context) {
 	var body reorderBody
 	if err := c.ShouldBindJSON(&body); err != nil {
