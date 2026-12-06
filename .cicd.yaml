@@ -15,17 +15,16 @@ steps:
   - name: frontend-install
     run: mise exec node@22 -- npm ci --no-audit --no-fund
     dir: frontend
-  # Postgres-backed tests run against a throwaway container and fail instead of skipping
-  # (dev/ci/backend-test.sh). Needs Docker, like the e2e step. On its own, not in the
-  # group: under the group's CPU load a stress test catches a real LogSet/DeleteSet race
-  # (simple-track-96). Join it to the group once that's fixed.
-  - name: backend-test
-    run: ../dev/ci/backend-test.sh
-    dir: backend
   # Everything below runs at the same time (group: checks), so the stage takes
   # about as long as e2e. The first failure stops the rest. They share no
   # files they write: backend-test and e2e each start their own Postgres
   # container on a random port, and e2e builds the frontend into e2e/.cache.
+  # Postgres-backed tests run against a throwaway container and fail instead of skipping
+  # (dev/ci/backend-test.sh). Needs Docker, like the e2e step.
+  - name: backend-test
+    group: checks
+    run: ../dev/ci/backend-test.sh
+    dir: backend
   - name: backend-vet
     group: checks
     run: go vet ./... && go vet -tags e2e ./...
