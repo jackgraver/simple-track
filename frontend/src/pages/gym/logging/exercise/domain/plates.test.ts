@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     addPlate,
     baseWeightFor,
+    canonicalPlates,
     cleanPlates,
     formatPlates,
     loadFromPlates,
@@ -72,47 +73,6 @@ describe("platesForWeight", () => {
         expect(platesForWeight(145, bar).plates).toEqual({ 45: 1, 5: 1 });
     });
 
-    it("adds on top of the current plates going up", () => {
-        // 45+25 a side → +10 total adds a 5, rather than swapping to 45+25+5 from scratch.
-        expect(platesForWeight(195, bar, { 45: 1, 25: 1 }).plates).toEqual({ 45: 1, 25: 1, 5: 1 });
-        // +20 adds a 10, not a swap of the 25 for a 35.
-        expect(platesForWeight(205, bar, { 45: 1, 25: 1 }).plates).toEqual({ 45: 1, 25: 1, 10: 1 });
-    });
-
-    it("takes plates off going down", () => {
-        expect(platesForWeight(185, bar, { 45: 1, 25: 1, 10: 1 }).plates).toEqual({ 45: 1, 25: 1 });
-        expect(platesForWeight(155, bar, { 45: 1, 10: 1, 5: 1 }).plates).toEqual({ 45: 1, 10: 1 });
-    });
-
-    it("never puts a plate outside a lighter one", () => {
-        // +25 a side on 45+10: the 10 comes off and a 35 goes on, not a 25 outside the 10.
-        expect(platesForWeight(205, bar, { 45: 1, 10: 1 }).plates).toEqual({ 45: 1, 35: 1 });
-    });
-
-    it("starts over when that moves fewer plates than building on top", () => {
-        // 25 a side → 225: two 45s (3 moves), not 25+25+25+10+5 on top (5 moves).
-        expect(platesForWeight(225, bar, { 25: 1 }).plates).toEqual({ 45: 2 });
-    });
-
-    it("swaps outer plates going down", () => {
-        // 45+25+10 → 165 (60 a side): the 25 and 10 come off, a 10 and a 5 go on.
-        expect(platesForWeight(165, bar, { 45: 1, 25: 1, 10: 1 }).plates).toEqual({ 45: 1, 10: 1, 5: 1 });
-    });
-
-    it("reloads when plates can't come off exactly", () => {
-        // 45+25 a side → 175 needs 65 a side: no plates on the bar sum to 5, so it reloads.
-        expect(platesForWeight(175, bar, { 45: 1, 25: 1 })).toEqual({
-            plates: { 45: 1, 10: 2 },
-            load: 175,
-            exact: true,
-        });
-    });
-
-    it("keeps the current plates when they already match", () => {
-        const plates = { 35: 1, 10: 1 };
-        expect(platesForWeight(135, bar, plates).plates).toEqual(plates);
-    });
-
     it("returns the nearest loadable weight when the target can't be loaded", () => {
         // 137.5 needs 46.25 a side; 135 and 140 are equally near, so the lower wins.
         expect(platesForWeight(137.5, bar)).toEqual({ plates: { 45: 1 }, load: 135, exact: false });
@@ -127,7 +87,26 @@ describe("platesForWeight", () => {
 
     it("works in total mode", () => {
         expect(platesForWeight(70, peg).plates).toEqual({ 45: 1, 25: 1 });
-        expect(platesForWeight(75, peg, { 45: 1, 25: 1 }).plates).toEqual({ 45: 1, 25: 1, 5: 1 });
+        expect(platesForWeight(75, peg).plates).toEqual({ 45: 1, 25: 1, 5: 1 });
+    });
+});
+
+describe("canonicalPlates", () => {
+    it("combines small plates into bigger ones", () => {
+        expect(canonicalPlates({ 5: 2 })).toEqual({ 10: 1 });
+        expect(canonicalPlates({ 2.5: 2 })).toEqual({ 5: 1 });
+        expect(canonicalPlates({ 10: 2, 5: 1 })).toEqual({ 25: 1 });
+    });
+
+    it("reloads heaviest first when a plate goes on", () => {
+        // 45 + 10 + 10 a side, plus a 5: 45 + 25.
+        expect(canonicalPlates(addPlate({ 45: 1, 10: 2 }, 5, 1))).toEqual({ 45: 1, 25: 1 });
+        // Taking the 10 off 45 + 25 + 10 leaves 45 + 25; taking the 25 off leaves 45 + 10.
+        expect(canonicalPlates(addPlate({ 45: 1, 25: 1, 10: 1 }, 25, -1))).toEqual({ 45: 1, 10: 1 });
+    });
+
+    it("leaves plates it can't rebuild exactly", () => {
+        expect(canonicalPlates({ 45: 1, 1.25: 1 })).toEqual({ 45: 1, 1.25: 1 });
     });
 });
 

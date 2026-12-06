@@ -682,6 +682,19 @@ describe("plates follow the weight", () => {
         );
     });
 
+    it("the increase reloads the plates heaviest first", async () => {
+        // 45 + 10 + 10 a side (175), +10: 45 + 25, not 45 + 10 + 10 + 5.
+        const s = openWith(lastTime(175, { 45: 1, 10: 2 }), { ...barbell, weight_step: 10 });
+        await nextTick();
+        expect(s.currentWeight).toBe(185);
+        expect(s.currentPlates).toEqual({ 45: 1, 25: 1 });
+        // Staying keeps last time's weight, loaded the same way.
+        s.chooseWeightProgression("stay");
+        expect(s.currentPlates).toEqual({ 45: 1, 10: 2 });
+        s.updatePlates({ 45: 1, 10: 2, 5: 1 });
+        expect(s.currentPlates).toEqual({ 45: 1, 25: 1 });
+    });
+
     it("the plates set the weight", async () => {
         const s = openWith(lastTime(135, { 45: 1 }));
         await nextTick();

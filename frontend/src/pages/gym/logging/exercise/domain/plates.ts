@@ -9,8 +9,8 @@ import {
 
 /**
  * Plates first: for plate-loaded exercises the plates are what you set, and the weight is what they
- * add up to (base + plates). `platesForWeight` turns any target weight into plates (changing as few
- * as possible from the current ones), and `loadFromPlates` goes the other way.
+ * add up to (base + plates). Plates are always loaded heaviest first (`canonicalPlates`); `platesForWeight` turns a target weight into plates, `loadFromPlates` goes
+ * the other way.
  */
 
 /** Plates in the gym, heaviest first. 2.5s are rarely used: the solver only reaches for them when
@@ -126,12 +126,6 @@ function sortedKeys(plates: PlateCounts): string[] {
         .sort((a, b) => Number(b) - Number(a));
 }
 
-function mergePlates(a: PlateCounts, b: PlateCounts): PlateCounts {
-    const out = { ...a };
-    for (const [k, n] of Object.entries(b)) out[k] = (out[k] ?? 0) + n;
-    return cleanPlates(out);
-}
-
 export type PlatesForWeight = {
     plates: PlateCounts;
     /** What the plates add up to (base included). */
@@ -154,25 +148,24 @@ function greedy(amount: number, available: readonly number[]): { plates: PlateCo
     return { plates, rest };
 }
 
-function countPlates(stack: readonly number[]): PlateCounts {
-    const out: PlateCounts = {};
-    for (const lbs of stack) out[String(lbs)] = (out[String(lbs)] ?? 0) + 1;
-    return out;
+/** The same load as `plates`, loaded heaviest first: two 5s become a 10, 45 + 10 + 10 and a 5 become
+ *  45 + 25. Plates the gym's plates can't rebuild exactly (an old set's odd plate) are kept as they are. */
+export function canonicalPlates(
+    plates: PlateCounts | null | undefined,
+    available: readonly number[] = AVAILABLE_PLATES_LBS,
+): PlateCounts {
+    const clean = cleanPlates(plates);
+    const fill = greedy(plateSum(clean), available);
+    return Math.abs(fill.rest) < EPS ? fill.plates : clean;
 }
 
-const plateCount = (plates: PlateCounts) => Object.values(plates).reduce((n, c) => n + c, 0);
-
 /**
- * Plates for a target weight. Plates stack heaviest first, so a change can only take plates off the
- * outside and put plates no heavier than the outermost one left back on: with `previous` plates it
- * keeps as many of them as it can (135 → 145 adds a 5 a side, 185 → 175 swaps the 25 for two 10s)
- * and picks the way with the fewest plates moved, then the fewest plates loaded. A target that
- * can't be loaded gets the nearest weight that can (the lower one on a tie), with `exact: false`.
+ * Plates for a target weight, heaviest first. A target that can't be loaded gets the nearest weight
+ * that can (the lower one on a tie), with `exact: false`.
  */
 export function platesForWeight(
     target: number,
     config: PlateConfig,
-    previous?: PlateCounts | null,
     available: readonly number[] = AVAILABLE_PLATES_LBS,
 ): PlatesForWeight {
     const result = (plates: PlateCounts, exact: boolean): PlatesForWeight => ({
@@ -184,32 +177,14 @@ export function platesForWeight(
         return result({}, Math.abs(target - config.base) < EPS);
     }
     const want = round2((target - config.base) / sideMultiplier(config.mode));
+    const below = greedy(want, available);
+    if (Math.abs(below.rest) < EPS) return result(below.plates, true);
 
-    const stack = plateStack(cleanPlates(previous));
-    let best: { plates: PlateCounts; moved: number; loaded: number } | null = null;
-    for (let keep = stack.length; keep >= 0; keep--) {
-        const kept = stack.slice(0, keep);
-        const rest = round2(want - kept.reduce((a, b) => a + b, 0));
-        if (rest < -EPS) continue;
-        const outermost = kept.length ? kept[kept.length - 1] : Infinity;
-        const add = greedy(rest, available.filter((p) => p <= outermost + EPS));
-        if (Math.abs(add.rest) >= EPS) continue;
-        const plates = mergePlates(countPlates(kept), add.plates);
-        const moved = stack.length - keep + plateCount(add.plates);
-        const loaded = plateCount(plates);
-        if (!best || moved < best.moved || (moved === best.moved && loaded < best.loaded)) {
-            best = { plates, moved, loaded };
-        }
-    }
-    if (best) return result(best.plates, true);
-
-    // Not loadable: nearest of the weight just below and the one just above.
     const smallest = Math.min(...available);
-    const below = greedy(want, available).plates;
     const above = greedy(Math.ceil(want / smallest) * smallest, available).plates;
-    const belowLoad = loadFromPlates(config, below);
+    const belowLoad = loadFromPlates(config, below.plates);
     const aboveLoad = loadFromPlates(config, above);
-    return result(aboveLoad - target < target - belowLoad ? above : below, false);
+    return result(aboveLoad - target < target - belowLoad ? above : below.plates, false);
 }
 
 /** "45 + 25 + 2×10", heaviest first; "" for no plates. */

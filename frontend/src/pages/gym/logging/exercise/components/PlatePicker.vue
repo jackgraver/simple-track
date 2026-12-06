@@ -4,6 +4,7 @@ import { X } from "lucide-vue-next";
 import { Button } from "~/shared/ui";
 import {
     addPlate,
+    canonicalPlates,
     AVAILABLE_PLATES_LBS,
     loadFromPlates,
     type PlateConfig,
@@ -11,7 +12,8 @@ import {
 } from "../domain/plates";
 import PlateBar from "./PlateBar.vue";
 
-// Tap a plate to load it, tap a loaded plate to take one off. The total follows.
+// Tap a plate to load it, tap a loaded plate to take one off. The total follows, and the plates are
+// always reloaded heaviest first: a second 5 becomes a 10.
 const props = defineProps<{ config: PlateConfig }>();
 const plates = defineModel<PlateCounts>("plates", { required: true });
 
@@ -29,7 +31,7 @@ const baseLine = computed(() => {
 });
 
 const change = (lbs: number, delta: number) => {
-    plates.value = addPlate(plates.value, lbs, delta);
+    plates.value = canonicalPlates(addPlate(plates.value, lbs, delta));
 };
 </script>
 
