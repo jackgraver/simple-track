@@ -52,8 +52,8 @@ describe("sideStarts", () => {
         expect(s?.right.weight).toBe(25);
     });
 
-    it("carries the weight setup of each side's last set", () => {
-        const s = sideStarts([{ ...L(10, 30), weight_setup: "a" }, { ...R(10, 25), weight_setup: "b" }], 10);
-        expect([s?.left.weightSetup, s?.right.weightSetup]).toEqual(["a", "b"]);
+    it("carries the plates of each side's last set", () => {
+        const s = sideStarts([{ ...L(10, 30), weight_setup: "10" }, { ...R(10, 25), weight_setup: "5" }], 10);
+        expect([s?.left.plates, s?.right.plates]).toEqual([{ 10: 1 }, { 5: 1 }]);
     });
 });

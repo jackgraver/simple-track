@@ -1,21 +1,26 @@
+import type { PlateSetup } from "~/types/workout";
+import { platesOfSet, type PlateCounts } from "./plates";
+
 type SetForDefaults = {
     weight: number;
     reps: number;
     weight_setup?: string;
+    plate_setup?: PlateSetup | null;
 };
 
 /**
- * Weight (and setup) a newly opened exercise's draft starts at, before any progression increase:
+ * Weight (and plates) a newly opened exercise's draft starts at, before any progression increase:
  * this session's last set, else last session's final set (the next session starts there, see
- * `sessionOutcome`). Reps are chosen separately by `initialReps`.
+ * `sessionOutcome`). `plates` is null when that set has none. Reps are chosen separately by
+ * `initialReps`.
  */
 export function initialWeight(
     loggedSets: readonly SetForDefaults[] | undefined,
     previousSets: readonly SetForDefaults[] | undefined,
-): { weight: number; weightSetup: string } {
+): { weight: number; plates: PlateCounts | null } {
     const from = loggedSets?.length ? loggedSets : previousSets;
     const last = from?.[from.length - 1];
-    return { weight: last?.weight ?? 0, weightSetup: last?.weight_setup || "" };
+    return { weight: last?.weight ?? 0, plates: platesOfSet(last) };
 }
 
 /**

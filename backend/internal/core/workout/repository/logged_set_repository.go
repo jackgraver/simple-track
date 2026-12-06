@@ -114,6 +114,7 @@ type CreateSetInput struct {
 	Reps        uint
 	Weight      float32
 	WeightSetup string
+	PlateSetup  *models.PlateSetup
 	Side        *string
 	PairID      *string
 }
@@ -159,6 +160,7 @@ func CreateSet(ctx context.Context, in CreateSetInput) (CreateSetResult, error) 
 			Reps:             in.Reps,
 			Weight:           in.Weight,
 			WeightSetup:      in.WeightSetup,
+			PlateSetup:       in.PlateSetup,
 			Side:             in.Side,
 			PairID:           in.PairID,
 		}
@@ -252,6 +254,8 @@ type SetPatch struct {
 	Side *string
 	// PairID "" stores NULL; a uuid moves the set into that pair. Validated by the caller.
 	PairID *string
+	// PlateSetup: Set with a nil Value clears it.
+	PlateSetup models.Optional[models.PlateSetup]
 }
 
 // UpdateSet applies patch to one set and returns it. gorm.ErrRecordNotFound if it doesn't exist.
@@ -282,11 +286,21 @@ func UpdateSet(ctx context.Context, ref SetRef, patch SetPatch) (models.LoggedSe
 				updates["pair_id"] = *patch.PairID
 			}
 		}
-		if len(updates) == 0 {
+		if len(updates) == 0 && !patch.PlateSetup.Set {
 			return nil
 		}
-		if err := database.Affected(tx.Model(&models.LoggedSet{}).Scopes(database.Owned(ctx)).Where("id = ?", set.ID).Updates(updates)); err != nil {
-			return err
+		if len(updates) > 0 {
+			if err := database.Affected(tx.Model(&models.LoggedSet{}).Scopes(database.Owned(ctx)).Where("id = ?", set.ID).Updates(updates)); err != nil {
+				return err
+			}
+		}
+		if patch.PlateSetup.Set {
+			// A struct update with Select runs the jsonb serializer and writes NULL for nil.
+			if err := database.Affected(tx.Model(&models.LoggedSet{}).Scopes(database.Owned(ctx)).Where("id = ?", set.ID).
+				Select("plate_setup").
+				Updates(&models.LoggedSet{PlateSetup: patch.PlateSetup.Value})); err != nil {
+				return err
+			}
 		}
 		return tx.Scopes(database.Owned(ctx)).First(&set, set.ID).Error
 	})

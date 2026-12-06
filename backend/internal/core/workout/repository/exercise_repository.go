@@ -28,7 +28,7 @@ type ExerciseProgressionEntry struct {
 }
 
 // DecorateExercises fills the caller-specific fields of shared exercises: CanEdit (the creator or
-// the admin may change the shared row) and the caller's own machine settings, read in one query
+// the admin may change the shared row) and the caller's own settings, read in one query
 // from exercise_settings. Exercises don't carry personal data themselves, so every read that goes
 // out in a response passes through here.
 func DecorateExercises(ctx context.Context, exercises ...*models.Exercise) error {
@@ -48,12 +48,15 @@ func DecorateExercises(ctx context.Context, exercises ...*models.Exercise) error
 		Where("exercise_id IN ?", ids).Find(&rows).Error; err != nil {
 		return err
 	}
-	byExercise := make(map[uint][]models.MachineSetting, len(rows))
+	byExercise := make(map[uint]models.ExerciseSetting, len(rows))
 	for _, r := range rows {
-		byExercise[r.ExerciseID] = r.MachineSettings
+		byExercise[r.ExerciseID] = r
 	}
 	for _, e := range exercises {
-		e.MachineSettings = byExercise[e.ID]
+		own := byExercise[e.ID]
+		e.MachineSettings = own.MachineSettings
+		e.BaseWeight = own.BaseWeight
+		e.WeightStep = own.WeightStep
 		e.CanEdit = id.IsAdmin || e.CreatedBy == id.UserID
 	}
 	return nil
@@ -265,30 +268,53 @@ func DeleteExercise(ctx context.Context, id uint) error {
 	return database.Affected(db.Delete(&models.Exercise{}, id))
 }
 
-// SaveMachineSettings stores the caller's machine settings for an exercise (an empty list clears
-// them) and returns the exercise as the caller sees it. Any signed-in user may do this for any
-// catalog exercise: the data is theirs, not the exercise's.
-func SaveMachineSettings(ctx context.Context, exerciseID uint, settings []models.MachineSetting) (*models.Exercise, error) {
+// SettingsPatch is a change to the caller's own settings for an exercise. A nil MachineSettings
+// leaves them alone (an empty list clears them); an unset Optional leaves that weight alone and a
+// null one clears it.
+type SettingsPatch struct {
+	MachineSettings *[]models.MachineSetting
+	BaseWeight      models.Optional[float32]
+	WeightStep      models.Optional[float32]
+}
+
+// SaveExerciseSettings applies patch to the caller's settings for an exercise and returns the
+// exercise as the caller sees it. A row left with nothing in it is deleted. Any signed-in user may
+// do this for any catalog exercise: the data is theirs, not the exercise's.
+func SaveExerciseSettings(ctx context.Context, exerciseID uint, patch SettingsPatch) (*models.Exercise, error) {
 	db := database.From(ctx).WithContext(ctx)
 	if err := db.First(&models.Exercise{}, exerciseID).Error; err != nil {
 		return nil, err
 	}
 	own := database.Owned(ctx)
 	err := db.Transaction(func(tx *gorm.DB) error {
-		if len(settings) == 0 {
-			return tx.Scopes(own).Where("exercise_id = ?", exerciseID).Delete(&models.ExerciseSetting{}).Error
-		}
 		var row models.ExerciseSetting
 		err := tx.Scopes(own).Where("exercise_id = ?", exerciseID).First(&row).Error
-		switch {
-		case err == nil:
-			return database.Affected(tx.Model(&models.ExerciseSetting{}).Scopes(own).Where("id = ?", row.ID).
-				Select("MachineSettings", "UpdatedAt").
-				Updates(&models.ExerciseSetting{MachineSettings: settings}))
-		case database.IsNotFound(err):
-			return tx.Omit(clause.Associations).Create(&models.ExerciseSetting{ExerciseID: exerciseID, MachineSettings: settings}).Error
-		default:
+		found := err == nil
+		if err != nil && !database.IsNotFound(err) {
 			return err
+		}
+		if patch.MachineSettings != nil {
+			row.MachineSettings = *patch.MachineSettings
+		}
+		if patch.BaseWeight.Set {
+			row.BaseWeight = patch.BaseWeight.Value
+		}
+		if patch.WeightStep.Set {
+			row.WeightStep = patch.WeightStep.Value
+		}
+		empty := len(row.MachineSettings) == 0 && row.BaseWeight == nil && row.WeightStep == nil
+		switch {
+		case found && empty:
+			return tx.Scopes(own).Where("id = ?", row.ID).Delete(&models.ExerciseSetting{}).Error
+		case found:
+			return database.Affected(tx.Model(&models.ExerciseSetting{}).Scopes(own).Where("id = ?", row.ID).
+				Select("MachineSettings", "BaseWeight", "WeightStep", "UpdatedAt").
+				Updates(&row))
+		case empty:
+			return nil
+		default:
+			row.ExerciseID = exerciseID
+			return tx.Omit(clause.Associations).Create(&row).Error
 		}
 	})
 	if err != nil {

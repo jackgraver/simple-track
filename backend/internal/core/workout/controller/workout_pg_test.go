@@ -36,6 +36,8 @@ type exerciseJSON struct {
 	CreatedBy       uint                    `json:"created_by"`
 	CanEdit         bool                    `json:"can_edit"`
 	MachineSettings []models.MachineSetting `json:"machine_settings"`
+	BaseWeight      *float32                `json:"base_weight"`
+	WeightStep      *float32                `json:"weight_step"`
 }
 
 func createExercise(t *testing.T, api *twousers.API, u twousers.User, name string, extra map[string]any) exerciseJSON {
@@ -520,6 +522,30 @@ func TestWorkout_machineSettingsArePerUser(t *testing.T) {
 	if n := count(t, h, `SELECT count(*) FROM exercise_settings`); n != 1 {
 		t.Fatalf("%d settings rows, want only Alice's", n)
 	}
+}
+
+// Base weight and weight step are per user too, and a body without machine_settings keeps them.
+func TestWorkout_weightSettingsArePerUser(t *testing.T) {
+	h, api := workoutAPI(t)
+	ex := createExercise(t, api, h.Alice, "Leg press", nil)
+	path := fmt.Sprintf("/workout/exercises/%d/settings", ex.ID)
+	api.Do(h.Alice, http.MethodPut, path, map[string]any{"machine_settings": []map[string]string{{"label": "Seat", "value": "4"}}}).Status(t, http.StatusOK)
+	api.Do(h.Bob, http.MethodPut, path, map[string]any{"base_weight": 0, "weight_step": 10}).Status(t, http.StatusOK)
+
+	alice := listExercises(t, api, h.Alice)[ex.ID]
+	if alice.BaseWeight != nil || alice.WeightStep != nil || len(alice.MachineSettings) != 1 {
+		t.Fatalf("Alice: %+v", alice)
+	}
+	bob := listExercises(t, api, h.Bob)[ex.ID]
+	if bob.BaseWeight == nil || *bob.BaseWeight != 0 || bob.WeightStep == nil || *bob.WeightStep != 10 || len(bob.MachineSettings) != 0 {
+		t.Fatalf("Bob: %+v", bob)
+	}
+
+	api.Do(h.Bob, http.MethodPut, path, map[string]any{"weight_step": nil}).Status(t, http.StatusOK)
+	if bob := listExercises(t, api, h.Bob)[ex.ID]; bob.WeightStep != nil || bob.BaseWeight == nil {
+		t.Fatalf("Bob after resetting the step: %+v", bob)
+	}
+	api.Do(h.Bob, http.MethodPut, path, map[string]any{"weight_step": 0}).Status(t, http.StatusBadRequest)
 }
 
 // RLS under the handlers: queries that forget every scope still see only the caller's rows.

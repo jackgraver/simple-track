@@ -8,17 +8,18 @@
  * so `usePendingIds` and the helper's `retry`/`dismiss` work for both kinds.
  */
 import type { ExerciseGroup, WorkoutLogsPreviousResponse } from "~/api/workout/api";
-import type { LoggedExercise, LoggedSet, SetSide } from "~/types/workout";
+import type { LoggedExercise, LoggedSet, PlateSetup, SetSide } from "~/types/workout";
 
 type Day = WorkoutLogsPreviousResponse;
 
 /** `side`: "left"/"right" for one side of a unilateral exercise, null for bilateral. `pair_id`: the
- *  id both sides of a unilateral set number share (see `LoggedSet.pair_id`). On an edit, `undefined`
- *  leaves either alone. */
+ *  id both sides of a unilateral set number share (see `LoggedSet.pair_id`). `plate_setup`: the
+ *  plates of a plate-loaded set, null otherwise. On an edit, `undefined` leaves any of them alone. */
 export type SetFields = {
     reps: number;
     weight: number;
     weight_setup: string;
+    plate_setup?: PlateSetup | null;
     side?: SetSide | null;
     pair_id?: string | null;
 };
@@ -29,6 +30,7 @@ function fieldsOf(v: SetFields): SetFields {
         reps: v.reps,
         weight: v.weight,
         weight_setup: v.weight_setup,
+        ...(v.plate_setup !== undefined && { plate_setup: v.plate_setup }),
         ...(v.side !== undefined && { side: v.side }),
         ...(v.pair_id !== undefined && { pair_id: v.pair_id }),
     };
@@ -305,6 +307,7 @@ export type SetRow = {
     weight: number;
     reps: number;
     weight_setup: string;
+    plate_setup: PlateSetup | null;
     /** "left"/"right" on a unilateral set, null on a bilateral one. */
     side: SetSide | null;
     /** Unilateral: the id both sides of its set number share (see `LoggedSet.pair_id`). */
@@ -359,6 +362,7 @@ export function deriveSetRows(
         weight: s.weight,
         reps: s.reps,
         weight_setup: s.weight_setup || "",
+        plate_setup: s.plate_setup ?? null,
         side: s.side ?? null,
         pair_id: s.pair_id ?? null,
         status: "success",
@@ -374,6 +378,7 @@ export function deriveSetRows(
             weight: v.weight,
             reps: v.reps,
             weight_setup: v.weight_setup,
+            plate_setup: v.plate_setup ?? null,
             side: v.side ?? null,
             pair_id: v.pair_id ?? null,
             status: "success",

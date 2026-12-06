@@ -23,10 +23,6 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
     useQueryClient: () => qcRef.qc,
 }));
 vi.mock("~/composables/useGlobalRestTimer", () => ({ useGlobalRestTimer: () => ({ start: vi.fn(), endSwitch: vi.fn(), cancelSwitch: vi.fn() }) }));
-vi.mock("./useGymWeightPrefs", async () => {
-    const { ref } = await import("vue");
-    return { useGymWeightPrefs: () => ({ weightIncrement: ref(2.5), setWeightIncrement: vi.fn() }) };
-});
 vi.mock("~/composables/useWebStorageJsonSync", () => ({
     useWebStorageJsonSync: () => ({ restore: () => false, setSaveEnabled: vi.fn(), clear: vi.fn() }),
 }));
@@ -72,11 +68,11 @@ let qc: QueryClient;
 let scope: EffectScope;
 let unsubscribe: () => void;
 
-function openSession(key = KEY) {
+function openSession(key = KEY, exerciseId = BENCH) {
     // The page reads the group from the day query; mirror the cache into a ref the same way.
-    const group = shallowRef(findGroup(qc.getQueryData(key), BENCH) ?? null);
+    const group = shallowRef(findGroup(qc.getQueryData(key), exerciseId) ?? null);
     unsubscribe = qc.getQueryCache().subscribe(() => {
-        group.value = findGroup(qc.getQueryData(key), BENCH) ?? null;
+        group.value = findGroup(qc.getQueryData(key), exerciseId) ?? null;
     });
     return scope.run(() =>
         useExerciseLoggingSession({
@@ -427,7 +423,7 @@ describe("an exercise opened before its history is cached", () => {
     it("fills the draft from last session once the history arrives", async () => {
         qc.setQueryData(KEY, day(logged([])));
         const s = openSession();
-        expect(s.currentWeight).toBe(0);
+        expect(s.currentWeight).toBe(45); // no history: the empty bar
 
         const withHistory = day(logged([]));
         withHistory.planned_exercises![0]!.previous = logged([set(1, "p0", 6), set(2, "p1", 6)]);
@@ -446,7 +442,7 @@ describe("an exercise opened before its history is cached", () => {
         withHistory.planned_exercises![0]!.previous = logged([set(1, "p0", 6)]);
         qc.setQueryData(KEY, withHistory);
         await nextTick();
-        expect(s.currentWeight).toBe(0);
+        expect(s.currentWeight).toBe(45);
         expect(s.currentReps).toBe(5);
     });
 });
@@ -599,5 +595,114 @@ describe("waiting for pending sets before finishing", () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(result).toBe("cancelled");
         await expect(s.waitForPendingSets(wait.signal)).resolves.toBe("cancelled");
+    });
+});
+
+describe("plates follow the weight", () => {
+    // Its own id: the optimistic write scopes are module-global, and earlier tests leave the
+    // bench's scope held by writes that never settle.
+    const SQUAT = 8;
+    const barbell: Exercise = { ...exercise, ID: SQUAT, name: "Squat", load_type: "plate_loaded_with_bar", rep_rollover: 10 };
+    const lastTime = (weight: number, plates: Record<string, number> | null, weight_setup = ""): LoggedExercise =>
+        logged(
+            [1, 2, 3].map((n) => ({
+                ...set(n, `p${n}`, 10),
+                weight,
+                weight_setup,
+                plate_setup: plates ? { base: 45, mode: "per_side" as const, plates } : null,
+            })),
+            { exercise: barbell, exercise_id: SQUAT },
+        );
+    const openWith = (previous: LoggedExercise, planned: Exercise = barbell) => {
+        qc.setQueryData(KEY, { ...day(), planned_exercises: [{ planned, previous }] });
+        return openSession(KEY, SQUAT);
+    };
+
+    it("the automatic increase loads the new weight onto last time's plates, and staying takes it off", async () => {
+        const s = openWith(lastTime(135, { 45: 1 }));
+        await nextTick();
+        expect(s.weightProgression?.nextWeight).toBe(140);
+        expect(s.currentWeight).toBe(140);
+        expect(s.currentPlates).toEqual({ 45: 1, 2.5: 1 });
+        expect(s.plateLoad).toBe(140);
+
+        s.chooseWeightProgression("stay");
+        expect(s.currentWeight).toBe(135);
+        expect(s.currentPlates).toEqual({ 45: 1 });
+    });
+
+    it("works the plates out for sets logged before plates were stored", async () => {
+        const s = openWith(lastTime(225, null, "free text"));
+        await nextTick();
+        expect(s.currentWeight).toBe(230);
+        expect(s.currentPlates).toEqual({ 45: 2, 2.5: 1 });
+    });
+
+    it("uses the user's bar weight for the plates", async () => {
+        const s = openWith(lastTime(135, null), { ...barbell, base_weight: 35 });
+        await nextTick();
+        expect(s.plateConfig).toEqual({ base: 35, mode: "per_side" });
+        expect(s.currentWeight).toBe(140);
+        expect(s.currentPlates).toEqual({ 45: 1, 5: 1, 2.5: 1 });
+    });
+
+    it("uses the user's weight step for the increase and +/-, and saves the plates with the set", async () => {
+        http.apiPOST.mockImplementation(async (_url: string, body: LoggedSet & { client_id: string }) => {
+            const saved = { ...set(11, body.client_id, body.reps), weight: body.weight, plate_setup: body.plate_setup };
+            return {
+                exercise: logged([saved], { exercise: barbell, exercise_id: SQUAT }),
+                set: saved,
+                created: true,
+                first_set_of_day: false,
+            };
+        });
+        const s = openWith(lastTime(135, { 45: 1 }), { ...barbell, weight_step: 10 });
+        await nextTick();
+        // A step of 10 goes up by 10 (5 a side) when the increase is earned...
+        expect(s.weightProgression).toMatchObject({ previousWeight: 135, nextWeight: 145, increase: 10 });
+        expect(s.currentPlates).toEqual({ 45: 1, 5: 1 });
+        // ...and +/- step by 10 too.
+        s.chooseWeightProgression("stay");
+        expect(s.currentPlates).toEqual({ 45: 1 });
+        expect(s.weightIncrement).toBe(10);
+        s.stepWeight("plus");
+        expect(s.currentWeight).toBe(145);
+        expect(s.currentPlates).toEqual({ 45: 1, 5: 1 });
+
+        expect(s.addNextSet()).toBe(true);
+        expect(s.loggedSets[0]).toMatchObject({ weight: 145, plate_setup: { plates: { 45: 1, 5: 1 } } });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.loggedSets[0]).toMatchObject({ weight: 145, plate_setup: { plates: { 45: 1, 5: 1 } } });
+        expect(http.apiPOST).toHaveBeenCalledWith(
+            "/workout/sets",
+            expect.objectContaining({
+                weight: 145,
+                weight_setup: "45 + 5",
+                plate_setup: { base: 45, mode: "per_side", plates: { 45: 1, 5: 1 } },
+            }),
+        );
+    });
+
+    it("keeps hand-picked plates that don't match the weight", async () => {
+        const s = openWith(lastTime(135, { 45: 1 }));
+        await nextTick();
+        s.updatePlates({ 45: 1, 25: 1 });
+        expect(s.currentWeight).toBe(140);
+        expect(s.plateLoad).toBe(185);
+    });
+
+    it("sends no plates for an exercise that isn't plate-loaded", async () => {
+        http.apiPOST.mockImplementation(() => new Promise(() => {}));
+        const SQUAT_STACK = 9;
+        const stack: Exercise = { ...barbell, ID: SQUAT_STACK, load_type: "weight_stack" };
+        qc.setQueryData(KEY, { ...day(), planned_exercises: [{ planned: stack, previous: logged([set(1, "q1", 10)], { exercise: stack, exercise_id: SQUAT_STACK }) }] });
+        const s = openSession(KEY, SQUAT_STACK);
+        await nextTick();
+        expect(s.plateConfig).toBeNull();
+        s.addNextSet();
+        await vi.advanceTimersByTimeAsync(0);
+        const body = http.apiPOST.mock.calls[0]![1];
+        expect(body.weight_setup).toBe("");
+        expect(body).not.toHaveProperty("plate_setup");
     });
 });

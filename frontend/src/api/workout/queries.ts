@@ -311,6 +311,7 @@ export function useLogSet() {
                 reps: v.reps,
                 weight: v.weight,
                 weight_setup: v.weight_setup,
+                ...(v.plate_setup && { plate_setup: v.plate_setup }),
                 // Omitted for a bilateral set.
                 ...(v.side && { side: v.side }),
                 ...(v.side && v.pair_id && { pair_id: v.pair_id }),
@@ -343,6 +344,8 @@ export function useUpdateSet() {
                 reps: v.reps,
                 weight: v.weight,
                 weight_setup: v.weight_setup,
+                // null clears it; omitted leaves it alone.
+                ...(v.plate_setup !== undefined && { plate_setup: v.plate_setup }),
                 // "" makes it bilateral; omitted leaves the side alone.
                 ...(v.side !== undefined && { side: v.side ?? "" }),
                 // "" clears it; omitted leaves it alone.

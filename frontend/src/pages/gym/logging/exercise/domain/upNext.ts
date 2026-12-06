@@ -2,7 +2,8 @@ import type { MachineSetting } from "~/types/workout";
 import type { ExerciseGroup } from "../../store/useWorkoutStore";
 import { formatSets } from "../../domain/formatSets";
 import { initialWeight } from "./loggedSetDefaults";
-import { getWeightProgression, WEIGHT_PROGRESSION_INCREASE_LBS } from "./weightProgression";
+import { getWeightProgression } from "./weightProgression";
+import { weightStepFor } from "./plates";
 import { formatWeightDelta, overloadStatus, visibleMachineSettings, type OverloadStatus } from "./liveLogging";
 import { sideStarts } from "./sideStarts";
 import { defaultFirstSide, setsForProgression } from "./unilateral";
@@ -16,23 +17,21 @@ export type LiftPreview = {
     machineSettings: MachineSetting[];
 };
 
-/** Same rule the logging screen applies on open: last session's final set weight, +5 if earned (see `sessionOutcome`). */
+/** Same rule the logging screen applies on open: last session's final set weight, plus the weight
+ *  step if earned (see `sessionOutcome`). */
 export function openingWeight(group: ExerciseGroup): number {
+    const step = weightStepFor(group.planned ?? group.logged?.exercise ?? group.previous?.exercise);
     // Unilateral history counts one set per pair (its weaker side), as on the logging screen.
     const previous = setsForProgression(group.previous?.sets);
     const { weight } = initialWeight(group.logged?.sets, previous);
     if (group.logged?.sets?.length) return weight;
     // Sides last lifted at different weights: the first side opens at its own.
-    const starts = sideStarts(group.previous?.sets, group.previous?.exercise?.rep_rollover, WEIGHT_PROGRESSION_INCREASE_LBS);
+    const starts = sideStarts(group.previous?.sets, group.previous?.exercise?.rep_rollover, step);
     if (starts) {
         const first = starts[defaultFirstSide(group.previous?.sets)];
         return first.progression?.nextWeight ?? first.weight;
     }
-    const progression = getWeightProgression(
-        previous,
-        group.previous?.exercise?.rep_rollover,
-        WEIGHT_PROGRESSION_INCREASE_LBS,
-    );
+    const progression = getWeightProgression(previous, group.previous?.exercise?.rep_rollover, step);
     return progression?.nextWeight ?? weight;
 }
 

@@ -331,6 +331,7 @@ type LogSetInput struct {
 	Reps        uint
 	Weight      float32
 	WeightSetup string
+	PlateSetup  *models.PlateSetup
 	Side        *string
 	PairID      *string
 }
@@ -342,9 +343,22 @@ type LogSetResult struct {
 	FirstSetOfDay bool
 }
 
+func validatePlateSetup(setup *models.PlateSetup) error {
+	if setup == nil {
+		return nil
+	}
+	if err := setup.Validate(); err != nil {
+		return workoutrepo.Invalid("%s", err.Error())
+	}
+	return nil
+}
+
 // LogSet creates one set idempotently (keyed by client_id), creating the day's workout log and
 // the logged exercise when needed, and returns the full logged exercise.
 func LogSet(ctx context.Context, in LogSetInput) (LogSetResult, error) {
+	if err := validatePlateSetup(in.PlateSetup); err != nil {
+		return LogSetResult{}, err
+	}
 	exists, err := workoutrepo.ExerciseRowExists(ctx, in.ExerciseID)
 	if err != nil {
 		return LogSetResult{}, err
@@ -364,6 +378,7 @@ func LogSet(ctx context.Context, in LogSetInput) (LogSetResult, error) {
 		Reps:         in.Reps,
 		Weight:       in.Weight,
 		WeightSetup:  in.WeightSetup,
+		PlateSetup:   in.PlateSetup,
 		Side:         in.Side,
 		PairID:       in.PairID,
 	})
@@ -379,6 +394,9 @@ func LogSet(ctx context.Context, in LogSetInput) (LogSetResult, error) {
 
 // UpdateSet patches one set and returns it with its full logged exercise.
 func UpdateSet(ctx context.Context, ref workoutrepo.SetRef, patch workoutrepo.SetPatch) (models.LoggedSet, models.LoggedExercise, error) {
+	if err := validatePlateSetup(patch.PlateSetup.Value); err != nil {
+		return models.LoggedSet{}, models.LoggedExercise{}, err
+	}
 	set, err := workoutrepo.UpdateSet(ctx, ref, patch)
 	if err != nil {
 		return models.LoggedSet{}, models.LoggedExercise{}, err
@@ -404,9 +422,33 @@ func DeleteExercise(ctx context.Context, id uint) error {
 	return workoutrepo.DeleteExercise(ctx, id)
 }
 
-// SaveMachineSettings stores the caller's own machine settings for a shared exercise. Blank rows
-// (no label and no value) are dropped; an empty result clears them.
-func SaveMachineSettings(ctx context.Context, exerciseID uint, settings []models.MachineSetting) (*models.Exercise, error) {
+// ExerciseSettingsInput is a change to the caller's own settings for a shared exercise. A nil
+// MachineSettings leaves them alone; an unset Optional leaves that weight alone, a null one resets
+// it to the default.
+type ExerciseSettingsInput struct {
+	MachineSettings *[]models.MachineSetting
+	BaseWeight      models.Optional[float32]
+	WeightStep      models.Optional[float32]
+}
+
+// SaveExerciseSettings stores the caller's own settings for a shared exercise. Blank machine
+// setting rows (no label and no value) are dropped; an empty list clears them.
+func SaveExerciseSettings(ctx context.Context, exerciseID uint, in ExerciseSettingsInput) (*models.Exercise, error) {
+	patch := workoutrepo.SettingsPatch{BaseWeight: in.BaseWeight, WeightStep: in.WeightStep}
+	if in.MachineSettings != nil {
+		clean, err := cleanMachineSettings(*in.MachineSettings)
+		if err != nil {
+			return nil, err
+		}
+		patch.MachineSettings = &clean
+	}
+	if err := models.ValidateExerciseWeights(in.BaseWeight.Value, in.WeightStep.Value); err != nil {
+		return nil, workoutrepo.Invalid("%s", err.Error())
+	}
+	return workoutrepo.SaveExerciseSettings(ctx, exerciseID, patch)
+}
+
+func cleanMachineSettings(settings []models.MachineSetting) ([]models.MachineSetting, error) {
 	clean := make([]models.MachineSetting, 0, len(settings))
 	for _, m := range settings {
 		m.Label, m.Value = strings.TrimSpace(m.Label), strings.TrimSpace(m.Value)
@@ -424,7 +466,7 @@ func SaveMachineSettings(ctx context.Context, exerciseID uint, settings []models
 	if len(clean) > 20 {
 		return nil, workoutrepo.Invalid("at most 20 machine settings per exercise")
 	}
-	return workoutrepo.SaveMachineSettings(ctx, exerciseID, clean)
+	return clean, nil
 }
 
 func GetAllExercises(ctx context.Context, excludeIDs []uint) ([]models.Exercise, error) {

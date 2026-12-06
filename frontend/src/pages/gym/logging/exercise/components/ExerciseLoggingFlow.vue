@@ -4,7 +4,6 @@ import { useRoute, useRouter } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useOnline } from "~/api/online";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
-import { DEFAULT_EXERCISE_LOAD_TYPE, type ExerciseLoadType } from "~/types/workout";
 import { ChartLine } from "lucide-vue-next";
 import { Button, IconButton, SegmentedControl, Skeleton } from "~/shared/ui";
 import type { SetSide } from "~/types/workout";
@@ -13,12 +12,7 @@ import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext
 import { formatSets } from "../../domain/formatSets";
 import { findBlockExercise, parseBlockRef, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
 import { previousRepsForSetAtWeight } from "../domain/loggedSetDefaults";
-import {
-    formatExerciseWeightSetup,
-    isPlateLoadedExercise,
-    parseWeightSetup,
-    type WeightSetupDialogResult,
-} from "../domain/weightSetup";
+import { formatPlates, plateMismatch } from "../domain/plates";
 import { overloadStatus, plannedSetCount, visibleMachineSettings } from "../domain/liveLogging";
 import {
     completePairCount,
@@ -33,7 +27,6 @@ import {
 } from "../domain/unilateral";
 import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSession";
 import { countUnsavedSets } from "../composables/waitForPendingSets";
-import WeightSetupDialog from "../dialog/WeightSetupDialog.vue";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
 import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedSetsDialog.vue";
@@ -90,16 +83,18 @@ const repRollover = computed(() => {
     const rollover = g?.planned?.rep_rollover ?? g?.logged?.exercise?.rep_rollover ?? g?.previous?.exercise?.rep_rollover;
     return typeof rollover === "number" && Number.isFinite(rollover) && rollover > 0 ? rollover : undefined;
 });
-const loadType = computed<ExerciseLoadType>(
-    () => (exercise.value?.load_type ?? DEFAULT_EXERCISE_LOAD_TYPE) as ExerciseLoadType,
-);
 const plates = computed(() => {
-    if (!isPlateLoadedExercise(loadType.value)) return null;
-    const setup = session.currentWeightSetup.trim();
-    if (!setup) return "";
-    const parsed = parseWeightSetup(setup);
-    if (!parsed.parsed) return setup;
-    return formatExerciseWeightSetup(loadType.value, parsed.platesPerSide) || "No plates";
+    const config = session.plateConfig;
+    if (!config || session.plateLoad == null) return null;
+    const perSide = config.mode === "per_side";
+    const text = formatPlates(session.currentPlates);
+    return {
+        plates: session.currentPlates,
+        perSide,
+        text: text ? `${text}${perSide ? " a side" : ""}` : config.base > 0 ? "Empty bar" : "No plates",
+        mismatch: plateMismatch(session.currentWeight, session.plateLoad),
+        load: session.plateLoad,
+    };
 });
 
 /* ---------- sets ---------- */
@@ -308,22 +303,6 @@ onBeforeUnmount(() => {
     dialogManager.cancel();
 });
 
-const openPlatesDialog = async () => {
-    const result = await dialogManager.custom<WeightSetupDialogResult>({
-        title: "Plates",
-        component: WeightSetupDialog,
-        componentProps: {
-            currentSetup: session.currentWeightSetup,
-            targetWeightLbs: session.currentWeight,
-            loadType: loadType.value,
-        },
-        wide: true,
-    });
-    if (result == null) return;
-    session.updateWeightSetup(result.weightSetup);
-    if (result.syncWeight) session.commitWeightFromInput(result.totalLbs);
-};
-
 // Today's weight is the automatic +5: the setup card offers "stay" vs "go up" until the first set.
 // A weight typed in the sheet that's neither of the two ends the choice.
 const progressionChoice = computed(() => {
@@ -340,14 +319,19 @@ const openWeightSheet = async () => {
             weight: session.currentWeight,
             step: session.weightIncrement,
             overload: overload.value,
-            plates: plates.value,
+            plateConfig: session.plateConfig,
+            plates: { ...session.currentPlates },
             machineSettings: machineSettings.value,
             cues: cues.value,
         },
     });
     if (result == null) return;
+    // Weight first (it moves the plates to match), then the sheet's plates, which win: they may be
+    // a deliberate mismatch.
     session.commitWeightFromInput(result.weight);
-    if (result.action === "plates") await openPlatesDialog();
+    if (session.plateConfig && formatPlates(result.plates) !== formatPlates(session.currentPlates)) {
+        session.updatePlates(result.plates);
+    }
 };
 
 const openProgression = () => {

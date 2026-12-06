@@ -72,9 +72,10 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     await expect(logSide(page, 2, 'Right')).toBeVisible();
     await expect(setsList(page)).toContainText('Sets 1/');
 
+    // No history: a barbell lift opens on the empty bar.
     expect(await sides(db)).toEqual([
-      { side: 'right', weight: 0, reps: 8 },
-      { side: 'left', weight: 0, reps: 8 },
+      { side: 'right', weight: 45, reps: 8 },
+      { side: 'left', weight: 45, reps: 8 },
     ]);
     await page.reload();
     await expect(half(page, 1, 'left')).toContainText('8 reps');

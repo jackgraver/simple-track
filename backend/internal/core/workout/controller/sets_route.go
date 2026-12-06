@@ -37,6 +37,8 @@ type logSetRequest struct {
 	// PairID (a uuid, with a side) ties this side to the other side of the same set number. The
 	// first side sends its own client_id; the second sends the first side's.
 	PairID *string `json:"pair_id"`
+	// PlateSetup: the plates for a plate-loaded exercise; omitted or null otherwise.
+	PlateSetup *models.PlateSetup `json:"plate_setup"`
 }
 
 // LogSet handles POST /workout/sets. Idempotent by client_id: a replay returns the stored set
@@ -88,6 +90,7 @@ func LogSet(c *gin.Context) {
 		Reps:        req.Reps,
 		Weight:      req.Weight,
 		WeightSetup: req.WeightSetup,
+		PlateSetup:  req.PlateSetup,
 		Side:        side,
 		PairID:      pairID,
 	})
@@ -115,6 +118,8 @@ type updateSetRequest struct {
 	Side *string `json:"side"`
 	// PairID, when present, moves a side into another set number's pair (a uuid); "" clears it.
 	PairID *string `json:"pair_id"`
+	// PlateSetup: absent leaves it alone, null clears it.
+	PlateSetup models.Optional[models.PlateSetup] `json:"plate_setup"`
 }
 
 // UpdateSet handles PATCH /workout/sets/:id, where :id is the numeric set id or its client_id.
@@ -150,13 +155,14 @@ func UpdateSet(c *gin.Context) {
 		WeightSetup: req.WeightSetup,
 		Side:        req.Side,
 		PairID:      req.PairID,
+		PlateSetup:  req.PlateSetup,
 	})
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "not found")
 			return
 		}
-		apierr.Internal(c, err)
+		respondError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"exercise": exercise, "set": set})
