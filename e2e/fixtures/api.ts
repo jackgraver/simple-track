@@ -28,6 +28,10 @@ export class Api {
     return (await this.check(await this.request.patch(this.baseUrl + path, { data }), `PATCH ${path}`)).json();
   }
 
+  async put<T = unknown>(path: string, data?: unknown): Promise<T> {
+    return (await this.check(await this.request.put(this.baseUrl + path, { data }), `PUT ${path}`)).json();
+  }
+
   async delete(path: string): Promise<void> {
     await this.check(await this.request.delete(this.baseUrl + path), `DELETE ${path}`);
   }
@@ -55,6 +59,8 @@ export class Api {
     clientId?: string;
     /** One side of a unilateral exercise; omitted for a bilateral set. */
     side?: 'left' | 'right';
+    /** Plates per side on a 45 lb bar, e.g. { 45: 1, 10: 2 }. */
+    platesPerSide?: Record<string, number>;
   }) {
     return this.post<{ set: { ID: number; reps: number; weight: number }; created: boolean }>('/workout/sets', {
       client_id: set.clientId ?? crypto.randomUUID(),
@@ -64,7 +70,13 @@ export class Api {
       weight: set.weight,
       weight_setup: '',
       ...(set.side && { side: set.side }),
+      ...(set.platesPerSide && { plate_setup: { base: 45, mode: 'per_side', plates: set.platesPerSide } }),
     });
+  }
+
+  /** The signed-in user's own settings for an exercise; omitted fields are left alone. */
+  saveExerciseSettings(exerciseId: number, settings: { base_weight?: number | null; weight_step?: number | null }) {
+    return this.put(`/workout/exercises/${exerciseId}/settings`, settings);
   }
 
   /** Today's workout log (planned + logged exercises), as the logging page loads it. */

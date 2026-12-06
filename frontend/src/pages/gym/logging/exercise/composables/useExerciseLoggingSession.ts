@@ -249,15 +249,14 @@ export function useExerciseLoggingSession(options: {
     /**
      * Plate-loaded exercises: the weight is always what the plates make. A weight that comes from
      * elsewhere (history, the automatic increase, going back from it) is loaded heaviest first and
-     * becomes the nearest weight the plates can make. `keepPlates`: the plates are given (a set's
-     * own), so only the weight follows.
+     * becomes the nearest weight the plates can make; plates that already make it stay. `keepPlates`:
+     * the plates are given (a set's own), so only the weight follows.
      */
     const loadWeight = (keepPlates = false) => {
         const config = plateConfig.value;
         if (!config) return;
-        currentPlates.value = keepPlates
-            ? canonicalPlates(currentPlates.value)
-            : platesForWeight(currentWeight.value, config).plates;
+        const fits = keepPlates || loadFromPlates(config, currentPlates.value) === currentWeight.value;
+        currentPlates.value = fits ? canonicalPlates(currentPlates.value) : platesForWeight(currentWeight.value, config).plates;
         currentWeight.value = loadFromPlates(config, currentPlates.value);
     };
 
@@ -268,13 +267,35 @@ export function useExerciseLoggingSession(options: {
         loadWeight(plates != null);
     };
 
-    /** The automatic increase as the plates can make it (a 2.5 lb step needs 1.25 lb plates);
-     *  none when they can't go up at all. */
-    const fitProgression = (p: WeightProgression | null): WeightProgression | null => {
+    /** The plates for each weight of the go up / stay choice, worked out once when it's offered, so
+     *  the toggle only swaps them. Null when there's no choice or the exercise isn't plate-loaded. */
+    let choicePlates: Record<"up" | "stay", PlateCounts> | null = null;
+
+    /**
+     * Offer the automatic increase (null: none earned), as the plates can make it: a 2.5 lb step
+     * needs 1.25 lb plates, so it's no increase at all. `lastPlates`: the plates last session ended
+     * on, which "stay" goes back to. Returns the plates the draft opens with (going up), else
+     * `lastPlates`.
+     */
+    const offerProgression = (p: WeightProgression | null, lastPlates: PlateCounts | null): PlateCounts | null => {
         const config = plateConfig.value;
-        if (!p || !config) return p;
-        const nextWeight = platesForWeight(p.nextWeight, config).load;
-        return nextWeight > p.previousWeight ? { ...p, nextWeight, increase: nextWeight - p.previousWeight } : null;
+        choicePlates = null;
+        if (!p || !config) {
+            weightProgression.value = p;
+            return lastPlates;
+        }
+        const up = platesForWeight(p.nextWeight, config);
+        if (!(up.load > p.previousWeight)) {
+            weightProgression.value = null;
+            return lastPlates;
+        }
+        const stay =
+            lastPlates && loadFromPlates(config, lastPlates) === p.previousWeight
+                ? canonicalPlates(lastPlates)
+                : platesForWeight(p.previousWeight, config).plates;
+        weightProgression.value = { ...p, nextWeight: up.load, increase: up.load - p.previousWeight };
+        choicePlates = { up: up.plates, stay };
+        return up.plates;
     };
 
     const setupForSave = (): Pick<SetFields, "weight_setup" | "plate_setup"> => {
@@ -349,9 +370,9 @@ export function useExerciseLoggingSession(options: {
         // sides differed there (so the left starts where the left finished, not at the weaker right).
         const start = side ? startsBySide.value?.[side] : null;
         if (!side || !start || sideStartedToday(side)) return;
-        weightProgression.value = fitProgression(start.progression);
+        const plates = offerProgression(start.progression, start.plates);
         currentWeight.value = weightProgression.value?.nextWeight ?? start.weight;
-        takePlates(weightProgression.value ? null : start.plates);
+        takePlates(plates);
     };
 
     /** Has `side` (bilateral: anything) been logged today? Once it has, its weight is the draft's to carry. */
@@ -388,14 +409,14 @@ export function useExerciseLoggingSession(options: {
         // looked up per side (`seedReps`).
         const previousForProgression = setsForProgression(group.previous?.sets);
         const { weight, plates } = initialWeight(group.logged?.sets, previousForProgression);
-        weightProgression.value =
+        const earned =
             (group.logged?.sets?.length ?? 0) === 0
-                ? fitProgression(getWeightProgression(previousForProgression, group.previous?.exercise?.rep_rollover, weightIncrement.value))
+                ? getWeightProgression(previousForProgression, group.previous?.exercise?.rep_rollover, weightIncrement.value)
                 : null;
+        const openingPlates = offerProgression(earned, plates);
         // No history: a plate-loaded lift starts on the empty bar, the least it can weigh.
         currentWeight.value = weightProgression.value?.nextWeight ?? (weight || (plateConfig.value?.base ?? 0));
-        // That set's plates, unless the automatic increase changed the weight.
-        takePlates(weightProgression.value ? null : plates);
+        takePlates(openingPlates);
         // Kept even with sets logged today, so a side not yet started after a reload mid-session still
         // opens at its own weight (applyCarriedSideWeight skips sides that already have a set today).
         startsBySide.value = sideStarts(group.previous?.sets, group.previous?.exercise?.rep_rollover, weightIncrement.value);
@@ -794,7 +815,9 @@ export function useExerciseLoggingSession(options: {
     const chooseWeightProgression = (choice: "up" | "stay") => {
         const p = weightProgression.value;
         if (!p || draftSideStarted.value) return;
-        updateWeightAndDefaultReps(choice === "up" ? p.nextWeight : p.previousWeight);
+        const plates = choicePlates?.[choice];
+        if (plates) updatePlates(plates);
+        else updateWeightAndDefaultReps(choice === "up" ? p.nextWeight : p.previousWeight);
     };
 
     return reactive({
