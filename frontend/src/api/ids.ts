@@ -1,5 +1,5 @@
 /**
- * Client-generated ids for rows created optimistically (DECISIONS.md: bigint PKs + `client_id uuid`).
+ * Client-generated ids for rows created optimistically (docs/ARCHITECTURE.md, "Frontend data layer").
  *
  * `crypto.randomUUID()` only exists in secure contexts, so it is undefined when the app is opened over
  * plain http on the LAN (testing from a phone). Always call `newClientId()` instead.

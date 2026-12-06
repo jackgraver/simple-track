@@ -83,11 +83,9 @@ same as the backend.
 
 ## Planned work and past decisions
 
-Open work, bugs and follow-ups are j-task tickets; don't track them in markdown files. Finished
-projects left only their decision logs, kept because code links to them: `docs/multi-user/DECISIONS.md`
-(accounts, ownership, RLS, security hardening; the design itself is in `docs/ARCHITECTURE.md`),
-`docs/projects/ui-overhaul/DECISIONS.md` and `docs/projects/optimistic-ui/DECISIONS.md`. Read the
-relevant one before changing what it decided.
+Open work, bugs and follow-ups are j-task tickets; don't track them in markdown files. Decisions
+that still hold live in `docs/ARCHITECTURE.md`, `docs/design/` or next to the code; history is in
+git and the merged PRs.
 
 ## UI / design system
 

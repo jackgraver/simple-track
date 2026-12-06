@@ -1,7 +1,7 @@
 # UI principles
 
-One page. If a design question isn't answered here, pick the plainest option and log it in
-the project's DECISIONS.md. Tokens: [TOKENS.md](TOKENS.md). Components:
+One page. If a design question isn't answered here, pick the plainest option and, if
+others should follow it, add it here. Tokens: [TOKENS.md](TOKENS.md). Components:
 [PRIMITIVES.md](PRIMITIVES.md). Rules and checks: [RULES.md](RULES.md).
 
 ## 0. What this app is, and how it's used
@@ -78,7 +78,7 @@ Every view that loads data shows all of these. A primitive exists for each one.
 | Refetching | Nothing, or a quiet spinner in the header | Blank the existing data |
 | Empty | `EmptyState`: one line of what this is + the action that fills it | "No data", an empty card |
 | Error | Inline `ErrorState` with a short message + Retry. Toast only for failed *actions* | Raw `error.message` dumps, silent failure |
-| Pending action | The button shows a spinner and disables itself. With optimistic-ui, the row renders now and dims (`opacity-60`) until confirmed | Double submits, a frozen UI |
+| Pending action | The button shows a spinner and disables itself. For an optimistic write, the row renders now and dims (`opacity-60`) until confirmed | Double submits, a frozen UI |
 | Offline | Optimistic writes queue and the row says "Waiting for connection"; actions that can't queue fail at once with a toast | Pretending a save succeeded |
 
 ## 7. Accessibility basics

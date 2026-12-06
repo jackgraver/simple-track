@@ -52,7 +52,7 @@ const ExerciseProgressionChartPanel = defineAsyncComponent({
     delay: 150,
 });
 
-// One screen for the whole lift → log → rest loop (docs/projects/ui-overhaul/DECISIONS.md, 2026-11-21).
+// One screen for the whole lift → log → rest loop.
 // Top to bottom: rest clock, weight + setup, the set just logged, reps slider, one primary action.
 const route = useRoute();
 const router = useRouter();

@@ -17,7 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Two-user tests for the workout module (docs/multi-user/DECISIONS.md "C3 workout"): exercises are
+// Two-user tests for the workout module: exercises are
 // a shared catalog, everything else is each user's own. Postgres only (TEST_DATABASE_URL).
 
 func workoutAPI(t *testing.T) (*twousers.Harness, *twousers.API) {

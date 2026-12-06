@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// Owner-kit rules for request code (docs/multi-user/DECISIONS.md "B3 owner kit"). The
+// Owner-kit rules for request code. The
 // allowlists hold today's sites as a count per file. A file may go below its count (lanes shrink
 // them as they convert), never above, and an entry for a file that no longer has any site, or no
 // longer exists, is fine. When you fix sites, lower or delete the entry in the same PR.
@@ -46,7 +46,7 @@ var ownerFieldWriteAllowed = map[string]int{
 	// C6: users, user_setup_tokens and auth_events are identity tables, not owned data. Their
 	// user_id names the account a link or event is about (often not the caller: an admin acts on
 	// someone else, a failed login has no caller), so the Owner hook can't stamp it. RLS guards
-	// them instead (DECISIONS, C6).
+	// them instead.
 	"internal/core/auth/auth_api.go":                 1,
 	"internal/core/auth/controller/account_route.go": 1,
 	"internal/core/auth/controller/auth_route.go":    2,

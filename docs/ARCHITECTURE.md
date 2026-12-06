@@ -203,8 +203,8 @@ Two roles, each with its own connection string in the backend container's enviro
   restart the backend. Use hex (`openssl rand -hex 24`): it goes into a URL unescaped.
 - The owner's credentials are still in the backend container's environment, because the
   agent's `pre_swap` runs in the backend service. Code running in the server could read them;
-  the split protects against query bugs, not a compromised server process. See
-  `docs/multi-user/DECISIONS.md`.
+  the split protects against query bugs, not a compromised server process. Closing that needs
+  j-cicd to run `pre_swap` in a separate compose service.
 - Dev (`dev/env.sh`) and the e2e suite (`e2e/infra/postgres.ts`) use the same split, with fixed
   local passwords. The e2e build's `/__e2e/reset` uses its own owner connection, since
   `TRUNCATE ... RESTART IDENTITY` needs ownership.
@@ -215,8 +215,7 @@ Two roles, each with its own connection string in the backend container's enviro
 ## Multi-user data model
 
 Family accounts, no open sign-up: the admin creates accounts. Every personal row belongs to one user
-and nobody can read or change another user's data. Why it is built this way, decision by decision:
-`docs/multi-user/DECISIONS.md`.
+and nobody can read or change another user's data.
 
 ### Identity
 
@@ -242,8 +241,6 @@ repos:      database.From(ctx).Where(...)...        // never the global
 - Never make external HTTP calls (media/food lookup) while holding the request transaction.
   Those endpoints fetch first, then write.
 - Nested `db.Transaction(...)` inside a request becomes a savepoint; existing code keeps working.
-
-The final shape is in `docs/multi-user/DECISIONS.md` ("B2 per-request database handle").
 
 ### Ownership
 
@@ -380,6 +377,28 @@ a nullable `group_id` on tables that should be shareable, and the rule becomes
   too). Create the parent with `Omit(clause.Associations)`, then the items as their own batch with
   the parent's ID (`createMealTx`). Check any ID in the body that points at another table (a
   food, a recipe) is one the caller may use: FK checks bypass RLS.
+
+## Frontend data layer
+
+TanStack Query, with optimistic writes through `frontend/src/api/optimistic.ts`. Kept over a sync
+engine: cache plus optimistic mutations give most of the speed for a fraction of the cost.
+
+- **Client ids.** Rows a user creates optimistically get a `client_id uuid` from `newClientId()`
+  (`api/ids.ts`), with a `(user_id, client_id)` unique on the table. A create can be replayed
+  and a pending row has a stable key. Primary keys stay bigint.
+- **Retries.** Mutations default to `retry: 0`; only idempotent writes opt in (client_id
+  creates, date upserts, PATCH/PUT). Deletes treat 404 as success. Queries never retry 4xx.
+- **Day-scoped keys use absolute dates** (`YYYY-MM-DD`), and a mutation carries its target in
+  its variables, so a write that settles after the user swiped to another day still patches the
+  right one.
+- **Failures.** Gym sets and water stay visible marked "Didn't save" with an inline retry
+  (`mark` mode). Every other optimistic write rolls back with a Retry toast. Pending state comes
+  from `useMutationState`, never from cache data, and optimistic rows dim instead of spinning.
+- **Ordering.** Writes to one entity run one after another through the helper's `scope(vars)`,
+  a promise chain per scope id. TanStack's own `scope` is fixed per `useMutation` instance, so it
+  can't do this. The cache patch still applies at once.
+- `queryClient.clear()` runs on logout and on the 401 redirect, so the next user never sees
+  stale data.
 
 ## Build and deploy
 

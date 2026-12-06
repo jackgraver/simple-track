@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Media is two tables (docs/multi-user/DECISIONS.md "C5 media"): the shared catalog (media_items:
+// Media is two tables: the shared catalog (media_items:
 // what the thing is) and the caller's own saves of it (user_media: status, rating, notes, dates).
 // The API shows a save with its catalog entry side by side (Entry). All DTOs below are request
 // shapes only: none carries user_id or created_by, so a forged value in a body is never read.

@@ -235,7 +235,7 @@ func reloadExercise(ctx context.Context, id uint) (*models.Exercise, error) {
 // DeleteExercise soft-deletes a shared exercise. Admin only (the catalog_guard trigger enforces
 // it too). It refuses with ErrExerciseInUse while a plan or log of the admin's still uses it. Other
 // users' plans and logs are invisible to the admin (RLS), so their use can't be counted: deleting
-// an exercise somebody else still uses hides it from their old logs. API only, no UI (DECISIONS).
+// an exercise somebody else still uses hides it from their old logs. API only, no UI.
 func DeleteExercise(ctx context.Context, id uint) error {
 	who, ok := database.CurrentIdentity(ctx)
 	if !ok {

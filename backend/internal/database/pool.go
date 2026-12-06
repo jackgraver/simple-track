@@ -12,7 +12,8 @@ import (
 // Pool is the database/sql connection pool configuration. The defaults are sized for one
 // server process on a small VPS serving a handful of family users, sharing Postgres'
 // default max_connections (100) with deploy-time tools (migrate) and a psql session or two.
-// Reasoning in docs/multi-user/DECISIONS.md ("Connection pool").
+// A request holds its connection for the whole request transaction, so MaxOpen is also the
+// number of concurrent DB-touching requests; more queue rather than overload Postgres.
 type Pool struct {
 	MaxOpen     int           // DB_MAX_OPEN_CONNS: hard cap; requests beyond it wait for a free connection
 	MaxIdle     int           // DB_MAX_IDLE_CONNS: kept open between bursts (capped at MaxOpen)

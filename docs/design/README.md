@@ -1,7 +1,6 @@
 # Design system
 
-How simple-track's UI should look and behave. Why it ended up this way is in
-`docs/projects/ui-overhaul/DECISIONS.md`.
+How simple-track's UI should look and behave.
 
 | File | Read it when |
 |---|---|

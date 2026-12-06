@@ -15,7 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Two-user tests for the money module (docs/multi-user/DECISIONS.md, "C4 money"): accounts,
+// Two-user tests for the money module: accounts,
 // balances and deposits are owned; contribution types and their limits are a shared catalog; the
 // room figures are per user. Postgres only (TEST_DATABASE_URL).
 

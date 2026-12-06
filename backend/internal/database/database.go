@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// Two database roles (docs/multi-user/DECISIONS.md, "App DB role"):
+// Two database roles (docs/ARCHITECTURE.md, "Database roles"):
 //
 //   - the app role (AppRole, DATABASE_URL / DATABASE_URL_PRODUCTION) is what the server
 //     connects as: DML only, no ownership, so row-level security applies to it.
