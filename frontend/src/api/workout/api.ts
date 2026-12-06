@@ -87,7 +87,6 @@ export type DurationStat = {
     median_seconds: number;
 };
 
-/** `GET /workout/logs/timing`: from set save times; backfilled and bulk-entered days are left out. */
 export type WorkoutTimingStats = {
     days: number;
     start: string;

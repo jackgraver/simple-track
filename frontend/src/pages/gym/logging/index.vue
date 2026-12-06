@@ -53,8 +53,6 @@ const dateLabel = computed(() => {
     return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 });
 
-// Finishing settles every open block (done, or skipped with what's left listed first). Nothing
-// started at all is just "Back to Gym".
 const finish = async () => {
     const { confirm, settle } = finishPlan(blocks.value);
     if (confirm) {

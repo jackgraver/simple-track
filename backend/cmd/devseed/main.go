@@ -232,8 +232,6 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		if err := tx.Create(&log).Error; err != nil {
 			return err
 		}
-		// Stamped as if logged live, so the timing stats have something to show: a ~6pm start,
-		// 2-3.5 min between sets and 3-5 min between lifts.
 		at := date.Add(17*time.Hour + 30*time.Minute + time.Duration(session%4*20)*time.Minute)
 		start := at
 		logBlock := map[workm.BlockType]*uint{}

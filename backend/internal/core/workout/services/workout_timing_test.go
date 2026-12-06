@@ -9,7 +9,6 @@ import (
 
 var timingDay = time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
 
-// row builds a set saved `at` after 6pm on timingDay.
 func row(workout, logged, exercise uint, name string, at time.Duration) workoutrepo.TimedSetRow {
 	return workoutrepo.TimedSetRow{
 		WorkoutLogID:     workout,

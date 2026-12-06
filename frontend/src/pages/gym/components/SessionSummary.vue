@@ -3,7 +3,6 @@ import { computed } from "vue";
 import { Trophy } from "lucide-vue-next";
 import { formatMinutes, type SessionSummary } from "~/pages/gym/logging/domain/sessionSummary";
 
-// Before a workout: what to expect (usual time, last time's sets). During and after: what it adds up to.
 const props = defineProps<{
     summary: SessionSummary;
     phase: "fresh" | "progress" | "complete";

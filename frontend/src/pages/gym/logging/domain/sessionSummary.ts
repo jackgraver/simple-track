@@ -1,5 +1,5 @@
 import type { ExerciseGroup, LogBlock } from "~/api/workout/api";
-import { setsForProgression } from "../exercise/domain/unilateral";
+import { formatWeight, setsForProgression } from "../exercise/domain/unilateral";
 
 type SetLike = { weight: number; reps: number };
 
@@ -22,6 +22,19 @@ export type SessionSummary = {
     reps: number;
     prCount: number;
 };
+
+export type LiftDelta = { text: string; tone: "up" | "down" | "flat" };
+
+export function liftDelta(l: LiftGain): LiftDelta {
+    if (l.deltaWeight == null) return { text: "First time", tone: "flat" };
+    if (l.deltaWeight > 0) return { text: `+${l.deltaWeight} lb`, tone: "up" };
+    if (l.deltaWeight < 0) return { text: `−${Math.abs(l.deltaWeight)} lb`, tone: "down" };
+    if (l.deltaReps && l.deltaReps > 0) return { text: `+${l.deltaReps} ${l.deltaReps === 1 ? "rep" : "reps"}`, tone: "up" };
+    if (l.deltaReps && l.deltaReps < 0) return { text: `−${Math.abs(l.deltaReps)} reps`, tone: "down" };
+    return { text: "Same as last", tone: "flat" };
+}
+
+export const topSetText = (l: LiftGain) => `Top set ${formatWeight(l.top.weight)} × ${l.top.reps}`;
 
 /** The heaviest set; ties go to the one with more reps. */
 export function topSet(sets: SetLike[] | null | undefined): SetLike | null {
@@ -76,7 +89,6 @@ const localDate = (d: Date) =>
 // gorm models arrive as CreatedAt; sets made on this device carry created_at.
 const savedAt = (o: object): unknown => (o as { created_at?: unknown; CreatedAt?: unknown }).created_at ?? (o as { CreatedAt?: unknown }).CreatedAt;
 
-/** When each set and cardio entry was saved, oldest first. Empty when they were saved on another day than `date` (a backfill). */
 function loggedTimes(blocks: readonly LogBlock[], date?: string): Date[] {
     const times = blocks
         .flatMap((b) => [
@@ -96,23 +108,17 @@ const spanMinutes = (from: Date, to: Date, min: number) => {
     return span < min || span > MAX_SPAN_MS ? null : Math.round(span / 60_000);
 };
 
-/**
- * Minutes from the first to the last thing logged (sets, cardio). Null when there's under a minute
- * of span (bulk entry), the span is implausible, or it was logged on another day than `date`.
- */
 export function workoutMinutes(blocks: readonly LogBlock[], date?: string): number | null {
     const times = loggedTimes(blocks, date);
     if (times.length < 2) return null;
     return spanMinutes(times[0]!, times[times.length - 1]!, 60_000);
 }
 
-/** Minutes since the first thing logged, for a workout still going. */
 export function minutesSoFar(blocks: readonly LogBlock[], now: Date, date?: string): number | null {
     const first = loggedTimes(blocks, date)[0];
     return first ? spanMinutes(first, now, 0) : null;
 }
 
-/** Sets last time on the lifts planned today, counted the way the summary counts them. */
 export function lastTimeSets(log: ExerciseGroup[]): number {
     return log.reduce((n, g) => n + setsForProgression(g.previous?.sets).length, 0);
 }

@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { Check, SkipForward } from "lucide-vue-next";
 
-// The leading marker of a workout step: a check when done, a skip icon when skipped, an accent ring on
-// the next one, a plain number otherwise. Decorative: the row says the state in words for screen readers.
 withDefaults(defineProps<{ n: number; state: "done" | "skipped" | "next" | "todo"; size?: "sm" | "md" }>(), { size: "md" });
 </script>
 

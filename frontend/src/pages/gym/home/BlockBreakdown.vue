@@ -4,8 +4,7 @@ import { ArrowDown, ArrowUp, Check, Trophy } from "lucide-vue-next";
 import type { LogBlock } from "~/api/workout/api";
 import { Badge } from "~/shared/ui";
 import { liftRows } from "~/pages/gym/logging/domain/blocks";
-import { buildSessionSummary, type LiftGain } from "~/pages/gym/logging/domain/sessionSummary";
-import { liftDelta, liftDeltaClass, topSetText } from "~/pages/gym/components/liftDelta";
+import { buildSessionSummary, liftDelta, topSetText, type LiftGain } from "~/pages/gym/logging/domain/sessionSummary";
 
 const props = defineProps<{ block: LogBlock }>();
 
@@ -19,6 +18,8 @@ const lifts = computed<Row[]>(() => {
         return { key: r.key, name: r.name, sub, muted: !r.logged, gain };
     });
 });
+
+const liftDeltaClass = { up: "text-success", down: "text-warn", flat: "text-fg-muted" } as const;
 
 const moves = computed(() => {
     const ticked = new Set(props.block.mobility_checked ?? []);

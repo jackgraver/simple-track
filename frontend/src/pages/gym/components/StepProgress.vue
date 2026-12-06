@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-// One segment per block, so the bar shows the shape of the session, not just a percentage.
-// Done = success, skipped = grey stripes (not the grey of "still to do"), next = accent.
 const props = defineProps<{ steps: { key: string; done: boolean; skipped?: boolean }[]; next: number }>();
 const emit = defineEmits<{ hover: [index: number | null]; select: [index: number] }>();
 const done = computed(() => props.steps.filter((s) => s.done).length);

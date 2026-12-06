@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExerciseGroup, LogBlock } from "~/api/workout/api";
-import { buildSessionSummary, formatMinutes, lastTimeSets, minutesSoFar, topSet, workoutMinutes } from "./sessionSummary";
+import { buildSessionSummary, formatMinutes, lastTimeSets, liftDelta, minutesSoFar, topSet, topSetText, workoutMinutes, type LiftGain } from "./sessionSummary";
 
 const sets = (...s: [number, number][]) => s.map(([weight, reps]) => ({ weight, reps }));
 const group = (id: number, today?: [number, number][], prev?: [number, number][], max?: [number, number][]) =>
@@ -74,5 +74,21 @@ describe("lastTimeSets", () => {
     it("adds up last time's sets on today's lifts", () => {
         const g = (n: number) => ({ previous: n ? { sets: Array.from({ length: n }, () => ({ weight: 100, reps: 8 })) } : undefined }) as never;
         expect(lastTimeSets([g(3), g(0), g(4)])).toBe(7);
+    });
+});
+
+describe("liftDelta", () => {
+    const gain = (deltaWeight: number | null, deltaReps: number | null = null): LiftGain =>
+        ({ key: "k", name: "Row", top: { weight: 0, reps: 8 }, deltaWeight, deltaReps, isPR: false });
+    it("says the weight change first, then reps at the same weight", () => {
+        expect([gain(null), gain(40), gain(-5), gain(0, 1), gain(0, -2), gain(0, 0)].map(liftDelta)).toEqual([
+            { text: "First time", tone: "flat" },
+            { text: "+40 lb", tone: "up" },
+            { text: "−5 lb", tone: "down" },
+            { text: "+1 rep", tone: "up" },
+            { text: "−2 reps", tone: "down" },
+            { text: "Same as last", tone: "flat" },
+        ]);
+        expect(topSetText(gain(null))).toBe("Top set BW × 8");
     });
 });

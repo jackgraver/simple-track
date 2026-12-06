@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// From logged_sets.created_at, stamped when a set is saved. Nothing records when a set starts, so a
-// set interval is work plus rest and a transition is setup plus the first set.
 const (
 	// Sets saved outside [log date, log date + window) were logged after the
 	// fact (e.g. backfilling a past day), so their timestamps mean nothing.
@@ -93,8 +91,6 @@ type exerciseAccumulator struct {
 	transitions []time.Duration
 }
 
-// ComputeWorkoutTimingStats turns raw set rows (ordered by workout, then set
-// time) into aggregate timing stats. It is pure so it can be unit tested.
 func ComputeWorkoutTimingStats(rows []workoutrepo.TimedSetRow, cardio ...workoutrepo.TimedCardioRow) WorkoutTimingStats {
 	cardioByWorkout := map[uint][]time.Time{}
 	for _, c := range cardio {
@@ -148,8 +144,6 @@ func ComputeWorkoutTimingStats(rows []workoutrepo.TimedSetRow, cardio ...workout
 					acc.setGaps = append(acc.setGaps, gap)
 				}
 			} else if i > 0 {
-				// First set of this exercise: time since the latest set of
-				// whatever came before it.
 				gap := s.SetCreatedAt.Sub(sets[i-1].SetCreatedAt)
 				if gap >= timingMinSetGap && gap <= timingMaxTransitionGap {
 					transitions = append(transitions, gap)

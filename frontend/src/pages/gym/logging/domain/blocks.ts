@@ -113,7 +113,6 @@ function settleOf(b: LogBlock): { settle: BlockSettle; skipped: SkippedItem[] } 
     };
 }
 
-/** Finish settles every open block: started ones are done (their unlogged lifts skipped), the rest skipped. Nothing started at all just leaves. */
 export function finishPlan(blocks: readonly LogBlock[]): FinishPlan {
     const open = blocks.filter((b) => !blockSettled(b));
     if (!open.length || !blocks.some(blockStarted)) return { confirm: null, settle: [] };
