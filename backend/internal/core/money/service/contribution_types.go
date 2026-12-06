@@ -16,7 +16,6 @@ import (
 
 // Contribution types are a shared catalog (everyone reads, anyone adds, the creator or the admin
 // edits, only the admin deletes); each user's own room figures live in models.ContributionRoom.
-// docs/multi-user/DECISIONS.md, "C4 money".
 
 // ContributionTypeInput is the shared rules of a type. It is the request body for editing a type.
 type ContributionTypeInput struct {

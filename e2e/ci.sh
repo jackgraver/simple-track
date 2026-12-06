@@ -14,6 +14,7 @@ mkdir -p "$STATE"
 
 npm ci --no-audit --no-fund --loglevel=error || exit 1
 npx playwright install chromium >/dev/null || exit 1
+npm run lint || exit 1
 
 start=$(date +%s)
 CI=1 E2E_WORKERS="${E2E_WORKERS:-6}" npx playwright test

@@ -14,7 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Two-user tests for media (docs/multi-user/DECISIONS.md "C5 media"): a shared catalog and each
+// Two-user tests for media: a shared catalog and each
 // user's own saves of it. Postgres only (TEST_DATABASE_URL).
 
 func mediaAPI(t *testing.T) (*twousers.Harness, *twousers.API) {

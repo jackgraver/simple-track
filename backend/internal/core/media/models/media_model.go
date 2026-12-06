@@ -40,7 +40,7 @@ var MediaStatuses = []MediaStatus{
 	MediaStatusPlanned, MediaStatusInProgress, MediaStatusCompleted, MediaStatusOnHold, MediaStatusDropped,
 }
 
-// MediaItem is the shared catalog entry (docs/multi-user/DECISIONS.md "C5 media"): what the thing
+// MediaItem is the shared catalog entry: what the thing
 // is, not what anyone thinks of it. Everyone signed in reads and adds; the creator or an admin
 // edits; only an admin deletes. Personal state lives in UserMedia.
 type MediaItem struct {

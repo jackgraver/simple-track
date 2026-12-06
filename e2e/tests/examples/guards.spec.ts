@@ -3,7 +3,7 @@ import { expect, test } from '../../fixtures';
 // Self-tests for the suite's guards: each `test.fail()` case must be failed by the fixtures, so a
 // guard that silently stops working turns this file red.
 
-test.describe('fixture guards', { tag: '@infra' }, () => {
+test.describe('fixture guards', { tag: ['@examples', '@infra'] }, () => {
   test('an armed fault that never fires fails the test', async ({ e2e }) => {
     test.fail();
     await e2e.fault({ table: 'grocery_items', op: 'create' });

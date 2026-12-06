@@ -203,8 +203,8 @@ Two roles, each with its own connection string in the backend container's enviro
   restart the backend. Use hex (`openssl rand -hex 24`): it goes into a URL unescaped.
 - The owner's credentials are still in the backend container's environment, because the
   agent's `pre_swap` runs in the backend service. Code running in the server could read them;
-  the split protects against query bugs, not a compromised server process. See
-  `docs/multi-user/DECISIONS.md`.
+  the split protects against query bugs, not a compromised server process. Closing that needs
+  j-cicd to run `pre_swap` in a separate compose service.
 - Dev (`dev/env.sh`) and the e2e suite (`e2e/infra/postgres.ts`) use the same split, with fixed
   local passwords. The e2e build's `/__e2e/reset` uses its own owner connection, since
   `TRUNCATE ... RESTART IDENTITY` needs ownership.
@@ -215,8 +215,7 @@ Two roles, each with its own connection string in the backend container's enviro
 ## Multi-user data model
 
 Family accounts, no open sign-up: the admin creates accounts. Every personal row belongs to one user
-and nobody can read or change another user's data. Why it is built this way, decision by decision:
-`docs/multi-user/DECISIONS.md`.
+and nobody can read or change another user's data.
 
 ### Identity
 
@@ -242,8 +241,6 @@ repos:      database.From(ctx).Where(...)...        // never the global
 - Never make external HTTP calls (media/food lookup) while holding the request transaction.
   Those endpoints fetch first, then write.
 - Nested `db.Transaction(...)` inside a request becomes a savepoint; existing code keeps working.
-
-The final shape is in `docs/multi-user/DECISIONS.md` ("B2 per-request database handle").
 
 ### Ownership
 
@@ -303,14 +300,18 @@ CREATE POLICY owner ON water_logs
 
 ### Rules for new code
 
-- Never use `database.GetDB()` / `conn()` in request code. Use `database.From(ctx)`.
-- Every new owned table: `user_id NOT NULL`, per-user uniques, RLS policy, two-user test.
+Enforced by tests (`internal/database/{guard,rules,ownerkit_pg}_test.go`,
+`internal/utils/apierr/rules_test.go`, `cmd/devseed/main_pg_test.go`, `migrations/migrations_test.go`):
+`database.From(ctx)` instead of `GetDB()` in request code; RLS and a NOT NULL `user_id` FK on every
+table; request DTOs instead of gorm models; `Omit(clause.Associations)` on writes; advisory locks
+through `database.XactLock`; no raw errors in 500s; owned preloads scoped; `Select("*")` writes omit
+`user_id`; Postgres tests through `pgtest`; devseed fills every table; no GRANTs in migrations.
+
+Not enforced:
+- Per-user uniques on every owned table.
 - Two-user test per endpoint: Alice's data, Bob's token. Bob gets 404 or an empty list, never Alice's rows.
   Bob can't create a child under Alice's parent.
-- Request bodies bind into request DTOs, never gorm models; writes `Omit(clause.Associations)`; advisory
-  locks go through `database.XactLock` / `LockKey` (per user); a 500 never carries the raw error
-  (`apierr.Internal`). `internal/database/rules_test.go` and `internal/utils/apierr/rules_test.go` enforce these.
-- Update `cmd/devseed`, `internal/e2e/seed` and `cmd/devuser` for any table you change.
+- Update `internal/e2e/seed` and `cmd/devuser` when a table they use changes.
 - Security-sensitive code (auth, tokens, RLS policies, roles) gets a `/code-review` pass before
   the PR is marked ready.
 
@@ -350,7 +351,8 @@ a nullable `group_id` on tables that should be shareable, and the rule becomes
   ID. Children and anything pointing at an owned row use a composite FK on `(id, user_id)`.
 - **gorm soft delete is an UPDATE**, so catalog "only admin deletes" needs the
   `catalog_guard` trigger, not just a DELETE policy.
-- **Scopes don't reach preloads**: `Preload("X", database.Owned(ctx))`. RLS hides the rest.
+- **Scopes don't reach preloads**: `Preload("X", database.Owned(ctx))`. RLS hides the rest. The
+  rules test flags a bare `Preload` of anything but a catalog relation.
 - **Postgres tests skip without `TEST_DATABASE_URL`** but fail with `TEST_DATABASE_REQUIRED=1`
   (CI). New Postgres tests use `internal/database/pgtest` or `twousers`, never their own skip.
 - **RLS + `RETURNING`**. An INSERT whose new row fails the table's SELECT policy errors if
@@ -376,6 +378,28 @@ a nullable `group_id` on tables that should be shareable, and the rule becomes
   the parent's ID (`createMealTx`). Check any ID in the body that points at another table (a
   food, a recipe) is one the caller may use: FK checks bypass RLS.
 
+## Frontend data layer
+
+TanStack Query, with optimistic writes through `frontend/src/api/optimistic.ts`. Kept over a sync
+engine: cache plus optimistic mutations give most of the speed for a fraction of the cost.
+
+- **Client ids.** Rows a user creates optimistically get a `client_id uuid` from `newClientId()`
+  (`api/ids.ts`), with a `(user_id, client_id)` unique on the table. A create can be replayed
+  and a pending row has a stable key. Primary keys stay bigint.
+- **Retries.** Mutations default to `retry: 0`; only idempotent writes opt in (client_id
+  creates, date upserts, PATCH/PUT). Deletes treat 404 as success. Queries never retry 4xx.
+- **Day-scoped keys use absolute dates** (`YYYY-MM-DD`), and a mutation carries its target in
+  its variables, so a write that settles after the user swiped to another day still patches the
+  right one.
+- **Failures.** Gym sets and water stay visible marked "Didn't save" with an inline retry
+  (`mark` mode). Every other optimistic write rolls back with a Retry toast. Pending state comes
+  from `useMutationState`, never from cache data, and optimistic rows dim instead of spinning.
+- **Ordering.** Writes to one entity run one after another through the helper's `scope(vars)`,
+  a promise chain per scope id. TanStack's own `scope` is fixed per `useMutation` instance, so it
+  can't do this. The cache patch still applies at once.
+- `queryClient.clear()` runs on logout and on the 401 redirect, so the next user never sees
+  stale data.
+
 ## Build and deploy
 
 `j-cicd` (`.cicd.yaml`) builds clean from `main`, runs vet/tests/lint/e2e, pushes both images to
@@ -388,9 +412,5 @@ Steps that need more than the checkout: `backend-test` runs `dev/ci/backend-test
 a throwaway `postgres:16-alpine` container (random localhost port, tmpfs) and runs the Go tests
 with `TEST_DATABASE_REQUIRED=1`, so the Postgres-only tests (RLS, two-user, migrations) fail
 instead of skipping; `e2e` has its own container (`e2e/infra`). Both need Docker on the build host.
+`frontend-test` installs Playwright's Chromium for the Storybook stories, which run as browser tests.
 `backend-vulncheck` (`govulncheck`) and `frontend-audit` (`npm audit`) need the network.
-
-## Stale artifact
-
-`frontend/fly.toml` is a leftover from an old Fly.io deployment (`st-backend.fly.dev`). Production
-does not use it; safe to delete.

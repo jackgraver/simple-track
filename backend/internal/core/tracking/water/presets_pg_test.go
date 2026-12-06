@@ -12,8 +12,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Two-user tests for drink size presets: the reference for every owned endpoint
-// (docs/multi-user/DECISIONS.md, "B3 owner kit"). Postgres only (TEST_DATABASE_URL).
+// Two-user tests for drink size presets: the reference for every owned endpoint. Postgres only
+// (TEST_DATABASE_URL).
 
 func presetAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)

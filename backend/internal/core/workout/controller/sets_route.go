@@ -16,7 +16,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Per-set endpoints for optimistic logging (optimistic-ui G1). They replace the full-replace
+// Per-set endpoints for optimistic logging. They replace the full-replace
 // POST /workout/exercises/log for sets; that endpoint stays for the current frontend and notes.
 
 type logSetRequest struct {

@@ -69,6 +69,16 @@ export default [
                                 "Tailwind palette colour. Use a semantic token (text-fg-muted, bg-surface, border-line, text-danger...): docs/design/TOKENS.md.",
                         },
                         {
+                            pattern: "(?:^|:)dark:",
+                            message:
+                                "No dark: variant. Tokens flip with the theme on their own; if light looks wrong, fix the token in src/style.css.",
+                        },
+                        {
+                            pattern: `${VARIANTS}duration-(?!(?:100|150|250)$).+$`,
+                            message:
+                                "Durations are duration-100 (hover, press), duration-150 (state change) or duration-250 (enter, exit): docs/design/PRINCIPLES.md §4.",
+                        },
+                        {
                             pattern: "^!|!$",
                             message:
                                 "No ! (important) classes. If something overrides a class, fix the cause or use a primitive (docs/design/RULES.md).",

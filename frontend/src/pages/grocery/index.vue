@@ -273,7 +273,7 @@ function onInputKeydown(event: KeyboardEvent) {
             </ul>
             <!-- The add row is the empty state too: an unticked box and the field, nothing around them. -->
             <!-- Focus twin for the iOS caps hop in addItem; has to be a bare input (no wrapper to focus). -->
-            <!-- eslint-disable-next-line vue/no-restricted-html-elements -->
+            <!-- eslint-disable-next-line vue/no-restricted-html-elements -- focus twin for the iOS caps hop; needs a bare input -->
             <input ref="capsNudge" class="sr-only" tabindex="-1" aria-hidden="true" autocapitalize="sentences" />
             <div
                 ref="addWrap"

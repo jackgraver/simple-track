@@ -31,7 +31,7 @@ var requestPaths = []string{"internal/core/", "internal/utils/"}
 var requestPathAllowed = map[string][]string{
 	// The session lookup runs on the pool before the request has a user, so the request
 	// transaction still begins lazily; login and register run outside it so bcrypt doesn't hold a
-	// connection (DECISIONS.md, B2).
+	// connection.
 	"internal/core/auth/auth_middleware.go": {"database.WithDB", "func AuthMiddleware(", "func OutsideRequestTx("},
 	"internal/core/auth/auth_api.go":        {"func RegisterRoutes("},
 }

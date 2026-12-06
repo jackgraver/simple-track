@@ -9,7 +9,7 @@ import (
 )
 
 // DrinkSizePreset is owned: each user has their own sizes (migration 0011). The reference
-// conversion for owned tables (docs/multi-user/DECISIONS.md, "B3 owner kit").
+// conversion for owned tables.
 type DrinkSizePreset struct {
 	gorm.Model
 	database.Owner

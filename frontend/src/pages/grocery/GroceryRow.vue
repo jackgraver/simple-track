@@ -23,6 +23,7 @@ const emit = defineEmits<{ check: [checked: boolean] }>();
             :label="label ?? ''"
             @update:model-value="emit('check', $event === true)"
         >
+            <!-- eslint-disable-next-line better-tailwindcss/no-restricted-classes -- the strike-through fades in slowly before the row leaves -->
             <span class="transition-colors duration-700" :class="checked ? 'text-fg-subtle line-through' : ''"><slot /></span>
         </Checkbox>
         <template v-else>

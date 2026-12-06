@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Writes that survive a rollback (docs/multi-user/DECISIONS.md, "database.Always").
+// Writes that survive a rollback.
 //
 // Everything a request writes through From is rolled back when it answers 4xx/5xx. A few writes
 // must outlive that outcome, above all audit rows for rejected attempts ("setup link expired").

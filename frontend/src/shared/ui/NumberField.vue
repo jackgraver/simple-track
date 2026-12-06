@@ -59,6 +59,7 @@ const stepper =
                     : 'border-line-strong ring-accent focus-within:border-accent',
                 disabled ? 'cursor-not-allowed opacity-50' : '',
             ]"
+            :aria-disabled="disabled || undefined"
         >
             <NumberFieldInput
                 inputmode="decimal"

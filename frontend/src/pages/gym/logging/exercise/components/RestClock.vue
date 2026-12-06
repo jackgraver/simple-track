@@ -24,12 +24,14 @@ const textTone: Record<RestStage, string> = {
 
 <template>
     <section class="flex flex-col items-center text-center" aria-label="Time since last set">
+        <!-- eslint-disable better-tailwindcss/no-restricted-classes -- the clock's colour drifts between stages, slower than a state change -->
         <p
             class="-mt-[0.145em] -mb-[0.075em] text-7xl leading-none font-semibold tracking-tight tabular-nums transition-colors duration-500"
             :class="textTone[stage]"
             role="timer"
             aria-live="off"
         >
+            <!-- eslint-enable better-tailwindcss/no-restricted-classes -->
             {{ isActive ? displayText : "0:00" }}
         </p>
     </section>

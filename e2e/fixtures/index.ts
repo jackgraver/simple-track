@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { test as base, expect, request as pwRequest, type Page } from '@playwright/test';
 import { Client } from 'pg';
 import { startUpstream, type Upstream } from '../infra/upstream';
@@ -52,6 +53,7 @@ interface Fixtures {
   /** Direct Postgres access to this worker's DB. Narrow use only: see README principle 7. */
   db: Client;
   _isolate: void;
+  _conventions: void;
 }
 
 const PG_PORT = () => Number(process.env.E2E_PG_PORT);
@@ -64,6 +66,20 @@ export const test = base.extend<Fixtures & Options, { stack: WorkerStack }>({
   seed: ['base', { option: true }],
 
   baseURL: async ({}, use) => use(process.env.E2E_BASE_URL),
+
+  _conventions: [
+    async ({ authenticated }, use, testInfo) => {
+      const module = path.relative(testInfo.project.testDir, testInfo.file).split(path.sep)[0];
+      if (!testInfo.tags.includes(`@${module}`)) {
+        throw new Error(`Tag this test @${module}, after its folder tests/${module}/ (e2e/README.md "Adding a test").`);
+      }
+      if (!authenticated && module !== 'auth') {
+        throw new Error('authenticated: false is for tests/auth/ only; other tests use the bypass cookie (README principle 4).');
+      }
+      await use();
+    },
+    { auto: true },
+  ],
 
   // One database + backend per worker, cloned from the template.
   stack: [

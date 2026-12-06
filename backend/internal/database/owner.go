@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Owner kit (docs/ARCHITECTURE.md "Ownership", docs/multi-user/DECISIONS.md "B3 owner kit").
+// Owner kit (docs/ARCHITECTURE.md "Ownership").
 //
 // Owned tables: the model embeds Owner, reads go through Owned(ctx), creates are stamped by
 // Owner's BeforeCreate hook. Shared catalogs: the model embeds Creator, stamped the same way.

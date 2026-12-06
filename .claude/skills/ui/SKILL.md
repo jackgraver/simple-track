@@ -6,33 +6,28 @@ description: simple-track's design system and UI workflow. Use before building o
 # simple-track UI work
 
 ## 1. Load the design system (once per session)
-Read these, in order:
 1. `docs/design/PRINCIPLES.md`: what the app is, the feel, mobile vs desktop, states, a11y.
-2. `docs/design/RULES.md`: the hard rules, the interim note, lint and verification.
-3. As needed: `docs/design/TOKENS.md` (any colour/size/radius/z/motion choice) and
-   `docs/design/PRIMITIVES.md` (any shared component).
+2. `docs/design/RULES.md`: which rules are judgement and which are lint or tests.
+3. As needed: `docs/design/TOKENS.md` (which token for which role) and
+   `docs/design/PRIMITIVES.md` (which component to use).
 
 ## 2. Before writing markup
-- Look in `frontend/src/shared/ui/` (and Storybook: `npm run storybook` in `frontend/`) for a component that already
-  does the job. Use it. Don't copy its markup.
-- Decide which states the view needs: loading, empty, error, pending, offline.
-- Decide the mobile (< lg) and desktop (≥ lg) behaviour (PRINCIPLES.md §5): sheet or dialog,
-  where the primary action sits, list vs table.
+- Look in `frontend/src/shared/ui/` and its stories (`npm run storybook` in `frontend/`) for a
+  component that does the job. Use it; don't copy its markup.
+- Decide which states the view needs (loading, empty, error, pending) and the mobile (< lg) and
+  desktop (≥ lg) behaviour.
 
 ## 3. While writing
-- Tokens only, no `<style>`, no `!` overrides, no `dark:` (RULES.md).
-- Run `mise exec -- npm run lint` in `frontend/` often. There are no suppressions: every error is yours.
+- Run `mise exec -- npm run lint` in `frontend/` often. Every error is yours.
+- A new shared component gets a story for each state; the story is also its test.
 
-## 4. Verify (don't skip)
+## 4. Verify
 1. `cd frontend && mise exec -- npm run type-check && mise exec -- npm run lint && mise exec -- npx vitest run`
-2. Visual check of **only what you changed**: Storybook story, or the page via
-   `./bin/dev start` + `./bin/dev env` (never bare `./bin/dev`, never hardcode ports, login
-   `dev`/`dev`). Use the Playwright plugin's browser at 390×844 and 1280×800, dark and light.
-   Check the console.
-3. Check the states you added (RULES.md "How to verify visually").
-4. Stop the stack if you started it. Report what you checked and attach screenshots.
+2. Look at only what you changed: the story, or the page via `./bin/dev start` + `./bin/dev env`
+   (never bare `./bin/dev`, never hardcode ports, login `dev`/`dev`) at 390×844 and 1280×800, dark
+   and light, with the console open.
+3. Stop the stack if you started it. Report what you checked.
 
 ## 5. When the rules don't cover something
-Pick the plainest option consistent with PRINCIPLES.md, and if it's a rule others should follow,
-add it to RULES.md or PRIMITIVES.md in the same change. If it's a new token,
-add it to TOKENS.md and `style.css` in the same change.
+Pick the plainest option consistent with PRINCIPLES.md. If others should follow it, make it a lint
+rule or a test where you can, and add it to RULES.md or PRIMITIVES.md otherwise.

@@ -15,7 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Two-user tests for diet (docs/multi-user/DECISIONS.md "C2 diet"): foods are a shared catalog;
+// Two-user tests for diet: foods are a shared catalog;
 // days, meals, saved meals, recipes, plans and everything under them are each user's own.
 // Postgres only (TEST_DATABASE_URL), so row-level security applies.
 

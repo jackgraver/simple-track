@@ -26,7 +26,7 @@ const variants: Record<ButtonVariant, [rest: string, interactive: string]> = {
     secondary: ["border-line bg-surface-2 text-fg", "hover:bg-surface-3 active:bg-line"],
     ghost: ["border-transparent bg-transparent text-fg-muted", "hover:bg-surface-3 hover:text-fg active:bg-line"],
     danger: ["border-transparent bg-danger-soft text-danger", "hover:bg-danger/25 active:bg-danger/35"],
-    // text-fg-inverse, not on-solid: white on the dark-theme danger fill is under 4.5:1 (DECISIONS).
+    // text-fg-inverse, not on-solid: white on the dark-theme danger fill is under 4.5:1.
     "danger-solid": ["border-transparent bg-danger text-fg-inverse", "hover:opacity-90 active:opacity-80"],
 };
 

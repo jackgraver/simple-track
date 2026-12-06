@@ -18,6 +18,7 @@ const slots = useSlots();
             dense ? 'lg:min-h-control-sm' : 'lg:min-h-row',
             disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
         ]"
+        :aria-disabled="disabled || undefined"
     >
         <CheckboxRoot
             v-model="model"

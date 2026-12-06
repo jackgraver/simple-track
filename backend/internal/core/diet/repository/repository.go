@@ -961,7 +961,7 @@ func SetPlannedMealLogged(ctx context.Context, dayID uint, mealID uint) error {
 // gone is success, so a repeated (or retried) unlog does not fail.
 //
 // It does not reset planned_meals.logged: whether an unlogged planned meal returns to
-// "planned" is an open owner question (optimistic-ui README, Q1).
+// "planned" is undecided.
 func DeleteLoggedMeal(ctx context.Context, dayID uint, mealID uint) error {
 	return owned(ctx).Where("day_id = ? AND meal_id = ?", dayID, mealID).Delete(&models.DayLog{}).Error
 }

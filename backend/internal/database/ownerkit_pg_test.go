@@ -66,7 +66,7 @@ func TestRLSCoverage(t *testing.T) {
 		case tb.RLS && pending:
 			t.Logf("%s has row-level security now: delete it from rlsPending (%s)", tb.Name, lane)
 		case !tb.RLS && !pending:
-			t.Errorf("%s has no row-level security: add policies (DECISIONS.md, B3 owner kit) or, only with a reason, an rlsPending/rlsExempt entry", tb.Name)
+			t.Errorf("%s has no row-level security: add policies (testdata/rls_patterns.sql) or, only with a reason, an rlsPending/rlsExempt entry", tb.Name)
 		}
 	}
 	for name := range rlsPending {
@@ -122,7 +122,7 @@ func count(t *testing.T, h *twousers.Harness, u twousers.User, sql string, args 
 	return n
 }
 
-// The patterns in testdata/rls_patterns.sql (copied into DECISIONS.md) do what DECISIONS says.
+// The patterns in testdata/rls_patterns.sql isolate users the way docs/ARCHITECTURE.md "Ownership" says.
 func TestRLSPatterns(t *testing.T) {
 	h := twousers.New(t)
 	for _, f := range []string{"testdata/rls_patterns_before.sql", "testdata/rls_patterns.sql"} {
