@@ -285,6 +285,11 @@ function resolveSavedRoute(): string | null {
 export const router = createRouter({
     history: createWebHistory(),
     routes,
+    scrollBehavior(to, from, savedPosition) {
+        if (savedPosition) return savedPosition;
+        if (to.path === from.path) return false;
+        return { top: 0, left: 0, behavior: "instant" };
+    },
 });
 
 router.beforeEach(async (to, from) => {
