@@ -129,7 +129,8 @@ previewing, deploying or rolling back; it matches the installed version. Don't b
 SSH to the VPS by hand. `docker-compose.vps.yml` is only the compose file j-cicd's VPS agent uses, not
 a deploy path.
 
-- Commit and push to `main` first. Pipelines build main's latest commit, not the working tree.
+- Changes reach `main` through a PR merged with `j-cicd merge` (it runs the pipeline's checks on the
+  merge result first); don't push straight to `main`. Pipelines build main's latest commit, not the working tree.
 - Always ask the user before running a prod deploy unless they already told you to deploy.
 - A run ends by checking `https://st.jackgraver.ca/version.json` for the deployed commit (the
   `stamp-version` step bakes it into the frontend image).

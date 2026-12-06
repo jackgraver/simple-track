@@ -27,11 +27,9 @@ services:
             LISTEN_ADDR: 0.0.0.0:8080
             APP_ENV: production
             TZ: ${TZ:-America/Edmonton}
-            # The server connects as simpletrack_app (DML only; RLS applies). `/app/migrate up`
-            # (j-cicd pre_swap, run in this service) connects as the owner and sets
-            # simpletrack_app's password from DATABASE_URL_PRODUCTION. docs/ARCHITECTURE.md.
+            # The server connects as simpletrack_app (DML only; RLS applies). The owner DSN lives
+            # only in the migrate service below. docs/ARCHITECTURE.md.
             DATABASE_URL_PRODUCTION: postgresql://simpletrack_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-simpletracker}?sslmode=disable
-            DATABASE_OWNER_URL: postgresql://${POSTGRES_USER:-simpletracker}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-simpletracker}?sslmode=disable
             DATABASE_ALLOW_INSECURE: "true"
             # Pool overrides (defaults in backend/internal/database/pool.go); empty = default.
             DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS:-}
@@ -72,6 +70,28 @@ services:
             timeout: 5s
             retries: 5
             start_period: 10s
+
+    # j-cicd's pre_swap runs `/app/migrate up` here, in backend's new image (agent config:
+    # service: migrate, image_from: backend), so backend never holds the owner's credentials.
+    # It connects as the owner and sets simpletrack_app's password from DATABASE_URL_PRODUCTION.
+    migrate:
+        image: ${BACKEND_IMAGE:-ghcr.io/jackgraver/st-backend:latest}
+        profiles:
+            - tools
+        environment:
+            APP_ENV: production
+            TZ: ${TZ:-America/Edmonton}
+            DATABASE_URL_PRODUCTION: postgresql://simpletrack_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-simpletracker}?sslmode=disable
+            DATABASE_OWNER_URL: postgresql://${POSTGRES_USER:-simpletracker}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-simpletracker}?sslmode=disable
+            DATABASE_ALLOW_INSECURE: "true"
+        command:
+            - /app/migrate
+            - up
+        depends_on:
+            postgres:
+                condition: service_healthy
+        networks:
+            - app-network
 
     frontend:
         image: ${FRONTEND_IMAGE:-ghcr.io/jackgraver/st-frontend:latest}

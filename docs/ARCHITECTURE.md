@@ -128,8 +128,10 @@ Go (gin + gorm) in `backend/`, image `ghcr.io/jackgraver/st-backend`. Listens on
 production refuses insecure settings (non-HTTPS CORS origins, dev auth bypass).
 The schema lives in `backend/migrations/` and the server refuses to start while any are pending.
 The image also ships `/app/migrate`, which j-cicd's VPS agent runs as the `pre_swap` step
-(`docker compose run --rm --no-deps backend /app/migrate up`, in the new image, before the
-container is replaced).
+(`docker compose run --rm --no-deps migrate /app/migrate up`, in backend's new image, before the
+container is replaced). `migrate` is a compose service of its own (profile `tools`, so `up` never
+starts it) and the only one with `DATABASE_OWNER_URL`; the agent config names it with
+`pre_swap.service: migrate` and `image_from: backend`.
 
 - **HTTP server** (`cmd/server/serve.go`): read-header 5 s, read 30 s, write 45 s, idle 120 s.
   On SIGTERM it stops accepting connections, lets in-flight requests finish for up to 25 s,
@@ -185,7 +187,7 @@ Two roles, each with its own connection string in the backend container's enviro
 
 | Role | Env var | Used by | Can |
 |---|---|---|---|
-| owner (`POSTGRES_USER`, `simpletracker`; a superuser in the postgres image) | `DATABASE_OWNER_URL` | `/app/migrate` (pre_swap); in dev also devseed, devuser, e2eseed, pgweb, `dev test` | everything; owns every table |
+| owner (`POSTGRES_USER`, `simpletracker`; a superuser in the postgres image) | `DATABASE_OWNER_URL` | `/app/migrate` (pre_swap, `migrate` service); in dev also devseed, devuser, e2eseed, pgweb, `dev test` | everything; owns every table |
 | `simpletrack_app` | `DATABASE_URL_PRODUCTION` (`DATABASE_URL` in dev/e2e) | the server | `SELECT/INSERT/UPDATE/DELETE` on tables, `USAGE/SELECT` on sequences, read-only `schema_migrations`; no DDL, no `TRUNCATE`, no ownership, no `BYPASSRLS` |
 
 - The app role exists so row-level security (multi-user project) applies to the server: RLS
@@ -201,10 +203,8 @@ Two roles, each with its own connection string in the backend container's enviro
   `LOGIN` and the password on the role (sent as a SCRAM verifier, never in a migration). So
   rotating it is: change `APP_DB_PASSWORD`, run a backend deploy (or `migrate up` by hand), and
   restart the backend. Use hex (`openssl rand -hex 24`): it goes into a URL unescaped.
-- The owner's credentials are still in the backend container's environment, because the
-  agent's `pre_swap` runs in the backend service. Code running in the server could read them;
-  the split protects against query bugs, not a compromised server process. Closing that needs
-  j-cicd to run `pre_swap` in a separate compose service.
+- The owner's credentials are only in the `migrate` service's environment, which exists just
+  for the length of the pre_swap, so the backend container never holds them (simple-track-79).
 - Dev (`dev/env.sh`) and the e2e suite (`e2e/infra/postgres.ts`) use the same split, with fixed
   local passwords. The e2e build's `/__e2e/reset` uses its own owner connection, since
   `TRUNCATE ... RESTART IDENTITY` needs ownership.
@@ -403,9 +403,10 @@ engine: cache plus optimistic mutations give most of the speed for a fraction of
 ## Build and deploy
 
 `j-cicd` (`.cicd.yaml`) builds clean from `main`, runs vet/tests/lint/e2e, pushes both images to
-GHCR, and has the VPS agent pull and restart the compose stack. `.cicd.yaml` sets no
-`deploy.compose_file`, so the agent uses the VPS's own copy of `docker-compose.vps.yml` (the path
-in its config): **changes to that file reach production only when copied there by hand**. It then checks
+GHCR, and has the VPS agent pull and restart the compose stack. `deploy.compose_file` sends the
+release's `docker-compose.vps.yml` with each deploy, so compose changes ship through `main` like code,
+and a rollback restores the compose file that went with its images (the copy at the path in the agent's
+config only fixes the compose project directory). It then checks
 `https://st.jackgraver.ca/version.json` for the new commit.
 
 Steps that need more than the checkout: `backend-test` runs `dev/ci/backend-test.sh`, which starts

@@ -69,6 +69,9 @@ deploy:
   # The agent lives in jack's home on the VPS (no sudo needed).
   command: J_CICD_AGENT_CONFIG=/home/jack/.config/j-cicd-agent.yaml /home/jack/.local/bin/j-cicd-agent
   timeout: 10m
+  # Sent with every deploy and kept with its release, so compose changes ship through main and a
+  # rollback restores the compose file that went with the images.
+  compose_file: docker-compose.vps.yml
   # Confirms the live site serves this build (frontend/nginx.conf sends
   # no-store for this path; no CDN in front, Caddy proxies it unauthenticated).
   verify:
