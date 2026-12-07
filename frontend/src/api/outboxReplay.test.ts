@@ -104,7 +104,7 @@ describe("replayOutbox", () => {
         await flush();
         expect(sent).toEqual([]);
         expect(await listOutbox(1)).toEqual([]);
-        expect(toast.push).toHaveBeenCalledTimes(1);
+        expect(toast.push).toHaveBeenCalledWith(DISCARDED_MESSAGE, "info");
     });
 
     it("skips entries that are live in the mutation cache", async () => {
