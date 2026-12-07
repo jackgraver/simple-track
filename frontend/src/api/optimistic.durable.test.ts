@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 
+import { AxiosError, type AxiosResponse } from "axios";
 import type { QueryClient } from "@tanstack/vue-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
@@ -7,7 +8,8 @@ import { effectScope, type EffectScope } from "vue";
 import { clearOutbox, listOutbox } from "./outbox";
 import { useOptimisticMutation, type CachePatch } from "./optimistic";
 import { createQueryClient } from "./queryClient";
-import { setUserStorageOwner } from "~/utils/userStorage";
+import { forgetUser, setUserStorageOwner } from "~/utils/userStorage";
+import { toast } from "~/composables/toast/useToast";
 
 vi.mock("~/composables/toast/useToast", () => ({ toast: { push: vi.fn() } }));
 
@@ -198,5 +200,80 @@ describe("durable outbox", () => {
         } finally {
             vi.unstubAllGlobals();
         }
+    });
+
+    describe("401", () => {
+        const httpError = (status: number) =>
+            new AxiosError("fail", "ERR_BAD_RESPONSE", undefined, undefined, { status } as AxiosResponse);
+
+        beforeEach(() => vi.mocked(toast.push).mockClear());
+
+        it("'mark': keeps the entry, leaves no failed mutation or row, no toast", async () => {
+            const add = useAdd({ durable: true, onFailure: "mark" });
+            add.mutate({ client_id: "a", name: "A" });
+            await flush();
+            forgetUser();
+            pending[0].reject(httpError(401));
+            await flush();
+            expect(await listOutbox(1)).toHaveLength(1);
+            expect(qc.getMutationCache().findAll({ mutationKey: KEY, status: "error" })).toEqual([]);
+            expect(qc.getQueryData<Row[]>(LIST)).toEqual([]);
+            expect(toast.push).not.toHaveBeenCalled();
+        });
+
+        it("'rollback': keeps the entry even while the user is still known, no toast", async () => {
+            const add = useAdd({ durable: true });
+            add.mutate({ client_id: "a", name: "A" });
+            await flush();
+            pending[0].reject(httpError(401));
+            await flush();
+            expect(await listOutbox(1)).toHaveLength(1);
+            expect(qc.getQueryData<Row[]>(LIST)).toEqual([]);
+            expect(toast.push).not.toHaveBeenCalled();
+        });
+
+        it("is not retried", async () => {
+            const add = scope.run(() =>
+                useOptimisticMutation<Vars, Row>({
+                    mutationKey: KEY,
+                    mutationFn: () => {
+                        const d = deferred<Row>();
+                        pending.push(d);
+                        return d.promise;
+                    },
+                    optimistic: () => [addRow],
+                    queryClient: qc,
+                    durable: true,
+                    retry: 3,
+                    retryDelay: 0,
+                }),
+            )!;
+            add.mutate({ client_id: "a", name: "A" });
+            await flush();
+            pending[0].reject(httpError(401));
+            await flush();
+            expect(pending).toHaveLength(1);
+        });
+
+        it("non-durable 401 still rolls back and toasts", async () => {
+            const add = useAdd();
+            add.mutate({ client_id: "a", name: "A" });
+            await flush();
+            pending[0].reject(httpError(401));
+            await flush();
+            expect(qc.getQueryData<Row[]>(LIST)).toEqual([]);
+            expect(toast.push).toHaveBeenCalledTimes(1);
+        });
+
+        it("durable 500 in 'mark' mode keeps the entry and the failed row", async () => {
+            const add = useAdd({ durable: true, onFailure: "mark" });
+            add.mutate({ client_id: "a", name: "A" });
+            await flush();
+            pending[0].reject(httpError(500));
+            await flush();
+            expect(await listOutbox(1)).toHaveLength(1);
+            expect(qc.getMutationCache().findAll({ mutationKey: KEY, status: "error" })).toHaveLength(1);
+            expect(qc.getQueryData<Row[]>(LIST)).toEqual([{ client_id: "a", name: "A" }]);
+        });
     });
 });

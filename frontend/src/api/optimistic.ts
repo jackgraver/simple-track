@@ -28,7 +28,7 @@ import {
 } from "@tanstack/vue-query";
 import { computed, type Ref } from "vue";
 
-import { getApiErrorMessage, OFFLINE_MESSAGE } from "~/api/httpError";
+import { getApiErrorMessage, isUnauthorizedError, OFFLINE_MESSAGE } from "~/api/httpError";
 import { putOutbox, removeOutbox } from "~/api/outbox";
 import { toast } from "~/composables/toast/useToast";
 
@@ -82,6 +82,7 @@ type BaseOptions<TVars, TData> = {
     /**
      * Persist the vars to the IndexedDB outbox until the write succeeds or is dismissed, so a replayer
      * can re-issue them after the app was killed. Only for idempotent writes whose vars carry a `client_id`.
+     * A 401 keeps the entry for the replayer to re-issue after sign-in; it is never retried, toasted or marked failed.
      */
     durable?: boolean;
     queryClient?: QueryClient;
@@ -193,6 +194,20 @@ function sameCall<TVars>(a: unknown, b: TVars): boolean {
     return ida !== undefined && ida === idb;
 }
 
+function durableRetry<TVars, TData>(opts: BaseOptions<TVars, TData>): BaseOptions<TVars, TData>["retry"] {
+    const retry = opts.retry ?? 0;
+    if (!opts.durable) return retry;
+    return (count, err) =>
+        !isUnauthorizedError(err) && (typeof retry === "function" ? retry(count, err) : count < retry);
+}
+
+/** The mutation that produced `ctx`: its failed row would duplicate the one the replayer re-issues. */
+function dropMutation(qc: QueryClient, ctx: OptimisticContext | undefined) {
+    const cache = qc.getMutationCache();
+    const m = cache.getAll().find((x) => x.state.context === ctx);
+    if (m) cache.remove(m);
+}
+
 function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): OptimisticMutationReturn<TVars, TData> {
     const qc = opts.queryClient ?? useQueryClient();
     const mark = opts.onFailure === "mark";
@@ -207,7 +222,7 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
         {
             mutationKey: opts.mutationKey,
             meta,
-            retry: opts.retry ?? 0,
+            retry: durableRetry(opts),
             // Optimistic writes pause offline and go out on reconnect; wait-for-server writes fail at once.
             networkMode: opts.optimistic ? "online" : "always",
             ...(opts.retryDelay !== undefined && { retryDelay: opts.retryDelay }),
@@ -243,6 +258,11 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
                 return ctx;
             },
             onError: (err, vars, ctx) => {
+                if (opts.durable && isUnauthorizedError(err)) {
+                    if (ctx) rollback(qc, ctx, vars);
+                    if (mark) dropMutation(qc, ctx);
+                    return;
+                }
                 if (!mark && ctx) rollback(qc, ctx, vars);
                 if (opts.durable && !mark) removeOutbox(opts.mutationKey, vars);
                 if (mark || opts.errorMessage === false) return;
