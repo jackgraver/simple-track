@@ -70,11 +70,12 @@ const {
 } = useExerciseSearchPages(exerciseSearch);
 const exerciseOptions = computed<ComboboxOption[]>(() => {
     const existing = new Set(existingIds.value);
-    return catalog.value.map((ex) =>
+    const options = catalog.value.map((ex) =>
         existing.has(ex.ID)
             ? { label: ex.name, value: ex.ID, disabled: true, note: "Already in list" }
             : { label: ex.name, value: ex.ID },
     );
+    return [...options.filter((o) => !o.disabled), ...options.filter((o) => o.disabled)];
 });
 const addExercise = (o: ComboboxOption) => {
     const id = o.value as number;
