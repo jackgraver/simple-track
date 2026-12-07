@@ -3,6 +3,7 @@ import { computed, provide } from "vue";
 import { useRoute } from "vue-router";
 import ToastContainer from "./composables/toast/ToastContainer.vue";
 import DialogContainer from "./composables/dialog/DialogContainer.vue";
+import { useOutboxReplayer } from "./api/outboxReplay";
 import { isAuthenticated } from "./composables/auth/session";
 // Breadcrumbs (./shared/Breadcrumbs.vue) are kept but not displayed for now.
 import SideNav from "./shared/nav/SideNav.vue";
@@ -14,6 +15,7 @@ import { MotionConfig, pageLeadingKey, useIsDesktop } from "./shared/ui";
 
 const route = useRoute();
 useDrawerGesture(useIsDesktop());
+useOutboxReplayer();
 
 // Public pages (the setup link) stand alone even when someone is signed in on this device.
 const showNav = computed(() => isAuthenticated.value && route.meta.public !== true);

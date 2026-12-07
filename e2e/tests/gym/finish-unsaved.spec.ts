@@ -5,7 +5,6 @@ import type { E2E } from '../../fixtures/e2e';
 import { LAST_WEEK, LEGS, SETS, logButton, openExercise, setRow, setsList } from './logger';
 
 const finishButton = (page: Page) => page.getByRole('button', { name: `Finish ${LEGS.squat.name}` });
-const waitingButton = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const anyDialog = (page: Page) => page.getByRole('dialog');
 const squatRow = (page: Page) => page.getByRole('main').getByRole('button', { name: new RegExp(`^${LEGS.squat.name}\\b`) });
 
@@ -22,72 +21,41 @@ async function expectPersisted(page: Page, db: Client) {
   expect(rows[0].n).toBe(2); // last week's set + exactly one for today
 }
 
-test.describe('gym finish with a set still saving', { tag: ['@gym'] }, () => {
+test.describe('gym finish with unsaved sets', { tag: ['@gym'] }, () => {
   test.beforeEach(async ({ page, api }) => {
     // One set last week: today's plan is one set at 100 x 8, so logging it makes Finish the next step.
     await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: LAST_WEEK });
     await openExercise(page, LEGS.squat);
   });
 
-  test('quick save: Finish shows "Saving…" briefly and lands on the session list with no dialog', async ({ page, e2e, db }) => {
+  test('slow save: Finish lands on the session list at once and the set still saves', async ({ page, e2e, db }) => {
     const gate = await e2e.hold(SETS);
     await logButton(page, 1).click();
     await expect(setRow(page, 1)).toContainText('100 × 8');
-    await expect(setsList(page).getByRole('listitem')).not.toHaveAttribute('aria-busy');
     await gate.arrived();
 
     await finishButton(page).click();
-    await expect(waitingButton(page, 'Saving…')).toHaveAttribute('aria-busy', 'true');
-    await expect(page.getByRole('button', { name: /^\+ Add set/ })).toHaveCount(0);
-    await page.clock.runFor(1_000);
+    await expectBackOnSessionList(page);
     await expect(anyDialog(page)).toHaveCount(0);
 
     const saved = waitForApi(page, SETS);
     await gate.release();
     await saved;
-    await expectBackOnSessionList(page);
-    await expect(anyDialog(page)).toHaveCount(0);
     await expectPersisted(page, db);
   });
 
-  test('slow save: past 1.5s the unsaved drawer opens and finishes by itself once the set lands', async ({ page, e2e, db }) => {
-    const gate = await e2e.hold(SETS);
-    await logButton(page, 1).click();
-    await gate.arrived();
-
-    await finishButton(page).click();
-    await expect(waitingButton(page, 'Saving…')).toBeVisible();
-    await page.clock.runFor(1_600);
-    const dialog = page.getByRole('dialog', { name: "1 set isn't saved" });
-    await expect(dialog.getByRole('listitem')).toHaveAttribute('aria-busy', 'true');
-    await expect(dialog.getByRole('button', { name: 'Saving…', exact: true })).toBeVisible();
-    await expect(page).toHaveURL(/\/gym\/logging\/9/);
-
-    const saved = waitForApi(page, SETS);
-    await gate.release();
-    await saved;
-    await expect(dialog).toBeHidden();
-    await expectBackOnSessionList(page);
-    await expectPersisted(page, db);
-  });
-
-  test('offline: Finish opens the drawer at once and finishes by itself when back online', async ({ page, context, db }) => {
+  test('offline: Finish lands on the session list at once and the set saves when back online', async ({ page, context, db }) => {
     await context.setOffline(true);
     await logButton(page, 1).click();
     await expect(setRow(page, 1)).toContainText('100 × 8');
-    await expect(setsList(page)).not.toContainText('Waiting for connection');
 
     await finishButton(page).click();
-    const dialog = page.getByRole('dialog', { name: "1 set isn't saved" });
-    await expect(dialog.getByRole('listitem')).toContainText('Waiting for connection');
-    await expect(dialog.getByRole('button', { name: 'Waiting for connection…', exact: true })).toBeVisible();
-    await expect(page).toHaveURL(/\/gym\/logging\/9/);
+    await expectBackOnSessionList(page);
+    await expect(anyDialog(page)).toHaveCount(0);
 
     const saved = waitForApi(page, SETS);
     await context.setOffline(false);
     await saved;
-    await expect(dialog).toBeHidden();
-    await expectBackOnSessionList(page);
     await expectPersisted(page, db);
   });
 
