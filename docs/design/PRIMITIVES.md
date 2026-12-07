@@ -30,7 +30,7 @@ Checked by tests: every component is exported and rendered by a story
 | `Select` | native `<select>` | The OS picker wins on mobile |
 | `WeekCarousel`, `SlidingHighlight` | motion-v | |
 | `Drawer` | Reka `Dialog*` + motion-v | Spring slide via `createSlideOver` |
-| `Sortable`, `SortableItem` | dnd-kit (`@dnd-kit/vue`) | Drag to reorder a list or grid: mouse drag, long-press on touch, the others slide aside live. `as-child` makes a `ListRow` the item; `variant="row"` for rows sharing one card (solid lift, dashed hole left behind), default `card` just lifts. Pointer only: pair it with a Move up/down menu for keyboard and screen readers |
+| `Sortable`, `SortableItem` | dnd-kit (`@dnd-kit/vue`) | Drag to reorder a list or grid: mouse drag, long-press on touch, the others slide aside live. `as-child` makes a `ListRow` the item; `variant="row"` for rows sharing one card (solid lift, dashed hole left behind), default `card` lifts with a shadow, `plain` only scales (style the lifted look yourself from the slot's `dragging`). Pointer only: pair it with a Move up/down menu for keyboard and screen readers |
 | everything else | ours | Plain Vue + tokens |
 
 ## Choosing

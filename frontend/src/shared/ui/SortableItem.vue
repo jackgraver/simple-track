@@ -7,8 +7,9 @@ import { reduceMotion, reorder as tuning } from "./motion";
  * One item of a `Sortable`. Wraps its content in `tag`, or with `as-child` makes its single child the
  * item (for a component that renders its own `<li>`, such as `ListRow`).
  *
- * `variant` sets how a picked-up item looks (style.css): a `card` just lifts; a `row` lifts as a solid
- * row and leaves an empty slot behind, for rows that share one card.
+ * `variant` sets how a picked-up item looks (style.css): a `card` lifts with a shadow; a `row` lifts as
+ * a solid row and leaves an empty slot behind, for rows that share one card; `plain` only scales, for
+ * content that draws its own lifted look from the slot's `dragging`.
  */
 export default defineComponent({
     name: "SortableItem",
@@ -18,7 +19,7 @@ export default defineComponent({
         disabled: { type: Boolean, default: false },
         tag: { type: String, default: "div" },
         asChild: { type: Boolean, default: false },
-        variant: { type: String as PropType<"card" | "row">, default: "card" },
+        variant: { type: String as PropType<"card" | "row" | "plain">, default: "card" },
     },
     setup(props, { slots }) {
         const el = ref<HTMLElement | ComponentPublicInstance | null>(null);

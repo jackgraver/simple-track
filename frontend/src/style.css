@@ -237,14 +237,17 @@
 
 /*
  * Sortable: dnd-kit marks the held item and the placeholder clone left in its slot; SortableItem marks
- * its variant. Every held item lifts. A `row` (rows sharing one card) lifts as a solid row and its slot
- * shows as an empty hole that rounds only where it meets the card's edge (the held item stays in the
- * list beside the hole, so it doesn't count). A `card` keeps dnd-kit's hidden placeholder.
+ * its variant. Every held item scales up. A `card` and a `row` also get a shadow; a `plain` item draws
+ * its own. A `row` (rows sharing one card) lifts as a solid row and its slot shows as an empty hole that
+ * rounds only where it meets the card's edge (the held item stays in the list beside the hole, so it
+ * doesn't count). The others keep dnd-kit's hidden placeholder.
  */
 [data-dnd-dragging] {
     scale: 1.03;
     z-index: 10;
     cursor: grabbing;
+}
+[data-dnd-dragging]:is([data-sortable="card"], [data-sortable="row"]) {
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-overlay);
 }

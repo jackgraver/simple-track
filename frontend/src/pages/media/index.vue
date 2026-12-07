@@ -194,9 +194,10 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                 class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
                 :class="isRefreshing ? 'opacity-60' : ''"
             >
-                <SortableItem v-for="(item, index) in items" :id="item.ID" :key="item.ID" :index :disabled="!ranking">
+                <SortableItem v-for="(item, index) in items" v-slot="{ dragging }" :id="item.ID" :key="item.ID" :index :disabled="!ranking" variant="plain">
                     <MediaCard
                         :item
+                        :lifted="dragging"
                         :rank="ranking ? index + 1 : undefined"
                         :show-status="status === ''"
                         :sortable="ranking"

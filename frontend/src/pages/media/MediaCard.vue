@@ -11,6 +11,7 @@ const props = defineProps<{
     rank?: number;
     showStatus?: boolean;
     sortable?: boolean;
+    lifted?: boolean;
 }>();
 
 const progress = computed(() => {
@@ -28,7 +29,7 @@ const byline = computed(() => [props.item.creator, props.item.release_year].filt
             :draggable="sortable ? 'false' : undefined"
             class="group flex flex-col gap-2 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-            <div class="relative aspect-[2/3] overflow-hidden rounded-card border border-line bg-surface-2">
+            <div class="relative aspect-[2/3] overflow-hidden rounded-card border border-line bg-surface-2" :class="{ 'shadow-overlay': lifted }">
                 <CoverImage :src="item.cover_url" :alt="item.title" class="transition group-hover:scale-[1.02]">
                     <template #fallback>
                         <span class="flex h-full items-center justify-center text-fg-subtle">
