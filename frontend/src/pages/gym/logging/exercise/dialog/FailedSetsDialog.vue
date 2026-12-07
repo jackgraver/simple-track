@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
+import { useOnline } from "~/api/online";
 import type { SetRowStatus } from "~/api/workout/setsCache";
 import { Button, List } from "~/shared/ui";
 import type { SidedSet } from "../domain/unilateral";
@@ -15,13 +16,14 @@ const props = defineProps<{
     onResolve?: (action: FailedSetsDialogResult | null) => void;
 }>();
 
+const online = useOnline();
 const sets = computed(() => setsWithKeys(props.rows(), props.keys));
 const compact = computed(() => sets.value.length > MAX_FAILED_ROWS);
 const numbersLabel = computed(() => setNumbersLabel(sets.value.map((s) => s.number)));
 const status = computed(() => combinedStatus(sets.value));
 const failedCount = computed(() => sets.value.filter((s) => s.status === "error").length);
 const retryLabel = computed(() => {
-    if (status.value === "pending") return "Saving…";
+    if (status.value === "pending") return online.value ? "Saving…" : "Waiting for connection…";
     return failedCount.value === 1 ? "Retry set" : `Retry ${failedCount.value} sets`;
 });
 

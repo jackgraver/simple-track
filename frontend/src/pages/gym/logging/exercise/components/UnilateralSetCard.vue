@@ -2,8 +2,7 @@
 import { computed } from "vue";
 import { RotateCcw } from "lucide-vue-next";
 import type { SetSide } from "~/types/workout";
-import { Button, Card, IconButton, PendingSave } from "~/shared/ui";
-import { useOnline } from "~/api/online";
+import { Button, Card, IconButton } from "~/shared/ui";
 import type { LoggedSetWithStatus } from "../../store/useWorkoutStore";
 import { formatWeight, sideLabel, type SetPair } from "../domain/unilateral";
 
@@ -23,8 +22,6 @@ const emit = defineEmits<{
     (e: "select", index: number, el: HTMLElement): void;
     (e: "retry", index: number): void;
 }>();
-
-const online = useOnline();
 
 const halves = computed(() =>
     (["left", "right"] as const).map((side) => ({ side, entry: props.pair[side] ?? props.pair.both })),
@@ -74,12 +71,10 @@ function select(index: number, ev: MouseEvent) {
                         class="relative flex overflow-hidden rounded-control"
                         :class="editingIndex === h.entry.index ? 'bg-surface-3' : 'bg-canvas'"
                     >
-                        <PendingSave v-slot="{ saving }" :pending="h.entry.set.status === 'pending'" :failed="h.entry.set.status === 'error'">
                         <Button
                             variant="ghost"
                             block
                             class="min-h-16 justify-start px-3 py-2 text-left"
-                            :class="saving ? 'opacity-60' : ''"
                             :aria-pressed="editingIndex === h.entry.index"
                             :aria-label="`Edit set ${number} ${h.side}`"
                             @click="(ev: MouseEvent) => select(h.entry!.index, ev)"
@@ -93,11 +88,9 @@ function select(index: number, ev: MouseEvent) {
                                     <span class="text-sm font-medium" :class="diff(h.entry.set, last[h.side]).tone">{{ diff(h.entry.set, last[h.side]).text }}</span>
                                 </span>
                                 <span v-if="h.entry.set.status === 'error'" class="text-xs text-danger">Didn't save</span>
-                                <span v-else-if="h.entry.set.status === 'pending' && !online" class="text-xs text-fg-muted">Waiting for connection</span>
                                 <span v-else class="text-xs text-fg-muted">{{ lastText(h.side) }}</span>
                             </span>
                         </Button>
-                        </PendingSave>
                     </div>
                     <div v-else class="flex min-h-16 flex-col justify-center gap-0.5 rounded-control bg-canvas px-3 py-2">
                         <span class="text-xs font-semibold tracking-wide text-fg-subtle uppercase">{{ sideLabel(h.side) }}</span>
