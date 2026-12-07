@@ -29,6 +29,7 @@ import {
 import { computed, type Ref } from "vue";
 
 import { getApiErrorMessage, OFFLINE_MESSAGE } from "~/api/httpError";
+import { putOutbox, removeOutbox } from "~/api/outbox";
 import { toast } from "~/composables/toast/useToast";
 
 export type CachePatch<TVars, TCache = any> = {
@@ -78,6 +79,11 @@ type BaseOptions<TVars, TData> = {
      */
     retry?: number | ((failureCount: number, error: unknown) => boolean);
     retryDelay?: number;
+    /**
+     * Persist the vars to the IndexedDB outbox until the write succeeds or is dismissed, so a replayer
+     * can re-issue them after the app was killed. Only for idempotent writes whose vars carry a `client_id`.
+     */
+    durable?: boolean;
     queryClient?: QueryClient;
 };
 
@@ -215,6 +221,7 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
                 return opts.mutationFn(vars);
             },
             onMutate: async (vars, fnCtx) => {
+                if (opts.durable) putOutbox(opts.mutationKey, vars);
                 const ctx: OptimisticContext = { snapshots: [], settled: false };
                 // Synchronous, before any await, so scope order = call order.
                 if (opts.scope) ctx.release = enterScope(String(opts.scope(vars).id), fnCtx);
@@ -237,6 +244,7 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
             },
             onError: (err, vars, ctx) => {
                 if (!mark && ctx) rollback(qc, ctx, vars);
+                if (opts.durable && !mark) removeOutbox(opts.mutationKey, vars);
                 if (mark || opts.errorMessage === false) return;
                 const message = opts.errorMessage?.(err, vars) ?? getApiErrorMessage(err, "Couldn’t save");
                 if (opts.retryAction) {
@@ -249,6 +257,7 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
                 }
             },
             onSuccess: (data, vars, ctx) => {
+                if (opts.durable) removeOutbox(opts.mutationKey, vars);
                 // With siblings pending, reconcile may only merge or skip; if the last writer then fails,
                 // its rollback must refetch.
                 for (const { patch } of ctx?.snapshots ?? []) {
@@ -294,12 +303,18 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
             .filter((m) => sameCall(m.state.variables, vars)) as AnyMutation[];
     }
 
-    function dismiss(vars: TVars) {
+    function dropFailed(vars: TVars) {
         for (const m of failedFor(vars)) qc.getMutationCache().remove(m);
     }
 
+    function dismiss(vars: TVars) {
+        dropFailed(vars);
+        if (opts.durable) removeOutbox(opts.mutationKey, vars);
+    }
+
+    // The entry stays, so the retried call keeps its place in the outbox order.
     function retry(vars: TVars) {
-        dismiss(vars);
+        dropFailed(vars);
         mutation.mutate(vars);
     }
 
