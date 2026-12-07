@@ -27,8 +27,8 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
     function onStart(e: TouchEvent) {
         if (isDesktop.value || e.touches.length !== 1) return;
         const t = e.touches[0]!;
-        const w = panel.width();
-        const shown = panel.present.value ? w + panel.x.get() : 0; // visible px of the panel
+        const w = panel.size();
+        const shown = panel.present.value ? w * panel.progress.get() : 0; // visible px of the panel
         if (!panel.open.value) {
             // Closed or sliding out: the edge, or the part of the panel still on screen. Never
             // under another overlay (sheet, dialog).
@@ -50,7 +50,7 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
         const t = e.touches[0]!;
         const dx = t.clientX - startX;
         const dy = t.clientY - startY;
-        const w = panel.width();
+        const w = panel.size();
         if (!locked) {
             if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return;
             // Vertical (scrolling), or pushing a settled panel further than it goes: not ours.
@@ -67,18 +67,17 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
         velocity = ((t.clientX - lastX) / dt) * 1000;
         lastX = t.clientX;
         lastT = e.timeStamp;
-        panel.follow(fromClosed ? -w + t.clientX : startOffset + dx);
+        panel.follow(fromClosed ? t.clientX : w + startOffset + dx);
     }
 
     function onEnd(e: TouchEvent) {
         if (!tracking) return;
         tracking = false;
         if (!locked) return;
-        const w = panel.width();
         // A finger that rested before lifting is not a fling: ignore the last move's speed.
         const v = e.timeStamp - lastT < 80 ? velocity : 0;
         const flinging = Math.abs(v) > drawerTuning.flingVelocity;
-        const settleOpen = flinging ? v > 0 : w + panel.x.get() > w * drawerTuning.openShare;
+        const settleOpen = flinging ? v > 0 : panel.progress.get() > drawerTuning.openShare;
         panel.settle(settleOpen, v);
     }
 

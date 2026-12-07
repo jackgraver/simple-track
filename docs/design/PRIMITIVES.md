@@ -21,7 +21,7 @@ Checked by tests: every component is exported and rendered by a story
 
 | Primitive | Built on | Notes |
 |---|---|---|
-| `Overlay` (Dialog/Sheet) | Reka `Dialog*` | Sheet presentation, drag handle and swipe-to-close are ours |
+| `Overlay` (Dialog/Sheet) | Reka `Dialog*` + motion-v | Sheet slide via `createSlideOver`; drag handle and swipe-to-close are ours |
 | `Toast` | Reka `Toast*` | The `toast.push` API is ours |
 | `Toggle`, `Checkbox` | Reka `Switch*`, `Checkbox*` | |
 | `SegmentedControl` | Reka `ToggleGroup*` | |
@@ -29,7 +29,7 @@ Checked by tests: every component is exported and rendered by a story
 | `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width |
 | `Select` | native `<select>` | The OS picker wins on mobile |
 | `WeekCarousel`, `SlidingHighlight` | motion-v | |
-| `Drawer` | Reka `Dialog*` + motion-v | Spring slide via `createSlideOver` |
+| `Drawer` | Reka `Dialog*` + motion-v | Slide via `createSlideOver` |
 | everything else | ours | Plain Vue + tokens |
 
 ## Choosing

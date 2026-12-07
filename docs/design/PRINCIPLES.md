@@ -48,9 +48,10 @@ closest existing screen to the target on mobile. No desktop screen is there yet.
 
 ## 4. Motion
 - Subtle and quick: 100ms for hover and press, 150ms for state changes, 250ms for enter and
-  exit (sheet, dialog, toast). Ease-out going in, ease-in going out.
+  exit (toast). The nav drawer and sheets slide on their own tuned curve (`motion.ts`).
+- Ease-out both ways, never ease-in: a user-triggered exit has to answer at once, not wind up.
 - Animate opacity and transform only. Never animate layout on data load.
-- Respect `prefers-reduced-motion`: transitions drop to ~0 and nothing slides.
+- Respect `prefers-reduced-motion`: transitions drop to ~0 and nothing slides (panels fade).
 
 ## 5. Mobile vs desktop
 The breakpoint is **`lg` (64rem)**, the same one the nav uses (tab bar below it, sidebar

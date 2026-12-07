@@ -17,10 +17,12 @@ const signingOut = ref(false);
 
 // The menu is portalled out of the drawer, so it would otherwise stay open when the drawer is
 // dismissed. A touch drag never produces the click Reka waits for to dismiss it, so close the menu
-// as soon as the drawer moves off fully-open (drag start) or closes.
+// as soon as the drawer starts moving towards closed (a drag, or closing), not while it slides in.
 const { panel } = useNavDrawer();
-const stopWatching = panel.x.on("change", (x) => {
-    if (x < -1) open.value = false;
+let lastProgress = panel.progress.get();
+const stopWatching = panel.progress.on("change", (p) => {
+    if (p < lastProgress) open.value = false;
+    lastProgress = p;
 });
 onScopeDispose(stopWatching);
 watch(panel.open, (v) => {
