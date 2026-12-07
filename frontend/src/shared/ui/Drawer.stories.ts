@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
 import Button from "./Button.vue";
 import Drawer from "./Drawer.vue";
+import { drawer } from "./motion";
 import { createSlideOver } from "./slideOver";
 
 const meta = {
@@ -17,7 +18,7 @@ const render =
     () => ({
         components: { Button, Drawer },
         setup() {
-            const panel = createSlideOver(() => 288);
+            const panel = createSlideOver(() => 288, drawer);
             if (startOpen) panel.settle(true);
             return { panel };
         },
@@ -33,9 +34,9 @@ const render =
         </div>`,
     });
 
-export const Closed: Story = { args: { title: "Navigation", panel: createSlideOver(() => 288) }, render: render(false) };
+export const Closed: Story = { args: { title: "Navigation", panel: createSlideOver(() => 288, drawer) }, render: render(false) };
 export const Open: Story = {
-    args: { title: "Navigation", panel: createSlideOver(() => 288) },
+    args: { title: "Navigation", panel: createSlideOver(() => 288, drawer) },
     parameters: { a11y: { config: { rules: [{ id: "aria-hidden-focus", enabled: false }] } } },
     render: render(true),
 };
