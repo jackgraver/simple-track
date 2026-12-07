@@ -87,6 +87,19 @@ describe("durable outbox", () => {
         expect(await listOutbox(1)).toHaveLength(0);
     });
 
+    it("an earlier call's success keeps a later call's entry on the same client_id", async () => {
+        const add = useAdd({ durable: true });
+        add.mutate({ client_id: "a", name: "first" });
+        add.mutate({ client_id: "a", name: "second" });
+        await flush();
+        pending[0].resolve({ client_id: "a", name: "first" });
+        await flush();
+        expect((await listOutbox(1)).map((e) => e.vars.name)).toEqual(["second"]);
+        pending[1].resolve({ client_id: "a", name: "second" });
+        await flush();
+        expect(await listOutbox(1)).toEqual([]);
+    });
+
     it("keeps a failed 'mark' entry until dismissed", async () => {
         const add = useAdd({ durable: true, onFailure: "mark" });
         const vars = { client_id: "a", name: "A" };

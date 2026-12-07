@@ -115,12 +115,21 @@ export function putOutbox(mutationKey: QueryKey, vars: unknown): void {
     );
 }
 
+/** Only if the stored vars are still these: a later call on the same client_id (a second edit) overwrote them. */
 export function removeOutbox(mutationKey: QueryKey, vars: unknown): void {
     const user = currentUserId.value;
     const clientId = clientIdOf(vars);
     if (user === null || clientId === null) return;
     const id = outboxId(user, mutationKey, clientId);
-    void enqueue(undefined, async (store) => void (await wrap(store.delete(id))), "readwrite");
+    const stored = JSON.stringify(vars);
+    void enqueue(
+        undefined,
+        async (store) => {
+            const existing = (await wrap(store.get(id))) as OutboxEntry | undefined;
+            if (existing && JSON.stringify(existing.vars) === stored) await wrap(store.delete(id));
+        },
+        "readwrite",
+    );
 }
 
 /** The user's stored entries in tap order. Empty when IndexedDB is unavailable. */
