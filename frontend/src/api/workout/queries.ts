@@ -6,6 +6,7 @@ import { CALLER_TOASTS, isClientError } from '~/api/queryClient';
 import { useOptimisticMutation, usePendingIds, useServerMutation } from '~/api/optimistic';
 import { activateWorkoutProgram, createWorkoutPlan, createWorkoutProgram, getWorkoutPrograms, renameWorkoutProgram, switchWorkoutPlan, type WorkoutActivityResponse, type WorkoutTimingStats, WorkoutLogsPreviousResponse } from '~/api/workout/api';
 import { dayParams, offsetToDate } from '~/api/workout/dates';
+import { registerDurable, type DurableHook } from '~/api/outboxReplay';
 import { workoutKeys, type WorkoutTimingKeyOpts } from '~/api/workout/keys';
 import { getApiErrorMessage } from '~/api/httpError';
 import { SEARCH_LIMIT, searchParams, useServerSearch, useServerSearchPages } from '~/composables/useServerSearch';
@@ -330,6 +331,7 @@ export function useLogSet() {
         scope: setsScope,
         onFailure: 'mark',
         retry: retrySetWrite,
+        durable: true,
         queryClient: qc,
     });
 }
@@ -361,6 +363,7 @@ export function useUpdateSet() {
         scope: setsScope,
         onFailure: 'mark',
         retry: retrySetWrite,
+        durable: true,
         queryClient: qc,
     });
 }
@@ -396,9 +399,14 @@ export function useDeleteSet() {
         scope: setsScope,
         errorMessage: () => 'Couldn’t delete the set',
         retry: retrySetWrite,
+        durable: true,
         queryClient: qc,
     });
 }
+
+registerDurable(workoutKeys.mutations.logSet(), useLogSet as unknown as () => DurableHook);
+registerDurable(workoutKeys.mutations.updateSet(), useUpdateSet as unknown as () => DurableHook);
+registerDurable(workoutKeys.mutations.deleteSet(), useDeleteSet as unknown as () => DurableHook);
 
 /**
  * Save an exercise's notes. There is no notes endpoint yet, so this uses the legacy full replace

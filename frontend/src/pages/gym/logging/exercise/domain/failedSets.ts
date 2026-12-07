@@ -6,6 +6,18 @@ export type NumberedSet = { key: string; label: string; number: number; status: 
 
 export const MAX_FAILED_ROWS = 4;
 
+export type UnsavedSetCounts = { failed: number; pending: number };
+
+export function countUnsavedSets(rows: readonly { status: SetRowStatus }[]): UnsavedSetCounts {
+    let failed = 0;
+    let pending = 0;
+    for (const row of rows) {
+        if (row.status === "error") failed++;
+        else if (row.status === "pending") pending++;
+    }
+    return { failed, pending };
+}
+
 type StatusRow = SidedSet & { status: SetRowStatus };
 
 /** Sets numbered as in the logging list: by pair when any set has a side, else by row. */

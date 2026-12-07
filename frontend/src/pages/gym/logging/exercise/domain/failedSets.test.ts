@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countUnsavedSets } from "../composables/waitForPendingSets";
-import { combinedStatus, failedSets, setNumbersLabel, setsWithKeys, unsavedSets, unsavedSetsTitle } from "./failedSets";
+import { combinedStatus, countUnsavedSets, failedSets, setNumbersLabel, setsWithKeys, unsavedSets, unsavedSetsTitle } from "./failedSets";
 
 describe("countUnsavedSets", () => {
     it("counts failed and pending rows, ignoring saved ones", () => {

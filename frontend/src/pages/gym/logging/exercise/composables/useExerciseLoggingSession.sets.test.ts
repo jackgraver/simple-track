@@ -482,7 +482,7 @@ describe("weight progression choice", () => {
     });
 });
 
-describe("waiting for pending sets before finishing", () => {
+describe("discarding unsaved sets", () => {
     // Its own day: earlier tests leave never-settling POSTs queued in the (module-level) scope of DATE.
     const WAIT_KEY = workoutKeys.days.day("2026-11-23");
     beforeEach(() => {
@@ -490,48 +490,6 @@ describe("waiting for pending sets before finishing", () => {
     });
     const seed = () => qc.setQueryData(WAIT_KEY, day(logged([set(11, "s0")])));
     const open = () => openSession(WAIT_KEY);
-    const savedAfter = (ms: number) =>
-        http.apiPOST.mockImplementation(async (_url: string, body: { client_id: string }) => {
-            await new Promise((r) => setTimeout(r, ms));
-            const saved = set(12, body.client_id);
-            return { exercise: logged([set(11, "s0"), saved]), set: saved, created: true, first_set_of_day: false };
-        });
-
-    it("resolves \"saved\" at once when nothing is pending", async () => {
-        seed();
-        const s = open();
-        await expect(s.waitForPendingSets()).resolves.toBe("saved");
-    });
-
-    it("resolves \"saved\" once the pending set saves", async () => {
-        seed();
-        savedAfter(500);
-        const s = open();
-        s.addNextSet();
-        await vi.advanceTimersByTimeAsync(0);
-        expect(s.loggedSets[1]?.status).toBe("pending");
-
-        let result: string | undefined;
-        void s.waitForPendingSets().then((r) => (result = r));
-        await vi.advanceTimersByTimeAsync(400);
-        expect(result).toBeUndefined();
-        await vi.advanceTimersByTimeAsync(200);
-        expect(result).toBe("saved");
-        expect(s.finishLogging()).toBe(true);
-    });
-
-    it("waits as long as the set takes to save", async () => {
-        seed();
-        savedAfter(60_000);
-        const s = open();
-        s.addNextSet();
-        let result: string | undefined;
-        void s.waitForPendingSets().then((r) => (result = r));
-        await vi.advanceTimersByTimeAsync(59_000);
-        expect(result).toBeUndefined();
-        await vi.advanceTimersByTimeAsync(1_000);
-        expect(result).toBe("saved");
-    });
 
     it("discardUnsaved deletes the given sets that haven't saved and keeps saved ones", async () => {
         seed();
@@ -549,52 +507,6 @@ describe("waiting for pending sets before finishing", () => {
         expect(discarded).toBe(true);
         expect(http.apiDELETE).toHaveBeenCalledTimes(1);
         expect(s.loggedSets.map((r) => r.key)).toEqual(["s0"]);
-    });
-
-    it("resolves \"failed\" when the pending set fails", async () => {
-        seed();
-        http.apiPOST.mockRejectedValue(new Error("offline"));
-        const s = open();
-        s.addNextSet();
-        const wait = s.waitForPendingSets();
-        await vi.advanceTimersByTimeAsync(10_000);
-        await expect(wait).resolves.toBe("failed");
-    });
-
-    it("resolves \"failed\" at once when a set has already failed", async () => {
-        seed();
-        http.apiPOST.mockRejectedValue(new Error("offline"));
-        const s = open();
-        s.addNextSet();
-        await vi.advanceTimersByTimeAsync(10_000);
-        await expect(s.waitForPendingSets()).resolves.toBe("failed");
-    });
-
-    it("resolves \"cancelled\" when the session goes away mid-wait", async () => {
-        seed();
-        http.apiPOST.mockReturnValue(new Promise(() => {}));
-        const s = open();
-        s.addNextSet();
-        const wait = s.waitForPendingSets();
-        scope.stop();
-        await expect(wait).resolves.toBe("cancelled");
-        await expect(s.waitForPendingSets()).resolves.toBe("cancelled");
-    });
-
-    it("resolves \"cancelled\" when the caller's signal aborts", async () => {
-        seed();
-        http.apiPOST.mockReturnValue(new Promise(() => {}));
-        const s = open();
-        s.addNextSet();
-        const wait = new AbortController();
-        let result: string | undefined;
-        void s.waitForPendingSets(wait.signal).then((r) => (result = r));
-        await vi.advanceTimersByTimeAsync(10_000);
-        expect(result).toBeUndefined();
-        wait.abort();
-        await vi.advanceTimersByTimeAsync(0);
-        expect(result).toBe("cancelled");
-        await expect(s.waitForPendingSets(wait.signal)).resolves.toBe("cancelled");
     });
 });
 

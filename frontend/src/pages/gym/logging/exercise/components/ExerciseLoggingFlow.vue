@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { useOnline } from "~/api/online";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { ChartLine } from "lucide-vue-next";
 import { Button, IconButton, SegmentedControl, Skeleton } from "~/shared/ui";
@@ -25,11 +24,10 @@ import {
     sideLabel,
 } from "../domain/unilateral";
 import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSession";
-import { countUnsavedSets } from "../composables/waitForPendingSets";
 import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
 import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedSetsDialog.vue";
-import { unsavedSets, unsavedSetsTitle } from "../domain/failedSets";
+import { countUnsavedSets, unsavedSets, unsavedSetsTitle } from "../domain/failedSets";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
@@ -189,7 +187,6 @@ watch(needsFirstSide, (need) => {
 // collapsing read as a flicker on the phone. No busy state either: the set appears on tap
 // (optimistic, saved in the background; a failed save is marked in the list below).
 const logSet = () => {
-    cancelFinish();
     if (session.addNextSet()) extraSetOpen.value = false;
 };
 
@@ -231,13 +228,8 @@ const selectSet = (index: number, row?: HTMLElement) => {
     }
 };
 
-const online = useOnline();
-const finishing = ref(false);
 const failedDialogOpen = ref(false);
-let finishWait: AbortController | null = null;
 let unmounted = false;
-const finishLabel = computed(() => (finishing.value ? "Saving…" : `Finish ${exerciseName.value}`));
-const finishEarlyLabel = computed(() => (finishing.value ? "Saving…" : "Finish early"));
 
 // Back to the session list, where the next exercise is waiting. A unilateral's clock has been
 // counting from its first side; finishing it restarts the rest from 0:00.
@@ -265,42 +257,15 @@ const openFailedDialog = async () => {
     } else if (action === "saved") void finish();
 };
 
-const cancelFinish = () => {
-    finishWait?.abort();
-    finishWait = null;
-    finishing.value = false;
-};
-
-// Past this (or offline at once) the drawer lists the unsaved sets and finishes when they land.
-const SAVING_GRACE_MS = 1500;
-
+// Sets still saving don't block leaving: their writes live in the mutation cache and the outbox.
 const finish = async () => {
-    if (finishing.value || failedDialogOpen.value) return;
-    const unsaved = countUnsavedSets(session.loggedSets);
-    if (unsaved.failed === 0 && unsaved.pending > 0 && online.value) {
-        const wait = new AbortController();
-        const grace = new AbortController();
-        const timer = setTimeout(() => grace.abort(), SAVING_GRACE_MS);
-        finishWait = wait;
-        finishing.value = true;
-        const result = await session.waitForPendingSets(wait.signal, grace.signal);
-        clearTimeout(timer);
-        if (wait.signal.aborted || (result === "cancelled" && !grace.signal.aborted)) return;
-        finishWait = null;
-        finishing.value = false;
-    }
-    const now = countUnsavedSets(session.loggedSets);
-    if (now.failed > 0 || now.pending > 0) await openFailedDialog();
+    if (failedDialogOpen.value) return;
+    if (countUnsavedSets(session.loggedSets).failed > 0) await openFailedDialog();
     else completeFinish();
 };
 
-watch([editing, extraSetOpen], ([isEditing, extraOpen]) => {
-    if (isEditing || extraOpen) cancelFinish();
-});
-
 onBeforeUnmount(() => {
     unmounted = true;
-    cancelFinish();
     if (!failedDialogOpen.value) return;
     failedDialogOpen.value = false;
     dialogManager.cancel();
@@ -419,13 +384,12 @@ const openProgression = () => {
                 variant="primary"
                 size="lg"
                 block
-                :loading="finishing"
                 @click="finish"
             >
-                {{ finishLabel }}
+                Finish {{ exerciseName }}
             </Button>
             <Button
-                v-if="plannedDone && !editing && !extraSetOpen && !finishing"
+                v-if="plannedDone && !editing && !extraSetOpen"
                 variant="ghost"
                 class="self-center"
                 @click="extraSetOpen = true"
@@ -465,8 +429,8 @@ const openProgression = () => {
                 @retry="session.retrySet"
             />
             <div v-if="session.loggedSets.length > 0 && !plannedDone && !editing" class="flex justify-center">
-                <Button variant="ghost" size="sm" :loading="finishing" @click="finish">
-                    {{ finishEarlyLabel }}
+                <Button variant="ghost" size="sm" @click="finish">
+                    Finish early
                 </Button>
             </div>
         </div>
