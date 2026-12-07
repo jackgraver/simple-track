@@ -236,9 +236,8 @@ const finishing = ref(false);
 const failedDialogOpen = ref(false);
 let finishWait: AbortController | null = null;
 let unmounted = false;
-const waitingLabel = computed(() => (online.value ? "Saving…" : "Waiting for connection…"));
-const finishLabel = computed(() => (finishing.value ? waitingLabel.value : `Finish ${exerciseName.value}`));
-const finishEarlyLabel = computed(() => (finishing.value ? waitingLabel.value : "Finish early"));
+const finishLabel = computed(() => (finishing.value ? "Saving…" : `Finish ${exerciseName.value}`));
+const finishEarlyLabel = computed(() => (finishing.value ? "Saving…" : "Finish early"));
 
 // Back to the session list, where the next exercise is waiting. A unilateral's clock has been
 // counting from its first side; finishing it restarts the rest from 0:00.
@@ -272,19 +271,26 @@ const cancelFinish = () => {
     finishing.value = false;
 };
 
+// Past this (or offline at once) the drawer lists the unsaved sets and finishes when they land.
+const SAVING_GRACE_MS = 1500;
+
 const finish = async () => {
     if (finishing.value || failedDialogOpen.value) return;
     const unsaved = countUnsavedSets(session.loggedSets);
-    if (unsaved.failed === 0 && unsaved.pending > 0) {
+    if (unsaved.failed === 0 && unsaved.pending > 0 && online.value) {
         const wait = new AbortController();
+        const grace = new AbortController();
+        const timer = setTimeout(() => grace.abort(), SAVING_GRACE_MS);
         finishWait = wait;
         finishing.value = true;
-        const result = await session.waitForPendingSets(wait.signal);
-        if (wait.signal.aborted || result === "cancelled") return;
+        const result = await session.waitForPendingSets(wait.signal, grace.signal);
+        clearTimeout(timer);
+        if (wait.signal.aborted || (result === "cancelled" && !grace.signal.aborted)) return;
         finishWait = null;
         finishing.value = false;
     }
-    if (countUnsavedSets(session.loggedSets).failed > 0) await openFailedDialog();
+    const now = countUnsavedSets(session.loggedSets);
+    if (now.failed > 0 || now.pending > 0) await openFailedDialog();
     else completeFinish();
 };
 
@@ -426,9 +432,6 @@ const openProgression = () => {
             >
                 + Add set {{ loggedCount + 1 }}
             </Button>
-            <Button v-if="plannedDone && finishing" variant="ghost" class="self-center" @click="cancelFinish">
-                Cancel
-            </Button>
             <Button v-if="extraSetOpen && !editing" variant="ghost" class="self-center" @click="extraSetOpen = false">
                 Cancel extra set
             </Button>
@@ -461,11 +464,10 @@ const openProgression = () => {
                 @delete="session.deleteSet"
                 @retry="session.retrySet"
             />
-            <div v-if="session.loggedSets.length > 0 && !plannedDone && !editing" class="flex justify-center gap-2">
+            <div v-if="session.loggedSets.length > 0 && !plannedDone && !editing" class="flex justify-center">
                 <Button variant="ghost" size="sm" :loading="finishing" @click="finish">
                     {{ finishEarlyLabel }}
                 </Button>
-                <Button v-if="finishing" variant="ghost" size="sm" @click="cancelFinish">Cancel</Button>
             </div>
         </div>
     </div>

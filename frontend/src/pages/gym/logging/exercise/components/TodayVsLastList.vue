@@ -102,6 +102,7 @@ async function confirmDelete(index: number) {
                 v-for="(set, index) in sets"
                 :key="set.key"
                 :status="set.status"
+                quiet-pending
                 :selected="editingIndex === index"
                 @click="(ev: MouseEvent) => emit('select', index, ev.currentTarget as HTMLElement)"
             >
