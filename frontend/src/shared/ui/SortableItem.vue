@@ -1,11 +1,14 @@
 <script lang="ts">
 import { useSortable } from "@dnd-kit/vue/sortable";
-import { cloneVNode, computed, defineComponent, h, ref, type ComponentPublicInstance, type PropType } from "vue";
+import { cloneVNode, computed, defineComponent, h, ref, watchEffect, type ComponentPublicInstance, type PropType } from "vue";
 import { reduceMotion, reorder as tuning } from "./motion";
 
 /**
  * One item of a `Sortable`. Wraps its content in `tag`, or with `as-child` makes its single child the
  * item (for a component that renders its own `<li>`, such as `ListRow`).
+ *
+ * `variant` sets how a picked-up item looks (style.css): a `card` just lifts; a `row` lifts as a solid
+ * row and leaves an empty slot behind, for rows that share one card.
  */
 export default defineComponent({
     name: "SortableItem",
@@ -15,6 +18,7 @@ export default defineComponent({
         disabled: { type: Boolean, default: false },
         tag: { type: String, default: "div" },
         asChild: { type: Boolean, default: false },
+        variant: { type: String as PropType<"card" | "row">, default: "card" },
     },
     setup(props, { slots }) {
         const el = ref<HTMLElement | ComponentPublicInstance | null>(null);
@@ -29,6 +33,13 @@ export default defineComponent({
             element: el,
         });
 
+        // On the item's own root even when a child component (ListRow) passes attributes elsewhere;
+        // dnd-kit's placeholder is a clone, so it carries it too.
+        watchEffect(() => {
+            const node = el.value && "$el" in el.value ? el.value.$el : el.value;
+            if (node instanceof HTMLElement) node.dataset.sortable = props.variant;
+        });
+
         return () => {
             const extra = {
                 ref: el,
@@ -37,7 +48,7 @@ export default defineComponent({
             const children = slots.default?.({ dragging: isDragging.value }) ?? [];
             const child = children[0];
             if (props.asChild && child) return cloneVNode(child, extra, true);
-            return h(props.tag, { ...extra, class: [extra.class, "rounded-card"] }, children);
+            return h(props.tag, extra, children);
         };
     },
 });

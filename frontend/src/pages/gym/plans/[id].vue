@@ -435,7 +435,7 @@ const onRowMenu = (key: string, block: PlanBlock, exercise: Exercise, index: num
                         <Card v-else padding="none">
                             <List v-if="block.exercises?.length">
                                 <Sortable @reorder="(from, to) => moveExercise(block, from, to)">
-                                    <SortableItem v-for="(exercise, index) in block.exercises" :id="exercise.ID" :key="exercise.ID" :index as-child>
+                                    <SortableItem v-for="(exercise, index) in block.exercises" :id="exercise.ID" :key="exercise.ID" :index as-child variant="row">
                                         <ListRow @click="openEdit(exercise)">
                                             <template #leading>
                                                 <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />

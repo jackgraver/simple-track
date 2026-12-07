@@ -49,7 +49,7 @@ export const ListRows: Story = {
         template: `<div class="w-80">
             <ListGroup>
                 <Sortable @reorder="onReorder">
-                    <SortableItem v-for="(item, index) in items" :id="item" :key="item" :index as-child>
+                    <SortableItem v-for="(item, index) in items" :id="item" :key="item" :index as-child variant="row">
                         <ListRow @click="opened = item">
                             <template #leading><span class="w-4 text-right tabular-nums">{{ index + 1 }}</span></template>
                             {{ item }}
