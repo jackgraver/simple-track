@@ -74,7 +74,7 @@ watch(term, (q) => emit("search", q));
 const control =
     "min-w-0 flex-1 text-base text-fg outline-none placeholder:text-fg-subtle lg:text-sm";
 const itemClass =
-    "flex min-h-touch cursor-pointer items-center rounded-control px-3 text-base text-fg outline-none select-none data-[highlighted]:bg-surface-3 lg:min-h-row lg:text-sm";
+    "flex min-h-touch cursor-pointer items-center rounded-control px-3 text-base text-fg outline-none select-none not-data-[disabled]:data-[highlighted]:bg-surface-3 lg:min-h-row lg:text-sm";
 </script>
 
 <template>
