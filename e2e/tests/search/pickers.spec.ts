@@ -66,16 +66,14 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(rows(dialog).first()).toHaveText('Back Squat');
   });
 
-  test('add exercise: exercises already in the routine are not offered', { tag: ['@gym'] }, async ({ page }) => {
+  test('add exercise: exercises already in the routine show muted and cannot be picked', { tag: ['@gym'] }, async ({ page }) => {
     const dialog = await openAddExercise(page);
-    // Empty query (the recent/browse list) and a query that names one exactly.
     await expect(dialog.getByRole('list')).toHaveAttribute('aria-busy', 'false');
-    await expect(rows(dialog).filter({ hasText: 'Face Pull' })).toHaveCount(1);
-    for (const name of ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']) {
-      await expect(rows(dialog).filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(0);
-    }
+    await expect(rows(dialog).filter({ hasText: 'Face Pull' })).toBeEnabled();
     await searchIn(dialog, 'back squat');
-    await expect(rows(dialog)).toHaveText(['Create and add "back squat"']);
+    const squat = rows(dialog).filter({ hasText: /^Back Squat/ });
+    await expect(squat).toContainText('Already in list');
+    await expect(squat).toBeDisabled();
   });
 
   test('add exercise: the empty query lists recently logged exercises first', { tag: ['@gym'] }, async ({ page, api }) => {
@@ -94,17 +92,17 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(rows(dialog)).toHaveText(['Create and add "%"']);
   });
 
-  test('workout logging: "Add an exercise…" matches a typo and skips exercises in the workout', { tag: ['@gym'] }, async ({ page }) => {
+  test('workout logging: "Add an exercise…" matches a typo and mutes exercises in the workout', { tag: ['@gym'] }, async ({ page }) => {
     await page.goto('/gym/logging');
     const box = page.getByRole('combobox', { name: 'Add an exercise…' });
     await box.fill('dumbell');
     await expect(page.getByRole('option', { name: 'Dumbbell Curl' })).toBeVisible();
-    // Back Squat is in today's workout (Legs): the server finds it, the picker leaves it out.
+    // Back Squat is in today's workout (Legs): the picker shows it muted.
     const searched = page.waitForResponse((r) => r.url().includes('/api/workout/exercises/all') && r.url().includes('q=squat'));
     await box.fill('squat');
     await searched;
-    await expect(page.getByRole('option', { name: 'Leg Curl' })).toHaveCount(0);
-    await expect(page.getByRole('option', { name: 'Back Squat' })).toHaveCount(0);
+    await expect(page.getByRole('option', { name: /Back Squat/ })).toHaveAttribute('data-disabled');
+    await expect(page.getByRole('option', { name: /Back Squat/ })).toContainText('Already in list');
   });
 
   test('log meal: a typo finds the food', { tag: ['@diet'] }, async ({ page }) => {
