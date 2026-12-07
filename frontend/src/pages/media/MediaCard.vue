@@ -10,7 +10,7 @@ const props = defineProps<{
     item: MediaItem;
     rank?: number;
     showStatus?: boolean;
-    draggable?: boolean;
+    sortable?: boolean;
 }>();
 
 const progress = computed(() => {
@@ -22,10 +22,10 @@ const byline = computed(() => [props.item.creator, props.item.release_year].filt
 </script>
 
 <template>
-    <div :data-media-id="item.ID" class="relative flex flex-col rounded-card" :draggable="draggable ? 'true' : undefined">
+    <div :data-media-id="item.ID" class="relative flex flex-col rounded-card">
         <router-link
             :to="{ name: 'media-detail', params: { id: item.ID } }"
-            :draggable="draggable ? 'false' : undefined"
+            :draggable="sortable ? 'false' : undefined"
             class="group flex flex-col gap-2 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
             <div class="relative aspect-[2/3] overflow-hidden rounded-card border border-line bg-surface-2">

@@ -24,6 +24,8 @@ import {
     Page,
     Select,
     Skeleton,
+    Sortable,
+    SortableItem,
     useDelayedFlag,
     useIsDesktop,
 } from "~/shared/ui";
@@ -127,8 +129,7 @@ function load() {
 // A search comes back in relevance order, not by rank, so it can't show or change ranks.
 const ranking = computed(() => status.value === "planned" && sort.value === "priority" && !params.value.q);
 const isDesktop = useIsDesktop();
-const { movingId, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDragStart, onDragOver, onDragEnd, onDrop } =
-    useRankedReorder(items, params);
+const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRankedReorder(items, params);
 </script>
 
 <template>
@@ -185,42 +186,36 @@ const { movingId, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDrag
                 <Button variant="primary" :to="{ name: 'media-new' }">Add something</Button>
             </template>
         </EmptyState>
-        <TransitionGroup
-            v-else-if="items.length"
-            :key="status"
-            tag="section"
-            :move-class="movingId !== null ? 'transition-transform duration-250 ease-out' : ''"
-            class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
-            :class="isRefreshing ? 'opacity-60' : ''"
-        >
-            <MediaCard
-                v-for="(item, index) in items"
-                :key="item.ID"
-                :item
-                :rank="ranking ? index + 1 : undefined"
-                :show-status="status === ''"
-                :draggable="ranking && isDesktop"
-                class="outline-offset-4 transition-[outline-color] duration-250"
-                :class="[
-                    dragFrom === index ? 'opacity-60' : '',
-                    (dragOver === index && dragFrom !== index) || movingId === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent',
-                ]"
-                @dragstart="ranking && onDragStart($event, index)"
-                @dragover="onDragOver($event, index)"
-                @drop.prevent="onDrop(index)"
-                @dragend="onDragEnd"
+        <Sortable v-else-if="items.length" @reorder="onDragReorder">
+            <TransitionGroup
+                :key="status"
+                tag="section"
+                :move-class="movingId !== null ? 'transition-transform duration-250 ease-out' : ''"
+                class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+                :class="isRefreshing ? 'opacity-60' : ''"
             >
-                <template v-if="ranking" #actions>
-                    <div class="flex items-center rounded-control border border-line bg-surface shadow-sm">
-                        <span v-if="isDesktop" title="Drag to reorder" class="flex size-control-sm cursor-grab items-center justify-center text-fg-muted">
-                            <GripVertical aria-hidden="true" class="size-4" />
-                        </span>
-                        <Menu :items="rankMenu(index)" align="end" @select="onRankMenu($event, index)">
-                            <IconButton :label="`Reorder ${item.title}`" size="sm" variant="secondary"><Ellipsis /></IconButton>
-                        </Menu>
-                    </div>
-                </template>
-            </MediaCard>
-        </TransitionGroup>
+                <SortableItem v-for="(item, index) in items" :id="item.ID" :key="item.ID" :index :disabled="!ranking">
+                    <MediaCard
+                        :item
+                        :rank="ranking ? index + 1 : undefined"
+                        :show-status="status === ''"
+                        :sortable="ranking"
+                        class="outline-offset-4 transition-[outline-color] duration-250"
+                        :class="movingId === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent'"
+                    >
+                        <template v-if="ranking" #actions>
+                            <div class="flex items-center rounded-control border border-line bg-surface shadow-sm">
+                                <span v-if="isDesktop" title="Drag to reorder" class="flex size-control-sm cursor-grab items-center justify-center text-fg-muted">
+                                    <GripVertical aria-hidden="true" class="size-4" />
+                                </span>
+                                <Menu :items="rankMenu(index)" align="end" @select="onRankMenu($event, index)">
+                                    <IconButton :label="`Reorder ${item.title}`" size="sm" variant="secondary"><Ellipsis /></IconButton>
+                                </Menu>
+                            </div>
+                        </template>
+                    </MediaCard>
+                </SortableItem>
+            </TransitionGroup>
+        </Sortable>
     </Page>
 </template>

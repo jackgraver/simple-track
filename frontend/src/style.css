@@ -235,6 +235,38 @@
     }
 }
 
+/*
+ * Sortable (dnd-kit marks the elements, which may be a component's own root such as ListRow's <li>):
+ * the picked-up item lifts as a solid card, and the slot it left shows as an empty hole.
+ */
+[data-dnd-dragging] {
+    scale: 1.03;
+    z-index: 10;
+    cursor: grabbing;
+    background: var(--color-surface);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-overlay);
+}
+[data-dnd-placeholder] {
+    visibility: visible !important;
+    background: var(--color-canvas);
+    outline: 1px dashed var(--color-line-strong);
+    outline-offset: -1px;
+}
+/* The hole keeps the item's own corners; a row only rounds where it meets its card's edge (the held
+   item stays in the list beside the hole, so it doesn't count). */
+li[data-dnd-placeholder]:nth-child(1 of :not([data-dnd-dragging])) {
+    border-top-left-radius: var(--radius-card);
+    border-top-right-radius: var(--radius-card);
+}
+li[data-dnd-placeholder]:nth-last-child(1 of :not([data-dnd-dragging])) {
+    border-bottom-left-radius: var(--radius-card);
+    border-bottom-right-radius: var(--radius-card);
+}
+[data-dnd-placeholder] * {
+    visibility: hidden !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         transition-duration: 1ms !important;

@@ -46,5 +46,7 @@ export { default as Combobox } from "./Combobox.vue";
 export type { ComboboxOption } from "./Combobox.vue";
 export { default as WeekCarousel } from "./WeekCarousel.vue";
 export { default as SlidingHighlight } from "./SlidingHighlight.vue";
+export { default as Sortable } from "./Sortable.vue";
+export { default as SortableItem } from "./SortableItem.vue";
 export { drawer as drawerTuning } from "./motion";
 export { MotionConfig } from "./motion";
