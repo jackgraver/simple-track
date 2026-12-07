@@ -49,7 +49,7 @@ const createExercise = async (name: string) => {
             :onSelect="addExerciseToPlan"
             :onCreate="createExercise"
             create-label="Create and add"
-            :prefilter="plan.exercises.map((e) => e.ID)"
+            :existing="plan.exercises.map((e) => e.ID)"
             auto-focus
         />
     </div>

@@ -67,10 +67,14 @@ const {
     isFetchingNextPage,
     isPending: catalogPending,
     isSlow: catalogSlow,
-} = useExerciseSearchPages(exerciseSearch, existingIds);
+} = useExerciseSearchPages(exerciseSearch);
 const exerciseOptions = computed<ComboboxOption[]>(() => {
     const existing = new Set(existingIds.value);
-    return catalog.value.filter((ex) => !existing.has(ex.ID)).map((ex) => ({ label: ex.name, value: ex.ID }));
+    return catalog.value.map((ex) =>
+        existing.has(ex.ID)
+            ? { label: ex.name, value: ex.ID, disabled: true, note: "Already in list" }
+            : { label: ex.name, value: ex.ID },
+    );
 });
 const addExercise = (o: ComboboxOption) => {
     const id = o.value as number;

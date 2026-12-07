@@ -1,5 +1,5 @@
 <script lang="ts">
-export type ComboboxOption = { label: string; value: string | number };
+export type ComboboxOption = { label: string; value: string | number; disabled?: boolean; note?: string };
 </script>
 
 <script setup lang="ts">
@@ -117,8 +117,15 @@ const itemClass =
                     <ComboboxEmpty v-if="!filtered.length && !loading" class="px-3 py-3 text-sm text-fg-muted">
                         {{ emptyText }}
                     </ComboboxEmpty>
-                    <ComboboxItem v-for="o in filtered" :key="o.value" :value="o.value" :class="itemClass">
+                    <ComboboxItem
+                        v-for="o in filtered"
+                        :key="o.value"
+                        :value="o.value"
+                        :disabled="o.disabled"
+                        :class="[itemClass, o.disabled ? 'cursor-not-allowed opacity-50' : '']"
+                    >
                         <span class="min-w-0 flex-1 truncate">{{ o.label }}</span>
+                        <span v-if="o.note" class="ml-2 shrink-0 text-xs text-fg-muted">{{ o.note }}</span>
                     </ComboboxItem>
                     <div v-if="loading" class="flex justify-center py-3"><Spinner size="sm" /></div>
                     <p v-else-if="!hasMore && filtered.length" class="m-0 px-3 py-2 text-center text-xs text-fg-subtle">

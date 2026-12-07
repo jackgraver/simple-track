@@ -18,7 +18,8 @@ const props = defineProps<{
     displayComponent?: Component;
     /** Rows get a chevron that expands this component (given `item`) under the row. */
     peekComponent?: Component;
-    prefilter?: any[];
+    /** Ids already in the target list: shown muted with "Already in list" and not selectable. */
+    existing?: readonly number[];
     autoFocus?: boolean;
     /** No side padding: the search box and row highlights span the full width; row text keeps its inset. */
     flush?: boolean;
@@ -38,18 +39,16 @@ function togglePeek(key: string) {
     expandedKeys.value = next;
 }
 
-const excludedIds = computed(() => new Set(props.prefilter ?? []));
+const existingIds = computed(() => new Set(props.existing ?? []));
+const isExisting = (item: Row) => existingIds.value.has((item.id ?? item.ID) as number);
 
 const requestPath = computed(() =>
     props.route.startsWith("/") ? props.route : `/${props.route}`,
 );
 
-// The server searches and ranks (fuzzy); the empty query lists recent/frequent rows. Exclusions go
-// to the server too, so they don't eat into the top rows; they're filtered here as well because a
-// row can be added between the request and the response.
-const excludeKey = computed(() => [...excludedIds.value].sort((a, b) => a - b));
+// The server searches and ranks (fuzzy); the empty query lists recent/frequent rows.
 const { data, isPending, isError, error, refetch, isSlow, isSearching, q } = useServerSearch({
-    key: () => searchListKeys.search(requestPath.value, excludeKey.value.join(",")),
+    key: () => searchListKeys.search(requestPath.value),
     text: search,
     enabled: () => !!props.route,
     fetch: async (query, signal) => {
@@ -57,7 +56,6 @@ const { data, isPending, isError, error, refetch, isSlow, isSearching, q } = use
             params: searchParams({
                 q: query,
                 limit: query ? SEARCH_LIMIT : SEARCH_MAX_LIMIT,
-                exclude: excludeKey.value,
             }),
             signal,
         });
@@ -67,10 +65,7 @@ const { data, isPending, isError, error, refetch, isSlow, isSearching, q } = use
 
 type Row = { id?: number; ID?: number; name?: string; score?: number; entry_kind?: string };
 
-const list = computed<Row[]>(() => {
-    const rows = searchRows(data.value);
-    return rows.filter((item) => !excludedIds.value.has((item.id ?? item.ID) as number));
-});
+const list = computed<Row[]>(() => searchRows(data.value));
 
 /**
  * Rows from any picker response: an array, `{foods, composite_foods}` (merged, by the server's
@@ -114,6 +109,7 @@ const handleFunctionCall = async <T extends (arg: any) => Promise<boolean>>(
     key?: string,
 ) => {
     if (!fn) return;
+    if (args && typeof args === "object" && isExisting(args)) return;
     const success = await fn(args);
     if (isUnmounted()) return;
     if (success) {
@@ -213,12 +209,14 @@ watch(isPending, (pending) => {
                     :data-key="rowKey(item, index)"
                     :selected="activeIndex === index"
                     :flush="flush"
+                    :disabled="isExisting(item)"
                     @click="handleFunctionCall(onSelect, item, rowKey(item, index))"
                 >
                     <component :is="props.displayComponent" v-if="props.displayComponent" :item="item" />
                     <template v-else>{{ item.name || `#${item.id ?? item.ID}` }}</template>
                     <template #trailing>
-                        <Check v-if="isPicked(rowKey(item, index))" aria-hidden="true" class="size-4 text-success" />
+                        <span v-if="isExisting(item)" class="text-xs">Already in list</span>
+                        <Check v-else-if="isPicked(rowKey(item, index))" aria-hidden="true" class="size-4 text-success" />
                         <Plus v-else aria-hidden="true" class="size-4" />
                     </template>
                     <template v-if="peekComponent" #end>
