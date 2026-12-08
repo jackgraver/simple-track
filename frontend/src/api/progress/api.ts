@@ -6,6 +6,7 @@ import type {
     LiftGoalInput,
     Phase,
     PhaseInput,
+    ProgressWeek,
     ProgressSettings,
     WeekNote,
     WeekNoteInput,
@@ -91,4 +92,10 @@ export async function fetchWeekNote(start: string): Promise<WeekNote | null> {
 export async function saveWeekNote(start: string, body: WeekNoteInput): Promise<WeekNote> {
     const res = await apiPUT<{ note: WeekNote }>(`/progress/week-notes/${start}`, body);
     return res.note;
+}
+
+/** `'current'` or a week start under the user's settings. */
+export async function fetchWeek(start: string): Promise<ProgressWeek> {
+    const res = await apiGET<{ week: ProgressWeek }>(`/progress/weeks/${start}`);
+    return res.week;
 }
