@@ -1,0 +1,285 @@
+{
+  "week_start": "2026-11-23",
+  "week_end": "2026-11-29",
+  "engine_version": 1,
+  "phase": {
+    "kind": "maintain",
+    "started_on": "2026-09-01",
+    "week_number": 13,
+    "target_rate_lbs": 0,
+    "target_weight_lbs": null
+  },
+  "weight": {
+    "trend_lbs": null,
+    "rate_lbs_per_week": null,
+    "weigh_ins": 0,
+    "low_confidence": true,
+    "on_pace": null,
+    "band": {
+      "min_lbs_per_week": -0.25,
+      "max_lbs_per_week": 0.25
+    },
+    "finish_estimate": null,
+    "series": [
+      {
+        "date": "2026-10-26",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-10-27",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-10-28",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-10-29",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-10-30",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-10-31",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-01",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-02",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-03",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-04",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-05",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-06",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-07",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-08",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-09",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-10",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-11",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-12",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-13",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-14",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-15",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-16",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-17",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-18",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-19",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-20",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-21",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-22",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-23",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-24",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-25",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-26",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-27",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-28",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-29",
+        "weight": null,
+        "trend": null
+      }
+    ]
+  },
+  "lifts": [
+    {
+      "goal_id": 3,
+      "exercise_id": 12,
+      "exercise_name": "Dumbbell Curl",
+      "goal_weight": 40,
+      "goal_reps": 8,
+      "goal_e1rm": 50.7,
+      "best": {
+        "weight": 40,
+        "reps": 6,
+        "e1rm": 48,
+        "date": "2026-11-24"
+      },
+      "percent_of_goal": 94.7,
+      "achieved": false,
+      "achieved_on": null,
+      "stalled": false,
+      "trained_this_week": true,
+      "series": [
+        {
+          "date": "2026-11-03",
+          "e1rm": 43.2,
+          "percent": 85.2
+        },
+        {
+          "date": "2026-11-17",
+          "e1rm": 44.3,
+          "percent": 87.5
+        },
+        {
+          "date": "2026-11-24",
+          "e1rm": 48,
+          "percent": 94.7
+        }
+      ]
+    }
+  ],
+  "week": {
+    "sessions": 4,
+    "sessions_target": 4,
+    "steps_avg": 9971,
+    "steps_days_logged": 7,
+    "steps_target": 8000,
+    "cardio_minutes": 60,
+    "cardio_target": 60,
+    "diet": {
+      "complete_days": 7,
+      "days_elapsed": 7,
+      "kcal_avg": 2340,
+      "protein_avg": 170,
+      "kcal_target": 2500,
+      "protein_target": 180,
+      "enough": true,
+      "rating": null
+    }
+  },
+  "highlights": [
+    {
+      "kind": "lifts",
+      "text": "Lifts: on the up (Dumbbell Curl)"
+    },
+    {
+      "kind": "lifts_trained",
+      "text": "1/1 goal lifts trained"
+    },
+    {
+      "kind": "sessions",
+      "text": "Sessions: 4/4 done"
+    },
+    {
+      "kind": "steps",
+      "text": "Steps: over by 2,000"
+    },
+    {
+      "kind": "cardio",
+      "text": "Cardio: target hit (60 min)"
+    },
+    {
+      "kind": "diet",
+      "text": "Diet: logged all 7 days"
+    }
+  ],
+  "signals": []
+}
