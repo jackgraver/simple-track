@@ -32,6 +32,9 @@ func RegisterRoutes(g *gin.RouterGroup) {
 	g.POST("/habit-targets", saveHabitTargets)
 	g.DELETE("/habit-targets/:id", deleteHabitTarget)
 
+	g.GET("/weeks/current", getCurrentWeek)
+	g.GET("/weeks/:start", getWeek)
+
 	g.GET("/week-notes", listWeekNotes)
 	g.GET("/week-notes/:start", getWeekNote)
 	g.PUT("/week-notes/:start", putWeekNote)
@@ -219,6 +222,20 @@ func putWeekNote(c *gin.Context) {
 	}
 	row, err := service.SaveWeekNote(c.Request.Context(), start, body)
 	reply(c, "note", row, err)
+}
+
+func getCurrentWeek(c *gin.Context) {
+	week, err := service.GetWeek(c.Request.Context(), nil)
+	reply(c, "week", week, err)
+}
+
+func getWeek(c *gin.Context) {
+	start, ok := dayParam(c, c.Param("start"))
+	if !ok {
+		return
+	}
+	week, err := service.GetWeek(c.Request.Context(), &start)
+	reply(c, "week", week, err)
 }
 
 func respond(c *gin.Context, err error) {

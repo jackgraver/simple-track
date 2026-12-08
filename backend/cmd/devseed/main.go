@@ -210,13 +210,14 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		}
 	}
 
-	// Past sessions on each plan's scheduled weekday over the last four weeks (today excluded), with
-	// weights rising session by session. One session is skipped so the UI shows a missed day.
+	// Past sessions on each plan's scheduled weekday over the last six weeks (today excluded), with
+	// weights rising session by session; the goal lifts (bench, overhead press) climb over weeks
+	// towards their goals, with the press levelling off. One session is skipped so the UI shows a missed day.
 	byWeekday := map[time.Weekday]int{}
 	for i, p := range plans {
 		byWeekday[time.Weekday(p.day)] = i
 	}
-	const daysBack = 28
+	const daysBack = 42
 	skipped := false
 	session := 0
 	for back := daysBack; back >= 1; back-- {
@@ -263,11 +264,22 @@ func seedGym(tx *gorm.DB, owner uint) error {
 				at = at.Add(time.Duration(180+((session+ei)%5)*30) * time.Second)
 			}
 			base := float32(45 + ei*10 + session*2)
+			weeksAgo := (back - 1) / 7
+			switch ei {
+			case 0:
+				base = float32(175 + 5*(5-weeksAgo))
+			case 1:
+				base = float32(min(105+5*(5-weeksAgo), 115))
+			}
 			for s := 0; s < 3; s++ {
 				if s > 0 {
 					at = at.Add(time.Duration(120+((session*3+ei+s)%7)*15) * time.Second)
 				}
-				set := workm.LoggedSet{Owner: database.Owner{UserID: owner}, LoggedExerciseID: le.ID, Reps: uint(10 - s), Weight: base, WeightSetup: ""}
+				reps := uint(10 - s)
+				if ei < 2 {
+					reps = 5 - uint(s/2)
+				}
+				set := workm.LoggedSet{Owner: database.Owner{UserID: owner}, LoggedExerciseID: le.ID, Reps: reps, Weight: base, WeightSetup: ""}
 				set.CreatedAt = at
 				if err := tx.Create(&set).Error; err != nil {
 					return err
@@ -351,6 +363,17 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 			}
 			if err := tx.Create(&dietm.DayLog{Owner: own, DayID: day.ID, MealID: meal.ID}).Error; err != nil {
 				return err
+			}
+			if i%7 != -5 {
+				dinner := dietm.Meal{Owner: own, Name: "Dinner", Items: []dietm.MealItem{
+					{Owner: own, FoodID: foods[8].ID, Amount: 3}, {Owner: own, FoodID: foods[1].ID, Amount: 5}, {Owner: own, FoodID: foods[3].ID, Amount: 2},
+				}}
+				if err := tx.Create(&dinner).Error; err != nil {
+					return err
+				}
+				if err := tx.Create(&dietm.DayLog{Owner: own, DayID: day.ID, MealID: dinner.ID}).Error; err != nil {
+					return err
+				}
 			}
 		}
 		if i >= 0 {

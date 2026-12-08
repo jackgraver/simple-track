@@ -1,0 +1,268 @@
+{
+  "week_start": "2026-11-23",
+  "week_end": "2026-11-29",
+  "engine_version": 1,
+  "phase": {
+    "kind": "cut",
+    "started_on": "2026-10-12",
+    "week_number": 7,
+    "target_rate_lbs": -0.75,
+    "target_weight_lbs": 180
+  },
+  "weight": {
+    "trend_lbs": 178.35,
+    "rate_lbs_per_week": -0.75,
+    "weigh_ins": 7,
+    "low_confidence": false,
+    "on_pace": true,
+    "band": {
+      "min_lbs_per_week": -1.13,
+      "max_lbs_per_week": -0.38
+    },
+    "finish_estimate": null,
+    "series": [
+      {
+        "date": "2026-10-26",
+        "weight": 181.8,
+        "trend": 181.8
+      },
+      {
+        "date": "2026-10-27",
+        "weight": 180.99,
+        "trend": 181.64
+      },
+      {
+        "date": "2026-10-28",
+        "weight": 181.39,
+        "trend": 181.59
+      },
+      {
+        "date": "2026-10-29",
+        "weight": 180.98,
+        "trend": 181.47
+      },
+      {
+        "date": "2026-10-30",
+        "weight": 181.47,
+        "trend": 181.47
+      },
+      {
+        "date": "2026-10-31",
+        "weight": 180.86,
+        "trend": 181.35
+      },
+      {
+        "date": "2026-11-01",
+        "weight": 181.06,
+        "trend": 181.29
+      },
+      {
+        "date": "2026-11-02",
+        "weight": 181.05,
+        "trend": 181.24
+      },
+      {
+        "date": "2026-11-03",
+        "weight": 180.24,
+        "trend": 181.04
+      },
+      {
+        "date": "2026-11-04",
+        "weight": 180.64,
+        "trend": 180.96
+      },
+      {
+        "date": "2026-11-05",
+        "weight": 180.23,
+        "trend": 180.81
+      },
+      {
+        "date": "2026-11-06",
+        "weight": 180.72,
+        "trend": 180.8
+      },
+      {
+        "date": "2026-11-07",
+        "weight": 180.11,
+        "trend": 180.66
+      },
+      {
+        "date": "2026-11-08",
+        "weight": 180.31,
+        "trend": 180.59
+      },
+      {
+        "date": "2026-11-09",
+        "weight": 180.3,
+        "trend": 180.53
+      },
+      {
+        "date": "2026-11-10",
+        "weight": 179.49,
+        "trend": 180.32
+      },
+      {
+        "date": "2026-11-11",
+        "weight": 179.89,
+        "trend": 180.24
+      },
+      {
+        "date": "2026-11-12",
+        "weight": 179.48,
+        "trend": 180.09
+      },
+      {
+        "date": "2026-11-13",
+        "weight": 179.97,
+        "trend": 180.06
+      },
+      {
+        "date": "2026-11-14",
+        "weight": 179.36,
+        "trend": 179.92
+      },
+      {
+        "date": "2026-11-15",
+        "weight": 179.56,
+        "trend": 179.85
+      },
+      {
+        "date": "2026-11-16",
+        "weight": 179.55,
+        "trend": 179.79
+      },
+      {
+        "date": "2026-11-17",
+        "weight": 178.74,
+        "trend": 179.58
+      },
+      {
+        "date": "2026-11-18",
+        "weight": 179.14,
+        "trend": 179.49
+      },
+      {
+        "date": "2026-11-19",
+        "weight": 178.73,
+        "trend": 179.34
+      },
+      {
+        "date": "2026-11-20",
+        "weight": 179.22,
+        "trend": 179.32
+      },
+      {
+        "date": "2026-11-21",
+        "weight": 178.61,
+        "trend": 179.17
+      },
+      {
+        "date": "2026-11-22",
+        "weight": 178.81,
+        "trend": 179.1
+      },
+      {
+        "date": "2026-11-23",
+        "weight": 178.8,
+        "trend": 179.04
+      },
+      {
+        "date": "2026-11-24",
+        "weight": 177.99,
+        "trend": 178.83
+      },
+      {
+        "date": "2026-11-25",
+        "weight": 178.39,
+        "trend": 178.74
+      },
+      {
+        "date": "2026-11-26",
+        "weight": 177.98,
+        "trend": 178.59
+      },
+      {
+        "date": "2026-11-27",
+        "weight": 178.47,
+        "trend": 178.57
+      },
+      {
+        "date": "2026-11-28",
+        "weight": 177.86,
+        "trend": 178.42
+      },
+      {
+        "date": "2026-11-29",
+        "weight": 178.06,
+        "trend": 178.35
+      }
+    ]
+  },
+  "lifts": [],
+  "week": {
+    "sessions": 4,
+    "sessions_target": 4,
+    "steps_avg": 9971,
+    "steps_days_logged": 7,
+    "steps_target": 8000,
+    "cardio_minutes": 60,
+    "cardio_target": 60,
+    "diet": {
+      "complete_days": 7,
+      "days_elapsed": 7,
+      "kcal_avg": 2340,
+      "protein_avg": 170,
+      "kcal_target": 2500,
+      "protein_target": 180,
+      "enough": true,
+      "rating": null
+    }
+  },
+  "highlights": [
+    {
+      "kind": "weight",
+      "text": "Weight: on pace"
+    },
+    {
+      "kind": "sessions",
+      "text": "Sessions: 4/4 done"
+    },
+    {
+      "kind": "steps",
+      "text": "Steps: over by 2,000"
+    },
+    {
+      "kind": "cardio",
+      "text": "Cardio: target hit (60 min)"
+    },
+    {
+      "kind": "diet",
+      "text": "Diet: logged all 7 days"
+    }
+  ],
+  "signals": [
+    {
+      "kind": "phase_target_reached",
+      "title": "The cut target weight is reached",
+      "evidence": [
+        "Trend weight 178.3 lb against a 180.0 lb target"
+      ],
+      "actions": [
+        {
+          "kind": "end_phase",
+          "label": "End cut",
+          "params": {},
+          "reason": "reached 180 lb target"
+        },
+        {
+          "kind": "start_phase",
+          "label": "Start maintain",
+          "params": {
+            "kind": "maintain"
+          },
+          "reason": "reached 180 lb target"
+        }
+      ]
+    }
+  ]
+}

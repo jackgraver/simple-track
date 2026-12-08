@@ -1,0 +1,74 @@
+{
+  "week_start": "2026-11-23",
+  "week_end": "2026-11-29",
+  "engine_version": 1,
+  "phase": null,
+  "weight": {
+    "trend_lbs": null,
+    "rate_lbs_per_week": null,
+    "weigh_ins": 0,
+    "low_confidence": true,
+    "on_pace": null,
+    "band": null,
+    "finish_estimate": null,
+    "series": [
+      {
+        "date": "2026-11-23",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-24",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-25",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-26",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-27",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-28",
+        "weight": null,
+        "trend": null
+      },
+      {
+        "date": "2026-11-29",
+        "weight": null,
+        "trend": null
+      }
+    ]
+  },
+  "lifts": [],
+  "week": {
+    "sessions": 0,
+    "sessions_target": null,
+    "steps_avg": null,
+    "steps_days_logged": 0,
+    "steps_target": null,
+    "cardio_minutes": 0,
+    "cardio_target": null,
+    "diet": {
+      "complete_days": 0,
+      "days_elapsed": 7,
+      "kcal_avg": null,
+      "protein_avg": null,
+      "kcal_target": null,
+      "protein_target": null,
+      "enough": false,
+      "rating": null
+    }
+  },
+  "highlights": [],
+  "signals": []
+}
