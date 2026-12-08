@@ -1,5 +1,6 @@
 import { apiDELETE, apiGET, apiPATCH, apiPOST, apiPUT } from '~/api/client';
 import type {
+    ChangeItem,
     HabitTarget,
     HabitTargetInput,
     LiftGoal,
@@ -98,4 +99,10 @@ export async function saveWeekNote(start: string, body: WeekNoteInput): Promise<
 export async function fetchWeek(start: string): Promise<ProgressWeek> {
     const res = await apiGET<{ week: ProgressWeek }>(`/progress/weeks/${start}`);
     return res.week;
+}
+
+/** Every change to the plan between two days (inclusive), newest first. */
+export async function fetchChanges(from: string, to: string): Promise<ChangeItem[]> {
+    const res = await apiGET<{ changes: ChangeItem[] | null }>('/progress/changes', { params: { from, to } });
+    return res.changes ?? [];
 }

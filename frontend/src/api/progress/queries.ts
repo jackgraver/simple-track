@@ -6,6 +6,7 @@ import {
     deleteHabitTarget,
     deletePhase,
     endPhase,
+    fetchChanges,
     fetchGoals,
     fetchHabitTargets,
     fetchPhases,
@@ -36,6 +37,8 @@ export const progressQueries = {
     weekNote: (start: string) =>
         queryOptions({ queryKey: progressKeys.weekNote(start), queryFn: () => fetchWeekNote(start) }),
     week: (start: string) => queryOptions({ queryKey: progressKeys.week(start), queryFn: () => fetchWeek(start) }),
+    changes: (from: string, to: string) =>
+        queryOptions({ queryKey: progressKeys.changes(from, to), queryFn: () => fetchChanges(from, to) }),
 };
 
 /** The phase with no end date, if any (the list is newest first). */
@@ -65,6 +68,13 @@ export function useWeekNotes(from: MaybeRefOrGetter<string>, to: MaybeRefOrGette
 
 export function useWeekNote(start: MaybeRefOrGetter<string>) {
     return useQuery(computed(() => progressQueries.weekNote(toValue(start))));
+}
+
+export function useProgressChanges(from: MaybeRefOrGetter<string>, to: MaybeRefOrGetter<string>) {
+    // Empty bounds mean the caller is still working them out.
+    return useQuery(
+        computed(() => ({ ...progressQueries.changes(toValue(from), toValue(to)), enabled: !!toValue(from) && !!toValue(to) })),
+    );
 }
 
 export function useProgressWeek(start: MaybeRefOrGetter<string>) {

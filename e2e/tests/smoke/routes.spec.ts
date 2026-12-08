@@ -7,6 +7,7 @@ import { expect, test } from '../../fixtures';
 const routes = [
   '/home',
   '/progress/setup',
+  '/progress/history',
   '/gym',
   '/gym/plans',
   '/gym/logging',

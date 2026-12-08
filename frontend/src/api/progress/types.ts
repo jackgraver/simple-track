@@ -177,3 +177,13 @@ export type ProgressWeek = {
     closes_at?: string;
     summary: Summary;
 };
+
+export type ChangeSource = 'action' | 'phase' | 'diet' | 'habits';
+
+export type ChangeItem = {
+    date: Day;
+    kind: string;
+    text: string;
+    reason: string;
+    source: ChangeSource;
+};

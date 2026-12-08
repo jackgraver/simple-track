@@ -26,7 +26,7 @@ watch(
 </script>
 
 <template>
-    <Page title="Progress setup" class="max-w-3xl pb-above-tabbar lg:pb-10">
+    <Page title="Progress setup" :links="[{ name: 'History', to: '/progress/history' }]" class="max-w-3xl pb-above-tabbar lg:pb-10">
         <ErrorState v-if="setup.isError.value" title="Couldn't load your setup" :error="setup.error.value" @retry="setup.refetch()" />
         <template v-else-if="!decided">
             <Skeleton v-if="showSkeleton" shape="block" height="20rem" />
