@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExerciseGroup } from "../../store/useWorkoutStore";
-import { liftPreview, openingWeight } from "./upNext";
+import { liftPreview, openingWeight, upNextSubtitle } from "./upNext";
 
 const set = (weight: number, reps: number) => ({ weight, reps }) as never;
 const group = (id: number, name: string, prev: [number, number][], logged: [number, number][] = [], rollover = 10): ExerciseGroup =>
@@ -32,5 +32,11 @@ describe("liftPreview", () => {
             machineSettings: [{ label: "Seat", value: "4" }],
         });
         expect(liftPreview(group(3, "Chest Fly", []))).toMatchObject({ weight: null, detail: "No history" });
+    });
+
+    it("doesn't claim there is no history while a just-added exercise's history is loading", () => {
+        const loading = { ...group(3, "Chest Fly", []), historyLoading: true };
+        expect(liftPreview(loading)).toMatchObject({ weight: null, detail: "Loading…", machineSettings: [] });
+        expect(upNextSubtitle(liftPreview(loading))).toBe("Loading…");
     });
 });

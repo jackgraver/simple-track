@@ -12,7 +12,7 @@ export type LiftPreview = {
     /** The weight the logging screen will open with (after any auto-increase); null when unknown. */
     weight: number | null;
     overload: OverloadStatus;
-    /** "Last 100 lb × 10, 10", or "No history". */
+    /** "Last 100 lb × 10, 10", or "No history". "Loading…" while a just-added exercise's history is on its way. */
     detail: string;
     machineSettings: MachineSetting[];
 };
@@ -36,6 +36,7 @@ export function openingWeight(group: ExerciseGroup): number {
 }
 
 export function liftPreview(group: ExerciseGroup): LiftPreview {
+    if (group.historyLoading) return { weight: null, overload: { kind: "none" }, detail: "Loading…", machineSettings: [] };
     const weight = openingWeight(group);
     const rollover = group.planned?.rep_rollover ?? group.previous?.exercise?.rep_rollover;
     const last = formatSets(group.previous?.sets);

@@ -1,4 +1,4 @@
-import type { LoggedExercise, LoggedSet } from "~/types/workout";
+import type { LoggedSet } from "~/types/workout";
 import type { ExerciseGroup } from "./useWorkoutStore";
 
 function parseTimeMs(obj: unknown): number | null {
@@ -20,18 +20,14 @@ function earliestSetTimeMs(sets: LoggedSet[] | undefined): number | null {
     return min;
 }
 
-/** First submit/log activity for this exercise in today's session (logged sets, else logged row time). */
+/** When the first set of this exercise was logged in today's session; null while it has none. */
 function logOrderTimeMs(group: ExerciseGroup): number | null {
-    const logged = group.logged as LoggedExercise | undefined;
-    if (!logged) return null;
-    const fromSets = earliestSetTimeMs(logged.sets);
-    if (fromSets != null) return fromSets;
-    return parseTimeMs(logged);
+    return earliestSetTimeMs(group.logged?.sets);
 }
 
 /**
- * Exercises with any logged activity first, ordered by earliest log/submit time;
- * exercises not yet touched keep their relative order at the end.
+ * Exercises with logged sets first, ordered by their first set;
+ * the rest (planned, or added but not started) keep their relative order at the end.
  */
 export function sortExerciseGroupsByLogOrder(groups: ExerciseGroup[]): ExerciseGroup[] {
     const indexed = groups.map((g, i) => ({ g, i }));

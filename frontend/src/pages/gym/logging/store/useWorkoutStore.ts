@@ -30,6 +30,8 @@ export type ExerciseGroup = {
     logged?: LoggedExercise;
     previous?: LoggedExercise;
     max?: LoggedExercise;
+    /** Just added: the server hasn't sent its previous/max yet, so "no history" isn't known. */
+    historyLoading?: boolean;
 };
 
 /** A set row with its derived save state (cache + pending/failed mutations, see `deriveSetRows`). */
@@ -98,13 +100,28 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
         hidden.value = next;
     };
 
+    /** Exercises added since the day was last refetched (`block:exercise`): their history is still on its way. */
+    const justAdded = ref<Set<string>>(new Set());
+    watch(
+        () => addExerciseMutation.isPending.value || workoutLogsQuery.isFetching.value,
+        (busy) => {
+            if (!busy && justAdded.value.size) justAdded.value = new Set();
+        },
+    );
+
     const blocks = computed<LogBlock[]>(() =>
         (workoutLogsQuery.data.value?.blocks ?? []).map((b) => {
             if (b.type !== "lifts") return b;
-            const exercises = sortExerciseGroupsByLogOrder(b.exercises ?? []).filter((g) => {
-                const id = exerciseIdOf(g);
-                return id == null || !hidden.value.has(hiddenKey(b.id, id));
-            });
+            const exercises = sortExerciseGroupsByLogOrder(b.exercises ?? [])
+                .filter((g) => {
+                    const id = exerciseIdOf(g);
+                    return id == null || !hidden.value.has(hiddenKey(b.id, id));
+                })
+                .map((g) => {
+                    const id = exerciseIdOf(g);
+                    const loading = id != null && !g.previous && justAdded.value.has(hiddenKey(b.id, id));
+                    return loading ? { ...g, historyLoading: true } : g;
+                });
             return { ...b, exercises };
         }),
     );
@@ -119,6 +136,7 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
     // All of these update the cache at once and report failures themselves (rollback + Retry toast).
     const addExerciseToBlock = (blockId: number, exerciseId: number, exercise?: Exercise): void => {
         setHidden(blockId, exerciseId, false);
+        justAdded.value = new Set(justAdded.value).add(hiddenKey(blockId, exerciseId));
         addExerciseMutation.mutate({ date: currentDate(), blockId, exerciseId, exercise });
     };
 

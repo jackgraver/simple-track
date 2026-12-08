@@ -3,7 +3,6 @@ import { useWorkoutStore } from "./store/useWorkoutStore";
 import BlockSessionView from "./components/BlockSessionView.vue";
 import { useRoute, useRouter } from "vue-router";
 import { computed } from "vue";
-import type { Exercise } from "~/types/workout";
 import { ErrorState, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";
 import { dialogManager } from "~/composables/dialog/useDialog";
@@ -79,11 +78,6 @@ const openCardio = (blockId: number) => {
     router.push({ name: "logging-cardio", params: { block: String(blockId) }, query: loggingListQuery.value });
 };
 
-// With the exercise known its row is in the cache at once (optimistic), so open its logger.
-const addExercise = (blockId: number, exerciseId: number, exercise?: Exercise) => {
-    addExerciseToBlock(blockId, exerciseId, exercise);
-    if (exercise) openExercise(blockId, exerciseId);
-};
 </script>
 
 <template>
@@ -100,7 +94,7 @@ const addExercise = (blockId: number, exerciseId: number, exercise?: Exercise) =
             :adding-block="addingBlock"
             @open-exercise="openExercise"
             @open-cardio="openCardio"
-            @add-exercise="addExercise"
+            @add-exercise="addExerciseToBlock"
             @remove-exercise="removeExerciseFromBlock"
             @set-done="setBlockDone"
             @set-skipped="setBlockSkipped"

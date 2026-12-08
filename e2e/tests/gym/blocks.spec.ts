@@ -290,6 +290,8 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
 
       await page.getByRole('combobox', { name: 'Add an exercise…' }).fill('Face');
       await page.getByRole('option', { name: FACE_PULL.name }).click();
+      await expect(page).toHaveURL(/\/gym\/logging(\?.*)?$/);
+      await blockSection(page, 'Lifts').getByRole('button', { name: new RegExp(`^${FACE_PULL.name}\\b`) }).click();
       await expect(page).toHaveURL(new RegExp(`/gym/logging/${FACE_PULL.id}\\?block=\\d+$`));
       await expect(page.getByRole('heading', { name: FACE_PULL.name })).toBeVisible();
       await setReps(page, 10);
