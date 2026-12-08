@@ -21,13 +21,18 @@ type Settings struct {
 
 func (Settings) TableName() string { return "progress_settings" }
 
-// Today is the current day in the user's timezone.
-func (s Settings) Today() Day {
+// Location is the user's timezone, UTC when it doesn't load.
+func (s Settings) Location() *time.Location {
 	loc, err := time.LoadLocation(s.Timezone)
 	if err != nil {
-		loc = time.UTC
+		return time.UTC
 	}
-	return DayOf(clock.Now().In(loc))
+	return loc
+}
+
+// Today is the current day in the user's timezone.
+func (s Settings) Today() Day {
+	return DayOf(clock.Now().In(s.Location()))
 }
 
 // WeekStart is the first day of the gym week that contains d.

@@ -49,6 +49,9 @@ func SaveWeekNote(ctx context.Context, start models.Day, in WeekNoteInput) (*mod
 	if start.After(settings.Today()) {
 		return nil, common.Invalid("that week hasn't started yet")
 	}
+	if weekStatus(settings, start) == WeekClosed {
+		return nil, conflict("week is closed")
+	}
 	id, ok := database.CurrentIdentity(ctx)
 	if !ok {
 		return nil, database.ErrNoIdentity

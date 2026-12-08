@@ -2,7 +2,10 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/engine"
 	"be-simpletracker/internal/core/progress/facts"
 	"be-simpletracker/internal/core/progress/models"
@@ -14,17 +17,38 @@ const (
 	// FactsWeeks is how many weeks of daily facts a week's summary is computed from.
 	FactsWeeks = 12
 
-	WeekLive = "live"
+	WeekLive    = "live"
+	WeekClosing = "closing"
+	WeekClosed  = "closed"
 )
 
 var weekFacts facts.Source = facts.NewRawSource()
 
-// WeekView is a gym week and its summary. Status is WeekLive until week snapshots exist.
+// WeekView is a gym week and its summary. A closed week's summary is its snapshot; a live or
+// closing week's is computed on request.
 type WeekView struct {
-	Start   models.Day     `json:"start"`
-	End     models.Day     `json:"end"`
-	Status  string         `json:"status"`
-	Summary engine.Summary `json:"summary"`
+	Start    models.Day     `json:"start"`
+	End      models.Day     `json:"end"`
+	Status   string         `json:"status"`
+	ClosesAt time.Time      `json:"closes_at"`
+	Summary  engine.Summary `json:"summary"`
+}
+
+// WeekClosesAt is the end of the week's grace period: midnight at the end of the day after it,
+// in the user's timezone.
+func WeekClosesAt(s models.Settings, start models.Day) time.Time {
+	end := start.AddDays(6).Time()
+	return time.Date(end.Year(), end.Month(), end.Day()+2, 0, 0, 0, 0, s.Location())
+}
+
+func weekStatus(s models.Settings, start models.Day) string {
+	switch {
+	case !s.Today().After(start.AddDays(6)):
+		return WeekLive
+	case clock.Now().Before(WeekClosesAt(s, start)):
+		return WeekClosing
+	}
+	return WeekClosed
 }
 
 // GetWeek returns the week starting on start, or the current week when start is nil. A start that
@@ -42,7 +66,113 @@ func GetWeek(ctx context.Context, start *models.Day) (*WeekView, error) {
 		}
 		first = *start
 	}
-	return liveWeek(ctx, first, today)
+	if first.After(settings.WeekStart(today)) {
+		return nil, common.Invalid("week " + first.String() + " hasn't started yet")
+	}
+	status := weekStatus(settings, first)
+	if status != WeekClosed {
+		view, err := liveWeek(ctx, first, today)
+		if err != nil {
+			return nil, err
+		}
+		view.Status = status
+		view.ClosesAt = WeekClosesAt(settings, first)
+		return view, nil
+	}
+	snap, err := closeWeek(ctx, settings, first)
+	if err != nil {
+		return nil, err
+	}
+	return &WeekView{Start: first, End: first.AddDays(6), Status: WeekClosed, ClosesAt: WeekClosesAt(settings, first), Summary: snap}, nil
+}
+
+// closeWeek returns the week's snapshot, writing it first if there is none. The first writer
+// wins, so a concurrent close can't change a frozen week.
+func closeWeek(ctx context.Context, settings models.Settings, start models.Day) (engine.Summary, error) {
+	if snap, ok, err := readSnapshot(ctx, start); err != nil || ok {
+		return snap, err
+	}
+	live, err := liveWeek(ctx, start, settings.Today())
+	if err != nil {
+		return engine.Summary{}, err
+	}
+	raw, err := json.Marshal(live.Summary)
+	if err != nil {
+		return engine.Summary{}, err
+	}
+	id, ok := database.CurrentIdentity(ctx)
+	if !ok {
+		return engine.Summary{}, database.ErrNoIdentity
+	}
+	now := clock.Now()
+	err = database.From(ctx).Exec(`INSERT INTO week_snapshots
+		(user_id, week_start, week_end, engine_version, summary, diet_rating, actions, closed_at, created_at)
+		VALUES (?, ?, ?, ?, ?::jsonb, ?, '[]'::jsonb, ?, ?)
+		ON CONFLICT (user_id, week_start) DO NOTHING`,
+		id.UserID, start, start.AddDays(6), live.Summary.EngineVersion, string(raw), live.Summary.Week.Diet.Rating, now, now).Error
+	if err != nil {
+		return engine.Summary{}, err
+	}
+	snap, ok, err := readSnapshot(ctx, start)
+	if err == nil && !ok {
+		err = conflict("week snapshot missing after close")
+	}
+	return snap, err
+}
+
+func readSnapshot(ctx context.Context, start models.Day) (engine.Summary, bool, error) {
+	var raws [][]byte
+	err := database.From(ctx).Table("week_snapshots").Scopes(database.Owned(ctx)).
+		Where("week_start = ?", start).Limit(1).Pluck("summary", &raws).Error
+	if err != nil || len(raws) == 0 {
+		return engine.Summary{}, false, err
+	}
+	var sum engine.Summary
+	if err := json.Unmarshal(raws[0], &sum); err != nil {
+		return engine.Summary{}, false, err
+	}
+	return sum, true, nil
+}
+
+// CloseDueWeeks snapshots every week past its grace period that has none, from the user's first
+// phase (at most FactsWeeks weeks back). It returns how many it wrote.
+func CloseDueWeeks(ctx context.Context) (int, error) {
+	settings, err := GetSettings(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var firsts []models.Day
+	err = database.From(ctx).Model(&models.Phase{}).Scopes(database.Owned(ctx)).
+		Order("started_on ASC").Limit(1).Pluck("started_on", &firsts).Error
+	if err != nil || len(firsts) == 0 {
+		return 0, err
+	}
+	cur := settings.WeekStart(settings.Today())
+	from := settings.WeekStart(firsts[0])
+	if floor := cur.AddDays(-FactsWeeks * 7); from.Before(floor) {
+		from = floor
+	}
+	var have []models.Day
+	err = database.From(ctx).Table("week_snapshots").Scopes(database.Owned(ctx)).
+		Where("week_start >= ?", from).Pluck("week_start", &have).Error
+	if err != nil {
+		return 0, err
+	}
+	done := map[string]bool{}
+	for _, d := range have {
+		done[d.String()] = true
+	}
+	closed := 0
+	for s := from; s.Before(cur); s = s.AddDays(7) {
+		if done[s.String()] || weekStatus(settings, s) != WeekClosed {
+			continue
+		}
+		if _, err := closeWeek(ctx, settings, s); err != nil {
+			return closed, err
+		}
+		closed++
+	}
+	return closed, nil
 }
 
 func liveWeek(ctx context.Context, start, today models.Day) (*WeekView, error) {

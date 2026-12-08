@@ -92,6 +92,7 @@ func main() {
 	defer stop()
 	// Pool pressure (connection waits) shows up here; quiet at debug level unless requests blocked.
 	go database.LogPoolStats(ctx, db, time.Minute)
+	go progress.RunCloser(ctx, db, time.Duration(max(1, env.IntOr("PROGRESS_CLOSE_INTERVAL_MINUTES", int(progress.DefaultCloseInterval/time.Minute))))*time.Minute)
 	// After the first signal, restore default handling so a second Ctrl-C/SIGTERM kills at once.
 	go func() { <-ctx.Done(); stop() }()
 	if err := serve(ctx, newHTTPServer(addr, router), db); err != nil {
