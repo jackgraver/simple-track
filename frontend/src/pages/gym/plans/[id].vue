@@ -37,8 +37,9 @@ import {
     PageHeader,
     Skeleton,
     SkeletonList,
+    Sortable,
+    SortableItem,
     useDelayedFlag,
-    useIsDesktop,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
 import AddExerciseDialog from "./components/AddExerciseDialog.vue";
@@ -64,7 +65,6 @@ import {
 const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
-const isDesktop = useIsDesktop();
 
 // --- data -------------------------------------------------------------------------------------
 const { data, isPending, isError, error, refetch } = useWorkoutPrograms();
@@ -331,38 +331,6 @@ const onRowMenu = (key: string, block: PlanBlock, exercise: Exercise, index: num
     if (key === "remove") remove(block, exercise);
 };
 
-// Drag to reorder inside one block (desktop; the row menu covers keyboard and touch).
-const dragBlock = ref<number | null>(null);
-const dragFrom = ref<number | null>(null);
-const dragOver = ref<number | null>(null);
-const onDragStart = (e: DragEvent, block: PlanBlock, index: number) => {
-    dragBlock.value = block.id;
-    dragFrom.value = index;
-    if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", String(index));
-    }
-};
-const onDragOver = (e: DragEvent, block: PlanBlock, index: number) => {
-    if (dragFrom.value === null || dragBlock.value !== block.id) return;
-    e.preventDefault();
-    dragOver.value = index;
-};
-const onDragEnd = () => {
-    dragBlock.value = null;
-    dragFrom.value = null;
-    dragOver.value = null;
-};
-const onDrop = (block: PlanBlock, index: number) => {
-    const from = dragBlock.value === block.id ? dragFrom.value : null;
-    onDragEnd();
-    if (from !== null) moveExercise(block, from, index);
-};
-const rowDragClass = (block: PlanBlock, index: number) => {
-    if (dragBlock.value !== block.id) return "";
-    if (dragFrom.value === index) return "opacity-60";
-    return dragOver.value === index ? "bg-surface-2" : "";
-};
 </script>
 
 <template>
@@ -466,32 +434,26 @@ const rowDragClass = (block: PlanBlock, index: number) => {
 
                         <Card v-else padding="none">
                             <List v-if="block.exercises?.length">
-                                <ListRow
-                                    v-for="(exercise, index) in block.exercises"
-                                    :key="exercise.ID"
-                                    :draggable="isDesktop ? 'true' : 'false'"
-                                    :class="rowDragClass(block, index)"
-                                    @click="openEdit(exercise)"
-                                    @dragstart="onDragStart($event, block, index)"
-                                    @dragover="onDragOver($event, block, index)"
-                                    @drop.prevent="onDrop(block, index)"
-                                    @dragend="onDragEnd"
-                                >
-                                    <template #leading>
-                                        <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />
-                                        <span class="w-5 text-right text-sm text-fg-muted tabular-nums">{{ index + 1 }}</span>
-                                    </template>
-                                    {{ exercise.name }}
-                                    <template #end>
-                                        <Menu
-                                            :items="rowMenu(block, index)"
-                                            align="end"
-                                            @select="onRowMenu($event, block, exercise, index)"
-                                        >
-                                            <IconButton :label="`${exercise.name} actions`" size="sm"><Ellipsis /></IconButton>
-                                        </Menu>
-                                    </template>
-                                </ListRow>
+                                <Sortable @reorder="(from, to) => moveExercise(block, from, to)">
+                                    <SortableItem v-for="(exercise, index) in block.exercises" :id="exercise.ID" :key="exercise.ID" :index as-child variant="row">
+                                        <ListRow @click="openEdit(exercise)">
+                                            <template #leading>
+                                                <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />
+                                                <span class="w-5 text-right text-sm text-fg-muted tabular-nums">{{ index + 1 }}</span>
+                                            </template>
+                                            {{ exercise.name }}
+                                            <template #end>
+                                                <Menu
+                                                    :items="rowMenu(block, index)"
+                                                    align="end"
+                                                    @select="onRowMenu($event, block, exercise, index)"
+                                                >
+                                                    <IconButton :label="`${exercise.name} actions`" size="sm"><Ellipsis /></IconButton>
+                                                </Menu>
+                                            </template>
+                                        </ListRow>
+                                    </SortableItem>
+                                </Sortable>
                                 <ListRow @click="openAdd(block)">
                                     <template #leading><Plus class="size-4" aria-hidden="true" /></template>
                                     <span class="text-fg-muted">Add exercise</span>

@@ -26,6 +26,19 @@ export const carousel = tunable("Week carousel", {
     },
 });
 
+/** Drag to reorder (Sortable): how long the other items take to slide out of the way and the dropped
+ * one to settle, and how long a finger has to rest on an item before it picks up. */
+export const reorder = tunable("Reorder", {
+    duration: {
+        value: 0.25, min: 0.05, max: 0.8, step: 0.01,
+        hint: "How long the other items take to slide into their new places while you drag, and the dropped item to settle, in seconds.",
+    },
+    longPress: {
+        value: 250, min: 100, max: 800, step: 10,
+        hint: "Touch only: how long (ms) you hold an item before it picks up. Moving the finger sooner scrolls the page instead.",
+    },
+});
+
 // Imperative animate() calls don't see <MotionConfig>, so springs check the OS setting themselves.
 const reducedQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
 export const reduceMotion = (): boolean => reducedQuery?.matches ?? false;

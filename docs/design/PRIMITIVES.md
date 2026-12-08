@@ -13,7 +13,7 @@ Checked by tests: every component is exported and rendered by a story
   `sm` is desktop-dense, for toolbars and table rows only: never in mobile-first flows.
 - Tones are `neutral | accent | success | warn | danger | info`.
 - Native elements first (`<button>`, `<input>`, `<select>`). Reka UI supplies behaviour only (focus,
-  ARIA, keyboard, portals, positioning) where it adds something. Pages never import Reka or motion-v
+  ARIA, keyboard, portals, positioning) where it adds something. Pages never import Reka, motion-v or dnd-kit
   (lint).
 - A disabled primitive sets `disabled` or `aria-disabled`: dimming alone isn't enough.
 
@@ -30,6 +30,7 @@ Checked by tests: every component is exported and rendered by a story
 | `Select` | native `<select>` | The OS picker wins on mobile |
 | `WeekCarousel`, `SlidingHighlight` | motion-v | |
 | `Drawer` | Reka `Dialog*` + motion-v | Slide via `createSlideOver` |
+| `Sortable`, `SortableItem` | dnd-kit (`@dnd-kit/vue`) | Drag to reorder a list or grid: mouse drag, long-press on touch, the others slide aside live. `as-child` makes a `ListRow` the item; `variant="row"` for rows sharing one card (solid lift, dashed hole left behind), default `card` lifts with a shadow, `plain` only scales (style the lifted look yourself from the slot's `dragging`). Pointer only: pair it with a Move up/down menu for keyboard and screen readers |
 | everything else | ours | Plain Vue + tokens |
 
 ## Choosing

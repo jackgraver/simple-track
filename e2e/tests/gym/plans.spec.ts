@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
+import { dragReorder } from '../../fixtures/drag';
 
 // /gym/plans (the week schedule + routine library) and a routine's page (/gym/plans/:programId/days/:id).
 // The risk here is losing a routine or its exercises, so every delete checks that only the clicked
@@ -282,6 +283,18 @@ test.describe('gym plans: routine exercises', { tag: ['@gym'] }, () => {
     await reordered;
     await page.reload();
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
+  });
+
+  test('drag an exercise to a new place: it saves without opening the row, and persists', async ({ page, isMobile }) => {
+    await openRoutine(page, LEGS, 'Legs');
+    const row = (name: string) => lifts(page).getByRole('listitem').filter({ hasText: name });
+    const reordered = waitForApi(page, 'PUT /workout/plans/:id/blocks/:blockId/exercises/reorder');
+    await dragReorder(page, row('Back Squat'), row('Leg Press'), isMobile);
+    await reordered;
+    await expectLifts(page, ['Romanian Deadlift', 'Leg Press', 'Back Squat', 'Leg Curl']);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.reload();
+    await expectLifts(page, ['Romanian Deadlift', 'Leg Press', 'Back Squat', 'Leg Curl']);
   });
 
   test('edit an exercise: the rep rollover persists', async ({ page }) => {

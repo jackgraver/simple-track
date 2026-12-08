@@ -8,7 +8,8 @@ type RankMenuKey = "top" | "up" | "down" | "bottom";
 
 /**
  * Reordering the ranked "Want to" list by card menu or drag. The moved card is outlined while it
- * saves and scrolled into view if it lands off screen; a failed save snaps back with the error toast.
+ * saves, and after a menu move it is scrolled into view if it lands off screen; a failed save snaps
+ * back with the error toast.
  */
 export function useRankedReorder(items: Ref<MediaItem[]>, params: Ref<MediaListParams>) {
     const reorder = useReorderPlannedMedia();
@@ -28,7 +29,7 @@ export function useRankedReorder(items: Ref<MediaItem[]>, params: Ref<MediaListP
         { flush: "post" },
     );
 
-    function move(from: number, to: number) {
+    function move(from: number, to: number, follow = true) {
         const list = items.value;
         if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return;
         const next = [...list];
@@ -37,7 +38,7 @@ export function useRankedReorder(items: Ref<MediaItem[]>, params: Ref<MediaListP
         next.splice(to, 0, item);
 
         movingId.value = item.ID;
-        followId = item.ID;
+        followId = follow ? item.ID : null;
         announcement.value = `${item.title} moved to number ${to + 1}`;
         reorder.mutate(
             { params: params.value, ids: next.map((it) => it.ID) },
@@ -63,29 +64,5 @@ export function useRankedReorder(items: Ref<MediaItem[]>, params: Ref<MediaListP
         if (to !== undefined) move(index, to);
     }
 
-    const dragFrom = ref<number | null>(null);
-    const dragOver = ref<number | null>(null);
-    function onDragStart(e: DragEvent, index: number) {
-        dragFrom.value = index;
-        if (e.dataTransfer) {
-            e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData("text/plain", String(index));
-        }
-    }
-    function onDragOver(e: DragEvent, index: number) {
-        if (dragFrom.value === null) return;
-        e.preventDefault();
-        dragOver.value = index;
-    }
-    function onDragEnd() {
-        dragFrom.value = null;
-        dragOver.value = null;
-    }
-    function onDrop(index: number) {
-        const from = dragFrom.value;
-        onDragEnd();
-        if (from !== null) move(from, index);
-    }
-
-    return { movingId, announcement, rankMenu, onRankMenu, dragFrom, dragOver, onDragStart, onDragOver, onDragEnd, onDrop };
+    return { movingId, announcement, rankMenu, onRankMenu, onDragReorder: (from: number, to: number) => move(from, to, false) };
 }

@@ -1,0 +1,40 @@
+import type { Locator, Page } from '@playwright/test';
+
+/**
+ * Drag one sortable item onto another's place: a mouse drag, or on touch a long-press then a drag
+ * (raw CDP touch events, since Playwright has no touch drag). Keep the target clear of the viewport
+ * edges or auto-scroll moves the list under the finger.
+ */
+export async function dragReorder(page: Page, item: Locator, target: Locator, touch: boolean) {
+  const from = (await item.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  const start = { x: from.x + from.width / 3, y: from.y + from.height / 3 };
+  const end = { x: to.x + to.width / 3, y: to.y + to.height / 3 };
+  const steps = 12;
+  // Like a hand: one step a frame, and hold still until the others have slid aside before letting go.
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+  const settled = () => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
+  const at = (i: number) => ({ x: start.x + ((end.x - start.x) * i) / steps, y: start.y + ((end.y - start.y) * i) / steps });
+
+  if (touch) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+    await page.locator('[data-dnd-dragging]').waitFor(); // the long-press has picked the item up
+    for (let i = 1; i <= steps; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(i)] });
+      await frame();
+    }
+    await settled();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    for (let i = 1; i <= steps; i++) {
+      await page.mouse.move(at(i).x, at(i).y);
+      await frame();
+    }
+    await settled();
+    await page.mouse.up();
+  }
+}

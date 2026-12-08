@@ -1,0 +1,96 @@
+import type { Meta, StoryObj } from "@storybook/vue3-vite";
+import { ref } from "vue";
+import Sortable from "./Sortable.vue";
+import ListGroup from "./List.vue";
+import ListRow from "./ListRow.vue";
+import SortableItem from "./SortableItem.vue";
+
+const meta = {
+    title: "UI/Sortable",
+    component: Sortable,
+    tags: ["autodocs"],
+} satisfies Meta<typeof Sortable>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const move = (list: string[], from: number, to: number) => {
+    const next = [...list];
+    next.splice(to, 0, ...next.splice(from, 1));
+    return next;
+};
+
+export const List: Story = {
+    render: () => ({
+        components: { Sortable, SortableItem },
+        setup() {
+            const items = ref(["Squat", "Romanian deadlift", "Walking lunge", "Leg curl", "Calf raise"]);
+            return { items, onReorder: (from: number, to: number) => (items.value = move(items.value, from, to)) };
+        },
+        template: `<Sortable @reorder="onReorder">
+            <ol class="flex w-72 flex-col gap-2">
+                <SortableItem v-for="(item, index) in items" :id="item" :key="item" :index tag="li">
+                    <div class="flex min-h-row items-center gap-3 rounded-card border border-line bg-surface px-3 text-sm">
+                        <span class="w-4 text-right text-fg-muted tabular-nums">{{ index + 1 }}</span>{{ item }}
+                    </div>
+                </SortableItem>
+            </ol>
+        </Sortable>`,
+    }),
+};
+
+export const ListRows: Story = {
+    render: () => ({
+        components: { Sortable, SortableItem, ListGroup, ListRow },
+        setup() {
+            const items = ref(["Bench press", "Incline dumbbell press", "Cable fly", "Triceps pushdown"]);
+            const opened = ref("");
+            return { items, opened, onReorder: (from: number, to: number) => (items.value = move(items.value, from, to)) };
+        },
+        template: `<div class="w-80">
+            <ListGroup>
+                <Sortable @reorder="onReorder">
+                    <SortableItem v-for="(item, index) in items" :id="item" :key="item" :index as-child variant="row">
+                        <ListRow @click="opened = item">
+                            <template #leading><span class="w-4 text-right tabular-nums">{{ index + 1 }}</span></template>
+                            {{ item }}
+                        </ListRow>
+                    </SortableItem>
+                </Sortable>
+            </ListGroup>
+            <p class="mt-2 text-sm text-fg-muted">Opened: {{ opened || "none" }}</p>
+        </div>`,
+    }),
+};
+
+export const Grid: Story = {
+    render: () => ({
+        components: { Sortable, SortableItem },
+        setup() {
+            const items = ref(Array.from({ length: 10 }, (_, i) => `Item ${i + 1}`));
+            return { items, onReorder: (from: number, to: number) => (items.value = move(items.value, from, to)) };
+        },
+        template: `<Sortable @reorder="onReorder">
+            <div class="grid w-96 grid-cols-3 gap-3">
+                <SortableItem v-for="(item, index) in items" :id="item" :key="item" :index>
+                    <a href="#" class="flex aspect-[2/3] items-end rounded-card border border-line bg-surface-2 p-2 text-sm text-fg no-underline" @click.prevent>
+                        #{{ index + 1 }} {{ item }}
+                    </a>
+                </SortableItem>
+            </div>
+        </Sortable>`,
+    }),
+};
+
+export const Disabled: Story = {
+    render: () => ({
+        components: { Sortable, SortableItem },
+        setup: () => ({ items: ["First", "Second", "Third"] }),
+        template: `<Sortable>
+            <ul class="flex w-72 flex-col gap-2">
+                <SortableItem v-for="(item, index) in items" :id="item" :key="item" :index disabled tag="li">
+                    <div class="flex min-h-row items-center rounded-card border border-line bg-surface px-3 text-sm">{{ item }}</div>
+                </SortableItem>
+            </ul>
+        </Sortable>`,
+    }),
+};
