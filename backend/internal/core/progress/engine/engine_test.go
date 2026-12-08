@@ -49,7 +49,8 @@ func weighIns(from string, weights ...float64) []DailyFacts {
 func TestTrend(t *testing.T) {
 	week := day("2026-11-23")
 	run := func(weights ...float64) *calc {
-		return newCalc(Input{WeekStart: week, Today: week.AddDays(len(weights) - 1), Facts: Facts{Days: weighIns("2026-11-23", weights...)}})
+		last := week.AddDays(len(weights) - 1)
+		return newCalc(Input{WeekStart: last, Today: last, Facts: Facts{Days: weighIns("2026-11-23", weights...)}})
 	}
 	t.Run("seeds from the first weigh-in and stays put on constant weight", func(t *testing.T) {
 		c := run(180, 180, 180, 180)
@@ -77,6 +78,21 @@ func TestTrend(t *testing.T) {
 		c := run(0, 0, 181)
 		if _, ok := c.trend[week]; ok {
 			t.Fatal("trend before the first weigh-in")
+		}
+	})
+	t.Run("restarts after a long break and measures no rate across it", func(t *testing.T) {
+		c := run(160, 0, 0, 0, 0, 0, 0, 0, 0, 167, 167, 167, 167, 167, 167, 167)
+		if got := c.trend[week.AddDays(9)]; got != 167 {
+			t.Fatalf("trend after the break = %v, want 167", got)
+		}
+		if r := c.rateAt(week.AddDays(9), week.AddDays(15)); r.rate != nil {
+			t.Fatalf("rate across the break = %v", *r.rate)
+		}
+	})
+	t.Run("a week-long break is still smoothed over", func(t *testing.T) {
+		c := run(160, 0, 0, 0, 0, 0, 0, 167)
+		if got, want := c.trend[week.AddDays(7)], 160+TrendAlpha*7; math.Abs(got-want) > 1e-9 {
+			t.Fatalf("trend = %v, want %v", got, want)
 		}
 	})
 	t.Run("ignores days after today", func(t *testing.T) {
@@ -133,6 +149,8 @@ func TestStallRule(t *testing.T) {
 		{"a lift not trained for a month is idle, not stalled", [][3]float64{{10, 200, 5}, {15, 200, 5}, {20, 200, 5}}, false},
 		{"a best from before a long break is not the bar", [][3]float64{{-100, 250, 5}, {40, 190, 5}, {45, 195, 5}, {50, 195, 5}}, false},
 		{"only the last 12 weeks set the bar", [][3]float64{{-100, 250, 5}, {-20, 200, 5}, {45, 195, 5}, {50, 195, 5}}, true},
+		{"climbing back to an older best is not a stall", [][3]float64{{0, 215, 5}, {30, 195, 5}, {40, 200, 5}, {45, 205, 5}, {50, 210, 5}}, false},
+		{"a bounce after a dip is still a stall", [][3]float64{{20, 210, 5}, {30, 200, 5}, {40, 195, 5}, {50, 200, 5}}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := Summarize(liftInput("2026-11-30", c.sessions...)).Lifts[0].Stalled
@@ -140,6 +158,64 @@ func TestStallRule(t *testing.T) {
 				t.Fatalf("stalled = %v, want %v", got, c.stalled)
 			}
 		})
+	}
+}
+
+func TestAchievedOnlyCountsSetsFromTheGoalOn(t *testing.T) {
+	in := liftInput("2026-11-29", [3]float64{5, 300, 1}, [3]float64{55, 250, 3})
+	in.Goals[0].SetOn = day("2026-11-01")
+	if l := Summarize(in).Lifts[0]; l.Achieved {
+		t.Fatalf("achieved on %v, before the goal was set", l.AchievedOn)
+	}
+	in.Facts.Lifts = append(in.Facts.Lifts, LiftSession{ExerciseID: 1, Date: day("2026-11-27"), Sets: []Set{{WeightLbs: 300, Reps: 1}}})
+	if l := Summarize(in).Lifts[0]; !l.Achieved || *l.AchievedOn != day("2026-11-27") {
+		t.Fatalf("achieved = %v on %v, want 2026-11-27", l.Achieved, l.AchievedOn)
+	}
+}
+
+func TestRaiseStepsNeedsLoggedSteps(t *testing.T) {
+	var days []DailyFacts
+	for i := 0; i < 28; i++ {
+		days = append(days, DailyFacts{Date: day("2026-11-02").AddDays(i), WeightLbs: ptr(160 + float64(i)*0.3)})
+	}
+	in := Input{
+		WeekStart: day("2026-11-23"), Today: day("2026-11-30"), Facts: Facts{Days: days},
+		Phase:  &models.Phase{Kind: "gain", StartedOn: day("2026-11-02"), TargetRateLbs: 0.5},
+		Habits: &models.HabitTarget{StepsPerDay: ptr(8000)},
+	}
+	raise := func() bool {
+		for _, sig := range Summarize(in).Signals {
+			for _, a := range sig.Actions {
+				if a.Kind == ActionStepsTarget {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if raise() {
+		t.Fatal("offered to raise a steps target nobody logs")
+	}
+	for i := 21; i < 28; i++ {
+		days[i].Steps = ptr(9000)
+	}
+	if !raise() {
+		t.Fatal("no raise offered with steps logged above target")
+	}
+}
+
+func TestStallBarFromBeforeThePhase(t *testing.T) {
+	// A 220 from before the phase (2026-11-01), then 190, 195, 195 inside it.
+	sessions := [][3]float64{{25, 220, 5}, {35, 190, 5}, {45, 195, 5}, {50, 195, 5}}
+	for _, c := range []struct {
+		kind    string
+		stalled bool
+	}{{"cut", true}, {"gain", false}, {"maintain", false}} {
+		in := liftInput("2026-11-30", sessions...)
+		in.Phase = &models.Phase{Kind: c.kind, StartedOn: day("2026-11-01")}
+		if got := Summarize(in).Lifts[0].Stalled; got != c.stalled {
+			t.Errorf("%s: stalled = %v, want %v", c.kind, got, c.stalled)
+		}
 	}
 }
 

@@ -13,8 +13,8 @@ type rateInfo struct {
 	low      bool
 }
 
-// rateAt is the trend on ref and how far it moved over the 7 days before, with the weigh-ins from
-// start (the week's first day) to ref.
+// rateAt is the trend on ref and how far it moved over the 7 days before (unless the trend restarted
+// in between), with the weigh-ins from start (the week's first day) to ref.
 func (c *calc) rateAt(start, ref models.Day) rateInfo {
 	var r rateInfo
 	for d := start; !d.After(ref); d = d.AddDays(1) {
@@ -25,7 +25,7 @@ func (c *calc) rateAt(start, ref models.Day) rateInfo {
 	r.low = r.weighIns < MinWeighIns
 	if t, ok := c.trend[ref]; ok {
 		r.trend = &t
-		if prev, ok := c.trend[ref.AddDays(-7)]; ok {
+		if prev, ok := c.trend[ref.AddDays(-7)]; ok && c.segment[ref.AddDays(-7)] == c.segment[ref] {
 			r.rate = ptr(t - prev)
 		}
 	}

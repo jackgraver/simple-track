@@ -89,9 +89,10 @@ func (c *calc) offPaceSignal(s Summary) *Signal {
 		}
 		sig.Actions = append(sig.Actions, Action{Kind: ActionCalories, Label: label, Params: map[string]any{"delta_kcal": delta}, Reason: reason})
 	}
-	stepsMet := s.Week.StepsAvg == nil || s.Week.StepsTarget == nil || *s.Week.StepsAvg >= float64(*s.Week.StepsTarget)
-	if delta < 0 && s.Week.StepsTarget != nil && stepsMet {
-		n := *s.Week.StepsTarget + StepsStep
+	w := s.Week
+	stepsMet := w.StepsTarget != nil && w.StepsAvg != nil && w.StepsDaysLogged >= MinStepsDays && *w.StepsAvg >= float64(*w.StepsTarget)
+	if delta < 0 && stepsMet {
+		n := *w.StepsTarget + StepsStep
 		sig.Actions = append(sig.Actions, Action{Kind: ActionStepsTarget, Label: "Raise steps to " + fmtInt(n),
 			Params: map[string]any{"steps_per_day": n}, Reason: reason})
 	}

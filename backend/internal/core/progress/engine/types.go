@@ -40,13 +40,14 @@ type Facts struct {
 	Lifts []LiftSession `json:"lifts"`
 }
 
-// Goal is a lift goal with its exercise's name.
+// Goal is a lift goal with its exercise's name. Only sets from SetOn count towards achieving it.
 type Goal struct {
-	ID           uint    `json:"id"`
-	ExerciseID   uint    `json:"exercise_id"`
-	ExerciseName string  `json:"exercise_name"`
-	WeightLbs    float64 `json:"weight_lbs"`
-	Reps         int     `json:"reps"`
+	ID           uint       `json:"id"`
+	ExerciseID   uint       `json:"exercise_id"`
+	ExerciseName string     `json:"exercise_name"`
+	WeightLbs    float64    `json:"weight_lbs"`
+	Reps         int        `json:"reps"`
+	SetOn        models.Day `json:"set_on"`
 }
 
 // Input is one week to summarise. Phase and Habits are the ones in force during that week.

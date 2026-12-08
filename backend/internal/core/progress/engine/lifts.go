@@ -30,7 +30,7 @@ func (c *calc) lift(g Goal) liftState {
 		}
 		top := 0.0
 		for _, set := range sess.Sets {
-			if set.Reps >= g.Reps && set.WeightLbs >= g.WeightLbs && !s.Achieved {
+			if set.Reps >= g.Reps && set.WeightLbs >= g.WeightLbs && !s.Achieved && !sess.Date.Before(g.SetOn) {
 				s.Achieved = true
 				on := sess.Date
 				s.AchievedOn = &on
@@ -70,8 +70,8 @@ func (c *calc) lift(g Goal) liftState {
 		st.rising = recent && st.sessions[n-1].e1rm > maxE1RM(st.sessions[:n-1])+1e-9
 	}
 	if n >= StallMinSessions && recent && !s.Achieved {
-		if prior := maxE1RM(sessionsSince(st.sessions[:n-2], st.sessions[n-2].date.AddDays(-StallLookbackDays))); prior > 0 {
-			s.Stalled = st.sessions[n-2].e1rm <= prior+1e-9 && st.sessions[n-1].e1rm <= prior+1e-9
+		if prior := maxE1RM(sessionsSince(st.sessions[:n-2], c.stallBarFrom(st.sessions[n-2].date))); prior > 0 {
+			s.Stalled = st.sessions[n-2].e1rm <= prior+1e-9 && st.sessions[n-1].e1rm <= prior+1e-9 && !climbing(st.sessions)
 			st.stallPrior = prior
 		}
 		if s.Stalled && c.in.Phase != nil && c.in.Phase.Kind == "cut" && st.sessions[n-1].e1rm >= st.stallPrior*CutStrengthLossFrac {
@@ -80,6 +80,25 @@ func (c *calc) lift(g Goal) liftState {
 	}
 	st.summary = s
 	return st
+}
+
+// stallBarFrom is the first day whose sessions set the bar a stall is measured against: the last 12
+// weeks, but in a gain or maintain phase nothing from before it started, since a lift being rebuilt
+// after a cut is not stalled for falling short of what it was before the cut.
+func (c *calc) stallBarFrom(before models.Day) models.Day {
+	from := before.AddDays(-StallLookbackDays)
+	if p := c.in.Phase; p != nil && p.Kind != "cut" && p.StartedOn.After(from) {
+		return p.StartedOn
+	}
+	return from
+}
+
+// climbing reports whether the last session beat each of the StallClimbSessions before it: a lift
+// working back up to an older best is progressing, not stalled.
+func climbing(s []sessionBest) bool {
+	n := len(s)
+	from := max(0, n-1-StallClimbSessions)
+	return s[n-1].e1rm > maxE1RM(s[from:n-1])+1e-9
 }
 
 func sessionsSince(s []sessionBest, from models.Day) []sessionBest {

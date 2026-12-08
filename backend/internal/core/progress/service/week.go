@@ -75,7 +75,7 @@ func GetWeek(ctx context.Context, start *models.Day) (*WeekView, error) {
 		return nil, err
 	}
 	if status != WeekClosed || !frozen {
-		view, err := liveWeek(ctx, first, today)
+		view, err := liveWeek(ctx, settings, first)
 		if err != nil {
 			return nil, err
 		}
@@ -125,7 +125,7 @@ func closeWeek(ctx context.Context, settings models.Settings, start models.Day) 
 	if snap, ok, err := readSnapshot(ctx, start); err != nil || ok {
 		return snap, err
 	}
-	live, err := liveWeek(ctx, start, settings.Today())
+	live, err := liveWeek(ctx, settings, start)
 	if err != nil {
 		return engine.Summary{}, err
 	}
@@ -218,7 +218,8 @@ func CloseDueWeeks(ctx context.Context) (int, error) {
 	return closed, nil
 }
 
-func liveWeek(ctx context.Context, start, today models.Day) (*WeekView, error) {
+func liveWeek(ctx context.Context, settings models.Settings, start models.Day) (*WeekView, error) {
+	today := settings.Today()
 	end := start.AddDays(6)
 	ref := today
 	if ref.After(end) {
@@ -239,7 +240,8 @@ func liveWeek(ctx context.Context, start, today models.Day) (*WeekView, error) {
 	exerciseIDs := make([]uint, len(goals))
 	for i, g := range goals {
 		exerciseIDs[i] = g.ExerciseID
-		in.Goals = append(in.Goals, engine.Goal{ID: g.ID, ExerciseID: g.ExerciseID, ExerciseName: g.ExerciseName, WeightLbs: g.WeightLbs, Reps: g.Reps})
+		in.Goals = append(in.Goals, engine.Goal{ID: g.ID, ExerciseID: g.ExerciseID, ExerciseName: g.ExerciseName,
+			WeightLbs: g.WeightLbs, Reps: g.Reps, SetOn: models.DayOf(g.CreatedAt.In(settings.Location()))})
 	}
 
 	if in.Habits, err = habitsInForce(ctx, ref); err != nil {

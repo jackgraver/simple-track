@@ -13,6 +13,9 @@ const (
 	TrendAlpha = 0.2
 	// MinWeighIns is the weigh-ins a week needs for its rate to be trusted.
 	MinWeighIns = 3
+	// TrendGapDays is the longest break between weigh-ins the trend smooths over. After a longer one
+	// the trend restarts from the next weigh-in, and no rate is measured across the break.
+	TrendGapDays = 7
 
 	// RateBandFraction and MinRateBandLbs set the on-pace band around a cut or gain's target rate:
 	// the larger of that fraction of the target and the minimum, either side. MaintainBandLbs is the
@@ -28,6 +31,7 @@ const (
 	StallMinSessions    = 3
 	StallRecencyDays    = 28
 	StallLookbackDays   = 84
+	StallClimbSessions  = 3
 	CutStrengthLossFrac = 0.95
 	LiftSeriesWeeks     = 26
 
@@ -80,11 +84,12 @@ type calc struct {
 	closed   bool
 	days     map[models.Day]*DailyFacts
 	trend    map[models.Day]float64
+	segment  map[models.Day]models.Day
 	lastDays []models.Day
 }
 
 func newCalc(in Input) *calc {
-	c := &calc{in: in, weekEnd: in.WeekStart.AddDays(6), days: map[models.Day]*DailyFacts{}, trend: map[models.Day]float64{}}
+	c := &calc{in: in, weekEnd: in.WeekStart.AddDays(6), days: map[models.Day]*DailyFacts{}, trend: map[models.Day]float64{}, segment: map[models.Day]models.Day{}}
 	c.closed = in.Today.After(c.weekEnd)
 	c.ref = in.Today
 	if c.closed {
@@ -92,6 +97,7 @@ func newCalc(in Input) *calc {
 	}
 	facts := in.Facts.Days
 	var cur *float64
+	var lastWeighIn, segment models.Day
 	for i := range facts {
 		d := &facts[i]
 		if d.Date.After(c.ref) {
@@ -100,16 +106,19 @@ func newCalc(in Input) *calc {
 		c.days[d.Date] = d
 		c.lastDays = append(c.lastDays, d.Date)
 		if d.WeightLbs != nil {
-			if cur == nil {
+			if cur == nil || daysBetween(lastWeighIn, d.Date) > TrendGapDays {
 				v := *d.WeightLbs
 				cur = &v
+				segment = d.Date
 			} else {
 				v := *cur + TrendAlpha*(*d.WeightLbs-*cur)
 				cur = &v
 			}
+			lastWeighIn = d.Date
 		}
 		if cur != nil {
 			c.trend[d.Date] = *cur
+			c.segment[d.Date] = segment
 		}
 	}
 	return c
