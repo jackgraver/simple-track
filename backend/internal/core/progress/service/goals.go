@@ -1,10 +1,11 @@
-package progress
+package service
 
 import (
 	"context"
 	"math"
 	"strings"
 
+	"be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 
@@ -13,7 +14,7 @@ import (
 
 // LiftGoalView is a goal with its exercise's name.
 type LiftGoalView struct {
-	LiftGoal
+	models.LiftGoal
 	ExerciseName string `json:"exercise_name"`
 }
 
@@ -26,7 +27,7 @@ type LiftGoalInput struct {
 }
 
 func ListLiftGoals(ctx context.Context) ([]LiftGoalView, error) {
-	var rows []LiftGoal
+	var rows []models.LiftGoal
 	if err := database.From(ctx).Scopes(database.Owned(ctx)).Order("position, id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -41,7 +42,7 @@ func ListLiftGoals(ctx context.Context) ([]LiftGoalView, error) {
 	return out, nil
 }
 
-func exerciseNames(ctx context.Context, goals []LiftGoal) (map[uint]string, error) {
+func exerciseNames(ctx context.Context, goals []models.LiftGoal) (map[uint]string, error) {
 	ids := make([]uint, 0, len(goals))
 	for _, g := range goals {
 		ids = append(ids, g.ExerciseID)
@@ -63,8 +64,8 @@ func exerciseNames(ctx context.Context, goals []LiftGoal) (map[uint]string, erro
 	return names, nil
 }
 
-func view(ctx context.Context, g LiftGoal) (*LiftGoalView, error) {
-	names, err := exerciseNames(ctx, []LiftGoal{g})
+func view(ctx context.Context, g models.LiftGoal) (*LiftGoalView, error) {
+	names, err := exerciseNames(ctx, []models.LiftGoal{g})
 	if err != nil {
 		return nil, err
 	}
@@ -84,10 +85,10 @@ func CreateLiftGoal(ctx context.Context, in LiftGoalInput) (*LiftGoalView, error
 		return nil, common.Invalid("unknown exercise")
 	}
 	var maxPos *int
-	if err := db.Model(&LiftGoal{}).Scopes(database.Owned(ctx)).Select("max(position)").Scan(&maxPos).Error; err != nil {
+	if err := db.Model(&models.LiftGoal{}).Scopes(database.Owned(ctx)).Select("max(position)").Scan(&maxPos).Error; err != nil {
 		return nil, err
 	}
-	row := LiftGoal{ExerciseID: *in.ExerciseID}
+	row := models.LiftGoal{ExerciseID: *in.ExerciseID}
 	if maxPos != nil {
 		row.Position = *maxPos + 1
 	}
@@ -108,7 +109,7 @@ func UpdateLiftGoal(ctx context.Context, id uint, in LiftGoalInput) (*LiftGoalVi
 	if in.ExerciseID != nil {
 		return nil, common.Invalid("a goal's exercise can't change; delete it and add a new one")
 	}
-	var row LiftGoal
+	var row models.LiftGoal
 	db := database.From(ctx)
 	if err := db.Scopes(database.Owned(ctx)).First(&row, id).Error; err != nil {
 		return nil, err
@@ -124,10 +125,10 @@ func UpdateLiftGoal(ctx context.Context, id uint, in LiftGoalInput) (*LiftGoalVi
 }
 
 func DeleteLiftGoal(ctx context.Context, id uint) error {
-	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Delete(&LiftGoal{}, id))
+	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Delete(&models.LiftGoal{}, id))
 }
 
-func applyGoalInput(row *LiftGoal, in LiftGoalInput) {
+func applyGoalInput(row *models.LiftGoal, in LiftGoalInput) {
 	if in.WeightLbs != nil {
 		row.WeightLbs = *in.WeightLbs
 	}
@@ -142,7 +143,7 @@ func applyGoalInput(row *LiftGoal, in LiftGoalInput) {
 	}
 }
 
-func validateGoal(g LiftGoal) error {
+func validateGoal(g models.LiftGoal) error {
 	if g.WeightLbs <= 0 || math.IsNaN(g.WeightLbs) || g.WeightLbs > 2000 {
 		return common.Invalid("weight_lbs must be between 0 and 2000")
 	}

@@ -1,4 +1,4 @@
-package progress
+package controller
 
 import (
 	"fmt"
@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/progress/models"
+	"be-simpletracker/internal/core/progress/service"
 	"be-simpletracker/internal/database/twousers"
 
 	"github.com/gin-gonic/gin"
@@ -16,12 +18,12 @@ func progressAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
 	clock.Set(time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)) // a Monday
 	t.Cleanup(clock.Reset)
-	return h, h.Router(func(g *gin.RouterGroup) { RegisterProgressRoutes(g.Group("/progress")) })
+	return h, h.Router(func(g *gin.RouterGroup) { RegisterRoutes(g.Group("/progress")) })
 }
 
 func TestSettings_defaultsThenSavedPerUser(t *testing.T) {
 	h, api := progressAPI(t)
-	var out struct{ Settings Settings }
+	var out struct{ Settings models.Settings }
 	api.Do(h.Alice, http.MethodGet, "/progress/settings", nil).Status(t, http.StatusOK).JSON(t, &out)
 	if out.Settings.WeekStartsOn != 1 || out.Settings.Timezone != "UTC" {
 		t.Fatalf("defaults: %+v", out.Settings)
@@ -44,7 +46,7 @@ func TestSettings_defaultsThenSavedPerUser(t *testing.T) {
 
 func TestPhases_startingANewPhaseEndsTheActiveOne(t *testing.T) {
 	h, api := progressAPI(t)
-	var p struct{ Phase Phase }
+	var p struct{ Phase models.Phase }
 	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{
 		"kind": "gain", "started_on": "2026-09-01", "target_rate_lbs": 0.25, "reason": "start of year",
 	}).Status(t, http.StatusOK).JSON(t, &p)
@@ -56,7 +58,7 @@ func TestPhases_startingANewPhaseEndsTheActiveOne(t *testing.T) {
 		t.Fatalf("new cut: %+v", p.Phase)
 	}
 
-	var list struct{ Phases []Phase }
+	var list struct{ Phases []models.Phase }
 	api.Do(h.Alice, http.MethodGet, "/progress/phases", nil).Status(t, http.StatusOK).JSON(t, &list)
 	if len(list.Phases) != 2 || list.Phases[1].ID != gain.ID || list.Phases[1].EndedOn == nil ||
 		list.Phases[1].EndedOn.String() != "2026-12-06" {
@@ -100,7 +102,7 @@ func TestLiftGoals_crudAndOwnership(t *testing.T) {
 	if err := h.Owner.Raw(`INSERT INTO exercises (name, created_by) VALUES ('Bench Press', ?) RETURNING id`, h.Admin.ID).Scan(&exerciseID).Error; err != nil {
 		t.Fatal(err)
 	}
-	var g struct{ Goal LiftGoalView }
+	var g struct{ Goal service.LiftGoalView }
 	api.Do(h.Alice, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID, "weight_lbs": 225, "reps": 2}).
 		Status(t, http.StatusOK).JSON(t, &g)
 	if g.Goal.ExerciseName != "Bench Press" || g.Goal.WeightLbs != 225 || g.Goal.Reps != 2 {
@@ -124,7 +126,7 @@ func TestLiftGoals_crudAndOwnership(t *testing.T) {
 	// A deleted goal frees the exercise for a new one.
 	api.Do(h.Alice, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID, "weight_lbs": 235, "reps": 1}).
 		Status(t, http.StatusOK)
-	var list struct{ Goals []LiftGoalView }
+	var list struct{ Goals []service.LiftGoalView }
 	api.Do(h.Bob, http.MethodGet, "/progress/goals", nil).Status(t, http.StatusOK).JSON(t, &list)
 	if len(list.Goals) != 1 || list.Goals[0].WeightLbs != 135 {
 		t.Fatalf("Bob's goals: %+v", list.Goals)
@@ -142,7 +144,7 @@ func TestHabitTargets_versionedBySameDayReplace(t *testing.T) {
 		Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodPost, "/progress/habit-targets", map[string]any{"sessions_per_week": 20}).
 		Status(t, http.StatusBadRequest)
-	var list struct{ Targets []HabitTarget }
+	var list struct{ Targets []models.HabitTarget }
 	api.Do(h.Alice, http.MethodGet, "/progress/habit-targets", nil).Status(t, http.StatusOK).JSON(t, &list)
 	if len(list.Targets) != 2 || list.Targets[0].EffectiveFrom.String() != "2026-12-07" ||
 		*list.Targets[0].StepsPerDay != 10000 || list.Targets[0].Reason != "weight flat 2 wks" ||
@@ -162,13 +164,13 @@ func TestWeekNotes_mustStartAWeek(t *testing.T) {
 	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-27", map[string]any{"diet_rating": 6}).Status(t, http.StatusBadRequest)
 	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-12-11", map[string]any{"diet_rating": 3}).Status(t, http.StatusBadRequest)
 	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-27", map[string]any{"diet_rating": 2}).Status(t, http.StatusOK)
-	var n struct{ Note *WeekNote }
+	var n struct{ Note *models.WeekNote }
 	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-27", map[string]any{"diet_rating": 4, "note": " travel "}).
 		Status(t, http.StatusOK).JSON(t, &n)
 	if n.Note == nil || *n.Note.DietRating != 4 || n.Note.Note != "travel" || n.Note.WeekStart.String() != "2026-11-27" {
 		t.Fatalf("note: %+v", n.Note)
 	}
-	var list struct{ Notes []WeekNote }
+	var list struct{ Notes []models.WeekNote }
 	api.Do(h.Alice, http.MethodGet, "/progress/week-notes?from=2026-11-01&to=2026-12-31", nil).Status(t, http.StatusOK).JSON(t, &list)
 	if len(list.Notes) != 1 {
 		t.Fatalf("notes: %+v", list.Notes)

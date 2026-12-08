@@ -1,4 +1,4 @@
-package progress
+package service
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 
@@ -18,23 +19,23 @@ var phaseKinds = map[string]struct{}{"cut": {}, "gain": {}, "maintain": {}}
 
 // PhaseInput is a new phase, or the fields to change on one (nil = keep).
 type PhaseInput struct {
-	Kind            *string  `json:"kind"`
-	StartedOn       *Day     `json:"started_on"`
-	TargetRateLbs   *float64 `json:"target_rate_lbs"`
-	TargetWeightLbs *float64 `json:"target_weight_lbs"`
-	ClearTarget     bool     `json:"clear_target_weight"`
-	Note            *string  `json:"note"`
-	Reason          *string  `json:"reason"`
+	Kind            *string     `json:"kind"`
+	StartedOn       *models.Day `json:"started_on"`
+	TargetRateLbs   *float64    `json:"target_rate_lbs"`
+	TargetWeightLbs *float64    `json:"target_weight_lbs"`
+	ClearTarget     bool        `json:"clear_target_weight"`
+	Note            *string     `json:"note"`
+	Reason          *string     `json:"reason"`
 }
 
-func ListPhases(ctx context.Context) ([]Phase, error) {
-	var rows []Phase
+func ListPhases(ctx context.Context) ([]models.Phase, error) {
+	var rows []models.Phase
 	err := database.From(ctx).Scopes(database.Owned(ctx)).Order("started_on DESC, id DESC").Find(&rows).Error
 	return rows, err
 }
 
-func getPhase(ctx context.Context, id uint) (*Phase, error) {
-	var row Phase
+func getPhase(ctx context.Context, id uint) (*models.Phase, error) {
+	var row models.Phase
 	if err := database.From(ctx).Scopes(database.Owned(ctx)).First(&row, id).Error; err != nil {
 		return nil, err
 	}
@@ -43,7 +44,7 @@ func getPhase(ctx context.Context, id uint) (*Phase, error) {
 
 // StartPhase begins a new phase (today unless started_on is given). The active phase, if any,
 // ends the day before.
-func StartPhase(ctx context.Context, in PhaseInput) (*Phase, error) {
+func StartPhase(ctx context.Context, in PhaseInput) (*models.Phase, error) {
 	if in.Kind == nil || in.TargetRateLbs == nil {
 		return nil, common.Invalid("kind and target_rate_lbs are required")
 	}
@@ -51,7 +52,7 @@ func StartPhase(ctx context.Context, in PhaseInput) (*Phase, error) {
 	if err != nil {
 		return nil, err
 	}
-	row := Phase{StartedOn: settings.Today()}
+	row := models.Phase{StartedOn: settings.Today()}
 	applyPhaseInput(&row, in)
 	if err := validatePhase(row); err != nil {
 		return nil, err
@@ -60,7 +61,7 @@ func StartPhase(ctx context.Context, in PhaseInput) (*Phase, error) {
 	if err != nil {
 		return nil, err
 	}
-	var active *Phase
+	var active *models.Phase
 	for i := range phases {
 		if phases[i].EndedOn == nil {
 			active = &phases[i]
@@ -86,7 +87,7 @@ func StartPhase(ctx context.Context, in PhaseInput) (*Phase, error) {
 	return &row, nil
 }
 
-func UpdatePhase(ctx context.Context, id uint, in PhaseInput) (*Phase, error) {
+func UpdatePhase(ctx context.Context, id uint, in PhaseInput) (*models.Phase, error) {
 	row, err := getPhase(ctx, id)
 	if err != nil {
 		return nil, err
@@ -107,7 +108,7 @@ func UpdatePhase(ctx context.Context, id uint, in PhaseInput) (*Phase, error) {
 }
 
 // EndPhase ends a phase on endedOn (today when zero).
-func EndPhase(ctx context.Context, id uint, endedOn Day, reason string) (*Phase, error) {
+func EndPhase(ctx context.Context, id uint, endedOn models.Day, reason string) (*models.Phase, error) {
 	row, err := getPhase(ctx, id)
 	if err != nil {
 		return nil, err
@@ -134,10 +135,10 @@ func EndPhase(ctx context.Context, id uint, endedOn Day, reason string) (*Phase,
 }
 
 func DeletePhase(ctx context.Context, id uint) error {
-	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Delete(&Phase{}, id))
+	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Delete(&models.Phase{}, id))
 }
 
-func applyPhaseInput(row *Phase, in PhaseInput) {
+func applyPhaseInput(row *models.Phase, in PhaseInput) {
 	if in.Kind != nil {
 		row.Kind = strings.TrimSpace(*in.Kind)
 	}
@@ -162,7 +163,7 @@ func applyPhaseInput(row *Phase, in PhaseInput) {
 	}
 }
 
-func validatePhase(p Phase) error {
+func validatePhase(p models.Phase) error {
 	if _, ok := phaseKinds[p.Kind]; !ok {
 		return common.Invalid("kind must be cut, gain or maintain")
 	}
@@ -189,7 +190,7 @@ func validatePhase(p Phase) error {
 	return nil
 }
 
-func checkTimelineWith(ctx context.Context, changed Phase) error {
+func checkTimelineWith(ctx context.Context, changed models.Phase) error {
 	phases, err := ListPhases(ctx)
 	if err != nil {
 		return err
@@ -203,8 +204,8 @@ func checkTimelineWith(ctx context.Context, changed Phase) error {
 }
 
 // checkTimeline: phases don't overlap and only the latest may still be running.
-func checkTimeline(phases []Phase) error {
-	sorted := append([]Phase(nil), phases...)
+func checkTimeline(phases []models.Phase) error {
+	sorted := append([]models.Phase(nil), phases...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].StartedOn.Before(sorted[j].StartedOn) })
 	for i := 1; i < len(sorted); i++ {
 		prev, next := sorted[i-1], sorted[i]

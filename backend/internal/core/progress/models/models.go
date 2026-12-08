@@ -1,8 +1,9 @@
-package progress
+package models
 
 import (
 	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -18,6 +19,21 @@ type Settings struct {
 }
 
 func (Settings) TableName() string { return "progress_settings" }
+
+// Today is the current day in the user's timezone.
+func (s Settings) Today() Day {
+	loc, err := time.LoadLocation(s.Timezone)
+	if err != nil {
+		loc = time.UTC
+	}
+	return DayOf(clock.Now().In(loc))
+}
+
+// WeekStart is the first day of the gym week that contains d.
+func (s Settings) WeekStart(d Day) Day {
+	back := (int(d.Weekday()) - s.WeekStartsOn + 7) % 7
+	return d.AddDays(-back)
+}
 
 // Phase is a cut, gain or maintain block. At most one is active (no ended_on) per user.
 type Phase struct {

@@ -151,5 +151,6 @@ func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 	mediaHandler := media.NewHandler()
 	mediaHandler.RegisterRoutes(router, authMW)
 
-	progress.RegisterRoutes(router, authMW)
+	progressHandler := progress.NewHandler()
+	progressHandler.RegisterRoutes(router, authMW)
 }

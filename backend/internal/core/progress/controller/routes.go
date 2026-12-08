@@ -1,19 +1,19 @@
-package progress
+package controller
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
+	"be-simpletracker/internal/core/progress/models"
+	"be-simpletracker/internal/core/progress/service"
+	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/utils/apierr"
 
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterRoutes(router *gin.Engine, authMiddleware gin.HandlerFunc) {
-	RegisterProgressRoutes(router.Group("/progress", authMiddleware))
-}
-
-func RegisterProgressRoutes(g *gin.RouterGroup) {
+func RegisterRoutes(g *gin.RouterGroup) {
 	g.GET("/settings", getSettings)
 	g.PUT("/settings", putSettings)
 
@@ -54,11 +54,11 @@ func idParam(c *gin.Context) (uint, bool) {
 	return uint(id), true
 }
 
-func dayParam(c *gin.Context, raw string) (Day, bool) {
-	d, err := ParseDay(raw)
+func dayParam(c *gin.Context, raw string) (models.Day, bool) {
+	d, err := models.ParseDay(raw)
 	if err != nil {
 		apierr.BadRequest(c, "invalid date, want YYYY-MM-DD")
-		return Day{}, false
+		return models.Day{}, false
 	}
 	return d, true
 }
@@ -72,7 +72,7 @@ func reply(c *gin.Context, key string, v any, err error) {
 }
 
 func getSettings(c *gin.Context) {
-	s, err := GetSettings(c.Request.Context())
+	s, err := service.GetSettings(c.Request.Context())
 	reply(c, "settings", s, err)
 }
 
@@ -88,104 +88,104 @@ func putSettings(c *gin.Context) {
 		apierr.BadRequest(c, "week_starts_on is required")
 		return
 	}
-	s, err := SaveSettings(c.Request.Context(), *body.WeekStartsOn, body.Timezone)
+	s, err := service.SaveSettings(c.Request.Context(), *body.WeekStartsOn, body.Timezone)
 	reply(c, "settings", s, err)
 }
 
 func listPhases(c *gin.Context) {
-	rows, err := ListPhases(c.Request.Context())
+	rows, err := service.ListPhases(c.Request.Context())
 	reply(c, "phases", rows, err)
 }
 
 func startPhase(c *gin.Context) {
-	var body PhaseInput
+	var body service.PhaseInput
 	if !bind(c, &body) {
 		return
 	}
-	row, err := StartPhase(c.Request.Context(), body)
+	row, err := service.StartPhase(c.Request.Context(), body)
 	reply(c, "phase", row, err)
 }
 
 func updatePhase(c *gin.Context) {
 	id, ok := idParam(c)
-	var body PhaseInput
+	var body service.PhaseInput
 	if !ok || !bind(c, &body) {
 		return
 	}
-	row, err := UpdatePhase(c.Request.Context(), id, body)
+	row, err := service.UpdatePhase(c.Request.Context(), id, body)
 	reply(c, "phase", row, err)
 }
 
 func endPhase(c *gin.Context) {
 	id, ok := idParam(c)
 	var body struct {
-		EndedOn *Day   `json:"ended_on"`
-		Reason  string `json:"reason"`
+		EndedOn *models.Day `json:"ended_on"`
+		Reason  string      `json:"reason"`
 	}
 	if !ok || !bind(c, &body) {
 		return
 	}
-	var endedOn Day
+	var endedOn models.Day
 	if body.EndedOn != nil {
 		endedOn = *body.EndedOn
 	}
-	row, err := EndPhase(c.Request.Context(), id, endedOn, body.Reason)
+	row, err := service.EndPhase(c.Request.Context(), id, endedOn, body.Reason)
 	reply(c, "phase", row, err)
 }
 
 func deletePhase(c *gin.Context) {
 	if id, ok := idParam(c); ok {
-		reply(c, "ok", true, DeletePhase(c.Request.Context(), id))
+		reply(c, "ok", true, service.DeletePhase(c.Request.Context(), id))
 	}
 }
 
 func listGoals(c *gin.Context) {
-	rows, err := ListLiftGoals(c.Request.Context())
+	rows, err := service.ListLiftGoals(c.Request.Context())
 	reply(c, "goals", rows, err)
 }
 
 func createGoal(c *gin.Context) {
-	var body LiftGoalInput
+	var body service.LiftGoalInput
 	if !bind(c, &body) {
 		return
 	}
-	row, err := CreateLiftGoal(c.Request.Context(), body)
+	row, err := service.CreateLiftGoal(c.Request.Context(), body)
 	reply(c, "goal", row, err)
 }
 
 func updateGoal(c *gin.Context) {
 	id, ok := idParam(c)
-	var body LiftGoalInput
+	var body service.LiftGoalInput
 	if !ok || !bind(c, &body) {
 		return
 	}
-	row, err := UpdateLiftGoal(c.Request.Context(), id, body)
+	row, err := service.UpdateLiftGoal(c.Request.Context(), id, body)
 	reply(c, "goal", row, err)
 }
 
 func deleteGoal(c *gin.Context) {
 	if id, ok := idParam(c); ok {
-		reply(c, "ok", true, DeleteLiftGoal(c.Request.Context(), id))
+		reply(c, "ok", true, service.DeleteLiftGoal(c.Request.Context(), id))
 	}
 }
 
 func listHabitTargets(c *gin.Context) {
-	rows, err := ListHabitTargets(c.Request.Context())
+	rows, err := service.ListHabitTargets(c.Request.Context())
 	reply(c, "targets", rows, err)
 }
 
 func saveHabitTargets(c *gin.Context) {
-	var body HabitTargetInput
+	var body service.HabitTargetInput
 	if !bind(c, &body) {
 		return
 	}
-	row, err := SaveHabitTargets(c.Request.Context(), body)
+	row, err := service.SaveHabitTargets(c.Request.Context(), body)
 	reply(c, "target", row, err)
 }
 
 func deleteHabitTarget(c *gin.Context) {
 	if id, ok := idParam(c); ok {
-		reply(c, "ok", true, DeleteHabitTarget(c.Request.Context(), id))
+		reply(c, "ok", true, service.DeleteHabitTarget(c.Request.Context(), id))
 	}
 }
 
@@ -198,7 +198,7 @@ func listWeekNotes(c *gin.Context) {
 	if !ok {
 		return
 	}
-	rows, err := ListWeekNotes(c.Request.Context(), from, to)
+	rows, err := service.ListWeekNotes(c.Request.Context(), from, to)
 	reply(c, "notes", rows, err)
 }
 
@@ -207,16 +207,25 @@ func getWeekNote(c *gin.Context) {
 	if !ok {
 		return
 	}
-	row, err := GetWeekNote(c.Request.Context(), start)
+	row, err := service.GetWeekNote(c.Request.Context(), start)
 	reply(c, "note", row, err)
 }
 
 func putWeekNote(c *gin.Context) {
 	start, ok := dayParam(c, c.Param("start"))
-	var body WeekNoteInput
+	var body service.WeekNoteInput
 	if !ok || !bind(c, &body) {
 		return
 	}
-	row, err := SaveWeekNote(c.Request.Context(), start, body)
+	row, err := service.SaveWeekNote(c.Request.Context(), start, body)
 	reply(c, "note", row, err)
+}
+
+func respond(c *gin.Context, err error) {
+	var cf *service.ConflictError
+	if errors.As(err, &cf) {
+		apierr.Conflict(c, cf.Msg)
+		return
+	}
+	common.Respond(c, err)
 }

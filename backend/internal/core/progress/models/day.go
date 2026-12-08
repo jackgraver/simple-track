@@ -1,4 +1,4 @@
-package progress
+package models
 
 import (
 	"database/sql/driver"
