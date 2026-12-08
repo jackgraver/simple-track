@@ -16,7 +16,7 @@ export async function fetchSettings(): Promise<ProgressSettings> {
     return res.settings;
 }
 
-export async function saveSettings(body: ProgressSettings): Promise<ProgressSettings> {
+export async function saveSettings(body: Omit<ProgressSettings, 'saved'>): Promise<ProgressSettings> {
     const res = await apiPUT<{ settings: ProgressSettings }>('/progress/settings', body);
     return res.settings;
 }
