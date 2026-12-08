@@ -25,6 +25,7 @@ func RegisterRoutes(g *gin.RouterGroup) {
 
 	g.GET("/goals", listGoals)
 	g.POST("/goals", createGoal)
+	g.PUT("/goals/order", reorderGoals)
 	g.PATCH("/goals/:id", updateGoal)
 	g.DELETE("/goals/:id", deleteGoal)
 
@@ -167,6 +168,16 @@ func updateGoal(c *gin.Context) {
 	}
 	row, err := service.UpdateLiftGoal(c.Request.Context(), id, body)
 	reply(c, "goal", row, err)
+}
+
+func reorderGoals(c *gin.Context) {
+	var body struct {
+		IDs []uint `json:"ids"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+	reply(c, "ok", true, service.ReorderLiftGoals(c.Request.Context(), body.IDs))
 }
 
 func deleteGoal(c *gin.Context) {

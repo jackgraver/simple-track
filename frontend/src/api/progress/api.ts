@@ -64,6 +64,10 @@ export async function updateGoal(id: number, body: LiftGoalInput): Promise<LiftG
     return res.goal;
 }
 
+export async function reorderGoals(ids: number[]): Promise<void> {
+    await apiPUT('/progress/goals/order', { ids });
+}
+
 export async function deleteGoal(id: number): Promise<void> {
     await apiDELETE(`/progress/goals/${id}`);
 }

@@ -133,6 +133,38 @@ func TestLiftGoals_crudAndOwnership(t *testing.T) {
 	}
 }
 
+func TestLiftGoals_reorder(t *testing.T) {
+	h, api := progressAPI(t)
+	ids := make([]uint, 3)
+	for i, name := range []string{"Squat", "Bench", "Deadlift"} {
+		var exerciseID uint
+		if err := h.Owner.Raw(`INSERT INTO exercises (name, created_by) VALUES (?, ?) RETURNING id`, name, h.Admin.ID).Scan(&exerciseID).Error; err != nil {
+			t.Fatal(err)
+		}
+		var g struct{ Goal service.LiftGoalView }
+		api.Do(h.Alice, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID, "weight_lbs": 135, "reps": 5}).
+			Status(t, http.StatusOK).JSON(t, &g)
+		ids[i] = g.Goal.ID
+	}
+	api.Do(h.Alice, http.MethodPut, "/progress/goals/order", map[string]any{"ids": []uint{ids[2], ids[0]}}).
+		Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPut, "/progress/goals/order", map[string]any{"ids": []uint{ids[2], ids[0], ids[0]}}).
+		Status(t, http.StatusBadRequest)
+	api.Do(h.Bob, http.MethodPut, "/progress/goals/order", map[string]any{"ids": []uint{ids[2], ids[0], ids[1]}}).
+		Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPut, "/progress/goals/order", map[string]any{"ids": []uint{ids[2], ids[0], ids[1]}}).
+		Status(t, http.StatusOK)
+	var list struct{ Goals []service.LiftGoalView }
+	api.Do(h.Alice, http.MethodGet, "/progress/goals", nil).Status(t, http.StatusOK).JSON(t, &list)
+	got := []string{}
+	for _, g := range list.Goals {
+		got = append(got, g.ExerciseName)
+	}
+	if fmt.Sprint(got) != "[Deadlift Squat Bench]" {
+		t.Fatalf("order: %v", got)
+	}
+}
+
 func TestLiftGoals_carryLoadTypeAndOwnBaseWeight(t *testing.T) {
 	h, api := progressAPI(t)
 	var exerciseID uint

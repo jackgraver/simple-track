@@ -9,7 +9,7 @@ import {
     habitSummary,
     hasErrors,
     isValidTimezone,
-    moveGoalWrites,
+    movedGoalIds,
     phaseSpan,
     rateLabel,
     suggestTimezone,
@@ -91,22 +91,17 @@ describe('validateGoal', () => {
     });
 });
 
-describe('moveGoalWrites', () => {
-    const goals = [
-        { ID: 1, position: 0 },
-        { ID: 2, position: 1 },
-        { ID: 3, position: 4 },
-    ];
-    it('swaps neighbours and closes gaps', () => {
-        expect(moveGoalWrites(goals, 1, -1)).toEqual([
-            { id: 2, position: 0 },
-            { id: 1, position: 1 },
-            { id: 3, position: 2 },
-        ]);
+describe('movedGoalIds', () => {
+    const goals = [{ ID: 1 }, { ID: 2 }, { ID: 3 }];
+    it('moves one goal and shifts the rest', () => {
+        expect(movedGoalIds(goals, 0, 2)).toEqual([2, 3, 1]);
+        expect(movedGoalIds(goals, 2, 0)).toEqual([3, 1, 2]);
+        expect(movedGoalIds(goals, 1, 0)).toEqual([2, 1, 3]);
     });
-    it('does nothing at the ends', () => {
-        expect(moveGoalWrites(goals, 0, -1)).toEqual([]);
-        expect(moveGoalWrites(goals, 2, 1)).toEqual([]);
+    it('returns null when nothing moves', () => {
+        expect(movedGoalIds(goals, 1, 1)).toBeNull();
+        expect(movedGoalIds(goals, 0, -1)).toBeNull();
+        expect(movedGoalIds(goals, 2, 3)).toBeNull();
     });
 });
 

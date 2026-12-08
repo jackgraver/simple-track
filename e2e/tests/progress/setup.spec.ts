@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
-import { openChangeLog } from './helpers';
+import { dragReorder } from '../../fixtures/drag';
+import { BENCH, openChangeLog } from './helpers';
 
 const toast = (page: Page, text: string) => page.getByText(text, { exact: true }).first();
 
@@ -42,6 +43,43 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await expect(page.getByRole('heading', { name: 'Set up your progress' })).toHaveCount(0);
     const settings = await page.request.get('/api/progress/settings');
     expect((await settings.json()).settings.week_starts_on).toBe(5);
+  });
+
+  test('goal rows: tap to open and save, drag to reorder, delete', async ({ page, api, isMobile }) => {
+    await api.post('/progress/phases', { kind: 'cut', target_rate_lbs: -0.75, started_on: '2025-12-15' });
+    for (const [id, weight] of [[BENCH, 225], [4, 80], [9, 315]] as const) {
+      await api.post('/progress/goals', { exercise_id: id, weight_lbs: weight, reps: 5 });
+    }
+    await page.goto('/progress/setup');
+    const rows = page.getByRole('region', { name: 'Goal lifts' }).getByRole('listitem');
+    const names = () => rows.locator('button[aria-expanded]').allInnerTexts();
+    await expect(rows).toHaveCount(3);
+
+    const pushdown = page.getByRole('button', { name: /^Triceps Pushdown/ });
+    await pushdown.click();
+    await expect(pushdown).toHaveAttribute('aria-expanded', 'true');
+    await rows.filter({ hasText: 'Triceps Pushdown' }).getByRole('spinbutton', { name: 'Weight' }).fill('90');
+    const saved = waitForApi(page, 'PATCH /progress/goals/:id');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await saved;
+    await expect(pushdown).toHaveAttribute('aria-expanded', 'false');
+    await expect(pushdown).toContainText('90 lb × 5');
+
+    const reordered = waitForApi(page, 'PUT /progress/goals/order');
+    await dragReorder(page, rows.filter({ hasText: 'Back Squat' }), rows.filter({ hasText: 'Barbell Bench Press' }), isMobile);
+    await reordered;
+    await expect(rows.locator('button[aria-expanded="true"]')).toHaveCount(0);
+    await expect.poll(async () => (await names()).map((n) => n.split('\n')[0])).toEqual(['Back Squat', 'Barbell Bench Press', 'Triceps Pushdown']);
+    await page.reload();
+    await expect.poll(async () => (await names()).map((n) => n.split('\n')[0])).toEqual(['Back Squat', 'Barbell Bench Press', 'Triceps Pushdown']);
+
+    await page.getByRole('button', { name: /^Barbell Bench Press/ }).click();
+    await page.getByRole('button', { name: 'Move Barbell Bench Press down' }).click();
+    await expect.poll(async () => (await names()).map((n) => n.split('\n')[0])).toEqual(['Back Squat', 'Triceps Pushdown', 'Barbell Bench Press']);
+    const removed = waitForApi(page, 'DELETE /progress/goals/:id');
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await removed;
+    await expect(rows).toHaveCount(2);
   });
 
   test('setup page: new habit target version, then end the phase', async ({ page, api }) => {

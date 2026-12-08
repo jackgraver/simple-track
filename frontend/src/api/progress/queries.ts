@@ -15,6 +15,7 @@ import {
     fetchWeek,
     fetchWeekNote,
     fetchWeekNotes,
+    reorderGoals,
     saveHabitTargets,
     saveSettings,
     saveWeekNote,
@@ -23,9 +24,10 @@ import {
     updatePhase,
 } from '~/api/progress/api';
 import { progressKeys } from '~/api/progress/keys';
-import type { LiftGoalInput, ProgressActionInput, Phase, PhaseInput, WeekNoteInput } from '~/api/progress/types';
+import type { LiftGoal, LiftGoalInput, ProgressActionInput, Phase, PhaseInput, WeekNoteInput } from '~/api/progress/types';
 import { dietKeys } from '~/api/diet/keys';
 import { STALE } from '~/api/queryClient';
+import { useOptimisticMutation } from '~/api/optimistic';
 
 export const progressQueries = {
     settings: () =>
@@ -139,6 +141,25 @@ export function useUpdateGoal() {
     return useMutation({
         mutationFn: (v: { id: number; body: LiftGoalInput }) => updateGoal(v.id, v.body),
         onSuccess: () => invalidate(progressKeys.goals),
+    });
+}
+
+export function useReorderGoals() {
+    return useOptimisticMutation<{ ids: number[] }, void>({
+        mutationKey: ['progress', 'mutation', 'reorder-goals'] as const,
+        mutationFn: ({ ids }) => reorderGoals(ids),
+        scope: () => ({ id: 'progress:goal-order' }),
+        optimistic: () => [
+            {
+                queryKey: progressKeys.goals,
+                apply: (old: LiftGoal[], v) => {
+                    const at = new Map(v.ids.map((id, i) => [id, i]));
+                    return old.map((g) => ({ ...g, position: at.get(g.ID) ?? g.position }));
+                },
+            },
+        ],
+        invalidate: () => [progressKeys.goals, progressKeys.weeks],
+        errorMessage: () => "Couldn't reorder the goals",
     });
 }
 

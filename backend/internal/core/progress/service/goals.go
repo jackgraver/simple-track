@@ -9,6 +9,7 @@ import (
 	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -154,6 +155,42 @@ func UpdateLiftGoal(ctx context.Context, id uint, in LiftGoalInput) (*LiftGoalVi
 
 func DeleteLiftGoal(ctx context.Context, id uint) error {
 	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Delete(&models.LiftGoal{}, id))
+}
+
+// ReorderLiftGoals puts the caller's goals in the given order, first = top. ids must be every one
+// of the caller's goals, once.
+func ReorderLiftGoals(ctx context.Context, ids []uint) error {
+	db := database.From(ctx)
+	var rows []models.LiftGoal
+	if err := db.Scopes(database.Owned(ctx)).Select("id", "position").Find(&rows).Error; err != nil {
+		return err
+	}
+	current := make(map[uint]int, len(rows))
+	for _, r := range rows {
+		current[r.ID] = r.Position
+	}
+	seen := make(map[uint]bool, len(ids))
+	for _, id := range ids {
+		if _, ok := current[id]; !ok || seen[id] {
+			return common.Invalid("ids must list each of your goals once")
+		}
+		seen[id] = true
+	}
+	if len(ids) != len(rows) {
+		return common.Invalid("ids must list each of your goals once")
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		for position, id := range ids {
+			if current[id] == position {
+				continue
+			}
+			if err := tx.Model(&models.LiftGoal{}).Scopes(database.Owned(ctx)).Where("id = ?", id).
+				UpdateColumn("position", position).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func applyGoalInput(row *models.LiftGoal, in LiftGoalInput) {

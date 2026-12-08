@@ -132,17 +132,13 @@ export function goalLabel(weight: number, reps: number): string {
     return `${Math.round(weight * 100) / 100} lb × ${reps}`;
 }
 
-/** Writes that move goal `index` one step up or down: the list is renumbered 0..n-1, only changed rows returned. */
-export function moveGoalWrites(
-    goals: { ID: number; position: number }[],
-    index: number,
-    dir: -1 | 1,
-): { id: number; position: number }[] {
-    const other = index + dir;
-    if (index < 0 || other < 0 || index >= goals.length || other >= goals.length) return [];
-    const order = [...goals];
-    [order[index], order[other]] = [order[other]!, order[index]!];
-    return order.flatMap((g, position) => (g.position === position ? [] : [{ id: g.ID, position }]));
+/** Goal ids in their new order after moving `from` to `to`; null when nothing moves. */
+export function movedGoalIds(goals: { ID: number }[], from: number, to: number): number[] | null {
+    if (from === to || from < 0 || to < 0 || from >= goals.length || to >= goals.length) return null;
+    const ids = goals.map((g) => g.ID);
+    const [moved] = ids.splice(from, 1);
+    ids.splice(to, 0, moved!);
+    return ids;
 }
 
 // ---- habit targets
