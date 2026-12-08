@@ -39,6 +39,12 @@ export const navGroups: NavGroup[] = [
                 ],
             },
             {
+                label: "Progress",
+                description: "Weekly Progress",
+                to: "home",
+                alsoActiveOn: ["progress-setup", "progress-history"],
+            },
+            {
                 label: "Plans",
                 description: "Workout Plans",
                 to: "gym-plans",

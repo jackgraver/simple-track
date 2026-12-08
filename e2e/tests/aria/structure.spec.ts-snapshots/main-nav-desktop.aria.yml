@@ -5,6 +5,9 @@
     - text: ""
   - list:
     - listitem:
+      - link "Weekly Progress":
+        - /url: /home
+    - listitem:
       - link "Workout Plans":
         - /url: /gym/plans
     - listitem:
