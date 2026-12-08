@@ -75,6 +75,11 @@ func GetWeek(ctx context.Context, start *models.Day) (*WeekView, error) {
 		if err != nil {
 			return nil, err
 		}
+		taken, err := actionsForWeek(ctx, settings, first)
+		if err != nil {
+			return nil, err
+		}
+		markTaken(&view.Summary, taken)
 		view.Status = status
 		view.ClosesAt = WeekClosesAt(settings, first)
 		return view, nil
@@ -96,11 +101,12 @@ func closeWeek(ctx context.Context, settings models.Settings, start models.Day) 
 	if err != nil {
 		return engine.Summary{}, err
 	}
-	raw, err := json.Marshal(live.Summary)
+	actions, err := actionsForWeek(ctx, settings, start)
 	if err != nil {
 		return engine.Summary{}, err
 	}
-	actions, err := actionsForWeek(ctx, settings, start)
+	markTaken(&live.Summary, actions)
+	raw, err := json.Marshal(live.Summary)
 	if err != nil {
 		return engine.Summary{}, err
 	}
@@ -243,4 +249,30 @@ func habitsInForce(ctx context.Context, day models.Day) (*models.HabitTarget, er
 		return nil, err
 	}
 	return &rows[0], nil
+}
+
+// markTaken drops the actions already applied for the week from its signals, so a signal whose
+// fix only counts from today doesn't keep offering it, and notes what was done.
+func markTaken(summary *engine.Summary, taken []models.Action) {
+	if len(taken) == 0 {
+		return
+	}
+	for i := range summary.Signals {
+		sig := &summary.Signals[i]
+		kept := sig.Actions[:0]
+		for _, a := range sig.Actions {
+			done := false
+			for _, t := range taken {
+				if t.Kind == a.Kind {
+					sig.Evidence = append(sig.Evidence, "Done: "+t.Summary)
+					done = true
+					break
+				}
+			}
+			if !done {
+				kept = append(kept, a)
+			}
+		}
+		sig.Actions = kept
+	}
 }

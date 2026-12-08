@@ -35,6 +35,8 @@ test.describe('progress: quick actions', { tag: ['@progress'] }, () => {
 
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText(/^Steps target 10,000 → 6,000/).first()).toBeVisible(); // the success toast
+    await expect(signals.getByText('Done: Steps target 10,000 → 6,000/day')).toBeVisible();
+    await expect(signals.getByRole('button', { name: STEPS_ACTION })).toHaveCount(0);
 
     const log = await openChangeLog(page);
     await expect(log.getByText(/^Steps target 10,000 → 6,000/)).toBeVisible();

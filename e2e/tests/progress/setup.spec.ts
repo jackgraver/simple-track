@@ -89,9 +89,7 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     expect(phases.find((p) => p.kind === 'cut')?.ended_on).toBe('2026-01-14'); // the cut ends the day before
   });
 
-  // Bug: "End phase" ends the phase today (inclusive), and a phase started today then overlaps it, so the
-  // API answers 400 "phases can't overlap". The page offers this order (End phase, then the form).
-  test.fixme('setup page: end the phase, then start a maintain phase the same day', async ({ page, api }) => {
+  test('setup page: end the phase, then start a maintain phase the same day', async ({ page, api }) => {
     await api.post('/progress/phases', { kind: 'cut', target_rate_lbs: -0.75, started_on: '2025-12-15' });
     await page.goto('/progress/setup');
     await page.getByRole('button', { name: 'End phase' }).click();

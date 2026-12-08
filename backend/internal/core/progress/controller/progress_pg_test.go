@@ -180,3 +180,18 @@ func TestWeekNotes_mustStartAWeek(t *testing.T) {
 		t.Fatalf("Bob sees Alice's note: %+v", n.Note)
 	}
 }
+
+func TestPhases_startAfterEndingTheSameDay(t *testing.T) {
+	h, api := progressAPI(t)
+	var p struct{ Phase models.Phase }
+	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "cut", "started_on": "2026-10-01", "target_rate_lbs": -1}).
+		Status(t, http.StatusOK).JSON(t, &p)
+	cut := p.Phase
+	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/progress/phases/%d/end", cut.ID), map[string]any{"reason": "done"}).Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "maintain", "target_rate_lbs": 0}).Status(t, http.StatusOK)
+	var list struct{ Phases []models.Phase }
+	api.Do(h.Alice, http.MethodGet, "/progress/phases", nil).Status(t, http.StatusOK).JSON(t, &list)
+	if len(list.Phases) != 2 || list.Phases[1].EndedOn.String() != "2026-12-06" || list.Phases[1].EndReason != "done" {
+		t.Fatalf("phases: %+v", list.Phases)
+	}
+}

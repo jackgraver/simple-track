@@ -42,8 +42,8 @@ func getPhase(ctx context.Context, id uint) (*models.Phase, error) {
 	return &row, nil
 }
 
-// StartPhase begins a new phase (today unless started_on is given). The active phase, if any,
-// ends the day before.
+// StartPhase begins a new phase (today unless started_on is given). The active phase, or one that
+// ended on or after that day, ends the day before.
 func StartPhase(ctx context.Context, in PhaseInput) (*models.Phase, error) {
 	if in.Kind == nil || in.TargetRateLbs == nil {
 		return nil, common.Invalid("kind and target_rate_lbs are required")
@@ -61,20 +61,21 @@ func StartPhase(ctx context.Context, in PhaseInput) (*models.Phase, error) {
 	if err != nil {
 		return nil, err
 	}
-	var active *models.Phase
+	var trimmed []*models.Phase
+	end := row.StartedOn.AddDays(-1)
 	for i := range phases {
-		if phases[i].EndedOn == nil {
-			active = &phases[i]
-			end := row.StartedOn.AddDays(-1)
-			active.EndedOn = &end
+		p := &phases[i]
+		if p.StartedOn.Before(row.StartedOn) && (p.EndedOn == nil || !p.EndedOn.Before(row.StartedOn)) {
+			p.EndedOn = &end
+			trimmed = append(trimmed, p)
 		}
 	}
 	if err := checkTimeline(append(phases, row)); err != nil {
 		return nil, err
 	}
 	db := database.From(ctx)
-	if active != nil {
-		if err := db.Model(active).Omit(clause.Associations).Update("ended_on", active.EndedOn).Error; err != nil {
+	for _, p := range trimmed {
+		if err := db.Model(p).Omit(clause.Associations).Update("ended_on", p.EndedOn).Error; err != nil {
 			return nil, err
 		}
 	}
