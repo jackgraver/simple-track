@@ -1,0 +1,137 @@
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import { useDeleteHabitTarget, useHabitTargets, useProgressSettings, useSaveHabitTargets } from "~/api/progress/queries";
+import { toast } from "~/composables/toast/useToast";
+import {
+    Badge,
+    Button,
+    Card,
+    EmptyState,
+    ErrorState,
+    Field,
+    IconButton,
+    Input,
+    List,
+    ListRow,
+    NumberField,
+    Section,
+    SkeletonList,
+    useDelayedFlag,
+} from "~/shared/ui";
+import { Trash2 } from "lucide-vue-next";
+import { currentHabitTarget, formatDay, habitDraftEqual, habitDraftOf, habitSummary, todayIn, validateHabits } from "./domain/setup";
+
+const targets = useHabitTargets();
+const settings = useProgressSettings();
+const showSkeleton = useDelayedFlag(targets.isPending);
+const save = useSaveHabitTargets();
+const remove = useDeleteHabitTarget();
+
+const today = computed(() => todayIn(settings.data.value?.timezone ?? "UTC"));
+const current = computed(() => currentHabitTarget(targets.data.value ?? [], today.value));
+const saved = computed(() => habitDraftOf(current.value));
+
+const steps = ref<number | null>(null);
+const cardio = ref<number | null>(null);
+const sessions = ref<number | null>(null);
+const reason = ref("");
+const tried = ref(false);
+
+watch(
+    saved,
+    (d) => {
+        steps.value = d.steps;
+        cardio.value = d.cardio;
+        sessions.value = d.sessions;
+    },
+    { immediate: true },
+);
+
+const draft = computed(() => ({ steps: steps.value, cardio: cardio.value, sessions: sessions.value }));
+const errors = computed(() => validateHabits(draft.value));
+const dirty = computed(() => !habitDraftEqual(draft.value, saved.value));
+const invalid = computed(() => Object.keys(errors.value).length > 0);
+
+function submit() {
+    tried.value = true;
+    if (invalid.value || !dirty.value) return;
+    save.mutate(
+        {
+            steps_per_day: steps.value,
+            cardio_minutes_per_week: cardio.value,
+            sessions_per_week: sessions.value,
+            reason: reason.value.trim(),
+        },
+        {
+            onSuccess: () => {
+                reason.value = "";
+                tried.value = false;
+                toast.push("Targets saved", "success");
+            },
+        },
+    );
+}
+</script>
+
+<template>
+    <Section title="Habit targets">
+        <ErrorState v-if="targets.isError.value" title="Couldn't load targets" :error="targets.error.value" @retry="targets.refetch()" />
+        <template v-else-if="targets.isPending.value">
+            <SkeletonList v-if="showSkeleton" :rows="2" />
+        </template>
+        <template v-else>
+            <Card>
+                <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
+                    <p class="m-0 text-sm text-fg-muted">
+                        Leave a target empty to track nothing for it. Saving starts a new version from today; the old ones stay in the history.
+                    </p>
+                    <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                        <Field label="Steps per day" :error="tried ? errors.steps : undefined">
+                            <NumberField v-model="steps" label="steps per day" :step="500" :min="0" :max="100000" :decimals="0" />
+                        </Field>
+                        <Field label="Cardio minutes per week" :error="tried ? errors.cardio : undefined">
+                            <NumberField v-model="cardio" label="cardio minutes" :step="10" :min="0" :max="100000" :decimals="0" unit="min" />
+                        </Field>
+                        <Field label="Sessions per week" :error="tried ? errors.sessions : undefined">
+                            <NumberField v-model="sessions" label="sessions" :step="1" :min="0" :max="14" :decimals="0" />
+                        </Field>
+                    </div>
+                    <p v-if="tried && errors.any" role="alert" class="m-0 text-sm text-danger">{{ errors.any }}</p>
+                    <Field label="Why the change (optional)">
+                        <Input v-model="reason" placeholder="e.g. new job, more walking" />
+                    </Field>
+                    <div class="flex lg:justify-end">
+                        <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="save.isPending.value" :disabled="!dirty">
+                            Save targets
+                        </Button>
+                    </div>
+                </form>
+            </Card>
+
+            <h3 class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">History</h3>
+            <Card v-if="!(targets.data.value ?? []).length">
+                <EmptyState title="No targets saved yet" />
+            </Card>
+            <Card v-else padding="none">
+                <List>
+                    <ListRow v-for="t in targets.data.value" :key="t.ID" :pending="remove.isPending.value && remove.variables.value === t.ID">
+                        {{ habitSummary(t) }}
+                        <template #subtitle>
+                            From {{ formatDay(t.effective_from) }}<template v-if="t.reason"> · {{ t.reason }}</template>
+                        </template>
+                        <template #end>
+                            <Badge v-if="current?.ID === t.ID" tone="accent">Current</Badge>
+                            <IconButton
+                                variant="danger"
+                                :label="`Delete the version from ${formatDay(t.effective_from)}`"
+                                @click="remove.mutate(t.ID)"
+                            >
+                                <Trash2 />
+                            </IconButton>
+                        </template>
+                    </ListRow>
+                </List>
+            </Card>
+        </template>
+    </Section>
+</template>

@@ -1,0 +1,94 @@
+import { apiDELETE, apiGET, apiPATCH, apiPOST, apiPUT } from '~/api/client';
+import type {
+    HabitTarget,
+    HabitTargetInput,
+    LiftGoal,
+    LiftGoalInput,
+    Phase,
+    PhaseInput,
+    ProgressSettings,
+    WeekNote,
+    WeekNoteInput,
+} from '~/api/progress/types';
+
+export async function fetchSettings(): Promise<ProgressSettings> {
+    const res = await apiGET<{ settings: ProgressSettings }>('/progress/settings');
+    return res.settings;
+}
+
+export async function saveSettings(body: ProgressSettings): Promise<ProgressSettings> {
+    const res = await apiPUT<{ settings: ProgressSettings }>('/progress/settings', body);
+    return res.settings;
+}
+
+export async function fetchPhases(): Promise<Phase[]> {
+    const res = await apiGET<{ phases: Phase[] | null }>('/progress/phases');
+    return res.phases ?? [];
+}
+
+export async function startPhase(body: PhaseInput): Promise<Phase> {
+    const res = await apiPOST<{ phase: Phase }>('/progress/phases', body);
+    return res.phase;
+}
+
+export async function updatePhase(id: number, body: PhaseInput): Promise<Phase> {
+    const res = await apiPATCH<{ phase: Phase }>(`/progress/phases/${id}`, body);
+    return res.phase;
+}
+
+export async function endPhase(id: number, body: { ended_on?: string; reason?: string }): Promise<Phase> {
+    const res = await apiPOST<{ phase: Phase }>(`/progress/phases/${id}/end`, body);
+    return res.phase;
+}
+
+export async function deletePhase(id: number): Promise<void> {
+    await apiDELETE(`/progress/phases/${id}`);
+}
+
+export async function fetchGoals(): Promise<LiftGoal[]> {
+    const res = await apiGET<{ goals: LiftGoal[] | null }>('/progress/goals');
+    return res.goals ?? [];
+}
+
+export async function createGoal(body: LiftGoalInput): Promise<LiftGoal> {
+    const res = await apiPOST<{ goal: LiftGoal }>('/progress/goals', body);
+    return res.goal;
+}
+
+export async function updateGoal(id: number, body: LiftGoalInput): Promise<LiftGoal> {
+    const res = await apiPATCH<{ goal: LiftGoal }>(`/progress/goals/${id}`, body);
+    return res.goal;
+}
+
+export async function deleteGoal(id: number): Promise<void> {
+    await apiDELETE(`/progress/goals/${id}`);
+}
+
+export async function fetchHabitTargets(): Promise<HabitTarget[]> {
+    const res = await apiGET<{ targets: HabitTarget[] | null }>('/progress/habit-targets');
+    return res.targets ?? [];
+}
+
+export async function saveHabitTargets(body: HabitTargetInput): Promise<HabitTarget> {
+    const res = await apiPOST<{ target: HabitTarget }>('/progress/habit-targets', body);
+    return res.target;
+}
+
+export async function deleteHabitTarget(id: number): Promise<void> {
+    await apiDELETE(`/progress/habit-targets/${id}`);
+}
+
+export async function fetchWeekNotes(from: string, to: string): Promise<WeekNote[]> {
+    const res = await apiGET<{ notes: WeekNote[] | null }>('/progress/week-notes', { params: { from, to } });
+    return res.notes ?? [];
+}
+
+export async function fetchWeekNote(start: string): Promise<WeekNote | null> {
+    const res = await apiGET<{ note: WeekNote | null }>(`/progress/week-notes/${start}`);
+    return res.note ?? null;
+}
+
+export async function saveWeekNote(start: string, body: WeekNoteInput): Promise<WeekNote> {
+    const res = await apiPUT<{ note: WeekNote }>(`/progress/week-notes/${start}`, body);
+    return res.note;
+}

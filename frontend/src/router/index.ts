@@ -53,6 +53,12 @@ const routes: RouteRecordRaw[] = [
         meta: { breadcrumb: "Home" },
     },
     {
+        path: "/progress/setup",
+        name: "progress-setup",
+        component: () => import("~/pages/progress/setup/index.vue"),
+        meta: { breadcrumb: "Progress setup", backTo: "home" },
+    },
+    {
         path: "/diet",
         name: "diet",
         component: () => import("~/pages/diet/index.vue"),
