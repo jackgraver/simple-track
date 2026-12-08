@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DietSummary, LiftSummary, WeightSummary } from '~/api/progress/types';
+import type { DietSummary, LiftSummary, Summary, WeekSummary, WeightSummary } from '~/api/progress/types';
 import {
     actionPreview,
     addDays,
@@ -10,23 +10,23 @@ import {
     canAct,
     bestText,
     canRate,
+    changeText,
+    scorecard,
+    weekChange,
+    type ScoreRow,
     dietRows,
     dietShortfallText,
-    habitRows,
     splitEvidence,
     toGoText,
     finishText,
     goalText,
-    liftChartData,
     liftMarkers,
     paceText,
-    percentOf,
     phaseHeadline,
     ratioText,
     statusLabel,
     stepWeek,
     weekRange,
-    weekTiles,
     weighInsText,
 } from './home';
 
@@ -39,12 +39,6 @@ const lift = (over: Partial<LiftSummary> = {}): LiftSummary => ({
 
 describe('week navigation', () => {
     it('adds days across months', () => expect(addDays('2026-12-28', 7)).toBe('2027-01-04'));
-    it('builds seven tiles and marks today', () => {
-        const t = weekTiles('2026-12-04', '2026-12-06');
-        expect(t.map((d) => d.date)).toEqual([4, 5, 6, 7, 8, 9, 10]);
-        expect(t[0]!.weekday).toBe('Fri');
-        expect(t.filter((d) => d.isToday).map((d) => d.key)).toEqual(['2026-12-06']);
-    });
     it('formats the range without years', () => expect(weekRange('2026-12-04', '2026-12-10')).toBe('Dec 4 – Dec 10'));
     it('steps back to a start and forward to current as null', () => {
         expect(stepWeek('2026-12-04', -1, '2026-12-04')).toBe('2026-11-27');
@@ -104,12 +98,13 @@ describe('lifts', () => {
         expect(liftMarkers(lift({ achieved: true, achieved_on: '2026-12-01' })).map((m) => m.label)).toEqual(['Achieved Dec 1, 2026']);
         expect(liftMarkers(lift({ holding: true, trained_this_week: true })).map((m) => m.label)).toEqual(['Holding on the cut']);
     });
-    it('chart data aligns series on shared dates', () => {
-        const a = lift({ exercise_name: 'A', series: [{ date: '2026-11-01', e1rm: 1, percent: 50 }, { date: '2026-11-08', e1rm: 1, percent: 60 }] });
-        const b = lift({ exercise_name: 'B', series: [{ date: '2026-11-08', e1rm: 1, percent: 70 }] });
-        const d = liftChartData([a, b]);
-        expect(d.labels).toEqual(['2026-11-01', '2026-11-08']);
-        expect(d.series[1]!.values).toEqual([null, 70]);
+    it('change since last week compares the best e1RM of each week', () => {
+        const pt = (date: string, e1rm: number) => ({ date, e1rm, percent: 0 });
+        const l = { series: [pt('2026-11-20', 300), pt('2026-11-28', 190), pt('2026-12-01', 191.2), pt('2026-12-05', 198.4)] };
+        expect(weekChange(l, '2026-12-04')).toBe(7);
+        expect(weekChange({ series: [pt('2026-12-05', 1)] }, '2026-12-04')).toBeNull();
+        expect(weekChange({ series: [pt('2026-12-01', 1)] }, '2026-12-04')).toBeNull();
+        expect([changeText(7), changeText(-3), changeText(0), changeText(null)]).toEqual(['+7', '−3', '±0', '–']);
     });
 });
 
@@ -120,8 +115,6 @@ describe('this week', () => {
     it('ratio and percent', () => {
         expect(ratioText(7406, 8000)).toBe('7,406 / 8,000');
         expect(ratioText(30, null, 'min')).toBe('30 min');
-        expect(percentOf(150, 100)).toBe(100);
-        expect(percentOf(5, null)).toBe(0);
     });
     it('diet', () => {
         expect(dietRows(diet({})).map((r) => [r.label, r.text, r.met])).toEqual([
@@ -133,15 +126,43 @@ describe('this week', () => {
         expect(dietShortfallText(diet({ enough: false }))).toContain('4 are needed');
         expect(dietShortfallText(diet({}))).toBeNull();
     });
-    it('habit rows mark a met target', () => {
-        const rows = habitRows({
-            sessions: 4, sessions_target: 4, steps_avg: 7406, steps_target: 8000, steps_days_logged: 4, cardio_minutes: 0, cardio_target: null, diet: diet({}),
+    describe('scorecard', () => {
+        const week = (o: Partial<WeekSummary> = {}): WeekSummary => ({
+            sessions: 4, sessions_target: 3, steps_avg: null, steps_days_logged: 0, steps_target: 9000, cardio_minutes: 5, cardio_target: null,
+            diet: diet({ enough: false, complete_days: 0, days_elapsed: 5 }), ...o,
         });
-        expect(rows.map((r) => [r.label, r.text, r.met])).toEqual([
-            ['Sessions', '4 / 4', true],
-            ['Steps', '7,406 / 8,000 avg', false],
-            ['Cardio', '0 min', false],
-        ]);
+        const weight = (o: Partial<WeightSummary> = {}): WeightSummary => ({
+            trend_lbs: 166, rate_lbs_per_week: 0.63, weigh_ins: 1, low_confidence: true, on_pace: null, band: null, finish_estimate: null, series: [], ...o,
+        });
+        const phase = { kind: 'gain' as const, started_on: '2026-11-13', week_number: 4, target_rate_lbs: 0.5, target_weight_lbs: null };
+        const pt = (date: string, e1rm: number) => ({ date, e1rm, percent: 0 });
+        const up = lift({ trained_this_week: true, series: [pt('2026-12-01', 100), pt('2026-12-05', 104)] });
+        const sum = (o: Partial<Summary> = {}) => ({ week_start: '2026-12-04', phase, weight: weight(), lifts: [up, lift({ stalled: true, trained_this_week: true })], week: week(), ...o });
+        const view = (rows: ScoreRow[]) => rows.map((r) => [r.label, r.value, r.status, r.tone]);
+
+        it('has the same rows every week, cardio only with a target', () => {
+            expect(view(scorecard(sum(), 'live'))).toEqual([
+                ['Lifts', '1 of 2 up', '1 stalled', 'watch'],
+                ['Body weight', '+0.63 lb/wk', 'Too few weigh-ins', 'none'],
+                ['Sessions', '4 / 3', 'Met', 'good'],
+                ['Steps', '–', 'Not logged', 'none'],
+                ['Diet', '0/5 days logged', 'Too few days', 'none'],
+            ]);
+            expect(scorecard(sum({ week: week({ cardio_target: 60 }) }), 'live').map((r) => r.label)).toContain('Cardio');
+        });
+        it('a shortfall is only missed once the week is closed', () => {
+            const w = week({ sessions: 2, steps_avg: 7000, steps_days_logged: 5 });
+            const live = scorecard(sum({ week: w }), 'live');
+            const closed = scorecard(sum({ week: w }), 'closed');
+            expect([live[2]!.status, live[3]!.status]).toEqual(['In progress', 'Below so far']);
+            expect([closed[2]!.status, closed[3]!.status, closed[3]!.tone]).toEqual(['Missed', 'Below target', 'watch']);
+        });
+        it('lifts and weight states', () => {
+            expect(scorecard(sum({ lifts: [up] }), 'live')[0]!.status).toBe('Progressing');
+            expect(scorecard(sum({ lifts: [] }), 'live')[0]!.status).toBe('No goal lifts');
+            expect(scorecard(sum({ weight: weight({ on_pace: false, low_confidence: false }) }), 'live')[1]!.status).toBe('Off pace');
+            expect(scorecard(sum({ phase: null }), 'live')[1]!.status).toBe('No phase');
+        });
     });
     it('splits the done lines out of a signal', () => {
         expect(splitEvidence(['Averaged 5,000', 'Done: Steps target 10,000 → 6,000/day'])).toEqual({ evidence: ['Averaged 5,000'], done: ['Steps target 10,000 → 6,000/day'] });

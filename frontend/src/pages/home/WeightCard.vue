@@ -63,7 +63,7 @@ const chartLabel = computed(() => {
             <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
                 <div class="flex flex-col">
                     <span class="text-xs font-medium text-fg-muted">Trend</span>
-                    <p class="m-0 text-4xl leading-none font-semibold text-fg tabular-nums">{{ trendText(weight) }}<span class="ml-1 text-base font-normal text-fg-muted">lb</span></p>
+                    <p class="m-0 text-3xl leading-none font-semibold text-fg tabular-nums">{{ trendText(weight) }}<span class="ml-1 text-base font-normal text-fg-muted">lb</span></p>
                 </div>
                 <div class="flex flex-col items-start gap-1 sm:items-end">
                     <div class="flex items-center gap-2">
@@ -73,7 +73,7 @@ const chartLabel = computed(() => {
                     <span v-if="toGo" class="text-sm text-fg-muted tabular-nums">{{ toGo }}</span>
                 </div>
             </div>
-            <div v-if="series.length > 1" class="h-36 w-full min-w-0 lg:h-44">
+            <div v-if="series.length > 1" class="h-32 w-full min-w-0">
                 <Chart type="line" :data="chart.data" :options="chart.options" :label="chartLabel" class="h-full w-full" />
             </div>
             <dl class="m-0 grid grid-cols-2 gap-3 border-t border-line pt-3 text-sm">

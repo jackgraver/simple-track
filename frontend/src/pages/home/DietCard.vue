@@ -4,7 +4,7 @@ import { useSaveWeekNote, useWeekNote } from "~/api/progress/queries";
 import type { ProgressWeek } from "~/api/progress/types";
 import { toast } from "~/composables/toast/useToast";
 import { Card, ProgressBar, Spinner } from "~/shared/ui";
-import { canRate, dietCoverage, dietRows, dietShortfallText, habitRows } from "./domain/home";
+import { canRate, dietCoverage, dietRows, dietShortfallText } from "./domain/home";
 
 const props = defineProps<{ week: ProgressWeek }>();
 
@@ -33,7 +33,6 @@ function rate(value: number) {
     );
 }
 
-const habits = computed(() => habitRows(w.value));
 const diet = computed(() => dietRows(w.value.diet));
 const shortfall = computed(() => dietShortfallText(w.value.diet));
 const coverage = computed(() => dietCoverage(w.value.diet));
@@ -42,19 +41,9 @@ const coverage = computed(() => dietCoverage(w.value.diet));
 <template>
     <Card>
         <div class="flex flex-col gap-5">
-            <div class="flex flex-col gap-4">
-                <div v-for="r in habits" :key="r.label" class="flex flex-col gap-1.5">
-                    <div class="flex items-baseline justify-between gap-3">
-                        <h3 class="m-0 text-sm font-medium text-fg">{{ r.label }}</h3>
-                        <span class="text-sm tabular-nums" :class="r.met ? 'text-success' : 'text-fg-muted'">{{ r.text }}</span>
-                    </div>
-                    <ProgressBar v-if="r.target != null" :value="r.value" :max="r.target" :tone="r.met ? 'success' : 'accent'" :label="`${r.label}: ${r.text}`" />
-                </div>
-            </div>
-
-            <div class="flex flex-col gap-3 border-t border-line pt-4">
+            <div class="flex flex-col gap-3">
                 <div class="flex items-baseline justify-between gap-3">
-                    <h3 class="m-0 text-sm font-medium text-fg">Diet</h3>
+                    <h3 class="m-0 text-sm font-medium text-fg">Logged days</h3>
                     <span class="text-sm text-fg-muted tabular-nums">{{ coverage }}</span>
                 </div>
                 <div v-for="r in diet" :key="r.label" class="flex flex-col gap-1.5">

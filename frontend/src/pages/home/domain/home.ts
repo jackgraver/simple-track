@@ -7,6 +7,7 @@ import type {
     ProgressChange,
     ProgressWeek,
     SignalAction,
+    Summary,
     WeekStatus,
     WeekSummary,
     WeightSummary,
@@ -22,19 +23,6 @@ export function addDays(day: Day, n: number): Day {
     const d = new Date(`${day}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().slice(0, 10);
-}
-
-export type DayTile = { key: Day; isSelected: boolean; isToday: boolean; weekday: string; date: number };
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-/** Seven day tiles from a week start; dates only, no fetching. */
-export function weekTiles(start: Day, today: Day | null): DayTile[] {
-    return Array.from({ length: 7 }, (_, i) => {
-        const key = addDays(start, i);
-        const d = new Date(`${key}T00:00:00Z`);
-        return { key, isSelected: false, isToday: key === today, weekday: WEEKDAYS[d.getUTCDay()]!, date: d.getUTCDate() };
-    });
 }
 
 /** "Dec 4": a day without its year. */
@@ -240,18 +228,22 @@ export function liftMarkers(l: LiftSummary): Marker[] {
     return out;
 }
 
-/** One series per lift on shared, sorted date labels. */
-export function liftChartData(lifts: LiftSummary[]): { labels: Day[]; series: { name: string; values: (number | null)[] }[] } {
-    const dates = new Set<Day>();
-    for (const l of lifts) for (const p of l.series ?? []) dates.add(p.date);
-    const labels = [...dates].sort();
-    return {
-        labels,
-        series: lifts.map((l) => {
-            const by = new Map((l.series ?? []).map((p) => [p.date, p.percent]));
-            return { name: l.exercise_name, values: labels.map((d) => by.get(d) ?? null) };
-        }),
-    };
+/** Best e1RM this week minus the best of the seven days before it; null unless both have a session. */
+export function weekChange(l: Pick<LiftSummary, 'series'>, weekStart: Day): number | null {
+    const prevStart = addDays(weekStart, -7);
+    let cur: number | null = null;
+    let prev: number | null = null;
+    for (const p of l.series ?? []) {
+        if (p.date >= weekStart) cur = Math.max(cur ?? p.e1rm, p.e1rm);
+        else if (p.date >= prevStart) prev = Math.max(prev ?? p.e1rm, p.e1rm);
+    }
+    return cur == null || prev == null ? null : Math.round(cur - prev);
+}
+
+export function changeText(n: number | null): string {
+    if (n == null) return '–';
+    if (n === 0) return '±0';
+    return n > 0 ? `+${n}` : `−${-n}`;
 }
 
 // ---- this week
@@ -259,17 +251,6 @@ export function liftChartData(lifts: LiftSummary[]): { labels: Day[]; series: { 
 export function ratioText(value: number, target: number | null, unit = ''): string {
     const u = unit ? ` ${unit}` : '';
     return target == null ? `${Math.round(value).toLocaleString()}${u}` : `${Math.round(value).toLocaleString()} / ${Math.round(target).toLocaleString()}${u}`;
-}
-
-/** 0–100 for a progress bar; 0 without a target. */
-export function percentOf(value: number, target: number | null): number {
-    if (target == null || target <= 0) return 0;
-    return Math.max(0, Math.min(100, (value / target) * 100));
-}
-
-export function stepsText(w: WeekSummary): string {
-    if (w.steps_avg == null) return 'No steps logged';
-    return `${ratioText(w.steps_avg, w.steps_target)} avg`;
 }
 
 export function dietCoverage(d: DietSummary): string {
@@ -293,14 +274,55 @@ export function dietShortfallText(d: DietSummary): string | null {
     return 'Not enough diet data yet: a day counts once it reaches 60% of the calorie target, and 4 are needed.';
 }
 
-/** The habit rows of the week: sessions, steps and cardio against their targets. */
-export function habitRows(w: WeekSummary): MeterRow[] {
-    const met = (v: number, t: number | null) => t != null && t > 0 && v >= t;
-    return [
-        { label: 'Sessions', text: ratioText(w.sessions, w.sessions_target), value: w.sessions, target: w.sessions_target, met: met(w.sessions, w.sessions_target) },
-        { label: 'Steps', text: stepsText(w), value: w.steps_avg ?? 0, target: w.steps_target, met: met(w.steps_avg ?? 0, w.steps_target) },
-        { label: 'Cardio', text: ratioText(w.cardio_minutes, w.cardio_target, 'min'), value: w.cardio_minutes, target: w.cardio_target, met: met(w.cardio_minutes, w.cardio_target) },
-    ];
+export type ScoreTone = 'good' | 'watch' | 'none';
+export type ScoreRow = { label: string; value: string; status: string; tone: ScoreTone };
+
+const row = (label: string, value: string, status: string, tone: ScoreTone): ScoreRow => ({ label, value, status, tone });
+
+function targetRow(label: string, value: number, target: number | null, closed: boolean, unit = ''): ScoreRow {
+    const text = ratioText(value, target, unit);
+    if (target == null || target <= 0) return row(label, text, 'No target', 'none');
+    if (value >= target) return row(label, text, 'Met', 'good');
+    return closed ? row(label, text, 'Missed', 'watch') : row(label, text, 'In progress', 'none');
+}
+
+/** The same rows every week, so weeks read alike: lifts, body weight, habits and diet. */
+export function scorecard(s: Pick<Summary, 'week_start' | 'phase' | 'weight' | 'lifts' | 'week'>, status: WeekStatus): ScoreRow[] {
+    const closed = status === 'closed';
+    const w = s.week;
+    const rows: ScoreRow[] = [liftsRow(s.lifts ?? [], s.week_start, closed), weightRow(s.weight, s.phase), targetRow('Sessions', w.sessions, w.sessions_target, closed)];
+
+    if (w.steps_avg == null) rows.push(row('Steps', '–', 'Not logged', 'none'));
+    else if (w.steps_target == null) rows.push(row('Steps', `${ratioText(w.steps_avg, null)} avg`, 'No target', 'none'));
+    else if (w.steps_avg >= w.steps_target) rows.push(row('Steps', `${ratioText(w.steps_avg, w.steps_target)} avg`, 'Met', 'good'));
+    else rows.push(row('Steps', `${ratioText(w.steps_avg, w.steps_target)} avg`, closed ? 'Below target' : 'Below so far', closed ? 'watch' : 'none'));
+
+    if (w.cardio_target != null) rows.push(targetRow('Cardio', w.cardio_minutes, w.cardio_target, closed, 'min'));
+
+    const d = w.diet;
+    const days = dietCoverage(d);
+    if (!d.enough) rows.push(row('Diet', days, 'Too few days', 'none'));
+    else rows.push(row('Diet', d.kcal_avg != null ? `${ratioText(d.kcal_avg, d.kcal_target)} kcal` : days, 'Enough data', 'good'));
+    return rows;
+}
+
+function liftsRow(lifts: LiftSummary[], weekStart: Day, closed: boolean): ScoreRow {
+    if (!lifts.length) return row('Lifts', '–', 'No goal lifts', 'none');
+    const up = lifts.filter((l) => (weekChange(l, weekStart) ?? 0) > 0).length;
+    const stalled = lifts.filter((l) => l.stalled).length;
+    const value = `${up} of ${lifts.length} up`;
+    if (stalled) return row('Lifts', value, `${stalled} stalled`, 'watch');
+    if (up) return row('Lifts', value, 'Progressing', 'good');
+    if (!lifts.some((l) => l.trained_this_week)) return row('Lifts', value, 'Not trained', closed ? 'watch' : 'none');
+    return row('Lifts', value, closed ? 'Flat' : 'No gains yet', 'none');
+}
+
+function weightRow(w: WeightSummary, p: PhaseInfo | null): ScoreRow {
+    const value = w.rate_lbs_per_week == null ? '–' : weightRateText(w);
+    if (!p) return row('Body weight', value, 'No phase', 'none');
+    if (w.on_pace === true) return row('Body weight', value, 'On pace', 'good');
+    if (w.on_pace === false) return row('Body weight', value, 'Off pace', 'watch');
+    return row('Body weight', value, w.low_confidence ? 'Too few weigh-ins' : 'Pace unknown', 'none');
 }
 
 /** A signal's evidence, with the "Done: …" lines of actions already taken split out. */

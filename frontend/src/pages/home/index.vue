@@ -1,21 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useProgressChanges, useProgressSettings, useProgressWeek } from "~/api/progress/queries";
+import { useProgressChanges, useProgressWeek } from "~/api/progress/queries";
 import SetupFlow from "~/pages/progress/setup/SetupFlow.vue";
 import { useSetupNeeded } from "~/pages/progress/setup/useSetupNeeded";
-import { todayIn } from "~/pages/progress/setup/domain/setup";
 import type { SignalAction } from "~/api/progress/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { Button, ErrorState, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { ErrorState, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
 import ActionDialog from "./ActionDialog.vue";
+import Attention from "./Attention.vue";
+import DietCard from "./DietCard.vue";
 import GoalLifts from "./GoalLifts.vue";
-import Highlights from "./Highlights.vue";
-import PhaseHeader from "./PhaseHeader.vue";
-import SignalCard from "./SignalCard.vue";
-import ThisWeek from "./ThisWeek.vue";
+import Scorecard from "./Scorecard.vue";
+import WeekHeader from "./WeekHeader.vue";
 import WeightCard from "./WeightCard.vue";
-import { canAct, dateSpan, parseWeekParam, stepWeek } from "./domain/home";
+import { canAct, dateSpan, parseWeekParam, scorecard, stepWeek } from "./domain/home";
 
 const setup = useSetupNeeded();
 const showSetupSkeleton = useDelayedFlag(setup.isPending);
@@ -32,7 +31,6 @@ watch(
     { immediate: true },
 );
 
-const settings = useProgressSettings();
 const current = useProgressWeek("current");
 const currentStart = computed(() => current.data.value?.start ?? null);
 const route = useRoute();
@@ -42,7 +40,6 @@ const viewStart = computed(() => parseWeekParam(route.query.week, currentStart.v
 const shown = useProgressWeek(() => viewStart.value ?? "current");
 const week = computed(() => shown.data.value ?? null);
 const showSkeleton = useDelayedFlag(() => shown.isPending.value);
-const today = computed(() => (settings.data.value ? todayIn(settings.data.value.timezone) : null));
 const canGoNext = computed(() => viewStart.value != null);
 
 function go(dir: 1 | -1) {
@@ -54,7 +51,7 @@ function go(dir: 1 | -1) {
 }
 
 const summary = computed(() => week.value?.summary ?? null);
-const highlights = computed(() => summary.value?.highlights ?? []);
+const score = computed(() => (week.value ? scorecard(week.value.summary, week.value.status) : []));
 const signals = computed(() => summary.value?.signals ?? []);
 const lifts = computed(() => summary.value?.lifts ?? []);
 
@@ -78,7 +75,14 @@ function act(action: SignalAction) {
 </script>
 
 <template>
-    <Page title="Home" :links="[{ name: 'History', to: '/progress/history' }]" class="max-w-5xl pb-above-tabbar lg:pb-10">
+    <Page
+        title="Home"
+        :links="[
+            { name: 'History', to: '/progress/history' },
+            { name: 'Setup', to: '/progress/setup' },
+        ]"
+        class="pb-above-tabbar lg:pb-10"
+    >
         <ErrorState v-if="setup.isError.value" title="Couldn't load your progress" :error="setup.error.value" @retry="setup.refetch()" />
         <template v-else-if="!decided">
             <Skeleton v-if="showSetupSkeleton" shape="block" height="20rem" />
@@ -89,30 +93,27 @@ function act(action: SignalAction) {
             <Skeleton v-if="showSkeleton" shape="block" height="24rem" />
         </template>
         <div v-else class="flex flex-col gap-6" :class="{ 'opacity-70': shown.isPlaceholderData.value }" :aria-busy="shown.isPlaceholderData.value">
-            <PhaseHeader :week="week" :today="today" :can-go-next="canGoNext" @prev="go(-1)" @next="go(1)" />
+            <WeekHeader :week="week" :can-go-next="canGoNext" @prev="go(-1)" @next="go(1)" />
             <ErrorState v-if="shown.isError.value" compact title="Couldn't load that week" @retry="shown.refetch()" />
 
-            <div class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+            <div class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start lg:gap-8">
                 <div class="flex flex-col gap-6 max-lg:contents">
-                    <Section title="Body weight" class="order-2 min-w-0">
-                        <WeightCard :weight="summary!.weight" :phase="summary!.phase" :changes="changes.data.value" />
-                    </Section>
                     <Section title="Goal lifts" class="order-3 min-w-0">
-                        <GoalLifts :lifts="lifts" :changes="changes.data.value" />
+                        <GoalLifts :lifts="lifts" :week-start="week.start" :changes="changes.data.value" />
+                    </Section>
+                    <Section title="Diet" class="order-5 min-w-0">
+                        <DietCard :week="week" />
                     </Section>
                 </div>
                 <div class="flex flex-col gap-6 max-lg:contents">
-                    <Section title="Summary" class="order-1 min-w-0">
-                        <div class="flex flex-col gap-3">
-                            <SignalCard v-for="s in signals" :key="s.kind + s.title" :signal="s" :actions-enabled="actionsEnabled" @act="act" />
-                            <Highlights :highlights="highlights" :on-track="!signals.length" />
-                        </div>
+                    <Section title="This week" class="order-1 min-w-0">
+                        <Scorecard :rows="score" />
                     </Section>
-                    <Section title="This week" class="order-4 min-w-0">
-                        <ThisWeek :week="week" />
-                        <div v-if="!week.summary.phase" class="flex">
-                            <Button variant="secondary" to="/progress/setup">Set up progress</Button>
-                        </div>
+                    <Section title="Needs attention" class="order-2 min-w-0">
+                        <Attention :signals="signals" :actions-enabled="actionsEnabled" @act="act" />
+                    </Section>
+                    <Section title="Body weight" class="order-4 min-w-0">
+                        <WeightCard :weight="summary!.weight" :phase="summary!.phase" :changes="changes.data.value" />
                     </Section>
                 </div>
             </div>
