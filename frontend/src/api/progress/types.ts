@@ -75,3 +75,105 @@ export type WeekNote = {
 };
 
 export type WeekNoteInput = { diet_rating?: number | null; note: string };
+
+export type WeekStatus = 'live' | 'closing' | 'closed';
+
+export type PhaseInfo = {
+    kind: PhaseKind;
+    started_on: Day;
+    week_number: number;
+    target_rate_lbs: number;
+    target_weight_lbs: number | null;
+};
+
+export type WeightPoint = { date: Day; weight: number | null; trend: number | null };
+
+export type WeightSummary = {
+    trend_lbs: number | null;
+    rate_lbs_per_week: number | null;
+    weigh_ins: number;
+    low_confidence: boolean;
+    on_pace: boolean | null;
+    band: { min_lbs_per_week: number; max_lbs_per_week: number } | null;
+    finish_estimate: Day | null;
+    series: WeightPoint[] | null;
+};
+
+export type BestSet = { weight: number; reps: number; e1rm: number; date: Day };
+
+export type LiftPoint = { date: Day; e1rm: number; percent: number };
+
+export type LiftSummary = {
+    goal_id: number;
+    exercise_id: number;
+    exercise_name: string;
+    goal_weight: number;
+    goal_reps: number;
+    goal_e1rm: number;
+    best: BestSet | null;
+    percent_of_goal: number | null;
+    achieved: boolean;
+    achieved_on: Day | null;
+    stalled: boolean;
+    trained_this_week: boolean;
+    series: LiftPoint[] | null;
+};
+
+export type DietSummary = {
+    complete_days: number;
+    days_elapsed: number;
+    kcal_avg: number | null;
+    protein_avg: number | null;
+    kcal_target: number | null;
+    protein_target: number | null;
+    enough: boolean;
+    rating: number | null;
+};
+
+export type WeekSummary = {
+    sessions: number;
+    sessions_target: number | null;
+    steps_avg: number | null;
+    steps_days_logged: number;
+    steps_target: number | null;
+    cardio_minutes: number;
+    cardio_target: number | null;
+    diet: DietSummary;
+};
+
+export type Highlight = { kind: string; text: string };
+
+export type SignalAction = {
+    kind: 'calories' | 'steps_target' | 'cardio_target' | 'end_phase' | 'start_phase';
+    label: string;
+    params: Record<string, unknown>;
+    reason: string;
+};
+
+export type Signal = {
+    kind: string;
+    title: string;
+    evidence: string[] | null;
+    actions: SignalAction[] | null;
+};
+
+export type Summary = {
+    week_start: Day;
+    week_end: Day;
+    engine_version: number;
+    phase: PhaseInfo | null;
+    weight: WeightSummary;
+    lifts: LiftSummary[] | null;
+    week: WeekSummary;
+    highlights: Highlight[] | null;
+    signals: Signal[] | null;
+};
+
+export type ProgressWeek = {
+    start: Day;
+    end: Day;
+    status: WeekStatus;
+    /** When a closing week stops accepting edits. */
+    closes_at?: string;
+    summary: Summary;
+};

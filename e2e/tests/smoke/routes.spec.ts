@@ -6,6 +6,7 @@ import { expect, test } from '../../fixtures';
 // loop fails when the router has a page this list misses.
 const routes = [
   '/home',
+  '/progress/setup',
   '/gym',
   '/gym/plans',
   '/gym/logging',

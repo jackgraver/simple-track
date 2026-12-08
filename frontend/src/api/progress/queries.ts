@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, type MaybeRefOrGetter, toValue } from 'vue';
 import {
     createGoal,
@@ -10,6 +10,7 @@ import {
     fetchHabitTargets,
     fetchPhases,
     fetchSettings,
+    fetchWeek,
     fetchWeekNote,
     fetchWeekNotes,
     saveHabitTargets,
@@ -34,6 +35,7 @@ export const progressQueries = {
         queryOptions({ queryKey: progressKeys.weekNotesRange(from, to), queryFn: () => fetchWeekNotes(from, to) }),
     weekNote: (start: string) =>
         queryOptions({ queryKey: progressKeys.weekNote(start), queryFn: () => fetchWeekNote(start) }),
+    week: (start: string) => queryOptions({ queryKey: progressKeys.week(start), queryFn: () => fetchWeek(start) }),
 };
 
 /** The phase with no end date, if any (the list is newest first). */
@@ -63,6 +65,10 @@ export function useWeekNotes(from: MaybeRefOrGetter<string>, to: MaybeRefOrGette
 
 export function useWeekNote(start: MaybeRefOrGetter<string>) {
     return useQuery(computed(() => progressQueries.weekNote(toValue(start))));
+}
+
+export function useProgressWeek(start: MaybeRefOrGetter<string>) {
+    return useQuery(computed(() => ({ ...progressQueries.week(toValue(start)), placeholderData: keepPreviousData })));
 }
 
 /** Phases, goals, targets and settings all change what a week's summary shows. */
@@ -159,9 +165,10 @@ export function useSaveWeekNote() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (v: { start: string; body: WeekNoteInput }) => saveWeekNote(v.start, v.body),
-        onSuccess: (_note, v) => {
+        onSuccess: () => {
             void qc.invalidateQueries({ queryKey: progressKeys.weekNotes });
-            void qc.invalidateQueries({ queryKey: progressKeys.week(v.start) });
+            // The current week is cached under 'current', not its start date, so invalidate every week.
+            void qc.invalidateQueries({ queryKey: progressKeys.weeks });
         },
     });
 }
