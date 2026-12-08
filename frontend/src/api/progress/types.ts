@@ -180,10 +180,19 @@ export type ProgressWeek = {
 
 export type ChangeSource = 'action' | 'phase' | 'diet' | 'habits';
 
-export type ChangeItem = {
+export type ProgressChange = {
     date: Day;
     kind: string;
     text: string;
     reason: string;
     source: ChangeSource;
 };
+
+export type ProgressActionInput = {
+    kind: SignalAction['kind'];
+    params: Record<string, unknown>;
+    reason: string;
+    week_start?: Day;
+};
+
+export type ProgressActionResult = { action: unknown; change: ProgressChange };

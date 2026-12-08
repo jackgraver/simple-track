@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChangeItem, ProgressWeek } from '~/api/progress/types';
+import type { ProgressChange, ProgressWeek } from '~/api/progress/types';
 import {
     groupChangesByMonth,
     historyStart,
@@ -16,7 +16,7 @@ import {
     weekRowWeight,
 } from './history';
 
-const change = (date: string, text = 't'): ChangeItem => ({ date, kind: 'k', text, reason: '', source: 'action' });
+const change = (date: string, text = 't'): ProgressChange => ({ date, kind: 'k', text, reason: '', source: 'action' });
 
 const week = (over: { phase?: boolean; trend?: number | null; rate?: number | null; target?: number | null; rating?: number | null; signals?: number; status?: ProgressWeek['status'] } = {}): ProgressWeek =>
     ({

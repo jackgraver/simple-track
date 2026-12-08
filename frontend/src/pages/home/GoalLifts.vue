@@ -1,19 +1,24 @@
 <script setup lang="ts">
 import type { ChartData, ChartOptions } from "chart.js";
 import { computed } from "vue";
-import type { LiftSummary } from "~/api/progress/types";
+import type { LiftSummary, ProgressChange } from "~/api/progress/types";
 import Chart from "~/shared/chart/Chart.vue";
+import { markerFooter } from "~/shared/chart/markers";
 import { chartTheme } from "~/shared/chart/theme";
 import { Badge, Button, Card, EmptyState } from "~/shared/ui";
-import { bestText, E1RM_EXPLAINER, goalText, liftChartData, liftMarkers, percentOf, percentText } from "./domain/home";
+import ChangeList from "./ChangeList.vue";
+import { bestText, changeMarkers, markerLabel, E1RM_EXPLAINER, goalText, liftChartData, liftMarkers, percentOf, percentText } from "./domain/home";
 
-const props = defineProps<{ lifts: LiftSummary[] }>();
+const props = defineProps<{ lifts: LiftSummary[]; changes?: ProgressChange[] }>();
 
 const chartable = computed(() => props.lifts.some((l) => (l.series?.length ?? 0) > 1));
 
+const liftData = computed(() => liftChartData(props.lifts));
+const markers = computed(() => changeMarkers(props.changes ?? [], liftData.value.labels));
+
 const chart = computed<{ data: ChartData<"line">; options: ChartOptions<"line"> }>(() => {
     const t = chartTheme();
-    const d = liftChartData(props.lifts);
+    const d = liftData.value;
     return {
         data: {
             labels: d.labels.map((l) => l.slice(5)),
@@ -29,7 +34,11 @@ const chart = computed<{ data: ChartData<"line">; options: ChartOptions<"line"> 
             responsive: true,
             maintainAspectRatio: false,
             interaction: { mode: "index", intersect: false },
-            plugins: { legend: { labels: { color: t.muted, boxWidth: 12 } } },
+            plugins: {
+                legend: { labels: { color: t.muted, boxWidth: 12 } },
+                eventMarkers: { indices: markers.value.map((m) => m.index), color: t.muted },
+                tooltip: { callbacks: { footer: markerFooter(markers.value.map((m) => ({ index: m.index, lines: m.items.map((i) => (i.reason ? `${i.text} (${i.reason})` : i.text)) }))) } },
+            },
             scales: {
                 x: { ticks: { color: t.muted, maxTicksLimit: 6, maxRotation: 0 }, grid: { display: false } },
                 y: { ticks: { color: t.muted, callback: (v) => `${v}%` }, grid: { color: t.grid } },
@@ -37,7 +46,10 @@ const chart = computed<{ data: ChartData<"line">; options: ChartOptions<"line"> 
         },
     };
 });
-const chartLabel = computed(() => `Percent of goal e1RM over time for ${props.lifts.map((l) => l.exercise_name).join(", ")}`);
+const chartLabel = computed(() => {
+    const base = `Percent of goal e1RM over time for ${props.lifts.map((l) => l.exercise_name).join(", ")}`;
+    return markers.value.length ? `${base}. Changes: ${markers.value.map(markerLabel).join(". ")}` : base;
+});
 </script>
 
 <template>
@@ -64,6 +76,7 @@ const chartLabel = computed(() => `Percent of goal e1RM over time for ${props.li
             <div v-if="chartable" class="h-48 w-full min-w-0">
                 <Chart type="line" :data="chart.data" :options="chart.options" :label="chartLabel" class="h-full w-full" />
             </div>
+            <ChangeList :markers="markers" />
             <details class="text-sm text-fg-muted">
                 <summary class="cursor-pointer text-fg">What is e1RM?</summary>
                 <p class="m-0 mt-1">{{ E1RM_EXPLAINER }}</p>

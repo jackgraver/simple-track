@@ -1,4 +1,4 @@
-import type { ChangeItem, ChangeSource, Day, Phase, ProgressWeek } from '~/api/progress/types';
+import type { ProgressChange, ChangeSource, Day, Phase, ProgressWeek } from '~/api/progress/types';
 import { addDays, statusLabel } from '~/pages/home/domain/home';
 import { kindLabel, rateLabel } from '~/pages/progress/setup/domain/setup';
 
@@ -23,7 +23,7 @@ export function pastWeekStarts(currentStart: Day, from: Day): Day[] {
 
 // ---- change log
 
-export type ChangeGroup = { key: string; label: string; items: ChangeItem[] };
+export type ChangeGroup = { key: string; label: string; items: ProgressChange[] };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -33,7 +33,7 @@ export function monthLabel(day: Day): string {
 }
 
 /** Changes grouped by month, newest month first; within a month the input order is kept. */
-export function groupChangesByMonth(changes: ChangeItem[]): ChangeGroup[] {
+export function groupChangesByMonth(changes: ProgressChange[]): ChangeGroup[] {
     const groups = new Map<string, ChangeGroup>();
     for (const c of [...changes].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))) {
         const key = c.date.slice(0, 7);

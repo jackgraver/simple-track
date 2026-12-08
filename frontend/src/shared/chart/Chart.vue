@@ -16,11 +16,12 @@ import {
     type ChartData,
     type ChartOptions,
 } from "chart.js";
+import { eventMarkers } from "./markers";
 import { onBeforeUnmount, onMounted, ref, toRaw, watch } from "vue";
 
 ChartJS.register(
     BarController, BarElement, LineController, LineElement, PointElement,
-    CategoryScale, LinearScale, Filler, Legend, Tooltip,
+    CategoryScale, LinearScale, Filler, Legend, Tooltip, eventMarkers,
 );
 
 type Kind = "line" | "bar";
