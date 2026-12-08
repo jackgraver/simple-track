@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"time"
 
 	"be-simpletracker/internal/clock"
@@ -96,3 +97,18 @@ type WeekNote struct {
 }
 
 func (WeekNote) TableName() string { return "week_notes" }
+
+// Action is a change made from a dashboard quick action. Summary says what changed; WeekStart is
+// the week whose signal prompted it, when known.
+type Action struct {
+	ID        uint      `json:"id" gorm:"primaryKey"`
+	CreatedAt time.Time `json:"created_at"`
+	database.Owner
+	Kind      string          `json:"kind"`
+	Params    json.RawMessage `json:"params" gorm:"type:jsonb"`
+	Reason    string          `json:"reason"`
+	WeekStart *Day            `json:"week_start"`
+	Summary   string          `json:"summary"`
+}
+
+func (Action) TableName() string { return "progress_actions" }

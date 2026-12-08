@@ -161,13 +161,13 @@ func TestWeekNotes_mustStartAWeek(t *testing.T) {
 	h, api := progressAPI(t)
 	api.Do(h.Alice, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 5, "timezone": "UTC"}).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-30", map[string]any{"diet_rating": 3}).Status(t, http.StatusBadRequest)
-	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-27", map[string]any{"diet_rating": 6}).Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-12-04", map[string]any{"diet_rating": 6}).Status(t, http.StatusBadRequest)
 	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-12-11", map[string]any{"diet_rating": 3}).Status(t, http.StatusBadRequest)
-	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-27", map[string]any{"diet_rating": 2}).Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-12-04", map[string]any{"diet_rating": 2}).Status(t, http.StatusOK)
 	var n struct{ Note *models.WeekNote }
-	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-27", map[string]any{"diet_rating": 4, "note": " travel "}).
+	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-12-04", map[string]any{"diet_rating": 4, "note": " travel "}).
 		Status(t, http.StatusOK).JSON(t, &n)
-	if n.Note == nil || *n.Note.DietRating != 4 || n.Note.Note != "travel" || n.Note.WeekStart.String() != "2026-11-27" {
+	if n.Note == nil || *n.Note.DietRating != 4 || n.Note.Note != "travel" || n.Note.WeekStart.String() != "2026-12-04" {
 		t.Fatalf("note: %+v", n.Note)
 	}
 	var list struct{ Notes []models.WeekNote }
@@ -175,7 +175,7 @@ func TestWeekNotes_mustStartAWeek(t *testing.T) {
 	if len(list.Notes) != 1 {
 		t.Fatalf("notes: %+v", list.Notes)
 	}
-	api.Do(h.Bob, http.MethodGet, "/progress/week-notes/2026-11-27", nil).Status(t, http.StatusOK).JSON(t, &n)
+	api.Do(h.Bob, http.MethodGet, "/progress/week-notes/2026-12-04", nil).Status(t, http.StatusOK).JSON(t, &n)
 	if n.Note != nil {
 		t.Fatalf("Bob sees Alice's note: %+v", n.Note)
 	}

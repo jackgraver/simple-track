@@ -100,6 +100,14 @@ func closeWeek(ctx context.Context, settings models.Settings, start models.Day) 
 	if err != nil {
 		return engine.Summary{}, err
 	}
+	actions, err := actionsForWeek(ctx, settings, start)
+	if err != nil {
+		return engine.Summary{}, err
+	}
+	rawActions, err := json.Marshal(actions)
+	if err != nil {
+		return engine.Summary{}, err
+	}
 	id, ok := database.CurrentIdentity(ctx)
 	if !ok {
 		return engine.Summary{}, database.ErrNoIdentity
@@ -107,9 +115,9 @@ func closeWeek(ctx context.Context, settings models.Settings, start models.Day) 
 	now := clock.Now()
 	err = database.From(ctx).Exec(`INSERT INTO week_snapshots
 		(user_id, week_start, week_end, engine_version, summary, diet_rating, actions, closed_at, created_at)
-		VALUES (?, ?, ?, ?, ?::jsonb, ?, '[]'::jsonb, ?, ?)
+		VALUES (?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?)
 		ON CONFLICT (user_id, week_start) DO NOTHING`,
-		id.UserID, start, start.AddDays(6), live.Summary.EngineVersion, string(raw), live.Summary.Week.Diet.Rating, now, now).Error
+		id.UserID, start, start.AddDays(6), live.Summary.EngineVersion, string(raw), live.Summary.Week.Diet.Rating, string(rawActions), now, now).Error
 	if err != nil {
 		return engine.Summary{}, err
 	}
