@@ -13,6 +13,7 @@ var unseededTables = map[string]string{
 	"user_setup_tokens": "one-time links an admin creates",
 	"auth_events":       "written by logins",
 	"week_snapshots":    "written when a week closes (the server ticker or the first read after its grace period)",
+	"progress_actions":  "written by the dashboard's quick actions",
 	"workout_log_plans": "only written when a day mixes plans; a single-plan log uses workout_plan_id",
 }
 

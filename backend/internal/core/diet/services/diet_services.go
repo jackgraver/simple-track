@@ -291,3 +291,15 @@ func DayWithTotalsForDay(ctx context.Context, day *models.DietDay) DayWithTotals
 func ReloadDayWithTotals(ctx context.Context, day *models.DietDay) (DayWithTotals, error) {
 	return DayWithTotalsByID(ctx, int(day.ID))
 }
+
+func PlanInForce(ctx context.Context, t time.Time) (*models.Plan, error) {
+	return dietrepo.PlanInForce(ctx, t)
+}
+
+func SavePlanVersion(ctx context.Context, t time.Time, macros dietrepo.PlanMacros, reason string) (*models.Plan, error) {
+	return dietrepo.SavePlanVersion(ctx, t, macros, reason)
+}
+
+func PlanVersions(ctx context.Context) ([]models.Plan, error) {
+	return dietrepo.PlanVersions(ctx)
+}

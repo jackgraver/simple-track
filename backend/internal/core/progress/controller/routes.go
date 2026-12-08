@@ -35,6 +35,9 @@ func RegisterRoutes(g *gin.RouterGroup) {
 	g.GET("/weeks/current", getCurrentWeek)
 	g.GET("/weeks/:start", getWeek)
 
+	g.POST("/actions", applyAction)
+	g.GET("/changes", listChanges)
+
 	g.GET("/week-notes", listWeekNotes)
 	g.GET("/week-notes/:start", getWeekNote)
 	g.PUT("/week-notes/:start", putWeekNote)
@@ -222,6 +225,32 @@ func putWeekNote(c *gin.Context) {
 	}
 	row, err := service.SaveWeekNote(c.Request.Context(), start, body)
 	reply(c, "note", row, err)
+}
+
+func applyAction(c *gin.Context) {
+	var body service.ActionInput
+	if !bind(c, &body) {
+		return
+	}
+	res, err := service.ApplyAction(c.Request.Context(), body)
+	if err != nil {
+		respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+func listChanges(c *gin.Context) {
+	from, ok := dayParam(c, c.Query("from"))
+	if !ok {
+		return
+	}
+	to, ok := dayParam(c, c.Query("to"))
+	if !ok {
+		return
+	}
+	items, err := service.ListChanges(c.Request.Context(), from, to)
+	reply(c, "changes", items, err)
 }
 
 func getCurrentWeek(c *gin.Context) {
