@@ -1066,7 +1066,7 @@ func PlanInForce(ctx context.Context, t time.Time) (*models.Plan, error) {
 }
 
 // SavePlanVersion makes macros the targets from the calendar day of t onwards: days from then on
-// point at the new version and earlier days keep theirs. A version already effective that day is
+// point at the new version, up to the next version if one is dated later, and earlier days keep theirs. A version already effective that day is
 // updated instead of adding another.
 func SavePlanVersion(ctx context.Context, t time.Time, macros PlanMacros, reason string) (*models.Plan, error) {
 	start, end := calendarDayRange(t)
@@ -1091,7 +1091,16 @@ func SavePlanVersion(ctx context.Context, t time.Time, macros PlanMacros, reason
 		} else if err := tx.Omit(clause.Associations).Save(&plan).Error; err != nil {
 			return err
 		}
-		return ownedTx(ctx, tx).Model(&models.DietDay{}).Where("date >= ?", start).Update("plan_id", plan.ID).Error
+		days := ownedTx(ctx, tx).Model(&models.DietDay{}).Where("date >= ?", start)
+		var next []time.Time
+		if err := ownedTx(ctx, tx).Model(&models.Plan{}).Where("effective_from >= ?", end).
+			Order("effective_from").Limit(1).Pluck("effective_from", &next).Error; err != nil {
+			return err
+		}
+		if len(next) > 0 {
+			days = days.Where("date < ?", next[0])
+		}
+		return days.Update("plan_id", plan.ID).Error
 	})
 	if err != nil {
 		return nil, err

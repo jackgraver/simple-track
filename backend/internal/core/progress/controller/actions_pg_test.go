@@ -106,6 +106,26 @@ func TestActions_caloriesAddAVersionAndKeepPastDays(t *testing.T) {
 	}
 }
 
+func TestActions_caloriesStopAtALaterVersion(t *testing.T) {
+	h, api := progressAPI(t)
+	base := seedPlan(t, h, h.Alice.ID, local(2026, 11, 1), 2500, 180, 250, 70)
+	later := seedPlan(t, h, h.Alice.ID, local(2026, 12, 20), 2800, 180, 300, 80)
+	soon, after := local(2026, 12, 10), local(2026, 12, 21)
+	if dayPlanID(t, h, h.Alice, soon) != base.ID || dayPlanID(t, h, h.Alice, after) != later.ID {
+		t.Fatal("days should start on their versions")
+	}
+	res := act(t, api, h.Alice, "calories", map[string]any{"delta_kcal": -150}, "flat", http.StatusOK)
+	if res.Action.Summary != "Calories 2,500 → 2,350" {
+		t.Fatalf("result: %+v", res)
+	}
+	if got := dayPlanID(t, h, h.Alice, soon); got == base.ID || got == later.ID {
+		t.Fatalf("a day before the later version stayed on plan %d", got)
+	}
+	if got := dayPlanID(t, h, h.Alice, after); got != later.ID {
+		t.Fatalf("a day under the later version moved to plan %d", got)
+	}
+}
+
 func TestActions_caloriesRejections(t *testing.T) {
 	h, api := progressAPI(t)
 	seedPlan(t, h, h.Alice.ID, local(2026, 11, 1), 2500, 180, 250, 70)
@@ -219,6 +239,10 @@ func TestActions_filledIntoTheClosedWeekSnapshot(t *testing.T) {
 		api.Do(h.Alice, http.MethodPost, "/progress/actions", body).Status(t, http.StatusOK)
 	}
 	clock.Set(time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC))
+	for _, u := range []twousers.User{h.Alice, h.Bob} {
+		api.Do(u, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 1, "timezone": "UTC"}).Status(t, http.StatusOK)
+		api.Do(u, http.MethodPost, "/progress/phases", map[string]any{"kind": "maintain", "started_on": "2026-11-01", "target_rate_lbs": 0}).Status(t, http.StatusOK)
+	}
 	steps(8000, nil, "unattributed, in the week")
 	clock.Set(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC))
 	steps(9000, week, "prompted by the week")

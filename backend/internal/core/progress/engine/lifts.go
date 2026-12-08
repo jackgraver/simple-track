@@ -70,12 +70,22 @@ func (c *calc) lift(g Goal) liftState {
 		st.rising = recent && st.sessions[n-1].e1rm > maxE1RM(st.sessions[:n-1])+1e-9
 	}
 	if n >= StallMinSessions && recent && !s.Achieved {
-		prior := maxE1RM(st.sessions[:n-2])
-		s.Stalled = st.sessions[n-2].e1rm <= prior+1e-9 && st.sessions[n-1].e1rm <= prior+1e-9
-		st.stallPrior = prior
+		if prior := maxE1RM(sessionsSince(st.sessions[:n-2], st.sessions[n-2].date.AddDays(-StallLookbackDays))); prior > 0 {
+			s.Stalled = st.sessions[n-2].e1rm <= prior+1e-9 && st.sessions[n-1].e1rm <= prior+1e-9
+			st.stallPrior = prior
+		}
 	}
 	st.summary = s
 	return st
+}
+
+func sessionsSince(s []sessionBest, from models.Day) []sessionBest {
+	for i, b := range s {
+		if !b.date.Before(from) {
+			return s[i:]
+		}
+	}
+	return nil
 }
 
 func maxE1RM(s []sessionBest) float64 {

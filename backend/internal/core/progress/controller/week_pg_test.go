@@ -101,3 +101,36 @@ func TestWeek_liveSummaryFromRawData(t *testing.T) {
 		t.Fatalf("Bob sees Alice's data: %+v", bob.Week)
 	}
 }
+
+func TestWeek_onlyWeeksFromTheFirstPhaseFreeze(t *testing.T) {
+	h, api := progressAPI(t)
+	snapshots := func() int64 {
+		var n int64
+		if err := h.Owner.Table("week_snapshots").Where("user_id = ?", h.Alice.ID).Count(&n).Error; err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	get := func(start string) {
+		var out struct{ Week service.WeekView }
+		api.Do(h.Alice, http.MethodGet, "/progress/weeks/"+start, nil).Status(t, http.StatusOK).JSON(t, &out)
+		if out.Week.Status != "closed" {
+			t.Fatalf("week %s: %+v", start, out.Week)
+		}
+	}
+
+	get("2026-10-05")
+	if n := snapshots(); n != 0 {
+		t.Fatalf("%d snapshots before setup", n)
+	}
+	api.Do(h.Alice, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 1, "timezone": "UTC"}).Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "cut", "started_on": "2026-11-04", "target_rate_lbs": -0.5}).Status(t, http.StatusOK)
+	get("2026-10-26")
+	if n := snapshots(); n != 0 {
+		t.Fatalf("%d snapshots for a week before the first phase", n)
+	}
+	get("2026-11-02")
+	if n := snapshots(); n != 1 {
+		t.Fatalf("%d snapshots, want the first phase's week", n)
+	}
+}

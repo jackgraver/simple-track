@@ -131,6 +131,8 @@ func TestStallRule(t *testing.T) {
 		{"every other week still counts sessions", [][3]float64{{10, 200, 5}, {24, 205, 5}, {38, 205, 5}, {52, 205, 5}}, true},
 		{"sets over 12 reps do not count as a session", [][3]float64{{30, 200, 5}, {40, 100, 20}, {50, 100, 20}}, false},
 		{"a lift not trained for a month is idle, not stalled", [][3]float64{{10, 200, 5}, {15, 200, 5}, {20, 200, 5}}, false},
+		{"a best from before a long break is not the bar", [][3]float64{{-100, 250, 5}, {40, 190, 5}, {45, 195, 5}, {50, 195, 5}}, false},
+		{"only the last 12 weeks set the bar", [][3]float64{{-100, 250, 5}, {-20, 200, 5}, {45, 195, 5}, {50, 195, 5}}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := Summarize(liftInput("2026-11-30", c.sessions...)).Lifts[0].Stalled

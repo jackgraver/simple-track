@@ -70,7 +70,11 @@ func GetWeek(ctx context.Context, start *models.Day) (*WeekView, error) {
 		return nil, common.Invalid("week " + first.String() + " hasn't started yet")
 	}
 	status := weekStatus(settings, first)
-	if status != WeekClosed {
+	frozen, err := freezes(ctx, settings, first)
+	if err != nil {
+		return nil, err
+	}
+	if status != WeekClosed || !frozen {
 		view, err := liveWeek(ctx, first, today)
 		if err != nil {
 			return nil, err
@@ -89,6 +93,30 @@ func GetWeek(ctx context.Context, start *models.Day) (*WeekView, error) {
 		return nil, err
 	}
 	return &WeekView{Start: first, End: first.AddDays(6), Status: WeekClosed, ClosesAt: WeekClosesAt(settings, first), Summary: snap}, nil
+}
+
+// freezes reports whether the week gets a snapshot once closed: only weeks from the user's first
+// phase on, with saved settings, so history from before setup follows later changes to it.
+func freezes(ctx context.Context, settings models.Settings, start models.Day) (bool, error) {
+	if !settings.Saved {
+		return false, nil
+	}
+	first, err := firstPhaseWeek(ctx, settings)
+	if err != nil || first == nil {
+		return false, err
+	}
+	return !start.Before(*first), nil
+}
+
+func firstPhaseWeek(ctx context.Context, settings models.Settings) (*models.Day, error) {
+	var firsts []models.Day
+	err := database.From(ctx).Model(&models.Phase{}).Scopes(database.Owned(ctx)).
+		Order("started_on ASC").Limit(1).Pluck("started_on", &firsts).Error
+	if err != nil || len(firsts) == 0 {
+		return nil, err
+	}
+	w := settings.WeekStart(firsts[0])
+	return &w, nil
 }
 
 // closeWeek returns the week's snapshot, writing it first if there is none. The first writer
@@ -149,20 +177,21 @@ func readSnapshot(ctx context.Context, start models.Day) (engine.Summary, bool, 
 }
 
 // CloseDueWeeks snapshots every week past its grace period that has none, from the user's first
-// phase (at most FactsWeeks weeks back). It returns how many it wrote.
+// phase (at most FactsWeeks weeks back). Users who haven't saved their settings are skipped. It returns how many it wrote.
 func CloseDueWeeks(ctx context.Context) (int, error) {
 	settings, err := GetSettings(ctx)
 	if err != nil {
 		return 0, err
 	}
-	var firsts []models.Day
-	err = database.From(ctx).Model(&models.Phase{}).Scopes(database.Owned(ctx)).
-		Order("started_on ASC").Limit(1).Pluck("started_on", &firsts).Error
-	if err != nil || len(firsts) == 0 {
+	if !settings.Saved {
+		return 0, nil
+	}
+	first, err := firstPhaseWeek(ctx, settings)
+	if err != nil || first == nil {
 		return 0, err
 	}
 	cur := settings.WeekStart(settings.Today())
-	from := settings.WeekStart(firsts[0])
+	from := *first
 	if floor := cur.AddDays(-FactsWeeks * 7); from.Before(floor) {
 		from = floor
 	}

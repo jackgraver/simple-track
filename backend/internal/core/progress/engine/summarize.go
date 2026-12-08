@@ -27,6 +27,7 @@ const (
 	BestWindowDays      = 28
 	StallMinSessions    = 3
 	StallRecencyDays    = 28
+	StallLookbackDays   = 84
 	CutStrengthLossFrac = 0.95
 	LiftSeriesWeeks     = 26
 
