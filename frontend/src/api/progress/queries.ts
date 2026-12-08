@@ -1,11 +1,13 @@
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, type MaybeRefOrGetter, toValue } from 'vue';
 import {
+    applyAction,
     createGoal,
     deleteGoal,
     deleteHabitTarget,
     deletePhase,
     endPhase,
+    fetchChanges,
     fetchGoals,
     fetchHabitTargets,
     fetchPhases,
@@ -21,7 +23,8 @@ import {
     updatePhase,
 } from '~/api/progress/api';
 import { progressKeys } from '~/api/progress/keys';
-import type { LiftGoalInput, Phase, PhaseInput, WeekNoteInput } from '~/api/progress/types';
+import type { LiftGoalInput, ProgressActionInput, Phase, PhaseInput, WeekNoteInput } from '~/api/progress/types';
+import { dietKeys } from '~/api/diet/keys';
 import { STALE } from '~/api/queryClient';
 
 export const progressQueries = {
@@ -35,6 +38,8 @@ export const progressQueries = {
         queryOptions({ queryKey: progressKeys.weekNotesRange(from, to), queryFn: () => fetchWeekNotes(from, to) }),
     weekNote: (start: string) =>
         queryOptions({ queryKey: progressKeys.weekNote(start), queryFn: () => fetchWeekNote(start) }),
+    changes: (from: string, to: string) =>
+        queryOptions({ queryKey: progressKeys.changesRange(from, to), queryFn: () => fetchChanges(from, to) }),
     week: (start: string) => queryOptions({ queryKey: progressKeys.week(start), queryFn: () => fetchWeek(start) }),
 };
 
@@ -169,6 +174,35 @@ export function useSaveWeekNote() {
             void qc.invalidateQueries({ queryKey: progressKeys.weekNotes });
             // The current week is cached under 'current', not its start date, so invalidate every week.
             void qc.invalidateQueries({ queryKey: progressKeys.weeks });
+        },
+    });
+}
+
+export function useProgressChanges(from: MaybeRefOrGetter<string | null>, to: MaybeRefOrGetter<string | null>) {
+    return useQuery(
+        computed(() => {
+            const f = toValue(from);
+            const t = toValue(to);
+            return { ...progressQueries.changes(f ?? '', t ?? ''), enabled: f != null && t != null };
+        }),
+    );
+}
+
+/** An action edits targets, phases or the diet plan, so all of those and every week summary are stale. */
+export function useApplyProgressAction() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (body: ProgressActionInput) => applyAction(body),
+        onSuccess: () => {
+            for (const queryKey of [
+                progressKeys.weeks,
+                progressKeys.changes,
+                progressKeys.phases,
+                progressKeys.habitTargets,
+                dietKeys.plans.all,
+                dietKeys.days.all,
+            ])
+                void qc.invalidateQueries({ queryKey });
         },
     });
 }

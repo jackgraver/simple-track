@@ -9,5 +9,7 @@ export const progressKeys = {
     weekNote: (start: string) => ['progress', 'week-notes', 'week', start] as const,
     /** The dashboard's per-week summary. Everything that changes a week's numbers invalidates this prefix. */
     weeks: ['progress', 'weeks'] as const,
+    changes: ['progress', 'changes'] as const,
+    changesRange: (from: string, to: string) => ['progress', 'changes', from, to] as const,
     week: (start: string) => ['progress', 'weeks', start] as const,
 };

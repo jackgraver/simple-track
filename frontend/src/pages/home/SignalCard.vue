@@ -2,7 +2,7 @@
 import type { Signal, SignalAction } from "~/api/progress/types";
 import { Button, Card } from "~/shared/ui";
 
-defineProps<{ signal: Signal; actionsEnabled: boolean }>();
+defineProps<{ signal: Signal; actionsEnabled: boolean; busy?: boolean }>();
 const emit = defineEmits<{ act: [action: SignalAction] }>();
 </script>
 
@@ -14,7 +14,7 @@ const emit = defineEmits<{ act: [action: SignalAction] }>();
                 <li v-for="line in signal.evidence" :key="line">{{ line }}</li>
             </ul>
             <div v-if="actionsEnabled && signal.actions?.length" class="flex flex-wrap gap-2 pt-1">
-                <Button v-for="a in signal.actions" :key="a.label" variant="secondary" @click="emit('act', a)">{{ a.label }}</Button>
+                <Button v-for="a in signal.actions" :key="a.label" variant="secondary" :disabled="busy" @click="emit('act', a)">{{ a.label }}</Button>
             </div>
         </div>
     </Card>

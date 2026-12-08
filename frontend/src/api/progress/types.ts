@@ -177,3 +177,20 @@ export type ProgressWeek = {
     closes_at?: string;
     summary: Summary;
 };
+
+export type ProgressChange = {
+    date: Day;
+    kind: string;
+    text: string;
+    reason: string;
+    source: 'action' | 'phase' | 'diet' | 'habits';
+};
+
+export type ProgressActionInput = {
+    kind: SignalAction['kind'];
+    params: Record<string, unknown>;
+    reason: string;
+    week_start?: Day;
+};
+
+export type ProgressActionResult = { action: unknown; change: ProgressChange };

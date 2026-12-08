@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Settings } from "lucide-vue-next";
 import { computed } from "vue";
 import type { ProgressWeek } from "~/api/progress/types";
 import { Badge, Card, IconButton, WeekCarousel } from "~/shared/ui";
-import { addDays, phaseHeadline, phaseSubline, statusLabel, statusTone, weekRange, weekTiles } from "./domain/home";
+import { addDays, closingText, phaseHeadline, phaseSubline, statusLabel, statusTone, weekRange, weekTiles } from "./domain/home";
 
 const props = defineProps<{ week: ProgressWeek; today: string | null; canGoNext: boolean }>();
 const emit = defineEmits<{ prev: []; next: [] }>();
@@ -12,6 +12,7 @@ const start = computed(() => props.week.start);
 const tiles = computed(() => weekTiles(start.value, props.today));
 const prevTiles = computed(() => weekTiles(addDays(start.value, -7), props.today));
 const nextTiles = computed(() => (props.canGoNext ? weekTiles(addDays(start.value, 7), props.today) : undefined));
+const closing = computed(() => (props.week.status === "closing" ? closingText(props.week) : null));
 const phase = computed(() => props.week.summary.phase);
 </script>
 
@@ -37,6 +38,7 @@ const phase = computed(() => props.week.summary.phase);
                 </div>
                 <IconButton label="Next week" size="sm" :disabled="!canGoNext" @click="emit('next')"><ChevronRight /></IconButton>
             </div>
+            <p v-if="closing" class="m-0 text-center text-sm text-fg-muted tabular-nums">{{ closing }}</p>
             <WeekCarousel :days="tiles" :prev-days="prevTiles" :next-days="nextTiles" label="Days this week" @prev="emit('prev')" @next="emit('next')">
                 <template #day="{ day }">
                     <div class="flex min-h-touch flex-col items-center gap-1 rounded-control border border-transparent px-0.5 py-2">

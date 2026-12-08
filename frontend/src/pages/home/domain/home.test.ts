@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { DietSummary, LiftSummary, WeightSummary } from '~/api/progress/types';
 import {
+    actionPreview,
     addDays,
+    changeMarkers,
+    closingText,
+    dateSpan,
+    parseWeekParam,
+    canAct,
     bestText,
     canRate,
     dietText,
@@ -45,7 +51,7 @@ describe('week navigation', () => {
 describe('status and headers', () => {
     it('labels every status', () => {
         expect(statusLabel('live')).toBe('Live');
-        expect(statusLabel('closing')).toBe('Closing tonight · edits still count');
+        expect(statusLabel('closing')).toBe('Closing tonight');
         expect(statusLabel('closed')).toBe('Closed');
     });
     it('only closed weeks lock the rating', () => {
@@ -108,5 +114,63 @@ describe('this week', () => {
     it('diet', () => {
         expect(dietText(diet({}))).toEqual(['logged 4/4 days', '2,348 / 2,500 kcal avg', '152 / 180 g protein avg']);
         expect(dietText(diet({ enough: false, complete_days: 1 }))).toEqual(['logged 1/4 days', 'Not enough data yet']);
+    });
+});
+
+describe('closing text', () => {
+    it('shows the local closing time for a closing week', () => {
+        const at = new Date(2026, 11, 7, 21, 5).toISOString();
+        expect(closingText({ status: 'closing', closes_at: at })).toBe('Closes tonight at 21:05 · edits still count');
+    });
+    it('says Closed for a closed week and nothing for a live one', () => {
+        expect(closingText({ status: 'closed' })).toBe('Closed');
+        expect(closingText({ status: 'live' })).toBeNull();
+    });
+    it('falls back without a time', () => {
+        expect(closingText({ status: 'closing' })).toBe('Closes tonight · edits still count');
+    });
+});
+
+describe('week param', () => {
+    it('accepts a past week start', () => expect(parseWeekParam('2026-11-23', '2026-11-30')).toBe('2026-11-23'));
+    it('maps the current or a future week, and junk, to null', () => {
+        expect(parseWeekParam('2026-11-30', '2026-11-30')).toBeNull();
+        expect(parseWeekParam('2026-12-07', '2026-11-30')).toBeNull();
+        expect(parseWeekParam('nope', '2026-11-30')).toBeNull();
+        expect(parseWeekParam(undefined, '2026-11-30')).toBeNull();
+        expect(parseWeekParam('2026-13-45', null)).toBeNull();
+    });
+    it('keeps a past week until the current week is known', () => expect(parseWeekParam('2026-11-23', null)).toBe('2026-11-23'));
+});
+
+describe('actions', () => {
+    const s = { steps_target: 8000, cardio_target: null, diet: { kcal_target: 2500 } as DietSummary };
+    const act = (kind: any, params: Record<string, unknown>) => ({ kind, label: 'x', params, reason: '' });
+    it('previews before and after', () => {
+        expect(actionPreview(act('calories', { delta_kcal: -150 }), s)).toEqual(['Calories 2,500 → 2,350 kcal']);
+        expect(actionPreview(act('steps_target', { steps_per_day: 9000 }), s)).toEqual(['Steps target 8,000 → 9,000 per day']);
+        expect(actionPreview(act('cardio_target', { minutes_per_week: 90 }), s)).toEqual(['Cardio target 90 min per week']);
+        expect(actionPreview(act('end_phase', {}), s)).toEqual(['End the current phase']);
+    });
+    it('only a week that is not closed can act', () => {
+        expect(canAct({ status: 'live' })).toBe(true);
+        expect(canAct({ status: 'closing' })).toBe(true);
+        expect(canAct({ status: 'closed' })).toBe(false);
+    });
+});
+
+describe('chart markers', () => {
+    const ch = (date: string, text: string) => ({ date, kind: 'k', text, reason: 'r', source: 'action' as const });
+    const dates = ['2026-12-01', '2026-12-02', '2026-12-04'];
+    it('pins to the last date on or before, groups same point, drops out of range', () => {
+        const m = changeMarkers([ch('2026-12-03', 'b'), ch('2026-12-02', 'a'), ch('2026-11-20', 'old'), ch('2026-12-09', 'future')], dates);
+        expect(m).toHaveLength(1);
+        expect(m[0]!.index).toBe(1);
+        expect(m[0]!.items.map((i) => i.text)).toEqual(['a', 'b']);
+    });
+    it('is empty without dates', () => expect(changeMarkers([ch('2026-12-02', 'a')], [])).toEqual([]));
+    it('spans the dates of several lists', () => {
+        expect(dateSpan(['2026-12-03'], ['2026-12-01', '2026-12-05'])).toEqual({ from: '2026-12-01', to: '2026-12-05' });
+        expect(dateSpan([], [])).toBeNull();
     });
 });

@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useProgressSettings, useProgressWeek } from "~/api/progress/queries";
+import { useRoute, useRouter } from "vue-router";
+import { useProgressChanges, useProgressSettings, useProgressWeek } from "~/api/progress/queries";
 import SetupFlow from "~/pages/progress/setup/SetupFlow.vue";
 import { useSetupNeeded } from "~/pages/progress/setup/useSetupNeeded";
 import { todayIn } from "~/pages/progress/setup/domain/setup";
+import type { SignalAction } from "~/api/progress/types";
+import { dialogManager } from "~/composables/dialog/useDialog";
 import { Button, Card, ErrorState, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import ActionDialog from "./ActionDialog.vue";
 import GoalLifts from "./GoalLifts.vue";
 import PhaseHeader from "./PhaseHeader.vue";
 import SignalCard from "./SignalCard.vue";
 import ThisWeek from "./ThisWeek.vue";
 import WeightCard from "./WeightCard.vue";
-import { stepWeek } from "./domain/home";
+import { canAct, dateSpan, parseWeekParam, stepWeek } from "./domain/home";
 
 const setup = useSetupNeeded();
 const showSetupSkeleton = useDelayedFlag(setup.isPending);
@@ -29,25 +33,47 @@ watch(
 
 const settings = useProgressSettings();
 const current = useProgressWeek("current");
-// null = the current week; otherwise a past week start.
-const viewStart = ref<string | null>(null);
+const currentStart = computed(() => current.data.value?.start ?? null);
+const route = useRoute();
+const router = useRouter();
+// The shown week lives in ?week=; no parameter means the current week.
+const viewStart = computed(() => parseWeekParam(route.query.week, currentStart.value));
 const shown = useProgressWeek(() => viewStart.value ?? "current");
 const week = computed(() => shown.data.value ?? null);
 const showSkeleton = useDelayedFlag(() => shown.isPending.value);
 const today = computed(() => (settings.data.value ? todayIn(settings.data.value.timezone) : null));
-const currentStart = computed(() => current.data.value?.start ?? null);
 const canGoNext = computed(() => viewStart.value != null);
 
 function go(dir: 1 | -1) {
     if (!week.value || !currentStart.value) return;
     if (dir === 1 && !canGoNext.value) return;
-    viewStart.value = stepWeek(week.value.start, dir, currentStart.value);
+    const next = stepWeek(week.value.start, dir, currentStart.value);
+    const { week: _drop, ...rest } = route.query;
+    void router.push({ query: next ? { ...rest, week: next } : rest });
 }
 
 const summary = computed(() => week.value?.summary ?? null);
 const highlights = computed(() => summary.value?.highlights ?? []);
 const signals = computed(() => summary.value?.signals ?? []);
 const lifts = computed(() => summary.value?.lifts ?? []);
+
+const span = computed(() =>
+    dateSpan(
+        (summary.value?.weight.series ?? []).map((p) => p.date),
+        (summary.value?.lifts ?? []).flatMap((l) => (l.series ?? []).map((p) => p.date)),
+    ),
+);
+const changes = useProgressChanges(() => span.value?.from ?? null, () => span.value?.to ?? null);
+const actionsEnabled = computed(() => (week.value ? canAct(week.value) : false));
+
+function act(action: SignalAction) {
+    if (!week.value) return;
+    void dialogManager.custom({
+        title: action.label,
+        component: ActionDialog,
+        componentProps: { action, summary: week.value.summary.week, weekStart: week.value.start },
+    });
+}
 </script>
 
 <template>
@@ -78,17 +104,17 @@ const lifts = computed(() => summary.value?.lifts ?? []);
                 <div class="flex min-w-0 flex-col gap-6">
                     <Section title="Signals">
                         <div v-if="signals.length" class="flex flex-col gap-3">
-                            <SignalCard v-for="s in signals" :key="s.kind + s.title" :signal="s" :actions-enabled="false" />
+                            <SignalCard v-for="s in signals" :key="s.kind + s.title" :signal="s" :actions-enabled="actionsEnabled" @act="act" />
                         </div>
                         <Card v-else><p class="m-0 text-sm font-medium text-fg">On track</p></Card>
                     </Section>
 
                     <Section title="Body weight">
-                        <WeightCard :weight="summary!.weight" />
+                        <WeightCard :weight="summary!.weight" :changes="changes.data.value" />
                     </Section>
 
                     <Section title="Goal lifts">
-                        <GoalLifts :lifts="lifts" />
+                        <GoalLifts :lifts="lifts" :changes="changes.data.value" />
                     </Section>
                 </div>
                 <Section title="This week" class="min-w-0">
