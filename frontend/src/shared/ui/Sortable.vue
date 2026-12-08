@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { AutoScroller, Cursor, Feedback, PointerActivationConstraints, PointerSensor, PreventSelection } from "@dnd-kit/dom";
-import type { DragEndEvent, Draggable } from "@dnd-kit/dom";
+import type { BeforeDragStartEvent, DragEndEvent, Draggable } from "@dnd-kit/dom";
 import { DragDropProvider } from "@dnd-kit/vue";
 import { isSortable } from "@dnd-kit/vue/sortable";
 import { reduceMotion, reorder as tuning } from "./motion";
 
-const emit = defineEmits<{ reorder: [from: number, to: number] }>();
+const emit = defineEmits<{ reorder: [from: number, to: number]; pickup: [id: string | number] }>();
 
 // dnd-kit's default refuses any drag that starts inside a link or button, but a sortable card or row
-// usually is one. Only menu triggers (they open on pointerdown) and form fields keep the pointer.
-const CONTROLS = 'input, select, textarea, [aria-haspopup], [contenteditable]:not([contenteditable="false"])';
+// usually is one. Only menu triggers (they open on pointerdown), form fields and `data-no-drag`
+// regions (an expanded row's editor) keep the pointer.
+const CONTROLS = 'input, select, textarea, [aria-haspopup], [data-no-drag], [contenteditable]:not([contenteditable="false"])';
 
 // No KeyboardSensor or Accessibility plugin: they would turn each item into a role="button" around
 // the card's own link. Keyboard and screen-reader users reorder through the page's menu instead.
@@ -32,6 +33,12 @@ const plugins = [
     }),
 ];
 
+// dnd-kit renders what this changes before it measures the item, so an expanded row can collapse here.
+function onBeforeDragStart(event: BeforeDragStartEvent) {
+    const id = event.operation.source?.id;
+    if (id != null) emit("pickup", id);
+}
+
 // dnd-kit has already moved the element in the DOM by now, so the parent must apply the move to its
 // list straight away (an optimistic update) for Vue to stay in step with it.
 function onDragEnd(event: DragEndEvent) {
@@ -42,7 +49,7 @@ function onDragEnd(event: DragEndEvent) {
 </script>
 
 <template>
-    <DragDropProvider :sensors :plugins @drag-end="onDragEnd">
+    <DragDropProvider :sensors :plugins @before-drag-start="onBeforeDragStart" @drag-end="onDragEnd">
         <slot />
     </DragDropProvider>
 </template>

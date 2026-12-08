@@ -73,9 +73,16 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await page.reload();
     await expect.poll(async () => (await names()).map((n) => n.split('\n')[0])).toEqual(['Back Squat', 'Barbell Bench Press', 'Triceps Pushdown']);
 
-    await page.getByRole('button', { name: /^Barbell Bench Press/ }).click();
-    await page.getByRole('button', { name: 'Move Barbell Bench Press down' }).click();
-    await expect.poll(async () => (await names()).map((n) => n.split('\n')[0])).toEqual(['Back Squat', 'Triceps Pushdown', 'Barbell Bench Press']);
+    // an open row folds up when it is picked up, and still moves (up: rows above it don't shift as it folds)
+    const bench = page.getByRole('button', { name: /^Barbell Bench Press/ });
+    await bench.click();
+    await expect(bench).toHaveAttribute('aria-expanded', 'true');
+    const movedOpen = waitForApi(page, 'PUT /progress/goals/order');
+    await dragReorder(page, bench, rows.filter({ hasText: 'Back Squat' }), isMobile);
+    await movedOpen;
+    await expect(bench).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(async () => (await names()).map((n) => n.split('\n')[0])).toEqual(['Barbell Bench Press', 'Back Squat', 'Triceps Pushdown']);
+    await bench.click();
     const removed = waitForApi(page, 'DELETE /progress/goals/:id');
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await removed;

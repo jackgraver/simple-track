@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, ChevronDown, GripVertical, Trash2, X } from "lucide-vue-next";
+import { ChevronDown, GripVertical, Trash2, X } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { useCreateGoal, useDeleteGoal, useLiftGoals, useReorderGoals, useUpdateGoal } from "~/api/progress/queries";
 import type { LiftGoal } from "~/api/progress/types";
@@ -123,18 +123,16 @@ function move(from: number, to: number) {
         <template v-else>
             <Card v-if="goals.length" padding="none">
                 <List>
-                    <Sortable @reorder="move">
+                    <Sortable @reorder="move" @pickup="(id) => openId === id && (openId = null)">
                         <SortableItem
                             v-for="(g, i) in goals"
                             :id="g.ID"
                             :key="g.ID"
                             :index="i"
-                            :disabled="openId === g.ID"
                             as-child
                             variant="row"
                         >
                             <ListRow
-                                :selected="openId === g.ID"
                                 :pending="remove.isPending.value && remove.variables.value === g.ID"
                                 :aria-expanded="openId === g.ID"
                                 @click="toggle(g)"
@@ -152,7 +150,7 @@ function move(from: number, to: number) {
                                     />
                                 </template>
                                 <template v-if="openId === g.ID" #below>
-                                    <form class="flex flex-col gap-4 px-1 pt-2 pb-1 lg:px-2" novalidate @submit.prevent="save(g)">
+                                    <form data-no-drag class="flex flex-col gap-4 px-1 pt-2 pb-1 lg:px-2" novalidate @submit.prevent="save(g)">
                                         <div class="grid grid-cols-1 gap-4" :class="{ 'lg:grid-cols-2': !plateConfigFor(g) }">
                                             <GoalWeightInput
                                                 v-model="editWeight"
@@ -169,10 +167,6 @@ function move(from: number, to: number) {
                                                 <template #icon-left><Trash2 class="size-4" /></template>
                                                 Delete
                                             </Button>
-                                            <IconButton :label="`Move ${g.exercise_name} up`" :disabled="i === 0" @click="move(i, i - 1)"><ArrowUp /></IconButton>
-                                            <IconButton :label="`Move ${g.exercise_name} down`" :disabled="i === goals.length - 1" @click="move(i, i + 1)">
-                                                <ArrowDown />
-                                            </IconButton>
                                             <Button type="submit" variant="primary" class="ml-auto" :loading="update.isPending.value">Save</Button>
                                         </div>
                                     </form>
