@@ -1,3 +1,5 @@
+import type { ExerciseLoadType } from '~/types/workout';
+
 /** Dates are "YYYY-MM-DD" strings in the user's progress timezone. */
 export type Day = string;
 
@@ -37,6 +39,10 @@ export type LiftGoal = {
     ID: number;
     exercise_id: number;
     exercise_name: string;
+    /** The exercise's load type; plate-loaded goals are set by their plates. */
+    load_type: ExerciseLoadType;
+    /** The user's bar/sled/starting weight; null means the load type's default. */
+    base_weight: number | null;
     weight_lbs: number;
     reps: number;
     position: number;

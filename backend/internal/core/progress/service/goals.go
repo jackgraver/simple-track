@@ -12,10 +12,13 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// LiftGoalView is a goal with its exercise's name.
+// LiftGoalView is a goal with its exercise's name, load type and the caller's base weight (nil
+// means the load type's default), so a plate-loaded goal can be set by its plates.
 type LiftGoalView struct {
 	models.LiftGoal
-	ExerciseName string `json:"exercise_name"`
+	ExerciseName string   `json:"exercise_name"`
+	LoadType     string   `json:"load_type"`
+	BaseWeight   *float64 `json:"base_weight"`
 }
 
 type LiftGoalInput struct {
@@ -31,45 +34,70 @@ func ListLiftGoals(ctx context.Context) ([]LiftGoalView, error) {
 	if err := database.From(ctx).Scopes(database.Owned(ctx)).Order("position, id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	names, err := exerciseNames(ctx, rows)
+	infos, err := exerciseInfos(ctx, rows)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]LiftGoalView, len(rows))
 	for i, r := range rows {
-		out[i] = LiftGoalView{LiftGoal: r, ExerciseName: names[r.ExerciseID]}
+		out[i] = goalView(r, infos)
 	}
 	return out, nil
 }
 
-func exerciseNames(ctx context.Context, goals []models.LiftGoal) (map[uint]string, error) {
+type exerciseInfo struct {
+	Name       string
+	LoadType   string
+	BaseWeight *float64
+}
+
+func exerciseInfos(ctx context.Context, goals []models.LiftGoal) (map[uint]exerciseInfo, error) {
 	ids := make([]uint, 0, len(goals))
 	for _, g := range goals {
 		ids = append(ids, g.ExerciseID)
 	}
-	names := map[uint]string{}
+	out := map[uint]exerciseInfo{}
 	if len(ids) == 0 {
-		return names, nil
+		return out, nil
 	}
-	var rows []struct {
-		ID   uint
-		Name string
+	var exercises []struct {
+		ID       uint
+		Name     string
+		LoadType string
 	}
-	if err := database.From(ctx).Table("exercises").Select("id, name").Where("id IN ?", ids).Scan(&rows).Error; err != nil {
+	if err := database.From(ctx).Table("exercises").Select("id, name, load_type").Where("id IN ?", ids).Scan(&exercises).Error; err != nil {
 		return nil, err
 	}
-	for _, r := range rows {
-		names[r.ID] = r.Name
+	var settings []struct {
+		ExerciseID uint
+		BaseWeight *float64
 	}
-	return names, nil
+	if err := database.From(ctx).Table("exercise_settings").Scopes(database.Owned(ctx)).
+		Select("exercise_id, base_weight").Where("exercise_id IN ?", ids).Scan(&settings).Error; err != nil {
+		return nil, err
+	}
+	base := make(map[uint]*float64, len(settings))
+	for _, s := range settings {
+		base[s.ExerciseID] = s.BaseWeight
+	}
+	for _, e := range exercises {
+		out[e.ID] = exerciseInfo{Name: e.Name, LoadType: e.LoadType, BaseWeight: base[e.ID]}
+	}
+	return out, nil
+}
+
+func goalView(g models.LiftGoal, infos map[uint]exerciseInfo) LiftGoalView {
+	info := infos[g.ExerciseID]
+	return LiftGoalView{LiftGoal: g, ExerciseName: info.Name, LoadType: info.LoadType, BaseWeight: info.BaseWeight}
 }
 
 func view(ctx context.Context, g models.LiftGoal) (*LiftGoalView, error) {
-	names, err := exerciseNames(ctx, []models.LiftGoal{g})
+	infos, err := exerciseInfos(ctx, []models.LiftGoal{g})
 	if err != nil {
 		return nil, err
 	}
-	return &LiftGoalView{LiftGoal: g, ExerciseName: names[g.ExerciseID]}, nil
+	v := goalView(g, infos)
+	return &v, nil
 }
 
 func CreateLiftGoal(ctx context.Context, in LiftGoalInput) (*LiftGoalView, error) {

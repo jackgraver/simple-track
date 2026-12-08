@@ -133,6 +133,30 @@ func TestLiftGoals_crudAndOwnership(t *testing.T) {
 	}
 }
 
+func TestLiftGoals_carryLoadTypeAndOwnBaseWeight(t *testing.T) {
+	h, api := progressAPI(t)
+	var exerciseID uint
+	if err := h.Owner.Raw(`INSERT INTO exercises (name, created_by, load_type) VALUES ('Smith Incline', ?, 'plate_loaded_without_bar') RETURNING id`, h.Admin.ID).Scan(&exerciseID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Owner.Exec(`INSERT INTO exercise_settings (user_id, exercise_id, base_weight) VALUES (?, ?, 15)`, h.Bob.ID, exerciseID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var g struct{ Goal service.LiftGoalView }
+	api.Do(h.Alice, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID, "weight_lbs": 90, "reps": 6}).
+		Status(t, http.StatusOK).JSON(t, &g)
+	if g.Goal.LoadType != "plate_loaded_without_bar" || g.Goal.BaseWeight != nil {
+		t.Fatalf("Alice has no base weight of her own: %+v", g.Goal)
+	}
+	api.Do(h.Bob, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID, "weight_lbs": 105, "reps": 6}).
+		Status(t, http.StatusOK)
+	var list struct{ Goals []service.LiftGoalView }
+	api.Do(h.Bob, http.MethodGet, "/progress/goals", nil).Status(t, http.StatusOK).JSON(t, &list)
+	if len(list.Goals) != 1 || list.Goals[0].BaseWeight == nil || *list.Goals[0].BaseWeight != 15 {
+		t.Fatalf("Bob's goal carries his base weight: %+v", list.Goals)
+	}
+}
+
 func TestHabitTargets_versionedBySameDayReplace(t *testing.T) {
 	h, api := progressAPI(t)
 	api.Do(h.Alice, http.MethodPost, "/progress/habit-targets", map[string]any{

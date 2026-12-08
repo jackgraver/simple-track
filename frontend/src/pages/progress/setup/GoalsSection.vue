@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, MoreVertical, Pencil, Trash2, X } from "lucide-vue-
 import { computed, ref } from "vue";
 import { useCreateGoal, useDeleteGoal, useLiftGoals, useUpdateGoal } from "~/api/progress/queries";
 import type { LiftGoal } from "~/api/progress/types";
+import { plateConfigFor } from "~/shared/plates/plates";
+import type { ExerciseLoadType } from "~/types/workout";
 import { useExerciseSearchPages } from "~/api/workout/queries";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -23,6 +25,7 @@ import {
     type ComboboxOption,
     type MenuItem,
 } from "~/shared/ui";
+import GoalWeightInput from "./GoalWeightInput.vue";
 import { goalLabel, hasErrors, moveGoalWrites, validateGoal } from "./domain/setup";
 
 const goalsQuery = useLiftGoals();
@@ -38,14 +41,17 @@ const search = ref("");
 const exclude = computed(() => goals.value.map((g) => g.exercise_id));
 const catalog = useExerciseSearchPages(search, exclude);
 const options = computed<ComboboxOption[]>(() => catalog.items.value.map((ex) => ({ label: ex.name, value: ex.ID })));
-const picked = ref<{ id: number; name: string } | null>(null);
+const picked = ref<{ id: number; name: string; load_type?: ExerciseLoadType; base_weight?: number | null } | null>(null);
+const pickedPlates = computed(() => (picked.value ? plateConfigFor(picked.value) : null));
 const weight = ref<number | null>(null);
 const reps = ref<number | null>(5);
 const tried = ref(false);
 const errors = computed(() => validateGoal({ exerciseId: picked.value?.id ?? null, weight: weight.value, reps: reps.value }, { needsExercise: true }));
 
 function pick(o: ComboboxOption) {
-    picked.value = { id: o.value as number, name: o.label };
+    const ex = catalog.items.value.find((e) => e.ID === o.value);
+    picked.value = { id: o.value as number, name: o.label, load_type: ex?.load_type, base_weight: ex?.base_weight };
+    weight.value = null;
 }
 
 function add() {
@@ -134,9 +140,13 @@ function onMenu(g: LiftGoal, i: number, key: string) {
                         <li v-if="editingId === g.ID" class="flex flex-col gap-3 p-3 lg:p-4">
                             <p class="m-0 text-base font-medium text-fg lg:text-sm">{{ g.exercise_name }}</p>
                             <form class="grid grid-cols-1 gap-3 lg:grid-cols-2" novalidate @submit.prevent="saveEdit(g)">
-                                <Field label="Weight" :error="editTried ? editErrors.weight : undefined">
-                                    <NumberField v-model="editWeight" label="weight" :step="5" :min="0" :max="2000" :decimals="2" unit="lb" />
-                                </Field>
+                                <GoalWeightInput
+                                    v-model="editWeight"
+                                    :config="plateConfigFor(g)"
+                                    label="weight"
+                                    :error="editTried ? editErrors.weight : undefined"
+                                    :class="{ 'lg:col-span-2': plateConfigFor(g) }"
+                                />
                                 <Field label="Reps" :error="editTried ? editErrors.reps : undefined">
                                     <NumberField v-model="editReps" label="reps" :step="1" :min="1" :max="12" :decimals="0" />
                                 </Field>
@@ -186,10 +196,14 @@ function onMenu(g: LiftGoal, i: number, key: string) {
                                 @search="(q: string) => (search = q)"
                             />
                         </Field>
-                        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                            <Field label="Weight" :error="tried ? errors.weight : undefined">
-                                <NumberField v-model="weight" label="goal weight" :step="5" :min="0" :max="2000" :decimals="2" unit="lb" />
-                            </Field>
+                        <div class="grid grid-cols-1 gap-4" :class="{ 'lg:grid-cols-2': !pickedPlates }">
+                            <GoalWeightInput
+                                :key="picked?.id ?? 0"
+                                v-model="weight"
+                                :config="pickedPlates"
+                                label="goal weight"
+                                :error="tried ? errors.weight : undefined"
+                            />
                             <Field label="Reps" :error="tried ? errors.reps : undefined">
                                 <NumberField v-model="reps" label="goal reps" :step="1" :min="1" :max="12" :decimals="0" />
                             </Field>

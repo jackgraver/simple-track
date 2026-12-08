@@ -9,7 +9,7 @@ import {
     loadFromPlates,
     type PlateConfig,
     type PlateCounts,
-} from "../domain/plates";
+} from "./plates";
 import PlateBar from "./PlateBar.vue";
 
 // Tap a plate to load it, tap a loaded plate to take one off. The total follows, and the plates are

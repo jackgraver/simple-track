@@ -10,7 +10,7 @@ import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";
 import { findBlockExercise, parseBlockRef, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
 import { previousRepsForSetAtWeight } from "../domain/loggedSetDefaults";
-import { formatPlates } from "../domain/plates";
+import { formatPlates } from "~/shared/plates/plates";
 import { overloadStatus, plannedSetCount, visibleMachineSettings } from "../domain/liveLogging";
 import {
     completePairCount,

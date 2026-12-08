@@ -16,7 +16,11 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
 
     await page.getByRole('combobox', { name: 'Search exercises…' }).fill('Bench');
     await page.getByRole('option', { name: 'Barbell Bench Press' }).click();
-    await page.getByRole('spinbutton', { name: 'Weight', exact: true }).fill('225');
+    // a barbell goal is set by its plates, as on the logging screen: two 45s a side on the bar
+    const plates = page.getByRole('region', { name: 'Plates' });
+    await plates.getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
+    await plates.getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
+    await expect(plates.getByText('225 lb', { exact: true })).toBeVisible();
     await page.getByRole('spinbutton', { name: 'Reps', exact: true }).fill('2');
     const goal = waitForApi(page, 'POST /progress/goals');
     await page.getByRole('button', { name: 'Add goal' }).click();
