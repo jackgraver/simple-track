@@ -31,10 +31,18 @@ test.describe('progress: dashboard', { tag: ['@progress'] }, () => {
     await expect(weight.getByText(/^\d+ this week$/)).toBeVisible();
 
     const lifts = page.getByRole('region', { name: 'Goal lifts' });
-    await expect(lifts.getByRole('radio', { name: /Barbell Bench Press/ })).toBeChecked(); // the first lift is charted
     await expect(lifts.getByText(/205×3/).locator('visible=true').first()).toBeVisible();
+    await expect(lifts.getByRole('heading', { name: /^All goal lifts/ })).toBeVisible();
+    // tapping a lift picks it out on the chart; tapping it again lets go
+    const bench = lifts.getByRole('radio', { name: /Barbell Bench Press/ });
+    await lifts.getByText('Barbell Bench Press', { exact: true }).click();
+    await expect(bench).toBeChecked();
     await expect(lifts.getByRole('heading', { name: /^Barbell Bench Press/ })).toBeVisible();
     await expect(lifts.getByText('Goal 225×2 · e1RM 240')).toBeVisible();
+    await lifts.getByText('Barbell Bench Press', { exact: true }).click();
+    await expect(bench).not.toBeChecked();
+    await page.mouse.move(0, 0); // a resting mouse still previews the row it is over
+    await expect(lifts.getByRole('heading', { name: /^All goal lifts/ })).toBeVisible();
     await expect(lifts.getByText('Not trained this week', { exact: true })).toHaveCount(0);
 
     const week = page.getByRole('region', { name: 'This week' });

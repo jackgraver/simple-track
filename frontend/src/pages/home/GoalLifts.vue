@@ -4,8 +4,8 @@ import { computed, ref } from "vue";
 import type { Day, LiftSummary, ProgressChange } from "~/api/progress/types";
 import Chart from "~/shared/chart/Chart.vue";
 import { markerFooter } from "~/shared/chart/markers";
-import { chartTheme } from "~/shared/chart/theme";
-import { Badge, Button, Card, Disclosure, EmptyState, ProgressBar, SegmentedControl } from "~/shared/ui";
+import { chartTheme, withAlpha } from "~/shared/chart/theme";
+import { Badge, Button, Card, Disclosure, EmptyState, ProgressBar } from "~/shared/ui";
 import ChangeList from "./ChangeList.vue";
 import { changeMarkers, changeText, E1RM_EXPLAINER, goalText, liftChartData, liftMarkers, markerLabel, percentText, setText, shortDay, weekChange } from "./domain/home";
 
@@ -25,81 +25,84 @@ const rows = computed(() =>
     }),
 );
 
+// Tapping a row pins it (tap again to unpin); hovering one previews it. The chart draws that lift bold.
 const picked = ref<number | null>(null);
-const selected = computed(() => props.lifts.find((l) => l.goal_id === picked.value) ?? props.lifts[0] ?? null);
-const view = ref<"one" | "all">("one");
-const viewOptions = [
-    { label: "This lift", value: "one" as const },
-    { label: "All lifts", value: "all" as const },
-];
-const series = computed(() => selected.value?.series ?? []);
+const hovered = ref<number | null>(null);
+const focus = computed(() => props.lifts.find((l) => l.goal_id === (hovered.value ?? picked.value)) ?? null);
+const pin = (id: number) => (picked.value = picked.value === id ? null : id);
+// A tap also fires pointerenter, and nothing would clear it: only a mouse previews.
+const hover = (e: PointerEvent, id: number) => {
+    if (e.pointerType === "mouse") hovered.value = id;
+};
+
 const overlay = computed(() => liftChartData(props.lifts));
-const dates = computed(() => (view.value === "all" ? overlay.value.labels : series.value.map((p) => p.date)));
-const markers = computed(() => changeMarkers(props.changes ?? [], dates.value));
-const chartable = computed(() => (view.value === "all" ? props.lifts.some((l) => (l.series?.length ?? 0) > 1) : series.value.length > 1));
-
-function oneLift(t: ReturnType<typeof chartTheme>): ChartData<"line"> {
-    const goal = selected.value?.goal_e1rm ?? null;
-    return {
-        labels: series.value.map((p) => shortDay(p.date)),
-        datasets: [
-            { label: "e1RM", data: series.value.map((p) => Math.round(p.e1rm * 10) / 10), borderColor: t.series[0], backgroundColor: t.series[0], pointRadius: 2.5, pointHoverRadius: 5, borderWidth: 2, tension: 0.2 },
-            { label: "Goal", data: series.value.map(() => goal), borderColor: t.success, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1.5 },
-        ],
-    };
-}
-
-function allLifts(t: ReturnType<typeof chartTheme>): ChartData<"line"> {
-    const d = overlay.value;
-    const picked = selected.value?.goal_id;
-    return {
-        labels: d.labels.map(shortDay),
-        datasets: [
-            ...d.series.map((s, i) => {
-                const c = t.series[i % t.series.length]!;
-                const on = s.id === picked;
-                return { label: s.name, data: s.values, borderColor: c, backgroundColor: c, pointRadius: on ? 2.5 : 1.5, borderWidth: on ? 3 : 1.5, borderDash: i >= t.series.length ? [4, 3] : undefined, tension: 0.2, spanGaps: true, order: on ? 0 : 1 };
-            }),
-            { label: "Goal", data: d.labels.map(() => 100), borderColor: t.success, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1.5, order: 2 },
-        ],
-    };
-}
+const markers = computed(() => changeMarkers(props.changes ?? [], overlay.value.labels));
+const chartable = computed(() => props.lifts.some((l) => (l.series?.length ?? 0) > 1));
+const e1rmAt = computed(() => new Map(props.lifts.map((l) => [l.exercise_name, new Map((l.series ?? []).map((p) => [shortDay(p.date), p.e1rm]))])));
 
 const chart = computed<{ data: ChartData<"line">; options: ChartOptions<"line"> }>(() => {
     const t = chartTheme();
-    const all = view.value === "all";
-    const unit = (v: unknown) => (all ? `${Math.round(Number(v))}%` : `${Math.round(Number(v))} lb`);
+    const d = overlay.value;
+    const on = focus.value?.goal_id ?? null;
     return {
-        data: all ? allLifts(t) : oneLift(t),
+        data: {
+            labels: d.labels.map(shortDay),
+            datasets: [
+                ...d.series.map((s, i) => {
+                    const base = t.series[i % t.series.length]!;
+                    const lit = on == null || s.id === on;
+                    const c = lit ? base : withAlpha(base, 0.2);
+                    return {
+                        label: s.name,
+                        data: s.values,
+                        borderColor: c,
+                        backgroundColor: c,
+                        pointRadius: s.id === on ? 3 : 1.5,
+                        pointHoverRadius: 4,
+                        borderWidth: s.id === on ? 3 : 1.5,
+                        borderDash: i >= t.series.length ? [4, 3] : undefined,
+                        tension: 0.2,
+                        spanGaps: true,
+                        order: s.id === on ? 0 : 1,
+                    };
+                }),
+                { label: "Goal", data: d.labels.map(() => 100), borderColor: t.success, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1.5, order: 2 },
+            ],
+        },
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            animation: false,
             interaction: { mode: "index", intersect: false },
             plugins: {
-                legend: all ? { position: "bottom", labels: { color: t.muted, usePointStyle: true, pointStyleWidth: 8, boxHeight: 6, filter: (item) => item.text !== "Goal" } } : { display: false },
+                legend: { display: false },
                 eventMarkers: { indices: markers.value.map((m) => m.index), color: t.muted },
                 tooltip: {
+                    filter: (item) => item.raw != null && item.dataset.label !== "Goal",
                     callbacks: {
-                        label: (item) => (item.raw == null || (all && item.dataset.label === "Goal") ? "" : `${item.dataset.label}: ${unit(item.raw)}`),
+                        label: (item) => {
+                            const name = item.dataset.label ?? "";
+                            const e1rm = e1rmAt.value.get(name)?.get(String(item.label));
+                            return `${name}: ${Math.round(Number(item.raw))}%${e1rm != null ? ` (e1RM ${Math.round(e1rm)} lb)` : ""}`;
+                        },
                         footer: markerFooter(markers.value.map((m) => ({ index: m.index, lines: m.items.map((i) => (i.reason ? `${i.text} (${i.reason})` : i.text)) }))),
                     },
                 },
             },
             scales: {
                 x: { ticks: { color: t.muted, maxTicksLimit: 7, maxRotation: 0 }, grid: { display: false } },
-                y: { ticks: { color: t.muted, maxTicksLimit: 5, callback: (v) => (all ? `${v}%` : `${v}`) }, grid: { color: t.grid } },
+                y: { ticks: { color: t.muted, maxTicksLimit: 5, callback: (v) => `${v}%` }, grid: { color: t.grid } },
             },
         },
     };
 });
 const chartLabel = computed(() => {
-    const l = selected.value;
-    if (!l) return "";
-    const base =
-        view.value === "all"
-            ? `Percent of goal e1RM over time for ${props.lifts.map((x) => x.exercise_name).join(", ")}.`
-            : `${l.exercise_name} e1RM per session over ${series.value.length} sessions, goal ${Math.round(l.goal_e1rm)} lb.`;
+    const base = `Percent of goal e1RM over time for ${props.lifts.map((l) => l.exercise_name).join(", ")}.`;
     return markers.value.length ? `${base} Changes: ${markers.value.map(markerLabel).join(". ")}` : base;
+});
+const colourOf = computed(() => {
+    const t = chartTheme();
+    return new Map(props.lifts.map((l, i) => [l.goal_id, t.series[i % t.series.length]!]));
 });
 </script>
 
@@ -110,7 +113,7 @@ const chartLabel = computed(() => {
         </EmptyState>
         <div v-else class="flex flex-col gap-4">
             <fieldset class="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-                <legend class="sr-only">Lift to chart</legend>
+                <legend class="sr-only">Lift to pick out on the chart</legend>
                 <div aria-hidden="true" class="hidden grid-cols-[minmax(0,1fr)_5rem_3.5rem_4.5rem_11rem] gap-3 px-3 pb-1 text-xs font-medium text-fg-muted lg:grid">
                     <span>Lift</span>
                     <span class="text-right">Best set</span>
@@ -121,12 +124,17 @@ const chartLabel = computed(() => {
                 <label
                     v-for="r in rows"
                     :key="r.lift.goal_id"
+                    @pointerenter="hover($event, r.lift.goal_id)"
+                    @pointerleave="hovered = null"
                     class="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-control border border-transparent px-3 py-2.5 transition-colors duration-100 hover:bg-surface-3 has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-2 has-focus-visible:outline-accent lg:grid-cols-[minmax(0,1fr)_5rem_3.5rem_4.5rem_11rem] lg:gap-y-0 lg:py-2"
                 >
                     <!-- eslint-disable-next-line vue/no-restricted-html-elements -- sr-only native radio per lift (radio-card pattern, PRIMITIVES.md) -->
-                    <input type="radio" name="chart-lift" class="sr-only" :value="r.lift.goal_id" :checked="selected?.goal_id === r.lift.goal_id" @change="picked = r.lift.goal_id" />
+                    <input type="radio" name="chart-lift" class="sr-only" :value="r.lift.goal_id" :checked="picked === r.lift.goal_id" @click="pin(r.lift.goal_id)" />
                     <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                        <span class="min-w-0 truncate text-base font-semibold text-fg lg:text-sm">{{ r.lift.exercise_name }}</span>
+                        <span class="flex min-w-0 items-center gap-2">
+                            <span aria-hidden="true" class="h-0.5 w-3 shrink-0 rounded-full" :style="{ backgroundColor: colourOf.get(r.lift.goal_id) }" />
+                            <span class="min-w-0 truncate text-base font-semibold text-fg lg:text-sm">{{ r.lift.exercise_name }}</span>
+                        </span>
                         <Badge v-for="m in r.markers" :key="m.label" :tone="m.tone">{{ m.label }}</Badge>
                     </span>
                     <span class="text-right text-base font-semibold text-fg tabular-nums lg:hidden">{{ percentText(r.lift) }}</span>
@@ -143,16 +151,12 @@ const chartLabel = computed(() => {
                 </label>
             </fieldset>
 
-            <div v-if="selected" class="flex flex-col gap-3 border-t border-line pt-4">
-                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                    <div class="flex min-w-0 flex-col">
-                        <h3 v-if="view === 'one'" class="m-0 text-base font-semibold text-fg">{{ selected.exercise_name }} <span class="font-normal text-fg-muted">· e1RM, lb</span></h3>
-                        <h3 v-else class="m-0 text-base font-semibold text-fg">All goal lifts <span class="font-normal text-fg-muted">· % of goal e1RM</span></h3>
-                        <span v-if="view === 'one'" class="text-sm text-fg-muted tabular-nums">{{ goalText(selected) }}</span>
-                    </div>
-                    <div class="w-full sm:w-56">
-                        <SegmentedControl v-model="view" :options="viewOptions" label="Chart" size="sm" />
-                    </div>
+            <div class="flex flex-col gap-3 border-t border-line pt-4">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <h3 class="m-0 text-base font-semibold text-fg">
+                        {{ focus ? focus.exercise_name : "All goal lifts" }} <span class="font-normal text-fg-muted">· % of goal e1RM</span>
+                    </h3>
+                    <span class="text-sm text-fg-muted tabular-nums">{{ focus ? goalText(focus) : "Tap a lift to pick it out" }}</span>
                 </div>
                 <div v-if="chartable" class="h-64 w-full min-w-0 lg:h-80">
                     <Chart type="line" :data="chart.data" :options="chart.options" :label="chartLabel" class="h-full w-full" />
