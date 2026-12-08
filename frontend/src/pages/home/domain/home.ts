@@ -228,6 +228,20 @@ export function liftMarkers(l: LiftSummary): Marker[] {
     return out;
 }
 
+/** One % of goal series per lift on shared, sorted date labels. */
+export function liftChartData(lifts: LiftSummary[]): { labels: Day[]; series: { id: number; name: string; values: (number | null)[] }[] } {
+    const dates = new Set<Day>();
+    for (const l of lifts) for (const p of l.series ?? []) dates.add(p.date);
+    const labels = [...dates].sort();
+    return {
+        labels,
+        series: lifts.map((l) => {
+            const by = new Map((l.series ?? []).map((p) => [p.date, p.percent]));
+            return { id: l.goal_id, name: l.exercise_name, values: labels.map((d) => by.get(d) ?? null) };
+        }),
+    };
+}
+
 /** Best e1RM this week minus the best of the seven days before it; null unless both have a session. */
 export function weekChange(l: Pick<LiftSummary, 'series'>, weekStart: Day): number | null {
     const prevStart = addDays(weekStart, -7);

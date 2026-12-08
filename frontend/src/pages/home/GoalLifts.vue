@@ -5,9 +5,9 @@ import type { Day, LiftSummary, ProgressChange } from "~/api/progress/types";
 import Chart from "~/shared/chart/Chart.vue";
 import { markerFooter } from "~/shared/chart/markers";
 import { chartTheme } from "~/shared/chart/theme";
-import { Badge, Button, Card, Disclosure, EmptyState, ProgressBar } from "~/shared/ui";
+import { Badge, Button, Card, Disclosure, EmptyState, ProgressBar, SegmentedControl } from "~/shared/ui";
 import ChangeList from "./ChangeList.vue";
-import { changeMarkers, changeText, E1RM_EXPLAINER, goalText, liftMarkers, markerLabel, percentText, setText, shortDay, weekChange } from "./domain/home";
+import { changeMarkers, changeText, E1RM_EXPLAINER, goalText, liftChartData, liftMarkers, markerLabel, percentText, setText, shortDay, weekChange } from "./domain/home";
 
 const props = defineProps<{ lifts: LiftSummary[]; weekStart: Day; changes?: ProgressChange[] }>();
 
@@ -27,37 +27,67 @@ const rows = computed(() =>
 
 const picked = ref<number | null>(null);
 const selected = computed(() => props.lifts.find((l) => l.goal_id === picked.value) ?? props.lifts[0] ?? null);
+const view = ref<"one" | "all">("one");
+const viewOptions = [
+    { label: "This lift", value: "one" as const },
+    { label: "All lifts", value: "all" as const },
+];
 const series = computed(() => selected.value?.series ?? []);
-const markers = computed(() => changeMarkers(props.changes ?? [], series.value.map((p) => p.date)));
+const overlay = computed(() => liftChartData(props.lifts));
+const dates = computed(() => (view.value === "all" ? overlay.value.labels : series.value.map((p) => p.date)));
+const markers = computed(() => changeMarkers(props.changes ?? [], dates.value));
+const chartable = computed(() => (view.value === "all" ? props.lifts.some((l) => (l.series?.length ?? 0) > 1) : series.value.length > 1));
+
+function oneLift(t: ReturnType<typeof chartTheme>): ChartData<"line"> {
+    const goal = selected.value?.goal_e1rm ?? null;
+    return {
+        labels: series.value.map((p) => shortDay(p.date)),
+        datasets: [
+            { label: "e1RM", data: series.value.map((p) => Math.round(p.e1rm * 10) / 10), borderColor: t.series[0], backgroundColor: t.series[0], pointRadius: 2.5, pointHoverRadius: 5, borderWidth: 2, tension: 0.2 },
+            { label: "Goal", data: series.value.map(() => goal), borderColor: t.success, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1.5 },
+        ],
+    };
+}
+
+function allLifts(t: ReturnType<typeof chartTheme>): ChartData<"line"> {
+    const d = overlay.value;
+    const picked = selected.value?.goal_id;
+    return {
+        labels: d.labels.map(shortDay),
+        datasets: [
+            ...d.series.map((s, i) => {
+                const c = t.series[i % t.series.length]!;
+                const on = s.id === picked;
+                return { label: s.name, data: s.values, borderColor: c, backgroundColor: c, pointRadius: on ? 2.5 : 1.5, borderWidth: on ? 3 : 1.5, borderDash: i >= t.series.length ? [4, 3] : undefined, tension: 0.2, spanGaps: true, order: on ? 0 : 1 };
+            }),
+            { label: "Goal", data: d.labels.map(() => 100), borderColor: t.success, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1.5, order: 2 },
+        ],
+    };
+}
 
 const chart = computed<{ data: ChartData<"line">; options: ChartOptions<"line"> }>(() => {
     const t = chartTheme();
-    const l = selected.value;
+    const all = view.value === "all";
+    const unit = (v: unknown) => (all ? `${Math.round(Number(v))}%` : `${Math.round(Number(v))} lb`);
     return {
-        data: {
-            labels: series.value.map((p) => shortDay(p.date)),
-            datasets: [
-                { label: "e1RM", data: series.value.map((p) => Math.round(p.e1rm * 10) / 10), borderColor: t.series[0], backgroundColor: t.series[0], pointRadius: 2.5, pointHoverRadius: 5, borderWidth: 2, tension: 0.2 },
-                { label: "Goal", data: series.value.map(() => l?.goal_e1rm ?? null), borderColor: t.success, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1.5 },
-            ],
-        },
+        data: all ? allLifts(t) : oneLift(t),
         options: {
             responsive: true,
             maintainAspectRatio: false,
             interaction: { mode: "index", intersect: false },
             plugins: {
-                legend: { display: false },
+                legend: all ? { position: "bottom", labels: { color: t.muted, usePointStyle: true, pointStyleWidth: 8, boxHeight: 6, filter: (item) => item.text !== "Goal" } } : { display: false },
                 eventMarkers: { indices: markers.value.map((m) => m.index), color: t.muted },
                 tooltip: {
                     callbacks: {
-                        label: (item) => (item.raw == null ? "" : `${item.dataset.label}: ${Math.round(Number(item.raw))} lb`),
+                        label: (item) => (item.raw == null || (all && item.dataset.label === "Goal") ? "" : `${item.dataset.label}: ${unit(item.raw)}`),
                         footer: markerFooter(markers.value.map((m) => ({ index: m.index, lines: m.items.map((i) => (i.reason ? `${i.text} (${i.reason})` : i.text)) }))),
                     },
                 },
             },
             scales: {
                 x: { ticks: { color: t.muted, maxTicksLimit: 7, maxRotation: 0 }, grid: { display: false } },
-                y: { ticks: { color: t.muted, maxTicksLimit: 5, callback: (v) => `${v}` }, grid: { color: t.grid } },
+                y: { ticks: { color: t.muted, maxTicksLimit: 5, callback: (v) => (all ? `${v}%` : `${v}`) }, grid: { color: t.grid } },
             },
         },
     };
@@ -65,7 +95,10 @@ const chart = computed<{ data: ChartData<"line">; options: ChartOptions<"line"> 
 const chartLabel = computed(() => {
     const l = selected.value;
     if (!l) return "";
-    const base = `${l.exercise_name} e1RM per session over ${series.value.length} sessions, goal ${Math.round(l.goal_e1rm)} lb.`;
+    const base =
+        view.value === "all"
+            ? `Percent of goal e1RM over time for ${props.lifts.map((x) => x.exercise_name).join(", ")}.`
+            : `${l.exercise_name} e1RM per session over ${series.value.length} sessions, goal ${Math.round(l.goal_e1rm)} lb.`;
     return markers.value.length ? `${base} Changes: ${markers.value.map(markerLabel).join(". ")}` : base;
 });
 </script>
@@ -111,11 +144,17 @@ const chartLabel = computed(() => {
             </fieldset>
 
             <div v-if="selected" class="flex flex-col gap-3 border-t border-line pt-4">
-                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <h3 class="m-0 text-base font-semibold text-fg">{{ selected.exercise_name }} <span class="font-normal text-fg-muted">· e1RM, lb</span></h3>
-                    <span class="text-sm text-fg-muted tabular-nums">{{ goalText(selected) }}</span>
+                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <div class="flex min-w-0 flex-col">
+                        <h3 v-if="view === 'one'" class="m-0 text-base font-semibold text-fg">{{ selected.exercise_name }} <span class="font-normal text-fg-muted">· e1RM, lb</span></h3>
+                        <h3 v-else class="m-0 text-base font-semibold text-fg">All goal lifts <span class="font-normal text-fg-muted">· % of goal e1RM</span></h3>
+                        <span v-if="view === 'one'" class="text-sm text-fg-muted tabular-nums">{{ goalText(selected) }}</span>
+                    </div>
+                    <div class="w-full sm:w-56">
+                        <SegmentedControl v-model="view" :options="viewOptions" label="Chart" size="sm" />
+                    </div>
                 </div>
-                <div v-if="series.length > 1" class="h-64 w-full min-w-0 lg:h-80">
+                <div v-if="chartable" class="h-64 w-full min-w-0 lg:h-80">
                     <Chart type="line" :data="chart.data" :options="chart.options" :label="chartLabel" class="h-full w-full" />
                 </div>
                 <p v-else class="m-0 text-sm text-fg-muted">Not enough sessions to chart yet.</p>

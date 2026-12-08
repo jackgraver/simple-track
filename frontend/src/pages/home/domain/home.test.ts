@@ -11,6 +11,7 @@ import {
     bestText,
     canRate,
     changeText,
+    liftChartData,
     scorecard,
     weekChange,
     type ScoreRow,
@@ -97,6 +98,13 @@ describe('lifts', () => {
         expect(liftMarkers(lift({ stalled: true })).map((m) => m.label)).toEqual(['Stalled', 'Not trained this week']);
         expect(liftMarkers(lift({ achieved: true, achieved_on: '2026-12-01' })).map((m) => m.label)).toEqual(['Achieved Dec 1, 2026']);
         expect(liftMarkers(lift({ holding: true, trained_this_week: true })).map((m) => m.label)).toEqual(['Holding on the cut']);
+    });
+    it('chart data aligns series on shared dates', () => {
+        const a = lift({ goal_id: 1, series: [{ date: '2026-11-01', e1rm: 1, percent: 50 }, { date: '2026-11-08', e1rm: 1, percent: 60 }] });
+        const b = lift({ goal_id: 2, series: [{ date: '2026-11-08', e1rm: 1, percent: 70 }] });
+        const d = liftChartData([a, b]);
+        expect(d.labels).toEqual(['2026-11-01', '2026-11-08']);
+        expect(d.series[1]).toMatchObject({ id: 2, values: [null, 70] });
     });
     it('change since last week compares the best e1RM of each week', () => {
         const pt = (date: string, e1rm: number) => ({ date, e1rm, percent: 0 });
