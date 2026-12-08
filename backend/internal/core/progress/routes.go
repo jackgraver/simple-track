@@ -1,0 +1,222 @@
+package progress
+
+import (
+	"net/http"
+	"strconv"
+
+	"be-simpletracker/internal/utils/apierr"
+
+	"github.com/gin-gonic/gin"
+)
+
+func RegisterRoutes(router *gin.Engine, authMiddleware gin.HandlerFunc) {
+	RegisterProgressRoutes(router.Group("/progress", authMiddleware))
+}
+
+func RegisterProgressRoutes(g *gin.RouterGroup) {
+	g.GET("/settings", getSettings)
+	g.PUT("/settings", putSettings)
+
+	g.GET("/phases", listPhases)
+	g.POST("/phases", startPhase)
+	g.PATCH("/phases/:id", updatePhase)
+	g.POST("/phases/:id/end", endPhase)
+	g.DELETE("/phases/:id", deletePhase)
+
+	g.GET("/goals", listGoals)
+	g.POST("/goals", createGoal)
+	g.PATCH("/goals/:id", updateGoal)
+	g.DELETE("/goals/:id", deleteGoal)
+
+	g.GET("/habit-targets", listHabitTargets)
+	g.POST("/habit-targets", saveHabitTargets)
+	g.DELETE("/habit-targets/:id", deleteHabitTarget)
+
+	g.GET("/week-notes", listWeekNotes)
+	g.GET("/week-notes/:start", getWeekNote)
+	g.PUT("/week-notes/:start", putWeekNote)
+}
+
+func bind(c *gin.Context, body any) bool {
+	if err := c.ShouldBindJSON(body); err != nil {
+		apierr.BadRequest(c, "invalid body")
+		return false
+	}
+	return true
+}
+
+func idParam(c *gin.Context) (uint, bool) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		apierr.BadRequest(c, "invalid id")
+		return 0, false
+	}
+	return uint(id), true
+}
+
+func dayParam(c *gin.Context, raw string) (Day, bool) {
+	d, err := ParseDay(raw)
+	if err != nil {
+		apierr.BadRequest(c, "invalid date, want YYYY-MM-DD")
+		return Day{}, false
+	}
+	return d, true
+}
+
+func reply(c *gin.Context, key string, v any, err error) {
+	if err != nil {
+		respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{key: v})
+}
+
+func getSettings(c *gin.Context) {
+	s, err := GetSettings(c.Request.Context())
+	reply(c, "settings", s, err)
+}
+
+func putSettings(c *gin.Context) {
+	var body struct {
+		WeekStartsOn *int   `json:"week_starts_on"`
+		Timezone     string `json:"timezone"`
+	}
+	if !bind(c, &body) {
+		return
+	}
+	if body.WeekStartsOn == nil {
+		apierr.BadRequest(c, "week_starts_on is required")
+		return
+	}
+	s, err := SaveSettings(c.Request.Context(), *body.WeekStartsOn, body.Timezone)
+	reply(c, "settings", s, err)
+}
+
+func listPhases(c *gin.Context) {
+	rows, err := ListPhases(c.Request.Context())
+	reply(c, "phases", rows, err)
+}
+
+func startPhase(c *gin.Context) {
+	var body PhaseInput
+	if !bind(c, &body) {
+		return
+	}
+	row, err := StartPhase(c.Request.Context(), body)
+	reply(c, "phase", row, err)
+}
+
+func updatePhase(c *gin.Context) {
+	id, ok := idParam(c)
+	var body PhaseInput
+	if !ok || !bind(c, &body) {
+		return
+	}
+	row, err := UpdatePhase(c.Request.Context(), id, body)
+	reply(c, "phase", row, err)
+}
+
+func endPhase(c *gin.Context) {
+	id, ok := idParam(c)
+	var body struct {
+		EndedOn *Day   `json:"ended_on"`
+		Reason  string `json:"reason"`
+	}
+	if !ok || !bind(c, &body) {
+		return
+	}
+	var endedOn Day
+	if body.EndedOn != nil {
+		endedOn = *body.EndedOn
+	}
+	row, err := EndPhase(c.Request.Context(), id, endedOn, body.Reason)
+	reply(c, "phase", row, err)
+}
+
+func deletePhase(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		reply(c, "ok", true, DeletePhase(c.Request.Context(), id))
+	}
+}
+
+func listGoals(c *gin.Context) {
+	rows, err := ListLiftGoals(c.Request.Context())
+	reply(c, "goals", rows, err)
+}
+
+func createGoal(c *gin.Context) {
+	var body LiftGoalInput
+	if !bind(c, &body) {
+		return
+	}
+	row, err := CreateLiftGoal(c.Request.Context(), body)
+	reply(c, "goal", row, err)
+}
+
+func updateGoal(c *gin.Context) {
+	id, ok := idParam(c)
+	var body LiftGoalInput
+	if !ok || !bind(c, &body) {
+		return
+	}
+	row, err := UpdateLiftGoal(c.Request.Context(), id, body)
+	reply(c, "goal", row, err)
+}
+
+func deleteGoal(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		reply(c, "ok", true, DeleteLiftGoal(c.Request.Context(), id))
+	}
+}
+
+func listHabitTargets(c *gin.Context) {
+	rows, err := ListHabitTargets(c.Request.Context())
+	reply(c, "targets", rows, err)
+}
+
+func saveHabitTargets(c *gin.Context) {
+	var body HabitTargetInput
+	if !bind(c, &body) {
+		return
+	}
+	row, err := SaveHabitTargets(c.Request.Context(), body)
+	reply(c, "target", row, err)
+}
+
+func deleteHabitTarget(c *gin.Context) {
+	if id, ok := idParam(c); ok {
+		reply(c, "ok", true, DeleteHabitTarget(c.Request.Context(), id))
+	}
+}
+
+func listWeekNotes(c *gin.Context) {
+	from, ok := dayParam(c, c.Query("from"))
+	if !ok {
+		return
+	}
+	to, ok := dayParam(c, c.Query("to"))
+	if !ok {
+		return
+	}
+	rows, err := ListWeekNotes(c.Request.Context(), from, to)
+	reply(c, "notes", rows, err)
+}
+
+func getWeekNote(c *gin.Context) {
+	start, ok := dayParam(c, c.Param("start"))
+	if !ok {
+		return
+	}
+	row, err := GetWeekNote(c.Request.Context(), start)
+	reply(c, "note", row, err)
+}
+
+func putWeekNote(c *gin.Context) {
+	start, ok := dayParam(c, c.Param("start"))
+	var body WeekNoteInput
+	if !ok || !bind(c, &body) {
+		return
+	}
+	row, err := SaveWeekNote(c.Request.Context(), start, body)
+	reply(c, "note", row, err)
+}

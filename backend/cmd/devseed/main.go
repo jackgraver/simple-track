@@ -9,6 +9,7 @@
 package main
 
 import (
+	"be-simpletracker/internal/core/progress"
 	"errors"
 	"fmt"
 	"os"
@@ -101,7 +102,8 @@ func seed(tx *gorm.DB, owner uint) error {
 	money := func(tx *gorm.DB) error { return seedMoney(tx, owner) }
 	gym := func(tx *gorm.DB) error { return seedGym(tx, owner) }
 	diet := func(tx *gorm.DB) error { return seedDiet(tx, owner) }
-	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money} {
+	prog := func(tx *gorm.DB) error { return seedProgress(tx, owner) }
+	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money, prog} {
 		if err := f(tx); err != nil {
 			return err
 		}
@@ -397,6 +399,41 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 		}
 	}
 	return nil
+}
+
+func seedProgress(tx *gorm.DB, owner uint) error {
+	own := database.Owner{UserID: owner}
+	settings := progress.Settings{Owner: own, WeekStartsOn: int(time.Friday), Timezone: "America/New_York"}
+	if err := tx.Create(&settings).Error; err != nil {
+		return err
+	}
+	day := progress.DayOf(today())
+	target := 175.0
+	phase := progress.Phase{Owner: own, Kind: "cut", StartedOn: day.AddDays(-42), TargetRateLbs: -0.75, TargetWeightLbs: &target}
+	if err := tx.Create(&phase).Error; err != nil {
+		return err
+	}
+	goals := []struct {
+		exercise string
+		weight   float64
+		reps     int
+	}{{"Barbell Bench Press", 225, 2}, {"Overhead Press", 135, 5}}
+	for i, g := range goals {
+		var ex workm.Exercise
+		if err := tx.Where("name = ?", g.exercise).First(&ex).Error; err != nil {
+			return err
+		}
+		if err := tx.Create(&progress.LiftGoal{Owner: own, ExerciseID: ex.ID, WeightLbs: g.weight, Reps: g.reps, Position: i}).Error; err != nil {
+			return err
+		}
+	}
+	stepsTarget, cardio, sessions := 8000, 60, 4
+	if err := tx.Create(&progress.HabitTarget{Owner: own, EffectiveFrom: phase.StartedOn, StepsPerDay: &stepsTarget, CardioMinutesPerWeek: &cardio, SessionsPerWeek: &sessions}).Error; err != nil {
+		return err
+	}
+	rating := 3
+	lastWeek := settings.WeekStart(day).AddDays(-7)
+	return tx.Create(&progress.WeekNote{Owner: own, WeekStart: lastWeek, DietRating: &rating, Note: "Two dinners out"}).Error
 }
 
 // seedMedia adds the shared catalog entries and the dev login's saves of them (both created by owner).

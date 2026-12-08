@@ -1,0 +1,180 @@
+package progress
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+	"time"
+
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/database/twousers"
+
+	"github.com/gin-gonic/gin"
+)
+
+func progressAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
+	h := twousers.New(t)
+	clock.Set(time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)) // a Monday
+	t.Cleanup(clock.Reset)
+	return h, h.Router(func(g *gin.RouterGroup) { RegisterProgressRoutes(g.Group("/progress")) })
+}
+
+func TestSettings_defaultsThenSavedPerUser(t *testing.T) {
+	h, api := progressAPI(t)
+	var out struct{ Settings Settings }
+	api.Do(h.Alice, http.MethodGet, "/progress/settings", nil).Status(t, http.StatusOK).JSON(t, &out)
+	if out.Settings.WeekStartsOn != 1 || out.Settings.Timezone != "UTC" {
+		t.Fatalf("defaults: %+v", out.Settings)
+	}
+	api.Do(h.Alice, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 5, "timezone": "America/Toronto"}).
+		Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 5, "timezone": "America/Toronto"}).
+		Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodGet, "/progress/settings", nil).Status(t, http.StatusOK).JSON(t, &out)
+	if out.Settings.WeekStartsOn != 5 || out.Settings.Timezone != "America/Toronto" {
+		t.Fatalf("saved: %+v", out.Settings)
+	}
+	api.Do(h.Bob, http.MethodGet, "/progress/settings", nil).Status(t, http.StatusOK).JSON(t, &out)
+	if out.Settings.WeekStartsOn != 1 {
+		t.Fatalf("Bob sees Alice's settings: %+v", out.Settings)
+	}
+	api.Do(h.Bob, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 7, "timezone": "UTC"}).Status(t, http.StatusBadRequest)
+	api.Do(h.Bob, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 1, "timezone": "Mars/Olympus"}).Status(t, http.StatusBadRequest)
+}
+
+func TestPhases_startingANewPhaseEndsTheActiveOne(t *testing.T) {
+	h, api := progressAPI(t)
+	var p struct{ Phase Phase }
+	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{
+		"kind": "gain", "started_on": "2026-09-01", "target_rate_lbs": 0.25, "reason": "start of year",
+	}).Status(t, http.StatusOK).JSON(t, &p)
+	gain := p.Phase
+	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{
+		"kind": "cut", "target_rate_lbs": -1, "target_weight_lbs": 180,
+	}).Status(t, http.StatusOK).JSON(t, &p)
+	if p.Phase.StartedOn.String() != "2026-12-07" || p.Phase.EndedOn != nil {
+		t.Fatalf("new cut: %+v", p.Phase)
+	}
+
+	var list struct{ Phases []Phase }
+	api.Do(h.Alice, http.MethodGet, "/progress/phases", nil).Status(t, http.StatusOK).JSON(t, &list)
+	if len(list.Phases) != 2 || list.Phases[1].ID != gain.ID || list.Phases[1].EndedOn == nil ||
+		list.Phases[1].EndedOn.String() != "2026-12-06" {
+		t.Fatalf("phases: %+v", list.Phases)
+	}
+
+	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "cut", "target_rate_lbs": 0.5}).
+		Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "maintain", "started_on": "2026-10-01", "target_rate_lbs": 0}).
+		Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/progress/phases/%d/end", p.Phase.ID), map[string]any{"ended_on": "2026-12-01"}).
+		Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/progress/phases/%d/end", p.Phase.ID), map[string]any{"reason": "hit target"}).
+		Status(t, http.StatusOK).JSON(t, &p)
+	if p.Phase.EndedOn == nil || p.Phase.EndedOn.String() != "2026-12-07" || p.Phase.EndReason != "hit target" {
+		t.Fatalf("ended: %+v", p.Phase)
+	}
+
+	api.Do(h.Bob, http.MethodGet, "/progress/phases", nil).Status(t, http.StatusOK).JSON(t, &list)
+	if len(list.Phases) != 0 {
+		t.Fatalf("Bob sees %d phases", len(list.Phases))
+	}
+	api.Do(h.Bob, http.MethodPatch, fmt.Sprintf("/progress/phases/%d", gain.ID), map[string]any{"note": "x"}).NotFound(t)
+	api.Do(h.Bob, http.MethodDelete, fmt.Sprintf("/progress/phases/%d", gain.ID), nil).NotFound(t)
+}
+
+func TestPhases_databaseAllowsOneActivePhase(t *testing.T) {
+	h, _ := progressAPI(t)
+	insert := fmt.Sprintf(`INSERT INTO phases (user_id, kind, started_on, target_rate_lbs) VALUES (%d, 'maintain', '2026-01-0%%d', 0)`, h.Alice.ID)
+	if err := h.Owner.Exec(fmt.Sprintf(insert, 1)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Owner.Exec(fmt.Sprintf(insert, 2)).Error; err == nil {
+		t.Fatal("a second active phase was accepted")
+	}
+}
+
+func TestLiftGoals_crudAndOwnership(t *testing.T) {
+	h, api := progressAPI(t)
+	var exerciseID uint
+	if err := h.Owner.Raw(`INSERT INTO exercises (name, created_by) VALUES ('Bench Press', ?) RETURNING id`, h.Admin.ID).Scan(&exerciseID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var g struct{ Goal LiftGoalView }
+	api.Do(h.Alice, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID, "weight_lbs": 225, "reps": 2}).
+		Status(t, http.StatusOK).JSON(t, &g)
+	if g.Goal.ExerciseName != "Bench Press" || g.Goal.WeightLbs != 225 || g.Goal.Reps != 2 {
+		t.Fatalf("goal: %+v", g.Goal)
+	}
+	api.Do(h.Alice, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID, "weight_lbs": 235, "reps": 1}).
+		Status(t, http.StatusConflict)
+	api.Do(h.Bob, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID, "weight_lbs": 135, "reps": 5}).
+		Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID + 999, "weight_lbs": 135, "reps": 5}).
+		Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPatch, fmt.Sprintf("/progress/goals/%d", g.Goal.ID), map[string]any{"reps": 13}).
+		Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPatch, fmt.Sprintf("/progress/goals/%d", g.Goal.ID), map[string]any{"weight_lbs": 230}).
+		Status(t, http.StatusOK).JSON(t, &g)
+	if g.Goal.WeightLbs != 230 || g.Goal.Reps != 2 {
+		t.Fatalf("patched: %+v", g.Goal)
+	}
+	api.Do(h.Bob, http.MethodDelete, fmt.Sprintf("/progress/goals/%d", g.Goal.ID), nil).NotFound(t)
+	api.Do(h.Alice, http.MethodDelete, fmt.Sprintf("/progress/goals/%d", g.Goal.ID), nil).Status(t, http.StatusOK)
+	// A deleted goal frees the exercise for a new one.
+	api.Do(h.Alice, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID, "weight_lbs": 235, "reps": 1}).
+		Status(t, http.StatusOK)
+	var list struct{ Goals []LiftGoalView }
+	api.Do(h.Bob, http.MethodGet, "/progress/goals", nil).Status(t, http.StatusOK).JSON(t, &list)
+	if len(list.Goals) != 1 || list.Goals[0].WeightLbs != 135 {
+		t.Fatalf("Bob's goals: %+v", list.Goals)
+	}
+}
+
+func TestHabitTargets_versionedBySameDayReplace(t *testing.T) {
+	h, api := progressAPI(t)
+	api.Do(h.Alice, http.MethodPost, "/progress/habit-targets", map[string]any{
+		"effective_from": "2026-11-01", "steps_per_day": 8000, "sessions_per_week": 5,
+	}).Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPost, "/progress/habit-targets", map[string]any{"steps_per_day": 9000, "sessions_per_week": 5}).
+		Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPost, "/progress/habit-targets", map[string]any{"steps_per_day": 10000, "sessions_per_week": 5, "reason": "weight flat 2 wks"}).
+		Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPost, "/progress/habit-targets", map[string]any{"sessions_per_week": 20}).
+		Status(t, http.StatusBadRequest)
+	var list struct{ Targets []HabitTarget }
+	api.Do(h.Alice, http.MethodGet, "/progress/habit-targets", nil).Status(t, http.StatusOK).JSON(t, &list)
+	if len(list.Targets) != 2 || list.Targets[0].EffectiveFrom.String() != "2026-12-07" ||
+		*list.Targets[0].StepsPerDay != 10000 || list.Targets[0].Reason != "weight flat 2 wks" ||
+		list.Targets[0].CardioMinutesPerWeek != nil {
+		t.Fatalf("targets: %+v", list.Targets)
+	}
+	api.Do(h.Bob, http.MethodGet, "/progress/habit-targets", nil).Status(t, http.StatusOK).JSON(t, &list)
+	if len(list.Targets) != 0 {
+		t.Fatalf("Bob sees %d targets", len(list.Targets))
+	}
+}
+
+func TestWeekNotes_mustStartAWeek(t *testing.T) {
+	h, api := progressAPI(t)
+	api.Do(h.Alice, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 5, "timezone": "UTC"}).Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-30", map[string]any{"diet_rating": 3}).Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-27", map[string]any{"diet_rating": 6}).Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-12-11", map[string]any{"diet_rating": 3}).Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-27", map[string]any{"diet_rating": 2}).Status(t, http.StatusOK)
+	var n struct{ Note *WeekNote }
+	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-11-27", map[string]any{"diet_rating": 4, "note": " travel "}).
+		Status(t, http.StatusOK).JSON(t, &n)
+	if n.Note == nil || *n.Note.DietRating != 4 || n.Note.Note != "travel" || n.Note.WeekStart.String() != "2026-11-27" {
+		t.Fatalf("note: %+v", n.Note)
+	}
+	var list struct{ Notes []WeekNote }
+	api.Do(h.Alice, http.MethodGet, "/progress/week-notes?from=2026-11-01&to=2026-12-31", nil).Status(t, http.StatusOK).JSON(t, &list)
+	if len(list.Notes) != 1 {
+		t.Fatalf("notes: %+v", list.Notes)
+	}
+	api.Do(h.Bob, http.MethodGet, "/progress/week-notes/2026-11-27", nil).Status(t, http.StatusOK).JSON(t, &n)
+	if n.Note != nil {
+		t.Fatalf("Bob sees Alice's note: %+v", n.Note)
+	}
+}

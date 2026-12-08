@@ -5,6 +5,7 @@ import (
 	diet "be-simpletracker/internal/core/diet"
 	media "be-simpletracker/internal/core/media"
 	money "be-simpletracker/internal/core/money"
+	"be-simpletracker/internal/core/progress"
 	tracking "be-simpletracker/internal/core/tracking"
 	workout "be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/database"
@@ -149,4 +150,6 @@ func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 
 	mediaHandler := media.NewHandler()
 	mediaHandler.RegisterRoutes(router, authMW)
+
+	progress.RegisterRoutes(router, authMW)
 }
