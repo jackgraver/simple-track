@@ -7,6 +7,7 @@ import './style.css'
 import { setUnauthorizedRedirect } from './composables/auth/session'
 import { resolveAuthSession } from './composables/auth/useAuth'
 import { queryClient } from './api/queryClient'
+import './api/workout/queries'
 import { initTheme } from './composables/useTheme'
 import { clearUserStorage } from './utils/userStorage'
 

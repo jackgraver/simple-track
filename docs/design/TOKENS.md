@@ -62,10 +62,13 @@ Overline: `text-xs font-semibold uppercase tracking-wide text-fg-muted`.
 
 ## Motion
 - `duration-100` hover and press, `duration-150` state change, `duration-250` enter and exit (lint
-  allows only these; a deliberate exception gets an inline disable with its reason). `ease-out` in,
-  `ease-in` out. A global rule clamps everything under reduced motion.
-- Overlays animate with keyframe tokens (`animate-overlay-*`, `animate-sheet-*`,
-  `animate-toast-*`), because Reka waits for the exit animation before unmounting.
+  allows only these; a deliberate exception gets an inline disable with its reason). `ease-out` in
+  and out, never `ease-in`. A global rule clamps everything under reduced motion.
+- Toasts animate with keyframe tokens (`animate-toast-*`), because Reka waits for the exit
+  animation before unmounting.
+- Slide-in panels (nav `Drawer`, `Overlay` as a sheet) use `createSlideOver`: `drawerEase`
+  (`cubic-bezier(0.32, 0.72, 0, 1)`) from a tap, a velocity-carrying spring after a flick, a fade
+  under reduced motion. Their durations and swipe thresholds are the `drawer` and `sheet` knobs.
 - JS motion (motion-v, `shared/ui/` only) takes springs from `shared/ui/motion.ts`, declared with
   `tunable(...)`: add `?tune` to a URL in `npm run dev` for live sliders, then "Copy values" into the
   defaults. `<MotionConfig reduced-motion="user">` in `App.vue` covers JS motion.

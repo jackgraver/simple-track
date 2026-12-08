@@ -18,7 +18,7 @@ func LoadByDate(ctx context.Context, date time.Time) (models.WorkoutLog, error) 
 		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return own(db).Order("position ASC, id ASC") }).
 		Preload("Cardio", own).
 		Preload("Cardios", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
-		Preload("Exercises", own).
+		Preload("Exercises", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
 		Preload("Exercises.Sets", func(db *gorm.DB) *gorm.DB { return setsInLoggedOrder(own(db)) }).
 		Preload("Exercises.Exercise").
 		Where("date = ?", date).
@@ -112,7 +112,7 @@ func GetByDateRange(ctx context.Context, start, end time.Time) ([]models.Workout
 		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return own(db).Order("position ASC, id ASC") }).
 		Preload("Cardio", own).
 		Preload("Cardios", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
-		Preload("Exercises", own).
+		Preload("Exercises", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
 		Preload("Exercises.Sets", own).
 		Preload("Exercises.Exercise").
 		Where("date >= ? AND date <= ?", start, end).

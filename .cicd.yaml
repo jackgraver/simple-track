@@ -15,6 +15,11 @@ steps:
   - name: frontend-install
     run: mise exec node@22 -- npm ci --no-audit --no-fund
     dir: frontend
+  # reuse: 6h on a check means a deploy doesn't run it again when it passed on the
+  # same source tree within 6h (in practice: the j-cicd merge trial of the PR being
+  # deployed). Only on checks whose result depends on nothing but the tree: not
+  # stamp-version or frontend-install (they leave files later stages need), and not
+  # backend-vulncheck or frontend-audit (they read advisory databases that change).
   # Postgres-backed tests run against a throwaway container and fail instead of skipping
   # (dev/ci/backend-test.sh). Needs Docker, like the e2e step. On its own, not in the
   # group: its container starting and stopping adds and removes a network interface, and
@@ -22,6 +27,7 @@ steps:
   - name: backend-test
     run: ../dev/ci/backend-test.sh
     dir: backend
+    reuse: 6h
   # Everything below runs at the same time (group: checks), so the stage takes
   # about as long as e2e. The first failure stops the rest. They share no
   # files they write: backend-test and e2e each start their own Postgres
@@ -30,6 +36,7 @@ steps:
     group: checks
     run: go vet ./... && go vet -tags e2e ./...
     dir: backend
+    reuse: 6h
   # Known vulnerabilities in reachable Go code. Fetches the tool and the vuln DB,
   # so a network outage fails the run; pinned so the step doesn't change under us.
   - name: backend-vulncheck
@@ -45,16 +52,19 @@ steps:
     group: checks
     run: mise exec node@22 -- npx eslint .
     dir: frontend
+    reuse: 6h
   - name: frontend-test
     group: checks
     run: mise exec node@22 -- npx playwright install chromium && mise exec node@22 -- npx vitest run
     dir: frontend
+    reuse: 6h
   # Playwright suite against the real stack (e2e/README.md). Blocking: a red or flaky suite stops
   # the deploy. ci.sh also records every run (npm run ci:history). Needs Docker.
   - name: e2e
     group: checks
     run: E2E_BLOCKING=1 mise exec node@22 -- ./ci.sh
     dir: e2e
+    reuse: 6h
 images:
   - name: backend
     repository: ghcr.io/jackgraver/st-backend

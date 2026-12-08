@@ -3,8 +3,11 @@
 // and restore, Esc, scroll lock and ARIA; the look, the sheet and swipe-to-close are ours.
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
 import { X } from "lucide-vue-next";
-import { computed, ref, watch } from "vue";
+import { motion, useTransform } from "motion-v";
+import { computed, watch } from "vue";
 import IconButton from "./IconButton.vue";
+import { sheet as sheetTuning } from "./motion";
+import { createSlideOver, slideOffset } from "./slideOver";
 import { useIsDesktop } from "./useIsDesktop";
 
 const open = defineModel<boolean>("open", { required: true });
@@ -30,100 +33,129 @@ function guard(e: Event) {
     if (!props.dismissible) e.preventDefault();
 }
 
-// Swipe down on the handle/header to close. A pointer handler: Reka has no sheet gesture.
-const dragY = ref(0);
-const dragging = ref(false);
-let pressed = false;
+// The sheet stays mounted while it slides out; a dialog opens and closes at once.
+let height = 0;
+const panel = createSlideOver(() => height, sheetTuning);
+watch(open, (v) => (panel.open.value = v), { immediate: true });
+watch(panel.open, (v) => (open.value = v));
+const mounted = computed(() => (sheet.value ? panel.present.value : open.value));
+
+const clamp = (p: number) => Math.min(1, Math.max(0, p));
+const sheetY = useTransform(panel.progress, (p) => slideOffset(panel, "bottom", p));
+const sheetOpacity = useTransform(panel.progress, (p) => (panel.fading.value ? clamp(p) : 1));
+const scrimOpacity = useTransform(panel.progress, clamp);
+
+// Drag the handle or header down to close. A pointer handler: Reka has no sheet gesture.
+let pointer: number | null = null;
+let dragging = false;
 let startY = 0;
-let startT = 0;
+let startShown = 0;
+let lastY = 0;
+let lastT = 0;
+let velocity = 0; // px per s, positive = downwards
 // Capture the pointer only once it moves, so a plain tap on the ✕ still clicks.
 function onDown(e: PointerEvent) {
-    if (!sheet.value || !props.dismissible) return;
-    pressed = true;
-    startY = e.clientY;
-    startT = e.timeStamp;
+    if (!sheet.value || !props.dismissible || pointer !== null) return;
+    const content = (e.currentTarget as HTMLElement).closest<HTMLElement>('[role="dialog"]');
+    if (!content) return;
+    pointer = e.pointerId;
+    height = content.offsetHeight;
+    startShown = panel.progress.get() * height;
+    startY = lastY = e.clientY;
+    lastT = e.timeStamp;
+    velocity = 0;
 }
 function onMove(e: PointerEvent) {
-    if (!pressed) return;
-    const dy = e.clientY - startY;
-    if (!dragging.value && Math.abs(dy) > 4) {
-        dragging.value = true;
+    if (e.pointerId !== pointer) return;
+    if (!dragging && Math.abs(e.clientY - startY) > 4) {
+        dragging = true;
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     }
-    if (dragging.value) dragY.value = Math.max(0, dy);
+    if (!dragging) return;
+    velocity = ((e.clientY - lastY) / Math.max(1, e.timeStamp - lastT)) * 1000;
+    lastY = e.clientY;
+    lastT = e.timeStamp;
+    panel.follow(startShown - (e.clientY - startY));
 }
 function onUp(e: PointerEvent) {
-    pressed = false;
-    if (!dragging.value) return;
-    dragging.value = false;
-    const velocity = dragY.value / Math.max(1, e.timeStamp - startT); // px per ms
-    if (dragY.value > 96 || (dragY.value > 40 && velocity > 0.6)) open.value = false;
-    else dragY.value = 0;
+    if (e.pointerId !== pointer) return;
+    pointer = null;
+    if (!dragging) return;
+    dragging = false;
+    // A finger that rested before lifting is not a fling: ignore the last move's speed.
+    const v = e.timeStamp - lastT < 80 ? velocity : 0;
+    const close =
+        Math.abs(v) > sheetTuning.flingVelocity ? v > 0 : panel.progress.get() < 1 - sheetTuning.closeShare;
+    panel.settle(!close, -v);
 }
-watch(open, (isOpen) => {
-    if (isOpen) dragY.value = 0;
-});
 </script>
 
 <template>
-    <DialogRoot v-model:open="open">
+    <DialogRoot :open="mounted" @update:open="(v) => (open = v)">
         <DialogPortal>
-            <DialogOverlay
-                class="fixed inset-0 z-overlay bg-overlay"
-                :class="sheet && 'data-[state=closed]:animate-overlay-out data-[state=open]:animate-overlay-in'"
-            />
+            <DialogOverlay as-child>
+                <motion.div
+                    class="fixed inset-0 z-overlay bg-overlay"
+                    :class="sheet && ['will-change-[opacity]', !open && 'pointer-events-none']"
+                    :style="sheet ? { opacity: scrimOpacity } : undefined"
+                />
+            </DialogOverlay>
             <DialogContent
-                class="fixed z-overlay flex flex-col overflow-hidden border border-line bg-surface text-fg shadow-overlay outline-none"
-                :class="
-                    sheet
-                        ? 'inset-x-0 bottom-0 max-h-[90dvh] rounded-t-dialog border-b-0 pb-safe data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in'
-                        : [
-                              'top-1/2 left-1/2 max-h-[80vh] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-dialog lg:top-[10vh] lg:translate-y-0',
-                              width[size],
-                          ]
-                "
-                :style="sheet ? { '--sheet-drag': `${dragY}px`, transform: dragY ? `translateY(${dragY}px)` : undefined, transition: dragging ? 'none' : 'transform 150ms ease-out' } : undefined"
+                as-child
                 @escape-key-down="guard"
                 @pointer-down-outside="guard"
                 @interact-outside="guard"
             >
-                <div
-                    v-if="sheet && dismissible"
-                    class="flex shrink-0 touch-none justify-center pt-2"
-                    @pointerdown="onDown"
-                    @pointermove="onMove"
-                    @pointerup="onUp"
-                    @pointercancel="onUp"
+                <motion.div
+                    class="fixed z-overlay flex flex-col overflow-hidden border border-line bg-surface text-fg shadow-overlay outline-none"
+                    :class="
+                        sheet
+                            ? ['inset-x-0 bottom-0 max-h-[90dvh] rounded-t-dialog border-b-0 pb-safe will-change-transform', !open && 'pointer-events-none']
+                            : [
+                                  'top-1/2 left-1/2 max-h-[80vh] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-dialog lg:top-[10vh] lg:translate-y-0',
+                                  width[size],
+                              ]
+                    "
+                    :style="sheet ? { y: sheetY, opacity: sheetOpacity } : undefined"
                 >
-                    <span aria-hidden="true" class="h-1 w-10 rounded-full bg-line-strong"></span>
-                </div>
-                <header
-                    class="flex shrink-0 items-center justify-between gap-3 px-4 py-2 lg:px-5"
-                    :class="[sheet && dismissible && 'touch-none', (description || $slots.default) && 'border-b border-line']"
-                    @pointerdown="onDown"
-                    @pointermove="onMove"
-                    @pointerup="onUp"
-                    @pointercancel="onUp"
-                >
-                    <DialogTitle class="m-0 min-w-0 flex-1 truncate text-base font-semibold">{{ title }}</DialogTitle>
-                    <IconButton v-if="dismissible" label="Close" size="sm" @click="open = false"><X /></IconButton>
-                </header>
-                <DialogDescription v-if="!description" class="sr-only">{{ title }}</DialogDescription>
-                <DialogDescription
-                    v-else
-                    class="m-0 px-4 pt-4 text-sm text-fg-muted lg:px-5"
-                    :class="$slots.default ? '' : 'pb-4'"
-                >
-                    {{ description }}
-                </DialogDescription>
-                <div v-if="$slots.default" class="min-h-0 flex-1 overflow-y-auto p-4 text-left lg:p-5"><slot /></div>
-                <footer
-                    v-if="$slots.footer"
-                    class="flex shrink-0 flex-col-reverse gap-2 border-t border-line px-4 py-3 lg:flex-row lg:px-5"
-                    :class="buttonAlign === 'center' ? 'lg:justify-center' : 'lg:justify-end'"
-                >
-                    <slot name="footer" />
-                </footer>
+                    <div
+                        v-if="sheet && dismissible"
+                        class="flex shrink-0 touch-none justify-center pt-2"
+                        @pointerdown="onDown"
+                        @pointermove="onMove"
+                        @pointerup="onUp"
+                        @pointercancel="onUp"
+                    >
+                        <span aria-hidden="true" class="h-1 w-10 rounded-full bg-line-strong"></span>
+                    </div>
+                    <header
+                        class="flex shrink-0 items-center justify-between gap-3 px-4 py-2 lg:px-5"
+                        :class="[sheet && dismissible && 'touch-none', (description || $slots.default) && 'border-b border-line']"
+                        @pointerdown="onDown"
+                        @pointermove="onMove"
+                        @pointerup="onUp"
+                        @pointercancel="onUp"
+                    >
+                        <DialogTitle class="m-0 min-w-0 flex-1 truncate text-base font-semibold">{{ title }}</DialogTitle>
+                        <IconButton v-if="dismissible" label="Close" size="sm" @click="open = false"><X /></IconButton>
+                    </header>
+                    <DialogDescription v-if="!description" class="sr-only">{{ title }}</DialogDescription>
+                    <DialogDescription
+                        v-else
+                        class="m-0 px-4 pt-4 text-sm text-fg-muted lg:px-5"
+                        :class="$slots.default ? '' : 'pb-4'"
+                    >
+                        {{ description }}
+                    </DialogDescription>
+                    <div v-if="$slots.default" class="min-h-0 flex-1 overflow-y-auto p-4 text-left lg:p-5"><slot /></div>
+                    <footer
+                        v-if="$slots.footer"
+                        class="flex shrink-0 flex-col-reverse gap-2 border-t border-line px-4 py-3 lg:flex-row lg:px-5"
+                        :class="buttonAlign === 'center' ? 'lg:justify-center' : 'lg:justify-end'"
+                    >
+                        <slot name="footer" />
+                    </footer>
+                </motion.div>
             </DialogContent>
         </DialogPortal>
     </DialogRoot>

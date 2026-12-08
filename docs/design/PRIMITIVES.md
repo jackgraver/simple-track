@@ -21,7 +21,7 @@ Checked by tests: every component is exported and rendered by a story
 
 | Primitive | Built on | Notes |
 |---|---|---|
-| `Overlay` (Dialog/Sheet) | Reka `Dialog*` | Sheet presentation, drag handle and swipe-to-close are ours |
+| `Overlay` (Dialog/Sheet) | Reka `Dialog*` + motion-v | Sheet slide via `createSlideOver`; drag handle and swipe-to-close are ours |
 | `Toast` | Reka `Toast*` | The `toast.push` API is ours |
 | `Toggle`, `Checkbox` | Reka `Switch*`, `Checkbox*` | |
 | `SegmentedControl` | Reka `ToggleGroup*` | |
@@ -29,7 +29,7 @@ Checked by tests: every component is exported and rendered by a story
 | `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width |
 | `Select` | native `<select>` | The OS picker wins on mobile |
 | `WeekCarousel`, `SlidingHighlight` | motion-v | |
-| `Drawer` | Reka `Dialog*` + motion-v | Spring slide via `createSlideOver` |
+| `Drawer` | Reka `Dialog*` + motion-v | Slide via `createSlideOver` |
 | `Sortable`, `SortableItem` | dnd-kit (`@dnd-kit/vue`) | Drag to reorder a list or grid: mouse drag, long-press on touch, the others slide aside live. `as-child` makes a `ListRow` the item; `variant="row"` for rows sharing one card (solid lift, dashed hole left behind), default `card` lifts with a shadow, `plain` only scales (style the lifted look yourself from the slot's `dragging`). Pointer only: pair it with a Move up/down menu for keyboard and screen readers |
 | everything else | ours | Plain Vue + tokens |
 

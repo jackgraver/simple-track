@@ -49,6 +49,8 @@ export type ExerciseGroup = {
     logged?: LoggedExercise;
     previous?: LoggedExercise;
     max?: LoggedExercise;
+    /** Just added: the server hasn't sent its previous/max yet, so "no history" isn't known. */
+    historyLoading?: boolean;
 };
 
 /** One block of the day's workout, in order (`GET /workout/logs/previous` -> `blocks`). */

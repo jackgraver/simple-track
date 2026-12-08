@@ -4,13 +4,14 @@
 // SlideOver (slideOver.ts) the caller creates, so a gesture elsewhere on the screen can drive it.
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
 import { motion, useTransform } from "motion-v";
-import type { SlideOver } from "./slideOver";
+import { slideOffset, type SlideOver } from "./slideOver";
 
 const props = defineProps<{ title: string; panel: SlideOver }>();
 
-// A spring carrying a fast fling can overshoot past open: hold the panel at the edge instead.
-const panelX = useTransform(props.panel.x, (v) => Math.min(0, v));
-const scrimOpacity = useTransform(props.panel.x, (v) => Math.min(1, Math.max(0, 1 + v / props.panel.width())));
+const clamp = (p: number) => Math.min(1, Math.max(0, p));
+const panelX = useTransform(props.panel.progress, (p) => slideOffset(props.panel, "left", p));
+const panelOpacity = useTransform(props.panel.progress, (p) => (props.panel.fading.value ? clamp(p) : 1));
+const scrimOpacity = useTransform(props.panel.progress, clamp);
 </script>
 
 <template>
@@ -19,16 +20,16 @@ const scrimOpacity = useTransform(props.panel.x, (v) => Math.min(1, Math.max(0, 
         <DialogPortal>
             <DialogOverlay as-child>
                 <motion.div
-                    class="fixed inset-0 z-overlay bg-overlay"
+                    class="fixed inset-0 z-overlay bg-overlay will-change-[opacity]"
                     :class="!panel.open.value && 'pointer-events-none'"
                     :style="{ opacity: scrimOpacity }"
                 />
             </DialogOverlay>
             <DialogContent as-child>
                 <motion.div
-                    class="fixed inset-y-0 left-0 z-overlay flex w-72 max-w-[85vw] flex-col overflow-hidden border-r border-line bg-surface pt-safe pb-safe text-fg shadow-overlay outline-none"
+                    class="fixed inset-y-0 left-0 z-overlay flex will-change-transform w-72 max-w-[85vw] flex-col overflow-hidden border-r border-line bg-surface pt-safe pb-safe text-fg shadow-overlay outline-none"
                     :class="!panel.open.value && 'pointer-events-none'"
-                    :style="{ x: panelX }"
+                    :style="{ x: panelX, opacity: panelOpacity }"
                 >
                     <DialogTitle class="sr-only">{{ title }}</DialogTitle>
                     <DialogDescription class="sr-only">{{ title }}</DialogDescription>

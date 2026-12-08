@@ -1,5 +1,5 @@
 import type { ComputedRef, Ref } from "vue";
-import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import type { Router } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 import { buildLoggingListQuery } from "../../composables/useLoggingRouteContext";
@@ -38,7 +38,6 @@ import {
     weightStepFor,
 } from "../domain/plates";
 import { getWeightProgression, type WeightProgression } from "../domain/weightProgression";
-import { waitForPendingSets as waitForRows, type PendingSetsResult } from "./waitForPendingSets";
 import type { SetSide } from "~/types/workout";
 import { sideStarts } from "../domain/sideStarts";
 import {
@@ -97,8 +96,6 @@ export type ExerciseLoggingSessionViewModel = {
     commitRepsFromInput: (value: number) => void;
     addNextSet: () => boolean;
     finishLogging: () => boolean;
-    /** Settles when no set is pending or one fails; "cancelled" once `signal` aborts or the session is gone. */
-    waitForPendingSets: (signal?: AbortSignal) => Promise<PendingSetsResult>;
     retrySet: (setIndex: number) => void;
     retryUnsaved: () => void;
     /** Delete the given sets that haven't saved yet (failed or still saving); resolves once they're off the list. */
@@ -681,10 +678,6 @@ export function useExerciseLoggingSession(options: {
         return true;
     };
 
-    const disposed = new AbortController();
-    if (getCurrentScope()) onScopeDispose(() => disposed.abort());
-    const waitForPendingSets = (signal?: AbortSignal) => waitForRows(() => loggedSets.value, [disposed.signal, signal]);
-
     /** Re-send a failed row: its create (with the newest values) if that failed, else its edit. */
     const runRetry = (key: string, fields?: SetFields): boolean => {
         const plan = planSetRetry(findFailedSetWrites(qc, key), fields);
@@ -842,7 +835,6 @@ export function useExerciseLoggingSession(options: {
         commitRepsFromInput,
         addNextSet,
         finishLogging,
-        waitForPendingSets,
         retrySet,
         retryUnsaved,
         discardUnsaved,

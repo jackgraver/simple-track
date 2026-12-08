@@ -28,6 +28,10 @@ export function isOfflineError(error: unknown): boolean {
     );
 }
 
+export function isUnauthorizedError(error: unknown): boolean {
+    return axios.isAxiosError(error) && error.response?.status === 401;
+}
+
 export function getApiErrorMessage(error: unknown, fallback: string): string {
     if (isOfflineError(error)) return OFFLINE_MESSAGE;
     if (axios.isAxiosError(error)) {

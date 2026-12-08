@@ -240,13 +240,12 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
       await context.setOffline(true);
       await logButton(page, 1).click();
       await expect(setRow(page, 1)).toContainText('× 8');
-      await expect(setsList(page)).toContainText('Waiting for connection');
+      await expect(setsList(page)).not.toContainText('Waiting for connection');
       expect((await db.query(`SELECT count(*)::int AS n FROM logged_sets`)).rows[0].n).toBe(0);
 
       const saved = waitForApi(page, SETS);
       await context.setOffline(false);
       await saved;
-      await expect(setsList(page)).not.toContainText('Waiting for connection');
 
       await freshReload(page);
       await expect(setRow(page, 1)).toContainText('× 8');
@@ -261,7 +260,6 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
       const gate = await e2e.hold(SETS);
       await logButton(page, 1).click();
       await gate.arrived();
-      await expect(setsList(page).getByRole('listitem')).toHaveAttribute('aria-busy', 'true');
       const deleted = waitForApi(page, 'DELETE /workout/sets/:id');
       await page.getByRole('button', { name: 'Delete set 1' }).click();
       await page.getByRole('dialog', { name: 'Confirm Delete Set 1' }).getByRole('button', { name: 'Delete', exact: true }).click();

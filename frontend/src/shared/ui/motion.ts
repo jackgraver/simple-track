@@ -49,25 +49,60 @@ const spring = (duration: number, bounce: number, velocity = 0): Transition =>
 
 export const carouselSpring = (velocity = 0): Transition => spring(carousel.duration, carousel.bounce, velocity);
 
-/** Mobile nav drawer: the slide in/out (carrying a release's velocity, px/s), and when a released
- * swipe opens it: a fling faster than `flingVelocity` px/s goes its way, otherwise it opens if more
- * than `openShare` of the panel is showing. */
+/** iOS-style drawer curve: fastest at the start, so a panel answers the tap at once and settles
+ * gently. Used for slides that start from rest (a button, Esc, a slow release). */
+export const drawerEase = [0.32, 0.72, 0, 1] as const;
+
+const openHint = (what: string) =>
+    `How long the ${what} takes to slide open from a tap, in seconds. Fast at the start, gentle at the end.`;
+const closeHint = (what: string) =>
+    `How long the ${what} takes to slide away from a tap (close button, Esc, scrim), in seconds.`;
+const releaseHint = (what: string) =>
+    `Roughly how long the ${what} takes to finish sliding after a flick, in seconds. It carries the flick's speed, so fast flicks finish sooner.`;
+const flingHint = (what: string) =>
+    `Release speed (px per second) above which the ${what} goes the way you flicked, however far it was dragged. Lower = easier to flick.`;
+
+/** Mobile nav drawer: the slides, and when a released swipe opens it: a fling faster than
+ * `flingVelocity` px/s goes its way, otherwise it opens if more than `openShare` is showing. */
 export const drawer = tunable("Nav drawer", {
-    duration: {
-        value: 0.15, min: 0.1, max: 1, step: 0.01,
-        hint: "Roughly how long the drawer takes to slide open or closed (menu button, Esc, or after you let go of a swipe), in seconds.",
-    },
-    flingVelocity: {
-        value: 400, min: 100, max: 2000, step: 10,
-        hint: "Release speed (px per second) above which the drawer goes the way you flicked, however far it was pulled. Lower = easier to flick.",
-    },
+    openDuration: { value: 0.22, min: 0.1, max: 0.6, step: 0.01, hint: openHint("drawer") },
+    closeDuration: { value: 0.18, min: 0.1, max: 0.6, step: 0.01, hint: closeHint("drawer") },
+    releaseDuration: { value: 0.2, min: 0.1, max: 0.6, step: 0.01, hint: releaseHint("drawer") },
+    flingVelocity: { value: 400, min: 50, max: 2000, step: 10, hint: flingHint("drawer") },
     openShare: {
-        value: 0.2, min: 0.2, max: 0.8, step: 0.01,
+        value: 0.2, min: 0.1, max: 0.8, step: 0.01,
         hint: "For a slow release: how much of the drawer has to be showing for it to stay open (0.2 = a fifth), otherwise it closes.",
     },
 });
-// No bounce knob: the open edge is held (an overshoot would show a gap) and a closing one is off screen.
-export const drawerSpring = (velocity = 0): Transition => spring(drawer.duration, 0, velocity);
+
+/** Bottom sheet (Overlay below `lg`): the slides, and when a released drag-down closes it: a fling
+ * faster than `flingVelocity` px/s, or a slow release with more than `closeShare` of it pulled down. */
+export const sheet = tunable("Sheet", {
+    openDuration: { value: 0.28, min: 0.1, max: 0.6, step: 0.01, hint: openHint("sheet") },
+    closeDuration: { value: 0.2, min: 0.1, max: 0.6, step: 0.01, hint: closeHint("sheet") },
+    releaseDuration: { value: 0.22, min: 0.1, max: 0.6, step: 0.01, hint: releaseHint("sheet") },
+    flingVelocity: { value: 300, min: 50, max: 2000, step: 10, hint: flingHint("sheet") },
+    closeShare: {
+        value: 0.3, min: 0.1, max: 0.8, step: 0.01,
+        hint: "For a slow release: how far the sheet has to be pulled down to close (0.3 = 30% of its height), otherwise it springs back.",
+    },
+});
+
+export type SlideTuning = Readonly<{ openDuration: number; closeDuration: number; releaseDuration: number }>;
+
+/** Reduced motion: no slide, a quick fade. */
+export const fadeDuration = 0.15;
+
+/**
+ * A panel's slide to open or closed. With no velocity (a tap, or a finger that rested before
+ * lifting) it eases on `drawerEase`; a flick hands its speed to a spring instead. No bounce: the
+ * panels are pinned to a screen edge, so an overshoot would open a gap.
+ */
+export function slideTransition(tuning: SlideTuning, toOpen: boolean, velocity = 0): Transition {
+    if (reduceMotion()) return { duration: fadeDuration, ease: "easeOut" };
+    if (velocity !== 0) return spring(tuning.releaseDuration, 0, velocity);
+    return { duration: toOpen ? tuning.openDuration : tuning.closeDuration, ease: [...drawerEase] };
+}
 
 /** Sliding highlight (desktop nav): how fast the hover and active pills move, and the press shrink. */
 export const highlight = tunable("Nav highlight", {

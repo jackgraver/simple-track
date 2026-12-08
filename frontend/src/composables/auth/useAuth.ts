@@ -11,7 +11,8 @@ import {
     setEnvironment,
     username,
 } from "~/composables/auth/session";
-import { clearUserStorage } from "~/utils/userStorage";
+import { clearOutbox } from "~/api/outbox";
+import { clearUserStorage, currentUserId } from "~/utils/userStorage";
 
 export interface AuthResponse {
     username?: string;
@@ -92,6 +93,8 @@ export function useAuth() {
             console.error("Logout error:", error);
             return false;
         } finally {
+            const user = currentUserId.value;
+            if (user !== null) void clearOutbox(user);
             queryClient.clear();
             clearUserStorage();
             markUnauthorized();
