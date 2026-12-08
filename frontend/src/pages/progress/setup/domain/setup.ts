@@ -86,12 +86,12 @@ export function isValidTimezone(tz: string): boolean {
     }
 }
 
-/** The server answers `UTC` until settings are saved, and a saved UTC looks the same. Offer the browser's zone then. */
-export function suggestTimezone(saved: string, browser: string | null): { timezone: string; fromBrowser: boolean } {
-    if (saved === 'UTC' && browser && browser !== 'UTC' && isValidTimezone(browser)) {
+/** Until settings are saved, offer the browser's zone instead of the default. */
+export function suggestTimezone(current: string, saved: boolean, browser: string | null): { timezone: string; fromBrowser: boolean } {
+    if (!saved && browser && browser !== 'UTC' && isValidTimezone(browser)) {
         return { timezone: browser, fromBrowser: true };
     }
-    return { timezone: saved, fromBrowser: false };
+    return { timezone: current, fromBrowser: false };
 }
 
 export function timezoneOptions(current: string): { label: string; value: string }[] {

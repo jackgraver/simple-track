@@ -16,6 +16,7 @@ type Settings struct {
 	UpdatedAt    time.Time `json:"-"`
 	WeekStartsOn int       `json:"week_starts_on"`
 	Timezone     string    `json:"timezone"`
+	Saved        bool      `json:"saved" gorm:"-"`
 }
 
 func (Settings) TableName() string { return "progress_settings" }

@@ -22,6 +22,7 @@ func GetSettings(ctx context.Context) (models.Settings, error) {
 	if len(rows) == 0 {
 		return DefaultSettings, nil
 	}
+	rows[0].Saved = true
 	return rows[0], nil
 }
 

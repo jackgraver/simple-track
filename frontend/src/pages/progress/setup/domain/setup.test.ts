@@ -66,10 +66,11 @@ describe('week settings', () => {
         expect(isValidTimezone('Local')).toBe(false);
     });
     it('suggests the browser zone only over the UTC default', () => {
-        expect(suggestTimezone('UTC', 'America/Toronto')).toEqual({ timezone: 'America/Toronto', fromBrowser: true });
-        expect(suggestTimezone('Europe/Paris', 'America/Toronto')).toEqual({ timezone: 'Europe/Paris', fromBrowser: false });
-        expect(suggestTimezone('UTC', null)).toEqual({ timezone: 'UTC', fromBrowser: false });
-        expect(suggestTimezone('UTC', 'Bogus/Zone')).toEqual({ timezone: 'UTC', fromBrowser: false });
+        expect(suggestTimezone('UTC', false, 'America/Toronto')).toEqual({ timezone: 'America/Toronto', fromBrowser: true });
+        expect(suggestTimezone('Europe/Paris', true, 'America/Toronto')).toEqual({ timezone: 'Europe/Paris', fromBrowser: false });
+        expect(suggestTimezone('UTC', true, 'America/Toronto')).toEqual({ timezone: 'UTC', fromBrowser: false });
+        expect(suggestTimezone('UTC', false, null)).toEqual({ timezone: 'UTC', fromBrowser: false });
+        expect(suggestTimezone('UTC', false, 'Bogus/Zone')).toEqual({ timezone: 'UTC', fromBrowser: false });
     });
     it('reads a browser timezone', () => {
         expect(typeof browserTimezone()).toBe('string');

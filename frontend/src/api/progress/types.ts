@@ -7,6 +7,8 @@ export type ProgressSettings = {
     /** 0 = Sunday … 6 = Saturday. */
     week_starts_on: number;
     timezone: string;
+    /** False until the user saves; the values are then the defaults. */
+    saved: boolean;
 };
 
 export type Phase = {

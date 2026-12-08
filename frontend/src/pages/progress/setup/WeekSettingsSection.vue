@@ -27,7 +27,7 @@ watch(
     (s) => {
         if (!s) return;
         weekStart.value = s.week_starts_on;
-        const suggestion = suggestTimezone(s.timezone, browserTimezone());
+        const suggestion = suggestTimezone(s.timezone, s.saved, browserTimezone());
         timezone.value = suggestion.timezone;
         fromBrowser.value = suggestion.fromBrowser;
     },
