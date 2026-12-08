@@ -5,6 +5,8 @@ export { default as Button } from "./Button.vue";
 export { default as IconButton } from "./IconButton.vue";
 export { default as Spinner } from "./Spinner.vue";
 export { default as ProgressRing } from "./ProgressRing.vue";
+export { default as ProgressBar } from "./ProgressBar.vue";
+export { default as Disclosure } from "./Disclosure.vue";
 export { default as Field } from "./Field.vue";
 export { default as Input } from "./Input.vue";
 export { default as Textarea } from "./Textarea.vue";

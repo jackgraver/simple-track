@@ -37,10 +37,14 @@ export function weekTiles(start: Day, today: Day | null): DayTile[] {
     });
 }
 
+/** "Dec 4": a day without its year. */
+export function shortDay(d: Day): string {
+    return formatDay(d).replace(/, \d{4}$/, '');
+}
+
 /** "Dec 4 – Dec 10". */
 export function weekRange(start: Day, end: Day): string {
-    const short = (d: Day) => formatDay(d).replace(/, \d{4}$/, '');
-    return `${short(start)} – ${short(end)}`;
+    return `${shortDay(start)} – ${shortDay(end)}`;
 }
 
 /** The week to ask for after stepping `dir` weeks from `from`; null when that is the current week. */
@@ -152,7 +156,7 @@ export function changeMarkers(changes: ProgressChange[], dates: Day[]): ChangeMa
 }
 
 export function markerLabel(m: ChangeMarker): string {
-    return `${formatDay(m.date).replace(/, \d{4}$/, '')}: ${m.items.map((i) => (i.reason ? `${i.text} (${i.reason})` : i.text)).join('; ')}`;
+    return `${shortDay(m.date)}: ${m.items.map((i) => (i.reason ? `${i.text} (${i.reason})` : i.text)).join('; ')}`;
 }
 
 export function statusTone(status: WeekStatus): 'success' | 'warn' | 'neutral' {
@@ -188,12 +192,23 @@ export function paceText(w: WeightSummary): { text: string; tone: 'success' | 'w
 
 export function weighInsText(w: WeightSummary): string {
     const n = w.weigh_ins;
-    const base = `${n} ${n === 1 ? 'weigh-in' : 'weigh-ins'} this week`;
-    return w.low_confidence ? `${base} · low confidence, weigh in more for a firmer trend` : base;
+    return `${n} this week`;
 }
 
+/** Shown under the weigh-in count when the week's rate rests on too few weigh-ins. */
+export const LOW_CONFIDENCE_TEXT = 'Too few weigh-ins this week for a firm rate.';
+
 export function finishText(w: WeightSummary): string | null {
-    return w.finish_estimate ? `Estimated finish ${formatDay(w.finish_estimate)}` : null;
+    return w.finish_estimate ? formatDay(w.finish_estimate) : null;
+}
+
+/** "4.7 lb to go" toward the phase's target weight, "Target reached", or null without a target or trend. */
+export function toGoText(w: WeightSummary, p: PhaseInfo | null): string | null {
+    if (!p || p.target_weight_lbs == null || w.trend_lbs == null) return null;
+    const gap = p.target_weight_lbs - w.trend_lbs;
+    const reached = p.kind === 'cut' ? gap >= 0 : p.kind === 'gain' ? gap <= 0 : Math.abs(gap) < 0.05;
+    if (reached) return `Target ${lb(p.target_weight_lbs)} lb reached`;
+    return `${lb(Math.abs(gap))} lb to ${lb(p.target_weight_lbs)} lb`;
 }
 
 // ---- lifts
@@ -203,11 +218,11 @@ export function setText(weight: number, reps: number): string {
 }
 
 export function bestText(l: LiftSummary): string {
-    return l.best ? `best ${setText(l.best.weight, l.best.reps)} (e1RM ${Math.round(l.best.e1rm)})` : 'no sets in the last 4 weeks';
+    return l.best ? `Best ${setText(l.best.weight, l.best.reps)} · e1RM ${Math.round(l.best.e1rm)}` : 'No sets in the last 4 weeks';
 }
 
 export function goalText(l: LiftSummary): string {
-    return `goal ${setText(l.goal_weight, l.goal_reps)} (e1RM ${Math.round(l.goal_e1rm)})`;
+    return `Goal ${setText(l.goal_weight, l.goal_reps)} · e1RM ${Math.round(l.goal_e1rm)}`;
 }
 
 export function percentText(l: LiftSummary): string {
@@ -220,7 +235,8 @@ export function liftMarkers(l: LiftSummary): Marker[] {
     const out: Marker[] = [];
     if (l.achieved) out.push({ label: l.achieved_on ? `Achieved ${formatDay(l.achieved_on)}` : 'Achieved', tone: 'success' });
     if (l.stalled) out.push({ label: 'Stalled', tone: 'warn' });
-    out.push(l.trained_this_week ? { label: 'Trained this week', tone: 'neutral' } : { label: 'Not trained this week', tone: 'neutral' });
+    if (l.holding) out.push({ label: 'Holding on the cut', tone: 'neutral' });
+    if (!l.trained_this_week && !l.achieved) out.push({ label: 'Not trained this week', tone: 'neutral' });
     return out;
 }
 
@@ -253,19 +269,48 @@ export function percentOf(value: number, target: number | null): number {
 
 export function stepsText(w: WeekSummary): string {
     if (w.steps_avg == null) return 'No steps logged';
-    return `${ratioText(w.steps_avg, w.steps_target)} avg · ${w.steps_days_logged} ${w.steps_days_logged === 1 ? 'day' : 'days'} logged`;
+    return `${ratioText(w.steps_avg, w.steps_target)} avg`;
 }
 
 export function dietCoverage(d: DietSummary): string {
-    return `logged ${d.complete_days}/${d.days_elapsed} days`;
+    return `${d.complete_days}/${d.days_elapsed} days logged`;
 }
 
-export function dietText(d: DietSummary): string[] {
-    if (!d.enough) return [`${dietCoverage(d)}`, 'Not enough data yet'];
-    const lines = [dietCoverage(d)];
-    if (d.kcal_avg != null) lines.push(`${ratioText(d.kcal_avg, d.kcal_target)} kcal avg`);
-    if (d.protein_avg != null) lines.push(`${ratioText(d.protein_avg, d.protein_target)} g protein avg`);
-    return lines;
+export type MeterRow = { label: string; text: string; value: number; target: number | null; met: boolean };
+
+/** Calorie and protein averages over the complete days, once there are enough of them. */
+export function dietRows(d: DietSummary): MeterRow[] {
+    if (!d.enough) return [];
+    const rows: MeterRow[] = [];
+    if (d.kcal_avg != null) rows.push({ label: 'Calories', text: `${ratioText(d.kcal_avg, d.kcal_target)} kcal`, value: d.kcal_avg, target: d.kcal_target, met: false });
+    if (d.protein_avg != null)
+        rows.push({ label: 'Protein', text: `${ratioText(d.protein_avg, d.protein_target)} g`, value: d.protein_avg, target: d.protein_target, met: d.protein_target != null && d.protein_avg >= d.protein_target });
+    return rows;
+}
+
+export function dietShortfallText(d: DietSummary): string | null {
+    if (d.enough) return null;
+    return 'Not enough diet data yet: a day counts once it reaches 60% of the calorie target, and 4 are needed.';
+}
+
+/** The habit rows of the week: sessions, steps and cardio against their targets. */
+export function habitRows(w: WeekSummary): MeterRow[] {
+    const met = (v: number, t: number | null) => t != null && t > 0 && v >= t;
+    return [
+        { label: 'Sessions', text: ratioText(w.sessions, w.sessions_target), value: w.sessions, target: w.sessions_target, met: met(w.sessions, w.sessions_target) },
+        { label: 'Steps', text: stepsText(w), value: w.steps_avg ?? 0, target: w.steps_target, met: met(w.steps_avg ?? 0, w.steps_target) },
+        { label: 'Cardio', text: ratioText(w.cardio_minutes, w.cardio_target, 'min'), value: w.cardio_minutes, target: w.cardio_target, met: met(w.cardio_minutes, w.cardio_target) },
+    ];
+}
+
+/** A signal's evidence, with the "Done: …" lines of actions already taken split out. */
+export function splitEvidence(evidence: string[] | null): { evidence: string[]; done: string[] } {
+    const out = { evidence: [] as string[], done: [] as string[] };
+    for (const line of evidence ?? []) {
+        if (line.startsWith('Done: ')) out.done.push(line.slice(6));
+        else out.evidence.push(line);
+    }
+    return out;
 }
 
 export function canRate(week: Pick<ProgressWeek, 'status'>): boolean {

@@ -216,6 +216,7 @@
       "achieved": false,
       "achieved_on": null,
       "stalled": false,
+      "holding": false,
       "trained_this_week": true,
       "series": [
         {

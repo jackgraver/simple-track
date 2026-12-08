@@ -14,11 +14,14 @@ func (c *calc) highlights(s Summary, lifts []liftState) []Highlight {
 	if s.Weight.OnPace != nil && *s.Weight.OnPace {
 		add("weight", "Weight: on pace")
 	}
-	var rising []string
+	var rising, holding []string
 	trained := 0
 	for _, l := range lifts {
 		if l.rising {
 			rising = append(rising, l.goal.ExerciseName)
+		}
+		if l.summary.Holding {
+			holding = append(holding, l.goal.ExerciseName)
 		}
 		if l.summary.TrainedThisWeek {
 			trained++
@@ -29,6 +32,9 @@ func (c *calc) highlights(s Summary, lifts []liftState) []Highlight {
 	}
 	if len(rising) > 0 {
 		add("lifts", "Lifts: on the up (%s)", strings.Join(rising, ", "))
+	}
+	if len(holding) > 0 {
+		add("lifts_holding", "Strength held on the cut (%s)", strings.Join(holding, ", "))
 	}
 	if len(lifts) > 0 && trained == len(lifts) {
 		add("lifts_trained", "%d/%d goal lifts trained", trained, len(lifts))

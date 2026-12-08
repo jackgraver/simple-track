@@ -106,9 +106,6 @@ func (c *calc) stalledSignals(lifts []liftState) []Signal {
 			continue
 		}
 		last, before := l.sessions[n-1].e1rm, l.sessions[n-2].e1rm
-		if c.in.Phase != nil && c.in.Phase.Kind == "cut" && last >= l.stallPrior*CutStrengthLossFrac {
-			continue
-		}
 		sig := newSignal(SignalLiftStalled, l.goal.ExerciseName+" has stalled")
 		sig.Evidence = append(sig.Evidence,
 			fmt.Sprintf("Last 2 sessions: e1RM %.0f (%s) and %.0f (%s)", before, l.sessions[n-2].date, last, l.sessions[n-1].date),

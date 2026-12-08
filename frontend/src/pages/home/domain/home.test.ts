@@ -10,7 +10,11 @@ import {
     canAct,
     bestText,
     canRate,
-    dietText,
+    dietRows,
+    dietShortfallText,
+    habitRows,
+    splitEvidence,
+    toGoText,
     finishText,
     goalText,
     liftChartData,
@@ -29,7 +33,7 @@ import {
 const lift = (over: Partial<LiftSummary> = {}): LiftSummary => ({
     goal_id: 1, exercise_id: 1, exercise_name: 'Bench', goal_weight: 225, goal_reps: 2, goal_e1rm: 240,
     best: { weight: 200, reps: 5, e1rm: 233.3, date: '2026-11-30' },
-    percent_of_goal: 97.2, achieved: false, achieved_on: null, stalled: false, trained_this_week: false, series: [],
+    percent_of_goal: 97.2, achieved: false, achieved_on: null, stalled: false, holding: false, trained_this_week: false, series: [],
     ...over,
 });
 
@@ -75,22 +79,30 @@ describe('weight', () => {
         expect(paceText(w({ on_pace: null })).text).toBe('Pace unknown');
     });
     it('low confidence and finish', () => {
-        expect(weighInsText(w({ weigh_ins: 2, low_confidence: true }))).toContain('low confidence');
-        expect(weighInsText(w({ weigh_ins: 1 }))).toBe('1 weigh-in this week');
-        expect(finishText(w({}))).toBe('Estimated finish Jan 19, 2027');
+        expect(weighInsText(w({ weigh_ins: 1 }))).toBe('1 this week');
+        expect(finishText(w({}))).toBe('Jan 19, 2027');
         expect(finishText(w({ finish_estimate: null }))).toBeNull();
+    });
+    it('distance to the target weight', () => {
+        const cut = { kind: 'cut', started_on: '2026-10-26', week_number: 7, target_rate_lbs: -0.75, target_weight_lbs: 175 } as const;
+        expect(toGoText(w({ trend_lbs: 179.74 }), cut)).toBe('4.7 lb to 175 lb');
+        expect(toGoText(w({ trend_lbs: 174.9 }), cut)).toBe('Target 175 lb reached');
+        expect(toGoText(w({ trend_lbs: 174.9 }), { ...cut, kind: 'gain', target_rate_lbs: 0.25 })).toBe('0.1 lb to 175 lb');
+        expect(toGoText(w({}), { ...cut, target_weight_lbs: null })).toBeNull();
+        expect(toGoText(w({}), null)).toBeNull();
     });
 });
 
 describe('lifts', () => {
     it('texts', () => {
-        expect(bestText(lift())).toBe('best 200×5 (e1RM 233)');
-        expect(goalText(lift())).toBe('goal 225×2 (e1RM 240)');
-        expect(bestText(lift({ best: null }))).toContain('no sets');
+        expect(bestText(lift())).toBe('Best 200×5 · e1RM 233');
+        expect(goalText(lift())).toBe('Goal 225×2 · e1RM 240');
+        expect(bestText(lift({ best: null }))).toBe('No sets in the last 4 weeks');
     });
     it('markers', () => {
         expect(liftMarkers(lift({ stalled: true })).map((m) => m.label)).toEqual(['Stalled', 'Not trained this week']);
-        expect(liftMarkers(lift({ achieved: true, achieved_on: '2026-12-01', trained_this_week: true })).map((m) => m.label)).toEqual(['Achieved Dec 1, 2026', 'Trained this week']);
+        expect(liftMarkers(lift({ achieved: true, achieved_on: '2026-12-01' })).map((m) => m.label)).toEqual(['Achieved Dec 1, 2026']);
+        expect(liftMarkers(lift({ holding: true, trained_this_week: true })).map((m) => m.label)).toEqual(['Holding on the cut']);
     });
     it('chart data aligns series on shared dates', () => {
         const a = lift({ exercise_name: 'A', series: [{ date: '2026-11-01', e1rm: 1, percent: 50 }, { date: '2026-11-08', e1rm: 1, percent: 60 }] });
@@ -112,8 +124,28 @@ describe('this week', () => {
         expect(percentOf(5, null)).toBe(0);
     });
     it('diet', () => {
-        expect(dietText(diet({}))).toEqual(['logged 4/4 days', '2,348 / 2,500 kcal avg', '152 / 180 g protein avg']);
-        expect(dietText(diet({ enough: false, complete_days: 1 }))).toEqual(['logged 1/4 days', 'Not enough data yet']);
+        expect(dietRows(diet({})).map((r) => [r.label, r.text, r.met])).toEqual([
+            ['Calories', '2,348 / 2,500 kcal', false],
+            ['Protein', '152 / 180 g', false],
+        ]);
+        expect(dietRows(diet({ protein_avg: 185 }))[1]!.met).toBe(true);
+        expect(dietRows(diet({ enough: false, complete_days: 1 }))).toEqual([]);
+        expect(dietShortfallText(diet({ enough: false }))).toContain('4 are needed');
+        expect(dietShortfallText(diet({}))).toBeNull();
+    });
+    it('habit rows mark a met target', () => {
+        const rows = habitRows({
+            sessions: 4, sessions_target: 4, steps_avg: 7406, steps_target: 8000, steps_days_logged: 4, cardio_minutes: 0, cardio_target: null, diet: diet({}),
+        });
+        expect(rows.map((r) => [r.label, r.text, r.met])).toEqual([
+            ['Sessions', '4 / 4', true],
+            ['Steps', '7,406 / 8,000 avg', false],
+            ['Cardio', '0 min', false],
+        ]);
+    });
+    it('splits the done lines out of a signal', () => {
+        expect(splitEvidence(['Averaged 5,000', 'Done: Steps target 10,000 → 6,000/day'])).toEqual({ evidence: ['Averaged 5,000'], done: ['Steps target 10,000 → 6,000/day'] });
+        expect(splitEvidence(null)).toEqual({ evidence: [], done: [] });
     });
 });
 

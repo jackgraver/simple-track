@@ -164,39 +164,41 @@ function onMenu(g: LiftGoal, i: number, key: string) {
                 <EmptyState title="No goal lifts yet" description="Pick the lifts you are working toward and a weight × reps for each." />
             </Card>
 
-            <Card class="flex flex-col gap-4">
-                <h3 class="m-0 text-base font-semibold text-fg">Add a goal</h3>
-                <form class="flex flex-col gap-4" novalidate @submit.prevent="add">
-                    <Field label="Exercise" :error="tried ? errors.exercise : undefined">
-                        <div v-if="picked" class="flex items-center justify-between gap-2 rounded-control border border-line-strong bg-surface-2 px-3 py-2 text-base text-fg lg:text-sm">
-                            <span class="truncate">{{ picked.name }}</span>
-                            <IconButton label="Choose a different exercise" size="sm" @click="picked = null"><X /></IconButton>
+            <Card>
+                <div class="flex flex-col gap-4">
+                    <h3 class="m-0 text-base font-semibold text-fg">Add a goal</h3>
+                    <form class="flex flex-col gap-4" novalidate @submit.prevent="add">
+                        <Field label="Exercise" :error="tried ? errors.exercise : undefined">
+                            <div v-if="picked" class="flex items-center justify-between gap-2 rounded-control border border-line-strong bg-surface-2 px-3 py-2 text-base text-fg lg:text-sm">
+                                <span class="truncate">{{ picked.name }}</span>
+                                <IconButton label="Choose a different exercise" size="sm" @click="picked = null"><X /></IconButton>
+                            </div>
+                            <Combobox
+                                v-else
+                                :options="options"
+                                :filter="false"
+                                :has-more="catalog.hasNextPage.value ?? false"
+                                :loading="catalog.isFetchingNextPage.value || (catalog.isPending.value && !options.length)"
+                                :stale="catalog.isSlow.value"
+                                placeholder="Search exercises…"
+                                @select="pick"
+                                @load-more="() => catalog.hasNextPage.value && catalog.fetchNextPage()"
+                                @search="(q: string) => (search = q)"
+                            />
+                        </Field>
+                        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                            <Field label="Weight" :error="tried ? errors.weight : undefined">
+                                <NumberField v-model="weight" label="goal weight" :step="5" :min="0" :max="2000" :decimals="2" unit="lb" />
+                            </Field>
+                            <Field label="Reps" :error="tried ? errors.reps : undefined">
+                                <NumberField v-model="reps" label="goal reps" :step="1" :min="1" :max="12" :decimals="0" />
+                            </Field>
                         </div>
-                        <Combobox
-                            v-else
-                            :options="options"
-                            :filter="false"
-                            :has-more="catalog.hasNextPage.value ?? false"
-                            :loading="catalog.isFetchingNextPage.value || (catalog.isPending.value && !options.length)"
-                            :stale="catalog.isSlow.value"
-                            placeholder="Search exercises…"
-                            @select="pick"
-                            @load-more="() => catalog.hasNextPage.value && catalog.fetchNextPage()"
-                            @search="(q: string) => (search = q)"
-                        />
-                    </Field>
-                    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                        <Field label="Weight" :error="tried ? errors.weight : undefined">
-                            <NumberField v-model="weight" label="goal weight" :step="5" :min="0" :max="2000" :decimals="2" unit="lb" />
-                        </Field>
-                        <Field label="Reps" :error="tried ? errors.reps : undefined">
-                            <NumberField v-model="reps" label="goal reps" :step="1" :min="1" :max="12" :decimals="0" />
-                        </Field>
-                    </div>
-                    <div class="flex lg:justify-end">
-                        <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="create.isPending.value">Add goal</Button>
-                    </div>
-                </form>
+                        <div class="flex lg:justify-end">
+                            <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="create.isPending.value">Add goal</Button>
+                        </div>
+                    </form>
+                </div>
             </Card>
         </template>
     </Section>

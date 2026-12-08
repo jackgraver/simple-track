@@ -31,7 +31,7 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
 
     await expect(page.getByRole('heading', { name: 'Cut · week 1' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Barbell Bench Press' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Signals' })).toBeVisible(); // a new user has no diet data yet
+    await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
 
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Cut · week 1' })).toBeVisible();

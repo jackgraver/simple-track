@@ -22,7 +22,7 @@ test.describe('progress: quick actions', { tag: ['@progress'] }, () => {
     await page.goto(`/home?week=${CLOSING_WEEK}`);
     await expect(page.getByText('Closing tonight', { exact: true })).toBeVisible();
 
-    const signals = page.getByRole('region', { name: 'Signals' });
+    const signals = page.getByRole('region', { name: 'Summary' });
     await expect(signals.getByRole('heading', { name: 'Steps are below target' })).toBeVisible();
     await signals.getByRole('button', { name: STEPS_ACTION }).click();
 
@@ -52,7 +52,7 @@ test.describe('progress: quick actions', { tag: ['@progress'] }, () => {
   test('applying the same target twice is a 409 and the dialog shows why', async ({ page, api }) => {
     await arrangeClosingWeek(api);
     await page.goto(`/home?week=${CLOSING_WEEK}`);
-    await page.getByRole('region', { name: 'Signals' }).getByRole('button', { name: STEPS_ACTION }).click();
+    await page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: STEPS_ACTION }).click();
 
     // Someone else applies the same target between the page loading and the confirm.
     await api.post('/progress/actions', { kind: 'steps_target', params: { steps_per_day: 6000 }, reason: 'first', week_start: CLOSING_WEEK });

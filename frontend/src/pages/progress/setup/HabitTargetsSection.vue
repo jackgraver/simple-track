@@ -83,7 +83,7 @@ function submit() {
             <Card>
                 <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
                     <p class="m-0 text-sm text-fg-muted">
-                        Leave a target empty to track nothing for it. Saving starts a new version from today; the old ones stay in the history.
+                        Leave a target empty to skip it. Saving applies from today; past weeks keep the targets they had.
                     </p>
                     <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
                         <Field label="Steps per day" :error="tried ? errors.steps : undefined">

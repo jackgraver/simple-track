@@ -74,6 +74,9 @@ func (c *calc) lift(g Goal) liftState {
 			s.Stalled = st.sessions[n-2].e1rm <= prior+1e-9 && st.sessions[n-1].e1rm <= prior+1e-9
 			st.stallPrior = prior
 		}
+		if s.Stalled && c.in.Phase != nil && c.in.Phase.Kind == "cut" && st.sessions[n-1].e1rm >= st.stallPrior*CutStrengthLossFrac {
+			s.Stalled, s.Holding = false, true
+		}
 	}
 	st.summary = s
 	return st

@@ -215,7 +215,8 @@
       "percent_of_goal": 99.7,
       "achieved": false,
       "achieved_on": null,
-      "stalled": true,
+      "stalled": false,
+      "holding": true,
       "trained_this_week": true,
       "series": [
         {
@@ -262,6 +263,7 @@
       "achieved": false,
       "achieved_on": null,
       "stalled": false,
+      "holding": false,
       "trained_this_week": true,
       "series": [
         {
@@ -319,6 +321,10 @@
     {
       "kind": "lifts",
       "text": "Lifts: on the up (Overhead Press)"
+    },
+    {
+      "kind": "lifts_holding",
+      "text": "Strength held on the cut (Barbell Bench Press)"
     },
     {
       "kind": "lifts_trained",

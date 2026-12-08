@@ -28,12 +28,13 @@ test.describe('progress: dashboard', { tag: ['@progress'] }, () => {
     await expect(page.getByRole('heading', { name: 'Cut · week 5' })).toBeVisible();
     const weight = page.getByRole('region', { name: 'Body weight' });
     await expect(weight.getByText(/^180\s*lb$/)).toBeVisible();
-    await expect(weight.getByText(/\d+ weigh-ins this week/)).toBeVisible();
+    await expect(weight.getByText(/^\d+ this week$/)).toBeVisible();
 
     const lifts = page.getByRole('region', { name: 'Goal lifts' });
     await expect(lifts.getByRole('heading', { name: 'Barbell Bench Press' })).toBeVisible();
-    await expect(lifts.getByText('best 205×3 (e1RM 226) → goal 225×2 (e1RM 240)')).toBeVisible();
-    await expect(lifts.getByText('Trained this week', { exact: true })).toBeVisible();
+    await expect(lifts.getByText('Best 205×3 · e1RM 226')).toBeVisible();
+    await expect(lifts.getByText('Goal 225×2 · e1RM 240')).toBeVisible();
+    await expect(lifts.getByText('Not trained this week', { exact: true })).toHaveCount(0);
 
     const week = page.getByRole('region', { name: 'This week' });
     await expect(week.getByText(/8,500 \/ 8,000 avg/)).toBeVisible();
@@ -62,7 +63,7 @@ test.describe('progress: dashboard', { tag: ['@progress'] }, () => {
   test('a diet rating on the current week persists across a reload', async ({ page, api }) => {
     await arrangeHistory(api);
     await openHome(page);
-    const rating = page.getByRole('group', { name: 'Diet rating' });
+    const rating = page.getByRole('group', { name: 'How was the diet this week?' });
     await expect(rating.getByRole('radio', { name: '4' })).toBeEnabled();
 
     const saved = waitForApi(page, 'PUT /progress/week-notes/:start');
@@ -71,14 +72,14 @@ test.describe('progress: dashboard', { tag: ['@progress'] }, () => {
     await expect(rating.getByRole('radio', { name: '4' })).toBeChecked();
 
     await page.reload();
-    await expect(page.getByRole('group', { name: 'Diet rating' }).getByRole('radio', { name: '4' })).toBeChecked();
+    await expect(page.getByRole('group', { name: 'How was the diet this week?' }).getByRole('radio', { name: '4' })).toBeChecked();
     expect((await api.get<{ note: { diet_rating: number } }>('/progress/week-notes/2026-01-12')).note.diet_rating).toBe(4);
   });
 
   test('a closed week cannot be rated', async ({ page, api }) => {
     await arrangeHistory(api);
     await openHome(page, `?week=${LAST_WEEK}`);
-    await expect(page.getByRole('group', { name: 'Diet rating' }).getByRole('radio', { name: '4' })).toBeDisabled();
+    await expect(page.getByRole('group', { name: 'How was the diet this week?' }).getByRole('radio', { name: '4' })).toBeDisabled();
     await expect(page.getByText('(week closed)')).toBeVisible();
   });
 });

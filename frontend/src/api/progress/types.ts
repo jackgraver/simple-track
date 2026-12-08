@@ -115,6 +115,7 @@ export type LiftSummary = {
     achieved: boolean;
     achieved_on: Day | null;
     stalled: boolean;
+    holding: boolean;
     trained_this_week: boolean;
     series: LiftPoint[] | null;
 };

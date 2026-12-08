@@ -116,6 +116,7 @@ type LiftSummary struct {
 	Achieved        bool        `json:"achieved"`
 	AchievedOn      *models.Day `json:"achieved_on"`
 	Stalled         bool        `json:"stalled"`
+	Holding         bool        `json:"holding"`
 	TrainedThisWeek bool        `json:"trained_this_week"`
 	Series          []LiftPoint `json:"series"`
 }

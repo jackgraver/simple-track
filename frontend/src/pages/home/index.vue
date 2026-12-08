@@ -7,9 +7,10 @@ import { useSetupNeeded } from "~/pages/progress/setup/useSetupNeeded";
 import { todayIn } from "~/pages/progress/setup/domain/setup";
 import type { SignalAction } from "~/api/progress/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { Button, Card, ErrorState, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { Button, ErrorState, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
 import ActionDialog from "./ActionDialog.vue";
 import GoalLifts from "./GoalLifts.vue";
+import Highlights from "./Highlights.vue";
 import PhaseHeader from "./PhaseHeader.vue";
 import SignalCard from "./SignalCard.vue";
 import ThisWeek from "./ThisWeek.vue";
@@ -91,38 +92,29 @@ function act(action: SignalAction) {
             <PhaseHeader :week="week" :today="today" :can-go-next="canGoNext" @prev="go(-1)" @next="go(1)" />
             <ErrorState v-if="shown.isError.value" compact title="Couldn't load that week" @retry="shown.refetch()" />
 
-            <Section title="Overview">
-                <Card>
-                    <ul v-if="highlights.length" class="m-0 flex list-disc flex-col gap-1 pl-5 text-sm text-fg">
-                        <li v-for="h in highlights" :key="h.text">{{ h.text }}</li>
-                    </ul>
-                    <p v-else class="m-0 text-sm text-fg-muted">Nothing to highlight yet this week.</p>
-                </Card>
-            </Section>
-
-            <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-                <div class="flex min-w-0 flex-col gap-6">
-                    <Section title="Signals">
-                        <div v-if="signals.length" class="flex flex-col gap-3">
-                            <SignalCard v-for="s in signals" :key="s.kind + s.title" :signal="s" :actions-enabled="actionsEnabled" @act="act" />
-                        </div>
-                        <Card v-else><p class="m-0 text-sm font-medium text-fg">On track</p></Card>
+            <div class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+                <div class="flex flex-col gap-6 max-lg:contents">
+                    <Section title="Body weight" class="order-2 min-w-0">
+                        <WeightCard :weight="summary!.weight" :phase="summary!.phase" :changes="changes.data.value" />
                     </Section>
-
-                    <Section title="Body weight">
-                        <WeightCard :weight="summary!.weight" :changes="changes.data.value" />
-                    </Section>
-
-                    <Section title="Goal lifts">
+                    <Section title="Goal lifts" class="order-3 min-w-0">
                         <GoalLifts :lifts="lifts" :changes="changes.data.value" />
                     </Section>
                 </div>
-                <Section title="This week" class="min-w-0">
-                    <ThisWeek :week="week" />
-                    <div v-if="!week.summary.phase" class="flex">
-                        <Button variant="secondary" to="/progress/setup">Set up progress</Button>
-                    </div>
-                </Section>
+                <div class="flex flex-col gap-6 max-lg:contents">
+                    <Section title="Summary" class="order-1 min-w-0">
+                        <div class="flex flex-col gap-3">
+                            <SignalCard v-for="s in signals" :key="s.kind + s.title" :signal="s" :actions-enabled="actionsEnabled" @act="act" />
+                            <Highlights :highlights="highlights" :on-track="!signals.length" />
+                        </div>
+                    </Section>
+                    <Section title="This week" class="order-4 min-w-0">
+                        <ThisWeek :week="week" />
+                        <div v-if="!week.summary.phase" class="flex">
+                            <Button variant="secondary" to="/progress/setup">Set up progress</Button>
+                        </div>
+                    </Section>
+                </div>
             </div>
         </div>
     </Page>

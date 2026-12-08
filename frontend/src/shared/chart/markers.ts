@@ -34,7 +34,7 @@ export const eventMarkers: Plugin<"line"> = {
         ctx.setLineDash([]);
         for (const i of o.indices) {
             ctx.beginPath();
-            ctx.arc(x.getPixelForValue(i), area.top + 3, 3, 0, Math.PI * 2);
+            ctx.arc(x.getPixelForValue(i), area.bottom, 3, 0, Math.PI * 2);
             ctx.fill();
         }
         ctx.restore();

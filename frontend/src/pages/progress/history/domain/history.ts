@@ -1,5 +1,5 @@
 import type { ProgressChange, ChangeSource, Day, Phase, ProgressWeek } from '~/api/progress/types';
-import { addDays, statusLabel } from '~/pages/home/domain/home';
+import { addDays, paceText, statusLabel, statusTone } from '~/pages/home/domain/home';
 import { kindLabel, rateLabel } from '~/pages/progress/setup/domain/setup';
 
 export const FALLBACK_WEEKS = 12;
@@ -87,6 +87,16 @@ export function weekRowSignals(week: ProgressWeek): string {
 
 export function weekRowStatus(week: ProgressWeek): string {
     return week.status === 'closing' ? 'Closing' : statusLabel(week.status);
+}
+
+export type RowBadge = { label: string; tone: 'success' | 'warn' | 'neutral' };
+
+/** The week's pace, plus its status while it is still open; a closed week needs no status badge. */
+export function weekRowBadges(week: ProgressWeek): RowBadge[] {
+    const out: RowBadge[] = [];
+    if (week.status !== 'closed') out.push({ label: weekRowStatus(week), tone: statusTone(week.status) });
+    if (week.summary.phase && week.summary.weight.on_pace != null) out.push({ label: paceText(week.summary.weight).text, tone: paceText(week.summary.weight).tone });
+    return out;
 }
 
 export function weekLink(start: Day): string {

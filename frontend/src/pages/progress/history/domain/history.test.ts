@@ -12,6 +12,7 @@ import {
     weekRowPhase,
     weekRowSessions,
     weekRowSignals,
+    weekRowBadges,
     weekRowStatus,
     weekRowWeight,
 } from './history';
@@ -80,6 +81,8 @@ describe('week rows', () => {
         expect(weekRowSignals(week({ signals: 3 }))).toBe('3 signals');
         expect(weekRowStatus(week({ status: 'closing' }))).toBe('Closing');
         expect(weekRowStatus(week())).toBe('Closed');
+        expect(weekRowBadges(week({ status: 'closing' })).map((b) => b.label)).toContain('Closing');
+        expect(weekRowBadges(week()).map((b) => b.label)).not.toContain('Closed');
     });
     it('links to the week on home', () => expect(weekLink('2026-11-27')).toBe('/home?week=2026-11-27'));
 });
