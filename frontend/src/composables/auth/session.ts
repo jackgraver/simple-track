@@ -65,13 +65,16 @@ export function notifyUnauthorized() {
     unauthorizedRedirect?.();
 }
 
-let featureDisabledHandler: (() => void) | null = null;
+let featuresChangedHandler: (() => void) | null = null;
 
-/** Called when the API refuses a request because its feature is off (see api/client.ts). */
-export function setFeatureDisabledHandler(fn: () => void) {
-    featureDisabledHandler = fn;
+/**
+ * Called when the server says the user's features changed since /auth/me: a `feature_disabled`
+ * 403, or an `X-Features` header that differs from `enabledFeatures` (see api/client.ts).
+ */
+export function setFeaturesChangedHandler(fn: () => void) {
+    featuresChangedHandler = fn;
 }
 
-export function notifyFeatureDisabled() {
-    featureDisabledHandler?.();
+export function notifyFeaturesChanged() {
+    featuresChangedHandler?.();
 }

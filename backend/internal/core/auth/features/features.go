@@ -13,8 +13,9 @@
 //
 // Gym (/workout, weight, steps) and the account pages are core: always on, not a feature.
 //
-// Adding a feature: add a Key and an entry to All (and to FeatureKey in the frontend's
-// composables/auth/features.ts). If it owns API routes, add them to routeRules. Retiring one
+// Adding a feature: add a Key and an entry to All, then regenerate the frontend's FeatureKey
+// (go test ./internal/core/auth/features -run TestFrontendFeatureKeys -update). If it owns API
+// routes, add them to routeRules. Retiring one
 // (everyone has it now): remove it here and its checks; overrides left in the database for it
 // are ignored.
 package features
@@ -133,6 +134,20 @@ func (s Set) List() []Key {
 		}
 	}
 	return out
+}
+
+// Fingerprint is List joined with commas, or "-" when nothing is on (an empty header is not sent).
+// The SPA reads it from AuthMiddleware's X-Features header and compares it with its own list.
+func (s Set) Fingerprint() string {
+	keys := s.List()
+	if len(keys) == 0 {
+		return "-"
+	}
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = string(k)
+	}
+	return strings.Join(parts, ",")
 }
 
 // Core marks routes that are always available: not behind a feature.

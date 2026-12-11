@@ -313,18 +313,25 @@ rolled out. Gym (`/workout`, weight, steps), profile and the account pages are c
   pattern maps to a feature by prefix (`features.ForRoute`); off gives **403 with
   `code: "feature_disabled"`**. A route no rule covers is refused (500), and
   `cmd/server`'s `TestEveryRouteHasAFeature` fails first, so a new module can't ship ungated.
+  `TestEveryGatedRouteEnforcesItsFeature` then sends every gated route a request as a user with
+  its feature off (403) and on (not refused), so routes mounted without `AuthMiddleware` fail too.
   Checks inside a route: `auth.HasFeature(ctx, key)`.
 - **SPA**: `/auth/me` (and login/setup) return the resolved `features` list, so no extra request.
-  Routes set `meta.feature` (inherited by children); the router guard sends users without it to
-  `/gym` and the nav hides it. A `feature_disabled` 403 mid-session re-reads `/auth/me`. This is
-  only cosmetic: the server is the enforcement.
+  Each module's routes are wrapped in `featureRoutes(key, [...])` (`frontend/src/router/routes.ts`),
+  which sets `meta.feature`; `routes.test.ts` fails if a page under a module's path lacks it. The
+  router guard sends users without it to `/gym` and the nav hides it. Every authenticated response
+  carries `X-Features` (the enabled keys joined with commas, `-` for none); when it differs from
+  the SPA's list, or on a `feature_disabled` 403, the SPA re-reads `/auth/me`, so a change shows on
+  the next request in every open tab. This is only cosmetic: the server is the enforcement.
 - **Admin**: Settings → Users → a user's menu → Features: Default / On / Off per feature
   (`PUT /admin/users/:id/features/:feature`, `{"value": "on"|"off"|"default"}`), one key at a
   time in SQL so concurrent edits don't clobber each other. Each change is a `feature_changed`
   audit event.
-- Adding a feature: a `Key` and an entry in `features.All`, its route prefixes in `routeRules`, the
-  key in `FeatureKey` (`frontend/src/composables/auth/features.ts`) and `meta.feature` on its
-  routes. Retiring one: remove all of those; leftover overrides are ignored.
+- Adding a feature: a `Key` and an entry in `features.All`, its route prefixes in `routeRules`,
+  then regenerate the SPA's `FeatureKey` (`frontend/src/composables/auth/featureKeys.gen.ts`:
+  `go test ./internal/core/auth/features -run TestFrontendFeatureKeys -update`; the test fails
+  while it is stale), its paths in `router/routes.test.ts` and a `featureRoutes` group for its
+  pages. Retiring one: remove all of those; leftover overrides are ignored.
 - Not handled yet: offline writes queued (`api/outbox`) for a feature switched off meanwhile get
   the 403 on replay.
 

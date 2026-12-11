@@ -39,4 +39,16 @@ test('admin switches finances off for a user -> hidden and refused for them', { 
   const refused = await page.request.get('/api/money/accounts');
   expect(refused.status()).toBe(403);
   expect((await refused.json()).code).toBe('feature_disabled');
+
+  // The admin switches it back on: Ava's next API response carries a different X-Features, so
+  // the SPA re-reads /auth/me and the nav shows Finances again without a reload.
+  await page.evaluate(() => ((window as unknown as { stillHere: boolean }).stillHere = true));
+  const { rows: ids } = await db.query(`SELECT id FROM users WHERE username = 'ava'`);
+  await api.put(`/admin/users/${ids[0].id}/features/finances`, { value: 'default' });
+  const refreshed = page.waitForResponse((r) => r.url().endsWith('/api/auth/me') && r.ok());
+  await nav.getByRole('link', { name: 'Weight Log' }).click();
+  await refreshed;
+  if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
+  await expect(page.getByRole('navigation', { name: 'Main' }).first()).toContainText('Contribution Room');
+  expect(await page.evaluate(() => (window as unknown as { stillHere?: boolean }).stillHere)).toBe(true);
 });
