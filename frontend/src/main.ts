@@ -4,8 +4,9 @@ import { router } from './router'
 import App from './App.vue'
 import '@fontsource-variable/plus-jakarta-sans/wght.css'
 import './style.css'
-import { setUnauthorizedRedirect } from './composables/auth/session'
-import { resolveAuthSession } from './composables/auth/useAuth'
+import { setFeatureDisabledHandler, setUnauthorizedRedirect } from './composables/auth/session'
+import { hasFeature } from './composables/auth/features'
+import { refreshAuthSession, resolveAuthSession } from './composables/auth/useAuth'
 import { queryClient } from './api/queryClient'
 import './api/workout/queries'
 import { initTheme } from './composables/useTheme'
@@ -38,6 +39,13 @@ setUnauthorizedRedirect(() => {
     name: 'signin',
     query: { redirect: router.currentRoute.value.fullPath },
   })
+})
+
+// The API refused a request because an admin switched one of this user's features off since
+// /auth/me: pick up the new list (the nav drops it) and leave the page if it's now off.
+setFeatureDisabledHandler(async () => {
+  await refreshAuthSession()
+  if (!hasFeature(router.currentRoute.value.meta.feature)) void router.replace({ name: 'gym' })
 })
 
 initTheme()

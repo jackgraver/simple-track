@@ -68,11 +68,11 @@ func serve(t *testing.T, cookie string) (int, meBody) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(database.Middleware(usersDB))
-	r.GET("/x", AuthMiddleware(usersDB), func(c *gin.Context) {
+	r.GET("/workout/x", AuthMiddleware(usersDB), func(c *gin.Context) {
 		u := MustUser(c.Request.Context())
 		c.JSON(http.StatusOK, gin.H{"id": u.ID, "username": u.Username, "admin": u.IsAdmin, "gin_user": c.GetString("username")})
 	})
-	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req := httptest.NewRequest(http.MethodGet, "/workout/x", nil)
 	if cookie != "" {
 		req.AddCookie(&http.Cookie{Name: AuthTokenCookieName, Value: cookie})
 	}
@@ -356,7 +356,7 @@ func TestAuthMiddleware_crossSiteWritesRefused(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(database.Middleware(usersDB))
-	r.Any("/x", AuthMiddleware(usersDB), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	r.Any("/workout/x", AuthMiddleware(usersDB), func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	cases := []struct {
 		method, site string
 		want         int
@@ -370,7 +370,7 @@ func TestAuthMiddleware_crossSiteWritesRefused(t *testing.T) {
 		{http.MethodGet, "cross-site", http.StatusNoContent}, // reads aren't state-changing
 	}
 	for _, tc := range cases {
-		req := httptest.NewRequest(tc.method, "/x", strings.NewReader("{}"))
+		req := httptest.NewRequest(tc.method, "/workout/x", strings.NewReader("{}"))
 		req.AddCookie(&http.Cookie{Name: AuthTokenCookieName, Value: tok})
 		if tc.site != "" {
 			req.Header.Set("Sec-Fetch-Site", tc.site)

@@ -125,12 +125,22 @@ func (h *Harness) Run(u User, fn func(ctx context.Context) error) error {
 
 // Router builds an API like cmd/server's: database.Middleware on the app pool, then
 // auth.AuthMiddleware, then the routes register adds to the group (mounted at "/").
+//
+// AuthMiddleware refuses routes with no feature rule (features.ForRoute), so the group's paths
+// must be real top-level ones (/diet, /media). For a module mounted deeper in cmd/server, use
+// RouterAt.
 func (h *Harness) Router(register func(g *gin.RouterGroup)) *API {
+	return h.RouterAt("", register)
+}
+
+// RouterAt is Router with the group mounted at prefix, where cmd/server mounts it (e.g.
+// "/tracking" for the tracking modules). Requests name paths relative to it, as with Router.
+func (h *Harness) RouterAt(prefix string, register func(g *gin.RouterGroup)) *API {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(gin.Recovery(), database.Middleware(h.App))
-	register(r.Group("/", auth.AuthMiddleware(h.App)))
-	return &API{t: h.t, engine: r}
+	register(r.Group(prefix+"/", auth.AuthMiddleware(h.App)))
+	return &API{t: h.t, engine: r, prefix: prefix}
 }
 
 // Engine is Router for modules that register on the engine itself and take the auth middleware
@@ -147,6 +157,7 @@ func (h *Harness) Engine(register func(r *gin.Engine, authMiddleware gin.Handler
 type API struct {
 	t      testing.TB
 	engine *gin.Engine
+	prefix string // RouterAt's prefix, added to every request path
 }
 
 // Response is a recorded response.
@@ -174,7 +185,7 @@ func (a *API) Do(u User, method, path string, body any) *Response {
 		}
 		r = bytes.NewReader(buf)
 	}
-	req := httptest.NewRequest(method, path, r)
+	req := httptest.NewRequest(method, a.prefix+path, r)
 	if r != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

@@ -298,6 +298,36 @@ CREATE POLICY owner ON water_logs
   the setup endpoint.
 - Passkeys (WebAuthn) are a later add-on; the setup link becomes how a first passkey is registered.
 
+### Feature toggles
+
+Per-user switches for whole modules (diet, grocery, finances, media) and for new features being
+rolled out. Gym (`/workout`, weight, steps), profile and the account pages are core: always on.
+
+- **Registry in code** (`internal/core/auth/features`): every feature with its default. The
+  `users.feature_overrides` jsonb column (migration 0030) holds only where a user differs from the
+  default, e.g. `{"finances": false}`. Changing a default in code reaches every user without an
+  override for it; users explicitly set On or Off keep that. Unknown keys are ignored. Admins have
+  every feature.
+- **Enforced in `AuthMiddleware`**, from the `users` row it already loads on every request, so it
+  costs no query and a change applies on the user's next request (no sign-out). Each route
+  pattern maps to a feature by prefix (`features.ForRoute`); off gives **403 with
+  `code: "feature_disabled"`**. A route no rule covers is refused (500), and
+  `cmd/server`'s `TestEveryRouteHasAFeature` fails first, so a new module can't ship ungated.
+  Checks inside a route: `auth.HasFeature(ctx, key)`.
+- **SPA**: `/auth/me` (and login/setup) return the resolved `features` list, so no extra request.
+  Routes set `meta.feature` (inherited by children); the router guard sends users without it to
+  `/gym` and the nav hides it. A `feature_disabled` 403 mid-session re-reads `/auth/me`. This is
+  only cosmetic: the server is the enforcement.
+- **Admin**: Settings → Users → a user's menu → Features: Default / On / Off per feature
+  (`PUT /admin/users/:id/features/:feature`, `{"value": "on"|"off"|"default"}`), one key at a
+  time in SQL so concurrent edits don't clobber each other. Each change is a `feature_changed`
+  audit event.
+- Adding a feature: a `Key` and an entry in `features.All`, its route prefixes in `routeRules`, the
+  key in `FeatureKey` (`frontend/src/composables/auth/features.ts`) and `meta.feature` on its
+  routes. Retiring one: remove all of those; leftover overrides are ignored.
+- Not handled yet: offline writes queued (`api/outbox`) for a feature switched off meanwhile get
+  the 403 on replay.
+
 ### Rules for new code
 
 Enforced by tests (`internal/database/{guard,rules,ownerkit_pg}_test.go`,

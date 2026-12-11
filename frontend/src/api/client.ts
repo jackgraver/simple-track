@@ -1,6 +1,7 @@
 import axios, { type AxiosRequestConfig } from 'axios';
 import { config } from '~/config/env';
-import { markUnauthorized, notifyUnauthorized } from '~/composables/auth/session';
+import { markUnauthorized, notifyFeatureDisabled, notifyUnauthorized } from '~/composables/auth/session';
+import { FEATURE_DISABLED_CODE } from '~/composables/auth/features';
 
 export const api = axios.create({
     baseURL: config.apiBase,
@@ -68,6 +69,9 @@ api.interceptors.response.use(
             if (!isAuthCredentialRequest(reqUrl)) {
                 notifyUnauthorized();
             }
+        }
+        if (error.response?.status === 403 && error.response.data?.code === FEATURE_DISABLED_CODE) {
+            notifyFeatureDisabled();
         }
         return Promise.reject(error);
     },

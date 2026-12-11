@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 
@@ -24,6 +25,8 @@ type UserSummary struct {
 	LinkExpiresAt *time.Time `json:"link_expires_at"`
 	LinkPurpose   *string    `json:"link_purpose"`
 	LastLoginAt   *time.Time `json:"last_login_at"`
+	// FeatureOverrides: where the user differs from the feature defaults.
+	FeatureOverrides features.Overrides `json:"feature_overrides"`
 }
 
 // ListUsers returns every live user, oldest first. Needs the admin identity (the setup-token
@@ -31,7 +34,7 @@ type UserSummary struct {
 func ListUsers(ctx context.Context, now time.Time) ([]UserSummary, error) {
 	var rows []UserSummary
 	err := database.From(ctx).Raw(`
-SELECT u.id, u.username, u.is_admin, u.password <> '' AS has_password, u.created_at, u.disabled_at,
+SELECT u.id, u.username, u.is_admin, u.password <> '' AS has_password, u.created_at, u.disabled_at, u.feature_overrides,
        t.expires_at AS link_expires_at, t.purpose AS link_purpose,
        (SELECT max(e.created_at) FROM auth_events e WHERE e.user_id = u.id AND e.event IN ?) AS last_login_at
 FROM users u
@@ -60,6 +63,25 @@ func bumpUser(ctx context.Context, id uint, fields map[string]any) (models.User,
 	fields["token_version"] = gorm.Expr("token_version + 1")
 	fields["updated_at"] = clock.Now()
 	res := database.From(ctx).Model(&models.User{}).Where("id = ?", id).Updates(fields)
+	if res.Error != nil {
+		return models.User{}, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return models.User{}, gorm.ErrRecordNotFound
+	}
+	return FindUserByID(ctx, id)
+}
+
+// SetFeatureOverride sets the user's override for key (on or off), or removes it (nil) so the
+// default applies. One key at a time, in SQL, so concurrent changes to other keys aren't lost.
+// Sessions are untouched: AuthMiddleware reads the row on every request.
+func SetFeatureOverride(ctx context.Context, id uint, key features.Key, on *bool) (models.User, error) {
+	expr := gorm.Expr("feature_overrides - ?::text", string(key))
+	if on != nil {
+		expr = gorm.Expr("feature_overrides || jsonb_build_object(?::text, ?::boolean)", string(key), *on)
+	}
+	res := database.From(ctx).Model(&models.User{}).Where("id = ?", id).
+		Updates(map[string]any{"feature_overrides": expr, "updated_at": clock.Now()})
 	if res.Error != nil {
 		return models.User{}, res.Error
 	}

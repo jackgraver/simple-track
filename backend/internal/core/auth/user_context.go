@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 
+	"be-simpletracker/internal/core/auth/features"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -12,6 +14,8 @@ type User struct {
 	ID       uint
 	Username string
 	IsAdmin  bool
+	// Features are the user's resolved features, from the same row.
+	Features features.Set
 }
 
 type userContextKey struct{}
@@ -55,4 +59,12 @@ func MustUser(ctx context.Context) User {
 		panic("auth.MustUser: no user on the context (route not behind AuthMiddleware?)")
 	}
 	return user
+}
+
+// HasFeature reports whether the request's user has key on. False without a signed-in user.
+// AuthMiddleware already refuses whole routes whose feature is off; use this for features
+// inside a route (a new section of a page's response, say).
+func HasFeature(ctx context.Context, key features.Key) bool {
+	user, ok := CurrentUser(ctx)
+	return ok && user.Features.Has(key)
 }

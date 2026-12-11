@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, START_LOCATION } from "vue-router";
 import type { RouteRecordRaw } from "vue-router";
 import { authStatus, isAdmin } from "~/composables/auth/session";
+import { hasFeature, type FeatureKey } from "~/composables/auth/features";
 import { resolveAuthSession } from "~/composables/auth/useAuth";
 import { isExpiredLoggingResume, loadLastRoute, saveLastRoute } from "~/utils/lastRoute";
 import { dietQueries } from "~/api/diet/queries";
@@ -24,6 +25,11 @@ declare module "vue-router" {
         public?: boolean;
         /** Admin only; others are sent home (the API refuses them anyway). */
         admin?: boolean;
+        /**
+         * The feature this page belongs to; users without it are sent home (the API refuses them
+         * anyway). Child routes inherit it (vue-router merges meta down the matched records).
+         */
+        feature?: FeatureKey;
         /** Multi-column workspace: wider desktop content column (`spacing-content-wide`). */
         wide?: boolean;
         /**
@@ -58,6 +64,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import("~/pages/diet/index.vue"),
         meta: {
             breadcrumb: "Diet",
+            feature: "diet",
             queries: (to) => [dietQueries.day(parseDietDayOffsetQuery(to.query.offset))],
         },
         children: [
@@ -173,7 +180,7 @@ const routes: RouteRecordRaw[] = [
         path: "/grocery",
         name: "grocery",
         component: () => import("~/pages/grocery/index.vue"),
-        meta: { breadcrumb: "Grocery", queries: () => [trackingQueries.groceryItems()] },
+        meta: { breadcrumb: "Grocery", feature: "grocery", queries: () => [trackingQueries.groceryItems()] },
     },
     {
         path: "/finances",
@@ -181,6 +188,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import("~/pages/finances/index.vue"),
         meta: {
             breadcrumb: "Finances",
+            feature: "finances",
             queries: () => [moneyQueries.accounts(false), moneyQueries.netWorth()],
         },
     },
@@ -188,13 +196,13 @@ const routes: RouteRecordRaw[] = [
         path: "/finances/accounts/:id(\\d+)",
         name: "finance-account",
         component: () => import("~/pages/finances/account.vue"),
-        meta: { breadcrumb: "Account" },
+        meta: { breadcrumb: "Account", feature: "finances" },
     },
     {
         path: "/finances/rules",
         name: "finance-rules",
         component: () => import("~/pages/finances/rules.vue"),
-        meta: { breadcrumb: "Contribution room" },
+        meta: { breadcrumb: "Contribution room", feature: "finances" },
     },
     {
         path: "/finances/config",
@@ -210,6 +218,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import("~/pages/media/index.vue"),
         meta: {
             breadcrumb: "Media",
+            feature: "media",
             // Same default filters as the page, so the keys match.
             queries: () => [mediaQueries.list({ sort: "updated" }), mediaQueries.stats()],
         },
@@ -218,13 +227,13 @@ const routes: RouteRecordRaw[] = [
         path: "/media/new",
         name: "media-new",
         component: () => import("~/pages/media/[id].vue"),
-        meta: { breadcrumb: "Add media" },
+        meta: { breadcrumb: "Add media", feature: "media" },
     },
     {
         path: "/media/:id(\\d+)",
         name: "media-detail",
         component: () => import("~/pages/media/[id].vue"),
-        meta: { breadcrumb: "Media item" },
+        meta: { breadcrumb: "Media item", feature: "media" },
     },
     {
         path: "/auth/signin",
@@ -316,6 +325,8 @@ router.beforeEach(async (to, from) => {
         return { name: "signin", query: { redirect: to.fullPath } };
     }
     if (to.meta.admin && !isAdmin.value) return { name: "gym" };
+    // Gym is core, so it is always a safe place to send a user without the page's feature.
+    if (!hasFeature(to.meta.feature)) return { name: "gym" };
     // App start: begin the landing page's queries while its component chunk loads (redirects are
     // already applied here, so `/` warms the gym day and `/media` warms nothing day-related).
     if (from === START_LOCATION) prefetchRoute(queryClient, to);

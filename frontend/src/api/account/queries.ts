@@ -1,7 +1,16 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { computed } from "vue";
 import { isAdmin } from "~/composables/auth/session";
-import { createSetupLink, createUser, fetchAuthEvents, fetchUsers, setUserDisabled } from "./api";
+import {
+    createSetupLink,
+    createUser,
+    fetchAuthEvents,
+    fetchUsers,
+    setUserDisabled,
+    setUserFeature,
+    type AdminUsersResponse,
+    type FeatureSetting,
+} from "./api";
 import { CALLER_TOASTS } from "~/api/queryClient";
 
 export const accountKeys = {
@@ -10,7 +19,22 @@ export const accountKeys = {
 };
 
 export function useAdminUsers() {
-    return useQuery({ queryKey: accountKeys.users, queryFn: fetchUsers, enabled: computed(() => isAdmin.value) });
+    return useQuery({
+        queryKey: accountKeys.users,
+        queryFn: fetchUsers,
+        select: (r: AdminUsersResponse) => r.users,
+        enabled: computed(() => isAdmin.value),
+    });
+}
+
+/** The feature registry; same request and cache entry as useAdminUsers. */
+export function useFeatureCatalog() {
+    return useQuery({
+        queryKey: accountKeys.users,
+        queryFn: fetchUsers,
+        select: (r: AdminUsersResponse) => r.features,
+        enabled: computed(() => isAdmin.value),
+    });
 }
 
 export function useAuthEvents() {
@@ -47,6 +71,16 @@ export function useSetUserDisabled() {
     return useMutation({
         meta: CALLER_TOASTS, // settings/users toasts the error
         mutationFn: ({ id, disabled }: { id: number; disabled: boolean }) => setUserDisabled(id, disabled),
+        onSettled: invalidate,
+    });
+}
+
+export function useSetUserFeature() {
+    const invalidate = useInvalidateAccounts();
+    return useMutation({
+        meta: CALLER_TOASTS, // FeaturesOverlay toasts the error
+        mutationFn: ({ id, feature, value }: { id: number; feature: string; value: FeatureSetting }) =>
+            setUserFeature(id, feature, value),
         onSettled: invalidate,
     });
 }

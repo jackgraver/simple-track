@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/core/auth/services"
@@ -62,17 +63,20 @@ func Register(c *gin.Context, service *services.AuthService, cookie CookieConfig
 	}
 
 	setAuthCookie(c, cookie, result.Token)
-	c.JSON(http.StatusCreated, AuthResponse{
-		User:        result.User,
-		Username:    result.User.Username,
-		Environment: currentEnvironment(),
-	})
+	c.JSON(http.StatusCreated, newAuthResponse(result.User))
 }
 
 type AuthResponse struct {
 	User        models.User `json:"user"`
 	Username    string      `json:"username"`
 	Environment string      `json:"environment"`
+	// Features are the user's enabled features (features.Key), for the SPA to hide what the
+	// server would refuse anyway.
+	Features []features.Key `json:"features"`
+}
+
+func newAuthResponse(user models.User) AuthResponse {
+	return AuthResponse{User: user, Username: user.Username, Environment: currentEnvironment(), Features: user.Features().List()}
 }
 
 // LoginRequest: max lengths only bound the body; a password over 72 bytes simply fails
@@ -154,11 +158,7 @@ func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, p
 	setAuthCookie(c, cookie, result.Token)
 	protection.RecordSuccess(clientIP, result.User.Username)
 	protection.LogAttempt(c.Request.Context(), "success", clientIP, result.User.Username, true)
-	c.JSON(http.StatusOK, AuthResponse{
-		User:        result.User,
-		Username:    result.User.Username,
-		Environment: currentEnvironment(),
-	})
+	c.JSON(http.StatusOK, newAuthResponse(result.User))
 }
 
 // recordLoginFailure audits a failed login: the account if the username exists, never the
@@ -184,11 +184,7 @@ func GetCurrentUser(c *gin.Context, service *services.AuthService, userID uint) 
 		respondUserLookupError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"user":        user,
-		"username":    user.Username,
-		"environment": currentEnvironment(),
-	})
+	c.JSON(http.StatusOK, newAuthResponse(user))
 }
 
 // updateProfileRequest: send any of the fields; each one present is updated.
