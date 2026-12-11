@@ -1,13 +1,14 @@
 import { onScopeDispose, type Ref } from "vue";
 import { drawerTuning } from "~/shared/ui";
+import { ownsHorizontalSwipe, lockAxis, type StyleOf, type SwipeTarget } from "./swipeStart";
 import { useNavDrawer } from "./useNavDrawer";
 
-const EDGE = 24; // px from the left edge where a swipe can start
-const LOCK = 8; // px of travel before we decide the gesture is horizontal
+const styleOf: StyleOf = (el) => getComputedStyle(el as unknown as Element);
 
 /**
- * Swipe from the left edge to reveal the nav drawer (it follows the finger), swipe left anywhere
- * on the open drawer or its scrim to hide it. A panel that is still sliding can be caught by
+ * Swipe right anywhere on the page to reveal the nav drawer (it follows the finger), swipe left
+ * anywhere on the open drawer or its scrim to hide it. The left screen edge stays with the system's
+ * swipe-back, and anything that handles horizontal swipes itself keeps them (see swipeStart.ts). A panel that is still sliding can be caught by
  * touching it. On release it springs open or closed from where it is, carrying the finger's speed.
  * Touch only, below `lg` only.
  */
@@ -16,7 +17,7 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
 
     let tracking = false;
     let locked = false;
-    let fromClosed = false; // the panel was fully hidden: its edge tracks the finger
+    let fromClosed = false;
     let startOffset = 0;
     let startX = 0;
     let startY = 0;
@@ -30,10 +31,11 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
         const w = panel.size();
         const shown = panel.present.value ? w * panel.progress.get() : 0; // visible px of the panel
         if (!panel.open.value) {
-            // Closed or sliding out: the edge, or the part of the panel still on screen. Never
-            // under another overlay (sheet, dialog).
-            if (t.clientX > Math.max(EDGE, shown)) return;
+            // Never under another overlay (sheet, dialog), and a fully hidden panel leaves the
+            // screen edge to swipe-back.
             if (!panel.present.value && document.querySelector('[role="dialog"]')) return;
+            if (shown <= 0 && t.clientX < drawerTuning.edgeGuard) return;
+            if (t.clientX > shown && ownsHorizontalSwipe(e.target as unknown as SwipeTarget, styleOf)) return;
         }
         tracking = true;
         locked = false;
@@ -52,11 +54,13 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
         const dy = t.clientY - startY;
         const w = panel.size();
         if (!locked) {
-            if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return;
+            // Opening from the page asks for a clearly sideways swipe, so diagonal scrolls stay scrolls.
+            const axis = lockAxis(dx, dy, drawerTuning.lockDistance, fromClosed ? drawerTuning.lockRatio : 1);
+            if (axis === "wait") return;
             // Vertical (scrolling), or pushing a settled panel further than it goes: not ours.
             const pastOpen = dx > 0 && startOffset >= -0.5;
             const pastClosed = dx < 0 && startOffset <= -w + 0.5;
-            if (Math.abs(dy) > Math.abs(dx) || pastOpen || pastClosed) {
+            if (axis === "other" || pastOpen || pastClosed) {
                 tracking = false;
                 return;
             }
@@ -67,7 +71,7 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
         velocity = ((t.clientX - lastX) / dt) * 1000;
         lastX = t.clientX;
         lastT = e.timeStamp;
-        panel.follow(fromClosed ? t.clientX : w + startOffset + dx);
+        panel.follow(w + startOffset + dx);
     }
 
     function onEnd(e: TouchEvent) {

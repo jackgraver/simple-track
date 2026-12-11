@@ -73,6 +73,18 @@ export const drawer = tunable("Nav drawer", {
         value: 0.2, min: 0.1, max: 0.8, step: 0.01,
         hint: "For a slow release: how much of the drawer has to be showing for it to stay open (0.2 = a fifth), otherwise it closes.",
     },
+    edgeGuard: {
+        value: 24, min: 0, max: 60, step: 1,
+        hint: "Px at the left screen edge where a swipe never opens the drawer, left to the system's swipe-back.",
+    },
+    lockDistance: {
+        value: 10, min: 4, max: 30, step: 1,
+        hint: "How far (px) the finger moves before the swipe is judged sideways (drawer) or not (scroll).",
+    },
+    lockRatio: {
+        value: 1.5, min: 1, max: 3, step: 0.1,
+        hint: "Opening from the page: how much more sideways than vertical the swipe must be. Higher = diagonal scrolls never open it.",
+    },
 });
 
 /** Bottom sheet (Overlay below `lg`): the slides, and when a released drag-down closes it: a fling
