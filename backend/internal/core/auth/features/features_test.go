@@ -113,3 +113,13 @@ func TestOverridesRoundTrip(t *testing.T) {
 		t.Fatalf("Scan(nil) = %v, %v; want empty map", fromNull, err)
 	}
 }
+
+func TestFingerprint(t *testing.T) {
+	withRegistry(t, []Feature{{Key: "a"}, {Key: "b"}, {Key: "c"}})
+	if got := (Set{"c": true, "a": true}).Fingerprint(); got != "a,c" {
+		t.Fatalf("Fingerprint = %q, want registry order a,c", got)
+	}
+	if got := (Set{}).Fingerprint(); got != "-" {
+		t.Fatalf("empty Fingerprint = %q, want -", got)
+	}
+}

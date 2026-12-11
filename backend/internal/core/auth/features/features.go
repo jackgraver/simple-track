@@ -136,6 +136,20 @@ func (s Set) List() []Key {
 	return out
 }
 
+// Fingerprint is List joined with commas, or "-" when nothing is on (an empty header is not sent).
+// The SPA reads it from AuthMiddleware's X-Features header and compares it with its own list.
+func (s Set) Fingerprint() string {
+	keys := s.List()
+	if len(keys) == 0 {
+		return "-"
+	}
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = string(k)
+	}
+	return strings.Join(parts, ",")
+}
+
 // Core marks routes that are always available: not behind a feature.
 const Core Key = ""
 

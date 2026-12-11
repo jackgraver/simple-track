@@ -23,6 +23,14 @@ type gateBody struct {
 // serveRoute sends a GET for path (a route pattern with no params) through AuthMiddleware.
 func serveRoute(t *testing.T, path, cookie string) (int, gateBody) {
 	t.Helper()
+	rec := serveRouteRec(t, path, cookie)
+	var body gateBody
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	return rec.Code, body
+}
+
+func serveRouteRec(t *testing.T, path, cookie string) *httptest.ResponseRecorder {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(database.Middleware(usersDB))
@@ -31,9 +39,7 @@ func serveRoute(t *testing.T, path, cookie string) (int, gateBody) {
 	req.AddCookie(&http.Cookie{Name: AuthTokenCookieName, Value: cookie})
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
-	var body gateBody
-	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	return rec.Code, body
+	return rec
 }
 
 func setOverrides(t *testing.T, db *gorm.DB, user models.User, o features.Overrides) {
@@ -107,5 +113,28 @@ func TestHasFeature(t *testing.T) {
 	}
 	if HasFeature(t.Context(), features.Diet) {
 		t.Fatal("no user: no features")
+	}
+}
+
+func TestAuthMiddleware_featuresHeaderFollowsOverrides(t *testing.T) {
+	t.Setenv("APP_ENV", "prod")
+	db := setupUsers(t)
+	user := createUser(t, db, "first", false)
+	tok := tokenFor(t, user)
+
+	all := features.Resolve(false, nil).Fingerprint()
+	if got := serveRouteRec(t, "/workout/logs", tok).Header().Get(FeaturesHeader); got != all {
+		t.Fatalf("defaults: %s = %q, want %q", FeaturesHeader, got, all)
+	}
+	setOverrides(t, db, user, features.Overrides{features.Media: false})
+	want := features.Resolve(false, features.Overrides{features.Media: false}).Fingerprint()
+	if want == all {
+		t.Fatal("fingerprint should change when a feature goes off")
+	}
+	if got := serveRouteRec(t, "/workout/logs", tok).Header().Get(FeaturesHeader); got != want {
+		t.Fatalf("media off: %s = %q, want %q", FeaturesHeader, got, want)
+	}
+	if got := serveRouteRec(t, "/media/stats", tok).Header().Get(FeaturesHeader); got != want {
+		t.Fatalf("the 403 carries it too: %s = %q, want %q", FeaturesHeader, got, want)
 	}
 }

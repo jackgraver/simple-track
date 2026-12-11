@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"time"
 
+	"be-simpletracker/internal/core/auth"
+
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 )
@@ -49,6 +51,7 @@ func corsMiddleware(origins []string) gin.HandlerFunc {
 	cfg := cors.Config{
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization"},
+		ExposeHeaders:    []string{auth.FeaturesHeader},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}

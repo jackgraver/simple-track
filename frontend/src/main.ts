@@ -4,7 +4,7 @@ import { router } from './router'
 import App from './App.vue'
 import '@fontsource-variable/plus-jakarta-sans/wght.css'
 import './style.css'
-import { setFeatureDisabledHandler, setUnauthorizedRedirect } from './composables/auth/session'
+import { setFeaturesChangedHandler, setUnauthorizedRedirect } from './composables/auth/session'
 import { hasFeature } from './composables/auth/features'
 import { refreshAuthSession, resolveAuthSession } from './composables/auth/useAuth'
 import { queryClient } from './api/queryClient'
@@ -41,9 +41,9 @@ setUnauthorizedRedirect(() => {
   })
 })
 
-// The API refused a request because an admin switched one of this user's features off since
-// /auth/me: pick up the new list (the nav drops it) and leave the page if it's now off.
-setFeatureDisabledHandler(async () => {
+// An admin changed this user's features since /auth/me (a feature_disabled 403 or a changed
+// X-Features header): pick up the new list (the nav follows) and leave the page if it's now off.
+setFeaturesChangedHandler(async () => {
   await refreshAuthSession()
   if (!hasFeature(router.currentRoute.value.meta.feature)) void router.replace({ name: 'gym' })
 })
