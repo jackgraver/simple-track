@@ -1,4 +1,7 @@
+import type { FeatureKey } from "./featureKeys.gen";
 import { enabledFeatures } from "./session";
+
+export type { FeatureKey };
 
 /**
  * Per-user feature toggles. The server owns them: the registry and defaults are in
@@ -8,8 +11,6 @@ import { enabledFeatures } from "./session";
  *
  * Gym, weight, steps and the account pages are core (no feature).
  */
-export type FeatureKey = "diet" | "grocery" | "finances" | "media";
-
 /** The `code` of the API's 403 for a disabled feature (auth.FeatureDisabledCode). */
 export const FEATURE_DISABLED_CODE = "feature_disabled";
 
