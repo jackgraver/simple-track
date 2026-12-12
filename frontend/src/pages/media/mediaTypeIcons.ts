@@ -1,5 +1,5 @@
 import { Book, BookImage, Disc3, Film, Gamepad2, Podcast, Shapes, Sparkles, Tv, type LucideIcon } from "lucide-vue-next";
-import type { MediaType } from "~/api/media/api";
+import type { MediaType } from "~/api/media/types";
 
 export const MEDIA_TYPE_ICONS: Record<MediaType, LucideIcon> = {
     movie: Film,

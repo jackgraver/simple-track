@@ -1,7 +1,7 @@
 import { ref, watch, type Ref } from "vue";
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine } from "lucide-vue-next";
-import type { MediaItem, MediaListParams } from "~/api/media/api";
-import { useReorderPlannedMedia } from "~/api/media/queries";
+import type { MediaItem, MediaListParams } from "~/api/media/types";
+import { useReorderPlannedMedia } from "~/api/media/mutations";
 import type { MenuItem } from "~/shared/ui";
 
 type RankMenuKey = "top" | "up" | "down" | "bottom";

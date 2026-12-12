@@ -9,7 +9,7 @@ import {
     type MediaListParams,
     type MediaStatus,
     type MediaType,
-} from "~/api/media/api";
+} from "~/api/media/types";
 import { mediaQueries, useMediaList, useMediaStats } from "~/api/media/queries";
 import { useQueryClient } from "@tanstack/vue-query";
 import { Ellipsis, GripVertical } from "lucide-vue-next";

@@ -1,5 +1,3 @@
-import { apiClient } from "~/api/client";
-
 export const MEDIA_TYPES = [
     "movie",
     "tv",
@@ -11,6 +9,7 @@ export const MEDIA_TYPES = [
     "podcast",
     "other",
 ] as const;
+
 export type MediaType = (typeof MEDIA_TYPES)[number];
 
 export const MEDIA_STATUSES = [
@@ -20,6 +19,7 @@ export const MEDIA_STATUSES = [
     "on_hold",
     "dropped",
 ] as const;
+
 export type MediaStatus = (typeof MEDIA_STATUSES)[number];
 
 export const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
@@ -141,64 +141,6 @@ export type MediaStats = {
     completed_this_year: number;
 };
 
-export async function listMedia(params: MediaListParams = {}) {
-    const response = await apiClient.get<{ items: MediaItem[] }>("/media", {
-        params,
-    });
-    return response.data.items;
-}
-
-export async function getMedia(id: number) {
-    const response = await apiClient.get<{ item: MediaItem }>(`/media/${id}`);
-    return response.data.item;
-}
-
-export async function createMedia(payload: MediaInput) {
-    const response = await apiClient.post<{ item: MediaItem }>("/media", payload);
-    return response.data.item;
-}
-
-export async function updateMedia(id: number, payload: MediaPersonalInput) {
-    const response = await apiClient.patch<{ item: MediaItem }>(
-        `/media/${id}`,
-        payload,
-    );
-    return response.data.item;
-}
-
-export async function deleteMedia(id: number) {
-    await apiClient.delete(`/media/${id}`);
-}
-
-/** Rank planned saves, top first. A subset (a filtered view) swaps among the places it already holds. */
-export async function reorderPlannedMedia(ids: number[]) {
-    await apiClient.put("/media/planned/order", { ids });
-}
-
-export async function searchCatalog(q: string, type?: MediaType, signal?: AbortSignal) {
-    const response = await apiClient.get<{ items: CatalogEntry[] }>("/media/catalog", {
-        params: { q, type },
-        signal,
-    });
-    return response.data.items;
-}
-
-/** Save an existing catalog entry to your list (status "planned"). Returns your save. */
-export async function saveCatalogItem(catalogId: number) {
-    const response = await apiClient.post<{ item: MediaItem }>(`/media/catalog/${catalogId}/save`);
-    return response.data.item;
-}
-
-export async function updateCatalogItem(catalogId: number, payload: MediaCatalogInput) {
-    const response = await apiClient.patch<{ item: CatalogEntry }>(`/media/catalog/${catalogId}`, payload);
-    return response.data.item;
-}
-
-export async function getMediaStats() {
-    const response = await apiClient.get<{ stats: MediaStats }>("/media/stats");
-    return response.data.stats;
-}
-
 /** Media types that have an online lookup source. */
 export const LOOKUP_TYPES: ReadonlySet<MediaType> = new Set<MediaType>([
     "movie",
@@ -228,19 +170,3 @@ export type LookupResult = {
     cover_url: string;
     length: number | null;
 };
-
-export async function lookupMedia(type: MediaType, q: string) {
-    const response = await apiClient.get<{ results: LookupResult[] }>(
-        "/media/lookup",
-        { params: { type, q } },
-    );
-    return response.data.results;
-}
-
-export async function lookupMediaDetails(source: string, id: string) {
-    const response = await apiClient.get<{ result: LookupResult }>(
-        "/media/lookup/details",
-        { params: { source, id } },
-    );
-    return response.data.result;
-}

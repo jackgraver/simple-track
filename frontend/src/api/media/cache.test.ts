@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { MediaItem } from "./api";
+import type { MediaItem } from "./types";
 import { patchItem, patchList, replaceInList, revertItem, revertList } from "./cache";
 
 const item = (ID: number, over: Partial<MediaItem> = {}): MediaItem => ({

@@ -1,33 +1,31 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { useQueryClient } from "@tanstack/vue-query";
 import {
+    type CatalogEntry,
     LOOKUP_SOURCE_LABELS,
     LOOKUP_TYPES,
-    lookupMedia,
-    lookupMediaDetails,
+    type LookupResult,
     MEDIA_STATUS_LABELS,
     MEDIA_STATUSES,
     MEDIA_TYPE_LABELS,
     MEDIA_TYPES,
-    type LookupResult,
-    type CatalogEntry,
     type MediaCatalogInput,
     type MediaItem,
     type MediaPersonalInput,
     type MediaStatus,
     type MediaType,
-} from "~/api/media/api";
+} from "~/api/media/types";
+import { mediaQueries, useCatalogSearch, useMediaItem } from "~/api/media/queries";
 import {
-    useCatalogSearch,
     useCreateMedia,
     useDeleteMedia,
-    useMediaItem,
     useQuickUpdateMedia,
     useSaveCatalogItem,
     useUpdateCatalogItem,
     useUpdateMedia,
-} from "~/api/media/queries";
+} from "~/api/media/mutations";
 import { getApiErrorMessage } from "~/api/httpError";
 import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { useDialog } from "~/composables/dialog/useDialog";
@@ -54,6 +52,7 @@ import {
 import StarRating from "./StarRating.vue";
 
 const route = useRoute();
+const queryClient = useQueryClient();
 const router = useRouter();
 const { confirm } = useDialog();
 
@@ -164,7 +163,7 @@ async function runLookup() {
     isLookingUp.value = true;
     lookupError.value = "";
     try {
-        lookupResults.value = await lookupMedia(form.type, q);
+        lookupResults.value = await queryClient.fetchQuery(mediaQueries.lookup(form.type, q));
     } catch (error) {
         lookupResults.value = [];
         lookupError.value = getApiErrorMessage(error, "Lookup failed");
@@ -177,7 +176,7 @@ async function applyLookup(result: LookupResult) {
     if (applyingId.value) return;
     applyingId.value = result.external_id;
     try {
-        const d = await lookupMediaDetails(result.source, result.external_id);
+        const d = await queryClient.fetchQuery(mediaQueries.lookupDetails(result.source, result.external_id));
         // Overwrite descriptive fields only; status, rating, thoughts and
         // dates are yours. Nothing is saved until you press Save.
         Object.assign(form, {
