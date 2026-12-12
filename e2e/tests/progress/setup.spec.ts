@@ -160,7 +160,8 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await page.getByRole('button', { name: 'Next' }).click();
 
     await expect(page.getByText('170 lb · 10 lb to lose')).toBeVisible();
-    await page.getByRole('radio', { name: /^Aggressive/ }).click();
+    await page.getByText('Aggressive', { exact: true }).click();
+    await expect(page.getByRole('radio', { name: /^Aggressive/ })).toBeChecked();
     await expect(page.getByText('About 1,000 kcal/day below maintenance')).toBeVisible();
     await expect(page.getByText('About 5 weeks to 170 lb at this pace')).toBeVisible();
     const started = waitForApi(page, 'POST /progress/phases');
