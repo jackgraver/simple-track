@@ -10,6 +10,7 @@ import type {
     ExerciseInput,
     ExerciseSearchPage,
     ExerciseSettings,
+    Frequency,
     LoggedExercise,
     LogSetBody,
     LogSetResponse,
@@ -85,6 +86,15 @@ export async function createPlanBlock(
     body: CreatePlanBlockBody,
 ): Promise<{ plan: WorkoutPlan; block: PlanBlock }> {
     return apiPOST<{ plan: WorkoutPlan; block: PlanBlock }>(`/workout/plans/${planId}/blocks`, body);
+}
+
+export async function setPlanExerciseFrequency(
+    planId: number,
+    blockId: number,
+    exerciseId: number,
+    frequency: Frequency,
+): Promise<{ plan: WorkoutPlan }> {
+    return apiPATCH<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/blocks/${blockId}/exercises/${exerciseId}`, { frequency });
 }
 
 export async function updatePlanBlock(

@@ -2,11 +2,12 @@
 import { computed, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { Dumbbell, HeartPulse, Layers, PartyPopper, Plus, StretchHorizontal } from "lucide-vue-next";
-import type { BlockType, Exercise, LogBlock } from "~/api/workout/types";
+import type { BlockType, Exercise, LogBlock, NotDueItem } from "~/api/workout/types";
 import { Button, Card, EmptyState, Menu, type MenuItem } from "~/shared/ui";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import { blockSettled, blockStarted, blockTypeLabel, blockWorkDone, buildBlockSteps, nextBlockIndex, onlyBlock } from "../domain/blocks";
 import LogBlockSection from "./LogBlockSection.vue";
+import { notDueLine } from "~/pages/gym/plans/domain/frequency";
 
 const props = defineProps<{
     workoutName: string;
@@ -15,6 +16,7 @@ const props = defineProps<{
     routineOf?: Record<number, string>;
     setupRoute?: RouteLocationRaw | null;
     addingBlock?: boolean;
+    notDue?: NotDueItem[];
 }>();
 
 const emit = defineEmits<{
@@ -179,6 +181,7 @@ const finishLabel = computed(() => (started.value && !allDone.value ? "Finish wo
                 @set-mobility="(checked: string[]) => emit('set-mobility', b.id, checked)"
                 @set-mobility-items="(items: string[]) => emit('set-mobility-items', b.id, items)"
             />
+            <p v-if="notDue?.length" class="m-0 pt-3 text-sm text-fg-subtle">Not this session: {{ notDueLine(notDue) }}</p>
             <div class="flex justify-center pt-3">
                 <Menu :items="blockTypeItems" align="center" @select="addBlock">
                     <Button variant="ghost" :loading="addingBlock">

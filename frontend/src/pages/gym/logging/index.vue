@@ -92,6 +92,7 @@ const openCardio = (blockId: number) => {
             :routine-of="routineOf"
             :setup-route="setupRoute"
             :adding-block="addingBlock"
+            :not-due="data?.not_due"
             @open-exercise="openExercise"
             @open-cardio="openCardio"
             @add-exercise="addExerciseToBlock"
