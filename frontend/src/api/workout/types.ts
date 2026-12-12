@@ -198,7 +198,6 @@ export type WorkoutLogsPreviousResponse = {
     blocks: LogBlock[];
 };
 
-/** A saved log block as the block endpoints return it (without its exercises and cardio). */
 export type SavedLogBlock = Omit<LogBlock, "exercises" | "planned_cardio" | "cardio">;
 
 export type LogSetResponse = { exercise: LoggedExercise; set: LoggedSet; created: boolean; first_set_of_day: boolean };
@@ -230,7 +229,6 @@ export type WorkoutTimingOpts = {
     before: string | null;
 };
 
-/** One logged set in an exercise's history (`GET /workout/exercises/progression/:id`). */
 export type ProgressionEntry = {
     date: string;
     weight: number;

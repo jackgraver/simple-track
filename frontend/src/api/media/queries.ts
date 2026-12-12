@@ -27,7 +27,6 @@ export const mediaQueries = {
             queryFn: getMediaStats,
             staleTime: STALE.default,
         }),
-    /** Online lookup by title; the edit page fetches it on demand. */
     lookup: (type: MediaType, q: string) =>
         queryOptions({
             queryKey: mediaKeys.lookup(type, q),

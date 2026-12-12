@@ -72,7 +72,6 @@ export function useDeleteBalance() {
     });
 }
 
-/** Create an account (with its opening balance), or save an existing one's settings. Resolves to its id. */
 export function useSaveAccount() {
     return useMoneyMutation(
         async (v: { id: number | null; settings: AccountSettings; opening_balance: number | null; balance_date: string }) => {

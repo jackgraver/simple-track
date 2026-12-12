@@ -27,8 +27,6 @@ import type {
     WorkoutTimingStats,
 } from "./types";
 
-// ── Programs and plans ──
-
 export async function getWorkoutPrograms(): Promise<{ programs: WorkoutProgram[] }> {
     return apiGET<{ programs: WorkoutProgram[] }>("/workout/programs");
 }
@@ -115,8 +113,6 @@ export async function unassignPlanDay(planId: number, dayOfWeek: number): Promis
     return apiDELETE<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/assign-day`, { params: { day_of_week: dayOfWeek } });
 }
 
-// ── Exercise library ──
-
 export async function searchExercises(
     o: { q: string; limit?: number; offset?: number; exclude?: readonly number[] },
     signal?: AbortSignal,
@@ -139,8 +135,6 @@ export async function saveExerciseSettings(id: number, settings: ExerciseSetting
 export async function getExerciseProgression(id: number): Promise<{ progression: ProgressionEntry[] }> {
     return apiGET<{ progression: ProgressionEntry[] }>(`/workout/exercises/progression/${id}`);
 }
-
-// ── A day's log ──
 
 /** The day's workout; the offset is derived from the date when the request is sent. */
 export async function getWorkoutDay(date: string): Promise<WorkoutLogsPreviousResponse> {
@@ -203,8 +197,6 @@ export async function replaceLoggedExercise(exercise: Omit<LoggedExercise, "sets
     return (await apiPOST<{ exercise: LoggedExercise }>("/workout/exercises/log", { type: "logged", exercise })).exercise;
 }
 
-// ── Sets ──
-
 export async function logSet(body: LogSetBody): Promise<LogSetResponse> {
     return apiPOST<LogSetResponse>("/workout/sets", body);
 }
@@ -217,8 +209,6 @@ export async function updateSet(ref: string, body: Record<string, unknown>): Pro
 export async function deleteSet(ref: string): Promise<DeleteSetResponse> {
     return apiDELETE<DeleteSetResponse>(`/workout/sets/${encodeURIComponent(ref)}`);
 }
-
-// ── Log blocks ──
 
 const blockUrl = (id: number) => `/workout/logs/blocks/${id}`;
 

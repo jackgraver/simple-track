@@ -1,4 +1,3 @@
-/** The session payload of /auth/me, /auth/login, /auth/register and /auth/setup. */
 export interface AuthResponse {
     username?: string;
     environment?: string;
