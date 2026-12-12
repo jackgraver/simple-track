@@ -44,12 +44,11 @@ test.describe('gym cadence', { tag: ['@gym'] }, () => {
     await page.goto(`/gym/plans/${PPL}/days/${LEGS_PLAN}`);
     await page.getByRole('button', { name: /Leg Curl/, expanded: false }).click();
     const saved = waitForApi(page, 'PATCH /workout/plans/:id/blocks/:blockId/exercises/:exerciseId');
-    const more = page.getByRole('button', { name: 'Increase sessions for Leg Curl' });
-    await more.click();
-    await more.click();
-    await expect(page.getByText('Sessions 1, 4, 7, … of this routine')).toBeVisible();
+    await page.getByRole('group', { name: 'How often Leg Curl comes up' }).getByText('Every 3rd session').click();
     await saved;
-    await expect(page.getByRole('listitem').filter({ hasText: 'Leg Curl' })).toContainText('Every 3rd session');
+    await expect(page.getByLabel('Next time')).toHaveValue('0');
+    await expect(page.getByLabel('Next time').locator('option:checked')).toHaveText('Next session');
+    await expect(page.getByRole('listitem').filter({ hasText: 'Leg Curl' })).toContainText('Every 3rd session · next session');
 
     const notDue = page.getByText(/^Not this session:/);
     const sessions: [string, number, string | null][] = [
@@ -60,6 +59,36 @@ test.describe('gym cadence', { tag: ['@gym'] }, () => {
     ];
     for (const [date, offset, line] of sessions) {
       await page.goto(offset === 0 ? '/gym/logging' : `/gym/logging?offset=${offset}`);
+      await expect(page.getByRole('heading', { level: 1, name: 'Legs' })).toBeVisible();
+      if (line) {
+        await expect(notDue).toHaveText(line);
+        await expect(page.getByText('3 exercises', { exact: true })).toBeVisible();
+      } else {
+        await expect(page.getByText('4 exercises', { exact: true })).toBeVisible();
+        await expect(notDue).toHaveCount(0);
+      }
+      const lifts = (await api.logBlocks(date)).find((b) => b.type === 'lifts');
+      await api.setLogBlockDone(lifts!.id);
+    }
+  });
+
+  test('a first-session-of-the-month exercise is in the month\'s first session only', async ({ page, api }) => {
+    await page.goto(`/gym/plans/${PPL}/days/${LEGS_PLAN}`);
+    await page.getByRole('button', { name: /Leg Press/, expanded: false }).click();
+    const saved = waitForApi(page, 'PATCH /workout/plans/:id/blocks/:blockId/exercises/:exerciseId');
+    await page.getByRole('group', { name: 'How often Leg Press comes up' }).getByText('First session of the month').click();
+    await saved;
+    await expect(page.getByLabel('Next time')).toHaveCount(0);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Leg Press' })).toContainText('First session of the month · this month');
+
+    const notDue = page.getByText(/^Not this session:/);
+    const sessions: [string, number, string | null][] = [
+      ['2026-01-01', 14, null],
+      ['2026-01-08', 7, 'Not this session: Leg Press (next month)'],
+      ['2026-02-05', -21, null],
+    ];
+    for (const [date, offset, line] of sessions) {
+      await page.goto(`/gym/logging?offset=${offset}`);
       await expect(page.getByRole('heading', { level: 1, name: 'Legs' })).toBeVisible();
       if (line) {
         await expect(notDue).toHaveText(line);
