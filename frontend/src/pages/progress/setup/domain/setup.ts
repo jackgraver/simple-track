@@ -19,9 +19,6 @@ export function rateLabel(rate: number): string {
     return `${rate < 0 ? '−' : '+'}${n} lb/wk`;
 }
 
-/** Weekly paces offered for a cut or gain, slowest first. A custom rate is always allowed. */
-export const PACE_PRESETS: Record<'cut' | 'gain', number[]> = { cut: [-1, -1.5, -2], gain: [0.1, 0.25, 0.5] };
-
 /** A target this close to the trend weight is a maintain. */
 export const MAINTAIN_WITHIN_LBS = 2;
 
@@ -63,6 +60,37 @@ export const STRENGTH_GOALS: { value: StrengthGoal; label: string; short: string
     { value: 'hold', label: 'Hold', short: 'Hold', hint: 'Stalls are fine; a drop of more than 5% gets flagged.' },
     { value: 'progress', label: 'Keep progressing', short: 'Progress', hint: 'Stalls get flagged, and each goal lift gets a projected date.' },
 ];
+
+export type PlanPreset = { id: string; label: string; short: string; rate: number; strength: StrengthGoal; hint: string };
+
+/** Named pace + strength combinations per kind, in the order offered. The middle one is the default. */
+export const PLAN_PRESETS: Record<PhaseKind, PlanPreset[]> = {
+    cut: [
+        { id: 'aggressive', label: 'Aggressive cut', short: 'Aggressive', rate: -2, strength: 'accept_loss', hint: '2 lb a week. Some strength loss is OK.' },
+        { id: 'moderate', label: 'Moderate cut', short: 'Moderate', rate: -1.5, strength: 'hold', hint: '1.5 lb a week while holding strength.' },
+        { id: 'minimal', label: 'Minimal cut', short: 'Minimal', rate: -1, strength: 'progress', hint: '1 lb a week while lifts keep climbing.' },
+    ],
+    gain: [
+        { id: 'lean', label: 'Lean gain', short: 'Lean', rate: 0.1, strength: 'progress', hint: '0.1 lb a week: barely above maintenance, lifts climbing.' },
+        { id: 'moderate', label: 'Moderate gain', short: 'Moderate', rate: 0.25, strength: 'progress', hint: '0.25 lb a week, lifts climbing.' },
+        { id: 'fast', label: 'Fast gain', short: 'Fast', rate: 0.5, strength: 'progress', hint: '0.5 lb a week for faster strength, with more fat.' },
+    ],
+    maintain: [
+        { id: 'recomp', label: 'Recomp', short: 'Recomp', rate: 0, strength: 'progress', hint: 'Hold weight while lifts keep climbing.' },
+        { id: 'maintain', label: 'Maintain', short: 'Maintain', rate: 0, strength: 'hold', hint: 'Hold weight and strength.' },
+        { id: 'break', label: 'Break', short: 'Break', rate: 0, strength: 'accept_loss', hint: 'Time off or a deload: some strength loss is OK.' },
+    ],
+};
+
+export function defaultPlan(kind: PhaseKind): PlanPreset {
+    return PLAN_PRESETS[kind][1]!;
+}
+
+/** The named plan a phase matches, e.g. "Aggressive cut", or null for a custom one. */
+export function planLabel(p: Pick<Phase, 'kind' | 'target_rate_lbs' | 'strength_goal'>): string | null {
+    const strength = p.strength_goal ?? defaultStrengthFor(p.kind);
+    return PLAN_PRESETS[p.kind].find((x) => x.rate === p.target_rate_lbs && x.strength === strength)?.label ?? null;
+}
 
 export const STRENGTH_OPTIONS = STRENGTH_GOALS.map((g) => ({ value: g.value, label: g.short }));
 

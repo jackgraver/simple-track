@@ -12,7 +12,8 @@ import {
     kindForTarget,
     isValidTimezone,
     movedGoalIds,
-    PACE_PRESETS,
+    PLAN_PRESETS,
+    planLabel,
     phasePreview,
     phaseSpan,
     rateLabel,
@@ -28,9 +29,19 @@ import {
 } from './setup';
 
 describe('rates', () => {
-    it('offers presets with the right sign', () => {
-        expect(PACE_PRESETS.cut.every((r) => r < 0)).toBe(true);
-        expect(PACE_PRESETS.gain.every((r) => r > 0)).toBe(true);
+    it('offers plans whose rate fits the kind', () => {
+        expect(PLAN_PRESETS.cut.every((p) => p.rate < 0)).toBe(true);
+        expect(PLAN_PRESETS.gain.every((p) => p.rate > 0 && p.strength === 'progress')).toBe(true);
+        expect(PLAN_PRESETS.maintain.every((p) => p.rate === 0)).toBe(true);
+        for (const kind of ['cut', 'gain', 'maintain'] as const) {
+            for (const p of PLAN_PRESETS[kind]) expect(hasErrors(validatePhase({ kind, rate: p.rate, targetWeight: null }))).toBe(false);
+        }
+    });
+    it('names a phase that matches a plan', () => {
+        expect(planLabel({ kind: 'cut', target_rate_lbs: -2, strength_goal: 'accept_loss' })).toBe('Aggressive cut');
+        expect(planLabel({ kind: 'cut', target_rate_lbs: -1.5, strength_goal: null })).toBe('Moderate cut');
+        expect(planLabel({ kind: 'maintain', target_rate_lbs: 0, strength_goal: 'progress' })).toBe('Recomp');
+        expect(planLabel({ kind: 'cut', target_rate_lbs: -0.75, strength_goal: null })).toBeNull();
     });
     it('labels with a sign', () => {
         expect(rateLabel(-0.75)).toBe('−0.75 lb/wk');
@@ -79,7 +90,7 @@ describe('goal-first phase', () => {
 
 describe('validatePhase', () => {
     it('accepts the defaults', () => {
-        for (const [kind, rate] of [['cut', PACE_PRESETS.cut[0]!], ['gain', PACE_PRESETS.gain[0]!], ['maintain', 0]] as const) {
+        for (const [kind, rate] of [['cut', -1], ['gain', 0.25], ['maintain', 0]] as const) {
             expect(hasErrors(validatePhase({ kind, rate, targetWeight: null }))).toBe(false);
         }
     });

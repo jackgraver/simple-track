@@ -13,7 +13,7 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByRole('button', { name: 'Cut', exact: true }).click();
     const started = waitForApi(page, 'POST /progress/phases');
-    await page.getByRole('button', { name: 'Start cut phase' }).click();
+    await page.getByRole('button', { name: 'Start moderate cut' }).click();
     await started;
 
     await page.getByRole('combobox', { name: 'Search exercises…' }).fill('Bench');
@@ -128,7 +128,7 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByRole('button', { name: 'Maintain', exact: true }).click();
     const started = waitForApi(page, 'POST /progress/phases');
-    await page.getByRole('button', { name: 'Start maintain phase' }).click();
+    await page.getByRole('button', { name: 'Start maintain', exact: true }).click();
     await started;
     await expect(toast(page, 'Maintain phase started')).toBeVisible();
 
@@ -147,11 +147,11 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await page.getByRole('dialog').getByRole('button', { name: 'End phase' }).click();
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByRole('button', { name: 'Maintain', exact: true }).click();
-    await page.getByRole('button', { name: 'Start maintain phase' }).click();
+    await page.getByRole('button', { name: 'Start maintain', exact: true }).click();
     await expect(toast(page, 'Maintain phase started')).toBeVisible();
   });
 
-  test('setup page: a target below the trend starts a cut with the chosen pace and strength goal', async ({ page, api }) => {
+  test('setup page: a target below the trend offers cut plans, and the aggressive one saves its pace and strength goal', async ({ page, api }) => {
     await logWeights(api, '2026-01-01', '2026-01-15', 180);
     await page.goto('/progress/setup');
     const target = page.getByLabel('Where do you want your weight to be?');
@@ -160,15 +160,14 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await page.getByRole('button', { name: 'Next' }).click();
 
     await expect(page.getByText('170 lb · 10 lb to lose')).toBeVisible();
-    await page.getByRole('button', { name: '1.5', exact: true }).click();
-    await page.getByRole('button', { name: 'Some loss', exact: true }).click();
-    await expect(page.getByText('About 750 kcal/day below maintenance')).toBeVisible();
-    await expect(page.getByText('About 7 weeks to 170 lb at this pace')).toBeVisible();
+    await page.getByRole('radio', { name: /^Aggressive/ }).click();
+    await expect(page.getByText('About 1,000 kcal/day below maintenance')).toBeVisible();
+    await expect(page.getByText('About 5 weeks to 170 lb at this pace')).toBeVisible();
     const started = waitForApi(page, 'POST /progress/phases');
-    await page.getByRole('button', { name: 'Start cut phase' }).click();
+    await page.getByRole('button', { name: 'Start aggressive cut' }).click();
     await started;
 
     const phases = (await api.get<{ phases: { kind: string; target_rate_lbs: number; target_weight_lbs: number; strength_goal: string }[] }>('/progress/phases')).phases;
-    expect(phases[0]).toMatchObject({ kind: 'cut', target_rate_lbs: -1.5, target_weight_lbs: 170, strength_goal: 'accept_loss' });
+    expect(phases[0]).toMatchObject({ kind: 'cut', target_rate_lbs: -2, target_weight_lbs: 170, strength_goal: 'accept_loss' });
   });
 });
