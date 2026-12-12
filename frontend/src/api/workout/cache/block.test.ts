@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LogBlock, WorkoutLogsPreviousResponse } from "~/api/workout/api";
-import type { Exercise, LoggedExercise } from "~/types/workout";
+import type { Exercise, LogBlock, LoggedExercise, WorkoutLogsPreviousResponse } from "~/api/workout/types";
 import {
     addBlockExercise,
     appendLogBlock,
@@ -11,7 +10,7 @@ import {
     setBlockCardio,
     setBlockDone,
     setBlockMobility,
-} from "./blockCache";
+} from "./block";
 
 const ex = (id: number): Exercise => ({ ID: id, name: `Ex ${id}`, rep_rollover: 10, cues: "", created_at: "", updated_at: "" });
 const lg = (id: number, over: Partial<LoggedExercise> = {}): LoggedExercise => ({

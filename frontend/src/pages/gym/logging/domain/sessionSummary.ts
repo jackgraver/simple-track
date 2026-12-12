@@ -1,4 +1,4 @@
-import type { ExerciseGroup, LogBlock } from "~/api/workout/api";
+import type { ExerciseGroup, LogBlock } from "~/api/workout/types";
 import { formatWeight, setsForProgression } from "../exercise/domain/unilateral";
 
 type SetLike = { weight: number; reps: number };

@@ -1,4 +1,4 @@
-import type { WorkoutPlan, WorkoutProgram } from "~/types/workout";
+import type { WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
 
 /** 0 = Sunday, matching `day_of_week` from the API and the /gym week strip. */
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;

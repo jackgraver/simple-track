@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { ChevronDown, ChevronUp, CircleCheck, Plus, SkipForward, Trash2, Undo2 } from "lucide-vue-next";
-import type { LogBlock } from "~/api/workout/api";
-import type { Exercise } from "~/types/workout";
+import type { Exercise, LogBlock } from "~/api/workout/types";
 import { useExerciseSearchPages } from "~/api/workout/queries";
 import { Button, Card, Checkbox, Combobox, Input, List, ListRow } from "~/shared/ui";
 import type { ComboboxOption, MenuItem } from "~/shared/ui";

@@ -1,4 +1,4 @@
-import type { Exercise, LoggedExercise } from "~/types/workout";
+import type { BlockType, Exercise, LogBlock, LoggedExercise } from "~/api/workout/types";
 import { useWorkoutLogsPrevious } from "~/api/workout/queries";
 import {
     useAddExerciseToLogBlock,
@@ -9,14 +9,13 @@ import {
     useSetLogBlockSkips,
     useSetLogBlockMobility,
     useUpsertLogBlockCardio,
-} from "~/api/workout/blockQueries";
-import type { BlockType, LogBlock } from "~/api/workout/api";
+} from "~/api/workout/mutations/logBlocks";
 import { userKey } from "~/utils/userStorage";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
 import { sortExerciseGroupsByLogOrder } from "./sortExerciseGroupsByLogOrder";
 import { computed, ref, toValue, watch, type MaybeRefOrGetter } from "vue";
 import { offsetToDate } from "~/api/workout/dates";
-import type { SetRow } from "~/api/workout/setsCache";
+import type { SetRow } from "~/api/workout/cache/sets";
 import { exerciseIdOf, type BlockSettle } from "../domain/blocks";
 
 const HIDDEN_EXERCISES_STORAGE_PREFIX = "workout:hidden-block-exercises:";

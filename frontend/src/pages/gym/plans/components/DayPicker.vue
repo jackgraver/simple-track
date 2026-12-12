@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { Check, Moon, Plus } from "lucide-vue-next";
-import type { WorkoutPlan } from "~/types/workout";
+import type { WorkoutPlan } from "~/api/workout/types";
 import { Badge, Button, List, ListRow, Overlay } from "~/shared/ui";
 import { type DaySlot, DAY_SHORT, assignedDays, isPlanSetUp, planMeta } from "../domain/week";
 

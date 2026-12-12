@@ -1,47 +1,44 @@
 import { useQueryClient } from '@tanstack/vue-query';
-import axios from 'axios';
-import { apiDELETE, apiPATCH, apiPOST, apiPUT } from '~/api/client';
+import { httpStatus } from '~/api/httpError';
+import * as endpoints from '~/api/workout/endpoints';
 import { useOptimisticMutation, useServerMutation } from '~/api/optimistic';
-import type { WorkoutLogsPreviousResponse } from '~/api/workout/api';
+import type { Cardio, LoggedExercise, WorkoutLogsPreviousResponse } from '~/api/workout/types';
 import {
     addBlockExercise,
+    type AddLogBlockVars,
     appendLogBlock,
-    setBlockMobilityItems,
     applyAddedBlockExercise,
     applySavedBlock,
+    type BlockCardioVars,
+    type BlockDoneVars,
+    type BlockExerciseVars,
+    type BlockMobilityItemsVars,
+    type BlockMobilityVars,
+    blockSkips,
+    type BlockSkips,
+    type BlockSkipVars,
     findBlock,
     removeBlockExercise,
     restoreBlockExercise,
     revertAddedBlockExercise,
+    type SavedLogBlock,
     setBlockCardio,
     setBlockDone,
-    setBlockSkips,
-    blockSkips,
-    withBlockSkips,
     setBlockMobility,
+    setBlockMobilityItems,
+    setBlockSkips,
+    withBlock,
     withBlockCardio,
     withBlockDoneAt,
     withBlockMobility,
-    withBlock,
-    type AddLogBlockVars,
-    type BlockCardioVars,
-    type BlockMobilityItemsVars,
-    type BlockDoneVars,
-    type BlockSkipVars,
-    type BlockSkips,
-    type BlockExerciseVars,
-    type BlockMobilityVars,
-    type SavedLogBlock,
-} from '~/api/workout/blockCache';
-import { dayParams } from '~/api/workout/dates';
+    withBlockSkips,
+} from '~/api/workout/cache/block';
 import { workoutKeys } from '~/api/workout/keys';
-import { setsScope } from '~/api/workout/queries';
+import { setsScope } from '~/api/workout/mutations/sets';
 import { upsertChain } from '~/api/workout/upsertChain';
-import type { Cardio, LoggedExercise } from '~/types/workout';
 
 type Day = WorkoutLogsPreviousResponse;
 
-const blockUrl = (id: number) => `/workout/logs/blocks/${id}`;
 const activityKeys = () => [workoutKeys.activity.all];
 const chainOf = (v: { date: string; blockId: number }) => `${v.date}:${v.blockId}`;
 
@@ -51,7 +48,7 @@ export function useSetLogBlockDone() {
     const chain = upsertChain<string | null, BlockDoneVars>(qc, key, chainOf);
     return useOptimisticMutation<BlockDoneVars, SavedLogBlock>({
         mutationKey: key,
-        mutationFn: async (v) => (await apiPATCH<{ block: SavedLogBlock }>(blockUrl(v.blockId), { done: v.done })).block,
+        mutationFn: (v) => endpoints.patchLogBlock(v.blockId, { done: v.done }),
         optimistic: (v) => [
             {
                 queryKey: workoutKeys.days.day(v.date),
@@ -82,13 +79,11 @@ export function useSetLogBlockSkips() {
     const chain = upsertChain<BlockSkips, BlockSkipVars>(qc, key, chainOf);
     return useOptimisticMutation<BlockSkipVars, SavedLogBlock>({
         mutationKey: key,
-        mutationFn: async (v) =>
-            (
-                await apiPATCH<{ block: SavedLogBlock }>(blockUrl(v.blockId), {
-                    ...(v.skipped !== undefined ? { skipped: v.skipped } : {}),
-                    ...(v.skippedExerciseIds !== undefined ? { skipped_exercise_ids: v.skippedExerciseIds } : {}),
-                })
-            ).block,
+        mutationFn: (v) =>
+            endpoints.patchLogBlock(v.blockId, {
+                ...(v.skipped !== undefined ? { skipped: v.skipped } : {}),
+                ...(v.skippedExerciseIds !== undefined ? { skipped_exercise_ids: v.skippedExerciseIds } : {}),
+            }),
         optimistic: (v) => [
             {
                 queryKey: workoutKeys.days.day(v.date),
@@ -119,8 +114,7 @@ export function useSetLogBlockMobility() {
     const chain = upsertChain<string[] | undefined, BlockMobilityVars>(qc, key, chainOf);
     return useOptimisticMutation<BlockMobilityVars, SavedLogBlock>({
         mutationKey: key,
-        mutationFn: async (v) =>
-            (await apiPUT<{ block: SavedLogBlock }>(`${blockUrl(v.blockId)}/mobility`, { checked: v.checked })).block,
+        mutationFn: (v) => endpoints.setLogBlockMobility(v.blockId, v.checked),
         optimistic: (v) => [
             {
                 queryKey: workoutKeys.days.day(v.date),
@@ -154,14 +148,12 @@ export function useUpsertLogBlockCardio() {
     const chain = upsertChain<Cardio | null | undefined, BlockCardioVars>(qc, key, chainOf);
     return useOptimisticMutation<BlockCardioVars, Cardio>({
         mutationKey: key,
-        mutationFn: async (v) =>
-            (
-                await apiPUT<{ cardio: Cardio }>(`${blockUrl(v.blockId)}/cardio`, {
-                    minutes: v.minutes,
-                    ...(v.type ? { type: v.type } : {}),
-                    ...(v.notes !== undefined ? { notes: v.notes } : {}),
-                })
-            ).cardio,
+        mutationFn: (v) =>
+            endpoints.upsertLogBlockCardio(v.blockId, {
+                minutes: v.minutes,
+                ...(v.type ? { type: v.type } : {}),
+                ...(v.notes !== undefined ? { notes: v.notes } : {}),
+            }),
         optimistic: (v) => [
             {
                 queryKey: workoutKeys.days.day(v.date),
@@ -192,9 +184,7 @@ export function useAddExerciseToLogBlock() {
     const qc = useQueryClient();
     return useOptimisticMutation<BlockExerciseVars, LoggedExercise>({
         mutationKey: workoutKeys.mutations.blockAddExercise(),
-        mutationFn: async (v) =>
-            (await apiPOST<{ exercise: LoggedExercise }>(`${blockUrl(v.blockId)}/exercises`, { exercise_id: v.exerciseId }))
-                .exercise,
+        mutationFn: (v) => endpoints.addLogBlockExercise(v.blockId, v.exerciseId),
         optimistic: (v) => [
             {
                 queryKey: workoutKeys.days.day(v.date),
@@ -221,9 +211,9 @@ export function useRemoveExerciseFromLogBlock() {
         mutationKey: workoutKeys.mutations.blockRemoveExercise(),
         mutationFn: async (v) => {
             try {
-                return await apiDELETE<{ success?: boolean }>(`${blockUrl(v.blockId)}/exercises/${v.exerciseId}`);
+                return await endpoints.removeLogBlockExercise(v.blockId, v.exerciseId);
             } catch (err) {
-                if (axios.isAxiosError(err) && err.response?.status === 404) return { success: true };
+                if (httpStatus(err) === 404) return { success: true };
                 throw err;
             }
         },
@@ -246,9 +236,7 @@ export function useAddLogBlock() {
     const qc = useQueryClient();
     return useServerMutation<AddLogBlockVars, SavedLogBlock>({
         mutationKey: workoutKeys.mutations.blockAdd(),
-        mutationFn: async (v) =>
-            (await apiPOST<{ block: SavedLogBlock }>('/workout/logs/blocks', { type: v.type }, { params: dayParams(v.date) }))
-                .block,
+        mutationFn: (v) => endpoints.addLogBlock(v.date, v.type),
         reconcile: (block, v, client) => {
             client.setQueryData<Day>(workoutKeys.days.day(v.date), (day) => (day ? appendLogBlock(day, block) : day));
         },
@@ -262,8 +250,7 @@ export function useSetLogBlockMobilityItems() {
     const qc = useQueryClient();
     return useOptimisticMutation<BlockMobilityItemsVars, SavedLogBlock>({
         mutationKey: workoutKeys.mutations.blockMobilityItems(),
-        mutationFn: async (v) =>
-            (await apiPATCH<{ block: SavedLogBlock }>(blockUrl(v.blockId), { mobility_items: v.items })).block,
+        mutationFn: (v) => endpoints.patchLogBlock(v.blockId, { mobility_items: v.items }),
         optimistic: (v) => [
             {
                 queryKey: workoutKeys.days.day(v.date),

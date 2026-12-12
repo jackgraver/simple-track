@@ -1,6 +1,6 @@
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
 import { ROLLING_YEAR_ACTIVITY, useWorkoutActivity, useWorkoutPrograms } from "~/api/workout/queries";
-import type { WorkoutPlan } from "~/types/workout";
+import type { WorkoutPlan } from "~/api/workout/types";
 import { DAY_NAMES, plansOnDay } from "~/pages/gym/plans/domain/week";
 
 export type WeekDay = {

@@ -1,4 +1,4 @@
-import type { MachineSetting } from "~/types/workout";
+import type { MachineSetting } from "~/api/workout/types";
 import { sessionOutcome } from "./weightProgression";
 
 type SetLike = { weight: number; reps: number };

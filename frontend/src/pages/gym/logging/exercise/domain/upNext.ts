@@ -1,4 +1,4 @@
-import type { MachineSetting } from "~/types/workout";
+import type { MachineSetting } from "~/api/workout/types";
 import type { ExerciseGroup } from "../../store/useWorkoutStore";
 import { formatSets } from "../../domain/formatSets";
 import { initialWeight } from "./loggedSetDefaults";

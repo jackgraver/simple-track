@@ -1,4 +1,4 @@
-import type { LoggedSet } from "~/types/workout";
+import type { LoggedSet } from "~/api/workout/types";
 import type { ExerciseGroup } from "./useWorkoutStore";
 
 function parseTimeMs(obj: unknown): number | null {

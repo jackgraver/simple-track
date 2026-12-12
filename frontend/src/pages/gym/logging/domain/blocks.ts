@@ -1,4 +1,4 @@
-import type { BlockType, ExerciseGroup, LogBlock } from "~/api/workout/api";
+import type { BlockType, ExerciseGroup, LogBlock } from "~/api/workout/types";
 import { liftPreview, type LiftPreview } from "../exercise/domain/upNext";
 import { formatSets } from "./formatSets";
 

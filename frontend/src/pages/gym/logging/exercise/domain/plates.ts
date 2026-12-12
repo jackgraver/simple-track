@@ -5,7 +5,7 @@ import {
     type LoggedSet,
     type PlateMode,
     type PlateSetup,
-} from "~/types/workout";
+} from "~/api/workout/types";
 
 /**
  * Plates first: for plate-loaded exercises the plates are what you set, and the weight is what they

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ExerciseGroup, LogBlock } from "~/api/workout/api";
+import type { ExerciseGroup, LogBlock } from "~/api/workout/types";
 import { buildSessionSummary, formatMinutes, lastTimeSets, liftDelta, minutesSoFar, topSet, topSetText, workoutMinutes, type LiftGain } from "./sessionSummary";
 
 const sets = (...s: [number, number][]) => s.map(([weight, reps]) => ({ weight, reps }));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Exercise, PlanBlock, WorkoutPlan } from "~/types/workout";
+import type { Exercise, PlanBlock, WorkoutPlan } from "~/api/workout/types";
 import {
     ASSIGN_FIELDS,
     BLOCK_FIELDS,
@@ -16,7 +16,7 @@ import {
     updateBlock,
     withBlocks,
     type ProgramsData,
-} from "./routinePatches";
+} from "./routine";
 
 const plan = (ID: number, days: number[], ex: number[] = []) =>
     ({ ID, name: `p${ID}`, day_of_week: days[0] ?? null, assigned_days: days, exercises: ex.map((e) => ({ ID: e })) }) as unknown as WorkoutPlan;

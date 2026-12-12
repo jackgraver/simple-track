@@ -1,16 +1,17 @@
-import { apiDELETE, apiPATCH, apiPOST, apiPUT } from "~/api/client";
-import { useOptimisticMutation, useServerMutation, type CachePatch } from "~/api/optimistic";
+import * as endpoints from "~/api/workout/endpoints";
+import { type CachePatch, useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import { workoutKeys } from "~/api/workout/keys";
-import { useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { getApiErrorMessage } from "~/api/httpError";
 import {
-    ASSIGN_FIELDS,
-    BLOCK_FIELDS,
     addBlockExercise,
+    ASSIGN_FIELDS,
     assignDay,
+    BLOCK_FIELDS,
     findPlan,
     insertBlock,
     patchRoutine,
+    type ProgramsData,
     removeBlock,
     removeBlockExercise,
     reorderBlockExercises,
@@ -18,10 +19,17 @@ import {
     restoreFields,
     unassignDay,
     updateBlock,
-    type ProgramsData,
-} from "~/api/workout/routinePatches";
+} from "~/api/workout/cache/routine";
 import { searchListKeys } from "~/api/search/keys";
-import type { BlockType, Exercise, ExerciseLoadType, MachineSetting, PlanBlock, WorkoutPlan } from "~/types/workout";
+import type {
+    CreatePlanBlockBody,
+    Exercise,
+    ExerciseInput,
+    ExerciseSettings,
+    PlanBlockConfig,
+    WorkoutPlan,
+} from "~/api/workout/types";
+import { CALLER_TOASTS } from "~/api/queryClient";
 
 /**
  * Mutations for routines (a `WorkoutPlan` inside a program) and the exercises they hold.
@@ -53,7 +61,7 @@ export function useRenameRoutine() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "renameRoutine"],
         mutationFn: ({ planId, name }: { planId: number; name: string }) =>
-            apiPATCH<{ plan: WorkoutPlan }>(`/workout/plans/${planId}`, { name }),
+            endpoints.renamePlan(planId, name),
         optimistic: (v) => [routinePatch(v, (p) => ({ ...p, name: v.name }), ["name"])],
         invalidate: settleKeys,
         scope,
@@ -65,7 +73,7 @@ export function useRenameRoutine() {
 export function useDeleteRoutine() {
     return useServerMutation({
         mutationKey: ["workout", "mutations", "deleteRoutine"],
-        mutationFn: (planId: number) => apiDELETE(`/workout/plans/${planId}`),
+        mutationFn: (planId: number) => endpoints.deletePlan(planId),
         invalidate: settleKeys,
         errorMessage: false,
     });
@@ -74,33 +82,20 @@ export function useDeleteRoutine() {
 export function useRestoreRoutine() {
     return useServerMutation({
         mutationKey: ["workout", "mutations", "restoreRoutine"],
-        mutationFn: (planId: number) => apiPOST<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/restore`),
+        mutationFn: (planId: number) => endpoints.restorePlan(planId),
         invalidate: settleKeys,
         errorMessage: false,
     });
 }
 
-type BlockConfig = {
-    label?: string;
-    mobility_items?: string[];
-    cardio_type?: string;
-    cardio_minutes?: number;
-};
-
-export type CreateBlockVars = BlockConfig & {
-    planId: number;
-    type: BlockType;
-    /** Insert here (0 = first); omitted appends. With `exercise_ids` this recreates a deleted block. */
-    position?: number;
-    exercise_ids?: number[];
-};
+export type CreateBlockVars = CreatePlanBlockBody & { planId: number };
 
 /** Waits for the server (the block needs its id before it can be edited), then inserts it into the cache. */
 export function useCreatePlanBlock() {
     return useServerMutation({
         mutationKey: ["workout", "mutations", "createPlanBlock"],
         mutationFn: ({ planId, ...body }: CreateBlockVars) =>
-            apiPOST<{ plan: WorkoutPlan; block: PlanBlock }>(`/workout/plans/${planId}/blocks`, body),
+            endpoints.createPlanBlock(planId, body),
         reconcile: (data, v, qc) => {
             const block = data.plan.blocks?.find((b) => b.id === data.block.id) ?? data.block;
             qc.setQueryData<ProgramsData>(PROGRAMS, (old) => old && patchRoutine(old, v.planId, (p) => insertBlock(p, block)));
@@ -111,13 +106,13 @@ export function useCreatePlanBlock() {
     });
 }
 
-type UpdateBlockVars = BlockConfig & { planId: number; blockId: number };
+type UpdateBlockVars = PlanBlockConfig & { planId: number; blockId: number };
 
 export function useUpdatePlanBlock() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "updatePlanBlock"],
         mutationFn: ({ planId, blockId, ...body }: UpdateBlockVars) =>
-            apiPATCH<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/blocks/${blockId}`, body),
+            endpoints.updatePlanBlock(planId, blockId, body),
         optimistic: (v) => [
             routinePatch(v, (p, x) => {
                 const { planId: _p, blockId, ...patch } = x;
@@ -134,7 +129,7 @@ export function useDeletePlanBlock() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "deletePlanBlock"],
         mutationFn: ({ planId, blockId }: { planId: number; blockId: number }) =>
-            apiDELETE(`/workout/plans/${planId}/blocks/${blockId}`),
+            endpoints.deletePlanBlock(planId, blockId),
         optimistic: (v) => [routinePatch(v, (p, x) => removeBlock(p, x.blockId), BLOCK_FIELDS)],
         invalidate: settleKeys,
         scope,
@@ -146,7 +141,7 @@ export function useReorderPlanBlocks() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "reorderPlanBlocks"],
         mutationFn: ({ planId, blockIds }: { planId: number; blockIds: number[] }) =>
-            apiPUT(`/workout/plans/${planId}/blocks/reorder`, { block_ids: blockIds }),
+            endpoints.reorderPlanBlocks(planId, blockIds),
         optimistic: (v) => [routinePatch(v, (p, x) => reorderBlocks(p, x.blockIds), BLOCK_FIELDS)],
         invalidate: settleKeys,
         scope,
@@ -158,7 +153,7 @@ export function useReorderBlockExercises() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "reorderBlockExercises"],
         mutationFn: ({ planId, blockId, exerciseIds }: { planId: number; blockId: number; exerciseIds: number[] }) =>
-            apiPUT(`/workout/plans/${planId}/blocks/${blockId}/exercises/reorder`, { exercise_ids: exerciseIds }),
+            endpoints.reorderPlanBlockExercises(planId, blockId, exerciseIds),
         optimistic: (v) => [routinePatch(v, (p, x) => reorderBlockExercises(p, x.blockId, x.exerciseIds), BLOCK_FIELDS)],
         invalidate: settleKeys,
         scope,
@@ -170,7 +165,7 @@ export function useRemoveBlockExercise() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "removeBlockExercise"],
         mutationFn: ({ planId, blockId, exerciseId }: { planId: number; blockId: number; exerciseId: number }) =>
-            apiDELETE(`/workout/plans/${planId}/blocks/${blockId}/exercises/${exerciseId}`),
+            endpoints.removePlanBlockExercise(planId, blockId, exerciseId),
         optimistic: (v) => [routinePatch(v, (p, x) => removeBlockExercise(p, x.blockId, x.exerciseId), BLOCK_FIELDS)],
         invalidate: settleKeys,
         scope,
@@ -191,14 +186,14 @@ export function useAddBlockExercise() {
         mutationKey: ["workout", "mutations", "addBlockExercise"],
         mutationFn: async ({ planId, blockId, exercise, index }: AddExerciseVars) => {
             try {
-                await apiPOST(`/workout/plans/${planId}/blocks/${blockId}/exercises`, { exercise_id: exercise.ID });
+                await endpoints.addPlanBlockExercise(planId, blockId, exercise.ID);
             } catch (err) {
                 if (!/already in plan/i.test(getApiErrorMessage(err, ""))) throw err;
             }
             if (index === undefined) return;
             const block = findPlan(qc.getQueryData<ProgramsData>(PROGRAMS), planId)?.blocks?.find((b) => b.id === blockId);
             const order = block?.exercises?.map((e) => e.ID);
-            if (order) await apiPUT(`/workout/plans/${planId}/blocks/${blockId}/exercises/reorder`, { exercise_ids: order });
+            if (order) await endpoints.reorderPlanBlockExercises(planId, blockId, order);
         },
         optimistic: () => [
             {
@@ -222,7 +217,7 @@ export function useAssignPlanDay() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "assignPlanDay"],
         mutationFn: ({ planId, dayOfWeek }: DayVars) =>
-            apiPOST<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/assign-day`, { day_of_week: dayOfWeek }),
+            endpoints.assignPlanDay(planId, dayOfWeek),
         optimistic: () => [
             {
                 queryKey: PROGRAMS,
@@ -241,7 +236,7 @@ export function useUnassignPlanDay() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "unassignPlanDay"],
         mutationFn: ({ planId, dayOfWeek }: DayVars) =>
-            apiDELETE<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/assign-day`, { params: { day_of_week: dayOfWeek } }),
+            endpoints.unassignPlanDay(planId, dayOfWeek),
         optimistic: () => [
             {
                 queryKey: PROGRAMS,
@@ -263,40 +258,22 @@ export function exerciseKeys() {
     return [workoutKeys.exercises.all, searchListKeys.all, PROGRAMS, workoutKeys.plans.all, workoutKeys.days.all];
 }
 
-export type ExerciseInput = {
-    name: string;
-    rep_rollover: number;
-    cues: string;
-    load_type?: ExerciseLoadType;
-    /** Update only: omitted keeps the current value. */
-    unilateral?: boolean;
-};
-
 /** Unique names fail often, so this waits for the server; callers show the error inline. */
 export function useCreateExercise() {
     return useServerMutation({
         mutationKey: ["workout", "mutations", "createExercise"],
-        mutationFn: async (input: ExerciseInput) =>
-            (await apiPOST<{ exercise: Exercise }>("/workout/exercises", input)).exercise,
+        mutationFn: (input: ExerciseInput) => endpoints.createExercise(input),
         invalidate: exerciseKeys,
         errorMessage: false,
     });
 }
 
-/** The caller's own settings for a shared exercise. Omitted fields are left alone; an empty
- *  `machine_settings` clears them, a null weight resets it to the default. */
-export type ExerciseSettingsInput = {
-    id: number;
-    machine_settings?: MachineSetting[];
-    base_weight?: number | null;
-    weight_step?: number | null;
-};
+export type ExerciseSettingsInput = ExerciseSettings & { id: number };
 
 export function useSaveExerciseSettings() {
     return useServerMutation({
         mutationKey: ["workout", "mutations", "saveExerciseSettings"],
-        mutationFn: async ({ id, ...settings }: ExerciseSettingsInput) =>
-            (await apiPUT<{ exercise: Exercise }>(`/workout/exercises/${id}/settings`, settings)).exercise,
+        mutationFn: ({ id, ...settings }: ExerciseSettingsInput) => endpoints.saveExerciseSettings(id, settings),
         invalidate: exerciseKeys,
         errorMessage: false,
     });
@@ -305,9 +282,53 @@ export function useSaveExerciseSettings() {
 export function useUpdateExercise() {
     return useServerMutation({
         mutationKey: ["workout", "mutations", "updateExercise"],
-        mutationFn: async ({ id, ...input }: ExerciseInput & { id: number }) =>
-            (await apiPUT<{ exercise: Exercise }>(`/workout/exercises/${id}`, input)).exercise,
+        mutationFn: ({ id, ...input }: ExerciseInput & { id: number }) => endpoints.updateExercise(id, input),
         invalidate: exerciseKeys,
         errorMessage: false,
+    });
+}
+
+function invalidateWorkoutPrograms(queryClient: ReturnType<typeof useQueryClient>) {
+    queryClient.invalidateQueries({ queryKey: workoutKeys.programs });
+    queryClient.invalidateQueries({ queryKey: workoutKeys.plans.all });
+}
+
+export function useCreateWorkoutProgram() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS,
+        mutationFn: (name: string) => endpoints.createWorkoutProgram(name),
+        onSuccess: () => invalidateWorkoutPrograms(queryClient),
+    });
+}
+
+export function useRenameWorkoutProgram() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS,
+        mutationFn: ({ id, name }: { id: number; name: string }) => endpoints.renameWorkoutProgram(id, name),
+        onSuccess: () => invalidateWorkoutPrograms(queryClient),
+    });
+}
+
+export function useActivateWorkoutProgram() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS,
+        mutationFn: (id: number) => endpoints.activateWorkoutProgram(id),
+        onSuccess: () => {
+            invalidateWorkoutPrograms(queryClient);
+            queryClient.invalidateQueries({ queryKey: workoutKeys.days.all });
+        },
+    });
+}
+
+export function useCreateWorkoutPlan() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS,
+        mutationFn: ({ programId, name, dayOfWeek }: { programId: number; name: string; dayOfWeek: number | null }) =>
+            endpoints.createWorkoutPlan(programId, name, dayOfWeek),
+        onSuccess: () => invalidateWorkoutPrograms(queryClient),
     });
 }

@@ -4,10 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
 
 import { createQueryClient } from "~/api/queryClient";
-import type { WorkoutLogsPreviousResponse } from "~/api/workout/api";
-import type { Exercise, LoggedExercise, LoggedSet } from "~/types/workout";
-import { workoutKeys } from "./keys";
-import { findGroup, setKey, type LogSetVars } from "./setsCache";
+import type { Exercise, LoggedExercise, LoggedSet, WorkoutLogsPreviousResponse } from "~/api/workout/types";
+import { workoutKeys } from "../keys";
+import { findGroup, type LogSetVars, setKey } from "../cache/sets";
 
 const http = vi.hoisted(() => ({ apiGET: vi.fn(), apiPOST: vi.fn(), apiPATCH: vi.fn(), apiDELETE: vi.fn() }));
 vi.mock("~/api/client", () => http);
@@ -19,7 +18,8 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
     useQueryClient: () => qcRef.qc,
 }));
 
-import { retrySetWrite, useDeleteSet, useLogSet, useSaveExerciseNotes, useSetIntents, useUpdateSet, workoutQueries } from "./queries";
+import { retrySetWrite, useDeleteSet, useLogSet, useSaveExerciseNotes, useSetIntents, useUpdateSet } from "./sets";
+import { workoutQueries } from "../queries";
 
 const DATE = "2026-11-22";
 const BENCH = 7;

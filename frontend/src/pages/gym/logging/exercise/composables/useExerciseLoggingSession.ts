@@ -21,8 +21,8 @@ import {
     useSaveExerciseNotes,
     useSetIntents,
     useUpdateSet,
-} from "~/api/workout/queries";
-import { deriveSetRows, planSetRetry, type SetFields } from "~/api/workout/setsCache";
+} from "~/api/workout/mutations/sets";
+import { deriveSetRows, planSetRetry, type SetFields } from "~/api/workout/cache/sets";
 import { initialWeight } from "../domain/loggedSetDefaults";
 import { initialReps, setBeforeDraft } from "../domain/initialReps";
 import {
@@ -38,7 +38,7 @@ import {
     weightStepFor,
 } from "../domain/plates";
 import { getWeightProgression, type WeightProgression } from "../domain/weightProgression";
-import type { SetSide } from "~/types/workout";
+import type { SetSide } from "~/api/workout/types";
 import { sideStarts } from "../domain/sideStarts";
 import {
     carriedSideWeight,

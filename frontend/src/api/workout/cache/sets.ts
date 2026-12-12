@@ -7,8 +7,14 @@
  * else `id:<ID>` for older sets. The key is also the `client_id` field of the set mutations' variables,
  * so `usePendingIds` and the helper's `retry`/`dismiss` work for both kinds.
  */
-import type { ExerciseGroup, WorkoutLogsPreviousResponse } from "~/api/workout/api";
-import type { LoggedExercise, LoggedSet, PlateSetup, SetSide } from "~/types/workout";
+import type {
+    ExerciseGroup,
+    LoggedExercise,
+    LoggedSet,
+    PlateSetup,
+    SetSide,
+    WorkoutLogsPreviousResponse,
+} from "~/api/workout/types";
 
 type Day = WorkoutLogsPreviousResponse;
 
@@ -46,14 +52,6 @@ export type UpdateSetVars = SetFields & InBlock & { client_id: string; date: str
 export type DeleteSetVars = InBlock & { client_id: string; date: string; exercise_id: number };
 export type SaveNotesVars = InBlock & { date: string; exercise_id: number; notes: string };
 
-export type LogSetResponse = { exercise: LoggedExercise; set: LoggedSet; created: boolean; first_set_of_day: boolean };
-export type UpdateSetResponse = { exercise: LoggedExercise; set: LoggedSet };
-export type DeleteSetResponse = {
-    success: boolean;
-    deleted: boolean;
-    logged_exercise_id: number;
-    exercise_removed: boolean;
-};
 
 const ID_PREFIX = "id:";
 

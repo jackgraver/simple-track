@@ -8,10 +8,9 @@ import { computed, effectScope, nextTick, ref, shallowRef, type EffectScope } fr
 import type { Router } from "vue-router";
 
 import { createQueryClient } from "~/api/queryClient";
-import type { WorkoutLogsPreviousResponse } from "~/api/workout/api";
+import type { Exercise, LoggedExercise, LoggedSet, WorkoutLogsPreviousResponse } from "~/api/workout/types";
 import { workoutKeys } from "~/api/workout/keys";
-import { findGroup } from "~/api/workout/setsCache";
-import type { Exercise, LoggedExercise, LoggedSet } from "~/types/workout";
+import { findGroup } from "~/api/workout/cache/sets";
 
 const http = vi.hoisted(() => ({ apiGET: vi.fn(), apiPOST: vi.fn(), apiPATCH: vi.fn(), apiDELETE: vi.fn() }));
 vi.mock("~/api/client", () => http);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
-import type { PlanBlock } from "~/types/workout";
+import type { PlanBlock } from "~/api/workout/types";
 import { Input, NumberField } from "~/shared/ui";
 import { cardioChanged, normaliseCardio } from "../domain/routine";
 

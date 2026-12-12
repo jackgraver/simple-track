@@ -3,9 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
 
 import { createQueryClient } from "~/api/queryClient";
-import type { WorkoutLogsPreviousResponse } from "~/api/workout/api";
-import type { Exercise, LoggedExercise } from "~/types/workout";
-import { workoutKeys } from "./keys";
+import type { Exercise, LoggedExercise, WorkoutLogsPreviousResponse } from "~/api/workout/types";
+import { workoutKeys } from "../keys";
 
 const http = vi.hoisted(() => ({ apiGET: vi.fn(), apiPOST: vi.fn(), apiPATCH: vi.fn(), apiDELETE: vi.fn() }));
 vi.mock("~/api/client", () => http);
@@ -17,12 +16,8 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
     useQueryClient: () => qcRef.qc,
 }));
 
-import {
-    workoutQueries,
-    useAddExerciseToWorkout,
-    useRemoveExerciseFromWorkout,
-    useSwitchWorkoutPlan,
-} from "./queries";
+import { useAddExerciseToWorkout, useRemoveExerciseFromWorkout, useSwitchWorkoutPlan } from "./day";
+import { workoutQueries } from "../queries";
 
 const DATE = "2026-11-22";
 const KEY = workoutKeys.days.day(DATE);

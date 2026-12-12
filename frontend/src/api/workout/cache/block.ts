@@ -1,6 +1,13 @@
-import type { BlockType, ExerciseGroup, LogBlock, WorkoutLogsPreviousResponse } from "~/api/workout/api";
-import { groupMatches } from "~/api/workout/setsCache";
-import type { Cardio, Exercise, LoggedExercise } from "~/types/workout";
+import type {
+    BlockType,
+    Cardio,
+    Exercise,
+    ExerciseGroup,
+    LogBlock,
+    LoggedExercise,
+    WorkoutLogsPreviousResponse,
+} from "~/api/workout/types";
+import { groupMatches } from "~/api/workout/cache/sets";
 
 type Day = WorkoutLogsPreviousResponse;
 

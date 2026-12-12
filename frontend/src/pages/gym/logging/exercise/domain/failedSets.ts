@@ -1,5 +1,5 @@
-import type { SetRowStatus } from "~/api/workout/setsCache";
-import type { SetSide } from "~/types/workout";
+import type { SetRowStatus } from "~/api/workout/cache/sets";
+import type { SetSide } from "~/api/workout/types";
 import { hasSides, pairSets, sideLabel, type SidedSet } from "./unilateral";
 
 export type NumberedSet = { key: string; label: string; number: number; status: SetRowStatus };

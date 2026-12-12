@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Exercise, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/types/workout";
+import type { Exercise, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
 import {
     addListItem,
     blockSummary,

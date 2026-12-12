@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Exercise, LoggedExercise } from "~/types/workout";
+import type { Exercise, LoggedExercise } from "~/api/workout/types";
 import type { ExerciseGroup } from "./useWorkoutStore";
 import { sortExerciseGroupsByLogOrder } from "./sortExerciseGroupsByLogOrder";
 

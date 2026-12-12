@@ -1,4 +1,4 @@
-import type { Exercise, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/types/workout";
+import type { Exercise, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
 
 /**
  * Pure cache patches for routine (workout plan) edits, applied to the cached

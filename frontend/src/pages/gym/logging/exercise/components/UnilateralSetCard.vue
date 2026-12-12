@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { RotateCcw } from "lucide-vue-next";
-import type { SetSide } from "~/types/workout";
+import type { SetSide } from "~/api/workout/types";
 import { Button, Card, IconButton } from "~/shared/ui";
 import type { LoggedSetWithStatus } from "../../store/useWorkoutStore";
 import { formatWeight, sideLabel, type SetPair } from "../domain/unilateral";

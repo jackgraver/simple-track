@@ -21,10 +21,10 @@ import {
     useUnassignPlanDay,
     useUpdatePlanBlock,
     type CreateBlockVars,
-} from "~/api/workout/routines";
+} from "~/api/workout/mutations/routines";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
-import type { BlockType, Exercise, PlanBlock } from "~/types/workout";
+import type { BlockType, Exercise, PlanBlock } from "~/api/workout/types";
 import {
     Button,
     Card,

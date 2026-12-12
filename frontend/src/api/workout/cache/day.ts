@@ -2,9 +2,13 @@
  * Pure cache patches for adding and removing an exercise. They operate on the
  * `workoutKeys.days.day(date)` entry (`GET /workout/logs/previous`). Per-set patches live in `setsCache.ts`.
  */
-import type { ExerciseGroup, WorkoutLogsPreviousResponse } from "~/api/workout/api";
-import { groupMatches } from "~/api/workout/setsCache";
-import type { Exercise, LoggedExercise } from "~/types/workout";
+import type {
+    Exercise,
+    ExerciseGroup,
+    LoggedExercise,
+    WorkoutLogsPreviousResponse,
+} from "~/api/workout/types";
+import { groupMatches } from "~/api/workout/cache/sets";
 
 type Day = WorkoutLogsPreviousResponse;
 

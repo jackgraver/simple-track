@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkoutLogsPreviousResponse } from "~/api/workout/api";
-import type { Exercise, LoggedExercise } from "~/types/workout";
+import type { Exercise, LoggedExercise, WorkoutLogsPreviousResponse } from "~/api/workout/types";
 import {
     addExerciseGroup,
     applyAddedExercise,
     removeExerciseGroup,
     restoreExerciseGroup,
-} from "./dayCache";
+} from "./day";
 
 const ex = (ID: number): Exercise => ({ ID, name: `E${ID}`, rep_rollover: 10, cues: "", created_at: "", updated_at: "" });
 const lg = (exercise_id: number): LoggedExercise => ({

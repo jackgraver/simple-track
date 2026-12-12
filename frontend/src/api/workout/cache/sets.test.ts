@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkoutLogsPreviousResponse } from "~/api/workout/api";
-import type { Exercise, LoggedExercise, LoggedSet } from "~/types/workout";
+import type { Exercise, LoggedExercise, LoggedSet, WorkoutLogsPreviousResponse } from "~/api/workout/types";
 import {
     appendSet,
     deriveSetRows,
@@ -19,7 +18,7 @@ import {
     type LogSetVars,
     type SetIntentState,
     planSetRetry,
-} from "./setsCache";
+} from "./sets";
 
 const DATE = "2026-11-22";
 const BENCH = 7;
