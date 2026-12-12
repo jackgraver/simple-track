@@ -1,11 +1,12 @@
 package grocery
 
 import (
-	"be-simpletracker/internal/database"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"be-simpletracker/internal/database"
 
 	"github.com/gin-gonic/gin"
 )
@@ -21,7 +22,7 @@ func groceryRouter(t *testing.T) (*gin.Engine, func(string) *httptest.ResponseRe
 	db := groceryTestDB(t)
 	r := gin.New()
 	r.Use(database.Middleware(db), signedIn)
-	RegisterGroceryRoutes(r.Group("/grocery"))
+	Register(r.Group("/grocery"))
 	post := func(body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/grocery/items", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -57,7 +58,7 @@ func TestPostItem_dbErrorIs500WithoutDetails(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(database.Middleware(db), signedIn)
-	RegisterGroceryRoutes(r.Group("/grocery"))
+	Register(r.Group("/grocery"))
 	if err := db.Exec("DROP TABLE grocery_items").Error; err != nil {
 		t.Fatal(err)
 	}

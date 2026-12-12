@@ -1,13 +1,14 @@
 package weight
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"be-simpletracker/internal/database"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"

@@ -10,6 +10,8 @@ import (
 
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
+
+	"github.com/gin-gonic/gin"
 )
 
 // Two-user tests for the money module: accounts,
@@ -18,7 +20,7 @@ import (
 
 func moneyAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	api := h.Module(Module)
+	api := h.Router(func(g *gin.RouterGroup) { Register(g.Group("/money")) })
 	return h, api
 }
 

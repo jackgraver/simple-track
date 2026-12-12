@@ -1,7 +1,6 @@
 package weight
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"encoding/csv"
 	"errors"
@@ -9,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"

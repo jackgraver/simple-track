@@ -2,7 +2,7 @@
 // (docs/ARCHITECTURE.md "Rules for new code": Alice's data, Bob's token).
 //
 //	h := twousers.New(t)                       // skipped without TEST_DATABASE_URL (fails in CI)
-//	api := h.Router(func(g *gin.RouterGroup) { water.RegisterWaterRoutes(g.Group("/water")) })
+//	api := h.Router(func(g *gin.RouterGroup) { water.Register(g.Group("/water")) })
 //	res := api.Do(h.Alice, "POST", "/water/presets", map[string]any{"name": "Cup", "amount_oz": 8})
 //	res.Status(t, 200)
 //	api.Do(h.Bob, "GET", "/water/presets", nil)   // Bob sees an empty list
@@ -29,8 +29,6 @@ import (
 	authm "be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
-	"be-simpletracker/internal/features"
-	"be-simpletracker/internal/module"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -139,16 +137,6 @@ func (h *Harness) RouterAt(prefix string, register func(g *gin.RouterGroup)) *AP
 	r.Use(gin.Recovery(), database.Middleware(h.App))
 	register(r.Group(prefix+"/", auth.AuthMiddleware(h.App)))
 	return &API{t: h.t, engine: r, prefix: prefix}
-}
-
-// Module mounts m as cmd/server does (module.Mount behind auth.Gate). Requests name full paths
-// (/workout/...).
-func (h *Harness) Module(m module.Module) *API {
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
-	r.Use(gin.Recovery(), database.Middleware(h.App))
-	module.Mount(r, func(key features.Key) gin.HandlerFunc { return auth.Gate(h.App, key) }, m)
-	return &API{t: h.t, engine: r}
 }
 
 // API sends requests to a Router.

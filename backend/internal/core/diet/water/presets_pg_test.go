@@ -17,7 +17,7 @@ import (
 
 func presetAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	api := h.RouterAt("/tracking", func(g *gin.RouterGroup) { RegisterWaterRoutes(g.Group("/water")) })
+	api := h.RouterAt("/tracking", func(g *gin.RouterGroup) { Register(g.Group("/water")) })
 	return h, api
 }
 

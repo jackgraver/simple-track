@@ -15,7 +15,7 @@ import (
 
 func stepsAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	api := h.RouterAt("/tracking", func(g *gin.RouterGroup) { RegisterStepsRoutes(g.Group("/steps")) })
+	api := h.RouterAt("/tracking", func(g *gin.RouterGroup) { Register(g.Group("/steps")) })
 	return h, api
 }
 

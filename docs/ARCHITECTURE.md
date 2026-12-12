@@ -315,7 +315,7 @@ and the account pages are core: always on. Admins have every feature.
   `router/routes.ts` sets `meta.feature`, the guard redirects to `/gym` and the nav hides it.
   Every response carries `X-Features`; a mismatch or a `feature_disabled` 403 re-reads `/auth/me`.
 - **Admin**: Settings → Users → Features (Default / On / Off), audited as `feature_changed`.
-- **Adding one**: a `Key` in `features.All`, its module's `Feature`, regenerate the SPA keys
+- **Adding one**: a `Key` in `features.All`, its modules' rows in `CreateFeatures`, regenerate the SPA keys
   (`go test ./internal/features -run TestFrontendFeatureKeys -update`), its paths in
   `router/routes.test.ts` and a `featureRoutes` group.
 - Not handled: outbox writes queued before a feature was switched off get the 403 on replay.
@@ -324,13 +324,15 @@ and the account pages are core: always on. Admins have every feature.
 
 `backend/internal/core/` is grouped by domain, not by layer:
 
-- One package per domain with its routes, handlers, services and models (`diet`, `diet/water`,
-  `grocery`, `money`, `media`, `workout`, `tracking/*`, `auth`). Sub-packages only along real
-  boundaries (`media/lookup`) or to break cycles (`auth/models`, `workout/models`,
-  `media/mediatype`); `workout/repository` stays because its services validate before calling it.
-- Each module is a `module.Module` mounted in `cmd/server` (auth isn't: its sign-in routes are
-  public). Handlers are plain unexported funcs; services take `ctx` and use `database.From(ctx)`.
-  A real dependency (media lookup, auth limiters) is built once in `Register`.
+- One package per domain with its routes, handlers, services and models: `diet` (+ `water`,
+  `grocery`), `workout` (+ `weight`, `steps`, `profile`, `missed`), `money`, `media`, `auth`.
+  Other sub-packages only along real boundaries (`media/lookup`) or to break cycles
+  (`auth/models`, `workout/models`, `media/mediatype`); `workout/repository` stays because its
+  services validate before calling it.
+- Each package exports `Register(group)`; `cmd/server`'s `CreateFeatures` lists every module
+  with its prefix and feature (not auth: its sign-in routes are public). Handlers are plain
+  unexported funcs; services take `ctx` and use `database.From(ctx)`. A real dependency (media
+  lookup, auth limiters) is built once in `Register`.
 - Shared request helpers: `internal/api/` (`apierr`, `query`, `days`, `benchmark`).
 - Moving a package doesn't move its URLs; the route snapshot catches any change.
 

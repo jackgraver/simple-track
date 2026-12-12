@@ -1,9 +1,10 @@
 package grocery
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"testing"
+
+	"be-simpletracker/internal/database"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"

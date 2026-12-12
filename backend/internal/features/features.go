@@ -1,6 +1,6 @@
 // Package features is the per-user feature toggle registry. Each feature has a default here;
 // users.feature_overrides stores only where a user differs, so changing a default reaches every
-// user without an override. Enforcement: auth.Gate, per module (module.Module).
+// user without an override. Enforcement: auth.Gate, per module (cmd/server CreateFeatures).
 //
 // Adding a feature: a Key and an entry in All, then regenerate the frontend's FeatureKey
 // (go test ./internal/features -run TestFrontendFeatureKeys -update). Retiring one: remove it;

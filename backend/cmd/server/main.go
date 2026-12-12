@@ -13,12 +13,15 @@ import (
 	"be-simpletracker/internal/api/benchmark"
 	"be-simpletracker/internal/core/auth"
 	diet "be-simpletracker/internal/core/diet"
+	"be-simpletracker/internal/core/diet/grocery"
 	"be-simpletracker/internal/core/diet/water"
-	"be-simpletracker/internal/core/grocery"
 	media "be-simpletracker/internal/core/media"
 	money "be-simpletracker/internal/core/money"
-	tracking "be-simpletracker/internal/core/tracking"
 	workout "be-simpletracker/internal/core/workout"
+	"be-simpletracker/internal/core/workout/missed"
+	"be-simpletracker/internal/core/workout/profile"
+	"be-simpletracker/internal/core/workout/steps"
+	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/e2e"
 	"be-simpletracker/internal/env"
@@ -140,13 +143,17 @@ func checkSchema(db *gorm.DB) error {
 func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 	auth.RegisterRoutes(router, db)
 
-	module.Mount(router, func(key features.Key) gin.HandlerFunc { return auth.Gate(db, key) },
-		workout.Module,
-		tracking.Module,
-		diet.Module,
-		water.Module,
-		grocery.Module,
-		money.Module,
-		media.Module,
+	gate := func(key features.Key) gin.HandlerFunc { return auth.Gate(db, key) }
+	module.Mount(router, gate,
+		module.Module{Prefix: "/workout", Feature: features.Core, Register: workout.Register},
+		module.Module{Prefix: "/tracking/weight", Feature: features.Core, Register: weight.Register},
+		module.Module{Prefix: "/tracking/steps", Feature: features.Core, Register: steps.Register},
+		module.Module{Prefix: "/tracking/profile", Feature: features.Core, Register: profile.Register},
+		module.Module{Prefix: "/tracking/missed", Feature: features.Core, Register: missed.Register},
+		module.Module{Prefix: "/diet", Feature: features.Diet, Register: diet.Register},
+		module.Module{Prefix: "/tracking/water", Feature: features.Diet, Register: water.Register},
+		module.Module{Prefix: "/tracking/grocery", Feature: features.Grocery, Register: grocery.Register},
+		module.Module{Prefix: "/money", Feature: features.Finances, Register: money.Register},
+		module.Module{Prefix: "/media", Feature: features.Media, Register: media.Register},
 	)
 }

@@ -23,7 +23,7 @@ func dietRouter(t *testing.T) *gin.Engine {
 		c.Request = c.Request.WithContext(database.WithIdentity(c.Request.Context(), database.Identity{UserID: testutil.UserID}))
 		c.Next()
 	})
-	diet.RegisterGroup(r.Group(""))
+	diet.Register(r.Group(""))
 	return r
 }
 

@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func RegisterGroceryRoutes(group *gin.RouterGroup) {
+func Register(group *gin.RouterGroup) {
 	group.GET("/items", getItems)
 	group.POST("/items", postItem)
 	group.POST("/items/parse", parseItems)
