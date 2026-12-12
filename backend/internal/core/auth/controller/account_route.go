@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/core/auth/services"
+	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/utils/apierr"
 
 	"github.com/gin-gonic/gin"

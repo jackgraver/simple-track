@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/features"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"

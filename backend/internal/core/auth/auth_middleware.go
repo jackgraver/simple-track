@@ -5,10 +5,10 @@ import (
 	"errors"
 	"net/http"
 
-	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"

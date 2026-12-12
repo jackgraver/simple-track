@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/features"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"

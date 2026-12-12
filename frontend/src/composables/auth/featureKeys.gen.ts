@@ -1,5 +1,5 @@
-// Code generated from backend/internal/core/auth/features. DO NOT EDIT.
-// Regenerate: cd backend && go test ./internal/core/auth/features -run TestFrontendFeatureKeys -update
+// Code generated from backend/internal/features. DO NOT EDIT.
+// Regenerate: cd backend && go test ./internal/features -run TestFrontendFeatureKeys -update
 
 export const FEATURE_KEYS = [
     "diet",
