@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func RegisterWaterRoutes(group *gin.RouterGroup) {
+func Register(group *gin.RouterGroup) {
 	group.GET("", getWater)
 	group.POST("", postWater)
 	group.DELETE("/:id", deleteWater)

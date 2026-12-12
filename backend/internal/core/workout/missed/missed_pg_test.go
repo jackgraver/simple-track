@@ -16,9 +16,9 @@ import (
 func TestMissed_isPerUser(t *testing.T) {
 	h := twousers.New(t)
 	api := h.RouterAt("/tracking", func(g *gin.RouterGroup) {
-		RegisterMissedRoutes(g)
-		weight.RegisterWeightRoutes(g.Group("/weight"))
-		steps.RegisterStepsRoutes(g.Group("/steps"))
+		Register(g.Group("/missed"))
+		weight.Register(g.Group("/weight"))
+		steps.Register(g.Group("/steps"))
 	})
 	yesterday := clock.ZerodTime(1).Format("2006-01-02")
 	api.Do(h.Alice, http.MethodPost, "/weight", map[string]any{"date": yesterday, "weight_lbs": 180}).Status(t, http.StatusOK)

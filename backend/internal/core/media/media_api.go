@@ -3,17 +3,15 @@ package media
 import (
 	"be-simpletracker/internal/core/media/lookup"
 	"be-simpletracker/internal/env"
-	"be-simpletracker/internal/features"
-	"be-simpletracker/internal/module"
 
 	"github.com/gin-gonic/gin"
 )
 
-var Module = module.Module{Prefix: "/media", Feature: features.Media, Register: func(group *gin.RouterGroup) {
+func Register(group *gin.RouterGroup) {
 	lookupService := lookup.NewService(env.OptionalString("TMDB_API_KEY"))
 	applyLookupURLOverrides(lookupService)
 	registerRoutes(group, lookupService)
-}}
+}
 
 // applyLookupURLOverrides points the lookup sources at other servers (the e2e suite's fake
 // upstream). Ignored in production so a stray variable can't redirect real lookups.

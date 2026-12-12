@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterStepsRoutes(group *gin.RouterGroup) {
+func Register(group *gin.RouterGroup) {
 	group.GET("", getSteps)
 	group.POST("", postSteps)
 }

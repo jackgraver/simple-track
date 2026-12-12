@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterProfileRoutes(group *gin.RouterGroup) {
+func Register(group *gin.RouterGroup) {
 	group.GET("", getProfile)
 	group.PUT("", putProfile)
 }
