@@ -30,6 +30,25 @@ export interface WorkoutPlan {
 
 export type BlockType = "mobility" | "lifts" | "cardio";
 
+export type FrequencyUnit = "session" | "week" | "month";
+
+/**
+ * In sessions, an item is due on session k (1-based) of its routine when (k - 1) % every_n ==
+ * every_offset. In weeks (Sunday to Saturday) or months, it's due on the first session of each period p
+ * (counted from the epoch) where p % every_n == every_offset. A missing unit means sessions.
+ */
+export interface Frequency {
+    every_n: number;
+    every_offset: number;
+    every_unit?: FrequencyUnit;
+}
+
+/** `GET /workout/plans/:id/sessions`: the routine's next session number and when it was last trained. */
+export interface PlanSessions {
+    next_session: number;
+    last_on: string | null;
+}
+
 /**
  * How often a routine comes round. weekly: on its weekdays every `every` weeks, counted from the week
  * holding `anchor`. every_n_days: every `every` days from `anchor`, weekdays ignored. monthly: the
@@ -57,6 +76,7 @@ export interface PlanBlock {
     mobility_items?: string[];
     cardio_type?: string | null;
     cardio_minutes?: number | null;
+    frequency?: Frequency;
     exercises?: Exercise[];
 }
 
@@ -128,6 +148,8 @@ export interface Exercise {
     base_weight?: number | null;
     /** The signed-in user's weight change per step; null means 5 lb. */
     weight_step?: number | null;
+    /** Only on a plan block's exercises: how often it comes up in that routine. */
+    frequency?: Frequency;
     /** Exercises are shared: only their creator (or an admin) may change the shared fields. */
     can_edit?: boolean;
     created_by?: number;
@@ -227,7 +249,23 @@ export type WorkoutLogsPreviousResponse = {
     day: WorkoutLog;
     planned_exercises: ExerciseGroup[];
     blocks: LogBlock[];
+    /** Plan blocks and exercises left out of this day because they only come up every few sessions. */
+    not_due?: NotDueItem[];
 };
+
+export interface NotDueItem {
+    plan_id: number;
+    /** The plan block's id, for a whole block; absent for one exercise. */
+    block_id?: number;
+    block_type?: BlockType;
+    exercise_id?: number;
+    name: string;
+    every_unit?: FrequencyUnit;
+    /** In sessions: sessions of the routine until it's due again (1 = next session). */
+    next_in?: number;
+    /** In weeks or months: the first day of the period it next comes up in. */
+    next_on?: string;
+}
 
 export type SavedLogBlock = Omit<LogBlock, "exercises" | "planned_cardio" | "cardio">;
 
@@ -275,6 +313,7 @@ export type PlanBlockConfig = {
     mobility_items?: string[];
     cardio_type?: string;
     cardio_minutes?: number;
+    frequency?: Frequency;
 };
 
 export type CreatePlanBlockBody = PlanBlockConfig & {
@@ -282,6 +321,8 @@ export type CreatePlanBlockBody = PlanBlockConfig & {
     /** Insert here (0 = first); omitted appends. With `exercise_ids` this recreates a deleted block. */
     position?: number;
     exercise_ids?: number[];
+    /** By exercise id, for exercises in `exercise_ids` that aren't every session. */
+    exercise_frequency?: Record<number, Frequency>;
 };
 
 export type ExerciseInput = {

@@ -2,11 +2,12 @@
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
-import { ArrowDown, ArrowUp, Dumbbell, Ellipsis, HeartPulse, Layers, Pencil, Plus, SearchX, StretchHorizontal, Trash2, X } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, Dumbbell, Ellipsis, HeartPulse, Layers, Pencil, Plus, Repeat, SearchX, StretchHorizontal, Trash2, X } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
 import { workoutKeys } from "~/api/workout/keys";
 import { useOnline } from "~/api/online";
-import { useWorkoutPrograms } from "~/api/workout/queries";
+import { offsetToDate } from "~/api/workout/dates";
+import { usePlanSessions, useWorkoutPrograms } from "~/api/workout/queries";
 import {
     useAddBlockExercise,
     useAssignPlanDay,
@@ -18,6 +19,7 @@ import {
     useReorderPlanBlocks,
     useRenameRoutine,
     useRestoreRoutine,
+    useSetPlanExerciseFrequency,
     useSetRoutineSchedule,
     useUnassignPlanDay,
     useUpdatePlanBlock,
@@ -26,7 +28,7 @@ import {
 import { isAdmin } from "~/composables/auth/session";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
-import type { BlockType, Exercise, PlanBlock, PlanSchedule } from "~/api/workout/types";
+import type { BlockType, Exercise, Frequency, PlanBlock, PlanSchedule } from "~/api/workout/types";
 import {
     Button,
     Card,
@@ -46,6 +48,7 @@ import AddExerciseDialog from "./components/AddExerciseDialog.vue";
 import CadenceEditor from "./components/CadenceEditor.vue";
 import CardioBlockEditor from "./components/CardioBlockEditor.vue";
 import EditExerciseDialog from "./components/EditExerciseDialog.vue";
+import FrequencyPicker from "./components/FrequencyPicker.vue";
 import NameDialog from "./components/NameDialog.vue";
 import RoutineItemList from "./components/RoutineItemList.vue";
 import RoutineStep from "./components/RoutineStep.vue";
@@ -63,6 +66,7 @@ import {
     routineMeta,
 } from "./domain/routine";
 import { isWeekdayRoutine } from "./domain/cadence";
+import { type Now, frequencySummary } from "./domain/frequency";
 
 const route = useRoute();
 const router = useRouter();
@@ -76,6 +80,8 @@ const planId = computed(() => parseId(route.params.id));
 const programId = computed(() => parseId(route.params.programId));
 const found = computed(() => findRoutine(data.value?.programs ?? [], programId.value, planId.value));
 const plan = computed(() => found.value?.plan ?? null);
+const planSessions = usePlanSessions(() => plan.value?.ID);
+const now = computed<Now>(() => ({ today: offsetToDate(0), sessions: planSessions.data.value }));
 const program = computed(() => found.value?.program ?? null);
 const toggles = computed(() => (plan.value && program.value ? dayToggles(plan.value, program.value.plans) : []));
 const otherDays = computed(() => otherDaysLine(toggles.value));
@@ -118,7 +124,7 @@ const online = useOnline();
 const blockMeta = (block: PlanBlock) => {
     const s = saveState.value[block.id];
     if (s === "saving") return online.value ? "Saving…" : "Waiting for connection";
-    return s === "saved" ? "Saved" : blockSummary(block);
+    return s === "saved" ? "Saved" : [blockSummary(block), frequencySummary(block.frequency, now.value)].filter(Boolean).join(" · ");
 };
 
 // --- header: rename / delete --------------------------------------------------------------------
@@ -221,7 +227,13 @@ const removeBlock = (block: PlanBlock) => {
     if (!p) return;
     const position = blocks.value.findIndex((b) => b.id === block.id);
     const recreate: CreateBlockVars = { planId: p.ID, type: block.type, label: block.label, position };
-    if (block.type === "lifts") recreate.exercise_ids = (block.exercises ?? []).map((e) => e.ID);
+    if (block.frequency) recreate.frequency = block.frequency;
+    if (block.type === "lifts") {
+        recreate.exercise_ids = (block.exercises ?? []).map((e) => e.ID);
+        recreate.exercise_frequency = Object.fromEntries(
+            (block.exercises ?? []).filter((e) => (e.frequency?.every_n ?? 1) > 1).map((e) => [e.ID, e.frequency!]),
+        );
+    }
     if (block.type === "mobility") recreate.mobility_items = block.mobility_items ?? [];
     if (block.type === "cardio") {
         recreate.cardio_type = block.cardio_type ?? "";
@@ -251,12 +263,14 @@ const onRenameBlock = (label: string) => {
 
 const blockMenu = (index: number): MenuItem[] => [
     { key: "rename", label: "Rename block", icon: Pencil },
+    { key: "frequency", label: "How often", icon: Repeat },
     { key: "up", label: "Move up", icon: ArrowUp, disabled: index === 0 },
     { key: "down", label: "Move down", icon: ArrowDown, disabled: index === blocks.value.length - 1 },
     { key: "delete", label: "Delete block", icon: Trash2, tone: "danger" },
 ];
 const onBlockMenu = (key: string, block: PlanBlock, index: number) => {
     if (key === "rename") renamingBlock.value = block;
+    if (key === "frequency") frequencyBlockId.value = frequencyBlockId.value === block.id ? null : block.id;
     if (key === "up") moveBlock(index, index - 1);
     if (key === "down") moveBlock(index, index + 1);
     if (key === "delete") removeBlock(block);
@@ -274,6 +288,20 @@ const saveCardio = (block: PlanBlock, cardio: { type: string; minutes: number })
     saving(block.id, () =>
         updateBlock.mutateAsync({ planId: p.ID, blockId: block.id, cardio_type: cardio.type, cardio_minutes: cardio.minutes }),
     );
+};
+
+// --- how often a block or exercise comes up -------------------------------------------------------
+const setExerciseFrequency = useSetPlanExerciseFrequency();
+const frequencyBlockId = ref<number | null>(null);
+const saveBlockFrequency = (block: PlanBlock, frequency: Frequency) => {
+    const p = plan.value;
+    if (!p) return;
+    saving(block.id, () => updateBlock.mutateAsync({ planId: p.ID, blockId: block.id, frequency }));
+};
+const saveExerciseFrequency = (block: PlanBlock, exercise: Exercise, frequency: Frequency) => {
+    const p = plan.value;
+    if (!p) return;
+    setExerciseFrequency.mutate({ planId: p.ID, blockId: block.id, exerciseId: exercise.ID, frequency });
 };
 
 // --- exercises in a lifts block -----------------------------------------------------------------
@@ -420,6 +448,15 @@ const openEdit = (exercise: Exercise) => {
                             </Menu>
                         </template>
 
+                        <Card v-if="frequencyBlockId === block.id">
+                            <div class="flex flex-col gap-4">
+                                <FrequencyPicker :name="blockTitle(block)" :frequency="block.frequency" :now @save="saveBlockFrequency(block, $event)" />
+                                <div class="flex justify-end">
+                                    <Button @click="frequencyBlockId = null">Done</Button>
+                                </div>
+                            </div>
+                        </Card>
+
                         <RoutineItemList
                             v-if="block.type === 'mobility'"
                             :items="block.mobility_items ?? []"
@@ -439,6 +476,10 @@ const openEdit = (exercise: Exercise) => {
                                 @reorder="(from, to) => moveExercise(block, from, to)"
                             >
                                 <template #default="{ item }">{{ item.name }}</template>
+                                <template #subtitle="{ item }">{{ frequencySummary(item.frequency, now) }}</template>
+                                <template #panel="{ item }">
+                                    <FrequencyPicker :name="item.name" :frequency="item.frequency" :now @save="saveExerciseFrequency(block, item, $event)" />
+                                </template>
                                 <template #actions="{ item }">
                                     <Button v-if="isAdmin" @click="openEdit(item)">
                                         <template #icon-left><Pencil class="size-4" /></template>
@@ -495,6 +536,7 @@ const openEdit = (exercise: Exercise) => {
                 @update:open="renameBlockOpen = $event"
                 @submit="onRenameBlock"
             />
+
 
             <NameDialog
                 v-model:open="renameOpen"

@@ -31,6 +31,8 @@ export const workoutKeys = {
     programs: ['workout', 'programs'] as const,
     /** Under `programs` so every routine or program change, which invalidates `programs`, refreshes it too. */
     schedule: (from: string, to: string) => ['workout', 'programs', 'schedule', from, to] as const,
+    /** Under `days` so logging a session, which invalidates the day, refreshes it too. */
+    planSessions: (planId: number, date: string) => ['workout', 'days', 'plan-sessions', planId, date] as const,
     /** Mutation keys (not query keys): pending/failed state is read from the mutation cache. */
     mutations: {
         sets: ['workout', 'mutations', 'sets'] as const,

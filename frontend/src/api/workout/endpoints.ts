@@ -10,12 +10,14 @@ import type {
     ExerciseInput,
     ExerciseSearchPage,
     ExerciseSettings,
+    Frequency,
     LoggedExercise,
     LogSetBody,
     LogSetResponse,
     PlanBlock,
     PlanBlockConfig,
     PlanSchedule,
+    PlanSessions,
     ProgressionEntry,
     SavedLogBlock,
     ScheduleRange,
@@ -60,6 +62,10 @@ export async function setPlanSchedule(planId: number, schedule: PlanSchedule): P
     return apiPUT<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/schedule`, schedule);
 }
 
+export async function getPlanSessions(planId: number, date: string): Promise<PlanSessions> {
+    return apiGET<PlanSessions>(`/workout/plans/${planId}/sessions`, { params: { date } });
+}
+
 export async function getSchedule(from: string, to: string): Promise<ScheduleRange> {
     return apiGET<ScheduleRange>("/workout/schedule", { params: { from, to } });
 }
@@ -85,6 +91,15 @@ export async function createPlanBlock(
     body: CreatePlanBlockBody,
 ): Promise<{ plan: WorkoutPlan; block: PlanBlock }> {
     return apiPOST<{ plan: WorkoutPlan; block: PlanBlock }>(`/workout/plans/${planId}/blocks`, body);
+}
+
+export async function setPlanExerciseFrequency(
+    planId: number,
+    blockId: number,
+    exerciseId: number,
+    frequency: Frequency,
+): Promise<{ plan: WorkoutPlan }> {
+    return apiPATCH<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/blocks/${blockId}/exercises/${exerciseId}`, { frequency });
 }
 
 export async function updatePlanBlock(
