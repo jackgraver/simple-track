@@ -251,3 +251,38 @@ func TestPhases_startAfterEndingTheSameDay(t *testing.T) {
 		t.Fatalf("phases: %+v", list.Phases)
 	}
 }
+
+func TestOwnership_bobCannotChangeAlicesRows(t *testing.T) {
+	h, api := progressAPI(t)
+	var exerciseID uint
+	if err := h.Owner.Raw(`INSERT INTO exercises (name, created_by) VALUES ('Bench Press', ?) RETURNING id`, h.Admin.ID).Scan(&exerciseID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var p struct{ Phase models.Phase }
+	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "cut", "started_on": "2026-11-01", "target_rate_lbs": -1}).
+		Status(t, http.StatusOK).JSON(t, &p)
+	var g struct{ Goal service.LiftGoalView }
+	api.Do(h.Alice, http.MethodPost, "/progress/goals", map[string]any{"exercise_id": exerciseID, "weight_lbs": 225, "reps": 2}).
+		Status(t, http.StatusOK).JSON(t, &g)
+	api.Do(h.Alice, http.MethodPost, "/progress/habit-targets", map[string]any{"steps_per_day": 9000}).Status(t, http.StatusOK)
+	var targets struct{ Targets []models.HabitTarget }
+	api.Do(h.Alice, http.MethodGet, "/progress/habit-targets", nil).Status(t, http.StatusOK).JSON(t, &targets)
+	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-12-07", map[string]any{"diet_rating": 4}).Status(t, http.StatusOK)
+
+	api.Do(h.Bob, http.MethodPatch, fmt.Sprintf("/progress/goals/%d", g.Goal.ID), map[string]any{"weight_lbs": 100}).NotFound(t)
+	api.Do(h.Bob, http.MethodPost, fmt.Sprintf("/progress/phases/%d/end", p.Phase.ID), map[string]any{"reason": "x"}).NotFound(t)
+	api.Do(h.Bob, http.MethodDelete, fmt.Sprintf("/progress/habit-targets/%d", targets.Targets[0].ID), nil).NotFound(t)
+	api.Do(h.Bob, http.MethodPut, "/progress/week-notes/2026-12-07", map[string]any{"diet_rating": 1}).Status(t, http.StatusOK)
+
+	var goals struct{ Goals []service.LiftGoalView }
+	api.Do(h.Alice, http.MethodGet, "/progress/goals", nil).Status(t, http.StatusOK).JSON(t, &goals)
+	var phases struct{ Phases []models.Phase }
+	api.Do(h.Alice, http.MethodGet, "/progress/phases", nil).Status(t, http.StatusOK).JSON(t, &phases)
+	api.Do(h.Alice, http.MethodGet, "/progress/habit-targets", nil).Status(t, http.StatusOK).JSON(t, &targets)
+	var n struct{ Note *models.WeekNote }
+	api.Do(h.Alice, http.MethodGet, "/progress/week-notes/2026-12-07", nil).Status(t, http.StatusOK).JSON(t, &n)
+	if len(goals.Goals) != 1 || goals.Goals[0].WeightLbs != 225 || len(phases.Phases) != 1 || phases.Phases[0].EndedOn != nil ||
+		len(targets.Targets) != 1 || n.Note == nil || *n.Note.DietRating != 4 {
+		t.Fatalf("Alice's rows changed: goals %+v phases %+v targets %+v note %+v", goals.Goals, phases.Phases, targets.Targets, n.Note)
+	}
+}
