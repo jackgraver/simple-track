@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import type { SetSide } from "~/types/workout";
+import type { SetSide } from "~/api/workout/types";
 import { Button, SegmentedControl } from "~/shared/ui";
 
 // Unilateral, asked on entering the exercise: which side first? Nothing can be logged until it's

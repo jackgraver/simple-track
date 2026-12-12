@@ -1,22 +1,21 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight, X } from "lucide-vue-next";
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { useDietDays, useSavedMeals } from "~/api/diet/queries";
 import {
     dayRef,
     useAddPlannedFromSavedAt,
     useCopyPlannedDay,
     useDeletePlannedMealAt,
-    useDietDays,
     useReorderPlannedMealsAt,
-    useSavedMeals,
-} from "~/api/diet/queries";
-import { isTempId } from "~/api/diet/dayPatches";
+} from "~/api/diet/mutations";
+import { isTempId } from "~/api/diet/cache";
 import { newClientId } from "~/api/ids";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import { dietWeek, formatInt } from "~/pages/diet/home/dietDay";
 import { CREATE_TYPE } from "~/pages/diet/logmeal/logmealMode";
-import type { SavedMeal } from "~/types/diet";
+import type { SavedMeal } from "~/api/diet/types";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { useDayOffset } from "~/composables/useDayOffset";
 import {

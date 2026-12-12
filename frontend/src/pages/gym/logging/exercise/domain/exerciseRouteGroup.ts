@@ -1,5 +1,5 @@
 import type { RouteLocationNormalizedLoaded } from "vue-router";
-import type { LogBlock } from "~/api/workout/api";
+import type { LogBlock } from "~/api/workout/types";
 import type { ExerciseGroup } from "../../store/useWorkoutStore";
 import { exerciseIdOf } from "../../domain/blocks";
 

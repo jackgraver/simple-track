@@ -1,0 +1,177 @@
+export interface DietDay {
+    ID: number;
+    date: string;
+    plan: Plan;
+    plannedMeals: PlannedMeal[];
+    loggedMeals: DayLog[];
+}
+
+export interface Plan {
+    ID: number;
+    name: string;
+    calories: number;
+    protein: number;
+    fiber: number;
+    carbs: number;
+    fat: number;
+    effective_from?: string;
+}
+
+export interface PlannedMeal {
+    ID: number;
+    day_id: number;
+    meal_id: number;
+    meal: Meal;
+    display_order?: number;
+    saved_meal_id?: number | null;
+    client_id?: string | null;
+}
+
+export interface DayLog {
+    ID: number;
+    day_id: number;
+    meal_id: number;
+    meal: Meal;
+}
+
+export interface Meal {
+    ID: number;
+    name: string;
+    client_id?: string | null;
+    items: MealItem[];
+}
+
+export interface MealItem {
+    ID: number;
+    meal_id: number;
+    food_id: number;
+    food?: Food;
+    amount: number;
+    group_id?: string;
+    group_label?: string;
+    composite_food_id?: number | null;
+}
+
+export interface Food {
+    ID: number;
+    name: string;
+    serving_type: string;
+    serving_amount: number;
+    calories: number;
+    protein: number;
+    fiber: number;
+    carbs: number;
+    fat: number;
+    variant_group_id?: number | null;
+    variants?: Food[];
+    quick_entry?: boolean;
+}
+
+export interface SavedMeal {
+    ID: number;
+    name: string;
+    items: SavedMealItem[];
+}
+
+export interface SavedMealItem {
+    ID: number;
+    saved_meal_id: number;
+    food_id: number;
+    food?: Food;
+    amount: number;
+    group_id?: string;
+    group_label?: string;
+    composite_food_id?: number | null;
+}
+
+export interface CompositeFoodItem {
+    ID: number;
+    composite_food_id: number;
+    food_id: number;
+    food?: Food;
+    amount: number;
+}
+
+/** Recipe template; API adds entry_kind, aggregate macros for the food picker. */
+export interface CompositeFood {
+    ID: number;
+    name: string;
+    items: CompositeFoodItem[];
+    entry_kind?: "composite";
+    calories?: number;
+    protein?: number;
+    fiber?: number;
+    carbs?: number;
+    fat?: number;
+}
+
+export type DietLogsTodayResponse = {
+    day: DietDay;
+    totalCalories: number;
+    totalProtein: number;
+    totalFiber: number;
+    totalCarbs: number;
+    totalFat: number;
+};
+
+export type MealResponse = {
+    meal: Meal;
+};
+
+export type CreateMealResponse = {
+    meal_id: number;
+};
+
+export type CreateSavedMealResponse = {
+    saved_meal_id: number;
+};
+
+export type CreateCompositeFoodResponse = {
+    composite_food: CompositeFood;
+};
+
+export type LogMealResponse = {
+    day: DietDay;
+    totalCalories: number;
+    totalProtein: number;
+    totalFiber: number;
+    totalCarbs: number;
+    totalFat: number;
+};
+
+export type UpdatePlanMacrosPayload = {
+    calories: number;
+    protein: number;
+    fiber: number;
+    carbs: number;
+    fat: number;
+};
+
+export type QuickLogPayload = {
+    name: string;
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+    fiber: number;
+    offset?: number;
+    replace_meal_id?: number;
+    /** Retry-safe: the server creates nothing for a known id and returns the current day. */
+    client_id?: string;
+};
+
+export type SavedMealItemPayload = {
+    food_id: number;
+    amount: number;
+    group_id?: string;
+    group_label?: string;
+    composite_food_id?: number | null;
+};
+
+export type SavedMealDeleteDependentsInfo = {
+    reference_count: number;
+};
+
+export type CreateFoodResponse = {
+    food: Food;
+};

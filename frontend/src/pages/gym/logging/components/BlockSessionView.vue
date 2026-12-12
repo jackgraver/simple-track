@@ -2,8 +2,7 @@
 import { computed, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { Dumbbell, HeartPulse, Layers, PartyPopper, Plus, StretchHorizontal } from "lucide-vue-next";
-import type { BlockType, LogBlock } from "~/api/workout/api";
-import type { Exercise } from "~/types/workout";
+import type { BlockType, Exercise, LogBlock } from "~/api/workout/types";
 import { Button, Card, EmptyState, Menu, type MenuItem } from "~/shared/ui";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import { blockSettled, blockStarted, blockTypeLabel, blockWorkDone, buildBlockSteps, nextBlockIndex, onlyBlock } from "../domain/blocks";

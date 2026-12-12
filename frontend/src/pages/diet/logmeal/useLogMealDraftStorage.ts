@@ -2,7 +2,7 @@ import type { ComputedRef, Ref } from "vue";
 import { computed } from "vue";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
 import { userKey } from "~/utils/userStorage";
-import type { Food, Meal, MealItem } from "~/types/diet";
+import type { Food, Meal, MealItem } from "~/api/diet/types";
 import { PAGE_MODE, type LogMealPageMode } from "./logmealMode";
 
 const DRAFT_VERSION = 1;
@@ -110,20 +110,14 @@ function snapshotToMealItem(
         (v) =>
             ({
                 ...v,
-                created_at: "",
-                updated_at: "",
             }) as Food,
     );
     const food: Food = {
         ...foodBase,
-        created_at: "",
-        updated_at: "",
         ...(variants?.length ? { variants } : {}),
     };
     return {
         ID: 0,
-        created_at: "",
-        updated_at: "",
         meal_id: mealId,
         food_id: row.food_id,
         food,

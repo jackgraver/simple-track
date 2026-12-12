@@ -1,14 +1,10 @@
-import type { Meal } from "~/types/diet";
+import type { Meal } from "~/api/diet/types";
 import { toast } from "~/composables/toast/useToast";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useRouter } from "vue-router";
-import {
-    useDietLogsToday,
-    useLogPlannedMeal,
-    useDeleteLoggedMeal,
-    dayRef,
-} from "~/api/diet/queries";
-import { isTempId } from "~/api/diet/dayPatches";
+import { useDietLogsToday } from "~/api/diet/queries";
+import { dayRef, useDeleteLoggedMeal, useLogPlannedMeal } from "~/api/diet/mutations";
+import { isTempId } from "~/api/diet/cache";
 import { LOG_TYPE, EDIT_TYPE, EDIT_LOGGED_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { mealHasQuickEntryFood } from "~/utils/dietMealQuickLog";

@@ -3,12 +3,10 @@ import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref, toRef } from "vue";
 import { EmptyState, ErrorState, SegmentedControl, Skeleton, useDelayedFlag } from "~/shared/ui";
 import { LineChart } from "lucide-vue-next";
-import { useQuery } from "@tanstack/vue-query";
-import { apiClient } from "~/api/client";
+import { useExerciseProgression } from "~/api/workout/queries";
 import {
     useProgressionCharts,
     roundWeightHalfLb,
-    type ProgressionEntry,
     type ProgressionRange,
 } from "~/pages/gym/progression/useProgressionCharts";
 
@@ -53,22 +51,7 @@ const {
     isPending: loading,
     error: fetchError,
     refetch,
-} = useQuery({
-    queryKey: computed(() => [
-        "workout",
-        "exercises",
-        "progression",
-        exerciseId.value,
-    ]),
-    queryFn: async () => {
-        const id = exerciseId.value;
-        const res = await apiClient.get<{ progression: ProgressionEntry[] }>(
-            `/workout/exercises/progression/${id}`,
-        );
-        return res.data;
-    },
-    enabled: computed(() => Number.isFinite(exerciseId.value)),
-});
+} = useExerciseProgression(exerciseId);
 
 const progression = computed(() => progressionPayload.value?.progression ?? []);
 

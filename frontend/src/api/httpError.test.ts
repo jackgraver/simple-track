@@ -1,6 +1,6 @@
 import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it } from "vitest";
-import { getApiErrorMessage } from "./httpError";
+import { getApiErrorMessage, httpStatus } from "./httpError";
 
 function httpError(status: number, data: unknown) {
     const config = { headers: new AxiosHeaders() };
@@ -21,5 +21,13 @@ describe("getApiErrorMessage", () => {
     it("uses the fallback for a server error, whatever the body says", () => {
         expect(getApiErrorMessage(httpError(500, { error: "Internal server error" }), "Couldn’t save")).toBe("Couldn’t save");
         expect(getApiErrorMessage(httpError(502, "<html>Bad Gateway</html>"), "Couldn’t save")).toBe("Couldn’t save");
+    });
+});
+
+describe("httpStatus", () => {
+    it("reads the response status, and nothing for other errors", () => {
+        expect(httpStatus(httpError(410, null))).toBe(410);
+        expect(httpStatus(new Error("boom"))).toBeUndefined();
+        expect(httpStatus(new AxiosError("Network Error", "ERR_NETWORK"))).toBeUndefined();
     });
 });

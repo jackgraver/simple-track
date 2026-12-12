@@ -3,8 +3,9 @@
 // for this user; only those two are stored, so a later change to a default still reaches users
 // left on Default. The server enforces the result on every request.
 import { computed, ref } from "vue";
-import { featureOn, featureSetting, type AdminUser, type FeatureInfo, type FeatureSetting } from "~/api/account/api";
-import { useSetUserFeature } from "~/api/account/queries";
+import type { AdminUser, FeatureInfo, FeatureSetting } from "~/api/account/types";
+import { featureOn, featureSetting } from "./features";
+import { useSetUserFeature } from "~/api/account/mutations";
 import { getApiErrorMessage } from "~/api/httpError";
 import { toast } from "~/composables/toast/useToast";
 import { List, ListRow, Overlay, SegmentedControl } from "~/shared/ui";

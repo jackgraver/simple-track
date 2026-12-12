@@ -8,10 +8,9 @@ import { computed, effectScope, nextTick, ref, shallowRef, type EffectScope } fr
 import type { Router } from "vue-router";
 
 import { createQueryClient } from "~/api/queryClient";
-import type { WorkoutLogsPreviousResponse } from "~/api/workout/api";
+import type { Exercise, LoggedExercise, LoggedSet, WorkoutLogsPreviousResponse } from "~/api/workout/types";
 import { workoutKeys } from "~/api/workout/keys";
-import { findGroup } from "~/api/workout/setsCache";
-import type { Exercise, LoggedExercise, LoggedSet } from "~/types/workout";
+import { findGroup } from "~/api/workout/cache/sets";
 
 const http = vi.hoisted(() => ({ apiGET: vi.fn(), apiPOST: vi.fn(), apiPATCH: vi.fn(), apiDELETE: vi.fn() }));
 vi.mock("~/api/client", () => http);
@@ -33,7 +32,7 @@ const DATE = "2026-11-22";
 const BENCH = 7;
 const KEY = workoutKeys.days.day(DATE);
 
-const exercise: Exercise = { ID: BENCH, name: "Bench", rep_rollover: 10, cues: "", load_type: "free_weights", created_at: "", updated_at: "" };
+const exercise: Exercise = { ID: BENCH, name: "Bench", rep_rollover: 10, cues: "", load_type: "free_weights" };
 const set = (ID: number, client_id: string | null, reps = 8): LoggedSet => ({
     ID,
     client_id,
@@ -41,8 +40,7 @@ const set = (ID: number, client_id: string | null, reps = 8): LoggedSet => ({
     weight: 100,
     reps,
     weight_setup: "",
-    created_at: "t",
-    updated_at: "t",
+    CreatedAt: "t",
 });
 const logged = (sets: LoggedSet[], extra: Partial<LoggedExercise> = {}): LoggedExercise => ({
     ID: 77,
@@ -51,8 +49,6 @@ const logged = (sets: LoggedSet[], extra: Partial<LoggedExercise> = {}): LoggedE
     exercise,
     sets,
     notes: "",
-    created_at: "",
-    updated_at: "",
     ...extra,
 });
 function day(benchLogged?: LoggedExercise): WorkoutLogsPreviousResponse {

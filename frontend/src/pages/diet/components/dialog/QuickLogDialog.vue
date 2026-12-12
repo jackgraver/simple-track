@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { Meal } from "~/types/diet";
+import type { Meal } from "~/api/diet/types";
 import { computed, ref, watch } from "vue";
 import { Button, Field, Input } from "~/shared/ui";
 import { toast } from "~/composables/toast/useToast";
-import { quickLogVars, useQuickLog } from "~/api/diet/queries";
+import { quickLogVars, useQuickLog } from "~/api/diet/mutations";
 
 const props = defineProps<{
     dateOffset: number;

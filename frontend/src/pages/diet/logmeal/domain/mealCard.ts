@@ -1,4 +1,4 @@
-import type { MealItem } from "~/types/diet";
+import type { MealItem } from "~/api/diet/types";
 
 export type Macros = { calories: number; protein: number; carbs: number; fat: number; fiber: number };
 

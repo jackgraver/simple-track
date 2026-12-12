@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from "vue";
-import { createContributionTypeFromPreset } from "~/api/money/api";
-import { useContributionPresets, useMoneyMutation } from "~/api/money/queries";
+import { useAddContributionPreset } from "~/api/money/mutations";
+import { useContributionPresets } from "~/api/money/queries";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Field, Input, Skeleton } from "~/shared/ui";
 import { formatMoney, parseAmount } from "../format";
@@ -37,7 +37,7 @@ watch(
     { immediate: true },
 );
 
-const mutation = useMoneyMutation(createContributionTypeFromPreset, "Failed to add account type");
+const mutation = useAddContributionPreset();
 
 async function submit() {
     const preset = selected.value;
@@ -54,7 +54,7 @@ async function submit() {
         toast.push(`${preset.name} added`, "success");
         props.onResolve?.(true);
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 </script>

@@ -1,4 +1,4 @@
-import type { MediaItem, MediaStatus } from "./api";
+import type { MediaItem, MediaStatus } from "./types";
 
 /** Fields a quick (instant) edit may change. Dates are server-filled from the status, so never patched. */
 export type MediaQuickFields = {

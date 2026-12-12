@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { changePassword, passwordProblem } from "~/api/account/api";
+import { useChangePassword } from "~/api/account/mutations";
+import { passwordProblem } from "~/utils/password";
 import { getApiErrorMessage } from "~/api/httpError";
 import { username } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";
@@ -12,7 +13,8 @@ const current = ref("");
 const next = ref("");
 const confirm = ref("");
 const submitted = ref(false);
-const saving = ref(false);
+const changePassword = useChangePassword();
+const saving = changePassword.isPending;
 
 const nextError = computed(() => {
     if (!submitted.value) return undefined;
@@ -26,16 +28,13 @@ const confirmError = computed(() =>
 async function save() {
     submitted.value = true;
     if (!current.value || nextError.value || confirmError.value) return;
-    saving.value = true;
     try {
-        await changePassword(current.value, next.value);
+        await changePassword.mutateAsync({ current: current.value, next: next.value });
         current.value = next.value = confirm.value = "";
         submitted.value = false;
         toast.push("Password changed. Other devices are signed out.", "success");
     } catch (err) {
         toast.push(getApiErrorMessage(err, "Couldn't change the password"), "error");
-    } finally {
-        saving.value = false;
     }
 }
 </script>

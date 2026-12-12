@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import { Check, ChevronDown, ChevronRight, Circle, MoreVertical, SquarePen, Trash2 } from "lucide-vue-next";
-import type { Meal } from "~/types/diet";
+import type { Meal } from "~/api/diet/types";
 import { Badge, Button, IconButton, ListRow, Menu, type MenuItem } from "~/shared/ui";
 import { macroLine, mealMacros } from "./dietDay";
 import MealItemsList from "./MealItemsList.vue";

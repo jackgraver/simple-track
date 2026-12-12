@@ -1,4 +1,4 @@
-import type { MediaListParams, MediaStatus, MediaType } from "~/api/media/api";
+import type { MediaListParams, MediaStatus, MediaType } from "~/api/media/types";
 
 /** The /media filters, kept for the tab so leaving for an item (or any page) and coming back restores them. */
 export type MediaListState = {

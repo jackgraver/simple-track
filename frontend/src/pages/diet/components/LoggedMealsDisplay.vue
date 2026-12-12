@@ -5,7 +5,7 @@ import { useDietDayMealHandlers } from "./useDietDayMealHandlers";
 import { EDIT_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { Card, EmptyState, List, Section, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useDietLogsToday } from "~/api/diet/queries";
-import { isTempId } from "~/api/diet/dayPatches";
+import { isTempId } from "~/api/diet/cache";
 
 const props = defineProps<{
     dateOffset: number;

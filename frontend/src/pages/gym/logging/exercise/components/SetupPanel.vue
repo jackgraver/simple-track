@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { ChevronRight } from "lucide-vue-next";
 import { Badge, Button, Card } from "~/shared/ui";
-import type { MachineSetting } from "~/types/workout";
+import type { MachineSetting } from "~/api/workout/types";
 import { formatWeightDelta, type OverloadStatus } from "../domain/liveLogging";
 import type { WeightProgression } from "../domain/weightProgression";
 import type { PlateCounts } from "../domain/plates";

@@ -1,4 +1,4 @@
-import type { ExerciseGroup, LogBlock } from "~/api/workout/api";
+import type { ExerciseGroup, LogBlock } from "~/api/workout/types";
 import { formatWeight, setsForProgression } from "../exercise/domain/unilateral";
 
 type SetLike = { weight: number; reps: number };
@@ -86,8 +86,7 @@ const MAX_SPAN_MS = 5 * 60 * 60 * 1000;
 const localDate = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-// gorm models arrive as CreatedAt; sets made on this device carry created_at.
-const savedAt = (o: object): unknown => (o as { created_at?: unknown; CreatedAt?: unknown }).created_at ?? (o as { CreatedAt?: unknown }).CreatedAt;
+const savedAt = (o: { CreatedAt?: string }): unknown => o.CreatedAt;
 
 function loggedTimes(blocks: readonly LogBlock[], date?: string): Date[] {
     const times = blocks

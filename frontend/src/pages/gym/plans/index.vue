@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { CalendarDays, ChevronRight, Ellipsis, GripVertical, Pencil, Plus } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
-import type { WorkoutPlan } from "~/types/workout";
+import type { WorkoutPlan } from "~/api/workout/types";
 import { toast } from "~/composables/toast/useToast";
 import {
     Badge,
@@ -23,14 +23,15 @@ import {
     useDelayedFlag,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
+import { useWorkoutPrograms } from "~/api/workout/queries";
 import {
     useActivateWorkoutProgram,
+    useAssignPlanDay,
     useCreateWorkoutPlan,
     useCreateWorkoutProgram,
     useRenameWorkoutProgram,
-    useWorkoutPrograms,
-} from "~/api/workout/queries";
-import { useAssignPlanDay, useUnassignPlanDay } from "~/api/workout/routines";
+    useUnassignPlanDay,
+} from "~/api/workout/mutations/routines";
 import DayPicker from "./components/DayPicker.vue";
 import NameDialog from "./components/NameDialog.vue";
 import {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { Badge, Button, Field, NumberField } from "~/shared/ui";
-import type { MachineSetting } from "~/types/workout";
+import type { MachineSetting } from "~/api/workout/types";
 import { overloadReason, type OverloadStatus } from "../domain/liveLogging";
 import type { PlateConfig, PlateCounts } from "../domain/plates";
 import PlatePicker from "../components/PlatePicker.vue";

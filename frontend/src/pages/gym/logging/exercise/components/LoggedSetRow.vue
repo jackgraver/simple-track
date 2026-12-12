@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useOnline } from "~/api/online";
-import type { SetRowStatus } from "~/api/workout/setsCache";
+import type { SetRowStatus } from "~/api/workout/cache/sets";
 import { ListRow } from "~/shared/ui";
 
 defineOptions({ inheritAttrs: false });

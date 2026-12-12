@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Food, MealItem } from "~/types/diet";
+import type { Food, MealItem } from "~/api/diet/types";
 import { amountStep, dayFit, defaultMealName, formatKcal, itemCalories, itemsMacros, shareOfMeal } from "./mealCard";
 
 function item(food: Partial<Food>, amount: number): MealItem {

@@ -5,21 +5,15 @@ import Chart from "~/shared/chart/Chart.vue";
 import { chartTheme } from "~/shared/chart/theme";
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Trash2 } from "lucide-vue-next";
 import {
-    createTransaction,
-    deleteAccount,
-    setBalance,
-    updateAccount,
-} from "~/api/money/api";
-import {
-    useAccount,
-    useBalances,
-    useContributionTypes,
+    useCreateTransaction,
+    useDeleteAccount,
     useDeleteBalance,
     useDeleteTransaction,
-    useMoneyMutation,
-    useTransactions,
-} from "~/api/money/queries";
-import type { Account, TransactionKind } from "~/api/money/types";
+    useSetBalance,
+    useUpdateAccount,
+} from "~/api/money/mutations";
+import { useAccount, useBalances, useContributionTypes, useTransactions } from "~/api/money/queries";
+import type { TransactionKind } from "~/api/money/types";
 import { getApiErrorMessage } from "~/api/httpError";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
@@ -110,19 +104,16 @@ watch(
     { immediate: true },
 );
 
-const balanceMutation = useMoneyMutation((args: { balance: number; date: string }) =>
-    setBalance(accountId.value, args),
-    "Failed to record balance",
-);
+const balanceMutation = useSetBalance();
 
 async function saveBalance() {
     const balance = parseAmount(balanceForm.amount);
     if (balance === null) return;
     try {
-        await balanceMutation.mutateAsync({ balance, date: balanceForm.date });
+        await balanceMutation.mutateAsync({ accountId: accountId.value, balance, date: balanceForm.date });
         toast.push("Balance recorded", "success");
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 
@@ -139,7 +130,7 @@ async function removeBalance(balanceId: number, date: string) {
     try {
         await deleteBalanceMutation.mutateAsync({ accountId: accountId.value, id: balanceId });
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 
@@ -153,19 +144,7 @@ const txForm = reactive({
     alsoUpdateBalance: true,
 });
 
-const txMutation = useMoneyMutation(async () => {
-    const amount = parseAmount(txForm.amount);
-    if (amount === null) return;
-    // Cash moving in or out changes the balance by the same amount; the server
-    // saves the transaction and the new balance together or not at all.
-    await createTransaction(accountId.value, {
-        kind: txForm.kind,
-        amount,
-        date: txForm.date,
-        note: txForm.note,
-        update_balance: txForm.alsoUpdateBalance && canAdjustBalance.value,
-    });
-}, "Failed to add transaction");
+const txMutation = useCreateTransaction();
 
 /** Only offer to adjust the balance when the transaction is on/after the latest balance. */
 const canAdjustBalance = computed(
@@ -173,15 +152,25 @@ const canAdjustBalance = computed(
 );
 
 async function addTransaction() {
-    if (parseAmount(txForm.amount) === null) return;
+    const amount = parseAmount(txForm.amount);
+    if (amount === null) return;
     try {
-        await txMutation.mutateAsync(undefined);
+        // Cash moving in or out changes the balance by the same amount; the server
+        // saves the transaction and the new balance together or not at all.
+        await txMutation.mutateAsync({
+            accountId: accountId.value,
+            kind: txForm.kind,
+            amount,
+            date: txForm.date,
+            note: txForm.note,
+            update_balance: txForm.alsoUpdateBalance && canAdjustBalance.value,
+        });
         toast.push(txForm.kind === "deposit" ? "Deposit added" : "Withdrawal added", "success");
         txForm.amount = "";
         txForm.note = "";
         balanceForm.amount = "";
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 
@@ -198,7 +187,7 @@ async function removeTransaction(transactionId: number) {
     try {
         await deleteTxMutation.mutateAsync({ accountId: accountId.value, id: transactionId });
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 
@@ -213,17 +202,7 @@ function editAccount() {
     });
 }
 
-const archiveMutation = useMoneyMutation((a: Account) =>
-    updateAccount(a.ID, {
-        name: a.name,
-        kind: a.kind,
-        institution: a.institution,
-        notes: a.notes,
-        contribution_type_id: a.contribution_type_id,
-        archived: !a.archived_at,
-    }),
-    "Failed to update account",
-);
+const archiveMutation = useUpdateAccount();
 
 async function toggleArchive() {
     const a = account.value;
@@ -237,14 +216,24 @@ async function toggleArchive() {
         if (!confirmed) return;
     }
     try {
-        await archiveMutation.mutateAsync(a);
+        await archiveMutation.mutateAsync({
+            id: a.ID,
+            settings: {
+                name: a.name,
+                kind: a.kind,
+                institution: a.institution,
+                notes: a.notes,
+                contribution_type_id: a.contribution_type_id,
+                archived: !a.archived_at,
+            },
+        });
         toast.push(a.archived_at ? "Account restored" : "Account archived", "success");
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 
-const deleteMutation = useMoneyMutation(deleteAccount, "Failed to delete account");
+const deleteMutation = useDeleteAccount();
 
 async function removeAccount() {
     const a = account.value;
@@ -261,7 +250,7 @@ async function removeAccount() {
         toast.push("Account deleted", "success");
         void router.push({ name: "finances" });
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 

@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { offsetToDate } from "~/api/workout/dates";
 import { computed } from "vue";
-import {
-    useWorkoutPlansAll,
-    useWorkoutPrograms,
-    useSwitchWorkoutPlan,
-} from "~/api/workout/queries";
+import { useWorkoutPlansAll, useWorkoutPrograms } from "~/api/workout/queries";
+import { useSwitchWorkoutPlan } from "~/api/workout/mutations/day";
 import { Field, Select } from "~/shared/ui";
 import { toast } from "~/composables/toast/useToast";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WorkoutPlan, WorkoutProgram } from "~/types/workout";
+import type { WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
 import {
     assignedDays,
     buildWeek,

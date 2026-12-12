@@ -1,7 +1,5 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/vue-query";
-import axios from "axios";
-
-import { getApiErrorMessage } from "~/api/httpError";
+import { getApiErrorMessage, httpStatus } from "~/api/httpError";
 import { toast } from "~/composables/toast/useToast";
 
 /**
@@ -18,14 +16,9 @@ export const STALE = { hot: 30_000, default: 60_000, catalog: 10 * 60_000, stati
 const GC_TIME = 24 * 60 * 60_000;
 const MAX_QUERY_RETRIES = 2;
 
-/** HTTP status of an axios error, or undefined for network errors and non-axios errors. */
-function statusOf(err: unknown): number | undefined {
-    return axios.isAxiosError(err) ? err.response?.status : undefined;
-}
-
 /** A 4xx response: the request itself is wrong, so repeating it cannot help. */
 export function isClientError(err: unknown): boolean {
-    const status = statusOf(err);
+    const status = httpStatus(err);
     return status !== undefined && status >= 400 && status < 500;
 }
 
@@ -43,13 +36,13 @@ export function createQueryClient(notifyError: Notify = (m) => toast.push(m, "er
             onError: (err, query) => {
                 // A failed background refetch with cached data on screen gets a quiet toast. A cold-load
                 // error is rendered by the page's own error state. 401 redirects to sign-in instead.
-                if (statusOf(err) === 401) return;
+                if (httpStatus(err) === 401) return;
                 if (query.state.data !== undefined && !query.meta?.silent) notifyError("Couldn’t refresh");
             },
         }),
         mutationCache: new MutationCache({
             onError: (err, _vars, _ctx, mutation) => {
-                if (statusOf(err) === 401 || mutation.meta?.handled) return;
+                if (httpStatus(err) === 401 || mutation.meta?.handled) return;
                 notifyError(getApiErrorMessage(err, "Couldn’t save"));
             },
         }),

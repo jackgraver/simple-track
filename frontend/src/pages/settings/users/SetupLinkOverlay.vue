@@ -3,14 +3,15 @@
 // anywhere readable, so closing this means generating a new link to see one again.
 import { Copy, Share2 } from "lucide-vue-next";
 import { computed } from "vue";
-import { setupLinkURL, type SetupLink } from "~/api/account/api";
+import type { SetupLink } from "~/api/account/types";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Field, Input, Overlay } from "~/shared/ui";
 
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ username: string; link: SetupLink | null }>();
 
-const url = computed(() => (props.link ? setupLinkURL(props.link) : ""));
+// The server only knows the path; the client knows its own origin.
+const url = computed(() => (props.link ? new URL(props.link.path, window.location.origin).toString() : ""));
 const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 const expires = computed(() =>
     props.link

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { useDeleteBalance, useDeleteTransaction } from "./queries";
+import { useDeleteBalance, useDeleteTransaction } from "./mutations";
 import { compareBalances, compareTransactions, removeById, restoreById } from "./cache";
 import type { AccountBalance, AccountTransaction } from "./types";
 
@@ -56,7 +56,7 @@ vi.mock("~/api/optimistic", () => ({
     useOptimisticMutation: (opts: unknown) => opts,
     useServerMutation: (opts: unknown) => opts,
 }));
-vi.mock("./api", () => ({ deleteTransaction: vi.fn(), deleteBalance: vi.fn() }));
+vi.mock("./endpoints", () => ({ deleteTransaction: vi.fn(), deleteBalance: vi.fn() }));
 
 describe("delete hooks (partial optimistic)", () => {
     it("transaction: patches only the transactions list; totals refetch on settle", () => {

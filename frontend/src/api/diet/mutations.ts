@@ -1,0 +1,445 @@
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/vue-query";
+import { useRouter } from "vue-router";
+import type {
+    DietLogsTodayResponse,
+    QuickLogPayload,
+    SavedMealItemPayload,
+    UpdatePlanMacrosPayload,
+} from "./types";
+import {
+    addPlannedMealFromSaved,
+    copyPlannedDay,
+    createCompositeFood,
+    createFood,
+    createMeal,
+    createSavedMeal,
+    deleteLoggedMeal,
+    deletePlannedMeal,
+    deleteSavedMeal,
+    logEditedMeal,
+    logPlannedMeal,
+    quickLog,
+    reorderPlannedMeals,
+    updateLoggedMeal,
+    updatePlanMacros,
+    updateSavedMeal,
+} from "./endpoints";
+import {
+    applyAddPlanned,
+    applyDeletePlanned,
+    applyLogPlanned,
+    applyQuickLog,
+    applyReorder,
+    applyUnlog,
+    isTempId,
+    type QuickLogEntry,
+    resolveLoggedMealId,
+    revertAddPlanned,
+    revertDeletePlanned,
+    revertLogPlanned,
+    revertQuickLog,
+    revertReorder,
+    revertUnlog,
+} from "./cache";
+import { CALLER_TOASTS } from "~/api/queryClient";
+import { dietKeys } from "./keys";
+import { newClientId } from "~/api/ids";
+import { type CachePatch, type ReconcileHelpers, useOptimisticMutation } from "~/api/optimistic";
+import { toast } from "~/composables/toast/useToast";
+import { searchListKeys } from "~/api/search/keys";
+import { parseDietDayOffsetQuery, withDietDayOffsetQuery, ymdForDayOffset } from "~/utils/dateUtil";
+import type { Food, Meal, SavedMeal } from "~/api/diet/types";
+import { apiOffset } from "./queries";
+
+function invalidateMonthPlannedSummaries(queryClient: QueryClient) {
+    queryClient.invalidateQueries({ queryKey: dietKeys.days.monthPlannedSummaryAll });
+}
+
+/**
+ * The day a mutation targets, resolved when the caller builds the variables (not at settle, and not
+ * every time the helper re-reads them), so the key and the request describe the same day even if the
+ * user swipes away or crosses midnight.
+ */
+export const dayRef = (offset: number) => ({ offset, date: ymdForDayOffset(offset) });
+
+type DayVars = ReturnType<typeof dayRef>;
+
+const dayKey = (v: DayVars) => dietKeys.days.day(v.date);
+
+const monthSummaries = () => [dietKeys.days.monthPlannedSummaryAll];
+
+/**
+ * Day mutations run one after another per day (reorder validates the exact planned set, so it must not
+ * overtake an add), while their cache patches still apply instantly.
+ */
+const dayScope = (v: DayVars) => ({ id: `diet-day:${v.date}` });
+
+/** The server's full day replaces the cache only when no other write to that day is in flight. */
+function reconcileDay(data: DietLogsTodayResponse, v: DayVars, qc: QueryClient, h: ReconcileHelpers) {
+    if (h.siblingsPending(dayKey(v)) === 0) qc.setQueryData(dayKey(v), data);
+}
+
+type DayPatch<V> = CachePatch<V, DietLogsTodayResponse>;
+
+// No client_id: log and unlog are idempotent on the server by (day, meal), so they need none.
+type LogVars = DayVars & { mealId: number; dayId: number };
+
+type AddPlannedVars = DayVars & { savedMeal: SavedMeal; client_id: string };
+
+type DeletePlannedVars = DayVars & { plannedMealId: number; client_id: string };
+
+type ReorderVars = DayVars & { ids: number[]; client_id: string };
+
+export function useLogPlannedMeal() {
+    return useOptimisticMutation({
+        mutationKey: dietKeys.mutations.logPlanned(),
+        mutationFn: (v: LogVars) =>
+            logPlannedMeal(v.mealId, v.dayId),
+        optimistic: (v: LogVars): DayPatch<LogVars>[] => [
+            {
+                queryKey: dayKey(v),
+                apply: (old) => applyLogPlanned(old, v.mealId),
+                revert: (cur, _v, snap) => revertLogPlanned(cur, v.mealId, snap),
+            },
+        ],
+        reconcile: reconcileDay,
+        invalidate: monthSummaries,
+        scope: dayScope,
+        retry: 1, // idempotent on the server (D1)
+        errorMessage: () => "Couldn’t log that meal",
+    });
+}
+
+/**
+ * The real meal id of each saved quick log, by client_id, so a delete queued behind a quick log can
+ * find the real meal id. Written in reconcile: when the scope lets the delete go, the quick log's
+ * mutation is not marked 'success' yet (TanStack dispatches that after onSettled). Small and
+ * short-lived: an entry is dropped when a delete uses it.
+ */
+const quickLogMealIds = new Map<string, number>();
+
+type UnlogVars = LogVars & { /** The meal's client_id, for a quick log that is still saving. */ mealClientId?: string | null };
+
+/**
+ * Delete a logged meal, saved or still saving. It queues behind the log in the day's scope; a quick
+ * log's temp id is swapped for the real one from that log's answer at send time (`quickLogMealIds`).
+ */
+export function useDeleteLoggedMeal() {
+    const qc = useQueryClient();
+    return useOptimisticMutation({
+        mutationKey: dietKeys.mutations.unlog(),
+        mutationFn: async (v: UnlogVars) => {
+            const mealId = isTempId(v.mealId) ? (quickLogMealIds.get(v.mealClientId ?? '') ?? null) : v.mealId;
+            if (v.mealClientId) quickLogMealIds.delete(v.mealClientId);
+            return mealId === null ? null : deleteLoggedMeal(mealId, v.dayId);
+        },
+        optimistic: (v: UnlogVars): DayPatch<UnlogVars>[] => [
+            {
+                queryKey: dayKey(v),
+                apply: (old) => applyUnlog(old, v.mealId),
+                revert: (cur, _v, snap) => revertUnlog(cur, v.mealId, snap),
+            },
+        ],
+        reconcile: (data, v, qcl, h) => {
+            if (data) reconcileDay(data, v, qcl, h);
+        },
+        scope: dayScope,
+        retry: 1, // idempotent on the server (D1)
+        errorMessage: () => "Couldn’t remove that meal",
+        queryClient: qc,
+    });
+}
+
+// Planning across days: the week board edits 7 days, so each call names its own day.
+
+export function useAddPlannedFromSavedAt() {
+    return useOptimisticMutation({
+        mutationKey: dietKeys.mutations.addPlanned(),
+        mutationFn: (v: AddPlannedVars) =>
+            addPlannedMealFromSaved(v.savedMeal.ID, apiOffset(v.date), v.client_id),
+        optimistic: (v: AddPlannedVars): DayPatch<AddPlannedVars>[] => [
+            {
+                queryKey: dayKey(v),
+                apply: (old) => applyAddPlanned(old, v.savedMeal, v.client_id),
+                revert: (cur) => revertAddPlanned(cur, v.client_id),
+            },
+        ],
+        reconcile: reconcileDay,
+        invalidate: monthSummaries,
+        scope: dayScope,
+        retry: 1, // client_id makes a replay create nothing
+        errorMessage: (_e, v) => `Couldn’t add ${v.savedMeal.name}`,
+    });
+}
+
+export function useDeletePlannedMealAt() {
+    return useOptimisticMutation({
+        mutationKey: dietKeys.mutations.deletePlanned(),
+        mutationFn: (v: DeletePlannedVars) =>
+            deletePlannedMeal(v.plannedMealId, apiOffset(v.date)),
+        optimistic: (v: DeletePlannedVars): DayPatch<DeletePlannedVars>[] => [
+            {
+                queryKey: dayKey(v),
+                apply: (old) => applyDeletePlanned(old, v.plannedMealId),
+                revert: (cur, _v, snap) => revertDeletePlanned(cur, v.plannedMealId, snap),
+            },
+        ],
+        reconcile: reconcileDay,
+        invalidate: monthSummaries,
+        scope: dayScope,
+        errorMessage: () => "Couldn’t remove that meal",
+    });
+}
+
+export function useReorderPlannedMealsAt() {
+    return useOptimisticMutation({
+        mutationKey: dietKeys.mutations.reorderPlanned(),
+        mutationFn: (v: ReorderVars) => reorderPlannedMeals(v.ids, apiOffset(v.date)),
+        optimistic: (v: ReorderVars): DayPatch<ReorderVars>[] => [
+            {
+                queryKey: dayKey(v),
+                apply: (old) => applyReorder(old, v.ids),
+                revert: (cur, _v, snap) => revertReorder(cur, snap),
+            },
+        ],
+        reconcile: reconcileDay,
+        scope: dayScope,
+        retry: 1, // idempotent
+        errorMessage: () => "Couldn’t change the order",
+    });
+}
+
+export function useCopyPlannedDay() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS, // the page toasts the error
+        mutationFn: ({ from, to }: { from: number; to: number[] }) => copyPlannedDay(from, to),
+        onMutate: ({ to }) => ({ dates: to.map(ymdForDayOffset) }),
+        onSuccess: (_d, _vars, ctx) => {
+            for (const date of ctx.dates) {
+                queryClient.invalidateQueries({ queryKey: dietKeys.days.day(date) });
+            }
+            invalidateMonthPlannedSummaries(queryClient);
+        },
+    });
+}
+
+export function useSavePlanMacros() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS, // the targets page toasts the error
+        mutationFn: ({ planId, macros }: { planId: number; macros: UpdatePlanMacrosPayload }) =>
+            updatePlanMacros(planId, macros),
+        onSuccess: async () => {
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: dietKeys.days.all }),
+                queryClient.invalidateQueries({ queryKey: dietKeys.plans.all }),
+            ]);
+        },
+    });
+}
+
+const SAVED_MEALS_SEARCH_PATH = '/diet/meals/saved-meal/all';
+
+function invalidateSavedMeals(queryClient: QueryClient) {
+    queryClient.invalidateQueries({ queryKey: dietKeys.savedMeals.all });
+    queryClient.invalidateQueries({
+        queryKey: searchListKeys.path(SAVED_MEALS_SEARCH_PATH),
+    });
+}
+
+function invalidateDietQueries(queryClient: QueryClient) {
+    queryClient.invalidateQueries({ queryKey: dietKeys.days.all });
+    invalidateSavedMeals(queryClient);
+}
+
+function afterMealLogNavigate(router: ReturnType<typeof useRouter>) {
+    const route = router.currentRoute.value;
+    const name = route.name;
+    if (name === 'diet-log') {
+        const offset = parseDietDayOffsetQuery(route.query.offset);
+        router.push({
+            name: 'diet',
+            query: withDietDayOffsetQuery(offset, {}),
+        });
+        return;
+    }
+    if (name === 'home') {
+        return;
+    }
+    router.push({ name: 'gym' });
+}
+
+export type QuickLogVars = DayVars & QuickLogEntry;
+
+/** Build the variables at call time: fixes the day and the retry-safe `client_id`. */
+export function quickLogVars(payload: Omit<QuickLogPayload, 'offset' | 'client_id'>, offset: number): QuickLogVars {
+    return { ...payload, ...dayRef(offset), client_id: newClientId() };
+}
+
+export function useQuickLog() {
+    return useOptimisticMutation({
+        mutationKey: dietKeys.mutations.quickLog(),
+        mutationFn: (v: QuickLogVars) => quickLog({ ...v, offset: apiOffset(v.date) }),
+        optimistic: (v: QuickLogVars): DayPatch<QuickLogVars>[] => [
+            {
+                queryKey: dayKey(v),
+                apply: (old) => applyQuickLog(old, v),
+                revert: (cur, _v, snap) => revertQuickLog(cur, v, snap),
+            },
+        ],
+        reconcile: (data, v, qc, h) => {
+            const mealId = resolveLoggedMealId(-1, v.client_id, [data]);
+            if (mealId !== null) quickLogMealIds.set(v.client_id, mealId);
+            reconcileDay(data, v, qc, h);
+        },
+        invalidate: monthSummaries,
+        scope: dayScope,
+        retry: 1, // client_id makes a replay create nothing
+        errorMessage: (_e, v) => `Couldn’t log ${v.name}`,
+    });
+}
+
+export function useCreateSavedMeal() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        meta: CALLER_TOASTS, // useLogMealSubmit toasts the error
+        mutationFn: (payload: { name: string; items: SavedMealItemPayload[] }) =>
+            createSavedMeal(payload),
+        onSuccess: () => {
+            invalidateSavedMeals(queryClient);
+        },
+    });
+}
+
+export function useDeleteSavedMeal() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (vars: { savedMealId: number; force?: boolean }) =>
+            deleteSavedMeal(vars.savedMealId, { force: vars.force }),
+        onSuccess: () => {
+            invalidateDietQueries(queryClient);
+        },
+    });
+}
+
+export function useCreateCompositeFood() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        meta: CALLER_TOASTS, // LogMealGroupBlock toasts the error
+        mutationFn: (payload: { name: string; items: { food_id: number; amount: number }[] }) =>
+            createCompositeFood(payload),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: searchListKeys.all });
+        },
+    });
+}
+
+export function useCreateMeal() {
+    const queryClient = useQueryClient();
+    const router = useRouter();
+
+    return useMutation({
+        meta: CALLER_TOASTS, // useLogMealSubmit toasts the error
+        mutationFn: ({
+            meal,
+            log,
+            saveToLibrary,
+            offset,
+        }: {
+            meal: Meal;
+            log: boolean;
+            saveToLibrary?: boolean;
+            offset?: number;
+        }) => createMeal(meal, log, { saveToLibrary, offset }),
+        onSuccess: (_, variables) => {
+            invalidateDietQueries(queryClient);
+            if (variables.log) {
+                afterMealLogNavigate(router);
+            }
+        },
+    });
+}
+
+export function useLogEditedMeal() {
+    const queryClient = useQueryClient();
+    const router = useRouter();
+
+    return useMutation({
+        meta: CALLER_TOASTS, // useLogMealSubmit toasts the error
+        mutationFn: (vars: {
+            meal: Meal;
+            plannedSourceMealId?: number;
+            dayId?: number;
+        }) =>
+            logEditedMeal(vars.meal, {
+                plannedSourceMealId: vars.plannedSourceMealId,
+                dayId: vars.dayId,
+            }),
+        onSuccess: () => {
+            invalidateDietQueries(queryClient);
+            afterMealLogNavigate(router);
+        },
+    });
+}
+
+export function useUpdateLoggedMeal() {
+    const queryClient = useQueryClient();
+    const router = useRouter();
+
+    return useMutation({
+        meta: CALLER_TOASTS, // useLogMealSubmit toasts the error
+        mutationFn: ({
+            meal,
+            oldMealId,
+            dayId,
+        }: {
+            meal: Meal;
+            oldMealId: number;
+            dayId?: number;
+        }) => updateLoggedMeal(meal, oldMealId, { dayId }),
+        onSuccess: () => {
+            invalidateDietQueries(queryClient);
+            afterMealLogNavigate(router);
+        },
+    });
+}
+
+export function useUpdateSavedMeal() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        meta: CALLER_TOASTS, // useLogMealSubmit toasts the error
+        mutationFn: (payload: {
+            savedMealId: number;
+            name: string;
+            items: SavedMealItemPayload[];
+        }) =>
+            updateSavedMeal(payload.savedMealId, {
+                name: payload.name,
+                items: payload.items,
+            }),
+        onSuccess: (_data, variables) => {
+            queryClient.invalidateQueries({
+                queryKey: dietKeys.savedMeals.detail(variables.savedMealId),
+            });
+            invalidateSavedMeals(queryClient);
+        },
+    });
+}
+
+export function useCreateFood() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS, // CreateFoodDialog toasts the error
+        mutationFn: (vars: { food: Food; relatedFoodId?: number }) =>
+            createFood(vars.food, vars.relatedFoodId),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: searchListKeys.all });
+            toast.push("Food Created Successfully!", "success");
+        },
+    });
+}

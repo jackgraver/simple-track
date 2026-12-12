@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ExerciseGroup, LogBlock } from "~/api/workout/api";
+import type { ExerciseGroup, LogBlock } from "~/api/workout/types";
 import { buildSessionSummary, formatMinutes, lastTimeSets, liftDelta, minutesSoFar, topSet, topSetText, workoutMinutes, type LiftGain } from "./sessionSummary";
 
 const sets = (...s: [number, number][]) => s.map(([weight, reps]) => ({ weight, reps }));
@@ -46,7 +46,7 @@ describe("workoutMinutes", () => {
     const at = (hm: string) => new Date(`2026-12-05T${hm}:00`).toISOString();
     const day = (setTimes: string[], cardioAt?: string) =>
         [
-            { type: "lifts", exercises: [{ logged: { sets: setTimes.map((t, i) => (i % 2 ? { CreatedAt: at(t) } : { created_at: at(t) })) } }] },
+            { type: "lifts", exercises: [{ logged: { sets: setTimes.map((t) => ({ CreatedAt: at(t) })) } }] },
             ...(cardioAt ? [{ type: "cardio", cardio: { minutes: 10, CreatedAt: at(cardioAt) } }] : []),
         ] as unknown as LogBlock[];
     it("spans the first to the last set or cardio", () => {

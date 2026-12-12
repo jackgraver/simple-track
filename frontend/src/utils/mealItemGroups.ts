@@ -1,4 +1,4 @@
-import type { MealItem } from "~/types/diet";
+import type { MealItem } from "~/api/diet/types";
 
 export type MealItemWithIndex = { item: MealItem; index: number };
 

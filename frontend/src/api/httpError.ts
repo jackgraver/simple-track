@@ -28,8 +28,13 @@ export function isOfflineError(error: unknown): boolean {
     );
 }
 
+/** HTTP status of a failed request, or undefined for network errors and non-HTTP errors. */
+export function httpStatus(error: unknown): number | undefined {
+    return axios.isAxiosError(error) ? error.response?.status : undefined;
+}
+
 export function isUnauthorizedError(error: unknown): boolean {
-    return axios.isAxiosError(error) && error.response?.status === 401;
+    return httpStatus(error) === 401;
 }
 
 export function getApiErrorMessage(error: unknown, fallback: string): string {

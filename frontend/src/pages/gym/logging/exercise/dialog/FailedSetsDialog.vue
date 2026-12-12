@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
 import { useOnline } from "~/api/online";
-import type { SetRowStatus } from "~/api/workout/setsCache";
+import type { SetRowStatus } from "~/api/workout/cache/sets";
 import { Button, List } from "~/shared/ui";
 import type { SidedSet } from "../domain/unilateral";
 import { MAX_FAILED_ROWS, combinedStatus, setNumbersLabel, setsWithKeys } from "../domain/failedSets";

@@ -1,6 +1,6 @@
 import { computed, ref, watch } from "vue";
 import { currentUserId, userKey } from "~/utils/userStorage";
-import type { SetSide } from "~/types/workout";
+import type { SetSide } from "~/api/workout/types";
 
 type StoredGlobalTimer = {
     startedAt: number;

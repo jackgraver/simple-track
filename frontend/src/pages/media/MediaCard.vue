@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { Heart } from "lucide-vue-next";
-import { MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS, type MediaItem } from "~/api/media/api";
+import type { MediaItem } from "~/api/media/types";
+import { MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "./labels";
 import { Badge, CoverImage } from "~/shared/ui";
 import { MEDIA_TYPE_ICONS } from "./mediaTypeIcons";
 import StarRating from "./StarRating.vue";

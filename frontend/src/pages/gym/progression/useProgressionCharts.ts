@@ -1,18 +1,8 @@
 import { computed, type Ref } from "vue";
 import { chartTheme } from "~/shared/chart/theme";
 import type { ChartData, ChartOptions } from "chart.js";
-import type { SetSide } from "~/types/workout";
+import type { ProgressionEntry } from "~/api/workout/types";
 import { setsForProgression } from "../logging/exercise/domain/unilateral";
-
-export type ProgressionEntry = {
-    date: string;
-    weight: number;
-    reps: number;
-    /** Unilateral sides: each side is its own entry; pairs collapse to one set (see `normalizeEntries`). */
-    side?: SetSide | null;
-    pair_id?: string | null;
-    client_id?: string | null;
-};
 
 export type ProgressionRange = "1m" | "3m" | "6m" | "1y" | "all";
 
