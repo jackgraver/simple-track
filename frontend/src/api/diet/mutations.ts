@@ -9,6 +9,8 @@ import type {
 import {
     addPlannedMealFromSaved,
     copyPlannedDay,
+    copyPlannedPairs,
+    undoPlannedCopy,
     createCompositeFood,
     createFood,
     createMeal,
@@ -48,7 +50,7 @@ import { type CachePatch, type ReconcileHelpers, useOptimisticMutation } from "~
 import { toast } from "~/composables/toast/useToast";
 import { searchListKeys } from "~/api/search/keys";
 import { parseDietDayOffsetQuery, withDietDayOffsetQuery, ymdForDayOffset } from "~/utils/dateUtil";
-import type { Food, Meal, SavedMeal } from "~/api/diet/types";
+import type { CopyMode, CopyPair, CopyResult, Food, Meal, SavedMeal } from "~/api/diet/types";
 import { apiOffset } from "./queries";
 
 function invalidateMonthPlannedSummaries(queryClient: QueryClient) {
@@ -222,6 +224,31 @@ export function useCopyPlannedDay() {
             invalidateMonthPlannedSummaries(queryClient);
         },
     });
+}
+
+/** Copy planned days in bulk (copy weeks forward). Every day and the meal usage counts refetch. */
+export function useCopyPlannedPairs() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS, // the dialog toasts the error
+        mutationFn: ({ pairs, mode }: { pairs: CopyPair[]; mode: CopyMode }) => copyPlannedPairs(pairs, mode),
+        onSuccess: () => invalidateAfterCopy(queryClient),
+    });
+}
+
+/** Take back a bulk copy with the ids it returned. */
+export function useUndoPlannedCopy() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS,
+        mutationFn: (r: Pick<CopyResult, "created_ids" | "replaced_ids">) => undoPlannedCopy(r.created_ids, r.replaced_ids),
+        onSuccess: () => invalidateAfterCopy(queryClient),
+    });
+}
+
+function invalidateAfterCopy(queryClient: QueryClient) {
+    queryClient.invalidateQueries({ queryKey: dietKeys.days.all });
+    queryClient.invalidateQueries({ queryKey: dietKeys.savedMeals.all });
 }
 
 export function useSavePlanMacros() {

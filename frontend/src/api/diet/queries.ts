@@ -1,6 +1,6 @@
 import { queryOptions, useQueries, useQuery } from "@tanstack/vue-query";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
-import { getAllPlans, getDietLogsToday, getMealById, getSavedMealById, getSavedMeals } from "./endpoints";
+import { getAllPlans, getDietLogsToday, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals } from "./endpoints";
 import { dietKeys } from "./keys";
 import { dateToOffset } from "~/api/workout/dates";
 import { ymdForDayOffset } from "~/utils/dateUtil";
@@ -25,6 +25,13 @@ export const dietQueries = {
             staleTime: DAY_STALE_MS,
         });
     },
+    /** Unlogged planned meals per day of a month; `monthOffset` 0 = this month, 1 = next. */
+    monthPlannedSummary: (monthOffset: number) =>
+        queryOptions({
+            queryKey: dietKeys.days.monthPlannedSummary(monthOffset),
+            queryFn: () => getMonthPlannedSummary(monthOffset),
+            staleTime: DAY_STALE_MS,
+        }),
     plans: () => queryOptions({ queryKey: dietKeys.plans.all, queryFn: getAllPlans }),
     savedMeals: () =>
         queryOptions({ queryKey: dietKeys.savedMeals.list(), queryFn: getSavedMeals }),
@@ -94,3 +101,10 @@ export function useSavedMeal(id: MaybeRefOrGetter<number | null>) {
     );
 }
 
+
+/** Month planned summaries for several months (e.g. the span a copy would cover). */
+export function useMonthPlannedSummaries(monthOffsets: MaybeRefOrGetter<number[]>) {
+    return useQueries({
+        queries: computed(() => toValue(monthOffsets).map((m) => dietQueries.monthPlannedSummary(m))),
+    });
+}

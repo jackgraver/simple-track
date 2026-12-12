@@ -283,3 +283,74 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
     await expect(page).toHaveURL(/\/diet\/log\?.*type=create/);
   });
 });
+
+test.describe('diet plan: copy weeks forward', { tag: ['@diet'] }, () => {
+  const COPY_WEEKS = 'POST /diet/meals/planned/copy';
+  const UNDO = 'POST /diet/meals/planned/copy/undo';
+  // This week is Sun 11 .. Sat 17; the next two are Jan 18-24 (offsets -3..-9) and Jan 25-31 (-10..-16).
+  const NEXT = { thu: -7, fri: -8 };
+  const AFTER = { thu: -14, fri: -15 };
+
+  async function openCopy(page: Page) {
+    await openPlan(page);
+    await page.getByRole('button', { name: 'Copy weeks forward…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Copy weeks forward' });
+    await dialog.getByRole('spinbutton', { name: 'Weeks' }).fill('2');
+    await dialog.getByRole('spinbutton', { name: 'Weeks' }).blur();
+    return dialog;
+  }
+
+  test('keep: fills empty days two weeks ahead, keeps a planned one; Undo takes it back', async ({ page, api }) => {
+    const { oats, banana, chicken } = await createSavedMeals(api);
+    await api.addPlannedFromSaved(oats, OFFSET.thu);
+    await api.addPlannedFromSaved(banana, OFFSET.thu);
+    await api.addPlannedFromSaved(chicken, OFFSET.fri);
+    await api.addPlannedFromSaved(banana, NEXT.fri); // already planned: kept
+
+    const dialog = await openCopy(page);
+    await expect(dialog.getByRole('status')).toHaveText('Fills 3 days, Jan 22 – Jan 30 · keeps 1 already planned');
+    const copied = waitForApi(page, COPY_WEEKS);
+    await dialog.getByRole('button', { name: 'Copy to 3 days' }).click();
+    await copied;
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('Copied to 3 days', { exact: true })).toBeVisible();
+
+    expect(await api.plannedMeals(NEXT.thu)).toEqual(['Oats bowl', 'Banana']);
+    expect(await api.plannedMeals(NEXT.fri)).toEqual(['Banana']);
+    expect(await api.plannedMeals(AFTER.thu)).toEqual(['Oats bowl', 'Banana']);
+    expect(await api.plannedMeals(AFTER.fri)).toEqual(['Chicken and rice']);
+    expect(await api.plannedMeals(-4)).toEqual([]); // next Sun: this Sun had nothing
+
+    const undone = waitForApi(page, UNDO);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await undone;
+    expect(await api.plannedMeals(NEXT.thu)).toEqual([]);
+    expect(await api.plannedMeals(AFTER.fri)).toEqual([]);
+    expect(await api.plannedMeals(NEXT.fri)).toEqual(['Banana']);
+    expect(await api.plannedMeals(OFFSET.thu)).toEqual(['Oats bowl', 'Banana']); // the source is untouched
+  });
+
+  test('replace and weekdays: only Fridays, the planned one is replaced, and Undo restores it', async ({ page, api }) => {
+    const { oats, banana, chicken } = await createSavedMeals(api);
+    await api.addPlannedFromSaved(oats, OFFSET.thu);
+    await api.addPlannedFromSaved(chicken, OFFSET.fri);
+    await api.addPlannedFromSaved(banana, NEXT.fri);
+
+    const dialog = await openCopy(page);
+    await dialog.getByText('Replace them', { exact: true }).click();
+    for (const d of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Sat']) await dialog.getByRole('checkbox', { name: d }).uncheck();
+    await expect(dialog.getByRole('status')).toHaveText('Changes 2 days, Jan 23 – Jan 30 · replaces 1');
+    const copied = waitForApi(page, COPY_WEEKS);
+    await dialog.getByRole('button', { name: 'Copy to 2 days' }).click();
+    await copied;
+    expect(await api.plannedMeals(NEXT.fri)).toEqual(['Chicken and rice']);
+    expect(await api.plannedMeals(AFTER.fri)).toEqual(['Chicken and rice']);
+    expect(await api.plannedMeals(NEXT.thu)).toEqual([]);
+
+    const undone = waitForApi(page, UNDO);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await undone;
+    expect(await api.plannedMeals(NEXT.fri)).toEqual(['Banana']);
+    expect(await api.plannedMeals(AFTER.fri)).toEqual([]);
+  });
+});

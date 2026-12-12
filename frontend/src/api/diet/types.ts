@@ -178,3 +178,19 @@ export type SavedMealDeleteDependentsInfo = {
 export type CreateFoodResponse = {
     food: Food;
 };
+
+/** Copy the planned meals of day `from` onto day `to` (day offsets). */
+export interface CopyPair {
+    from: number;
+    to: number;
+}
+
+/** skip: leave a day that already has planned meals; replace: swap them for the copy. */
+export type CopyMode = "skip" | "replace";
+
+export interface CopyResult {
+    created_ids: number[];
+    replaced_ids: number[];
+    filled_days: number;
+    skipped_days: number;
+}

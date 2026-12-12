@@ -1,5 +1,8 @@
 import { api } from "~/api/client";
 import type {
+    CopyMode,
+    CopyPair,
+    CopyResult,
     Food,
     Meal,
     Plan,
@@ -321,4 +324,13 @@ export async function createFood(
     }
     const response = await api.post<CreateFoodResponse>("/diet/foods", body);
     return response.data;
+}
+
+export async function copyPlannedPairs(pairs: CopyPair[], mode: CopyMode): Promise<CopyResult> {
+    const response = await api.post<CopyResult>("/diet/meals/planned/copy", { pairs, mode });
+    return response.data;
+}
+
+export async function undoPlannedCopy(createdIds: number[], replacedIds: number[]): Promise<void> {
+    await api.post("/diet/meals/planned/copy/undo", { created_ids: createdIds, replaced_ids: replacedIds });
 }
