@@ -1,4 +1,4 @@
-package controller
+package auth
 
 import (
 	"errors"
@@ -7,7 +7,6 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/auth/models"
-	"be-simpletracker/internal/core/auth/services"
 	"be-simpletracker/internal/features"
 
 	"github.com/gin-gonic/gin"
@@ -21,20 +20,20 @@ import (
 // respondAccountError maps the account services' errors to responses.
 func respondAccountError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, services.ErrInvalidUsername), errors.Is(err, services.ErrPasswordTooShort),
-		errors.Is(err, services.ErrPasswordTooLong), errors.Is(err, services.ErrSamePassword),
-		errors.Is(err, services.ErrSelfDisable), errors.Is(err, services.ErrUnknownFeature):
+	case errors.Is(err, ErrInvalidUsername), errors.Is(err, ErrPasswordTooShort),
+		errors.Is(err, ErrPasswordTooLong), errors.Is(err, ErrSamePassword),
+		errors.Is(err, ErrSelfDisable), errors.Is(err, ErrUnknownFeature):
 		apierr.BadRequest(c, err.Error())
-	case errors.Is(err, services.ErrWrongPassword):
+	case errors.Is(err, ErrWrongPassword):
 		// 400, not 401: the client treats 401 as "signed out".
 		apierr.BadRequest(c, "Current password is incorrect")
-	case errors.Is(err, services.ErrUsernameExists):
+	case errors.Is(err, ErrUsernameExists):
 		apierr.Conflict(c, "Username already exists")
-	case errors.Is(err, services.ErrUserDisabled):
+	case errors.Is(err, ErrUserDisabled):
 		apierr.Conflict(c, "User is disabled; enable them first")
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		apierr.NotFound(c, "User not found")
-	case errors.Is(err, services.ErrSetupLinkInvalid):
+	case errors.Is(err, ErrSetupLinkInvalid):
 		c.AbortWithStatusJSON(http.StatusGone, gin.H{"error": "This link has expired or was already used. Ask for a new one."})
 	default:
 		apierr.Internal(c, err)
@@ -50,7 +49,7 @@ func pathUserID(c *gin.Context) (uint, bool) {
 	return uint(id), true
 }
 
-func ListUsers(c *gin.Context, service *services.AuthService) {
+func listUsers(c *gin.Context, service *AuthService) {
 	users, err := service.ListUsers(c.Request.Context())
 	if err != nil {
 		apierr.Internal(c, err)
@@ -67,7 +66,7 @@ type setFeatureRequest struct {
 }
 
 // SetUserFeature sets one feature override for a user.
-func SetUserFeature(c *gin.Context, service *services.AuthService, actor services.Actor) {
+func setUserFeature(c *gin.Context, service *AuthService, actor Actor) {
 	id, ok := pathUserID(c)
 	if !ok {
 		return
@@ -94,7 +93,7 @@ type createUserRequest struct {
 	Username string `json:"username" binding:"required,max=64"`
 }
 
-func CreateUser(c *gin.Context, service *services.AuthService, actor services.Actor) {
+func createUser(c *gin.Context, service *AuthService, actor Actor) {
 	var req createUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		apierr.BadRequest(c, "username is required")
@@ -108,7 +107,7 @@ func CreateUser(c *gin.Context, service *services.AuthService, actor services.Ac
 	c.JSON(http.StatusCreated, gin.H{"user": user, "link": link})
 }
 
-func CreateSetupLink(c *gin.Context, service *services.AuthService, actor services.Actor) {
+func createSetupLink(c *gin.Context, service *AuthService, actor Actor) {
 	id, ok := pathUserID(c)
 	if !ok {
 		return
@@ -121,7 +120,7 @@ func CreateSetupLink(c *gin.Context, service *services.AuthService, actor servic
 	c.JSON(http.StatusCreated, gin.H{"link": link})
 }
 
-func SetUserDisabled(c *gin.Context, service *services.AuthService, actor services.Actor, disabled bool) {
+func setUserDisabled(c *gin.Context, service *AuthService, actor Actor, disabled bool) {
 	id, ok := pathUserID(c)
 	if !ok {
 		return
@@ -134,7 +133,7 @@ func SetUserDisabled(c *gin.Context, service *services.AuthService, actor servic
 	c.JSON(http.StatusOK, gin.H{"user": user})
 }
 
-func ListAuthEvents(c *gin.Context, service *services.AuthService) {
+func listAuthEvents(c *gin.Context, service *AuthService) {
 	before, _ := strconv.ParseUint(c.Query("before"), 10, 32)
 	limit, _ := strconv.Atoi(c.Query("limit"))
 	events, err := service.ListEvents(c.Request.Context(), uint(before), limit)
@@ -150,11 +149,11 @@ type setupTokenRequest struct {
 }
 
 // InspectSetupLink tells the /setup page whose link it is, or 410 if it's dead.
-func InspectSetupLink(c *gin.Context, service *services.AuthService) {
+func inspectSetupLink(c *gin.Context, service *AuthService) {
 	setAuthResponseHeaders(c)
 	var req setupTokenRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		respondAccountError(c, services.ErrSetupLinkInvalid)
+		respondAccountError(c, ErrSetupLinkInvalid)
 		return
 	}
 	info, err := service.InspectSetupLink(c.Request.Context(), req.Token)
@@ -176,7 +175,7 @@ type completeSetupRequest struct {
 const setupProtectionKey = "setup-link"
 
 // CompleteSetup sets the password through a setup link and signs the user in.
-func CompleteSetup(c *gin.Context, service *services.AuthService, cookie CookieConfig, protection *LoginProtection) {
+func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, protection *LoginProtection) {
 	setAuthResponseHeaders(c)
 	var req completeSetupRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -184,7 +183,7 @@ func CompleteSetup(c *gin.Context, service *services.AuthService, cookie CookieC
 		return
 	}
 	// A password that breaks the rules doesn't count as an attempt.
-	if err := services.ValidatePassword(req.Password); err != nil {
+	if err := ValidatePassword(req.Password); err != nil {
 		respondAccountError(c, err)
 		return
 	}
@@ -193,7 +192,7 @@ func CompleteSetup(c *gin.Context, service *services.AuthService, cookie CookieC
 	decision := protection.Allow(clientIP, key)
 	if !decision.Allowed {
 		if decision.LogRejection {
-			services.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: "setup_link:" + decision.Reason})
+			RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: "setup_link:" + decision.Reason})
 		}
 		respondLoginRateLimited(c, decision.RetryAfter)
 		return
@@ -201,7 +200,7 @@ func CompleteSetup(c *gin.Context, service *services.AuthService, cookie CookieC
 	if !waitBackoff(c, protection, decision) {
 		return
 	}
-	result, err := service.CompleteSetup(c.Request.Context(), services.Actor{ClientIP: clientIP}, req.Token, req.Password)
+	result, err := service.CompleteSetup(c.Request.Context(), Actor{ClientIP: clientIP}, req.Token, req.Password)
 	if err != nil {
 		respondAccountError(c, err)
 		return
@@ -229,14 +228,14 @@ type changePasswordRequest struct {
 
 // ChangePassword changes the signed-in user's password. Other sessions end; this one gets a
 // fresh cookie. Wrong current passwords are limited like logins, on their own counter.
-func ChangePassword(c *gin.Context, service *services.AuthService, cookie CookieConfig, protection *LoginProtection, actor services.Actor) {
+func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, protection *LoginProtection, actor Actor) {
 	setAuthResponseHeaders(c)
 	var req changePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		apierr.BadRequest(c, "Current and new password are required")
 		return
 	}
-	if err := services.ValidatePassword(req.NewPassword); err != nil {
+	if err := ValidatePassword(req.NewPassword); err != nil {
 		respondAccountError(c, err)
 		return
 	}
@@ -244,7 +243,7 @@ func ChangePassword(c *gin.Context, service *services.AuthService, cookie Cookie
 	decision := protection.Allow(actor.ClientIP, key)
 	if !decision.Allowed {
 		if decision.LogRejection {
-			services.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, UserID: &actor.UserID, ClientIP: actor.ClientIP, Detail: "password_change:" + decision.Reason})
+			RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, UserID: &actor.UserID, ClientIP: actor.ClientIP, Detail: "password_change:" + decision.Reason})
 		}
 		respondLoginRateLimited(c, decision.RetryAfter)
 		return

@@ -1,4 +1,4 @@
-package controller
+package auth
 
 import (
 	"errors"
@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"be-simpletracker/internal/core/auth/models"
-	authrepo "be-simpletracker/internal/core/auth/repository"
-	"be-simpletracker/internal/core/auth/services"
 	"be-simpletracker/internal/env"
 	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/logx"
@@ -30,7 +28,7 @@ type RegisterRequest struct {
 	Email    string `json:"email" binding:"max=254"`
 }
 
-func Register(c *gin.Context, service *services.AuthService, cookie CookieConfig) {
+func register(c *gin.Context, service *AuthService, cookie CookieConfig) {
 	setAuthResponseHeaders(c)
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16*1024)
 	var req RegisterRequest
@@ -39,22 +37,22 @@ func Register(c *gin.Context, service *services.AuthService, cookie CookieConfig
 		return
 	}
 
-	result, err := service.Register(c.Request.Context(), services.RegisterInput{
+	result, err := service.Register(c.Request.Context(), RegisterInput{
 		Username: req.Username,
 		Password: req.Password,
 		Email:    req.Email,
 	})
 	if err != nil {
 		switch {
-		case errors.Is(err, services.ErrInvalidUsername), errors.Is(err, services.ErrPasswordTooShort), errors.Is(err, services.ErrPasswordTooLong):
+		case errors.Is(err, ErrInvalidUsername), errors.Is(err, ErrPasswordTooShort), errors.Is(err, ErrPasswordTooLong):
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		case errors.Is(err, services.ErrUsernameExists):
+		case errors.Is(err, ErrUsernameExists):
 			c.JSON(http.StatusConflict, gin.H{"error": "Username already exists"})
-		case errors.Is(err, services.ErrPasswordHash):
+		case errors.Is(err, ErrPasswordHash):
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to hash password"})
-		case errors.Is(err, services.ErrUserCreation):
+		case errors.Is(err, ErrUserCreation):
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user"})
-		case errors.Is(err, services.ErrTokenGeneration):
+		case errors.Is(err, ErrTokenGeneration):
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
@@ -80,13 +78,13 @@ func newAuthResponse(user models.User) AuthResponse {
 }
 
 // LoginRequest: max lengths only bound the body; a password over 72 bytes simply fails
-// (services.PasswordMaxBytes).
+// (PasswordMaxBytes).
 type LoginRequest struct {
 	Username string `json:"username" binding:"required,max=128"`
 	Password string `json:"password" binding:"required,max=256"`
 }
 
-func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, protection *LoginProtection) {
+func login(c *gin.Context, service *AuthService, cookie CookieConfig, protection *LoginProtection) {
 	setAuthResponseHeaders(c)
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16*1024)
 	var req LoginRequest
@@ -99,7 +97,7 @@ func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, p
 	// Whether the username exists is only looked up when something is logged, and only the
 	// existing names are logged verbatim.
 	logAttempt := func(outcome string) {
-		_, err := authrepo.FindUserByUsername(c.Request.Context(), req.Username)
+		_, err := FindUserByUsername(c.Request.Context(), req.Username)
 		protection.LogAttempt(c.Request.Context(), outcome, clientIP, req.Username, err == nil)
 	}
 	decision := protection.Allow(clientIP, req.Username)
@@ -110,7 +108,7 @@ func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, p
 				outcome = "credential_spray_blocked"
 			}
 			logAttempt(outcome)
-			services.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: decision.Reason})
+			RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: decision.Reason})
 		}
 		respondLoginRateLimited(c, decision.RetryAfter)
 		return
@@ -122,13 +120,13 @@ func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, p
 		c.Abort()
 		return
 	}
-	result, err := service.Login(c.Request.Context(), services.LoginInput{
+	result, err := service.Login(c.Request.Context(), LoginInput{
 		Username: req.Username,
 		Password: req.Password,
 	})
 	if err != nil {
 		switch {
-		case errors.Is(err, services.ErrInvalidCredentials):
+		case errors.Is(err, ErrInvalidCredentials):
 			logx.EventFrom(c).Step("login.failed")
 			recordLoginFailure(c, clientIP, err)
 			sprayDecision := protection.RecordFailure(clientIP, req.Username)
@@ -141,7 +139,7 @@ func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, p
 			}
 			logAttempt("invalid_credentials")
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid username or password"})
-		case errors.Is(err, services.ErrTokenGeneration):
+		case errors.Is(err, ErrTokenGeneration):
 			logAttempt("server_error")
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
 		default:
@@ -151,7 +149,7 @@ func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, p
 		return
 	}
 
-	if err := services.RecordEvent(c.Request.Context(), models.AuthEvent{Event: models.EventLoginOK, UserID: &result.User.ID, ClientIP: clientIP}); err != nil {
+	if err := RecordEvent(c.Request.Context(), models.AuthEvent{Event: models.EventLoginOK, UserID: &result.User.ID, ClientIP: clientIP}); err != nil {
 		logx.From(c).Error("login audit failed", "event", "auth.login_audit_failed", "err", err)
 	}
 	logx.EventFrom(c).Step("login.ok")
@@ -165,7 +163,7 @@ func Login(c *gin.Context, service *services.AuthService, cookie CookieConfig, p
 // attempted name.
 func recordLoginFailure(c *gin.Context, clientIP string, err error) {
 	ev := models.AuthEvent{Event: models.EventLoginFailed, ClientIP: clientIP, Detail: "wrong_password"}
-	var failure *services.LoginFailure
+	var failure *LoginFailure
 	if errors.As(err, &failure) {
 		ev.Detail = failure.Reason
 		if failure.UserID != 0 {
@@ -173,11 +171,11 @@ func recordLoginFailure(c *gin.Context, clientIP string, err error) {
 			ev.UserID = &id
 		}
 	}
-	services.RecordRejection(c.Request.Context(), ev)
+	RecordRejection(c.Request.Context(), ev)
 }
 
 // GetCurrentUser answers /auth/me for userID (resolved by AuthMiddleware).
-func GetCurrentUser(c *gin.Context, service *services.AuthService, userID uint) {
+func getCurrentUser(c *gin.Context, service *AuthService, userID uint) {
 	setAuthResponseHeaders(c)
 	user, err := service.CurrentUser(c.Request.Context(), userID)
 	if err != nil {
@@ -193,7 +191,7 @@ type updateProfileRequest struct {
 	ProfileColor *string `json:"profile_color"`
 }
 
-func UpdateCurrentUser(c *gin.Context, service *services.AuthService, userID uint) {
+func updateCurrentUser(c *gin.Context, service *AuthService, userID uint) {
 	var req updateProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
@@ -207,7 +205,7 @@ func UpdateCurrentUser(c *gin.Context, service *services.AuthService, userID uin
 	if req.BirthYear != nil {
 		var err error
 		user, err = service.UpdateBirthYear(c.Request.Context(), userID, *req.BirthYear)
-		if errors.Is(err, services.ErrInvalidBirthYear) {
+		if errors.Is(err, ErrInvalidBirthYear) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
@@ -219,7 +217,7 @@ func UpdateCurrentUser(c *gin.Context, service *services.AuthService, userID uin
 	if req.ProfileColor != nil {
 		var err error
 		user, err = service.UpdateProfileColor(c.Request.Context(), userID, *req.ProfileColor)
-		if errors.Is(err, services.ErrInvalidProfileColor) {
+		if errors.Is(err, ErrInvalidProfileColor) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
@@ -241,7 +239,7 @@ func respondUserLookupError(c *gin.Context, err error) {
 	c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Could not load user"})
 }
 
-func Logout(c *gin.Context, cookie CookieConfig) {
+func logout(c *gin.Context, cookie CookieConfig) {
 	c.SetSameSite(cookie.SameSite)
 	c.SetCookie(cookie.Name, "", -1, "/", "", cookie.Secure, true)
 	c.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})

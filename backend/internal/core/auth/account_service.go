@@ -1,4 +1,4 @@
-package services
+package auth
 
 import (
 	"context"
@@ -12,7 +12,6 @@ import (
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/auth/models"
-	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/features"
 
@@ -59,14 +58,14 @@ type SetupLink struct {
 // be false). Use RecordRejection for attempts that fail.
 func RecordEvent(ctx context.Context, ev models.AuthEvent) error {
 	ev.CreatedAt = clock.Now()
-	return authrepo.InsertEvent(database.From(ctx), ev)
+	return InsertEvent(database.From(ctx), ev)
 }
 
 // RecordRejection writes an audit event for a rejected attempt through database.Always, so it
 // survives the request's rollback. Its failure is logged, never returned.
 func RecordRejection(ctx context.Context, ev models.AuthEvent) {
 	ev.CreatedAt = clock.Now()
-	database.Always(ctx, func(db *gorm.DB) error { return authrepo.InsertEvent(db, ev) })
+	database.Always(ctx, func(db *gorm.DB) error { return InsertEvent(db, ev) })
 }
 
 func uintPtr(v uint) *uint { return &v }
@@ -78,13 +77,13 @@ func (s *AuthService) CreateUser(ctx context.Context, actor Actor, username stri
 	if err != nil {
 		return models.User{}, SetupLink{}, err
 	}
-	if _, err := authrepo.FindUserByUsername(ctx, username); err == nil {
+	if _, err := FindUserByUsername(ctx, username); err == nil {
 		return models.User{}, SetupLink{}, ErrUsernameExists
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.User{}, SetupLink{}, err
 	}
 	user := models.User{Username: username}
-	if err := authrepo.CreateUser(ctx, &user); errors.Is(err, authrepo.ErrUsernameTaken) {
+	if err := CreateUser(ctx, &user); errors.Is(err, ErrUsernameTaken) {
 		return models.User{}, SetupLink{}, ErrUsernameExists
 	} else if err != nil {
 		return models.User{}, SetupLink{}, fmt.Errorf("%w: %v", ErrUserCreation, err)
@@ -103,7 +102,7 @@ func (s *AuthService) CreateUser(ctx context.Context, actor Actor, username stri
 // CreateSetupLink makes a new one-time link for userID ("setup" if it has no password yet,
 // "reset" otherwise) and revokes the user's older unused links.
 func (s *AuthService) CreateSetupLink(ctx context.Context, actor Actor, userID uint) (SetupLink, error) {
-	user, err := authrepo.FindUserByID(ctx, userID)
+	user, err := FindUserByID(ctx, userID)
 	if err != nil {
 		return SetupLink{}, err
 	}
@@ -128,7 +127,7 @@ func (s *AuthService) CreateSetupLink(ctx context.Context, actor Actor, userID u
 		CreatedAt: now,
 		ExpiresAt: now.Add(SetupLinkTTL),
 	}
-	if err := authrepo.ReplaceSetupToken(ctx, &row, now); err != nil {
+	if err := ReplaceSetupToken(ctx, &row, now); err != nil {
 		return SetupLink{}, err
 	}
 	if err := RecordEvent(ctx, models.AuthEvent{Event: models.EventSetupLinkCreated, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP, Detail: purpose}); err != nil {
@@ -144,8 +143,8 @@ func HashSetupToken(token string) string {
 }
 
 // ListUsers is the admin's user list.
-func (s *AuthService) ListUsers(ctx context.Context) ([]authrepo.UserSummary, error) {
-	return authrepo.ListUsers(ctx, clock.Now())
+func (s *AuthService) ListUsers(ctx context.Context) ([]UserSummary, error) {
+	return ListUsers(ctx, clock.Now())
 }
 
 // SetDisabled disables or re-enables userID. Both sign the user out everywhere; disabling also
@@ -154,7 +153,7 @@ func (s *AuthService) SetDisabled(ctx context.Context, actor Actor, userID uint,
 	if disabled && userID == actor.UserID {
 		return models.User{}, ErrSelfDisable
 	}
-	current, err := authrepo.FindUserByID(ctx, userID)
+	current, err := FindUserByID(ctx, userID)
 	if err != nil {
 		return models.User{}, err
 	}
@@ -169,11 +168,11 @@ func (s *AuthService) SetDisabled(ctx context.Context, actor Actor, userID uint,
 		now := clock.Now()
 		at = &now
 		event = models.EventUserDisabled
-		if err := authrepo.RevokeSetupTokens(ctx, userID, now); err != nil {
+		if err := RevokeSetupTokens(ctx, userID, now); err != nil {
 			return models.User{}, err
 		}
 	}
-	user, err := authrepo.SetUserDisabled(ctx, userID, at)
+	user, err := SetUserDisabled(ctx, userID, at)
 	if err != nil {
 		return models.User{}, err
 	}
@@ -190,7 +189,7 @@ func (s *AuthService) SetFeature(ctx context.Context, actor Actor, userID uint, 
 	if _, ok := features.Lookup(key); !ok {
 		return nil, ErrUnknownFeature
 	}
-	current, err := authrepo.FindUserByID(ctx, userID)
+	current, err := FindUserByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +197,7 @@ func (s *AuthService) SetFeature(ctx context.Context, actor Actor, userID uint, 
 	if (on == nil && !had) || (on != nil && had && was == *on) {
 		return current.FeatureOverrides, nil
 	}
-	user, err := authrepo.SetFeatureOverride(ctx, userID, key, on)
+	user, err := SetFeatureOverride(ctx, userID, key, on)
 	if err != nil {
 		return nil, err
 	}
@@ -216,11 +215,11 @@ func (s *AuthService) SetFeature(ctx context.Context, actor Actor, userID uint, 
 }
 
 // ListEvents is the admin's view of the audit log.
-func (s *AuthService) ListEvents(ctx context.Context, beforeID uint, limit int) ([]authrepo.EventRow, error) {
+func (s *AuthService) ListEvents(ctx context.Context, beforeID uint, limit int) ([]EventRow, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	return authrepo.ListEvents(ctx, beforeID, limit)
+	return ListEvents(ctx, beforeID, limit)
 }
 
 // SetupInfo is what the setup page shows before the password is set.
@@ -236,14 +235,14 @@ func liveSetupToken(ctx context.Context, token string, forUpdate bool) (models.S
 	if token == "" || len(token) > 128 {
 		return models.SetupToken{}, models.User{}, "malformed", ErrSetupLinkInvalid
 	}
-	row, err := authrepo.FindSetupToken(ctx, HashSetupToken(token), forUpdate)
-	if errors.Is(err, authrepo.ErrNoSetupToken) {
+	row, err := FindSetupToken(ctx, HashSetupToken(token), forUpdate)
+	if errors.Is(err, ErrNoSetupToken) {
 		return models.SetupToken{}, models.User{}, "unknown", ErrSetupLinkInvalid
 	}
 	if err != nil {
 		return models.SetupToken{}, models.User{}, "", err
 	}
-	user, err := authrepo.FindUserByID(ctx, row.UserID)
+	user, err := FindUserByID(ctx, row.UserID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return row, models.User{}, "user_gone", ErrSetupLinkInvalid
 	}
@@ -296,7 +295,7 @@ func (s *AuthService) CompleteSetup(ctx context.Context, actor Actor, token, pas
 	if err != nil {
 		return AuthResult{}, err
 	}
-	if ok, err := authrepo.MarkSetupTokenUsed(ctx, row.ID, clock.Now()); err != nil {
+	if ok, err := MarkSetupTokenUsed(ctx, row.ID, clock.Now()); err != nil {
 		return AuthResult{}, err
 	} else if !ok {
 		// Used by a concurrent request between our read and the update (FOR UPDATE makes this
@@ -304,7 +303,7 @@ func (s *AuthService) CompleteSetup(ctx context.Context, actor Actor, token, pas
 		RecordRejection(ctx, models.AuthEvent{Event: models.EventSetupLinkRejected, UserID: uintPtr(user.ID), ClientIP: actor.ClientIP, Detail: "used"})
 		return AuthResult{}, ErrSetupLinkInvalid
 	}
-	user, err = authrepo.SetUserPassword(ctx, user.ID, string(hash))
+	user, err = SetUserPassword(ctx, user.ID, string(hash))
 	if err != nil {
 		return AuthResult{}, err
 	}
@@ -334,7 +333,7 @@ func (s *AuthService) ChangePassword(ctx context.Context, actor Actor, current, 
 	if err != nil {
 		return AuthResult{}, fmt.Errorf("%w: %v", ErrPasswordHash, err)
 	}
-	user, err := authrepo.FindUserByID(ctx, actor.UserID)
+	user, err := FindUserByID(ctx, actor.UserID)
 	if err != nil {
 		return AuthResult{}, err
 	}
@@ -342,7 +341,7 @@ func (s *AuthService) ChangePassword(ctx context.Context, actor Actor, current, 
 		RecordRejection(ctx, models.AuthEvent{Event: models.EventPasswordChangeFailed, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP, Detail: "wrong_password"})
 		return AuthResult{}, ErrWrongPassword
 	}
-	user, err = authrepo.SetUserPassword(ctx, user.ID, string(hash))
+	user, err = SetUserPassword(ctx, user.ID, string(hash))
 	if err != nil {
 		return AuthResult{}, err
 	}
