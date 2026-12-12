@@ -72,9 +72,8 @@ func TestAssignPlanToDay_andUnassign(t *testing.T) {
 	if assigned.DayOfWeek == nil || *assigned.DayOfWeek != dow {
 		t.Fatalf("got %+v", assigned.DayOfWeek)
 	}
-	byDay, err := workout.GetPlanByDay(ctx, dow)
-	if err != nil || byDay == nil || byDay.ID != plan.ID {
-		t.Fatalf("GetPlanByDay got %+v err=%v", byDay, err)
+	if byDay := firstPlanOn(t, ctx, dow); byDay == nil || byDay.ID != plan.ID {
+		t.Fatalf("PlansForDate got %+v", byDay)
 	}
 	unassigned, err := workout.UnassignPlanFromDay(ctx, plan.ID)
 	if err != nil {

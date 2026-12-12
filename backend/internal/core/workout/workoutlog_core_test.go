@@ -171,21 +171,9 @@ func TestGetMonthWorkoutLogs_returnsLogsInRange(t *testing.T) {
 	}
 }
 
-func TestGetPlanByDay_returnsNilWhenUnassigned(t *testing.T) {
+func TestPlansForDate_emptyWhenNothingAssigned(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	plan, err := workout.GetPlanByDay(ctx, 3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if plan != nil {
-		t.Fatalf("expected nil plan, got %+v", plan)
-	}
-}
-
-func TestGetPlanByDay_rejectsInvalidDay(t *testing.T) {
-	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	_, err := workout.GetPlanByDay(ctx, 7)
-	if err == nil || !strings.Contains(err.Error(), "day_of_week") {
-		t.Fatalf("expected day_of_week error, got %v", err)
+	if plan := firstPlanOn(t, ctx, 3); plan != nil {
+		t.Fatalf("expected no plan, got %+v", plan)
 	}
 }
