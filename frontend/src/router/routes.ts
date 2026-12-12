@@ -87,6 +87,12 @@ export const appRoutes: RouteRecordRaw[] = [
                 meta: { breadcrumb: "Water presets" },
             },
         ],
+    },
+    {
+        path: "/grocery",
+        name: "grocery",
+        component: () => import("~/pages/grocery/index.vue"),
+        meta: { breadcrumb: "Grocery", queries: () => [trackingQueries.groceryItems()] },
     }]),
     {
         path: "/gym",
@@ -170,12 +176,6 @@ export const appRoutes: RouteRecordRaw[] = [
             },
         ],
     },
-    ...featureRoutes("grocery", [{
-        path: "/grocery",
-        name: "grocery",
-        component: () => import("~/pages/grocery/index.vue"),
-        meta: { breadcrumb: "Grocery", queries: () => [trackingQueries.groceryItems()] },
-    }]),
     ...featureRoutes("finances", [{
         path: "/finances",
         name: "finances",

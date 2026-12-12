@@ -9,7 +9,7 @@ DELETE  /money/accounts/:id/balances/:balance_id                     finances
 DELETE  /money/accounts/:id/transactions/:transaction_id             finances
 DELETE  /money/contribution-types/:id                                finances
 DELETE  /money/contribution-types/:id/limits/:year                   finances
-DELETE  /tracking/grocery/items/:id                                  grocery
+DELETE  /tracking/grocery/items/:id                                  diet
 DELETE  /tracking/water/:id                                          diet
 DELETE  /tracking/water/presets/:id                                  diet
 DELETE  /workout/exercises/:id                                       core
@@ -53,8 +53,8 @@ GET     /money/contribution-types                                    finances
 GET     /money/contribution-types/:id                                finances
 GET     /money/contribution-types/presets                            finances
 GET     /money/net-worth/history                                     finances
-GET     /tracking/grocery/items                                      grocery
-GET     /tracking/grocery/suggestions                                grocery
+GET     /tracking/grocery/items                                      diet
+GET     /tracking/grocery/suggestions                                diet
 GET     /tracking/missed                                             core
 GET     /tracking/profile                                            core
 GET     /tracking/steps                                              core
@@ -73,8 +73,8 @@ GET     /workout/programs                                            core
 PATCH   /auth/me                                                     core
 PATCH   /media/:id                                                   media
 PATCH   /media/catalog/:id                                           media
-PATCH   /tracking/grocery/items/:id/complete                         grocery
-PATCH   /tracking/grocery/items/:id/move-to-bottom                   grocery
+PATCH   /tracking/grocery/items/:id/complete                         diet
+PATCH   /tracking/grocery/items/:id/move-to-bottom                   diet
 PATCH   /workout/logs/blocks/:blockId                                core
 PATCH   /workout/logs/switch-plan                                    core
 PATCH   /workout/plans/:id                                           core
@@ -107,9 +107,9 @@ POST    /money/accounts                                              finances
 POST    /money/accounts/:id/transactions                             finances
 POST    /money/contribution-types                                    finances
 POST    /money/contribution-types/presets                            finances
-POST    /tracking/grocery/items                                      grocery
-POST    /tracking/grocery/items/bulk                                 grocery
-POST    /tracking/grocery/items/parse                                grocery
+POST    /tracking/grocery/items                                      diet
+POST    /tracking/grocery/items/bulk                                 diet
+POST    /tracking/grocery/items/parse                                diet
 POST    /tracking/steps                                              core
 POST    /tracking/water                                              diet
 POST    /tracking/water/presets                                      diet

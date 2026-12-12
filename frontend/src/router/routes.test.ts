@@ -5,8 +5,7 @@ import { appRoutes } from "./routes";
 
 // Where each feature's pages live. Typed by FeatureKey, so a new feature has to be added here.
 const featurePaths: Record<FeatureKey, string[]> = {
-    diet: ["/diet"],
-    grocery: ["/grocery"],
+    diet: ["/diet", "/grocery"],
     finances: ["/finances", "/finance"],
     media: ["/media"],
 };

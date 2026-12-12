@@ -152,7 +152,7 @@ func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 		module.Module{Prefix: "/tracking/missed", Feature: features.Core, Register: missed.Register},
 		module.Module{Prefix: "/diet", Feature: features.Diet, Register: diet.Register},
 		module.Module{Prefix: "/tracking/water", Feature: features.Diet, Register: water.Register},
-		module.Module{Prefix: "/tracking/grocery", Feature: features.Grocery, Register: grocery.Register},
+		module.Module{Prefix: "/tracking/grocery", Feature: features.Diet, Register: grocery.Register},
 		module.Module{Prefix: "/money", Feature: features.Finances, Register: money.Register},
 		module.Module{Prefix: "/media", Feature: features.Media, Register: media.Register},
 	)
