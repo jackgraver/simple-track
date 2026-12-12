@@ -53,7 +53,9 @@ Overline: `text-xs font-semibold uppercase tracking-wide text-fg-muted`.
 
 ## Spacing, radius, elevation
 - Tailwind's 4px scale. Named sizes: `touch` (every mobile control), `row` (desktop row and control
-  height), `control-sm`, `sidenav`, `content` (desktop column), `content-wide` (route meta `wide`).
+  height), `control-sm`, `sidenav`, `content` (desktop column), `content-wide` (route meta `wide`),
+  `content-fill` (route meta `fill`: a full-screen workspace, the window's height and the width
+  beside the side nav, centred in that space; the page scrolls its own panels).
 - `rounded-control` (buttons, inputs, chips), `rounded-card` (cards, list groups, popovers),
   `rounded-dialog` (dialogs, sheet top corners), `rounded-full` (pills, toggles, avatars).
 - Flat by default: surfaces separate by colour step and `line`. `shadow-thumb` (segmented

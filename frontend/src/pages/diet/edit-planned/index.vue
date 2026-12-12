@@ -273,7 +273,7 @@ function onCopyTo(day: PlanDay) {
 </script>
 
 <template>
-    <Page title="Plan meals" class="pb-above-tabbar lg:pb-10">
+    <Page title="Plan meals" class="pb-above-tabbar lg:min-h-0 lg:flex-1 lg:pb-6">
         <template #meta>
             <span class="tabular-nums">{{
                 isCurrentWeek ? "This week" : rangeLabel
@@ -335,9 +335,9 @@ function onCopyTo(day: PlanDay) {
             :options="viewOptions"
             label="View"
         />
-        <div class="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start">
+        <div class="flex min-w-0 flex-col gap-6 lg:min-h-0 lg:flex-1 lg:flex-row">
             <aside
-                class="hidden w-56 shrink-0 flex-col 2xl:w-64 rounded-card border border-line bg-surface p-3 lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)]"
+                class="hidden w-56 shrink-0 flex-col rounded-card border border-line bg-surface p-3 lg:flex 2xl:w-64"
             >
                 <MealRail
                     v-model:selection="selection"
@@ -351,7 +351,7 @@ function onCopyTo(day: PlanDay) {
                 />
             </aside>
 
-            <div class="flex min-w-0 flex-1 flex-col gap-4">
+            <div class="flex min-w-0 flex-1 flex-col gap-4 lg:min-h-0">
                 <ErrorState
                     v-if="failed"
                     title="Couldn't load this week"
@@ -361,7 +361,7 @@ function onCopyTo(day: PlanDay) {
                 <template v-else-if="loading">
                     <div
                         v-if="showSkeleton"
-                        class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-7"
+                        class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex-1 lg:grid-cols-7 lg:grid-rows-1"
                         role="status"
                         aria-busy="true"
                     >
@@ -414,6 +414,7 @@ function onCopyTo(day: PlanDay) {
                         </Button>
                     </div>
                     <DayView
+                        class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
                         :days="days"
                         :day="selectedDay"
                         :last-week-kcal="lastWeekKcal"
@@ -429,13 +430,13 @@ function onCopyTo(day: PlanDay) {
 
                 <template v-else>
                     <ol
-                        class="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 lg:grid-cols-7 lg:gap-1.5"
+                        class="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-7 lg:grid-rows-1 lg:gap-1.5"
                         :aria-label="`Week of ${rangeLabel}`"
                     >
                         <li
                             v-for="(day, i) in days"
                             :key="day.key"
-                            class="flex min-w-0"
+                            class="flex min-w-0 lg:min-h-0"
                         >
                             <PlanDayColumn
                                 class="flex-1"

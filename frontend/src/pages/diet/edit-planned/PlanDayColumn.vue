@@ -48,7 +48,7 @@ function onMealMenu(index: number, mealId: number, key: string) {
     <section
         :aria-label="label"
         :aria-busy="busy || undefined"
-        class="flex min-w-0 flex-col gap-3 rounded-card border bg-surface p-3 lg:p-2"
+        class="flex min-w-0 flex-col gap-3 rounded-card border bg-surface p-3 lg:min-h-0 lg:p-2"
         :class="day.isToday ? 'border-line-strong' : 'border-line'"
     >
         <div class="flex flex-col gap-1.5">
@@ -73,7 +73,7 @@ function onMealMenu(index: number, mealId: number, key: string) {
             <span class="text-xs text-fg-muted tabular-nums">{{ kcalText }}</span>
         </div>
 
-        <ol v-if="day.meals.length" class="m-0 flex list-none flex-col gap-1.5 p-0" :aria-label="`${label} meals`">
+        <ol v-if="day.meals.length" class="m-0 flex list-none flex-col gap-1.5 p-0 lg:min-h-0 lg:overflow-y-auto" :aria-label="`${label} meals`">
             <li
                 v-for="(meal, index) in day.meals"
                 :key="meal.id"
