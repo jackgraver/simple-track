@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/progress/models"
 )
 
 const (
@@ -33,8 +34,8 @@ func slope(s []sessionBest, ref clock.Day) (perDay, atRef float64) {
 	return perDay, (sy - perDay*sx) / n
 }
 
-// trajectory sets the lift's weekly e1RM trend and, unless the goal is met or the phase is a cut
-// (where holding strength is the aim), the day that trend reaches the goal.
+// trajectory sets the lift's weekly e1RM trend and, when the goal isn't met and the strength goal is
+// to progress, the day that trend reaches the goal.
 func (c *calc) trajectory(st *liftState, goalE1 float64) {
 	recent := sessionsSince(st.sessions, c.ref.AddDays(-TrajectoryDays+1))
 	n := len(recent)
@@ -45,7 +46,7 @@ func (c *calc) trajectory(st *liftState, goalE1 float64) {
 	perDay, atRef := slope(recent, c.ref)
 	s := &st.summary
 	s.E1RMPerWeek = ptrR(perDay*7, r1)
-	if s.Achieved || perDay <= 0 || (c.in.Phase != nil && c.in.Phase.Kind == "cut") {
+	if s.Achieved || perDay <= 0 || c.strength() != models.StrengthProgress {
 		return
 	}
 	days := max(0, int(math.Ceil((goalE1-atRef)/perDay)))

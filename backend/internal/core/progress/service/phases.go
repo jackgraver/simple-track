@@ -18,6 +18,8 @@ const maxRateLbs = 3
 
 var phaseKinds = map[string]struct{}{"cut": {}, "gain": {}, "maintain": {}}
 
+var strengthGoals = map[string]struct{}{models.StrengthAcceptLoss: {}, models.StrengthHold: {}, models.StrengthProgress: {}}
+
 // PhaseInput is a new phase, or the fields to change on one (nil = keep).
 type PhaseInput struct {
 	Kind            *string    `json:"kind"`
@@ -25,6 +27,7 @@ type PhaseInput struct {
 	TargetRateLbs   *float64   `json:"target_rate_lbs"`
 	TargetWeightLbs *float64   `json:"target_weight_lbs"`
 	ClearTarget     bool       `json:"clear_target_weight"`
+	StrengthGoal    *string    `json:"strength_goal"`
 	Note            *string    `json:"note"`
 	Reason          *string    `json:"reason"`
 }
@@ -157,6 +160,10 @@ func applyPhaseInput(row *models.Phase, in PhaseInput) {
 	if in.ClearTarget {
 		row.TargetWeightLbs = nil
 	}
+	if in.StrengthGoal != nil {
+		g := strings.TrimSpace(*in.StrengthGoal)
+		row.StrengthGoal = &g
+	}
 	if in.Note != nil {
 		row.Note = strings.TrimSpace(*in.Note)
 	}
@@ -179,6 +186,11 @@ func validatePhase(p models.Phase) error {
 		return apierr.Invalid("a gain needs a positive target rate")
 	case p.Kind == "maintain" && r != 0:
 		return apierr.Invalid("maintain has a target rate of 0")
+	}
+	if g := p.StrengthGoal; g != nil {
+		if _, ok := strengthGoals[*g]; !ok {
+			return apierr.Invalid("strength_goal must be accept_loss, hold or progress")
+		}
 	}
 	if p.TargetWeightLbs != nil && (*p.TargetWeightLbs <= 0 || math.IsNaN(*p.TargetWeightLbs)) {
 		return apierr.Invalid("target_weight_lbs must be positive")

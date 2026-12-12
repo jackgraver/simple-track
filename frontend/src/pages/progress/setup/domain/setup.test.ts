@@ -5,6 +5,7 @@ import {
     currentHabitTarget,
     daysBetween,
     dailyKcalFor,
+    defaultStrengthFor,
     formatDay,
     habitSummary,
     hasErrors,
@@ -62,10 +63,17 @@ describe('goal-first phase', () => {
         expect(phasePreview('maintain', 0, 180, null)).toEqual(['Hold your current weight']);
         expect(phasePreview('cut', null, 185, 175)).toEqual([]);
     });
-    it('sets strength expectations on a cut', () => {
-        expect(strengthOutlook('cut', 2)).toMatch(/2 goal lifts to hold/);
-        expect(strengthOutlook('cut', 0)).toBeNull();
-        expect(strengthOutlook('gain', 2)).toBeNull();
+    it('defaults the strength goal by kind', () => {
+        expect(defaultStrengthFor('cut')).toBe('hold');
+        expect(defaultStrengthFor('gain')).toBe('progress');
+        expect(defaultStrengthFor('maintain')).toBe('progress');
+    });
+    it('sets strength expectations', () => {
+        expect(strengthOutlook('cut', 'hold', 2)).toMatch(/your 2 goal lifts to hold until the cut ends/);
+        expect(strengthOutlook('cut', 'accept_loss', 1)).toMatch(/your goal lift to roughly hold/);
+        expect(strengthOutlook('cut', 'progress', 2)).toMatch(/climb slowly at best/);
+        expect(strengthOutlook('gain', 'progress', 2)).toBe('Expect your 2 goal lifts to keep climbing.');
+        expect(strengthOutlook('cut', 'hold', 0)).toBeNull();
     });
 });
 

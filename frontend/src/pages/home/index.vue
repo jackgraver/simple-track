@@ -99,7 +99,7 @@ function act(action: SignalAction) {
             <div class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start lg:gap-8">
                 <div class="flex flex-col gap-6 max-lg:contents">
                     <Section title="Goal lifts" class="order-3 min-w-0">
-                        <GoalLifts :lifts="lifts" :week-start="week.start" :phase-kind="summary?.phase?.kind ?? null" :changes="changes.data.value" />
+                        <GoalLifts :lifts="lifts" :week-start="week.start" :strength-goal="summary?.phase?.strength_goal ?? null" :changes="changes.data.value" />
                     </Section>
                     <Section title="Diet" class="order-5 min-w-0">
                         <DietCard :week="week" />

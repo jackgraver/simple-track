@@ -7,7 +7,8 @@
     "started_on": "2026-10-12",
     "week_number": 7,
     "target_rate_lbs": -0.75,
-    "target_weight_lbs": 180
+    "target_weight_lbs": 180,
+    "strength_goal": "hold"
   },
   "weight": {
     "trend_lbs": 190.07,

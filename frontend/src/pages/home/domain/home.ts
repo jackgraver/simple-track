@@ -4,6 +4,7 @@ import type {
     LiftSummary,
     PhaseInfo,
     PhaseKind,
+    StrengthGoal,
     ProgressChange,
     ProgressWeek,
     SignalAction,
@@ -222,13 +223,14 @@ export function compositionText(s: Pick<Summary, 'highlights'>): string | null {
     return s.highlights?.find((h) => h.kind === 'composition')?.text ?? null;
 }
 
-/** "1.39× BW · goal around Jan 10", "1.2× BW · holding is the aim on a cut". */
-export function trajectoryText(l: LiftSummary, phaseKind: PhaseKind | null): string | null {
+/** "1.39× BW · goal around Jan 10 at this rate", "1.20× BW · aiming to hold". */
+export function trajectoryText(l: LiftSummary, strength: StrengthGoal | null): string | null {
     const parts: string[] = [];
     if (l.bodyweight_ratio != null) parts.push(`${l.bodyweight_ratio.toFixed(2)}× BW`);
     if (!l.achieved) {
         if (l.projected_on) parts.push(`goal around ${shortDay(l.projected_on)} at this rate`);
-        else if (phaseKind === 'cut') parts.push('holding is the aim on a cut');
+        else if (strength === 'hold') parts.push('aiming to hold');
+        else if (strength === 'accept_loss') parts.push('some loss is OK this phase');
         else if (l.e1rm_per_week != null && l.e1rm_per_week <= 0) parts.push('no upward trend yet');
     }
     return parts.length ? parts.join(' · ') : null;
@@ -240,7 +242,7 @@ export function liftMarkers(l: LiftSummary): Marker[] {
     const out: Marker[] = [];
     if (l.achieved) out.push({ label: l.achieved_on ? `Achieved ${formatDay(l.achieved_on)}` : 'Achieved', tone: 'success' });
     if (l.stalled) out.push({ label: 'Stalled', tone: 'warn' });
-    if (l.holding) out.push({ label: 'Holding on the cut', tone: 'neutral' });
+    if (l.holding) out.push({ label: 'Holding', tone: 'neutral' });
     if (!l.trained_this_week && !l.achieved) out.push({ label: 'Not trained this week', tone: 'neutral' });
     return out;
 }

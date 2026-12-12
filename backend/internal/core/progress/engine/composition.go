@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/progress/models"
 )
 
 const (
@@ -17,7 +18,8 @@ const (
 	// CompositionMinWeightLbs is the weight change below which the composition isn't read.
 	CompositionMinWeightLbs = 1.0
 	// StrengthHeldFrac and StrengthGainFrac are the lift changes that count as held on a cut and
-	// rising on a gain; a cut losing more than 1-CutStrengthLossFrac is losing strength.
+	// rising on a gain. A cut is losing strength past its hold floor, or past StrengthHeldFrac when
+	// the strength goal is to progress.
 	StrengthHeldFrac = -0.02
 	StrengthGainFrac = 0.02
 	StrengthFlatFrac = 0.01
@@ -78,6 +80,14 @@ func (c *calc) composition(lifts []liftState) *composition {
 	return &out
 }
 
+// lossLimit is the lift change at or below which a cut counts as costing strength.
+func (c *calc) lossLimit() float64 {
+	if f := c.holdFloor(); f > 0 {
+		return f - 1
+	}
+	return StrengthHeldFrac
+}
+
 func between(s []sessionBest, from, to clock.Day) []sessionBest {
 	var out []sessionBest
 	for _, b := range s {
@@ -129,7 +139,7 @@ func (c *calc) compositionSignal(s Summary, m *composition, offPace bool) *Signa
 	p := c.in.Phase
 	var sig Signal
 	switch {
-	case p.Kind == "cut" && m.weightDelta <= -CompositionMinWeightLbs && m.liftChange <= CutStrengthLossFrac-1:
+	case p.Kind == "cut" && m.weightDelta <= -CompositionMinWeightLbs && m.liftChange <= c.lossLimit():
 		sig = newSignal(SignalStrengthDropping, "Strength is dropping on the cut")
 		sig.Evidence = append(sig.Evidence, m.evidence()...)
 		d := s.Week.Diet
@@ -140,7 +150,7 @@ func (c *calc) compositionSignal(s Summary, m *composition, offPace bool) *Signa
 			sig.Actions = append(sig.Actions, Action{Kind: ActionCalories, Label: fmt.Sprintf("Add %d kcal", CalorieStepKcal),
 				Params: map[string]any{"delta_kcal": CalorieStepKcal}, Reason: fmt.Sprintf("strength %+.0f%% on the cut", m.liftChange*100)})
 		}
-	case p.Kind == "gain" && m.weightDelta >= CompositionMinWeightLbs && m.liftChange < StrengthFlatFrac:
+	case p.Kind == "gain" && c.strength() == models.StrengthProgress && m.weightDelta >= CompositionMinWeightLbs && m.liftChange < StrengthFlatFrac:
 		sig = newSignal(SignalGainOutpacing, "Weight is rising faster than strength")
 		sig.Evidence = append(sig.Evidence, m.evidence()...)
 	default:

@@ -85,6 +85,23 @@ func TestPhases_startingANewPhaseEndsTheActiveOne(t *testing.T) {
 	api.Do(h.Bob, http.MethodDelete, fmt.Sprintf("/progress/phases/%d", gain.ID), nil).NotFound(t)
 }
 
+func TestPhases_strengthGoal(t *testing.T) {
+	h, api := progressAPI(t)
+	var p struct{ Phase models.Phase }
+	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{
+		"kind": "cut", "target_rate_lbs": -1, "strength_goal": "accept_loss",
+	}).Status(t, http.StatusOK).JSON(t, &p)
+	if p.Phase.StrengthGoal == nil || *p.Phase.StrengthGoal != models.StrengthAcceptLoss {
+		t.Fatalf("strength goal: %+v", p.Phase.StrengthGoal)
+	}
+	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{
+		"kind": "cut", "target_rate_lbs": -1, "strength_goal": "smash it",
+	}).Status(t, http.StatusBadRequest)
+	if err := h.Owner.Exec(`UPDATE phases SET strength_goal = 'smash it' WHERE id = ?`, p.Phase.ID).Error; err == nil {
+		t.Fatal("the database accepted an unknown strength goal")
+	}
+}
+
 func TestPhases_databaseAllowsOneActivePhase(t *testing.T) {
 	h, _ := progressAPI(t)
 	insert := fmt.Sprintf(`INSERT INTO phases (user_id, kind, started_on, target_rate_lbs) VALUES (%d, 'maintain', '2026-01-0%%d', 0)`, h.Alice.ID)

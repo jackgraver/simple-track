@@ -5,6 +5,9 @@ export type Day = string;
 
 export type PhaseKind = 'cut' | 'gain' | 'maintain';
 
+/** How much a phase lets lifts give while the weight moves. */
+export type StrengthGoal = 'accept_loss' | 'hold' | 'progress';
+
 export type ProgressSettings = {
     /** 0 = Sunday … 6 = Saturday. */
     week_starts_on: number;
@@ -20,6 +23,8 @@ export type Phase = {
     ended_on: Day | null;
     target_rate_lbs: number;
     target_weight_lbs: number | null;
+    /** Null means the kind's default: hold on a cut, progress otherwise. */
+    strength_goal: StrengthGoal | null;
     note: string;
     reason: string;
     end_reason: string;
@@ -31,6 +36,7 @@ export type PhaseInput = {
     target_rate_lbs?: number;
     target_weight_lbs?: number;
     clear_target_weight?: boolean;
+    strength_goal?: StrengthGoal;
     note?: string;
     reason?: string;
 };
@@ -90,6 +96,8 @@ export type PhaseInfo = {
     week_number: number;
     target_rate_lbs: number;
     target_weight_lbs: number | null;
+    /** Missing on weeks closed before strength goals existed. */
+    strength_goal?: StrengthGoal;
 };
 
 export type WeightPoint = { date: Day; weight: number | null; trend: number | null };

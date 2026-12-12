@@ -18,7 +18,7 @@ import {
     useDelayedFlag,
 } from "~/shared/ui";
 import PhaseForm from "./PhaseForm.vue";
-import { kindLabel, phaseSpan, rateLabel } from "./domain/setup";
+import { defaultStrengthFor, kindLabel, phaseSpan, rateLabel, strengthLabel } from "./domain/setup";
 
 const emit = defineEmits<{ started: [Phase] }>();
 
@@ -34,7 +34,7 @@ const showForm = computed(() => !active.value || formOpen.value);
 
 function detail(p: Phase): string {
     const weight = p.target_weight_lbs != null ? ` · target ${p.target_weight_lbs} lb` : "";
-    return `${rateLabel(p.target_rate_lbs)}${weight}`;
+    return `${rateLabel(p.target_rate_lbs)}${weight} · strength: ${strengthLabel(p.strength_goal ?? defaultStrengthFor(p.kind)).toLowerCase()}`;
 }
 
 function submit(body: PhaseInput) {

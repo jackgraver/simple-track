@@ -83,6 +83,7 @@ type PhaseInfo struct {
 	WeekNumber      int       `json:"week_number"`
 	TargetRateLbs   float64   `json:"target_rate_lbs"`
 	TargetWeightLbs *float64  `json:"target_weight_lbs"`
+	StrengthGoal    string    `json:"strength_goal"`
 }
 
 type WeightSummary struct {

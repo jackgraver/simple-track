@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ChartData, ChartOptions } from "chart.js";
 import { computed, ref } from "vue";
-import type { Day, LiftSummary, PhaseKind, ProgressChange } from "~/api/progress/types";
+import type { Day, LiftSummary, ProgressChange, StrengthGoal } from "~/api/progress/types";
 import Chart from "~/shared/chart/Chart.vue";
 import { markerFooter } from "~/shared/chart/markers";
 import { chartTheme, withAlpha } from "~/shared/chart/theme";
@@ -9,7 +9,7 @@ import { Badge, Button, Card, Disclosure, EmptyState, ProgressBar } from "~/shar
 import ChangeList from "./ChangeList.vue";
 import { changeMarkers, changeText, E1RM_EXPLAINER, goalText, liftChartData, liftMarkers, markerLabel, percentText, setText, shortDay, trajectoryText, weekChange } from "./domain/home";
 
-const props = defineProps<{ lifts: LiftSummary[]; weekStart: Day; phaseKind?: PhaseKind | null; changes?: ProgressChange[] }>();
+const props = defineProps<{ lifts: LiftSummary[]; weekStart: Day; strengthGoal?: StrengthGoal | null; changes?: ProgressChange[] }>();
 
 const rows = computed(() =>
     props.lifts.map((l) => {
@@ -21,7 +21,7 @@ const rows = computed(() =>
             change: changeText(change),
             changeTone: change == null || change === 0 ? "text-fg-muted" : change > 0 ? "text-success" : "text-warn",
             markers: liftMarkers(l),
-            trajectory: trajectoryText(l, props.phaseKind ?? null),
+            trajectory: trajectoryText(l, props.strengthGoal ?? null),
         };
     }),
 );

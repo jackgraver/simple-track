@@ -178,6 +178,16 @@ func scenarios() map[string]Input {
 		},
 	}
 
+	acceptLoss := cases["cut_losing_strength"]
+	acceptLoss.Phase = cut(-0.75, &target)
+	acceptLoss.Phase.StrengthGoal = ptr(models.StrengthAcceptLoss)
+	cases["cut_accept_loss"] = acceptLoss
+
+	progress := cases["cut_on_pace"]
+	progress.Phase = cut(-0.75, &target)
+	progress.Phase.StrengthGoal = ptr(models.StrengthProgress)
+	cases["cut_progress_strength"] = progress
+
 	cases["gain_outpacing_strength"] = Input{
 		WeekStart: week, Today: closed, Habits: habits(7000, 0, 4), DietRating: ptr(4),
 		Phase: &models.Phase{Kind: "gain", StartedOn: day("2026-09-01"), TargetRateLbs: 0.5},

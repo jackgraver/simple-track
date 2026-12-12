@@ -1,4 +1,4 @@
-import type { Day, HabitTarget, Phase, PhaseKind } from '~/api/progress/types';
+import type { Day, HabitTarget, Phase, PhaseKind, StrengthGoal } from '~/api/progress/types';
 
 export const PHASE_KINDS: { value: PhaseKind; label: string }[] = [
     { value: 'cut', label: 'Cut' },
@@ -58,10 +58,29 @@ export function phasePreview(kind: PhaseKind, rate: number | null, trend: number
     return lines;
 }
 
-/** What strength goals can expect from the phase, or null when there is nothing to say. */
-export function strengthOutlook(kind: PhaseKind, goalCount: number): string | null {
-    if (goalCount === 0 || kind !== 'cut') return null;
-    return `Expect your ${goalCount === 1 ? 'goal lift' : `${goalCount} goal lifts`} to hold rather than climb until the cut ends. Strength held on a cut means the weight lost is mostly fat.`;
+export const STRENGTH_GOALS: { value: StrengthGoal; label: string; hint: string }[] = [
+    { value: 'accept_loss', label: 'Some loss is OK', hint: 'Lifts can slip up to about 10% before it gets flagged.' },
+    { value: 'hold', label: 'Hold', hint: 'Stalls are fine; a drop of more than 5% gets flagged.' },
+    { value: 'progress', label: 'Keep progressing', hint: 'Stalls get flagged, and each goal lift gets a projected date.' },
+];
+
+export function defaultStrengthFor(kind: PhaseKind): StrengthGoal {
+    return kind === 'cut' ? 'hold' : 'progress';
+}
+
+export function strengthLabel(goal: StrengthGoal): string {
+    return STRENGTH_GOALS.find((g) => g.value === goal)?.label ?? goal;
+}
+
+/** What the strength goal means for the user's goal lifts, or null when there are none. */
+export function strengthOutlook(kind: PhaseKind, goal: StrengthGoal, goalCount: number): string | null {
+    if (goalCount === 0) return null;
+    const lifts = goalCount === 1 ? 'your goal lift' : `your ${goalCount} goal lifts`;
+    if (goal === 'progress') {
+        return kind === 'cut' ? `Expect ${lifts} to climb slowly at best while cutting.` : `Expect ${lifts} to keep climbing.`;
+    }
+    const held = goal === 'hold' ? 'hold' : 'roughly hold';
+    return kind === 'cut' ? `Expect ${lifts} to ${held} until the cut ends. Strength held on a cut means the weight lost is mostly fat.` : `Expect ${lifts} to ${held}.`;
 }
 
 export type PhaseDraft = { kind: PhaseKind; rate: number | null; targetWeight: number | null };
