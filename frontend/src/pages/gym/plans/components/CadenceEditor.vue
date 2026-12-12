@@ -70,11 +70,13 @@ const onFocusOut = (e: FocusEvent) => {
     saveNumbers();
 };
 
-const range = computed(() => (props.active && choice.value !== "weekly" ? { from: today.value, to: offsetToDate(-61) } : null));
+// Loaded even for weekly routines: a first fetch started by switching away from weekly would race the
+// save, and invalidating a query that has no data yet joins that fetch instead of starting over.
+const range = computed(() => (props.active ? { from: today.value, to: offsetToDate(-61) } : null));
 const schedule = useWorkoutSchedule(range);
 const NEXT = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
 const nextText = computed(() => {
-    if (!range.value || !schedule.data.value) return "";
+    if (choice.value === "weekly" || !range.value || !schedule.data.value) return "";
     const key = nextDue(schedule.data.value.days, props.plan.ID, today.value);
     if (!key) return "Not due in the next two months";
     if (key === today.value) return "Next: today";
