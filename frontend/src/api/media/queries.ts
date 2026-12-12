@@ -32,12 +32,14 @@ export const mediaQueries = {
             queryKey: mediaKeys.lookup(type, q),
             queryFn: () => lookupMedia(type, q),
             staleTime: STALE.default,
+            retry: false,
         }),
     lookupDetails: (source: string, id: string) =>
         queryOptions({
             queryKey: mediaKeys.lookupDetails(source, id),
             queryFn: () => lookupMediaDetails(source, id),
             staleTime: STALE.default,
+            retry: false,
         }),
 };
 
