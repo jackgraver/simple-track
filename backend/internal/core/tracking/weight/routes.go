@@ -10,16 +10,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type handler struct{}
-
 func RegisterWeightRoutes(group *gin.RouterGroup) {
-	h := handler{}
-	group.GET("", h.getWeights)
-	group.POST("", h.postWeight)
-	group.POST("/import", h.importWeights)
+	group.GET("", getWeights)
+	group.POST("", postWeight)
+	group.POST("/import", importWeights)
 }
 
-func (h *handler) getWeights(c *gin.Context) {
+func getWeights(c *gin.Context) {
 	limit := query.Limit(c)
 	rows, err := ListBodyWeights(c.Request.Context(), limit)
 	if err != nil {
@@ -34,7 +31,7 @@ type postWeightBody struct {
 	WeightLbs float64 `json:"weight_lbs"`
 }
 
-func (h *handler) postWeight(c *gin.Context) {
+func postWeight(c *gin.Context) {
 	var body postWeightBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid body")
@@ -57,7 +54,7 @@ type importWeightsBody struct {
 	CSV string `json:"csv"`
 }
 
-func (h *handler) importWeights(c *gin.Context) {
+func importWeights(c *gin.Context) {
 	var body importWeightsBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid body")

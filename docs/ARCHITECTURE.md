@@ -339,6 +339,31 @@ rolled out. Gym (`/workout`, weight, steps), profile and the account pages are c
 - Not handled yet: offline writes queued (`api/outbox`) for a feature switched off meanwhile get
   the 403 on replay.
 
+### Backend modules
+
+Each API module under `backend/internal/core/` has the same shape, grouped by domain (not by
+layer):
+
+- **One package per domain**, holding its routes, handlers, services and models together:
+  `diet`, `diet/water`, `grocery`, `workout`, `tracking/{weight,steps,profile,missed}`, `money`,
+  `media`, `auth`. Split a domain into sub-packages only along real boundaries
+  (`media/lookup`); keep one package where the models reference each other both ways (money,
+  diet), since sub-packages would be import cycles.
+- **Declared and mounted as a `module.Module`** (`internal/module`) in the package's
+  `module.go` (or `*_api.go`); `cmd/server`'s `CreateFeatures` mounts them all (see Feature
+  toggles). Auth is the exception: its sign-in routes are public.
+- **Handlers are plain unexported funcs**; no empty `Handler` types. Services are package funcs
+  taking `ctx` and reading the database through `database.From(ctx)`. A real dependency (media's
+  lookup client, auth's token issuer and limiters) is built once in `Register` and reaches the
+  handlers through a closure or a small struct that holds it.
+- **Leaf packages only to break cycles or for wide reuse**: `auth/models` (the `users` row, used
+  everywhere), `workout/models` and `workout/repository` (its services validate, then call
+  repository functions of the same name), `media/mediatype` (shared with `media/lookup`).
+- **Shared request helpers** live in `internal/api/`: `apierr` (error responses, `Invalid` /
+  `Respond`), `query` (query params, pagination), `days` (day offsets, dates), `benchmark`.
+- URLs don't move with packages (water stays `/tracking/water`); the route snapshot
+  (`cmd/server/testdata/routes.golden`) shows any change.
+
 ### Rules for new code
 
 Enforced by tests (`internal/database/{guard,rules,ownerkit_pg}_test.go`,

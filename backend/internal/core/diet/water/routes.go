@@ -12,23 +12,20 @@ import (
 	"github.com/google/uuid"
 )
 
-type handler struct{}
-
 func RegisterWaterRoutes(group *gin.RouterGroup) {
-	h := handler{}
-	group.GET("", h.getWater)
-	group.POST("", h.postWater)
-	group.DELETE("/:id", h.deleteWater)
+	group.GET("", getWater)
+	group.POST("", postWater)
+	group.DELETE("/:id", deleteWater)
 	p := group.Group("/presets")
 	{
-		p.GET("", h.getPresets)
-		p.POST("", h.postPreset)
-		p.PUT("/:id", h.putPreset)
-		p.DELETE("/:id", h.deletePreset)
+		p.GET("", getPresets)
+		p.POST("", postPreset)
+		p.PUT("/:id", putPreset)
+		p.DELETE("/:id", deletePreset)
 	}
 }
 
-func (h *handler) getWater(c *gin.Context) {
+func getWater(c *gin.Context) {
 	dateStr := c.Query("date")
 	date, err := days.Parse(dateStr)
 	if err != nil {
@@ -50,7 +47,7 @@ type postWaterBody struct {
 	ClientID string  `json:"client_id"`
 }
 
-func (h *handler) postWater(c *gin.Context) {
+func postWater(c *gin.Context) {
 	var body postWaterBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid body")
@@ -80,7 +77,7 @@ func (h *handler) postWater(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"log": row})
 }
 
-func (h *handler) deleteWater(c *gin.Context) {
+func deleteWater(c *gin.Context) {
 	// :id is the numeric id or the entry's client_id (an entry added offline can be deleted before
 	// the client knows its server id).
 	raw := c.Param("id")
@@ -104,7 +101,7 @@ func (h *handler) deleteWater(c *gin.Context) {
 // message, a missing or someone else's preset is the same 404, anything else a logged 500 with a
 // fixed message (apierr), never the database's text.
 
-func (h *handler) getPresets(c *gin.Context) {
+func getPresets(c *gin.Context) {
 	rows, err := ListDrinkSizePresets(c.Request.Context())
 	if err != nil {
 		apierr.Internal(c, err)
@@ -127,7 +124,7 @@ func presetError(c *gin.Context, err error) {
 	apierr.NotFoundOrInternal(c, err)
 }
 
-func (h *handler) postPreset(c *gin.Context) {
+func postPreset(c *gin.Context) {
 	var body presetBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid body")
@@ -141,7 +138,7 @@ func (h *handler) postPreset(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"preset": row})
 }
 
-func (h *handler) putPreset(c *gin.Context) {
+func putPreset(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
 		apierr.BadRequest(c, "invalid id")
@@ -160,7 +157,7 @@ func (h *handler) putPreset(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"preset": row})
 }
 
-func (h *handler) deletePreset(c *gin.Context) {
+func deletePreset(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
 		apierr.BadRequest(c, "invalid id")

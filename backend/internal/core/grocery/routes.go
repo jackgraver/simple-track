@@ -13,21 +13,18 @@ import (
 	"github.com/google/uuid"
 )
 
-type handler struct{}
-
 func RegisterGroceryRoutes(group *gin.RouterGroup) {
-	h := handler{}
-	group.GET("/items", h.getItems)
-	group.POST("/items", h.postItem)
-	group.POST("/items/parse", h.parseItems)
-	group.POST("/items/bulk", h.postItems)
-	group.PATCH("/items/:id/complete", h.completeItem)
-	group.PATCH("/items/:id/move-to-bottom", h.moveItemToBottom)
-	group.DELETE("/items/:id", h.deleteItem)
-	group.GET("/suggestions", h.getSuggestions)
+	group.GET("/items", getItems)
+	group.POST("/items", postItem)
+	group.POST("/items/parse", parseItems)
+	group.POST("/items/bulk", postItems)
+	group.PATCH("/items/:id/complete", completeItem)
+	group.PATCH("/items/:id/move-to-bottom", moveItemToBottom)
+	group.DELETE("/items/:id", deleteItem)
+	group.GET("/suggestions", getSuggestions)
 }
 
-func (h *handler) getItems(c *gin.Context) {
+func getItems(c *gin.Context) {
 	rows, err := ListActiveItems(c.Request.Context())
 	if err != nil {
 		apierr.Internal(c, err)
@@ -41,7 +38,7 @@ type itemBody struct {
 	ClientID string `json:"client_id"`
 }
 
-func (h *handler) postItem(c *gin.Context) {
+func postItem(c *gin.Context) {
 	var body itemBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid body")
@@ -87,7 +84,7 @@ func parseItemRef(c *gin.Context) (itemRef, bool) {
 	return itemRef{}, false
 }
 
-func (h *handler) completeItem(c *gin.Context) {
+func completeItem(c *gin.Context) {
 	ref, ok := parseItemRef(c)
 	if !ok {
 		return
@@ -100,7 +97,7 @@ func (h *handler) completeItem(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"item": row})
 }
 
-func (h *handler) moveItemToBottom(c *gin.Context) {
+func moveItemToBottom(c *gin.Context) {
 	ref, ok := parseItemRef(c)
 	if !ok {
 		return
@@ -113,7 +110,7 @@ func (h *handler) moveItemToBottom(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"item": row})
 }
 
-func (h *handler) deleteItem(c *gin.Context) {
+func deleteItem(c *gin.Context) {
 	ref, ok := parseItemRef(c)
 	if !ok {
 		return
@@ -125,7 +122,7 @@ func (h *handler) deleteItem(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-func (h *handler) getSuggestions(c *gin.Context) {
+func getSuggestions(c *gin.Context) {
 	q, err := search.FromRequest(c)
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
@@ -144,7 +141,7 @@ type parseBody struct {
 }
 
 // POST /items/parse — split pasted text into items matched to known names.
-func (h *handler) parseItems(c *gin.Context) {
+func parseItems(c *gin.Context) {
 	var body parseBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid body")
@@ -163,7 +160,7 @@ type bulkBody struct {
 }
 
 // POST /items/bulk — add several items, skipping ones already on the list.
-func (h *handler) postItems(c *gin.Context) {
+func postItems(c *gin.Context) {
 	var body bulkBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid body")

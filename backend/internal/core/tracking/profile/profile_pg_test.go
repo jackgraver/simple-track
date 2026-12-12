@@ -26,14 +26,14 @@ type profileJSON struct {
 	ActivityLevel string  `json:"activity_level"`
 }
 
-func getProfile(t *testing.T, api *twousers.API, u twousers.User) *profileJSON {
+func fetchProfile(t *testing.T, api *twousers.API, u twousers.User) *profileJSON {
 	t.Helper()
 	var out struct{ Profile *profileJSON }
 	api.Do(u, http.MethodGet, "/profile", nil).Status(t, http.StatusOK).JSON(t, &out)
 	return out.Profile
 }
 
-func putProfile(t *testing.T, api *twousers.API, u twousers.User, height float64, age int) {
+func saveProfile(t *testing.T, api *twousers.API, u twousers.User, height float64, age int) {
 	t.Helper()
 	api.Do(u, http.MethodPut, "/profile", map[string]any{
 		"height_in": height, "age": age, "sex": "male", "activity_level": "sedentary",
@@ -42,18 +42,18 @@ func putProfile(t *testing.T, api *twousers.API, u twousers.User, height float64
 
 func TestProfile_oneRowPerUserCreatedOnFirstSave(t *testing.T) {
 	h, api := profileAPI(t)
-	if p := getProfile(t, api, h.Alice); p != nil {
+	if p := fetchProfile(t, api, h.Alice); p != nil {
 		t.Fatalf("a new user has a profile: %+v", p)
 	}
-	putProfile(t, api, h.Alice, 70, 30)
-	if p := getProfile(t, api, h.Bob); p != nil {
+	saveProfile(t, api, h.Alice, 70, 30)
+	if p := fetchProfile(t, api, h.Bob); p != nil {
 		t.Fatalf("Bob sees Alice's profile: %+v", p)
 	}
-	putProfile(t, api, h.Bob, 64, 25)
+	saveProfile(t, api, h.Bob, 64, 25)
 	// Saving again updates the user's own row; it doesn't add one or touch the other's.
-	putProfile(t, api, h.Bob, 65, 26)
+	saveProfile(t, api, h.Bob, 65, 26)
 
-	a, b := getProfile(t, api, h.Alice), getProfile(t, api, h.Bob)
+	a, b := fetchProfile(t, api, h.Alice), fetchProfile(t, api, h.Bob)
 	if a == nil || a.HeightIn != 70 || a.Age != 30 || a.UserID != nil {
 		t.Fatalf("Alice's profile: %+v", a)
 	}
@@ -82,7 +82,7 @@ func TestProfile_createIgnoresUserIDInBody(t *testing.T) {
 	if owner != h.Bob.ID {
 		t.Fatalf("profile owned by %d, want Bob (%d)", owner, h.Bob.ID)
 	}
-	if p := getProfile(t, api, h.Alice); p != nil {
+	if p := fetchProfile(t, api, h.Alice); p != nil {
 		t.Fatalf("Alice sees %+v", p)
 	}
 }
@@ -98,7 +98,7 @@ func TestProfile_validationErrorsAre400(t *testing.T) {
 // A user has at most one live profile, whatever code does.
 func TestProfile_databaseAllowsOneLiveRowPerUser(t *testing.T) {
 	h, api := profileAPI(t)
-	putProfile(t, api, h.Alice, 70, 30)
+	saveProfile(t, api, h.Alice, 70, 30)
 	err := h.Owner.Exec(`INSERT INTO user_profiles (height_in, age, sex, activity_level, user_id)
 		VALUES (1, 1, 'male', 'sedentary', ?)`, h.Alice.ID).Error
 	if err == nil {
@@ -108,7 +108,7 @@ func TestProfile_databaseAllowsOneLiveRowPerUser(t *testing.T) {
 
 func TestProfile_rlsBackstop(t *testing.T) {
 	h, api := profileAPI(t)
-	putProfile(t, api, h.Alice, 70, 30)
+	saveProfile(t, api, h.Alice, 70, 30)
 	err := h.Run(h.Bob, func(ctx context.Context) error {
 		var rows []UserProfile
 		if err := database.From(ctx).Unscoped().Find(&rows).Error; err != nil { // no Owned scope

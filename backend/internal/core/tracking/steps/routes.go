@@ -10,15 +10,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type handler struct{}
-
 func RegisterStepsRoutes(group *gin.RouterGroup) {
-	h := handler{}
-	group.GET("", h.getSteps)
-	group.POST("", h.postSteps)
+	group.GET("", getSteps)
+	group.POST("", postSteps)
 }
 
-func (h *handler) getSteps(c *gin.Context) {
+func getSteps(c *gin.Context) {
 	limit := query.Limit(c)
 	rows, err := ListSteps(c.Request.Context(), limit)
 	if err != nil {
@@ -33,7 +30,7 @@ type postStepsBody struct {
 	Steps int    `json:"steps"`
 }
 
-func (h *handler) postSteps(c *gin.Context) {
+func postSteps(c *gin.Context) {
 	var body postStepsBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid body")

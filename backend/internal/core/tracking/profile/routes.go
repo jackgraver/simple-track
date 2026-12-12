@@ -8,15 +8,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type handler struct{}
-
 func RegisterProfileRoutes(group *gin.RouterGroup) {
-	h := handler{}
-	group.GET("", h.getProfile)
-	group.PUT("", h.putProfile)
+	group.GET("", getProfile)
+	group.PUT("", putProfile)
 }
 
-func (h *handler) getProfile(c *gin.Context) {
+func getProfile(c *gin.Context) {
 	row, err := GetProfile(c.Request.Context())
 	if err != nil {
 		apierr.Internal(c, err)
@@ -36,7 +33,7 @@ type putProfileBody struct {
 	ActivityLevel string  `json:"activity_level"`
 }
 
-func (h *handler) putProfile(c *gin.Context) {
+func putProfile(c *gin.Context) {
 	var body putProfileBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid body")
