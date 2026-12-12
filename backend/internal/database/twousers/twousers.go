@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/core/auth"
+	"be-simpletracker/internal/core/auth/features"
 	authm "be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
@@ -71,15 +72,21 @@ func New(t testing.TB) *Harness {
 	return h
 }
 
-// NewUser adds another account (as the owner) and signs a session token for it.
+// NewUser adds another account (as the owner) with every feature on and signs a session token
+// for it. Feature gating itself is tested in the auth package.
 func (h *Harness) NewUser(username string, admin bool) User {
 	h.t.Helper()
+	allOn := features.Overrides{}
+	for _, f := range features.All {
+		allOn[f.Key] = true
+	}
 	row := authm.User{
-		Username:     username,
-		Password:     "unused", // sessions come from tokens; nobody logs in with a password here
-		Email:        username + "@example.test",
-		IsAdmin:      admin,
-		TokenVersion: authm.InitialTokenVersion,
+		FeatureOverrides: allOn,
+		Username:         username,
+		Password:         "unused", // sessions come from tokens; nobody logs in with a password here
+		Email:            username + "@example.test",
+		IsAdmin:          admin,
+		TokenVersion:     authm.InitialTokenVersion,
 	}
 	if err := h.Owner.Create(&row).Error; err != nil {
 		h.t.Fatalf("create user %s: %v", username, err)
