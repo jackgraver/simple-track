@@ -27,6 +27,7 @@ import type {
     ExerciseInput,
     ExerciseSettings,
     PlanBlockConfig,
+    PlanSchedule,
     WorkoutPlan,
 } from "~/api/workout/types";
 import { CALLER_TOASTS } from "~/api/queryClient";
@@ -66,6 +67,26 @@ export function useRenameRoutine() {
         invalidate: settleKeys,
         scope,
         errorMessage: () => "Couldn’t rename the routine",
+    });
+}
+
+const SCHEDULE_FIELDS: (keyof WorkoutPlan)[] = ["schedule_kind", "schedule_every", "schedule_anchor"];
+
+export function useSetRoutineSchedule() {
+    return useOptimisticMutation({
+        mutationKey: ["workout", "mutations", "setRoutineSchedule"],
+        mutationFn: ({ planId, schedule }: { planId: number; schedule: PlanSchedule }) =>
+            endpoints.setPlanSchedule(planId, schedule),
+        optimistic: (v) => [
+            routinePatch(
+                v,
+                (p) => ({ ...p, schedule_kind: v.schedule.kind, schedule_every: v.schedule.every, schedule_anchor: v.schedule.anchor }),
+                SCHEDULE_FIELDS,
+            ),
+        ],
+        invalidate: settleKeys,
+        scope,
+        errorMessage: () => "Couldn’t change how often the routine runs",
     });
 }
 

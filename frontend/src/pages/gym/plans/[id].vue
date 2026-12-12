@@ -18,13 +18,14 @@ import {
     useReorderPlanBlocks,
     useRenameRoutine,
     useRestoreRoutine,
+    useSetRoutineSchedule,
     useUnassignPlanDay,
     useUpdatePlanBlock,
     type CreateBlockVars,
 } from "~/api/workout/mutations/routines";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
-import type { BlockType, Exercise, PlanBlock } from "~/api/workout/types";
+import type { BlockType, Exercise, PlanBlock, PlanSchedule } from "~/api/workout/types";
 import {
     Button,
     Card,
@@ -43,6 +44,7 @@ import {
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
 import AddExerciseDialog from "./components/AddExerciseDialog.vue";
+import CadenceEditor from "./components/CadenceEditor.vue";
 import CardioBlockEditor from "./components/CardioBlockEditor.vue";
 import EditExerciseDialog from "./components/EditExerciseDialog.vue";
 import NameDialog from "./components/NameDialog.vue";
@@ -61,6 +63,7 @@ import {
     parseId,
     routineMeta,
 } from "./domain/routine";
+import { isWeekdayRoutine } from "./domain/cadence";
 
 const route = useRoute();
 const router = useRouter();
@@ -178,6 +181,12 @@ const toggleDay = (t: DayToggle) => {
     if (t.on) unassign.mutate({ planId: p.ID, dayOfWeek: t.dow });
     else assign.mutate({ planId: p.ID, dayOfWeek: t.dow });
 };
+const setSchedule = useSetRoutineSchedule();
+const saveSchedule = (schedule: PlanSchedule) => {
+    const p = plan.value;
+    if (p) setSchedule.mutate({ planId: p.ID, schedule });
+};
+
 const dayLabel = (t: DayToggle, sep: string) =>
     t.others.length ? `${t.name}${sep}${t.others.map((o) => o.name).join(", ")}` : t.name;
 
@@ -366,28 +375,31 @@ const onRowMenu = (key: string, block: PlanBlock, exercise: Exercise, index: num
                 </template>
             </PageHeader>
 
-            <!-- Days: which weekdays this routine is on. -->
-            <section aria-labelledby="routine-days" class="flex flex-col gap-2">
-                <div class="flex items-baseline justify-between gap-3">
-                    <h2 id="routine-days" class="m-0 text-sm font-medium text-fg-muted">Days</h2>
-                    <span class="text-sm text-fg-muted">{{ formatDays(toggles) }}</span>
+            <section aria-labelledby="routine-schedule" class="flex flex-col gap-4">
+                <h2 id="routine-schedule" class="sr-only">Schedule</h2>
+                <CadenceEditor :plan="plan" :active="program.is_active" @save="saveSchedule" />
+                <div v-if="isWeekdayRoutine(plan)" class="flex flex-col gap-2">
+                    <div class="flex items-baseline justify-between gap-3">
+                        <h3 id="routine-days" class="m-0 text-sm font-medium text-fg-muted">Days</h3>
+                        <span class="text-sm text-fg-muted">{{ formatDays(toggles) }}</span>
+                    </div>
+                    <div class="grid grid-cols-7 gap-1 lg:flex lg:gap-2">
+                        <Button
+                            v-for="t in toggles"
+                            :key="t.dow"
+                            size="sm"
+                            :variant="t.on ? 'secondary' : 'ghost'"
+                            :aria-pressed="t.on"
+                            :aria-label="dayLabel(t, ', also ')"
+                            :title="dayLabel(t, ': also ')"
+                            class="px-0 aria-pressed:border-accent aria-pressed:text-accent lg:w-14"
+                            @click="toggleDay(t)"
+                        >
+                            {{ t.short }}
+                        </Button>
+                    </div>
+                    <p v-if="otherDays" class="m-0 text-xs text-fg-subtle">Other routines: {{ otherDays }}</p>
                 </div>
-                <div class="grid grid-cols-7 gap-1 lg:flex lg:gap-2">
-                    <Button
-                        v-for="t in toggles"
-                        :key="t.dow"
-                        size="sm"
-                        :variant="t.on ? 'secondary' : 'ghost'"
-                        :aria-pressed="t.on"
-                        :aria-label="dayLabel(t, ', also ')"
-                        :title="dayLabel(t, ': also ')"
-                        class="px-0 aria-pressed:border-accent aria-pressed:text-accent lg:w-14"
-                        @click="toggleDay(t)"
-                    >
-                        {{ t.short }}
-                    </Button>
-                </div>
-                <p v-if="otherDays" class="m-0 text-xs text-fg-subtle">Other routines: {{ otherDays }}</p>
             </section>
 
             <Card v-if="!blocks.length" padding="none">

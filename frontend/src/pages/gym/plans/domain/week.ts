@@ -20,9 +20,10 @@ export function assignedDays(plan: WorkoutPlan): number[] {
 
 const assignedTime = (p: WorkoutPlan, dow: number) => Date.parse(p.assigned_at?.[dow] ?? "") || 0;
 
+/** Every-N-days routines keep their weekday rows (so switching back restores them) but ignore them. */
 export function plansOnDay(plans: WorkoutPlan[], dow: number): WorkoutPlan[] {
     return plans
-        .filter((p) => assignedDays(p).includes(dow))
+        .filter((p) => p.schedule_kind !== "every_n_days" && assignedDays(p).includes(dow))
         .sort((a, b) => assignedTime(a, dow) - assignedTime(b, dow) || a.ID - b.ID);
 }
 
