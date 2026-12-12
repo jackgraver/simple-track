@@ -120,10 +120,9 @@ type PlanSessionInfo struct {
 	LastOn      *clock.Day `json:"last_on"`
 }
 
+// Only the caller's sessions count, so a plan that isn't theirs (or was just deleted) reads as never
+// trained rather than failing: the editor asks again right after a routine is deleted.
 func PlanSessionsAsOf(ctx context.Context, planID uint, date clock.Day) (PlanSessionInfo, error) {
-	if _, err := workoutrepo.LoadPlanWithOrderedExercises(ctx, planID); err != nil {
-		return PlanSessionInfo{}, err
-	}
 	y, m, d := date.Time().Date()
 	before, err := workoutrepo.PlanSessionsBefore(ctx, []uint{planID}, time.Date(y, m, d+1, 0, 0, 0, 0, time.Local))
 	if err != nil {
