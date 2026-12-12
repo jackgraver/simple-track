@@ -3,7 +3,6 @@
 
 export const FEATURE_KEYS = [
     "diet",
-    "grocery",
     "finances",
     "media",
 ] as const;
