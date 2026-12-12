@@ -30,10 +30,23 @@ export interface WorkoutPlan {
 
 export type BlockType = "mobility" | "lifts" | "cardio";
 
-/** An item is due on session k (1-based) of its routine when (k - 1) % every_n == every_offset. */
+export type FrequencyUnit = "session" | "week" | "month";
+
+/**
+ * In sessions, an item is due on session k (1-based) of its routine when (k - 1) % every_n ==
+ * every_offset. In weeks (Sunday to Saturday) or months, it's due on the first session of each period p
+ * (counted from the epoch) where p % every_n == every_offset. A missing unit means sessions.
+ */
 export interface Frequency {
     every_n: number;
     every_offset: number;
+    every_unit?: FrequencyUnit;
+}
+
+/** `GET /workout/plans/:id/sessions`: the routine's next session number and when it was last trained. */
+export interface PlanSessions {
+    next_session: number;
+    last_on: string | null;
 }
 
 /**
@@ -247,8 +260,11 @@ export interface NotDueItem {
     block_type?: BlockType;
     exercise_id?: number;
     name: string;
-    /** Sessions of the routine until it's due again (1 = next session). */
-    next_in: number;
+    every_unit?: FrequencyUnit;
+    /** In sessions: sessions of the routine until it's due again (1 = next session). */
+    next_in?: number;
+    /** In weeks or months: the first day of the period it next comes up in. */
+    next_on?: string;
 }
 
 export type SavedLogBlock = Omit<LogBlock, "exercises" | "planned_cardio" | "cardio">;

@@ -6,7 +6,8 @@ import { ArrowDown, ArrowUp, Dumbbell, Ellipsis, HeartPulse, Layers, Pencil, Plu
 import { getApiErrorMessage } from "~/api/httpError";
 import { workoutKeys } from "~/api/workout/keys";
 import { useOnline } from "~/api/online";
-import { useWorkoutPrograms } from "~/api/workout/queries";
+import { offsetToDate } from "~/api/workout/dates";
+import { usePlanSessions, useWorkoutPrograms } from "~/api/workout/queries";
 import {
     useAddBlockExercise,
     useAssignPlanDay,
@@ -65,7 +66,7 @@ import {
     routineMeta,
 } from "./domain/routine";
 import { isWeekdayRoutine } from "./domain/cadence";
-import { frequencyLabel } from "./domain/frequency";
+import { type Now, frequencySummary } from "./domain/frequency";
 
 const route = useRoute();
 const router = useRouter();
@@ -79,6 +80,8 @@ const planId = computed(() => parseId(route.params.id));
 const programId = computed(() => parseId(route.params.programId));
 const found = computed(() => findRoutine(data.value?.programs ?? [], programId.value, planId.value));
 const plan = computed(() => found.value?.plan ?? null);
+const planSessions = usePlanSessions(() => plan.value?.ID);
+const now = computed<Now>(() => ({ today: offsetToDate(0), sessions: planSessions.data.value }));
 const program = computed(() => found.value?.program ?? null);
 const toggles = computed(() => (plan.value && program.value ? dayToggles(plan.value, program.value.plans) : []));
 const otherDays = computed(() => otherDaysLine(toggles.value));
@@ -121,7 +124,7 @@ const online = useOnline();
 const blockMeta = (block: PlanBlock) => {
     const s = saveState.value[block.id];
     if (s === "saving") return online.value ? "Saving…" : "Waiting for connection";
-    return s === "saved" ? "Saved" : [blockSummary(block), frequencyLabel(block.frequency)].filter(Boolean).join(" · ");
+    return s === "saved" ? "Saved" : [blockSummary(block), frequencySummary(block.frequency, now.value)].filter(Boolean).join(" · ");
 };
 
 // --- header: rename / delete --------------------------------------------------------------------
@@ -447,7 +450,7 @@ const openEdit = (exercise: Exercise) => {
 
                         <Card v-if="frequencyBlockId === block.id">
                             <div class="flex flex-col gap-4">
-                                <FrequencyPicker :name="blockTitle(block)" :frequency="block.frequency" @save="saveBlockFrequency(block, $event)" />
+                                <FrequencyPicker :name="blockTitle(block)" :frequency="block.frequency" :now @save="saveBlockFrequency(block, $event)" />
                                 <div class="flex justify-end">
                                     <Button @click="frequencyBlockId = null">Done</Button>
                                 </div>
@@ -473,9 +476,9 @@ const openEdit = (exercise: Exercise) => {
                                 @reorder="(from, to) => moveExercise(block, from, to)"
                             >
                                 <template #default="{ item }">{{ item.name }}</template>
-                                <template #subtitle="{ item }">{{ frequencyLabel(item.frequency) }}</template>
+                                <template #subtitle="{ item }">{{ frequencySummary(item.frequency, now) }}</template>
                                 <template #panel="{ item }">
-                                    <FrequencyPicker :name="item.name" :frequency="item.frequency" @save="saveExerciseFrequency(block, item, $event)" />
+                                    <FrequencyPicker :name="item.name" :frequency="item.frequency" :now @save="saveExerciseFrequency(block, item, $event)" />
                                 </template>
                                 <template #actions="{ item }">
                                     <Button v-if="isAdmin" @click="openEdit(item)">
