@@ -5,6 +5,7 @@ import { LEGS, SETS, TODAY, logButton, openExercise, saveButton, setReps, setRow
 // The other device is the `api` fixture writing mid-test. A write "queued on a killed phone" is a
 // request that never answers, then a reload: the outbox replays it on the next start.
 
+const GONE = 'That set was deleted elsewhere, so the edit wasn’t saved';
 const SET_URL = '**/api/workout/sets*';
 const SET_ID_URL = '**/api/workout/sets/*';
 
@@ -102,7 +103,7 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
   test.describe('the server refuses (404)', () => {
     test.use({ allowedErrors: [/404/] });
 
-    test('editing a set another device deleted: it does not come back', async ({ page, api, db }) => {
+    test('editing a set another device deleted: it leaves the list and the user is told', async ({ page, api, db }) => {
       const { set } = await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
       await openExercise(page, LEGS.squat);
       await expect(setRow(page, 1)).toContainText('× 8');
@@ -111,6 +112,8 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
       const refused = waitForStatus(page, 'PATCH', 404);
       await editReps(page, 1, 10);
       await refused;
+      await expect(page.getByText(GONE, { exact: true })).toBeVisible();
+      await expect(setRow(page, 1)).toHaveCount(0);
 
       await page.reload();
       await expect(logButton(page, 1)).toBeVisible();
@@ -119,7 +122,6 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
     });
 
     test('offline edit replayed after another device deleted the set: not resurrected, and not replayed forever', async ({ page, api, db }) => {
-      test.fail(true, 'simple-track-139: a refused replay stays in the outbox');
       const { set } = await api.logSet({ exerciseId: LEGS.squat.id, reps: 8, weight: 100, date: TODAY });
       await openExercise(page, LEGS.squat);
       await expect(setRow(page, 1)).toContainText('× 8');
@@ -134,6 +136,7 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
       await page.reload();
       await refused;
       await expect(setRow(page, 1)).toHaveCount(0);
+      await expect(page.getByText(GONE, { exact: true })).toBeVisible();
       expect(await liveSets(db)).toEqual([]);
 
       // Left in the outbox, it would be sent again on every start.
@@ -141,19 +144,24 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
     });
   });
 
-  test('the logger left open overnight logs the next set to the new day', async ({ page, e2e, db }) => {
-    test.fail(true, 'simple-track-140: the logger keeps the day it was opened on');
+  // The gym day rolls over at 4 a.m.: a session past midnight stays on its day.
+  async function resumeAt(page: Page, e2e: { setClock(d: Date): Promise<void> }, at: Date) {
     await openExercise(page, LEGS.squat);
     await expect(logButton(page, 1)).toBeVisible();
+    await e2e.setClock(at);
+    await page.clock.setSystemTime(at);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  }
 
-    const nextMorning = new Date('2026-01-16T07:00:00-05:00');
-    await e2e.setClock(nextMorning);
-    await page.clock.setSystemTime(nextMorning);
-    await page.evaluate(() => {
-      document.dispatchEvent(new Event('visibilitychange'));
-      window.dispatchEvent(new Event('focus'));
-    });
+  test('the logger left open overnight moves to the new day the next morning', async ({ page, e2e }) => {
+    await resumeAt(page, e2e, new Date('2026-01-16T07:00:00-05:00'));
+    // Friday is a rest day, so the squat isn't on it: the logger hands over to the gym home.
+    await expect(page).toHaveURL(/\/gym$/);
+    await expect(page.getByRole('link', { name: /^Friday, January 16/ })).toHaveAttribute('aria-current', 'date');
+  });
 
+  test('a session that runs past midnight keeps logging to the day it started', async ({ page, e2e, db }) => {
+    await resumeAt(page, e2e, new Date('2026-01-16T00:30:00-05:00'));
     await setReps(page, 8);
     const saved = waitForApi(page, SETS);
     await logButton(page, 1).click();
@@ -163,6 +171,6 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
          JOIN logged_exercises e ON e.id = s.logged_exercise_id
          JOIN workout_logs d ON d.id = e.workout_log_id`,
     );
-    expect(rows.map((r: { day: string }) => r.day)).toEqual(['2026-01-16']);
+    expect(rows.map((r: { day: string }) => r.day)).toEqual([TODAY]);
   });
 });

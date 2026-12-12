@@ -136,7 +136,10 @@ export function useLogSet() {
     });
 }
 
-/** Edit a set (by key). Marked on failure like a create; PATCH is idempotent. */
+/**
+ * Edit a set (by key). Marked on failure like a create; PATCH is idempotent. A 404 means the set
+ * was deleted (on another device): the edit is dropped, not kept as a failed row.
+ */
 export function useUpdateSet() {
     const qc = useQueryClient();
     return useOptimisticMutation<UpdateSetVars, UpdateSetResponse>({
@@ -162,6 +165,7 @@ export function useUpdateSet() {
         reconcile: (res, v) => reconcileExercise(qc, v, res.exercise),
         scope: setsScope,
         onFailure: 'mark',
+        goneMessage: () => 'That set was deleted elsewhere, so the edit wasn’t saved',
         retry: retrySetWrite,
         durable: true,
         queryClient: qc,
