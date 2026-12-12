@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func register(group *gin.RouterGroup) {
+func Register(group *gin.RouterGroup) {
 	accounts := group.Group("/accounts")
 	accounts.GET("", listAccounts)
 	accounts.POST("", createAccount)

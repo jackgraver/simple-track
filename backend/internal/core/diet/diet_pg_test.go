@@ -20,7 +20,7 @@ import (
 
 func dietAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	return h, h.Router(func(g *gin.RouterGroup) { diet.RegisterGroup(g.Group("/diet")) })
+	return h, h.Router(func(g *gin.RouterGroup) { diet.Register(g.Group("/diet")) })
 }
 
 type idJSON struct {

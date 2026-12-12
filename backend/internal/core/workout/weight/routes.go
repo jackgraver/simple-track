@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterWeightRoutes(group *gin.RouterGroup) {
+func Register(group *gin.RouterGroup) {
 	group.GET("", getWeights)
 	group.POST("", postWeight)
 	group.POST("/import", importWeights)

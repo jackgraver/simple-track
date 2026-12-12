@@ -16,7 +16,7 @@ import (
 
 func groceryAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	api := h.RouterAt("/tracking", func(g *gin.RouterGroup) { RegisterGroceryRoutes(g.Group("/grocery")) })
+	api := h.RouterAt("/tracking", func(g *gin.RouterGroup) { Register(g.Group("/grocery")) })
 	return h, api
 }
 

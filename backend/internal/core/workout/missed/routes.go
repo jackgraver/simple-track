@@ -8,8 +8,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterMissedRoutes(group *gin.RouterGroup) {
-	group.GET("/missed", func(c *gin.Context) {
+func Register(group *gin.RouterGroup) {
+	group.GET("", func(c *gin.Context) {
 		date, missingWeight, missingSteps, err := GetMissedYesterday(c.Request.Context())
 		if err != nil {
 			apierr.Internal(c, err)
