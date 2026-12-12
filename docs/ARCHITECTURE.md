@@ -130,8 +130,10 @@ The schema lives in `backend/migrations/` and the server refuses to start while 
 The image also ships `/app/migrate`, which j-cicd's VPS agent runs as the `pre_swap` step
 (`docker compose run --rm --no-deps migrate /app/migrate up`, in backend's new image, before the
 container is replaced). `migrate` is a compose service of its own (profile `tools`, so `up` never
-starts it) and the only one with `DATABASE_OWNER_URL`; the agent config names it with
-`pre_swap.service: migrate` and `image_from: backend`.
+starts it) and the only one with `DATABASE_OWNER_URL`; `deploy/agent.yaml` (the agent spec j-cicd
+ships with every release, `deploy.agent_spec`) names it with `pre_swap.service: migrate` and
+`image_from: backend`, and maps each image to its compose service. Change those there, in the same
+PR as the code; the copies in the VPS agent config only apply to releases from before the spec.
 
 - **HTTP server** (`cmd/server/serve.go`): read-header 5 s, read 30 s, write 45 s, idle 120 s.
   On SIGTERM it stops accepting connections, lets in-flight requests finish for up to 25 s,
