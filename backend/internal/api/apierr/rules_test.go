@@ -32,7 +32,7 @@ var raw4xxErrorAllowed = map[string]int{
 	"internal/core/diet/controller/diet_log_route.go":      2,
 	"internal/core/diet/controller/diet_plan_route.go":     1,
 	"internal/core/diet/controller/meal_route.go":          4,
-	"internal/core/media/controller/media_route.go":        3,
+	"internal/core/media/routes.go":                        3,
 	"internal/core/grocery/routes.go":                      2,
 	"internal/core/diet/water/routes.go":                   2,
 	"internal/core/tracking/weight/routes.go":              1,

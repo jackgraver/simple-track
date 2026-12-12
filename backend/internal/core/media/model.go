@@ -1,30 +1,13 @@
-package models
+package media
 
 import (
-	"be-simpletracker/internal/database"
 	"time"
+
+	"be-simpletracker/internal/core/media/mediatype"
+	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
 )
-
-type MediaType string
-
-const (
-	MediaTypeMovie   MediaType = "movie"
-	MediaTypeTV      MediaType = "tv"
-	MediaTypeBook    MediaType = "book"
-	MediaTypeGame    MediaType = "game"
-	MediaTypeAnime   MediaType = "anime"
-	MediaTypeComic   MediaType = "comic"
-	MediaTypeAlbum   MediaType = "album"
-	MediaTypePodcast MediaType = "podcast"
-	MediaTypeOther   MediaType = "other"
-)
-
-var MediaTypes = []MediaType{
-	MediaTypeMovie, MediaTypeTV, MediaTypeBook, MediaTypeGame, MediaTypeAnime,
-	MediaTypeComic, MediaTypeAlbum, MediaTypePodcast, MediaTypeOther,
-}
 
 type MediaStatus string
 
@@ -46,8 +29,8 @@ var MediaStatuses = []MediaStatus{
 type MediaItem struct {
 	gorm.Model
 	database.Creator
-	Type  MediaType `json:"type" gorm:"type:varchar(16);not null;index"`
-	Title string    `json:"title" gorm:"not null;index"`
+	Type  mediatype.Type `json:"type" gorm:"type:varchar(16);not null;index"`
+	Title string         `json:"title" gorm:"not null;index"`
 	// Author is the director, author, developer, artist... (the column and JSON key stay
 	// "creator"; the Go name differs because database.Creator is embedded).
 	Author      string `json:"creator" gorm:"column:creator"`

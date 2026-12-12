@@ -1,14 +1,13 @@
-package service
+package media
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
-	"be-simpletracker/internal/core/media/models"
+	"be-simpletracker/internal/database"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -20,7 +19,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.MediaItem{}, &models.UserMedia{}); err != nil {
+	if err := db.AutoMigrate(&MediaItem{}, &UserMedia{}); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -72,7 +71,7 @@ func TestCreateDefaultsToPlannedAndRequiresTypeAndTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if item.Status != models.MediaStatusPlanned || item.Title != "Heat" || *item.ReleaseYear != 1995 {
+	if item.Status != MediaStatusPlanned || item.Title != "Heat" || *item.ReleaseYear != 1995 {
 		t.Fatalf("unexpected item: %+v", item)
 	}
 	for _, raw := range []string{`{"title":"x"}`, `{"type":"movie"}`, `{"type":"vhs","title":"x"}`, `{"type":"movie","title":"   "}`} {

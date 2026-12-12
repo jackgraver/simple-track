@@ -1,4 +1,4 @@
-package controller
+package media
 
 import (
 	"context"
@@ -6,12 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"be-simpletracker/internal/core/media/lookup"
-	"be-simpletracker/internal/core/media/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
-
-	"github.com/gin-gonic/gin"
 )
 
 // Two-user tests for media: a shared catalog and each
@@ -19,7 +15,7 @@ import (
 
 func mediaAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	api := h.Router(func(g *gin.RouterGroup) { RegisterMediaRoutes(g.Group("/media"), lookup.NewService("")) })
+	api := h.Module(Module)
 	return h, api
 }
 
@@ -238,7 +234,7 @@ func TestMedia_rlsBackstop(t *testing.T) {
 	a := save(t, api, h.Alice, heat, http.StatusCreated)
 
 	err := h.Run(h.Bob, func(ctx context.Context) error {
-		var saves []models.UserMedia
+		var saves []UserMedia
 		if err := database.From(ctx).Unscoped().Find(&saves).Error; err != nil { // no Owned scope
 			return err
 		}
@@ -248,7 +244,7 @@ func TestMedia_rlsBackstop(t *testing.T) {
 		if n := database.From(ctx).Exec("UPDATE user_media SET rating = 1").RowsAffected; n != 0 {
 			t.Errorf("unscoped update as Bob touched %d saves", n)
 		}
-		var items []models.MediaItem
+		var items []MediaItem
 		if err := database.From(ctx).Find(&items).Error; err != nil || len(items) != 1 {
 			t.Errorf("Bob reads the catalog: %d rows, %v", len(items), err)
 		}
@@ -279,7 +275,7 @@ func TestMedia_rlsBackstop(t *testing.T) {
 		t.Fatal("a non-admin soft-deleted a catalog row")
 	}
 	var n int64
-	if err := h.App.Model(&models.UserMedia{}).Count(&n).Error; err != nil || n != 0 {
+	if err := h.App.Model(&UserMedia{}).Count(&n).Error; err != nil || n != 0 {
 		t.Fatalf("app role without app.user_id sees %d saves (%v)", n, err)
 	}
 }

@@ -1,4 +1,4 @@
-package controller
+package media
 
 import (
 	"errors"
@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/core/media/lookup"
-	"be-simpletracker/internal/core/media/models"
 	"be-simpletracker/internal/database"
 
 	"github.com/gin-gonic/gin"
@@ -26,7 +25,7 @@ func TestLookupHoldsNoDatabaseConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.MediaItem{}, &models.UserMedia{}); err != nil {
+	if err := db.AutoMigrate(&MediaItem{}, &UserMedia{}); err != nil {
 		t.Fatal(err)
 	}
 	sqlDB, err := db.DB()
@@ -56,7 +55,7 @@ func TestLookupHoldsNoDatabaseConnection(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	RegisterMediaRoutes(r.Group("/media"), svc)
+	registerRoutes(r.Group("/media"), svc)
 
 	for _, path := range []string{"/media/lookup?type=album&q=x", "/media/lookup/details?source=itunes&id=album/1"} {
 		rec := httptest.NewRecorder()

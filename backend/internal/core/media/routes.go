@@ -1,4 +1,4 @@
-package controller
+package media
 
 import (
 	"errors"
@@ -9,22 +9,22 @@ import (
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/media/lookup"
-	"be-simpletracker/internal/core/media/models"
-	"be-simpletracker/internal/core/media/service"
+	"be-simpletracker/internal/core/media/mediatype"
 	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/search"
 
 	"github.com/gin-gonic/gin"
 )
 
-type MediaHandler struct {
+type handlers struct {
 	lookup *lookup.Service
 }
 
-// RegisterMediaRoutes wires the media routes. The lookup routes never call database.From, so
-// they run without a database transaction while they wait on the external sources.
-func RegisterMediaRoutes(group *gin.RouterGroup, lookupService *lookup.Service) {
-	h := MediaHandler{lookup: lookupService}
+// registerRoutes adds the media routes; lookupService is the one dependency they share. The
+// lookup routes never call database.From, so they run without a database transaction while they
+// wait on the external sources.
+func registerRoutes(group *gin.RouterGroup, lookupService *lookup.Service) {
+	h := handlers{lookup: lookupService}
 	group.GET("", h.list)
 	group.POST("", h.create)
 	group.GET("/meta", h.meta)
@@ -44,13 +44,13 @@ func RegisterMediaRoutes(group *gin.RouterGroup, lookupService *lookup.Service) 
 // list supports ?type=&status=&favorite=true|false&sort=updated|created|title|rating|finished|release|priority
 // plus the internal/search params (q, limit, offset, exclude) and returns the caller's own saves:
 // ranked for q (sort ignored), else in sort order, all of them unless limit is given.
-func (h *MediaHandler) list(c *gin.Context) {
+func (h *handlers) list(c *gin.Context) {
 	q, err := search.FromRequest(c)
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	filter := service.ListFilter{
+	filter := ListFilter{
 		Type:   c.Query("type"),
 		Status: c.Query("status"),
 		Sort:   c.Query("sort"),
@@ -64,7 +64,7 @@ func (h *MediaHandler) list(c *gin.Context) {
 		}
 		filter.Favorite = &fav
 	}
-	items, err := service.ListMedia(c.Request.Context(), filter)
+	items, err := ListMedia(c.Request.Context(), filter)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -79,25 +79,25 @@ type reorderBody struct {
 	IDs []uint `json:"ids" binding:"required"`
 }
 
-func (h *MediaHandler) reorderPlanned(c *gin.Context) {
+func (h *handlers) reorderPlanned(c *gin.Context) {
 	var body reorderBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid request body")
 		return
 	}
-	if err := service.ReorderPlanned(c.Request.Context(), body.IDs); err != nil {
+	if err := ReorderPlanned(c.Request.Context(), body.IDs); err != nil {
 		respondError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-func (h *MediaHandler) meta(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"types": models.MediaTypes, "statuses": models.MediaStatuses})
+func (h *handlers) meta(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"types": mediatype.All, "statuses": MediaStatuses})
 }
 
-func (h *MediaHandler) stats(c *gin.Context) {
-	stats, err := service.GetMediaStats(c.Request.Context(), clock.Now())
+func (h *handlers) stats(c *gin.Context) {
+	stats, err := GetMediaStats(c.Request.Context(), clock.Now())
 	if err != nil {
 		respondError(c, err)
 		return
@@ -105,12 +105,12 @@ func (h *MediaHandler) stats(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"stats": stats})
 }
 
-func (h *MediaHandler) get(c *gin.Context) {
+func (h *handlers) get(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
 		return
 	}
-	item, err := service.GetMedia(c.Request.Context(), id)
+	item, err := GetMedia(c.Request.Context(), id)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -122,8 +122,8 @@ func (h *MediaHandler) get(c *gin.Context) {
 // create saves a catalog entry for the caller, adding it to the catalog unless one with the same
 // source + external_id exists (then that row is reused). 201 for a new save, 200 when the caller
 // already had it saved.
-func (h *MediaHandler) create(c *gin.Context) {
-	var body service.MediaInput
+func (h *handlers) create(c *gin.Context) {
+	var body MediaInput
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid request body")
 		return
@@ -131,7 +131,7 @@ func (h *MediaHandler) create(c *gin.Context) {
 	if !h.coverOK(c, body.CatalogInput) {
 		return
 	}
-	item, created, err := service.CreateMedia(c.Request.Context(), body, clock.Now())
+	item, created, err := CreateMedia(c.Request.Context(), body, clock.Now())
 	if err != nil {
 		respondError(c, err)
 		return
@@ -139,7 +139,7 @@ func (h *MediaHandler) create(c *gin.Context) {
 	h.respondSave(c, item, created)
 }
 
-func (h *MediaHandler) respondSave(c *gin.Context, item *service.Entry, created bool) {
+func (h *handlers) respondSave(c *gin.Context, item *Entry, created bool) {
 	item.CoverURL = h.safeCover(item.CoverURL)
 	status := http.StatusOK
 	if created {
@@ -149,17 +149,17 @@ func (h *MediaHandler) respondSave(c *gin.Context, item *service.Entry, created 
 }
 
 // update changes the caller's own fields of a save. Catalog fields go through PATCH /catalog/:id.
-func (h *MediaHandler) update(c *gin.Context) {
+func (h *handlers) update(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
 		return
 	}
-	var body service.PersonalInput
+	var body PersonalInput
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid request body")
 		return
 	}
-	item, err := service.UpdateMedia(c.Request.Context(), id, body, clock.Now())
+	item, err := UpdateMedia(c.Request.Context(), id, body, clock.Now())
 	if err != nil {
 		respondError(c, err)
 		return
@@ -169,12 +169,12 @@ func (h *MediaHandler) update(c *gin.Context) {
 }
 
 // delete removes the caller's save; the catalog entry stays.
-func (h *MediaHandler) delete(c *gin.Context) {
+func (h *handlers) delete(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
 		return
 	}
-	if err := service.DeleteMedia(c.Request.Context(), id); err != nil {
+	if err := DeleteMedia(c.Request.Context(), id); err != nil {
 		respondError(c, err)
 		return
 	}
@@ -183,13 +183,13 @@ func (h *MediaHandler) delete(c *gin.Context) {
 
 // catalogSearch lists shared catalog entries: ?type= plus the internal/search params (q, limit,
 // offset, exclude). Ranked for q; newest first (50) without.
-func (h *MediaHandler) catalogSearch(c *gin.Context) {
+func (h *handlers) catalogSearch(c *gin.Context) {
 	q, err := search.FromRequest(c)
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	items, err := service.SearchCatalog(c.Request.Context(), q, c.Query("type"))
+	items, err := SearchCatalog(c.Request.Context(), q, c.Query("type"))
 	if err != nil {
 		respondError(c, err)
 		return
@@ -201,19 +201,19 @@ func (h *MediaHandler) catalogSearch(c *gin.Context) {
 }
 
 // catalogSave saves an existing catalog entry for the caller (optional personal fields in the body).
-func (h *MediaHandler) catalogSave(c *gin.Context) {
+func (h *handlers) catalogSave(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
 		return
 	}
-	var body service.PersonalInput
+	var body PersonalInput
 	if c.Request.ContentLength != 0 {
 		if err := c.ShouldBindJSON(&body); err != nil && !errors.Is(err, io.EOF) { // EOF: empty chunked body
 			apierr.BadRequest(c, "invalid request body")
 			return
 		}
 	}
-	item, created, err := service.SaveCatalogItem(c.Request.Context(), id, body, clock.Now())
+	item, created, err := SaveCatalogItem(c.Request.Context(), id, body, clock.Now())
 	if err != nil {
 		respondError(c, err)
 		return
@@ -222,12 +222,12 @@ func (h *MediaHandler) catalogSave(c *gin.Context) {
 }
 
 // catalogUpdate edits a catalog entry (its creator or an admin).
-func (h *MediaHandler) catalogUpdate(c *gin.Context) {
+func (h *handlers) catalogUpdate(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
 		return
 	}
-	var body service.CatalogInput
+	var body CatalogInput
 	if err := c.ShouldBindJSON(&body); err != nil {
 		apierr.BadRequest(c, "invalid request body")
 		return
@@ -235,7 +235,7 @@ func (h *MediaHandler) catalogUpdate(c *gin.Context) {
 	if !h.coverOK(c, body) {
 		return
 	}
-	item, err := service.UpdateCatalog(c.Request.Context(), id, body)
+	item, err := UpdateCatalog(c.Request.Context(), id, body)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -245,12 +245,12 @@ func (h *MediaHandler) catalogUpdate(c *gin.Context) {
 }
 
 // catalogDelete removes a catalog entry for everyone (admin only).
-func (h *MediaHandler) catalogDelete(c *gin.Context) {
+func (h *handlers) catalogDelete(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {
 		return
 	}
-	if err := service.DeleteCatalog(c.Request.Context(), id); err != nil {
+	if err := DeleteCatalog(c.Request.Context(), id); err != nil {
 		respondError(c, err)
 		return
 	}
@@ -259,7 +259,7 @@ func (h *MediaHandler) catalogDelete(c *gin.Context) {
 
 // coverOK rejects a cover URL that isn't https on a lookup source's image host: a
 // catalog cover loads in every user's browser.
-func (h *MediaHandler) coverOK(c *gin.Context, in service.CatalogInput) bool {
+func (h *handlers) coverOK(c *gin.Context, in CatalogInput) bool {
 	if in.CoverURL.Set && in.CoverURL.Value != nil && !h.lookup.CoverAllowed(*in.CoverURL.Value) {
 		apierr.BadRequest(c, "cover_url must be an https image from a supported lookup source")
 		return false
@@ -269,7 +269,7 @@ func (h *MediaHandler) coverOK(c *gin.Context, in service.CatalogInput) bool {
 
 // safeCover drops a stored cover that wouldn't pass coverOK (rows from before the rule), so an
 // old arbitrary URL is never handed to another user's browser.
-func (h *MediaHandler) safeCover(u string) string {
+func (h *handlers) safeCover(u string) string {
 	if h.lookup.CoverAllowed(u) {
 		return u
 	}
@@ -287,9 +287,9 @@ func parseID(c *gin.Context) (uint, bool) {
 
 func respondError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, service.ErrInvalid):
+	case errors.Is(err, ErrInvalid):
 		apierr.BadRequest(c, err.Error())
-	case errors.Is(err, service.ErrForbidden):
+	case errors.Is(err, ErrForbidden):
 		apierr.Forbidden(c, "forbidden")
 	default:
 		apierr.NotFoundOrInternal(c, err)
@@ -297,8 +297,8 @@ func respondError(c *gin.Context, err error) {
 }
 
 // lookupSearch returns candidate matches: ?type=movie&q=heat
-func (h *MediaHandler) lookupSearch(c *gin.Context) {
-	results, err := h.lookup.Search(c.Request.Context(), models.MediaType(c.Query("type")), c.Query("q"))
+func (h *handlers) lookupSearch(c *gin.Context) {
+	results, err := h.lookup.Search(c.Request.Context(), mediatype.Type(c.Query("type")), c.Query("q"))
 	if err != nil {
 		respondLookupError(c, err)
 		return
@@ -307,7 +307,7 @@ func (h *MediaHandler) lookupSearch(c *gin.Context) {
 }
 
 // lookupDetails returns the full record for one match: ?source=tmdb&id=movie/949
-func (h *MediaHandler) lookupDetails(c *gin.Context) {
+func (h *handlers) lookupDetails(c *gin.Context) {
 	result, err := h.lookup.Details(c.Request.Context(), c.Query("source"), c.Query("id"))
 	if err != nil {
 		respondLookupError(c, err)

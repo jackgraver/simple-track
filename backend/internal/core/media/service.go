@@ -1,4 +1,4 @@
-package service
+package media
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"be-simpletracker/internal/core/media/models"
+	"be-simpletracker/internal/core/media/mediatype"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
 
@@ -25,28 +25,28 @@ import (
 // CatalogInput holds the catalog fields of a create or an edit. Omitted fields are left
 // untouched on edit; explicit nulls clear nullable fields.
 type CatalogInput struct {
-	Type        Optional[models.MediaType] `json:"type"`
-	Title       Optional[string]           `json:"title"`
-	Creator     Optional[string]           `json:"creator"`
-	ReleaseYear Optional[int]              `json:"release_year"`
-	Genres      Optional[string]           `json:"genres"`
-	CoverURL    Optional[string]           `json:"cover_url"`
-	Synopsis    Optional[string]           `json:"synopsis"`
-	Length      Optional[int]              `json:"length"`
-	Source      Optional[string]           `json:"source"`
-	ExternalID  Optional[string]           `json:"external_id"`
+	Type        Optional[mediatype.Type] `json:"type"`
+	Title       Optional[string]         `json:"title"`
+	Creator     Optional[string]         `json:"creator"`
+	ReleaseYear Optional[int]            `json:"release_year"`
+	Genres      Optional[string]         `json:"genres"`
+	CoverURL    Optional[string]         `json:"cover_url"`
+	Synopsis    Optional[string]         `json:"synopsis"`
+	Length      Optional[int]            `json:"length"`
+	Source      Optional[string]         `json:"source"`
+	ExternalID  Optional[string]         `json:"external_id"`
 }
 
 // PersonalInput holds the caller's own fields of a save.
 type PersonalInput struct {
-	Status        Optional[models.MediaStatus] `json:"status"`
-	Rating        Optional[float64]            `json:"rating"`
-	Review        Optional[string]             `json:"review"`
-	Favorite      Optional[bool]               `json:"favorite"`
-	Progress      Optional[int]                `json:"progress"`
-	StartedAt     Optional[string]             `json:"started_at"`  // YYYY-MM-DD
-	FinishedAt    Optional[string]             `json:"finished_at"` // YYYY-MM-DD
-	TimesConsumed Optional[int]                `json:"times_consumed"`
+	Status        Optional[MediaStatus] `json:"status"`
+	Rating        Optional[float64]     `json:"rating"`
+	Review        Optional[string]      `json:"review"`
+	Favorite      Optional[bool]        `json:"favorite"`
+	Progress      Optional[int]         `json:"progress"`
+	StartedAt     Optional[string]      `json:"started_at"`  // YYYY-MM-DD
+	FinishedAt    Optional[string]      `json:"finished_at"` // YYYY-MM-DD
+	TimesConsumed Optional[int]         `json:"times_consumed"`
 }
 
 // MediaInput is the body of POST /media: a catalog entry (found by source + external_id, else
@@ -67,47 +67,47 @@ type Entry struct {
 	// Score is the search rank when the list answers a text query.
 	Score float64 `json:"score,omitempty" gorm:"-"`
 
-	Type        models.MediaType `json:"type"`
-	Title       string           `json:"title"`
-	Creator     string           `json:"creator"`
-	ReleaseYear *int             `json:"release_year"`
-	Genres      string           `json:"genres"`
-	CoverURL    string           `json:"cover_url"`
-	Synopsis    string           `json:"synopsis"`
-	Length      *int             `json:"length"`
-	Source      string           `json:"source"`
-	ExternalID  string           `json:"external_id"`
+	Type        mediatype.Type `json:"type"`
+	Title       string         `json:"title"`
+	Creator     string         `json:"creator"`
+	ReleaseYear *int           `json:"release_year"`
+	Genres      string         `json:"genres"`
+	CoverURL    string         `json:"cover_url"`
+	Synopsis    string         `json:"synopsis"`
+	Length      *int           `json:"length"`
+	Source      string         `json:"source"`
+	ExternalID  string         `json:"external_id"`
 
-	Status        models.MediaStatus `json:"status"`
-	Rating        *float64           `json:"rating"`
-	Review        string             `json:"review"`
-	Favorite      bool               `json:"favorite"`
-	Progress      *int               `json:"progress"`
-	StartedAt     *time.Time         `json:"started_at"`
-	FinishedAt    *time.Time         `json:"finished_at"`
-	TimesConsumed int                `json:"times_consumed"`
-	Priority      *int               `json:"priority"`
+	Status        MediaStatus `json:"status"`
+	Rating        *float64    `json:"rating"`
+	Review        string      `json:"review"`
+	Favorite      bool        `json:"favorite"`
+	Progress      *int        `json:"progress"`
+	StartedAt     *time.Time  `json:"started_at"`
+	FinishedAt    *time.Time  `json:"finished_at"`
+	TimesConsumed int         `json:"times_consumed"`
+	Priority      *int        `json:"priority"`
 }
 
 // CatalogEntry is a catalog item as the add picker shows it: SavedID is the caller's own save of it
 // (user_media id), nil if they haven't saved it.
 type CatalogEntry struct {
-	ID             uint             `json:"ID"`
-	CreatedAt      time.Time        `json:"CreatedAt"`
-	UpdatedAt      time.Time        `json:"UpdatedAt"`
-	AddedBy        uint             `json:"created_by"`
-	CanEditCatalog bool             `json:"can_edit_catalog"`
-	SavedID        *uint            `json:"saved_id"`
-	Type           models.MediaType `json:"type"`
-	Title          string           `json:"title"`
-	Creator        string           `json:"creator"`
-	ReleaseYear    *int             `json:"release_year"`
-	Genres         string           `json:"genres"`
-	CoverURL       string           `json:"cover_url"`
-	Synopsis       string           `json:"synopsis"`
-	Length         *int             `json:"length"`
-	Source         string           `json:"source"`
-	ExternalID     string           `json:"external_id"`
+	ID             uint           `json:"ID"`
+	CreatedAt      time.Time      `json:"CreatedAt"`
+	UpdatedAt      time.Time      `json:"UpdatedAt"`
+	AddedBy        uint           `json:"created_by"`
+	CanEditCatalog bool           `json:"can_edit_catalog"`
+	SavedID        *uint          `json:"saved_id"`
+	Type           mediatype.Type `json:"type"`
+	Title          string         `json:"title"`
+	Creator        string         `json:"creator"`
+	ReleaseYear    *int           `json:"release_year"`
+	Genres         string         `json:"genres"`
+	CoverURL       string         `json:"cover_url"`
+	Synopsis       string         `json:"synopsis"`
+	Length         *int           `json:"length"`
+	Source         string         `json:"source"`
+	ExternalID     string         `json:"external_id"`
 	// Score is the search rank when the list answers a text query.
 	Score float64 `json:"score,omitempty"`
 }
@@ -158,7 +158,7 @@ func invalid(format string, args ...any) error {
 // saves is the caller's live saves joined to their live catalog entries. The scope on user_media
 // is the ownership filter; media_items is a readable catalog.
 func saves(ctx context.Context) *gorm.DB {
-	return database.From(ctx).Model(&models.UserMedia{}).Scopes(database.Owned(ctx)).
+	return database.From(ctx).Model(&UserMedia{}).Scopes(database.Owned(ctx)).
 		Joins("JOIN media_items ON media_items.id = user_media.media_item_id AND media_items.deleted_at IS NULL")
 }
 
@@ -180,13 +180,13 @@ func ListMedia(ctx context.Context, f ListFilter) ([]Entry, error) {
 	}
 	q := saves(ctx)
 	if f.Type != "" {
-		if !slices.Contains(models.MediaTypes, models.MediaType(f.Type)) {
+		if !slices.Contains(mediatype.All, mediatype.Type(f.Type)) {
 			return nil, invalid("unknown type %q", f.Type)
 		}
 		q = q.Where("media_items.type = ?", f.Type)
 	}
 	if f.Status != "" {
-		if !slices.Contains(models.MediaStatuses, models.MediaStatus(f.Status)) {
+		if !slices.Contains(MediaStatuses, MediaStatus(f.Status)) {
 			return nil, invalid("unknown status %q", f.Status)
 		}
 		q = q.Where("user_media.status = ?", f.Status)
@@ -284,7 +284,7 @@ func SaveCatalogItem(ctx context.Context, itemID uint, in PersonalInput, now tim
 
 func UpdateMedia(ctx context.Context, id uint, in PersonalInput, now time.Time) (*Entry, error) {
 	db := database.From(ctx)
-	var save models.UserMedia
+	var save UserMedia
 	if err := db.Scopes(database.Owned(ctx)).First(&save, id).Error; err != nil {
 		return nil, err
 	}
@@ -299,7 +299,7 @@ func UpdateMedia(ctx context.Context, id uint, in PersonalInput, now time.Time) 
 	if err := placePlanned(ctx, &save, prevStatus); err != nil {
 		return nil, err
 	}
-	if err := database.Affected(db.Scopes(database.Owned(ctx)).Model(&models.UserMedia{}).Where("id = ?", save.ID).
+	if err := database.Affected(db.Scopes(database.Owned(ctx)).Model(&UserMedia{}).Where("id = ?", save.ID).
 		Select("Status", "Rating", "Review", "Favorite", "Progress", "StartedAt", "FinishedAt", "TimesConsumed", "Priority").
 		Updates(&save)); err != nil {
 		return nil, err
@@ -309,17 +309,17 @@ func UpdateMedia(ctx context.Context, id uint, in PersonalInput, now time.Time) 
 
 // placePlanned keeps Priority in step with Status: a save that becomes planned goes to the bottom
 // of the caller's planned list, one that leaves it drops its rank.
-func placePlanned(ctx context.Context, save *models.UserMedia, prevStatus models.MediaStatus) error {
-	if save.Status != models.MediaStatusPlanned {
+func placePlanned(ctx context.Context, save *UserMedia, prevStatus MediaStatus) error {
+	if save.Status != MediaStatusPlanned {
 		save.Priority = nil
 		return nil
 	}
-	if prevStatus == models.MediaStatusPlanned && save.Priority != nil {
+	if prevStatus == MediaStatusPlanned && save.Priority != nil {
 		return nil
 	}
 	var last int
-	if err := database.From(ctx).Model(&models.UserMedia{}).Scopes(database.Owned(ctx)).
-		Where("status = ?", models.MediaStatusPlanned).
+	if err := database.From(ctx).Model(&UserMedia{}).Scopes(database.Owned(ctx)).
+		Where("status = ?", MediaStatusPlanned).
 		Select("COALESCE(MAX(priority), 0)").Scan(&last).Error; err != nil {
 		return err
 	}
@@ -337,8 +337,8 @@ func ReorderPlanned(ctx context.Context, ids []uint) error {
 		return invalid("ids is required")
 	}
 	db := database.From(ctx)
-	var all []models.UserMedia
-	if err := db.Scopes(database.Owned(ctx)).Where("status = ?", models.MediaStatusPlanned).
+	var all []UserMedia
+	if err := db.Scopes(database.Owned(ctx)).Where("status = ?", MediaStatusPlanned).
 		Order("priority IS NULL, priority ASC, updated_at DESC, id DESC").
 		Select("id", "priority").Find(&all).Error; err != nil {
 		return err
@@ -372,7 +372,7 @@ func ReorderPlanned(ctx context.Context, ids []uint) error {
 			if id == s.ID && s.Priority != nil && *s.Priority == rank {
 				continue
 			}
-			if err := tx.Model(&models.UserMedia{}).Scopes(database.Owned(ctx)).Where("id = ?", id).
+			if err := tx.Model(&UserMedia{}).Scopes(database.Owned(ctx)).Where("id = ?", id).
 				UpdateColumn("priority", rank).Error; err != nil {
 				return err
 			}
@@ -383,28 +383,28 @@ func ReorderPlanned(ctx context.Context, ids []uint) error {
 
 // DeleteMedia removes the caller's save. The catalog entry stays.
 func DeleteMedia(ctx context.Context, id uint) error {
-	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Delete(&models.UserMedia{}, id))
+	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Delete(&UserMedia{}, id))
 }
 
-func getCatalogItem(ctx context.Context, id uint) (*models.MediaItem, error) {
-	var item models.MediaItem
+func getCatalogItem(ctx context.Context, id uint) (*MediaItem, error) {
+	var item MediaItem
 	if err := database.From(ctx).First(&item, id).Error; err != nil {
 		return nil, err
 	}
 	return &item, nil
 }
 
-func findOrCreateCatalog(ctx context.Context, in CatalogInput) (*models.MediaItem, error) {
+func findOrCreateCatalog(ctx context.Context, in CatalogInput) (*MediaItem, error) {
 	db := database.From(ctx)
-	item := models.MediaItem{}
+	item := MediaItem{}
 	if err := applyCatalog(&item, in); err != nil {
 		return nil, err
 	}
-	find := func() (*models.MediaItem, error) {
+	find := func() (*MediaItem, error) {
 		if item.Source == "" || item.ExternalID == "" {
 			return nil, nil
 		}
-		var existing models.MediaItem
+		var existing MediaItem
 		err := db.Where("source = ? AND external_id = ?", item.Source, item.ExternalID).First(&existing).Error
 		if database.IsNotFound(err) {
 			return nil, nil
@@ -427,10 +427,10 @@ func findOrCreateCatalog(ctx context.Context, in CatalogInput) (*models.MediaIte
 	return &item, nil
 }
 
-func saveItem(ctx context.Context, item *models.MediaItem, in PersonalInput, now time.Time) (*Entry, bool, error) {
+func saveItem(ctx context.Context, item *MediaItem, in PersonalInput, now time.Time) (*Entry, bool, error) {
 	db := database.From(ctx)
 	existing := func() (*Entry, error) {
-		var save models.UserMedia
+		var save UserMedia
 		err := db.Scopes(database.Owned(ctx)).Where("media_item_id = ?", item.ID).First(&save).Error
 		if err != nil {
 			return nil, err
@@ -442,7 +442,7 @@ func saveItem(ctx context.Context, item *models.MediaItem, in PersonalInput, now
 	} else if !database.IsNotFound(err) {
 		return nil, false, err
 	}
-	save := models.UserMedia{MediaItemID: item.ID, Status: models.MediaStatusPlanned}
+	save := UserMedia{MediaItemID: item.ID, Status: MediaStatusPlanned}
 	if err := applyPersonal(&save, item, in, now); err != nil {
 		return nil, false, err
 	}
@@ -467,9 +467,9 @@ func saveItem(ctx context.Context, item *models.MediaItem, in PersonalInput, now
 // caller's own save of each.
 func SearchCatalog(ctx context.Context, q search.Query, mediaType string) ([]CatalogEntry, error) {
 	db := database.From(ctx)
-	tx := db.Model(&models.MediaItem{})
+	tx := db.Model(&MediaItem{})
 	if mediaType != "" {
-		if !slices.Contains(models.MediaTypes, models.MediaType(mediaType)) {
+		if !slices.Contains(mediatype.All, mediatype.Type(mediaType)) {
 			return nil, invalid("unknown type %q", mediaType)
 		}
 		tx = tx.Where("type = ?", mediaType)
@@ -481,12 +481,12 @@ func SearchCatalog(ctx context.Context, q search.Query, mediaType string) ([]Cat
 	if err != nil {
 		return nil, err
 	}
-	var items []models.MediaItem
+	var items []MediaItem
 	if hitIDs := res.IDs(); len(hitIDs) > 0 {
 		if err := db.Where("id IN ?", hitIDs).Find(&items).Error; err != nil {
 			return nil, err
 		}
-		items = search.InOrder(items, hitIDs, func(it models.MediaItem) uint { return it.ID })
+		items = search.InOrder(items, hitIDs, func(it MediaItem) uint { return it.ID })
 	}
 	scores := res.Scores()
 	out := make([]CatalogEntry, 0, len(items))
@@ -500,7 +500,7 @@ func SearchCatalog(ctx context.Context, q search.Query, mediaType string) ([]Cat
 	if len(ids) == 0 {
 		return out, nil
 	}
-	var mine []models.UserMedia
+	var mine []UserMedia
 	if err := db.Scopes(database.Owned(ctx)).Where("media_item_id IN ?", ids).Find(&mine).Error; err != nil {
 		return nil, err
 	}
@@ -516,7 +516,7 @@ func SearchCatalog(ctx context.Context, q search.Query, mediaType string) ([]Cat
 	return out, nil
 }
 
-func catalogEntry(ctx context.Context, it models.MediaItem) CatalogEntry {
+func catalogEntry(ctx context.Context, it MediaItem) CatalogEntry {
 	return CatalogEntry{
 		ID: it.ID, CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, AddedBy: it.CreatedBy,
 		CanEditCatalog: canEditCatalog(ctx, it.CreatedBy),
@@ -543,7 +543,7 @@ func UpdateCatalog(ctx context.Context, id uint, in CatalogInput) (*CatalogEntry
 	// source + external_id can't move onto another entry's identity.
 	if in.Source.Set || in.ExternalID.Set {
 		var clash int64
-		if err := db.Model(&models.MediaItem{}).
+		if err := db.Model(&MediaItem{}).
 			Where("id <> ? AND source = ? AND external_id = ? AND source <> '' AND external_id <> ''", item.ID, item.Source, item.ExternalID).
 			Count(&clash).Error; err != nil {
 			return nil, err
@@ -552,7 +552,7 @@ func UpdateCatalog(ctx context.Context, id uint, in CatalogInput) (*CatalogEntry
 			return nil, invalid("another catalog entry already has that source and external_id")
 		}
 	}
-	if err := database.Affected(db.Model(&models.MediaItem{}).Where("id = ?", item.ID).
+	if err := database.Affected(db.Model(&MediaItem{}).Where("id = ?", item.ID).
 		Select("Type", "Title", "Author", "ReleaseYear", "Genres", "CoverURL", "Synopsis", "Length", "Source", "ExternalID").
 		Updates(item)); err != nil {
 		return nil, err
@@ -567,10 +567,10 @@ func DeleteCatalog(ctx context.Context, id uint) error {
 	if i, ok := database.CurrentIdentity(ctx); !ok || !i.IsAdmin {
 		return ErrForbidden
 	}
-	return database.Affected(database.From(ctx).Delete(&models.MediaItem{}, id))
+	return database.Affected(database.From(ctx).Delete(&MediaItem{}, id))
 }
 
-func applyCatalog(item *models.MediaItem, in CatalogInput) error {
+func applyCatalog(item *MediaItem, in CatalogInput) error {
 	if in.Type.Set {
 		if in.Type.Value == nil {
 			return invalid("type cannot be null")
@@ -601,8 +601,8 @@ func applyCatalog(item *models.MediaItem, in CatalogInput) error {
 	return nil
 }
 
-func validateCatalog(item *models.MediaItem) error {
-	if !slices.Contains(models.MediaTypes, item.Type) {
+func validateCatalog(item *MediaItem) error {
+	if !slices.Contains(mediatype.All, item.Type) {
 		return invalid("unknown type %q", item.Type)
 	}
 	if item.Title == "" {
@@ -620,7 +620,7 @@ func validateCatalog(item *models.MediaItem) error {
 	return nil
 }
 
-func applyPersonal(save *models.UserMedia, item *models.MediaItem, in PersonalInput, now time.Time) error {
+func applyPersonal(save *UserMedia, item *MediaItem, in PersonalInput, now time.Time) error {
 	prevStatus := save.Status
 	setString(&save.Review, in.Review)
 	setPtr(&save.Rating, in.Rating)
@@ -652,11 +652,11 @@ func applyPersonal(save *models.UserMedia, item *models.MediaItem, in PersonalIn
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	if save.Status != prevStatus {
 		switch save.Status {
-		case models.MediaStatusInProgress:
+		case MediaStatusInProgress:
 			if !in.StartedAt.Set && save.StartedAt == nil {
 				save.StartedAt = &today
 			}
-		case models.MediaStatusCompleted:
+		case MediaStatusCompleted:
 			if !in.FinishedAt.Set && save.FinishedAt == nil {
 				save.FinishedAt = &today
 			}
@@ -672,8 +672,8 @@ func applyPersonal(save *models.UserMedia, item *models.MediaItem, in PersonalIn
 	return validatePersonal(save)
 }
 
-func validatePersonal(save *models.UserMedia) error {
-	if !slices.Contains(models.MediaStatuses, save.Status) {
+func validatePersonal(save *UserMedia) error {
+	if !slices.Contains(MediaStatuses, save.Status) {
 		return invalid("unknown status %q", save.Status)
 	}
 	if r := save.Rating; r != nil {
@@ -764,7 +764,7 @@ func GetMediaStats(ctx context.Context, now time.Time) (*MediaStats, error) {
 	}
 	yearStart := time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location())
 	if err := saves(ctx).
-		Where("user_media.status = ? AND user_media.finished_at >= ?", models.MediaStatusCompleted, yearStart).
+		Where("user_media.status = ? AND user_media.finished_at >= ?", MediaStatusCompleted, yearStart).
 		Count(&stats.CompletedThisYear).Error; err != nil {
 		return nil, err
 	}
