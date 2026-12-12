@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { useDeleteBalance, useDeleteTransaction } from "./queries";
+import { useDeleteBalance, useDeleteTransaction } from "./mutations";
 import { compareBalances, compareTransactions, removeById, restoreById } from "./cache";
 import type { AccountBalance, AccountTransaction } from "./types";
 
