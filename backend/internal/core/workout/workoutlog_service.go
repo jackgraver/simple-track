@@ -106,6 +106,7 @@ type PreviousWorkoutResponse struct {
 	Day              models.WorkoutLog `json:"day"`
 	PlannedExercises []ExerciseGroup   `json:"planned_exercises"`
 	Blocks           []LogBlockView    `json:"blocks"`
+	NotDue           []NotDueItem      `json:"not_due"`
 }
 
 func filterCheckedToItems(items []string, checked []string) []string {
@@ -262,21 +263,28 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 		}
 	}
 	pm := newPrevMax(ctx, today.Date)
-	logged := today.Exercises
-	var planned []models.Exercise
-	plannedNames := map[string]bool{}
-	for _, p := range today.WorkoutPlans {
-		for _, e := range p.Exercises {
-			if !plannedNames[e.Name] {
-				plannedNames[e.Name] = true
-				planned = append(planned, e)
-			}
-		}
+	sessions, err := sessionsForDay(ctx, today.WorkoutPlans, today.Date)
+	if err != nil {
+		return PreviousWorkoutResponse{}, err
 	}
+	logged := today.Exercises
 	loggedMap := make(map[string]models.LoggedExercise)
 	for _, l := range logged {
 		if l.Exercise != nil {
 			loggedMap[l.Exercise.Name] = l
+		}
+	}
+	var planned []models.Exercise
+	plannedNames := map[string]bool{}
+	for _, p := range today.WorkoutPlans {
+		for _, e := range p.Exercises {
+			if _, isLogged := loggedMap[e.Name]; !isLogged && sessions.exerciseNextIn(p.ID, e) > 0 {
+				continue
+			}
+			if !plannedNames[e.Name] {
+				plannedNames[e.Name] = true
+				planned = append(planned, e)
+			}
 		}
 	}
 	results := make([]ExerciseGroup, 0)
@@ -298,14 +306,12 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 		group.Previous, group.Max = pm.get(l.Exercise.Name)
 		results = append(results, group)
 	}
-	blocks, err := logBlockViews(&today, pm)
-	if err != nil {
-		return PreviousWorkoutResponse{}, err
-	}
+	blocks, notDue := logBlockViews(&today, pm, sessions)
 	return PreviousWorkoutResponse{
 		Blocks:           blocks,
 		Day:              today,
 		PlannedExercises: results,
+		NotDue:           notDue,
 	}, nil
 }
 

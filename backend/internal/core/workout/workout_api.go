@@ -35,6 +35,7 @@ func Register(group *gin.RouterGroup) {
 			plans.POST("/:id/blocks/:blockId/exercises", addExerciseToPlanBlock)
 			plans.PUT("/:id/blocks/:blockId/exercises/reorder", reorderPlanBlockExercises)
 			plans.DELETE("/:id/blocks/:blockId/exercises/:exerciseId", removeExerciseFromPlanBlock)
+			plans.PATCH("/:id/blocks/:blockId/exercises/:exerciseId", setPlanExerciseFrequency)
 		}
 		exercises := group.Group("/exercises")
 		{

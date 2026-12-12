@@ -28,6 +28,10 @@ type BlockInput struct {
 	CardioMinutes int
 	Position      *int
 	ExerciseIDs   []uint
+	// Frequency nil means every session. ExerciseFrequency carries the exercises' own when
+	// recreating a deleted block.
+	Frequency         *models.Frequency
+	ExerciseFrequency map[uint]models.Frequency
 }
 
 // BlockPatch: nil fields stay. An empty CardioType or a zero CardioMinutes clears it.
@@ -36,6 +40,20 @@ type BlockPatch struct {
 	MobilityItems *[]string
 	CardioType    *string
 	CardioMinutes *int
+	Frequency     *models.Frequency
+}
+
+func cleanFrequency(f *models.Frequency) (models.Frequency, error) {
+	if f == nil {
+		return models.EverySession, nil
+	}
+	if f.EveryN < 1 || f.EveryN > models.MaxEveryN {
+		return models.Frequency{}, workoutrepo.Invalid("every_n must be between 1 and %d", models.MaxEveryN)
+	}
+	if f.EveryOffset < 0 || f.EveryOffset >= f.EveryN {
+		return models.Frequency{}, workoutrepo.Invalid("every_offset must be between 0 and every_n - 1")
+	}
+	return *f, nil
 }
 
 func cleanLabel(label string) (string, error) {
@@ -98,7 +116,11 @@ func CreatePlanBlock(ctx context.Context, planID uint, in BlockInput) (*models.W
 	if err != nil {
 		return nil, models.WorkoutPlanBlock{}, err
 	}
-	nb := workoutrepo.NewPlanBlock{Type: in.Type, Label: label, Position: in.Position}
+	frequency, err := cleanFrequency(in.Frequency)
+	if err != nil {
+		return nil, models.WorkoutPlanBlock{}, err
+	}
+	nb := workoutrepo.NewPlanBlock{Type: in.Type, Label: label, Position: in.Position, Frequency: frequency}
 	switch in.Type {
 	case models.BlockTypeMobility:
 		if nb.MobilityItems, err = normalizeMobilityItems(in.MobilityItems); err != nil {
@@ -110,6 +132,12 @@ func CreatePlanBlock(ctx context.Context, planID uint, in BlockInput) (*models.W
 		}
 	case models.BlockTypeLifts:
 		nb.ExerciseIDs = in.ExerciseIDs
+		nb.ExerciseFrequency = make(map[uint]models.Frequency, len(in.ExerciseFrequency))
+		for id, f := range in.ExerciseFrequency {
+			if nb.ExerciseFrequency[id], err = cleanFrequency(&f); err != nil {
+				return nil, models.WorkoutPlanBlock{}, err
+			}
+		}
 	}
 	if in.Type != models.BlockTypeMobility && len(in.MobilityItems) > 0 {
 		return nil, models.WorkoutPlanBlock{}, workoutrepo.Invalid("only a mobility block has mobility items")
@@ -176,6 +204,14 @@ func UpdatePlanBlock(ctx context.Context, planID, blockID uint, patch BlockPatch
 		updates["cardio_type"] = t
 		updates["cardio_minutes"] = m
 	}
+	if patch.Frequency != nil {
+		f, err := cleanFrequency(patch.Frequency)
+		if err != nil {
+			return nil, err
+		}
+		updates["every_n"] = f.EveryN
+		updates["every_offset"] = f.EveryOffset
+	}
 	if items, ok := updates["mobility_items"]; ok {
 		delete(updates, "mobility_items")
 		if err := workoutrepo.UpdatePlanBlockMobilityItems(ctx, planID, blockID, items.([]string)); err != nil {
@@ -213,6 +249,17 @@ func AddExerciseToPlanBlock(ctx context.Context, planID, blockID, exerciseID uin
 
 func RemoveExerciseFromPlanBlock(ctx context.Context, planID, blockID, exerciseID uint) (*models.WorkoutPlan, error) {
 	if err := workoutrepo.RemoveExerciseFromPlanBlock(ctx, planID, blockID, exerciseID); err != nil {
+		return nil, err
+	}
+	return workoutrepo.LoadPlanWithOrderedExercises(ctx, planID)
+}
+
+func SetPlanExerciseFrequency(ctx context.Context, planID, blockID, exerciseID uint, f models.Frequency) (*models.WorkoutPlan, error) {
+	clean, err := cleanFrequency(&f)
+	if err != nil {
+		return nil, err
+	}
+	if err := workoutrepo.UpdatePlanExerciseFrequency(ctx, planID, blockID, exerciseID, clean); err != nil {
 		return nil, err
 	}
 	return workoutrepo.LoadPlanWithOrderedExercises(ctx, planID)
@@ -387,7 +434,7 @@ type LogBlockView struct {
 	Cardio        *models.Cardio  `json:"cardio,omitempty"`
 }
 
-func logBlockViews(day *models.WorkoutLog, pm *prevMax) ([]LogBlockView, error) {
+func logBlockViews(day *models.WorkoutLog, pm *prevMax, sessions planSessions) ([]LogBlockView, []NotDueItem) {
 	planBlocks := map[uint]models.WorkoutPlanBlock{}
 	for _, p := range day.WorkoutPlans {
 		for _, b := range p.Blocks {
@@ -416,6 +463,7 @@ func logBlockViews(day *models.WorkoutLog, pm *prevMax) ([]LogBlockView, error) 
 		}
 	}
 	views := make([]LogBlockView, 0, len(day.Blocks))
+	notDue := []NotDueItem{}
 	for _, b := range day.Blocks {
 		v := LogBlockView{WorkoutLogBlock: b}
 		var plan *models.WorkoutPlanBlock
@@ -424,9 +472,18 @@ func logBlockViews(day *models.WorkoutLog, pm *prevMax) ([]LogBlockView, error) 
 				plan = &pb
 			}
 		}
+		if plan != nil {
+			untouched := b.DoneAt == nil && len(b.MobilityChecked) == 0 && len(loggedIn[b.ID]) == 0 && cardioIn[b.ID] == nil
+			if next := sessions.nextIn(plan.WorkoutPlanID, plan.Frequency); next > 0 && untouched {
+				notDue = append(notDue, NotDueItem{PlanID: plan.WorkoutPlanID, BlockID: plan.ID, BlockType: plan.Type, Name: plan.Label, NextIn: next})
+				continue
+			}
+		}
 		switch b.Type {
 		case models.BlockTypeLifts:
-			v.Exercises = liftsGroups(plan, loggedIn[b.ID], pm)
+			var skipped []NotDueItem
+			v.Exercises, skipped = liftsGroups(plan, loggedIn[b.ID], pm, sessions)
+			notDue = append(notDue, skipped...)
 		case models.BlockTypeCardio:
 			if plan != nil && (plan.CardioType != nil || plan.CardioMinutes != nil) {
 				pc := PlannedCardio{Type: defaultCardioType}
@@ -449,21 +506,27 @@ func logBlockViews(day *models.WorkoutLog, pm *prevMax) ([]LogBlockView, error) 
 		}
 		views = append(views, v)
 	}
-	return views, nil
+	return views, notDue
 }
 
-func liftsGroups(plan *models.WorkoutPlanBlock, logged []models.LoggedExercise, pm *prevMax) []ExerciseGroup {
+func liftsGroups(plan *models.WorkoutPlanBlock, logged []models.LoggedExercise, pm *prevMax, sessions planSessions) ([]ExerciseGroup, []NotDueItem) {
 	byExercise := make(map[uint]int, len(logged))
 	for i, l := range logged {
 		byExercise[l.ExerciseID] = i
 	}
 	used := make([]bool, len(logged))
 	groups := []ExerciseGroup{}
+	notDue := []NotDueItem{}
 	if plan != nil {
 		for i := range plan.Exercises {
 			p := plan.Exercises[i]
 			g := ExerciseGroup{Planned: &p}
-			if j, ok := byExercise[p.ID]; ok {
+			j, isLogged := byExercise[p.ID]
+			if next := sessions.exerciseNextIn(plan.WorkoutPlanID, p); next > 0 && !isLogged {
+				notDue = append(notDue, NotDueItem{PlanID: plan.WorkoutPlanID, ExerciseID: p.ID, Name: p.Name, NextIn: next})
+				continue
+			}
+			if isLogged {
 				l := logged[j]
 				g.Logged = &l
 				used[j] = true
@@ -483,7 +546,7 @@ func liftsGroups(plan *models.WorkoutPlanBlock, logged []models.LoggedExercise, 
 		}
 		groups = append(groups, g)
 	}
-	return groups
+	return groups, notDue
 }
 
 type prevMaxEntry struct{ previous, max *models.LoggedExercise }
