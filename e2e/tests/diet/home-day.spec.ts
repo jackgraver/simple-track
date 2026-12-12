@@ -35,16 +35,17 @@ test.describe('diet home: day navigation', { tag: ['@diet'] }, () => {
     expect((await api.dietDay(0)).day.loggedMeals).toHaveLength(0);
   });
 
-  test('the planned Log button is offered today only', async ({ page, api }) => {
-    await planMeal(api, BOWL, 0);
+  test('the planned Log button logs on a past day too', async ({ page, api }) => {
     await planMeal(api, BREAKFAST, 1);
     await page.goto('/diet?offset=1');
     await expect(plannedHeading(page)).toHaveText('Planned · 1 to go');
-    await expect(loggedRow(page, BREAKFAST.name)).toBeVisible(); // the planned row's menu
-    await expect(logButton(page, BREAKFAST.name)).toHaveCount(0);
 
-    await page.goto('/diet');
-    await expect(logButton(page, BOWL.name)).toBeVisible();
+    const saved = waitForApi(page, 'POST /diet/meals/meal/log-planned');
+    await logButton(page, BREAKFAST.name).click(); // simple-track-64
+    await saved;
+    await expect(page.getByRole('heading', { name: 'Logged · 1' })).toBeVisible();
+    expect((await api.dietDay(1)).day.loggedMeals.map((l) => l.meal.name)).toEqual([BREAKFAST.name]);
+    expect((await api.dietDay(0)).day.loggedMeals).toHaveLength(0);
   });
 });
 

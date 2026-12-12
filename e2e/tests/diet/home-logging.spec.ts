@@ -125,7 +125,7 @@ test.describe('diet home: delete a logged meal', { tag: ['@diet'] }, () => {
     await page.getByRole('dialog', { name: 'Delete Logged Meal' }).getByRole('button', { name: 'Confirm' }).click();
   }
 
-  test('a catalogue meal: gone after a reload; its foods and saved meal survive', async ({ page, api, db }) => {
+  test('a logged planned meal: gone from Logged, back under Planned; its foods and saved meal survive', async ({ page, api, db }) => {
     const p = await planMeal(api, BOWL);
     await api.logPlannedMeal(p.mealId, p.dayId);
     await page.goto('/diet');
@@ -138,6 +138,8 @@ test.describe('diet home: delete a logged meal', { tag: ['@diet'] }, () => {
 
     await page.reload();
     await expect(page.getByText('Nothing logged yet')).toBeVisible();
+    await expect(plannedHeading(page)).toHaveText('Planned · 1 to go'); // simple-track-61
+    await expect(logButton(page, BOWL.name)).toBeVisible();
     expect(await logCount(db)).toBe(0);
     const foods = await db.query(`SELECT count(*)::int AS n FROM foods WHERE deleted_at IS NULL`);
     expect(foods.rows[0].n).toBe(8);

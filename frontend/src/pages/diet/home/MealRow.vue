@@ -11,8 +11,6 @@ const props = defineProps<{
     kind: "planned" | "logged";
     /** Planned only: a day log already points at this meal. */
     logged?: boolean;
-    /** Planned only: one-tap Log is offered (the backend logs planned meals to today only). */
-    canLog?: boolean;
     onLog?: (meal: Meal) => void | Promise<void>;
     onEdit: (meal: Meal) => void;
     onDelete?: (meal: Meal) => void | Promise<void>;
@@ -65,7 +63,7 @@ function onMenu(key: string) {
             <Badge v-if="kind === 'planned' && logged" tone="success">Logged</Badge>
             <template v-else>
                 <Button
-                    v-if="kind === 'planned' && canLog"
+                    v-if="kind === 'planned' && onLog"
                     variant="secondary"
                     size="sm"
                     :loading="busy"

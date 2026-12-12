@@ -65,7 +65,6 @@ const title = computed(() => (rows.value.length ? `Planned · ${rows.value.lengt
                     :key="r.planned.ID"
                     :meal="r.planned.meal"
                     kind="planned"
-                    :can-log="dateOffset === 0"
                     :on-log="logPlannedMeal"
                     :on-edit="(m) => logMeal(m, EDIT_LOGGED_TYPE)"
                 />

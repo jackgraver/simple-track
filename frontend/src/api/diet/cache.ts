@@ -5,7 +5,8 @@
  * rounding or missing food data in these patches is only ever visible for one round trip.
  *
  * Logging a planned meal moves it to `loggedMeals` (the server only returns planned meals not yet
- * logged); unlogging removes the `DayLog` and, like the server, does not re-plan the meal.
+ * logged). Unlogging removes the `DayLog`; the server also re-plans a planned meal logged as is, and
+ * it shows up under Planned when the server's day answer lands.
  */
 import type { DietLogsTodayResponse } from './types';
 import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from '~/api/diet/types';
@@ -60,7 +61,7 @@ const mealIdOf = (l: DayLog) => l.meal_id || l.meal?.ID;
 
 /**
  * Log a planned meal: it moves from the planned list to the logged list, as on the server (the day
- * response only returns planned meals not yet logged, and unlogging does not bring them back).
+ * response only returns planned meals not yet logged).
  */
 export function applyLogPlanned(old: DietLogsTodayResponse, mealId: number): DietLogsTodayResponse {
     const logged = old.day.loggedMeals ?? [];
