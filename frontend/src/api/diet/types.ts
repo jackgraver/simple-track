@@ -1,13 +1,13 @@
-import type { BaseModel } from "~/api/model";
-
-export interface DietDay extends BaseModel {
+export interface DietDay {
+    ID: number;
     date: string;
     plan: Plan;
     plannedMeals: PlannedMeal[];
     loggedMeals: DayLog[];
 }
 
-export interface Plan extends BaseModel {
+export interface Plan {
+    ID: number;
     name: string;
     calories: number;
     protein: number;
@@ -17,7 +17,8 @@ export interface Plan extends BaseModel {
     effective_from?: string;
 }
 
-export interface PlannedMeal extends BaseModel {
+export interface PlannedMeal {
+    ID: number;
     day_id: number;
     meal_id: number;
     meal: Meal;
@@ -26,19 +27,22 @@ export interface PlannedMeal extends BaseModel {
     client_id?: string | null;
 }
 
-export interface DayLog extends BaseModel {
+export interface DayLog {
+    ID: number;
     day_id: number;
     meal_id: number;
     meal: Meal;
 }
 
-export interface Meal extends BaseModel {
+export interface Meal {
+    ID: number;
     name: string;
     client_id?: string | null;
     items: MealItem[];
 }
 
-export interface MealItem extends BaseModel {
+export interface MealItem {
+    ID: number;
     meal_id: number;
     food_id: number;
     food?: Food;
@@ -48,7 +52,8 @@ export interface MealItem extends BaseModel {
     composite_food_id?: number | null;
 }
 
-export interface Food extends BaseModel {
+export interface Food {
+    ID: number;
     name: string;
     serving_type: string;
     serving_amount: number;
@@ -62,12 +67,14 @@ export interface Food extends BaseModel {
     quick_entry?: boolean;
 }
 
-export interface SavedMeal extends BaseModel {
+export interface SavedMeal {
+    ID: number;
     name: string;
     items: SavedMealItem[];
 }
 
-export interface SavedMealItem extends BaseModel {
+export interface SavedMealItem {
+    ID: number;
     saved_meal_id: number;
     food_id: number;
     food?: Food;
@@ -77,7 +84,8 @@ export interface SavedMealItem extends BaseModel {
     composite_food_id?: number | null;
 }
 
-export interface CompositeFoodItem extends BaseModel {
+export interface CompositeFoodItem {
+    ID: number;
     composite_food_id: number;
     food_id: number;
     food?: Food;
@@ -85,7 +93,8 @@ export interface CompositeFoodItem extends BaseModel {
 }
 
 /** Recipe template; API adds entry_kind, aggregate macros for the food picker. */
-export interface CompositeFood extends BaseModel {
+export interface CompositeFood {
+    ID: number;
     name: string;
     items: CompositeFoodItem[];
     entry_kind?: "composite";

@@ -22,26 +22,6 @@ export const MEDIA_STATUSES = [
 
 export type MediaStatus = (typeof MEDIA_STATUSES)[number];
 
-export const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
-    movie: "Movie",
-    tv: "TV",
-    book: "Book",
-    game: "Game",
-    anime: "Anime",
-    comic: "Comic",
-    album: "Album",
-    podcast: "Podcast",
-    other: "Other",
-};
-
-export const MEDIA_STATUS_LABELS: Record<MediaStatus, string> = {
-    planned: "Want to",
-    in_progress: "In progress",
-    completed: "Completed",
-    on_hold: "On hold",
-    dropped: "Dropped",
-};
-
 export type MediaItem = {
     ID: number;
     CreatedAt: string;
@@ -139,24 +119,6 @@ export type MediaStats = {
     by_status: Partial<Record<MediaStatus, number>>;
     average_rating: number | null;
     completed_this_year: number;
-};
-
-/** Media types that have an online lookup source. */
-export const LOOKUP_TYPES: ReadonlySet<MediaType> = new Set<MediaType>([
-    "movie",
-    "tv",
-    "book",
-    "anime",
-    "comic",
-    "album",
-    "podcast",
-]);
-
-export const LOOKUP_SOURCE_LABELS: Record<string, string> = {
-    tmdb: "TMDB",
-    openlibrary: "Open Library",
-    anilist: "AniList",
-    itunes: "Apple",
 };
 
 export type LookupResult = {

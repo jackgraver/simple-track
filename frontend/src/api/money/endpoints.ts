@@ -13,8 +13,6 @@ import type {
     TransactionKind,
 } from "./types";
 
-// ---- Accounts ----
-
 export async function fetchAccounts(includeArchived = false) {
     const { data } = await api.get<{ accounts: Account[] }>(
         "/money/accounts",
@@ -51,8 +49,6 @@ export async function deleteAccount(accountId: number) {
     await api.delete(`/money/accounts/${accountId}`);
 }
 
-// ---- Balances ----
-
 export async function fetchBalances(accountId: number) {
     const { data } = await api.get<{ balances: AccountBalance[] }>(
         `/money/accounts/${accountId}/balances`,
@@ -85,8 +81,6 @@ export async function fetchNetWorthHistory() {
     return data.points;
 }
 
-// ---- Transactions ----
-
 export async function fetchTransactions(accountId: number) {
     const { data } = await api.get<{ transactions: AccountTransaction[] }>(
         `/money/accounts/${accountId}/transactions`,
@@ -113,8 +107,6 @@ export async function deleteTransaction(accountId: number, transactionId: number
         `/money/accounts/${accountId}/transactions/${transactionId}`,
     );
 }
-
-// ---- Contribution types ----
 
 export async function fetchContributionTypes() {
     const { data } = await api.get<{

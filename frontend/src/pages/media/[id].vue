@@ -4,12 +4,8 @@ import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 import {
     type CatalogEntry,
-    LOOKUP_SOURCE_LABELS,
-    LOOKUP_TYPES,
     type LookupResult,
-    MEDIA_STATUS_LABELS,
     MEDIA_STATUSES,
-    MEDIA_TYPE_LABELS,
     MEDIA_TYPES,
     type MediaCatalogInput,
     type MediaItem,
@@ -17,6 +13,7 @@ import {
     type MediaStatus,
     type MediaType,
 } from "~/api/media/types";
+import { LOOKUP_SOURCE_LABELS, LOOKUP_TYPES, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "./labels";
 import { mediaQueries, useCatalogSearch, useMediaItem } from "~/api/media/queries";
 import {
     useCreateMedia,

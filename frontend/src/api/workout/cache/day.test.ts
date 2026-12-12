@@ -8,7 +8,7 @@ import {
     restoreExerciseGroup,
 } from "./day";
 
-const ex = (ID: number): Exercise => ({ ID, name: `E${ID}`, rep_rollover: 10, cues: "", created_at: "", updated_at: "" });
+const ex = (ID: number): Exercise => ({ ID, name: `E${ID}`, rep_rollover: 10, cues: "" });
 const lg = (exercise_id: number): LoggedExercise => ({
     ID: 90 + exercise_id,
     workout_log_id: 3,
@@ -16,8 +16,6 @@ const lg = (exercise_id: number): LoggedExercise => ({
     exercise: ex(exercise_id),
     sets: [],
     notes: "",
-    created_at: "",
-    updated_at: "",
 });
 const base = (over: Partial<WorkoutLogsPreviousResponse> = {}): WorkoutLogsPreviousResponse => ({
     day: { ID: 3 } as WorkoutLogsPreviousResponse["day"],

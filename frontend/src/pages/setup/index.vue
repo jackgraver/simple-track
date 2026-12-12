@@ -6,7 +6,7 @@ import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useCompleteSetup } from "~/api/account/mutations";
 import { useSetupLinkInfo } from "~/api/account/queries";
-import { passwordProblem } from "~/api/account/types";
+import { passwordProblem } from "~/utils/password";
 import { getApiErrorMessage, httpStatus } from "~/api/httpError";
 import { queryClient } from "~/api/queryClient";
 import { applyAuthResponse } from "~/composables/auth/useAuth";

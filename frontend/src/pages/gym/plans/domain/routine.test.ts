@@ -15,17 +15,15 @@ import {
     routineMeta,
 } from "./routine";
 
-const base = { created_at: "", updated_at: "" };
-const ex = (ID: number): Exercise => ({ ...base, ID, name: `E${ID}`, rep_rollover: 12, cues: "" });
+const ex = (ID: number): Exercise => ({ ID, name: `E${ID}`, rep_rollover: 12, cues: "" });
 const plan = (ID: number, name: string, days: number[], exercises: Exercise[] = []): WorkoutPlan => ({
-    ...base,
     ID,
     name,
     day_of_week: days[0] ?? null,
     assigned_days: days,
     exercises,
 });
-const program = (ID: number, name: string, plans: WorkoutPlan[]): WorkoutProgram => ({ ...base, ID, name, is_active: true, plans });
+const program = (ID: number, name: string, plans: WorkoutPlan[]): WorkoutProgram => ({ ID, name, is_active: true, plans });
 
 const push = plan(1, "Push", [1, 2], [ex(1), ex(2)]);
 const pull = plan(2, "Pull", [3]);

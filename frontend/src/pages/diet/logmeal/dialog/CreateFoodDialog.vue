@@ -17,8 +17,6 @@ const props = defineProps<{
 
 const meal = ref<Food>({
     ID: 0,
-    created_at: "",
-    updated_at: "",
     name: props.foodName ?? "",
     calories: 0,
     protein: 0,

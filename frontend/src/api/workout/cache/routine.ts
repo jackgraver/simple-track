@@ -22,7 +22,6 @@ function mapPlans(data: ProgramsData, fn: (p: WorkoutPlan, program: WorkoutProgr
     return { ...data, programs: data.programs.map((prog) => ({ ...prog, plans: prog.plans.map((p) => fn(p, prog)) })) };
 }
 
-/** Patch one routine. */
 export function patchRoutine(data: ProgramsData, planId: number, patch: (p: WorkoutPlan) => WorkoutPlan): ProgramsData {
     return mapPlans(data, (p) => (p.ID === planId ? patch(p) : p));
 }

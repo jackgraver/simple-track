@@ -25,7 +25,7 @@ const DATE = "2026-11-22";
 const BENCH = 7;
 const KEY = workoutKeys.days.day(DATE);
 
-const exercise: Exercise = { ID: BENCH, name: "Bench", rep_rollover: 10, cues: "", created_at: "", updated_at: "" };
+const exercise: Exercise = { ID: BENCH, name: "Bench", rep_rollover: 10, cues: "" };
 const set = (ID: number, client_id: string | null, reps = 8): LoggedSet => ({
     ID,
     client_id,
@@ -33,8 +33,7 @@ const set = (ID: number, client_id: string | null, reps = 8): LoggedSet => ({
     weight: 100,
     reps,
     weight_setup: "",
-    created_at: "t",
-    updated_at: "t",
+    CreatedAt: "t",
 });
 const logged = (sets: LoggedSet[], extra: Partial<LoggedExercise> = {}): LoggedExercise => ({
     ID: 50,
@@ -43,8 +42,6 @@ const logged = (sets: LoggedSet[], extra: Partial<LoggedExercise> = {}): LoggedE
     exercise,
     sets,
     notes: "",
-    created_at: "",
-    updated_at: "",
     ...extra,
 });
 function day(benchLogged?: LoggedExercise): WorkoutLogsPreviousResponse {

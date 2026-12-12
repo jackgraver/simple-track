@@ -24,14 +24,14 @@ const DATE = "2026-11-22";
 const BENCH = 7;
 const SQUAT = 9;
 
-const exercise = (ID: number, name: string): Exercise => ({ ID, name, rep_rollover: 10, cues: "", created_at: "", updated_at: "" });
+const exercise = (ID: number, name: string): Exercise => ({ ID, name, rep_rollover: 10, cues: "" });
 
 function set(ID: number, client_id: string | null, weight = 100, reps = 8): LoggedSet {
-    return { ID, client_id, logged_exercise_id: 50, weight, reps, weight_setup: "", created_at: "t", updated_at: "t" };
+    return { ID, client_id, logged_exercise_id: 50, weight, reps, weight_setup: "", CreatedAt: "t" };
 }
 
 function logged(sets: LoggedSet[], extra: Partial<LoggedExercise> = {}): LoggedExercise {
-    return { ID: 50, workout_log_id: 3, exercise_id: BENCH, exercise: exercise(BENCH, "Bench"), sets, notes: "", created_at: "", updated_at: "", ...extra };
+    return { ID: 50, workout_log_id: 3, exercise_id: BENCH, exercise: exercise(BENCH, "Bench"), sets, notes: "", ...extra };
 }
 
 function day(benchLogged?: LoggedExercise): WorkoutLogsPreviousResponse {
@@ -87,7 +87,7 @@ describe("appendSet", () => {
         expect(g.logged).toMatchObject({ ID: 0, exercise_id: BENCH, workout_log_id: 3, notes: "" });
         expect(g.logged!.exercise.name).toBe("Bench");
         expect(g.logged!.sets).toEqual([
-            expect.objectContaining({ ID: 0, client_id: "c1", weight: 100, reps: 8, created_at: "2026-11-22T10:00:00Z" }),
+            expect.objectContaining({ ID: 0, client_id: "c1", weight: 100, reps: 8, CreatedAt: "2026-11-22T10:00:00Z" }),
         ]);
     });
 

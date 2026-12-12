@@ -4,7 +4,7 @@ import type { ExerciseGroup } from "./useWorkoutStore";
 function parseTimeMs(obj: unknown): number | null {
     if (!obj || typeof obj !== "object") return null;
     const o = obj as Record<string, unknown>;
-    const raw = o.created_at ?? o.CreatedAt;
+    const raw = o.CreatedAt;
     if (typeof raw !== "string" || !raw) return null;
     const ms = Date.parse(raw);
     return Number.isNaN(ms) ? null : ms;

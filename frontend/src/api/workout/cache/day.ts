@@ -16,7 +16,6 @@ export type AddExerciseVars = { date: string; exerciseId: number; exercise?: Exe
 export type RemoveExerciseVars = { date: string; exerciseId: number };
 
 function emptyLoggedFor(day: Day, exercise: Exercise): LoggedExercise {
-    const at = new Date().toISOString();
     return {
         ID: 0,
         workout_log_id: day.day?.ID ?? 0,
@@ -24,8 +23,6 @@ function emptyLoggedFor(day: Day, exercise: Exercise): LoggedExercise {
         exercise,
         sets: [],
         notes: "",
-        created_at: at,
-        updated_at: at,
     };
 }
 

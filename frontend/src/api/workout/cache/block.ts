@@ -82,13 +82,12 @@ export function setBlockCardio(day: Day, v: BlockCardioVars): Day {
         const at = new Date().toISOString();
         const next: Cardio = {
             ID: prev?.ID ?? 0,
+            CreatedAt: prev?.CreatedAt ?? at,
             workout_log_id: prev?.workout_log_id ?? b.workout_log_id,
             log_block_id: b.id,
             minutes: v.minutes,
             type: v.type ? v.type : (prev?.type || b.planned_cardio?.type || "Cardio"),
             notes: v.notes !== undefined ? v.notes : (prev?.notes ?? ""),
-            created_at: prev?.created_at ?? at,
-            updated_at: prev?.updated_at ?? at,
         };
         return { ...b, cardio: next };
     });
@@ -99,7 +98,6 @@ export function withBlockCardio(day: Day, blockId: number, cardio: Cardio | null
 }
 
 function emptyLogged(block: LogBlock, exercise: Exercise): LoggedExercise {
-    const at = new Date().toISOString();
     return {
         ID: 0,
         workout_log_id: block.workout_log_id,
@@ -108,8 +106,6 @@ function emptyLogged(block: LogBlock, exercise: Exercise): LoggedExercise {
         exercise,
         sets: [],
         notes: "",
-        created_at: at,
-        updated_at: at,
     };
 }
 

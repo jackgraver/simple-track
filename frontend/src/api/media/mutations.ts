@@ -121,7 +121,6 @@ export function useReorderPlannedMedia() {
     });
 }
 
-/** Add a shared catalog entry to your own list. */
 export function useSaveCatalogItem() {
     return useServerMutation<number, MediaItem>({
         mutationKey: mediaMutationKeys.saveCatalog,

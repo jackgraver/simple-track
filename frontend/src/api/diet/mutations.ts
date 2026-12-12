@@ -51,8 +51,6 @@ import { parseDietDayOffsetQuery, withDietDayOffsetQuery, ymdForDayOffset } from
 import type { Food, Meal, SavedMeal } from "~/api/diet/types";
 import { apiOffset } from "./queries";
 
-// ---- Day mutations: the target day travels in the variables ----
-
 function invalidateMonthPlannedSummaries(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: dietKeys.days.monthPlannedSummaryAll });
 }
@@ -226,8 +224,6 @@ export function useCopyPlannedDay() {
     });
 }
 
-// ---- Plan targets ----
-
 export function useSavePlanMacros() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -242,8 +238,6 @@ export function useSavePlanMacros() {
         },
     });
 }
-
-// ---- Meal logging / saved meals / foods ----
 
 const SAVED_MEALS_SEARCH_PATH = '/diet/meals/saved-meal/all';
 

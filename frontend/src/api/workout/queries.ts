@@ -121,4 +121,3 @@ export function useExerciseSearchPages(text: MaybeRefOrGetter<string>, exclude: 
     });
 }
 
-// ── Per-set logging ───────────────────────────────────────────────────────────────────────────────

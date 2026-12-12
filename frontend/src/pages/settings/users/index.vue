@@ -3,7 +3,8 @@
 // the person sets their own password through a one-time link the admin texts them.
 import { Ban, CircleCheck, KeyRound, MoreVertical, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-vue-next";
 import { computed, ref } from "vue";
-import { featureOn, type AdminUser, type SetupLink } from "~/api/account/types";
+import type { AdminUser, SetupLink } from "~/api/account/types";
+import { featureOn } from "./features";
 import { useCreateSetupLink, useCreateUser, useSetUserDisabled } from "~/api/account/mutations";
 import { useAdminUsers, useAuthEvents, useFeatureCatalog } from "~/api/account/queries";
 import { getApiErrorMessage } from "~/api/httpError";

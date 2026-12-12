@@ -58,8 +58,6 @@ function withDay(old: DietLogsTodayResponse, patch: Partial<DietLogsTodayRespons
 
 const mealIdOf = (l: DayLog) => l.meal_id || l.meal?.ID;
 
-// ---- Log / unlog -------------------------------------------------------------------------------
-
 /**
  * Log a planned meal: it moves from the planned list to the logged list, as on the server (the day
  * response only returns planned meals not yet logged, and unlogging does not bring them back).
@@ -70,11 +68,8 @@ export function applyLogPlanned(old: DietLogsTodayResponse, mealId: number): Die
     const plannedList = old.day.plannedMeals ?? [];
     const planned = plannedList.find((p) => (p.meal_id || p.meal?.ID) === mealId);
     if (!planned) return old;
-    const now = new Date().toISOString();
     const row: DayLog = {
         ID: tempId(),
-        created_at: now,
-        updated_at: now,
         day_id: old.day.ID,
         meal_id: mealId,
         meal: planned.meal,
@@ -129,8 +124,6 @@ export function revertUnlog(
     return shift(withDay(cur, { loggedMeals: next }), macrosOf(row.meal), 1);
 }
 
-// ---- Quick log ---------------------------------------------------------------------------------
-
 export type QuickLogEntry = {
     client_id: string;
     name: string;
@@ -143,11 +136,8 @@ export type QuickLogEntry = {
 };
 
 function quickMeal(e: QuickLogEntry): Meal {
-    const now = new Date().toISOString();
     const food: Food = {
         ID: tempId(),
-        created_at: now,
-        updated_at: now,
         name: e.name,
         serving_type: 'serving',
         serving_amount: 1,
@@ -161,15 +151,11 @@ function quickMeal(e: QuickLogEntry): Meal {
     const mealId = tempId();
     return {
         ID: mealId,
-        created_at: now,
-        updated_at: now,
         name: e.name,
         client_id: e.client_id,
         items: [
             {
                 ID: tempId(),
-                created_at: now,
-                updated_at: now,
                 meal_id: mealId,
                 food_id: food.ID,
                 food,
@@ -193,11 +179,8 @@ export function applyQuickLog(old: DietLogsTodayResponse, e: QuickLogEntry): Die
         }
     }
     const meal = quickMeal(e);
-    const now = new Date().toISOString();
     const row: DayLog = {
         ID: tempId(),
-        created_at: now,
-        updated_at: now,
         day_id: old.day.ID,
         meal_id: meal.ID,
         meal,
@@ -220,8 +203,6 @@ export function revertQuickLog(
     return next;
 }
 
-// ---- Planned meals -----------------------------------------------------------------------------
-
 function nextOrder(planned: PlannedMeal[]): number {
     return planned.reduce((max, p) => Math.max(max, p.display_order ?? 0), 0) + 1;
 }
@@ -233,17 +214,12 @@ export function applyAddPlanned(
 ): DietLogsTodayResponse {
     const planned = old.day.plannedMeals ?? [];
     if (planned.some((p) => p.client_id === clientId)) return old;
-    const now = new Date().toISOString();
     const mealId = tempId();
     const meal: Meal = {
         ID: mealId,
-        created_at: now,
-        updated_at: now,
         name: saved.name,
         items: (saved.items ?? []).map((it) => ({
             ID: tempId(),
-            created_at: now,
-            updated_at: now,
             meal_id: mealId,
             food_id: it.food_id,
             food: it.food,
@@ -255,8 +231,6 @@ export function applyAddPlanned(
     };
     const row: PlannedMeal = {
         ID: tempId(),
-        created_at: now,
-        updated_at: now,
         day_id: old.day.ID,
         meal_id: mealId,
         meal,
@@ -314,8 +288,6 @@ export function revertReorder(
         ),
     });
 }
-
-// ---- Unlogging a row that is still saving -----------------------------------------------------
 
 /**
  * The server id of the logged meal to delete. A quick log still saving has a temp id: its real id

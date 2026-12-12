@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useChangePassword } from "~/api/account/mutations";
-import { passwordProblem } from "~/api/account/types";
+import { passwordProblem } from "~/utils/password";
 import { getApiErrorMessage } from "~/api/httpError";
 import { username } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";

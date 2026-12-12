@@ -19,8 +19,6 @@ export type MealMacroTotals = {
 export function emptyMeal(): Meal {
     return {
         ID: 0,
-        created_at: "",
-        updated_at: "",
         name: "",
         items: [],
     };
@@ -222,8 +220,6 @@ export function useEditableMeal() {
             ...meal.value.items,
             {
                 ID: 0,
-                created_at: "",
-                updated_at: "",
                 meal_id: meal.value.ID,
                 food_id: food.ID,
                 food: food,
@@ -246,8 +242,6 @@ export function useEditableMeal() {
             if (!food) continue;
             newItems.push({
                 ID: 0,
-                created_at: "",
-                updated_at: "",
                 meal_id: meal.value.ID,
                 food_id: line.food_id,
                 food,

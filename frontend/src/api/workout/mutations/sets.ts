@@ -308,4 +308,3 @@ export function notesSavePending(qc: QueryClient, v: SaveNotesVars): boolean {
         });
 }
 
-// ── Rest of logging: add/remove exercise, cardio, mobility, switch plan ───────

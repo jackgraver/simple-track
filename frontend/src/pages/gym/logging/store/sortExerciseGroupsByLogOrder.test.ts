@@ -11,7 +11,7 @@ const logged = (id: number, createdAt: string, setTimes: string[] = []): LoggedE
         exercise_id: id,
         exercise: exercise(id),
         created_at: createdAt,
-        sets: setTimes.map((t, i) => ({ ID: i, created_at: t })),
+        sets: setTimes.map((t, i) => ({ ID: i, CreatedAt: t })),
     }) as unknown as LoggedExercise;
 
 const ids = (groups: ExerciseGroup[]) => groups.map((g) => (g.planned ?? g.logged?.exercise)?.ID);

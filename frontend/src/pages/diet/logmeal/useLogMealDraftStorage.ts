@@ -110,20 +110,14 @@ function snapshotToMealItem(
         (v) =>
             ({
                 ...v,
-                created_at: "",
-                updated_at: "",
             }) as Food,
     );
     const food: Food = {
         ...foodBase,
-        created_at: "",
-        updated_at: "",
         ...(variants?.length ? { variants } : {}),
     };
     return {
         ID: 0,
-        created_at: "",
-        updated_at: "",
         meal_id: mealId,
         food_id: row.food_id,
         food,

@@ -1,19 +1,20 @@
-import type { BaseModel } from "~/api/model";
-
-export interface PlannedSet extends BaseModel {
+export interface PlannedSet {
+    ID: number;
     planned_exercise_id: number;
     reps: number;
     weight: number;
 }
 
-export interface PlannedExercise extends BaseModel {
+export interface PlannedExercise {
+    ID: number;
     workout_plan_id: number;
     name: string;
     sets: PlannedSet[];
     threshold: number;
 }
 
-export interface WorkoutPlan extends BaseModel {
+export interface WorkoutPlan {
+    ID: number;
     name: string;
     workout_program_id?: number | null;
     day_of_week: number | null; // 0=Sunday, 1=Monday, ..., 6=Saturday, null=unassigned
@@ -37,7 +38,8 @@ export interface PlanBlock {
     exercises?: Exercise[];
 }
 
-export interface WorkoutProgram extends BaseModel {
+export interface WorkoutProgram {
+    ID: number;
     name: string;
     is_active: boolean;
     plans: WorkoutPlan[];
@@ -48,7 +50,9 @@ export interface PlannedCardio {
     minutes: number;
 }
 
-export interface LoggedSet extends BaseModel {
+export interface LoggedSet {
+    ID: number;
+    CreatedAt: string;
     logged_exercise_id: number;
     reps: number;
     weight: number;
@@ -76,7 +80,8 @@ export interface PlateSetup {
     plates: Record<string, number>;
 }
 
-export interface LoggedExercise extends BaseModel {
+export interface LoggedExercise {
+    ID: number;
     workout_log_id: number;
     log_block_id?: number | null;
     exercise_id: number;
@@ -87,7 +92,8 @@ export interface LoggedExercise extends BaseModel {
     log_date?: string;
 }
 
-export interface Exercise extends BaseModel {
+export interface Exercise {
+    ID: number;
     name: string;
     rep_rollover: number;
     cues: string;
@@ -120,7 +126,9 @@ export type ExerciseLoadType =
 export const DEFAULT_EXERCISE_LOAD_TYPE: ExerciseLoadType =
     "plate_loaded_with_bar";
 
-export interface Cardio extends BaseModel {
+export interface Cardio {
+    ID: number;
+    CreatedAt: string;
     workout_log_id: number;
     log_block_id?: number | null;
     minutes: number;
@@ -128,7 +136,8 @@ export interface Cardio extends BaseModel {
     notes: string;
 }
 
-export interface WorkoutLog extends BaseModel {
+export interface WorkoutLog {
+    ID: number;
     date: string; // ISO string for time.Time
     workout_plan_id?: number | null;
     workout_plan?: WorkoutPlan | null;

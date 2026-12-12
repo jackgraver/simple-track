@@ -12,7 +12,7 @@ import {
     setBlockMobility,
 } from "./block";
 
-const ex = (id: number): Exercise => ({ ID: id, name: `Ex ${id}`, rep_rollover: 10, cues: "", created_at: "", updated_at: "" });
+const ex = (id: number): Exercise => ({ ID: id, name: `Ex ${id}`, rep_rollover: 10, cues: "" });
 const lg = (id: number, over: Partial<LoggedExercise> = {}): LoggedExercise => ({
     ID: 90 + id,
     workout_log_id: 3,
@@ -21,8 +21,6 @@ const lg = (id: number, over: Partial<LoggedExercise> = {}): LoggedExercise => (
     exercise: ex(id),
     sets: [],
     notes: "",
-    created_at: "",
-    updated_at: "",
     ...over,
 });
 const block = (over: Partial<LogBlock>): LogBlock => ({

@@ -251,8 +251,6 @@ export function useUnassignPlanDay() {
     });
 }
 
-// ── Exercises (library) ─────────────────────────────────────────────────────────────────────────
-
 /** Everything that embeds or lists exercises: library lists, search pickers, routines, today's day. */
 export function exerciseKeys() {
     return [workoutKeys.exercises.all, searchListKeys.all, PROGRAMS, workoutKeys.plans.all, workoutKeys.days.all];

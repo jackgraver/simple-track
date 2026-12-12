@@ -1,4 +1,3 @@
-/** Pure cache patch/revert functions for the optimistic tracking mutations (T1). */
 import type { BodyWeightLog, DrinkSizePreset, StepLog, WaterLog } from "~/api/tracking/types";
 
 export type AddWaterVars = {
@@ -62,8 +61,6 @@ export function revertDeleteWater(cur: WaterLog[], v: DeleteWaterVars, snapshot:
     const row = snapshot.find((r) => isWaterRow(r, v));
     return row ? [...cur, row] : cur;
 }
-
-// ── weight / steps: upsert by calendar day ───────────────────────────────────────────────────────
 
 /** `YYYY-MM-DD` of a stored date (`2026-11-22T00:00:00Z` or plain). Compared as text, never via Date. */
 export function dayKey(date: string): string {

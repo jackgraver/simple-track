@@ -42,7 +42,7 @@ function fieldsOf(v: SetFields): SetFields {
     };
 }
 
-/** `POST /workout/sets`. `created_at` is fixed at tap time so re-applying the patch is idempotent. */
+/** `POST /workout/sets`. `created_at` (the row's `CreatedAt` until the server answers) is fixed at tap time so re-applying the patch is idempotent. */
 /** `log_block_id`: the lifts block the exercise is logged in (omitted: the server picks, see `LogSet`). */
 type InBlock = { log_block_id?: number | null };
 export type LogSetVars = SetFields & InBlock & { client_id: string; date: string; exercise_id: number; created_at: string };
@@ -51,7 +51,6 @@ export type UpdateSetVars = SetFields & InBlock & { client_id: string; date: str
 /** `DELETE /workout/sets/:ref`. `client_id` is the set's key. */
 export type DeleteSetVars = InBlock & { client_id: string; date: string; exercise_id: number };
 export type SaveNotesVars = InBlock & { date: string; exercise_id: number; notes: string };
-
 
 const ID_PREFIX = "id:";
 
@@ -128,7 +127,7 @@ export function withGroup(
     return out;
 }
 
-function emptyLogged(day: Day, group: ExerciseGroup, exerciseId: number, at: string): LoggedExercise {
+function emptyLogged(day: Day, group: ExerciseGroup, exerciseId: number): LoggedExercise {
     const exercise = group.planned ?? group.previous?.exercise ?? group.max?.exercise;
     return {
         ID: 0,
@@ -137,8 +136,6 @@ function emptyLogged(day: Day, group: ExerciseGroup, exerciseId: number, at: str
         exercise: exercise as LoggedExercise["exercise"],
         sets: [],
         notes: "",
-        created_at: at,
-        updated_at: at,
     };
 }
 
@@ -151,12 +148,10 @@ function dropIfEmptyLocal(group: ExerciseGroup, logged: LoggedExercise): Exercis
     return { ...group, logged };
 }
 
-// ── Patches ────────────────────────────────────────────────────────────────────────────────────
-
 /** Log set (apply). Upsert by client_id, so re-applying on Retry doesn't duplicate the row. */
 export function appendSet(day: Day, v: LogSetVars): Day {
     return withGroup(day, v.exercise_id, (g) => {
-        const logged = g.logged ?? emptyLogged(day, g, v.exercise_id, v.created_at);
+        const logged = g.logged ?? emptyLogged(day, g, v.exercise_id);
         const fields = fieldsOf(v);
         const existing = logged.sets.findIndex((s) => s.client_id === v.client_id);
         const sets = [...logged.sets];
@@ -165,11 +160,10 @@ export function appendSet(day: Day, v: LogSetVars): Day {
         } else {
             sets.push({
                 ID: 0,
+                CreatedAt: v.created_at,
                 logged_exercise_id: logged.ID,
                 client_id: v.client_id,
                 ...fields,
-                created_at: v.created_at,
-                updated_at: v.created_at,
             });
         }
         return { ...g, logged: { ...logged, sets } };
@@ -294,8 +288,6 @@ export function dropRemovedExercise(day: Day, exerciseId: number, blockId?: numb
     }, blockId);
 }
 
-// ── View rows ──────────────────────────────────────────────────────────────────────────────────
-
 export type SetRowStatus = "pending" | "success" | "error";
 
 /** One row of the "today" list: a set with its derived save state. */
@@ -401,8 +393,6 @@ export function deriveSetRows(
             return failed ? { ...r, status: "error" as const, failed } : r;
         });
 }
-
-// ── Retry / edit of unsaved rows ───────────────────────────────────────────────────────────────
 
 /** The latest failed create and edit of one set (from the mutation cache). */
 export type FailedSetWrites = { create?: LogSetVars; update?: UpdateSetVars };

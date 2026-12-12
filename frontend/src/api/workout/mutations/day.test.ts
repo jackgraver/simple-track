@@ -21,7 +21,7 @@ import { workoutQueries } from "../queries";
 
 const DATE = "2026-11-22";
 const KEY = workoutKeys.days.day(DATE);
-const ex = (ID: number): Exercise => ({ ID, name: `E${ID}`, rep_rollover: 10, cues: "", created_at: "", updated_at: "" });
+const ex = (ID: number): Exercise => ({ ID, name: `E${ID}`, rep_rollover: 10, cues: "" });
 const lg = (exercise_id: number, ID = 90): LoggedExercise => ({
     ID,
     workout_log_id: 3,
@@ -29,8 +29,6 @@ const lg = (exercise_id: number, ID = 90): LoggedExercise => ({
     exercise: ex(exercise_id),
     sets: [],
     notes: "",
-    created_at: "",
-    updated_at: "",
 });
 const day = (over: Partial<WorkoutLogsPreviousResponse> = {}): WorkoutLogsPreviousResponse => ({
     day: { ID: 3 } as WorkoutLogsPreviousResponse["day"],
