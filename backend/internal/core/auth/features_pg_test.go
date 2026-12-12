@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,10 +24,20 @@ func featureList(t *testing.T, r resp) []string {
 	return out
 }
 
-func allFeatureKeys() []string {
-	out := make([]string, len(features.All))
-	for i, f := range features.All {
-		out[i] = string(f.Key)
+func defaultFeatureKeys() []string {
+	out := []string{}
+	for _, k := range features.Resolve(false, nil).List() {
+		out = append(out, string(k))
+	}
+	return out
+}
+
+func with(list []string, add string) []string {
+	out := []string{}
+	for _, f := range features.All {
+		if string(f.Key) == add || slices.Contains(list, string(f.Key)) {
+			out = append(out, string(f.Key))
+		}
 	}
 	return out
 }
@@ -48,8 +59,8 @@ func TestFeatures_adminSetsOverrides(t *testing.T) {
 	adminCookie := e.expect(e.login("owner", "owner-password"), http.StatusOK, "admin login").Cookie
 	login := e.expect(e.login("bob", "bob-password-1"), http.StatusOK, "bob login")
 	bobCookie := login.Cookie
-	if got := featureList(t, login); !reflect.DeepEqual(got, allFeatureKeys()) {
-		t.Fatalf("login features %v, want the defaults %v", got, allFeatureKeys())
+	if got := featureList(t, login); !reflect.DeepEqual(got, defaultFeatureKeys()) {
+		t.Fatalf("login features %v, want the defaults %v", got, defaultFeatureKeys())
 	}
 
 	set := func(feature, value string, want int) resp {
@@ -62,18 +73,21 @@ func TestFeatures_adminSetsOverrides(t *testing.T) {
 		return featureList(t, e.expect(e.do(http.MethodGet, "/auth/me", bobCookie, nil), http.StatusOK, "bob /auth/me"))
 	}
 
-	r := set("finances", "off", http.StatusOK)
-	if r.Body["feature_overrides"].(map[string]any)["finances"] != false {
+	r := set("media", "off", http.StatusOK)
+	if r.Body["feature_overrides"].(map[string]any)["media"] != false {
 		t.Fatalf("overrides after off: %s", r.Raw)
 	}
-	if got := me(); !reflect.DeepEqual(got, without(allFeatureKeys(), "finances")) {
-		t.Fatalf("after finances off, bob's session (same cookie) has %v", got)
+	if got := me(); !reflect.DeepEqual(got, without(defaultFeatureKeys(), "media")) {
+		t.Fatalf("after media off, bob's session (same cookie) has %v", got)
 	}
-	set("finances", "off", http.StatusOK) // unchanged: no second event
-	set("media", "on", http.StatusOK)
-	set("media", "default", http.StatusOK)
+	set("media", "off", http.StatusOK) // unchanged: no second event
+	set("finances", "on", http.StatusOK)
+	if got := me(); !reflect.DeepEqual(got, with(without(defaultFeatureKeys(), "media"), "finances")) {
+		t.Fatalf("after finances on, bob has %v", got)
+	}
 	set("finances", "default", http.StatusOK)
-	if got := me(); !reflect.DeepEqual(got, allFeatureKeys()) {
+	set("media", "default", http.StatusOK)
+	if got := me(); !reflect.DeepEqual(got, defaultFeatureKeys()) {
 		t.Fatalf("back to defaults, bob has %v", got)
 	}
 
@@ -83,7 +97,7 @@ func TestFeatures_adminSetsOverrides(t *testing.T) {
 	e.expect(e.do(http.MethodPut, fmt.Sprintf("/admin/users/%d/features/finances", bob.ID), bobCookie, map[string]string{"value": "on"}), http.StatusForbidden, "non-admin")
 
 	got := strings.Join(without(e.events(bob.ID), "login_ok:"), " ")
-	want := "feature_changed:finances:off feature_changed:media:on feature_changed:media:default feature_changed:finances:default"
+	want := "feature_changed:media:off feature_changed:finances:on feature_changed:finances:default feature_changed:media:default"
 	if got != want {
 		t.Fatalf("bob's events:\n got %s\nwant %s", got, want)
 	}

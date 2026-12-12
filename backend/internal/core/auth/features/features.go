@@ -48,7 +48,7 @@ type Feature struct {
 var All = []Feature{
 	{Key: Diet, Label: "Diet", Default: true},
 	{Key: Grocery, Label: "Grocery", Default: true},
-	{Key: Finances, Label: "Finances", Default: true},
+	{Key: Finances, Label: "Finances", Default: false},
 	{Key: Media, Label: "Media", Default: true},
 }
 
