@@ -308,14 +308,18 @@ rolled out. Gym (`/workout`, weight, steps), profile and the account pages are c
   default, e.g. `{"finances": false}`. Changing a default in code reaches every user without an
   override for it; users explicitly set On or Off keep that. Unknown keys are ignored. Admins have
   every feature.
-- **Enforced in `AuthMiddleware`**, from the `users` row it already loads on every request, so it
-  costs no query and a change applies on the user's next request (no sign-out). Each route
-  pattern maps to a feature by prefix (`features.ForRoute`); off gives **403 with
-  `code: "feature_disabled"`**. A route no rule covers is refused (500), and
-  `cmd/server`'s `TestEveryRouteHasAFeature` fails first, so a new module can't ship ungated.
-  `TestEveryGatedRouteEnforcesItsFeature` then sends every gated route a request as a user with
-  its feature off (403) and on (not refused), so routes mounted without `AuthMiddleware` fail too.
+- **Enforced where each module is mounted.** Every API module is a `module.Module{Prefix, Feature,
+  Register}` (`internal/module`, declared in the module's package, e.g. `diet.Module`,
+  `water.Module`); `cmd/server` mounts them with `module.Mount`, which gives `Register` a group
+  already behind `auth.Gate(db, feature)`, so a module can't add a route outside its feature.
+  The gate reads the `users` row it already loads on every request, so it costs no query and a
+  change applies on the user's next request (no sign-out); off gives **403 with
+  `code: "feature_disabled"`**. Auth's own routes use `AuthMiddleware` (= `Gate(db, Core)`).
   Checks inside a route: `auth.HasFeature(ctx, key)`.
+- **Route snapshot**: `cmd/server/testdata/routes.golden` lists every route with who may call
+  it (public / admin / core / a feature), found by sending requests as users with every feature
+  off and on, so a route mounted without its gate, or under the wrong feature, is a diff.
+  `go test ./cmd/server -run TestRoutesSnapshot -update-routes` rewrites it for an intended change.
 - **SPA**: `/auth/me` (and login/setup) return the resolved `features` list, so no extra request.
   Each module's routes are wrapped in `featureRoutes(key, [...])` (`frontend/src/router/routes.ts`),
   which sets `meta.feature`; `routes.test.ts` fails if a page under a module's path lacks it. The
@@ -327,8 +331,8 @@ rolled out. Gym (`/workout`, weight, steps), profile and the account pages are c
   (`PUT /admin/users/:id/features/:feature`, `{"value": "on"|"off"|"default"}`), one key at a
   time in SQL so concurrent edits don't clobber each other. Each change is a `feature_changed`
   audit event.
-- Adding a feature: a `Key` and an entry in `features.All`, its route prefixes in `routeRules`,
-  then regenerate the SPA's `FeatureKey` (`frontend/src/composables/auth/featureKeys.gen.ts`:
+- Adding a feature: a `Key` and an entry in `features.All`, a `module.Module` naming it for its
+  API (mounted in `cmd/server`'s `CreateFeatures`), then regenerate the SPA's `FeatureKey` (`frontend/src/composables/auth/featureKeys.gen.ts`:
   `go test ./internal/features -run TestFrontendFeatureKeys -update`; the test fails
   while it is stale), its paths in `router/routes.test.ts` and a `featureRoutes` group for its
   pages. Retiring one: remove all of those; leftover overrides are ignored.

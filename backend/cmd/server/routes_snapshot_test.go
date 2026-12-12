@@ -24,6 +24,17 @@ var updateRoutes = flag.Bool("update-routes", false, "rewrite testdata/routes.go
 
 const routesGolden = "testdata/routes.golden"
 
+// samplePath fills a route pattern's params so the request matches it.
+func samplePath(pattern string) string {
+	parts := strings.Split(pattern, "/")
+	for i, p := range parts {
+		if strings.HasPrefix(p, ":") || strings.HasPrefix(p, "*") {
+			parts[i] = "1"
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
 // renderRoutes lists every route of the real router with who may call it, found by sending
 // requests rather than by reading the gating code, so it holds whatever the wiring looks like:
 //
