@@ -5,18 +5,19 @@ import (
 	"math"
 	"time"
 
+	authm "be-simpletracker/internal/core/auth/models"
+	dietm "be-simpletracker/internal/core/diet"
+	"be-simpletracker/internal/core/diet/grocery"
+	mediam "be-simpletracker/internal/core/media"
+	"be-simpletracker/internal/core/media/mediatype"
+	moneym "be-simpletracker/internal/core/money"
+	workm "be-simpletracker/internal/core/workout/models"
+	"be-simpletracker/internal/core/workout/steps"
+	"be-simpletracker/internal/core/workout/weight"
+	"be-simpletracker/internal/database"
+
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-
-	authm "be-simpletracker/internal/core/auth/models"
-	dietm "be-simpletracker/internal/core/diet/models"
-	mediam "be-simpletracker/internal/core/media/models"
-	moneym "be-simpletracker/internal/core/money/models"
-	"be-simpletracker/internal/core/tracking/grocery"
-	"be-simpletracker/internal/core/tracking/steps"
-	"be-simpletracker/internal/core/tracking/weight"
-	workm "be-simpletracker/internal/core/workout/models"
-	"be-simpletracker/internal/database"
 )
 
 // Profiles are extra data layered on the base seed, for scale and edge-case tests (TASKS C3).
@@ -222,7 +223,7 @@ func largeMedia(tx *gorm.DB) error {
 	if err := tx.Where("username = ?", Username).First(&user).Error; err != nil {
 		return err
 	}
-	types := []mediam.MediaType{mediam.MediaTypeMovie, mediam.MediaTypeTV, mediam.MediaTypeBook, mediam.MediaTypeGame, mediam.MediaTypeAnime, mediam.MediaTypeAlbum}
+	types := []mediatype.Type{mediatype.Movie, mediatype.TV, mediatype.Book, mediatype.Game, mediatype.Anime, mediatype.Album}
 	statuses := []mediam.MediaStatus{mediam.MediaStatusPlanned, mediam.MediaStatusInProgress, mediam.MediaStatusCompleted, mediam.MediaStatusOnHold, mediam.MediaStatusDropped}
 	items := make([]mediam.MediaItem, 0, 300)
 	saves := make([]mediam.UserMedia, 0, 300)

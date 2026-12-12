@@ -1,0 +1,175 @@
+package grocery
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/search"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+func Register(group *gin.RouterGroup) {
+	group.GET("/items", getItems)
+	group.POST("/items", postItem)
+	group.POST("/items/parse", parseItems)
+	group.POST("/items/bulk", postItems)
+	group.PATCH("/items/:id/complete", completeItem)
+	group.PATCH("/items/:id/move-to-bottom", moveItemToBottom)
+	group.DELETE("/items/:id", deleteItem)
+	group.GET("/suggestions", getSuggestions)
+}
+
+func getItems(c *gin.Context) {
+	rows, err := ListActiveItems(c.Request.Context())
+	if err != nil {
+		apierr.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": rows})
+}
+
+type itemBody struct {
+	Name     string `json:"name"`
+	ClientID string `json:"client_id"`
+}
+
+func postItem(c *gin.Context) {
+	var body itemBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		apierr.BadRequest(c, "invalid body")
+		return
+	}
+	clientID := strings.TrimSpace(body.ClientID)
+	if clientID != "" {
+		id, err := uuid.Parse(clientID)
+		if err != nil || id == uuid.Nil {
+			apierr.BadRequest(c, "invalid client_id")
+			return
+		}
+		clientID = id.String()
+	}
+	row, err := CreateItem(c.Request.Context(), body.Name, clientID)
+	if err != nil {
+		if errors.Is(err, ErrNameRequired) {
+			apierr.BadRequest(c, err.Error())
+			return
+		}
+		apierr.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"item": row})
+}
+
+// itemRef is the `:id` path param: a numeric id, or the client_id of a row the client created
+// (so a row added offline can be completed before the client knows its server id).
+type itemRef struct {
+	id       uint
+	clientID string
+}
+
+func parseItemRef(c *gin.Context) (itemRef, bool) {
+	raw := c.Param("id")
+	if id64, err := strconv.ParseUint(raw, 10, 32); err == nil && id64 != 0 {
+		return itemRef{id: uint(id64)}, true
+	}
+	if u, err := uuid.Parse(raw); err == nil && u != uuid.Nil {
+		return itemRef{clientID: u.String()}, true
+	}
+	apierr.BadRequest(c, "invalid id")
+	return itemRef{}, false
+}
+
+func completeItem(c *gin.Context) {
+	ref, ok := parseItemRef(c)
+	if !ok {
+		return
+	}
+	row, err := CompleteItem(c.Request.Context(), ref)
+	if err != nil {
+		apierr.NotFoundOrInternal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"item": row})
+}
+
+func moveItemToBottom(c *gin.Context) {
+	ref, ok := parseItemRef(c)
+	if !ok {
+		return
+	}
+	row, err := MoveItemToBottom(c.Request.Context(), ref)
+	if err != nil {
+		apierr.NotFoundOrInternal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"item": row})
+}
+
+func deleteItem(c *gin.Context) {
+	ref, ok := parseItemRef(c)
+	if !ok {
+		return
+	}
+	if err := DeleteItem(c.Request.Context(), ref); err != nil {
+		apierr.NotFoundOrInternal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func getSuggestions(c *gin.Context) {
+	q, err := search.FromRequest(c)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	rows, err := ListSuggestions(c.Request.Context(), q)
+	if err != nil {
+		apierr.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"suggestions": rows})
+}
+
+type parseBody struct {
+	Text string `json:"text"`
+}
+
+// POST /items/parse — split pasted text into items matched to known names.
+func parseItems(c *gin.Context) {
+	var body parseBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		apierr.BadRequest(c, "invalid body")
+		return
+	}
+	lines, err := ParseTextList(c.Request.Context(), body.Text)
+	if err != nil {
+		apierr.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"lines": lines})
+}
+
+type bulkBody struct {
+	Names []string `json:"names"`
+}
+
+// POST /items/bulk — add several items, skipping ones already on the list.
+func postItems(c *gin.Context) {
+	var body bulkBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		apierr.BadRequest(c, "invalid body")
+		return
+	}
+	created, skipped, err := CreateItems(c.Request.Context(), body.Names)
+	if err != nil {
+		apierr.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": created, "skipped": skipped})
+}

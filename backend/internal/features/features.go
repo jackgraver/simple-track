@@ -1,23 +1,10 @@
-// Package features is the per-user feature toggle registry.
+// Package features is the per-user feature toggle registry. Each feature has a default here;
+// users.feature_overrides stores only where a user differs, so changing a default reaches every
+// user without an override. Enforcement: auth.Gate, per module (cmd/server CreateFeatures).
 //
-// A feature is a part of the app that can be switched on or off per user: a whole module
-// (diet, finances) or something new being rolled out. Each one has a default here; the
-// users.feature_overrides column stores only where a user differs from it. So changing a
-// default here and deploying reaches every user without an override for that feature, and
-// a user explicitly switched off stays off.
-//
-// Enforcement is on the server: AuthMiddleware resolves the user's features from the users row
-// it already loads on every request (no extra query) and refuses routes whose feature is off
-// (see ForRoute). Handlers check finer-grained features with auth.HasFeature. The SPA gets the
-// resolved list from /auth/me and only uses it to hide what the server would refuse.
-//
-// Gym (/workout, weight, steps) and the account pages are core: always on, not a feature.
-//
-// Adding a feature: add a Key and an entry to All, then regenerate the frontend's FeatureKey
-// (go test ./internal/features -run TestFrontendFeatureKeys -update). If it owns API
-// routes, add them to routeRules. Retiring one
-// (everyone has it now): remove it here and its checks; overrides left in the database for it
-// are ignored.
+// Adding a feature: a Key and an entry in All, then regenerate the frontend's FeatureKey
+// (go test ./internal/features -run TestFrontendFeatureKeys -update). Retiring one: remove it;
+// leftover overrides are ignored.
 package features
 
 import (
@@ -152,35 +139,3 @@ func (s Set) Fingerprint() string {
 
 // Core marks routes that are always available: not behind a feature.
 const Core Key = ""
-
-// routeRules maps API route prefixes (as registered, without /api) to the feature they need.
-// Every route behind AuthMiddleware must match one; the longest matching prefix wins.
-// cmd/server's TestEveryRouteHasAFeature checks no route is missed.
-var routeRules = map[string]Key{
-	"/auth":             Core,
-	"/admin":            Core, // RequireAdmin guards these on its own
-	"/workout":          Core,
-	"/tracking/profile": Core,
-	"/tracking/weight":  Core,
-	"/tracking/steps":   Core,
-	"/tracking/missed":  Core, // yesterday's missing weight/steps
-
-	"/diet":             Diet,
-	"/tracking/water":   Diet,
-	"/tracking/grocery": Grocery,
-	"/money":            Finances,
-	"/media":            Media,
-}
-
-// ForRoute returns the feature a route pattern (gin's FullPath, e.g. /media/:id) needs. ok is
-// false when no rule covers it: AuthMiddleware refuses such routes, so a new route can't ship
-// ungated by accident.
-func ForRoute(path string) (key Key, ok bool) {
-	best := -1
-	for prefix, k := range routeRules {
-		if (path == prefix || strings.HasPrefix(path, prefix+"/")) && len(prefix) > best {
-			best, key, ok = len(prefix), k, true
-		}
-	}
-	return key, ok
-}

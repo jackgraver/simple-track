@@ -1,6 +1,5 @@
-// Package module is how an API module is mounted: each one declares its URL prefix and the feature
-// it belongs to, and Mount puts every route it registers behind that feature's gate. A module only
-// ever gets a group that is already gated, so it can't add a route without its feature.
+// Package module mounts the API modules listed in cmd/server's CreateFeatures. Register only ever
+// gets a group already behind its feature's gate, so a module can't add an ungated route.
 package module
 
 import (
@@ -13,12 +12,9 @@ import (
 )
 
 type Module struct {
-	// Prefix is the URL prefix of every route, e.g. "/diet". Prefixes may nest ("/tracking" and
-	// "/tracking/water") as long as no two modules register the same route.
 	Prefix string
 	// Feature gates every route; features.Core for always-on.
 	Feature features.Key
-	// Register adds the module's routes to g, which is mounted at Prefix behind the gate.
 	Register func(g *gin.RouterGroup)
 }
 

@@ -36,7 +36,7 @@ func setupUsers(t *testing.T) *gorm.DB {
 	return db
 }
 
-func createUser(t *testing.T, db *gorm.DB, username string, admin bool) models.User {
+func insertUser(t *testing.T, db *gorm.DB, username string, admin bool) models.User {
 	t.Helper()
 	user := models.User{Username: username, Password: "hash", Email: username + "@example.com", IsAdmin: admin, TokenVersion: models.InitialTokenVersion}
 	if err := db.Create(&user).Error; err != nil {
@@ -98,8 +98,8 @@ func expectRejected(t *testing.T, code int, body meBody) {
 func TestAuthMiddleware_validToken_putsUserOnContext(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	createUser(t, db, "first", false)
-	wanda := createUser(t, db, "wanda", true)
+	insertUser(t, db, "first", false)
+	wanda := insertUser(t, db, "wanda", true)
 
 	code, body := serve(t, tokenFor(t, wanda))
 	if code != http.StatusOK {
@@ -113,7 +113,7 @@ func TestAuthMiddleware_validToken_putsUserOnContext(t *testing.T) {
 func TestAuthMiddleware_adminFlagComesFromTheRowNotTheToken(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	user := createUser(t, db, "wanda", true)
+	user := insertUser(t, db, "wanda", true)
 	tok := tokenFor(t, user)
 	if err := db.Model(&user).Update("is_admin", false).Error; err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestAuthMiddleware_missingCookie_unauthorized(t *testing.T) {
 func TestAuthMiddleware_authorizationBearerIgnored_withoutCookie(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	tok := tokenFor(t, createUser(t, db, "zeus", false))
+	tok := tokenFor(t, insertUser(t, db, "zeus", false))
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(database.Middleware(usersDB))
@@ -161,7 +161,7 @@ func TestAuthMiddleware_invalidCookie_genericError(t *testing.T) {
 func TestAuthMiddleware_tokenWithoutUID_rejected(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	createUser(t, db, "wanda", true)
+	insertUser(t, db, "wanda", true)
 	// The shape every token had before multi-user: a valid signature, username, no uid.
 	now := time.Now().Unix()
 	old := mustSignedJWT(t, Claims{Username: "wanda", Timestamp: now, Iat: now, Exp: now + 3600})
@@ -172,7 +172,7 @@ func TestAuthMiddleware_tokenWithoutUID_rejected(t *testing.T) {
 func TestAuthMiddleware_tokenWithoutVersion_rejected(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	user := createUser(t, db, "wanda", true)
+	user := insertUser(t, db, "wanda", true)
 	now := time.Now().Unix()
 	tok := mustSignedJWT(t, Claims{UID: user.ID, Username: "wanda", Timestamp: now, Iat: now, Exp: now + 3600})
 	code, body := serve(t, tok)
@@ -182,7 +182,7 @@ func TestAuthMiddleware_tokenWithoutVersion_rejected(t *testing.T) {
 func TestAuthMiddleware_revokedToken_rejected(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	user := createUser(t, db, "wanda", true)
+	user := insertUser(t, db, "wanda", true)
 	tok := tokenFor(t, user)
 	if err := db.Model(&user).Update("token_version", gorm.Expr("token_version + 1")).Error; err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestAuthMiddleware_revokedToken_rejected(t *testing.T) {
 func TestAuthMiddleware_disabledUser_rejected(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	user := createUser(t, db, "wanda", false)
+	user := insertUser(t, db, "wanda", false)
 	tok := tokenFor(t, user)
 	if err := db.Model(&user).Update("disabled_at", time.Now()).Error; err != nil {
 		t.Fatal(err)
@@ -218,7 +218,7 @@ func TestAuthMiddleware_disabledUser_rejected(t *testing.T) {
 func TestAuthMiddleware_deletedUser_rejected(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	user := createUser(t, db, "wanda", false)
+	user := insertUser(t, db, "wanda", false)
 	tok := tokenFor(t, user)
 	if err := db.Delete(&user).Error; err != nil {
 		t.Fatal(err)
@@ -230,7 +230,7 @@ func TestAuthMiddleware_deletedUser_rejected(t *testing.T) {
 func TestAuthMiddleware_uidPicksTheUser_notTheUsernameClaim(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	alice := createUser(t, db, "alice", false)
+	alice := insertUser(t, db, "alice", false)
 	tok := tokenFor(t, alice)
 	if err := db.Model(&alice).Update("username", "alicia").Error; err != nil {
 		t.Fatal(err)
@@ -244,7 +244,7 @@ func TestAuthMiddleware_uidPicksTheUser_notTheUsernameClaim(t *testing.T) {
 func TestAuthMiddleware_databaseError_isNot401(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	user := createUser(t, db, "wanda", false)
+	user := insertUser(t, db, "wanda", false)
 	tok := tokenFor(t, user)
 	if err := db.Migrator().DropTable(&models.User{}); err != nil {
 		t.Fatal(err)
@@ -269,7 +269,7 @@ func TestAuthMiddleware_devToken_unsetAllowBypass_disabled(t *testing.T) {
 	t.Setenv("ALLOW_BYPASS", "")
 	t.Setenv("DEV_AUTH_TOKEN", testDevAuthToken)
 	db := setupUsers(t)
-	createUser(t, db, "dev", true)
+	insertUser(t, db, "dev", true)
 	code, body := serve(t, testDevAuthToken)
 	expectRejected(t, code, body)
 }
@@ -280,8 +280,8 @@ func TestAuthMiddleware_devToken_resolvesDevUsersRealID(t *testing.T) {
 	t.Setenv("DEV_AUTH_TOKEN", testDevAuthToken)
 	t.Setenv("DEV_AUTH_USER", "")
 	db := setupUsers(t)
-	createUser(t, db, "someone", false)
-	dev := createUser(t, db, "dev", true)
+	insertUser(t, db, "someone", false)
+	dev := insertUser(t, db, "dev", true)
 	code, body := serve(t, testDevAuthToken)
 	if code != http.StatusOK {
 		t.Fatalf("status %d body %+v", code, body)
@@ -306,7 +306,7 @@ func TestAuthMiddleware_devTokenNeverAuthorizesInProduction(t *testing.T) {
 	t.Setenv("ALLOW_BYPASS", "true")
 	t.Setenv("DEV_AUTH_TOKEN", testDevAuthToken)
 	db := setupUsers(t)
-	createUser(t, db, "dev", true)
+	insertUser(t, db, "dev", true)
 	code, body := serve(t, testDevAuthToken)
 	expectRejected(t, code, body)
 }
@@ -317,8 +317,8 @@ func TestAuthMiddleware_devToken_overrideUser(t *testing.T) {
 	t.Setenv("DEV_AUTH_TOKEN", testDevAuthToken)
 	t.Setenv("DEV_AUTH_USER", "alice")
 	db := setupUsers(t)
-	createUser(t, db, "dev", true)
-	alice := createUser(t, db, "alice", false)
+	insertUser(t, db, "dev", true)
+	alice := insertUser(t, db, "alice", false)
 	code, body := serve(t, testDevAuthToken)
 	if code != http.StatusOK || body.ID != alice.ID || body.Username != "alice" || body.Admin {
 		t.Fatalf("status %d body %+v want alice id=%d", code, body, alice.ID)
@@ -331,7 +331,7 @@ func TestAuthMiddleware_devToken_disabledDevUser_rejected(t *testing.T) {
 	t.Setenv("DEV_AUTH_TOKEN", testDevAuthToken)
 	t.Setenv("DEV_AUTH_USER", "")
 	db := setupUsers(t)
-	dev := createUser(t, db, "dev", true)
+	dev := insertUser(t, db, "dev", true)
 	if err := db.Model(&dev).Update("disabled_at", time.Now()).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestAuthMiddleware_devToken_allowBypassFalse_disabled(t *testing.T) {
 	t.Setenv("ALLOW_BYPASS", "false")
 	t.Setenv("DEV_AUTH_TOKEN", testDevAuthToken)
 	db := setupUsers(t)
-	createUser(t, db, "dev", true)
+	insertUser(t, db, "dev", true)
 	code, body := serve(t, testDevAuthToken)
 	expectRejected(t, code, body)
 }
@@ -352,7 +352,7 @@ func TestAuthMiddleware_devToken_allowBypassFalse_disabled(t *testing.T) {
 func TestAuthMiddleware_crossSiteWritesRefused(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	tok := tokenFor(t, createUser(t, db, "wanda", false))
+	tok := tokenFor(t, insertUser(t, db, "wanda", false))
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(database.Middleware(usersDB))
