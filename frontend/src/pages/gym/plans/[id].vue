@@ -375,12 +375,11 @@ const onRowMenu = (key: string, block: PlanBlock, exercise: Exercise, index: num
                 </template>
             </PageHeader>
 
-            <section aria-labelledby="routine-schedule" class="flex flex-col gap-4">
-                <h2 id="routine-schedule" class="sr-only">Schedule</h2>
+            <section aria-label="Schedule" class="flex flex-col gap-4">
                 <CadenceEditor :plan="plan" :active="program.is_active" @save="saveSchedule" />
                 <div v-if="isWeekdayRoutine(plan)" class="flex flex-col gap-2">
                     <div class="flex items-baseline justify-between gap-3">
-                        <h3 id="routine-days" class="m-0 text-sm font-medium text-fg-muted">Days</h3>
+                        <h2 id="routine-days" class="m-0 text-sm font-medium text-fg-muted">Days</h2>
                         <span class="text-sm text-fg-muted">{{ formatDays(toggles) }}</span>
                     </div>
                     <div class="grid grid-cols-7 gap-1 lg:flex lg:gap-2">
