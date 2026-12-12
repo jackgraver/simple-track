@@ -17,10 +17,12 @@ func Register(group *gin.RouterGroup) {
 			programs.POST("/:id/activate", activateWorkoutProgram)
 			programs.POST("/:id/plans", createWorkoutPlan)
 		}
+		group.GET("/schedule", getSchedule)
 		plans := group.Group("/plans")
 		{
 			plans.GET("/all", getAllWorkoutPlans)
 			plans.PATCH("/:id", renameWorkoutPlan)
+			plans.PUT("/:id/schedule", setPlanSchedule)
 			plans.DELETE("/:id", deleteWorkoutPlan)
 			plans.POST("/:id/restore", restoreWorkoutPlan)
 			plans.POST("/:id/exercises/add", addExerciseToPlan)

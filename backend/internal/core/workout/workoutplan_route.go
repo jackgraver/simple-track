@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 
@@ -315,4 +316,37 @@ func restoreWorkoutPlan(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
+}
+
+func setPlanSchedule(c *gin.Context) {
+	id, ok := parsePlanID(c)
+	if !ok {
+		return
+	}
+	var body ScheduleInput
+	if err := c.ShouldBindJSON(&body); err != nil {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	plan, err := SetPlanSchedule(c.Request.Context(), id, body)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"plan": plan})
+}
+
+func getSchedule(c *gin.Context) {
+	from, errFrom := clock.ParseDay(c.Query("from"))
+	to, errTo := clock.ParseDay(c.Query("to"))
+	if errFrom != nil || errTo != nil {
+		apierr.BadRequest(c, "from and to must be dates (YYYY-MM-DD)")
+		return
+	}
+	days, err := ScheduleBetween(c.Request.Context(), from, to)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"days": days})
 }

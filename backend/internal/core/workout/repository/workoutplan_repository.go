@@ -3,6 +3,7 @@ package workoutrepo
 import (
 	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 	"context"
 
@@ -278,6 +279,18 @@ func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) 
 
 func UpdateWorkoutPlanName(ctx context.Context, id uint, name string) error {
 	res := database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).Where("id = ?", id).Update("name", name)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func UpdateWorkoutPlanSchedule(ctx context.Context, id uint, kind models.ScheduleKind, every int, anchor *clock.Day) error {
+	res := database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).Where("id = ?", id).
+		Updates(map[string]any{"schedule_kind": kind, "schedule_every": every, "schedule_anchor": anchor})
 	if res.Error != nil {
 		return res.Error
 	}

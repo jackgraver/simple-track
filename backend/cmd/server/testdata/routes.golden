@@ -82,6 +82,7 @@ GET     /workout/logs/timing                                         core
 GET     /workout/logs/today                                          core
 GET     /workout/plans/all                                           core
 GET     /workout/programs                                            core
+GET     /workout/schedule                                            core
 PATCH   /auth/me                                                     core
 PATCH   /media/:id                                                   media
 PATCH   /media/catalog/:id                                           media
@@ -173,3 +174,4 @@ PUT     /workout/logs/blocks/:blockId/mobility                       core
 PUT     /workout/plans/:id/blocks/:blockId/exercises/reorder         core
 PUT     /workout/plans/:id/blocks/reorder                            core
 PUT     /workout/plans/:id/exercises/reorder                         core
+PUT     /workout/plans/:id/schedule                                  core
