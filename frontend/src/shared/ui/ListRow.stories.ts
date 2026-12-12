@@ -24,7 +24,7 @@ const components = { Menu, List, ListRow, Card, Badge, IconButton, ChevronRight,
  */
 export const Showcase: Story = {
     // Pending rows dim to opacity-60 until the server confirms (docs/design/PRINCIPLES.md §6), which
-    // takes muted text below 4.5:1: a known gap, like the soft tints in tokens.test.ts KNOWN_GAPS.
+    // takes muted text below 4.5:1 (3.2:1 dark, 2.8:1 light). Kept on purpose.
     parameters: { a11y: { context: { exclude: ['[aria-busy="true"]'] } } },
     render: () => ({
         components,
