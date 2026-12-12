@@ -23,7 +23,8 @@ import {
     useDelayedFlag,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
-import { useWorkoutPrograms } from "~/api/workout/queries";
+import { offsetToDate } from "~/api/workout/dates";
+import { useWorkoutPrograms, useWorkoutSchedule } from "~/api/workout/queries";
 import {
     useActivateWorkoutProgram,
     useAssignPlanDay,
@@ -41,9 +42,9 @@ import {
     formatWeekSummary,
     isPlanSetUp,
     pickDefaultProgram,
-    planMeta,
     weekSummary,
 } from "./domain/week";
+import { cadenceLabel, isWeekdayRoutine, nextDue, routineFacts } from "./domain/cadence";
 import { parseId } from "./domain/routine";
 
 const router = useRouter();
@@ -82,6 +83,27 @@ const programOptions = computed(() =>
 
 const plans = computed(() => program.value?.plans ?? []);
 const week = computed(() => buildWeek(plans.value, new Date().getDay()));
+const weekdayPlans = computed(() => plans.value.filter(isWeekdayRoutine));
+const dayCountPlans = computed(() => plans.value.filter((p) => !isWeekdayRoutine(p)));
+
+const today = computed(() => offsetToDate(0));
+const scheduleRange = computed(() =>
+    program.value?.is_active && dayCountPlans.value.length ? { from: today.value, to: offsetToDate(-61) } : null,
+);
+const schedule = useWorkoutSchedule(scheduleRange);
+const NEXT = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
+const nextText = (plan: WorkoutPlan) => {
+    if (!scheduleRange.value) return "";
+    const key = nextDue(schedule.data.value?.days, plan.ID, today.value);
+    if (!key) return "";
+    if (key === today.value) return "today";
+    const [y, m, d] = key.split("-").map(Number);
+    return NEXT.format(new Date(y, m - 1, d));
+};
+const dayCountMeta = (plan: WorkoutPlan) => {
+    const next = nextText(plan);
+    return [cadenceLabel(plan), next && `next ${next}`].filter(Boolean).join(" · ");
+};
 const summary = computed(() => formatWeekSummary(weekSummary(week.value)));
 
 const failToast = (what: string, err: unknown) =>
@@ -180,7 +202,7 @@ const moveDay = (plan: WorkoutPlan, from: number, to: number) => {
 
 const onDay = (slot: DaySlot, plan: WorkoutPlan) => slot.plans.some((p) => p.ID === plan.ID);
 const slotTitle = (slot: DaySlot) => slot.plans.map((p) => p.name).join(" + ");
-const slotMeta = (slot: DaySlot) => slot.plans.flatMap(planMeta).join(" · ");
+const slotMeta = (slot: DaySlot) => slot.plans.flatMap(routineFacts).join(" · ");
 const slotNeedsSetup = (slot: DaySlot) => slot.plans.some((p) => !isPlanSetUp(p));
 const slotLabel = (slot: DaySlot) => `${slot.name}: ${slot.plans.length ? slotTitle(slot) : "rest day"}. Choose routine`;
 
@@ -231,6 +253,10 @@ const onDropDay = (dow: number) => {
     const d = dragging.value;
     onDragEnd();
     if (!d || d.from === dow) return;
+    if (!isWeekdayRoutine(d.plan)) {
+        toast.push(`${d.plan.name} runs ${cadenceLabel(d.plan).toLowerCase()}. Change that in the routine to put it on a weekday.`);
+        return;
+    }
     const target = week.value[dow];
     if (target && onDay(target, d.plan)) return;
     void (d.from === null ? putOnDay(d.plan, dow) : moveDay(d.plan, d.from, dow));
@@ -361,7 +387,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                                     <span class="text-sm font-semibold break-words text-fg">{{ p.name }}</span>
                                     <Badge v-if="!isPlanSetUp(p)" tone="warn" class="self-start">Not set up</Badge>
                                     <span v-else class="flex flex-col gap-0.5 text-xs text-fg-muted">
-                                        <span v-for="m in planMeta(p)" :key="m">{{ m }}</span>
+                                        <span v-for="m in routineFacts(p)" :key="m">{{ m }}</span>
                                     </span>
                                 </div>
                             </div>
@@ -369,6 +395,25 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                         </div>
                     </Card>
                 </div>
+            </Section>
+
+            <Section v-if="dayCountPlans.length" title="Every few days">
+                <Card padding="none">
+                    <List>
+                        <ListRow v-for="p in dayCountPlans" :key="p.ID" @click="goDetail(p)">
+                            <span class="font-medium">{{ p.name }}</span>
+                            <template #subtitle>
+                                <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <Badge v-if="!isPlanSetUp(p)" tone="warn">Not set up</Badge>
+                                    <span>{{ dayCountMeta(p) }}</span>
+                                </span>
+                            </template>
+                            <template #trailing>
+                                <ChevronRight class="size-4 text-fg-subtle" aria-hidden="true" />
+                            </template>
+                        </ListRow>
+                    </List>
+                </Card>
             </Section>
 
             <!-- The program's routine library. A routine can be on several days: drag one onto a day to add
@@ -403,7 +448,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                             <span class="flex min-w-0 flex-col items-start gap-0.5">
                                 <span class="max-w-full truncate text-sm font-medium text-fg">{{ p.name }}</span>
                                 <Badge v-if="!isPlanSetUp(p)" tone="warn">Not set up</Badge>
-                                <span v-else class="text-xs text-fg-muted">{{ planMeta(p).join(" · ") }}</span>
+                                <span v-else class="text-xs text-fg-muted">{{ routineFacts(p).join(" · ") }}</span>
                             </span>
                         </div>
                     </div>
@@ -424,7 +469,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
         <DayPicker
             v-model:open="pickerOpen"
             :day="pickerSlot"
-            :plans="plans"
+            :plans="weekdayPlans"
             :program-id="program?.ID ?? null"
             @toggle="onPickToggle"
             @rest="onPickRest"
