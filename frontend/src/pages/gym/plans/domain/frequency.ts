@@ -1,12 +1,16 @@
 import type { BlockType, Frequency, NotDueItem } from "~/api/workout/types";
 
 export const EVERY_SESSION: Frequency = { every_n: 1, every_offset: 0 };
-export const EVERY_N_CHOICES = [1, 2, 3, 4, 5, 6, 8, 10, 12] as const;
+export const MAX_EVERY_N = 12;
 
 const BLOCK_NAMES: Record<BlockType, string> = { mobility: "Mobility", lifts: "Lifts", cardio: "Cardio" };
 
 export function frequencyOf(f: Frequency | undefined | null): Frequency {
     return f && f.every_n > 1 ? f : EVERY_SESSION;
+}
+
+export function sameFrequency(a: Frequency, b: Frequency): boolean {
+    return a.every_n === b.every_n && a.every_offset === b.every_offset;
 }
 
 export function ordinal(n: number): string {

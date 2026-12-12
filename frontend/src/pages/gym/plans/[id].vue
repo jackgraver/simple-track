@@ -47,7 +47,7 @@ import AddExerciseDialog from "./components/AddExerciseDialog.vue";
 import CadenceEditor from "./components/CadenceEditor.vue";
 import CardioBlockEditor from "./components/CardioBlockEditor.vue";
 import EditExerciseDialog from "./components/EditExerciseDialog.vue";
-import FrequencyDialog from "./components/FrequencyDialog.vue";
+import FrequencyPicker from "./components/FrequencyPicker.vue";
 import NameDialog from "./components/NameDialog.vue";
 import RoutineItemList from "./components/RoutineItemList.vue";
 import RoutineStep from "./components/RoutineStep.vue";
@@ -260,14 +260,14 @@ const onRenameBlock = (label: string) => {
 
 const blockMenu = (index: number): MenuItem[] => [
     { key: "rename", label: "Rename block", icon: Pencil },
-    { key: "frequency", label: "How often…", icon: Repeat },
+    { key: "frequency", label: "How often", icon: Repeat },
     { key: "up", label: "Move up", icon: ArrowUp, disabled: index === 0 },
     { key: "down", label: "Move down", icon: ArrowDown, disabled: index === blocks.value.length - 1 },
     { key: "delete", label: "Delete block", icon: Trash2, tone: "danger" },
 ];
 const onBlockMenu = (key: string, block: PlanBlock, index: number) => {
     if (key === "rename") renamingBlock.value = block;
-    if (key === "frequency") frequencyTarget.value = { block };
+    if (key === "frequency") frequencyBlockId.value = frequencyBlockId.value === block.id ? null : block.id;
     if (key === "up") moveBlock(index, index - 1);
     if (key === "down") moveBlock(index, index + 1);
     if (key === "delete") removeBlock(block);
@@ -289,27 +289,16 @@ const saveCardio = (block: PlanBlock, cardio: { type: string; minutes: number })
 
 // --- how often a block or exercise comes up -------------------------------------------------------
 const setExerciseFrequency = useSetPlanExerciseFrequency();
-const frequencyTarget = ref<{ block: PlanBlock; exercise?: Exercise } | null>(null);
-const frequencyOpen = computed({
-    get: () => frequencyTarget.value !== null,
-    set: (open) => {
-        if (!open) frequencyTarget.value = null;
-    },
-});
-const frequencyName = computed(() => {
-    const t = frequencyTarget.value;
-    return t ? (t.exercise?.name ?? blockTitle(t.block)) : "";
-});
-const onFrequency = (frequency: Frequency) => {
+const frequencyBlockId = ref<number | null>(null);
+const saveBlockFrequency = (block: PlanBlock, frequency: Frequency) => {
     const p = plan.value;
-    const t = frequencyTarget.value;
-    frequencyTarget.value = null;
-    if (!p || !t) return;
-    if (t.exercise) {
-        setExerciseFrequency.mutate({ planId: p.ID, blockId: t.block.id, exerciseId: t.exercise.ID, frequency });
-        return;
-    }
-    saving(t.block.id, () => updateBlock.mutateAsync({ planId: p.ID, blockId: t.block.id, frequency }));
+    if (!p) return;
+    saving(block.id, () => updateBlock.mutateAsync({ planId: p.ID, blockId: block.id, frequency }));
+};
+const saveExerciseFrequency = (block: PlanBlock, exercise: Exercise, frequency: Frequency) => {
+    const p = plan.value;
+    if (!p) return;
+    setExerciseFrequency.mutate({ planId: p.ID, blockId: block.id, exerciseId: exercise.ID, frequency });
 };
 
 // --- exercises in a lifts block -----------------------------------------------------------------
@@ -456,6 +445,15 @@ const openEdit = (exercise: Exercise) => {
                             </Menu>
                         </template>
 
+                        <Card v-if="frequencyBlockId === block.id">
+                            <div class="flex flex-col gap-4">
+                                <FrequencyPicker :name="blockTitle(block)" :frequency="block.frequency" @save="saveBlockFrequency(block, $event)" />
+                                <div class="flex justify-end">
+                                    <Button @click="frequencyBlockId = null">Done</Button>
+                                </div>
+                            </div>
+                        </Card>
+
                         <RoutineItemList
                             v-if="block.type === 'mobility'"
                             :items="block.mobility_items ?? []"
@@ -475,6 +473,10 @@ const openEdit = (exercise: Exercise) => {
                                 @reorder="(from, to) => moveExercise(block, from, to)"
                             >
                                 <template #default="{ item }">{{ item.name }}</template>
+                                <template #subtitle="{ item }">{{ frequencyLabel(item.frequency) }}</template>
+                                <template #panel="{ item }">
+                                    <FrequencyPicker :name="item.name" :frequency="item.frequency" @save="saveExerciseFrequency(block, item, $event)" />
+                                </template>
                                 <template #actions="{ item }">
                                     <Button v-if="isAdmin" @click="openEdit(item)">
                                         <template #icon-left><Pencil class="size-4" /></template>
@@ -532,12 +534,6 @@ const openEdit = (exercise: Exercise) => {
                 @submit="onRenameBlock"
             />
 
-            <FrequencyDialog
-                v-model:open="frequencyOpen"
-                :name="frequencyName"
-                :initial="frequencyTarget?.exercise?.frequency ?? frequencyTarget?.block.frequency"
-                @submit="onFrequency"
-            />
 
             <NameDialog
                 v-model:open="renameOpen"

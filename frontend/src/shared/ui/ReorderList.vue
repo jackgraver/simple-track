@@ -20,6 +20,7 @@ const emit = defineEmits<{ reorder: [from: number, to: number] }>();
 const open = defineModel<Key | null>("open", { default: null });
 defineSlots<{
     default(p: { item: T; index: number }): unknown;
+    subtitle?(p: { item: T; index: number }): unknown;
     trailing?(p: { item: T; index: number }): unknown;
     panel?(p: { item: T; index: number; close: () => void }): unknown;
     actions?(p: { item: T; index: number; close: () => void }): unknown;
@@ -72,6 +73,7 @@ watch(
                         <span v-if="numbered" class="w-5 text-right text-sm text-fg-muted tabular-nums">{{ index + 1 }}</span>
                     </template>
                     <slot :item :index />
+                    <template v-if="$slots.subtitle" #subtitle><slot name="subtitle" :item :index /></template>
                     <template #trailing>
                         <slot name="trailing" :item :index />
                         <ChevronDown
