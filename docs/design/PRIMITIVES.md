@@ -31,6 +31,7 @@ Checked by tests: every component is exported and rendered by a story
 | `WeekCarousel`, `SlidingHighlight` | motion-v | |
 | `Drawer` | Reka `Dialog*` + motion-v | Slide via `createSlideOver` |
 | `Sortable`, `SortableItem` | dnd-kit (`@dnd-kit/vue`) | Drag to reorder a list or grid: mouse drag, long-press on touch, the others slide aside live. `as-child` makes a `ListRow` the item; `variant="row"` for rows sharing one card (solid lift, dashed hole left behind), default `card` lifts with a shadow, `plain` only scales (style the lifted look yourself from the slot's `dragging`). Pointer only: pair it with a Move up/down menu for keyboard and screen readers |
+| `ReorderList` | `Sortable` + `ListRow` | Rows that drag to reorder and tap open in place. The open panel always has Move up/down (the keyboard path), then `#panel` content and `#actions`. Use it instead of wiring `Sortable` rows, an expand state and a reorder menu by hand |
 | everything else | ours | Plain Vue + tokens |
 
 ## Choosing
