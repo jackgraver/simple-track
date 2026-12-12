@@ -1,4 +1,4 @@
-package service
+package money
 
 import (
 	"be-simpletracker/internal/database"
@@ -6,8 +6,6 @@ import (
 	"errors"
 	"testing"
 	"time"
-
-	"be-simpletracker/internal/core/money/models"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -20,12 +18,12 @@ func setupTestDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	if err := db.AutoMigrate(
-		&models.ContributionType{},
-		&models.ContributionRoom{},
-		&models.Account{},
-		&models.AccountBalance{},
-		&models.AccountTransaction{},
-		&models.ContributionLimit{},
+		&ContributionType{},
+		&ContributionRoom{},
+		&Account{},
+		&AccountBalance{},
+		&AccountTransaction{},
+		&ContributionLimit{},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +40,7 @@ func day(year int, month time.Month, d int) time.Time {
 	return time.Date(year, month, d, 0, 0, 0, 0, time.Local)
 }
 
-func mustAccount(t *testing.T, db *gorm.DB, input AccountInput, balance *float64, date time.Time) *models.Account {
+func mustAccount(t *testing.T, db *gorm.DB, input AccountInput, balance *float64, date time.Time) *Account {
 	t.Helper()
 	account, err := CreateAccount(testCtx(db), input, balance, date)
 	if err != nil {
@@ -58,18 +56,18 @@ func TestTFSAPresetSharesRoomAcrossAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := mustAccount(t, db, AccountInput{Name: "Wealthsimple TFSA", Kind: models.AccountKindInvestment, ContributionTypeID: &tfsa.ID}, nil, time.Now())
-	second := mustAccount(t, db, AccountInput{Name: "Bank TFSA", Kind: models.AccountKindSavings, ContributionTypeID: &tfsa.ID}, nil, time.Now())
+	first := mustAccount(t, db, AccountInput{Name: "Wealthsimple TFSA", Kind: AccountKindInvestment, ContributionTypeID: &tfsa.ID}, nil, time.Now())
+	second := mustAccount(t, db, AccountInput{Name: "Bank TFSA", Kind: AccountKindSavings, ContributionTypeID: &tfsa.ID}, nil, time.Now())
 
 	for _, tx := range []struct {
 		account uint
-		kind    models.TransactionKind
+		kind    TransactionKind
 		amount  float64
 		date    time.Time
 	}{
-		{first.ID, models.TransactionDeposit, 10_000, day(2023, time.March, 1)},
-		{second.ID, models.TransactionDeposit, 2_000, day(2025, time.June, 1)},
-		{first.ID, models.TransactionWithdrawal, 3_000, day(2025, time.July, 1)},
+		{first.ID, TransactionDeposit, 10_000, day(2023, time.March, 1)},
+		{second.ID, TransactionDeposit, 2_000, day(2025, time.June, 1)},
+		{first.ID, TransactionWithdrawal, 3_000, day(2025, time.July, 1)},
 	} {
 		if _, err := CreateTransaction(testCtx(db), tx.account, TransactionInput{Kind: tx.kind, Amount: tx.amount, Date: tx.date}); err != nil {
 			t.Fatal(err)
@@ -147,11 +145,11 @@ func TestContributionTypeInUseCannotBeDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	account := mustAccount(t, db, AccountInput{Name: "RRSP", Kind: models.AccountKindInvestment, ContributionTypeID: &rrsp.ID}, nil, time.Now())
+	account := mustAccount(t, db, AccountInput{Name: "RRSP", Kind: AccountKindInvestment, ContributionTypeID: &rrsp.ID}, nil, time.Now())
 	if err := DeleteContributionType(testCtx(db), rrsp.ID); err == nil {
 		t.Fatal("expected delete to fail while assigned")
 	}
-	if _, err := UpdateAccount(testCtx(db), account.ID, AccountInput{Name: "RRSP", Kind: models.AccountKindInvestment}); err != nil {
+	if _, err := UpdateAccount(testCtx(db), account.ID, AccountInput{Name: "RRSP", Kind: AccountKindInvestment}); err != nil {
 		t.Fatal(err)
 	}
 	if err := DeleteContributionType(testCtx(db), rrsp.ID); err != nil {
@@ -190,7 +188,7 @@ func TestLimitUpsertAndDelete(t *testing.T) {
 func TestAccountBalancesAndSummary(t *testing.T) {
 	db := setupTestDB(t)
 	opening := 1_000.0
-	account := mustAccount(t, db, AccountInput{Name: "Brokerage", Kind: models.AccountKindInvestment}, &opening, day(2026, time.January, 1))
+	account := mustAccount(t, db, AccountInput{Name: "Brokerage", Kind: AccountKindInvestment}, &opening, day(2026, time.January, 1))
 	if err := SetBalance(testCtx(db), account.ID, day(2026, time.March, 1), 1_500); err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +203,7 @@ func TestAccountBalancesAndSummary(t *testing.T) {
 	if _, err := CreateTransaction(testCtx(db), account.ID, TransactionInput{Amount: 500, Date: day(2026, time.February, 1)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CreateTransaction(testCtx(db), account.ID, TransactionInput{Kind: models.TransactionWithdrawal, Amount: 100, Date: day(2026, time.February, 2)}); err != nil {
+	if _, err := CreateTransaction(testCtx(db), account.ID, TransactionInput{Kind: TransactionWithdrawal, Amount: 100, Date: day(2026, time.February, 2)}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -230,7 +228,7 @@ func TestAccountBalancesAndSummary(t *testing.T) {
 	if err := DeleteBalance(testCtx(db), account.ID, balances[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	var cached models.Account
+	var cached Account
 	db.First(&cached, account.ID)
 	if cached.CurrentBalance != 1_000 {
 		t.Fatalf("cached balance after delete = %v, want 1000", cached.CurrentBalance)
@@ -240,21 +238,21 @@ func TestAccountBalancesAndSummary(t *testing.T) {
 func TestAccountValidation(t *testing.T) {
 	db := setupTestDB(t)
 	var validation ValidationError
-	if _, err := CreateAccount(testCtx(db), AccountInput{Name: "", Kind: models.AccountKindChequing}, nil, time.Now()); !errors.As(err, &validation) {
+	if _, err := CreateAccount(testCtx(db), AccountInput{Name: "", Kind: AccountKindChequing}, nil, time.Now()); !errors.As(err, &validation) {
 		t.Fatalf("expected empty name to be rejected, got %v", err)
 	}
 	if _, err := CreateAccount(testCtx(db), AccountInput{Name: "X", Kind: "boat"}, nil, time.Now()); !errors.As(err, &validation) {
 		t.Fatalf("expected unknown kind to be rejected, got %v", err)
 	}
 	missing := uint(999)
-	if _, err := CreateAccount(testCtx(db), AccountInput{Name: "X", Kind: models.AccountKindInvestment, ContributionTypeID: &missing}, nil, time.Now()); !errors.As(err, &validation) {
+	if _, err := CreateAccount(testCtx(db), AccountInput{Name: "X", Kind: AccountKindInvestment, ContributionTypeID: &missing}, nil, time.Now()); !errors.As(err, &validation) {
 		t.Fatalf("expected missing contribution type to be rejected, got %v", err)
 	}
 	tfsa, _ := CreateContributionTypeFromPreset(testCtx(db), PresetInput{Key: "tfsa"})
-	if _, err := CreateAccount(testCtx(db), AccountInput{Name: "Card", Kind: models.AccountKindCreditCard, ContributionTypeID: &tfsa.ID}, nil, time.Now()); !errors.As(err, &validation) {
+	if _, err := CreateAccount(testCtx(db), AccountInput{Name: "Card", Kind: AccountKindCreditCard, ContributionTypeID: &tfsa.ID}, nil, time.Now()); !errors.As(err, &validation) {
 		t.Fatalf("expected liability with contribution type to be rejected, got %v", err)
 	}
-	account := mustAccount(t, db, AccountInput{Name: "Chequing", Kind: models.AccountKindChequing}, nil, time.Now())
+	account := mustAccount(t, db, AccountInput{Name: "Chequing", Kind: AccountKindChequing}, nil, time.Now())
 	if _, err := CreateTransaction(testCtx(db), account.ID, TransactionInput{Amount: 0, Date: time.Now()}); !errors.As(err, &validation) {
 		t.Fatalf("expected zero amount to be rejected, got %v", err)
 	}
@@ -267,8 +265,8 @@ func TestArchiveHidesAccountAndNetWorthHistory(t *testing.T) {
 	db := setupTestDB(t)
 	chequingBalance := 2_000.0
 	cardBalance := 500.0
-	chequing := mustAccount(t, db, AccountInput{Name: "Chequing", Kind: models.AccountKindChequing}, &chequingBalance, day(2026, time.January, 1))
-	card := mustAccount(t, db, AccountInput{Name: "Visa", Kind: models.AccountKindCreditCard}, &cardBalance, day(2026, time.January, 1))
+	chequing := mustAccount(t, db, AccountInput{Name: "Chequing", Kind: AccountKindChequing}, &chequingBalance, day(2026, time.January, 1))
+	card := mustAccount(t, db, AccountInput{Name: "Visa", Kind: AccountKindCreditCard}, &cardBalance, day(2026, time.January, 1))
 	if err := SetBalances(testCtx(db), day(2026, time.February, 1), []BalanceEntry{
 		{AccountID: chequing.ID, Balance: 2_500},
 		{AccountID: card.ID, Balance: 300},
@@ -290,7 +288,7 @@ func TestArchiveHidesAccountAndNetWorthHistory(t *testing.T) {
 		t.Fatalf("history = %+v, want 1500 then 2200 with 300 liabilities", history)
 	}
 
-	if _, err := UpdateAccount(testCtx(db), card.ID, AccountInput{Name: "Visa", Kind: models.AccountKindCreditCard, Archived: true}); err != nil {
+	if _, err := UpdateAccount(testCtx(db), card.ID, AccountInput{Name: "Visa", Kind: AccountKindCreditCard, Archived: true}); err != nil {
 		t.Fatal(err)
 	}
 	active, err := ListAccounts(testCtx(db), false)
@@ -331,15 +329,15 @@ func TestArchiveHidesAccountAndNetWorthHistory(t *testing.T) {
 func TestTransactionUpdatesBalanceAtomically(t *testing.T) {
 	db := setupTestDB(t)
 	opening := 1_000.0
-	account := mustAccount(t, db, AccountInput{Name: "Savings", Kind: models.AccountKindCash}, &opening, day(2026, time.March, 1))
+	account := mustAccount(t, db, AccountInput{Name: "Savings", Kind: AccountKindCash}, &opening, day(2026, time.March, 1))
 
 	if _, err := CreateTransaction(testCtx(db), account.ID, TransactionInput{Amount: 250.5, Date: day(2026, time.March, 5), UpdateBalance: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CreateTransaction(testCtx(db), account.ID, TransactionInput{Kind: models.TransactionWithdrawal, Amount: 50.5, Date: day(2026, time.March, 5), UpdateBalance: true}); err != nil {
+	if _, err := CreateTransaction(testCtx(db), account.ID, TransactionInput{Kind: TransactionWithdrawal, Amount: 50.5, Date: day(2026, time.March, 5), UpdateBalance: true}); err != nil {
 		t.Fatal(err)
 	}
-	var cached models.Account
+	var cached Account
 	db.First(&cached, account.ID)
 	if cached.CurrentBalance != 1_200 {
 		t.Fatalf("balance = %v, want 1200", cached.CurrentBalance)
@@ -351,7 +349,7 @@ func TestTransactionUpdatesBalanceAtomically(t *testing.T) {
 		t.Fatalf("back-dated update err = %v, want validation error", err)
 	}
 	var count int64
-	db.Model(&models.AccountTransaction{}).Where("account_id = ?", account.ID).Count(&count)
+	db.Model(&AccountTransaction{}).Where("account_id = ?", account.ID).Count(&count)
 	if count != 2 {
 		t.Fatalf("transactions = %d, want 2 (rejected one rolled back)", count)
 	}

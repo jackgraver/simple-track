@@ -1,4 +1,4 @@
-package controller
+package money
 
 import (
 	"context"
@@ -8,11 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"be-simpletracker/internal/core/money/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
-
-	"github.com/gin-gonic/gin"
 )
 
 // Two-user tests for the money module: accounts,
@@ -21,7 +18,7 @@ import (
 
 func moneyAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	api := h.Router(func(g *gin.RouterGroup) { RegisterRoutes(g.Group("/money")) })
+	api := h.Module(Module)
 	return h, api
 }
 
@@ -36,14 +33,14 @@ type accountJSON struct {
 	Unused         struct{} `json:"-"`
 }
 
-func createAccount(t *testing.T, api *twousers.API, u twousers.User, body map[string]any) accountJSON {
+func postAccount(t *testing.T, api *twousers.API, u twousers.User, body map[string]any) accountJSON {
 	t.Helper()
 	var out struct{ Account accountJSON }
 	api.Do(u, http.MethodPost, "/money/accounts", body).Status(t, http.StatusCreated).JSON(t, &out)
 	return out.Account
 }
 
-func listAccounts(t *testing.T, api *twousers.API, u twousers.User) []accountJSON {
+func getAccounts(t *testing.T, api *twousers.API, u twousers.User) []accountJSON {
 	t.Helper()
 	var out struct{ Accounts []accountJSON }
 	api.Do(u, http.MethodGet, "/money/accounts?archived=true", nil).Status(t, http.StatusOK).JSON(t, &out)
@@ -68,7 +65,7 @@ func accountPath(id uint, rest string) string { return fmt.Sprintf("/money/accou
 // alicesAccount creates a brokerage account for Alice with a balance and a deposit.
 func alicesAccount(t *testing.T, h *twousers.Harness, api *twousers.API) (accountJSON, uint, uint) {
 	t.Helper()
-	acct := createAccount(t, api, h.Alice, map[string]any{
+	acct := postAccount(t, api, h.Alice, map[string]any{
 		"name": "Alice TFSA", "kind": "investment", "opening_balance": 1000, "balance_date": "2026-01-10",
 	})
 	var tx struct{ Transaction struct{ ID uint } }
@@ -86,10 +83,10 @@ func TestMoney_eachUserSeesOnlyTheirOwnAccounts(t *testing.T) {
 	h, api := moneyAPI(t)
 	alicesAccount(t, h, api)
 	// Account names are per user: Bob can have his own "Alice TFSA"-style name too.
-	createAccount(t, api, h.Bob, map[string]any{"name": "Alice TFSA", "kind": "savings", "opening_balance": 5, "balance_date": "2026-01-10"})
+	postAccount(t, api, h.Bob, map[string]any{"name": "Alice TFSA", "kind": "savings", "opening_balance": 5, "balance_date": "2026-01-10"})
 
 	for _, u := range []twousers.User{h.Alice, h.Bob} {
-		got := listAccounts(t, api, u)
+		got := getAccounts(t, api, u)
 		if len(got) != 1 || got[0].Name != "Alice TFSA" {
 			t.Fatalf("%s sees %+v, want exactly their own account", u.Username, got)
 		}
@@ -97,10 +94,10 @@ func TestMoney_eachUserSeesOnlyTheirOwnAccounts(t *testing.T) {
 			t.Fatalf("user_id is in the response: %+v", got[0])
 		}
 	}
-	if bob := listAccounts(t, api, h.Bob); bob[0].CurrentBalance != 5 {
+	if bob := getAccounts(t, api, h.Bob); bob[0].CurrentBalance != 5 {
 		t.Fatalf("Bob sees balance %v, want his own 5", bob[0].CurrentBalance)
 	}
-	if got := listAccounts(t, api, h.Admin); len(got) != 0 {
+	if got := getAccounts(t, api, h.Admin); len(got) != 0 {
 		t.Fatalf("admin sees %+v, want none: accounts are personal even for the admin", got)
 	}
 	api.Do(twousers.Anonymous, http.MethodGet, "/money/accounts", nil).Status(t, http.StatusUnauthorized)
@@ -142,7 +139,7 @@ func TestMoney_someoneElsesAccountIsNotFound(t *testing.T) {
 	}
 
 	// Nothing changed for Alice, and her own calls still work.
-	got := listAccounts(t, api, h.Alice)
+	got := getAccounts(t, api, h.Alice)
 	if len(got) != 1 || got[0].Name != "Alice TFSA" || got[0].CurrentBalance != 1000 || got[0].TotalDeposits != 250 {
 		t.Fatalf("Alice's account changed: %+v", got)
 	}
@@ -155,7 +152,7 @@ func TestMoney_someoneElsesAccountIsNotFound(t *testing.T) {
 // A forged user_id in any body is ignored: the row belongs to whoever is signed in.
 func TestMoney_createIgnoresUserIDInBody(t *testing.T) {
 	h, api := moneyAPI(t)
-	acct := createAccount(t, api, h.Bob, map[string]any{
+	acct := postAccount(t, api, h.Bob, map[string]any{
 		"name": "Sneaky", "kind": "cash", "user_id": h.Alice.ID, "opening_balance": 1, "balance_date": "2026-01-10",
 	})
 	api.Do(h.Bob, http.MethodPut, accountPath(acct.ID, "/balances"),
@@ -172,7 +169,7 @@ func TestMoney_createIgnoresUserIDInBody(t *testing.T) {
 			t.Fatalf("%s has %d rows not owned by Bob", table, wrong)
 		}
 	}
-	if got := listAccounts(t, api, h.Alice); len(got) != 0 {
+	if got := getAccounts(t, api, h.Alice); len(got) != 0 {
 		t.Fatalf("Alice sees %+v", got)
 	}
 }
@@ -180,8 +177,8 @@ func TestMoney_createIgnoresUserIDInBody(t *testing.T) {
 func TestMoney_netWorthIsPerUser(t *testing.T) {
 	h, api := moneyAPI(t)
 	alicesAccount(t, h, api) // 1000 on Jan 10
-	createAccount(t, api, h.Bob, map[string]any{"name": "Bob chequing", "kind": "chequing", "opening_balance": 40, "balance_date": "2026-01-10"})
-	createAccount(t, api, h.Bob, map[string]any{"name": "Bob card", "kind": "credit_card", "opening_balance": 15, "balance_date": "2026-01-10"})
+	postAccount(t, api, h.Bob, map[string]any{"name": "Bob chequing", "kind": "chequing", "opening_balance": 40, "balance_date": "2026-01-10"})
+	postAccount(t, api, h.Bob, map[string]any{"name": "Bob card", "kind": "credit_card", "opening_balance": 15, "balance_date": "2026-01-10"})
 
 	alice, bob := netWorth(t, api, h.Alice), netWorth(t, api, h.Bob)
 	if len(alice) != 1 || alice[0].NetWorth != 1000 || alice[0].Assets != 1000 {
@@ -203,10 +200,10 @@ func TestMoney_rlsBackstop(t *testing.T) {
 
 	err := h.Run(h.Bob, func(ctx context.Context) error {
 		db := database.From(ctx)
-		var accounts []models.Account
-		var balances []models.AccountBalance
-		var deposits []models.AccountTransaction
-		var rooms []models.ContributionRoom
+		var accounts []Account
+		var balances []AccountBalance
+		var deposits []AccountTransaction
+		var rooms []ContributionRoom
 		for _, dest := range []any{&accounts, &balances, &deposits, &rooms} {
 			if err := db.Unscoped().Find(dest).Error; err != nil { // no Owned scope
 				return err
@@ -245,7 +242,7 @@ func TestMoney_rlsBackstop(t *testing.T) {
 	}
 
 	var n int64
-	if err := h.App.Model(&models.Account{}).Count(&n).Error; err != nil {
+	if err := h.App.Model(&Account{}).Count(&n).Error; err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {
@@ -393,7 +390,7 @@ func TestMoneyCatalog_rlsBackstop(t *testing.T) {
 	}
 	// Without an identity the catalog is empty too.
 	var n int64
-	if err := h.App.Model(&models.ContributionType{}).Count(&n).Error; err != nil || n != 0 {
+	if err := h.App.Model(&ContributionType{}).Count(&n).Error; err != nil || n != 0 {
 		t.Fatalf("app role without app.user_id sees %d types (err %v)", n, err)
 	}
 }
@@ -432,9 +429,9 @@ func TestMoneyCatalog_roomIsPerUser(t *testing.T) {
 
 	// Both have an account called "TFSA" on that type; only Alice deposits.
 	for _, u := range []twousers.User{h.Alice, h.Bob} {
-		createAccount(t, api, u, map[string]any{"name": "TFSA", "kind": "investment", "contribution_type_id": tfsa.ID})
+		postAccount(t, api, u, map[string]any{"name": "TFSA", "kind": "investment", "contribution_type_id": tfsa.ID})
 	}
-	alicesTFSA := listAccounts(t, api, h.Alice)[0]
+	alicesTFSA := getAccounts(t, api, h.Alice)[0]
 	api.Do(h.Alice, http.MethodPost, accountPath(alicesTFSA.ID, "/transactions"),
 		map[string]any{"kind": "deposit", "amount": 4000, "date": fmt.Sprintf("%d-01-02", year)}).Status(t, http.StatusCreated)
 
@@ -483,7 +480,7 @@ func TestMoneyCatalog_roomIsPerUser(t *testing.T) {
 func TestMoneyCatalog_deleteRefusedWhileOthersUseIt(t *testing.T) {
 	h, api := moneyAPI(t)
 	bobs := createType(t, api, h.Bob, map[string]any{"name": "Bob's plan"})
-	createAccount(t, api, h.Bob, map[string]any{"name": "Plan account", "kind": "investment", "contribution_type_id": bobs.ID})
+	postAccount(t, api, h.Bob, map[string]any{"name": "Plan account", "kind": "investment", "contribution_type_id": bobs.ID})
 	api.Do(h.Admin, http.MethodDelete, typePath(bobs.ID, ""), nil).Status(t, http.StatusBadRequest)
 	if got := listTypes(t, api, h.Bob); len(got) != 1 {
 		t.Fatalf("type gone: %+v", got)

@@ -125,12 +125,8 @@ func (h *Harness) Run(u User, fn func(ctx context.Context) error) error {
 	return end(true)
 }
 
-// Router builds an API like cmd/server's: database.Middleware on the app pool, then
-// auth.AuthMiddleware, then the routes register adds to the group (mounted at "/").
-//
-// AuthMiddleware refuses routes with no feature rule (features.ForRoute), so the group's paths
-// must be real top-level ones (/diet, /media). For a module mounted deeper in cmd/server, use
-// RouterAt.
+// Router builds an API like cmd/server's, without a feature gate: database.Middleware on the app
+// pool, auth.AuthMiddleware, then the routes register adds at "/".
 func (h *Harness) Router(register func(g *gin.RouterGroup)) *API {
 	return h.RouterAt("", register)
 }

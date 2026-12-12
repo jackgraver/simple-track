@@ -1,15 +1,13 @@
-package service
+package money
 
 import (
 	"testing"
-
-	"be-simpletracker/internal/core/money/models"
 )
 
-func limits(rows ...[2]float64) []models.ContributionLimit {
-	out := make([]models.ContributionLimit, 0, len(rows))
+func limits(rows ...[2]float64) []ContributionLimit {
+	out := make([]ContributionLimit, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, models.ContributionLimit{Year: int(row[0]), AnnualLimit: row[1]})
+		out = append(out, ContributionLimit{Year: int(row[0]), AnnualLimit: row[1]})
 	}
 	return out
 }
@@ -167,20 +165,20 @@ func TestResolveStartYear(t *testing.T) {
 
 	cases := []struct {
 		name      string
-		input     models.ContributionType
-		room      *models.ContributionRoom
+		input     ContributionType
+		room      *ContributionRoom
 		birthYear *int
 		want      int
 		ok        bool
 	}{
-		{"eligibility from birth year", models.ContributionType{EligibilityAge: &age, Limits: tfsaLimits}, nil, &birth, 2018, true},
-		{"eligibility age needs birth year", models.ContributionType{EligibilityAge: &age, Limits: tfsaLimits}, nil, nil, 0, false},
-		{"explicit start without birth year", models.ContributionType{EligibilityAge: &age, Limits: tfsaLimits}, &models.ContributionRoom{StartYear: &start}, nil, 2020, true},
-		{"no eligibility uses first limit", models.ContributionType{Limits: tfsaLimits}, nil, nil, 2009, true},
-		{"explicit start later than eligibility", models.ContributionType{EligibilityAge: &age, Limits: tfsaLimits}, &models.ContributionRoom{StartYear: &start}, &birth, 2020, true},
-		{"cannot start before first limit", models.ContributionType{EligibilityAge: &age, Limits: tfsaLimits}, nil, intPtr(1980), 2009, true},
-		{"opening room wins", models.ContributionType{}, &models.ContributionRoom{StartYear: &start, OpeningRoomYear: &openingYear, OpeningRoom: &openingRoom}, nil, 2025, true},
-		{"nothing configured", models.ContributionType{}, nil, nil, 0, false},
+		{"eligibility from birth year", ContributionType{EligibilityAge: &age, Limits: tfsaLimits}, nil, &birth, 2018, true},
+		{"eligibility age needs birth year", ContributionType{EligibilityAge: &age, Limits: tfsaLimits}, nil, nil, 0, false},
+		{"explicit start without birth year", ContributionType{EligibilityAge: &age, Limits: tfsaLimits}, &ContributionRoom{StartYear: &start}, nil, 2020, true},
+		{"no eligibility uses first limit", ContributionType{Limits: tfsaLimits}, nil, nil, 2009, true},
+		{"explicit start later than eligibility", ContributionType{EligibilityAge: &age, Limits: tfsaLimits}, &ContributionRoom{StartYear: &start}, &birth, 2020, true},
+		{"cannot start before first limit", ContributionType{EligibilityAge: &age, Limits: tfsaLimits}, nil, intPtr(1980), 2009, true},
+		{"opening room wins", ContributionType{}, &ContributionRoom{StartYear: &start, OpeningRoomYear: &openingYear, OpeningRoom: &openingRoom}, nil, 2025, true},
+		{"nothing configured", ContributionType{}, nil, nil, 0, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

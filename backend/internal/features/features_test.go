@@ -58,40 +58,6 @@ func TestSet_coreAlwaysOn(t *testing.T) {
 	}
 }
 
-func TestForRoute(t *testing.T) {
-	cases := map[string]struct {
-		key Key
-		ok  bool
-	}{
-		"/diet":                    {Diet, true},
-		"/diet/logs/:id":           {Diet, true},
-		"/tracking/water/presets":  {Diet, true},
-		"/tracking/grocery":        {Grocery, true},
-		"/tracking/weight/import":  {Core, true},
-		"/media/:id":               {Media, true},
-		"/money/net-worth":         {Finances, true},
-		"/workout/logs":            {Core, true},
-		"/dietary":                 {"", false}, // prefixes match whole segments only
-		"/tracking":                {"", false},
-		"/tracking/something-new":  {"", false},
-		"/brand-new-module/things": {"", false},
-	}
-	for path, want := range cases {
-		key, ok := ForRoute(path)
-		if key != want.key || ok != want.ok {
-			t.Errorf("ForRoute(%q) = %q, %v; want %q, %v", path, key, ok, want.key, want.ok)
-		}
-	}
-}
-
-func TestRouteRulesNameKnownFeatures(t *testing.T) {
-	for prefix, key := range routeRules {
-		if _, known := Lookup(key); key != Core && !known {
-			t.Errorf("routeRules[%q] = %q, not in All", prefix, key)
-		}
-	}
-}
-
 func TestOverridesRoundTrip(t *testing.T) {
 	in := Overrides{Diet: false, Media: true}
 	v, err := in.Value()
