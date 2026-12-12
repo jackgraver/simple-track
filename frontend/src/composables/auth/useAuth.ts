@@ -1,5 +1,6 @@
 import { useRouter } from "vue-router";
-import { apiClient } from "~/api/client";
+import * as authApi from "~/api/account/endpoints";
+import type { AuthResponse } from "~/api/account/types";
 import { queryClient } from "~/api/queryClient";
 import { getApiErrorMessage } from "~/api/httpError";
 import {
@@ -13,20 +14,6 @@ import {
 } from "~/composables/auth/session";
 import { clearOutbox } from "~/api/outbox";
 import { clearUserStorage, currentUserId } from "~/utils/userStorage";
-
-export interface AuthResponse {
-    username?: string;
-    environment?: string;
-    /** Enabled features (FeatureKey); see composables/auth/features.ts. */
-    features?: string[];
-    user?: {
-        ID: number;
-        username: string;
-        email?: string;
-        is_admin?: boolean;
-        profile_color?: string;
-    };
-}
 
 /** Applies a successful /auth/me, /auth/login or /auth/setup response to the session. */
 export function applyAuthResponse(data: AuthResponse): boolean {
@@ -52,7 +39,7 @@ export async function resolveAuthSession(): Promise<void> {
     if (!resolveInFlight) {
         resolveInFlight = (async () => {
             try {
-                const { data } = await apiClient.get<AuthResponse>("/auth/me");
+                const data = await authApi.fetchMe();
                 if (!applyAuthResponse(data)) markUnauthorized();
             } catch {
                 markUnauthorized();
@@ -72,7 +59,7 @@ let refreshInFlight: Promise<void> | null = null;
 export function refreshAuthSession(): Promise<void> {
     refreshInFlight ??= (async () => {
         try {
-            const { data } = await apiClient.get<AuthResponse>("/auth/me");
+            const data = await authApi.fetchMe();
             applyAuthResponse(data);
         } catch {
             // keep the current session
@@ -88,12 +75,8 @@ export function useAuth() {
 
     async function login(usernameInput: string, password: string): Promise<void> {
         try {
-            const response = await apiClient.post<AuthResponse>("/auth/login", {
-                username: usernameInput,
-                password,
-            });
-
-            if (!applyAuthResponse(response.data)) throw new Error("No user in login response");
+            const data = await authApi.login(usernameInput, password);
+            if (!applyAuthResponse(data)) throw new Error("No user in login response");
         } catch (error) {
             throw new Error(getApiErrorMessage(error, "Login failed"));
         }
@@ -101,13 +84,8 @@ export function useAuth() {
 
     async function register(usernameInput: string, password: string, email?: string): Promise<void> {
         try {
-            const response = await apiClient.post<AuthResponse>("/auth/register", {
-                username: usernameInput,
-                password,
-                email,
-            });
-
-            if (!applyAuthResponse(response.data)) throw new Error("No user in registration response");
+            const data = await authApi.register(usernameInput, password, email);
+            if (!applyAuthResponse(data)) throw new Error("No user in registration response");
         } catch (error) {
             throw new Error(getApiErrorMessage(error, "Registration failed"));
         }
@@ -116,7 +94,7 @@ export function useAuth() {
     /** Resolves false when the server didn't confirm; the session is cleared locally either way. */
     async function logout(): Promise<boolean> {
         try {
-            await apiClient.post("/auth/logout");
+            await authApi.logout();
             return true;
         } catch (error) {
             console.error("Logout error:", error);

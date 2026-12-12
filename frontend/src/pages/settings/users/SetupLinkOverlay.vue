@@ -3,7 +3,7 @@
 // anywhere readable, so closing this means generating a new link to see one again.
 import { Copy, Share2 } from "lucide-vue-next";
 import { computed } from "vue";
-import { setupLinkURL, type SetupLink } from "~/api/account/api";
+import { setupLinkURL, type SetupLink } from "~/api/account/types";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Field, Input, Overlay } from "~/shared/ui";
 

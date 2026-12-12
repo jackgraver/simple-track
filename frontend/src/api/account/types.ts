@@ -1,9 +1,16 @@
-import { apiClient, apiGET, apiPOST, apiPUT } from "~/api/client";
-import type { AuthResponse } from "~/composables/auth/useAuth";
-
-/** Saves the signed-in user's avatar colour (#rrggbb). */
-export function updateProfileColor(color: string) {
-    return apiClient.patch("/auth/me", { profile_color: color });
+/** The session payload of /auth/me, /auth/login, /auth/register and /auth/setup. */
+export interface AuthResponse {
+    username?: string;
+    environment?: string;
+    /** Enabled features (FeatureKey); see composables/auth/features.ts. */
+    features?: string[];
+    user?: {
+        ID: number;
+        username: string;
+        email?: string;
+        is_admin?: boolean;
+        profile_color?: string;
+    };
 }
 
 /** A row of the admin's user list (GET /admin/users). */
@@ -75,44 +82,6 @@ export interface AdminUsersResponse {
     users: AdminUser[];
     /** The feature registry, so the UI lists features without knowing them. */
     features: FeatureInfo[];
-}
-
-export async function fetchUsers(): Promise<AdminUsersResponse> {
-    return apiGET<AdminUsersResponse>("/admin/users");
-}
-
-export async function setUserFeature(userId: number, feature: string, value: FeatureSetting): Promise<void> {
-    await apiPUT(`/admin/users/${userId}/features/${encodeURIComponent(feature)}`, { value });
-}
-
-export async function createUser(username: string): Promise<{ link: SetupLink }> {
-    return apiPOST<{ link: SetupLink }>("/admin/users", { username });
-}
-
-export async function createSetupLink(userId: number): Promise<SetupLink> {
-    return (await apiPOST<{ link: SetupLink }>(`/admin/users/${userId}/setup-link`)).link;
-}
-
-export async function setUserDisabled(userId: number, disabled: boolean): Promise<void> {
-    await apiPOST(`/admin/users/${userId}/${disabled ? "disable" : "enable"}`);
-}
-
-export async function fetchAuthEvents(before?: number): Promise<AuthEvent[]> {
-    const params = before ? { before, limit: 50 } : { limit: 50 };
-    return (await apiGET<{ events: AuthEvent[] }>("/admin/auth-events", { params })).events;
-}
-
-export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-    await apiPOST("/auth/password", { current_password: currentPassword, new_password: newPassword });
-}
-
-/** Tokens go in the body, never in an API URL, so they stay out of request logs. */
-export async function inspectSetupLink(token: string): Promise<SetupInfo> {
-    return apiPOST<SetupInfo>("/auth/setup/inspect", { token });
-}
-
-export async function completeSetup(token: string, password: string): Promise<AuthResponse> {
-    return (await apiClient.post<AuthResponse>("/auth/setup", { token, password })).data;
 }
 
 /** The full link to text: the server only knows the path, the client knows its own origin. */

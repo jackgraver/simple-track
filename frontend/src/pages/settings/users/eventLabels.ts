@@ -1,4 +1,4 @@
-import type { AuthEvent } from "~/api/account/api";
+import type { AuthEvent } from "~/api/account/types";
 
 const labels: Record<string, string> = {
     login_ok: "Signed in",
