@@ -24,10 +24,8 @@ const icons = { ChevronsUpDown, Copy, LogOut, MoreVertical, Pencil, Trash2, User
 export const AccountRow: Story = {
     parameters: {
         a11y: {
-            // Reka hides the page behind the open menu and traps focus in it. The checked item's
-            // accent on accent-soft is a known token gap (shared/ui/tokens.test.ts KNOWN_GAPS).
+            // Reka hides the page behind the open menu and traps focus in it.
             config: { rules: [{ id: "aria-hidden-focus", enabled: false }] },
-            context: { exclude: ['[data-state="checked"]'] },
         },
     },
     render: () => ({
