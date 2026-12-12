@@ -2,7 +2,8 @@
 import { getApiErrorMessage } from '~/api/httpError';
 import { computed, ref, watch } from 'vue';
 import { Button, Card, ErrorState, Page, Skeleton, useDelayedFlag } from '~/shared/ui';
-import { useProfile, useSaveProfile } from '~/api/tracking/queries';
+import { useProfile } from '~/api/tracking/queries';
+import { useSaveProfile } from '~/api/tracking/mutations';
 import { toast } from '~/composables/toast/useToast';
 import BodyProfileForm from './BodyProfileForm.vue';
 

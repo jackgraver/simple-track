@@ -15,5 +15,8 @@ export const trackingKeys = {
         deleteWater: ['tracking', 'mutation', 'water-delete'] as const,
         saveWeight: ['tracking', 'mutation', 'weight-save'] as const,
         saveSteps: ['tracking', 'mutation', 'steps-save'] as const,
+        groceryCreate: ['tracking', 'grocery', 'create'] as const,
+        groceryComplete: ['tracking', 'grocery', 'complete'] as const,
+        groceryMoveToBottom: ['tracking', 'grocery', 'move-to-bottom'] as const,
     },
 };

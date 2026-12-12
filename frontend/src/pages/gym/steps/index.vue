@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref } from "vue";
-import { useStepLogs, useSaveSteps } from "~/api/tracking/queries";
+import { useStepLogs } from "~/api/tracking/queries";
+import { useSaveSteps } from "~/api/tracking/mutations";
 import {
     dayOffsetFromYmd,
     formatDateLong,

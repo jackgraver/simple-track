@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { getApiErrorMessage } from "~/api/httpError";
 import { ref } from "vue";
-import { useImportWeightCsv } from "~/api/tracking/queries";
+import { useImportWeightCsv } from "~/api/tracking/mutations";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Textarea } from "~/shared/ui";
 

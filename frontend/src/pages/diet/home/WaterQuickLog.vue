@@ -2,7 +2,8 @@
 import { useRouter } from "vue-router";
 import { List as ListIcon, Plus } from "lucide-vue-next";
 import { newClientId } from "~/api/ids";
-import { useDrinkSizePresets, useSaveWater } from "~/api/tracking/queries";
+import { useDrinkSizePresets } from "~/api/tracking/queries";
+import { useSaveWater } from "~/api/tracking/mutations";
 import type { DrinkSizePreset } from "~/api/tracking/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";

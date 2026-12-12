@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { getApiErrorMessage } from "~/api/httpError";
 import { computed, nextTick, onMounted, ref, useTemplateRef } from "vue";
-import {
-    useCreateGroceryItems,
-    useParseGroceryList,
-} from "~/api/tracking/queries";
+import { useCreateGroceryItems, useParseGroceryList } from "~/api/tracking/mutations";
 import { toast } from "~/composables/toast/useToast";
 import { Badge, Button, Checkbox, Input, List, ListRow, Textarea } from "~/shared/ui";
 

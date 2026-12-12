@@ -2,12 +2,12 @@
 import { getApiErrorMessage } from "~/api/httpError";
 import { computed, ref, watch } from "vue";
 import type { DrinkSizePreset } from "~/api/tracking/types";
+import { useDrinkSizePresets } from "~/api/tracking/queries";
 import {
     useCreateDrinkSizePreset,
     useDeleteDrinkSizePreset,
-    useDrinkSizePresets,
     useUpdateDrinkSizePreset,
-} from "~/api/tracking/queries";
+} from "~/api/tracking/mutations";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";

@@ -7,7 +7,7 @@ import { trackingKeys } from "./keys";
 import type { GroceryItem } from "./types";
 
 const api = vi.hoisted(() => ({ createGroceryItem: vi.fn(), completeGroceryItem: vi.fn() }));
-vi.mock("~/api/tracking/api", () => api);
+vi.mock("~/api/tracking/endpoints", () => api);
 vi.mock("~/composables/toast/useToast", () => ({ toast: { push: vi.fn() } }));
 const qcRef = vi.hoisted(() => ({ qc: null as unknown }));
 vi.mock("@tanstack/vue-query", async (orig) => ({
@@ -15,7 +15,7 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
     useQueryClient: () => qcRef.qc,
 }));
 
-import { useCompleteGroceryItem, useCreateGroceryItem } from "./queries";
+import { useCompleteGroceryItem, useCreateGroceryItem } from "./mutations";
 
 const row = (ID: number, name: string, client_id?: string): GroceryItem => ({ ID, name, completed_at: null, client_id });
 const flush = () => vi.advanceTimersByTimeAsync(0);

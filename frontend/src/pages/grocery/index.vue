@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from "vue";
+import { useGroceryItems, useGrocerySuggestions } from "~/api/tracking/queries";
 import {
     useCompleteGroceryItem,
     useCreateGroceryItem,
-    useGroceryItems,
-    useGrocerySuggestions,
     useMoveGroceryItemToBottom,
-} from "~/api/tracking/queries";
+} from "~/api/tracking/mutations";
 import { newClientId } from "~/api/ids";
 import type { GroceryItem } from "~/api/tracking/types";
-import { isTempGroceryId } from "~/api/tracking/groceryCache";
+import { isTempGroceryId } from "~/api/tracking/cache/grocery";
 import { ClipboardList } from "lucide-vue-next";
 import { Button, ErrorState, Input, Page, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import GroceryRow from "./GroceryRow.vue";

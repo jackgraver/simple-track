@@ -12,7 +12,7 @@ import {
     revertMoveToBottom,
     tempGroceryId,
     groceryPathRef,
-} from "./groceryCache";
+} from "./grocery";
 
 const item = (ID: number, name: string, client_id?: string): GroceryItem => ({ ID, name, completed_at: null, client_id });
 const base = [item(1, "milk"), item(2, "eggs"), item(3, "bread")];

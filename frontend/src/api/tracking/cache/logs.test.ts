@@ -13,7 +13,7 @@ import {
     saveWeightPatch,
     tempWaterId,
     type AddWaterVars,
-} from "./patches";
+} from "./logs";
 
 const w = (ID: number, oz: number, client_id?: string): WaterLog => ({ ID, date: "2026-11-22", amount_oz: oz, preset_id: null, client_id });
 const add = (id: string, oz = 16): AddWaterVars => ({ client_id: id, date: "2026-11-22", amountOz: oz });

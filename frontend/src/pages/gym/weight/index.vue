@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref, watch } from "vue";
-import {
-    latestWeightLbs,
-    useSaveWeight,
-    useWeightLogs,
-} from "~/api/tracking/queries";
+import { latestWeightLbs, useWeightLogs } from "~/api/tracking/queries";
+import { useSaveWeight } from "~/api/tracking/mutations";
 import {
     dayOffsetFromYmd,
     formatDateLong,
