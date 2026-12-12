@@ -14,7 +14,7 @@ import (
 type Module struct {
 	Prefix string
 	// Feature gates every route; features.Core for always-on.
-	Feature features.Key
+	Feature  features.Key
 	Register func(g *gin.RouterGroup)
 }
 

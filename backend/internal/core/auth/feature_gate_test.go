@@ -54,21 +54,35 @@ func TestGate_featureOffRefusesItsRoutes(t *testing.T) {
 	user := insertUser(t, db, "first", false)
 	tok := tokenFor(t, user)
 
-	if code, _ := serveRoute(t, features.Finances, "/money/accounts", tok); code != http.StatusOK {
-		t.Fatalf("defaults: /money status %d, want 200", code)
+	if code, _ := serveRoute(t, features.Media, "/media/stats", tok); code != http.StatusOK {
+		t.Fatalf("defaults: /media status %d, want 200", code)
 	}
 
 	// Takes effect on the next request: the row is read every time, the token is unchanged.
-	setOverrides(t, db, user, features.Overrides{features.Finances: false})
-	code, body := serveRoute(t, features.Finances, "/money/accounts", tok)
-	if code != http.StatusForbidden || body.Code != FeatureDisabledCode || body.Feature != string(features.Finances) {
-		t.Fatalf("finances off: status %d body %+v, want 403 %s finances", code, body, FeatureDisabledCode)
+	setOverrides(t, db, user, features.Overrides{features.Media: false})
+	code, body := serveRoute(t, features.Media, "/media/stats", tok)
+	if code != http.StatusForbidden || body.Code != FeatureDisabledCode || body.Feature != string(features.Media) {
+		t.Fatalf("media off: status %d body %+v, want 403 %s media", code, body, FeatureDisabledCode)
 	}
 	if code, _ := serveRoute(t, features.Diet, "/diet/plans", tok); code != http.StatusOK {
 		t.Fatalf("other features unaffected: /diet status %d, want 200", code)
 	}
 	if code, _ := serveRoute(t, features.Core, "/workout/logs", tok); code != http.StatusOK {
 		t.Fatalf("core is always on: /workout status %d, want 200", code)
+	}
+}
+
+func TestGate_financesOffByDefault(t *testing.T) {
+	t.Setenv("APP_ENV", "prod")
+	db := setupUsers(t)
+	user := insertUser(t, db, "first", false)
+	tok := tokenFor(t, user)
+	if code, _ := serveRoute(t, features.Finances, "/money/accounts", tok); code != http.StatusForbidden {
+		t.Fatalf("defaults: /money status %d, want 403", code)
+	}
+	setOverrides(t, db, user, features.Overrides{features.Finances: true})
+	if code, _ := serveRoute(t, features.Finances, "/money/accounts", tok); code != http.StatusOK {
+		t.Fatalf("finances switched on: /money status %d, want 200", code)
 	}
 }
 
