@@ -49,8 +49,14 @@ func attachPlanBlocks(ctx context.Context, plan *models.WorkoutPlan) error {
 		return err
 	}
 	blockOf := make(map[uint]uint, len(rows))
+	frequencyOf := make(map[uint]models.Frequency, len(rows))
 	for _, r := range rows {
 		blockOf[r.ExerciseID] = *r.BlockID
+		frequencyOf[r.ExerciseID] = r.Frequency
+	}
+	for i := range plan.Exercises {
+		f := frequencyOf[plan.Exercises[i].ID]
+		plan.Exercises[i].Frequency = &f
 	}
 	index := make(map[uint]int, len(blocks))
 	for i := range blocks {
@@ -96,8 +102,11 @@ type NewPlanBlock struct {
 	CardioMinutes *int
 	// Position inserts the block there (0 = first); nil or past the end appends.
 	Position *int
-	// ExerciseIDs fill a lifts block in this order (used to undo a delete).
-	ExerciseIDs []uint
+	// ExerciseIDs fill a lifts block in this order (used to undo a delete), each with its
+	// ExerciseFrequency if listed there.
+	ExerciseIDs       []uint
+	ExerciseFrequency map[uint]models.Frequency
+	Frequency         models.Frequency
 }
 
 // CreatePlanBlock inserts a block into the caller's plan, shifting later blocks down.
@@ -134,12 +143,13 @@ func CreatePlanBlock(ctx context.Context, planID uint, in NewPlanBlock) (models.
 			MobilityItems: in.MobilityItems,
 			CardioType:    in.CardioType,
 			CardioMinutes: in.CardioMinutes,
+			Frequency:     in.Frequency,
 		}
 		if err := tx.Omit(clause.Associations).Create(&block).Error; err != nil {
 			return err
 		}
 		for i, eid := range in.ExerciseIDs {
-			if err := insertPlanExercise(ctx, tx, planID, block.ID, eid, i); err != nil {
+			if err := insertPlanExercise(ctx, tx, planID, block.ID, eid, i, frequencyOr(in.ExerciseFrequency, eid)); err != nil {
 				return err
 			}
 		}
@@ -148,7 +158,7 @@ func CreatePlanBlock(ctx context.Context, planID uint, in NewPlanBlock) (models.
 	return block, err
 }
 
-func insertPlanExercise(ctx context.Context, tx *gorm.DB, planID, blockID, exerciseID uint, order int) error {
+func insertPlanExercise(ctx context.Context, tx *gorm.DB, planID, blockID, exerciseID uint, order int, frequency models.Frequency) error {
 	if err := tx.Select("id").First(&models.Exercise{}, exerciseID).Error; err != nil {
 		return err
 	}
@@ -165,7 +175,21 @@ func insertPlanExercise(ctx context.Context, tx *gorm.DB, planID, blockID, exerc
 		ExerciseID:    exerciseID,
 		BlockID:       &blockID,
 		DisplayOrder:  order,
+		Frequency:     frequency,
 	}).Error
+}
+
+func frequencyOr(byExercise map[uint]models.Frequency, exerciseID uint) models.Frequency {
+	if f, ok := byExercise[exerciseID]; ok {
+		return f
+	}
+	return models.EverySession
+}
+
+func UpdatePlanExerciseFrequency(ctx context.Context, planID, blockID, exerciseID uint, f models.Frequency) error {
+	return database.Affected(database.From(ctx).Model(&models.WorkoutPlanExercise{}).Scopes(database.Owned(ctx)).
+		Where("workout_plan_id = ? AND block_id = ? AND exercise_id = ?", planID, blockID, exerciseID).
+		Updates(map[string]any{"every_n": f.EveryN, "every_offset": f.EveryOffset}))
 }
 
 // FindPlanBlock returns one block of the caller's plan.
@@ -206,6 +230,18 @@ func DeletePlanBlock(ctx context.Context, planID, blockID uint) (models.WorkoutP
 				Joins("INNER JOIN workout_plan_exercises AS wpe ON wpe.exercise_id = exercises.id AND wpe.block_id = ? AND wpe.user_id = ?", blockID, uid).
 				Order("wpe.display_order ASC").Find(&block.Exercises).Error; err != nil {
 				return err
+			}
+			var rows []models.WorkoutPlanExercise
+			if err := tx.Scopes(database.Owned(ctx)).Where("block_id = ?", blockID).Find(&rows).Error; err != nil {
+				return err
+			}
+			frequencyOf := make(map[uint]models.Frequency, len(rows))
+			for _, r := range rows {
+				frequencyOf[r.ExerciseID] = r.Frequency
+			}
+			for i := range block.Exercises {
+				f := frequencyOf[block.Exercises[i].ID]
+				block.Exercises[i].Frequency = &f
 			}
 		}
 		if err := dropUntouchedCopies(ctx, tx, blockID); err != nil {
@@ -327,7 +363,7 @@ func AddExerciseToPlanBlock(ctx context.Context, planID, blockID, exerciseID uin
 			Where("block_id = ?", blockID).Count(&count).Error; err != nil {
 			return err
 		}
-		return insertPlanExercise(ctx, tx, planID, blockID, exerciseID, int(count))
+		return insertPlanExercise(ctx, tx, planID, blockID, exerciseID, int(count), models.EverySession)
 	})
 }
 

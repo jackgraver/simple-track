@@ -116,7 +116,9 @@ type Exercise struct {
 	// CanEdit is true when the caller may change the shared exercise (its creator or the admin).
 	CanEdit bool `gorm:"-" json:"can_edit"`
 	// Score is the search rank (internal/search) when the list answers a text query.
-	Score        float64       `gorm:"-" json:"score,omitempty"`
+	Score float64 `gorm:"-" json:"score,omitempty"`
+	// Frequency is how often the exercise comes up in the plan it was loaded for (workout_plan_exercises).
+	Frequency    *Frequency    `gorm:"-" json:"frequency,omitempty"`
 	WorkoutPlans []WorkoutPlan `gorm:"many2many:workout_plan_exercises;" json:"workout_plans"`
 }
 
