@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"be-simpletracker/internal/core/auth/features"
+	"be-simpletracker/internal/features"
 )
 
 func featureList(t *testing.T, r resp) []string {

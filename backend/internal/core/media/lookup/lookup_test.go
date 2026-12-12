@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"be-simpletracker/internal/core/media/models"
+	"be-simpletracker/internal/core/media/mediatype"
 )
 
 // fakeAPI serves canned responses keyed by path and records requests.
@@ -50,7 +50,7 @@ func TestTMDBMovieSearchAndDetails(t *testing.T) {
 	})
 	s := testService("v3key", srv.URL)
 
-	results, err := s.Search(context.Background(), models.MediaTypeMovie, "heat")
+	results, err := s.Search(context.Background(), mediatype.Movie, "heat")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestTMDBTVDetailsAndBearerToken(t *testing.T) {
 
 func TestTMDBWithoutKeyIsNotConfigured(t *testing.T) {
 	s := testService("", "http://unused.invalid")
-	if _, err := s.Search(context.Background(), models.MediaTypeTV, "wire"); !errors.Is(err, ErrNotConfigured) {
+	if _, err := s.Search(context.Background(), mediatype.TV, "wire"); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("expected ErrNotConfigured, got %v", err)
 	}
 }
@@ -133,7 +133,7 @@ func TestAniListMangaUsesAuthorsAndChapters(t *testing.T) {
 	s := testService("", srv.URL)
 	s.AniListURL = srv.URL
 
-	results, err := s.Search(context.Background(), models.MediaTypeComic, "one piece")
+	results, err := s.Search(context.Background(), mediatype.Comic, "one piece")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestITunesPodcastHasNoReleaseYear(t *testing.T) {
 			"artworkUrl600":"https://m.test/600x600bb.jpg","primaryGenreName":"History","trackCount":13,"releaseDate":"2026-07-31T18:02:00Z"}]}`,
 	})
 	s := testService("", srv.URL)
-	results, err := s.Search(context.Background(), models.MediaTypePodcast, "hardcore history")
+	results, err := s.Search(context.Background(), mediatype.Podcast, "hardcore history")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestJoinLimitDedupesCaseAndHyphens(t *testing.T) {
 
 func TestUnsupportedAndUpstreamErrors(t *testing.T) {
 	s := testService("", "http://unused.invalid")
-	if _, err := s.Search(context.Background(), models.MediaTypeGame, "zelda"); !errors.Is(err, ErrUnsupported) {
+	if _, err := s.Search(context.Background(), mediatype.Game, "zelda"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
 	if _, err := s.Details(context.Background(), "nope", "1"); !errors.Is(err, ErrUnsupported) {
@@ -189,10 +189,10 @@ func TestUnsupportedAndUpstreamErrors(t *testing.T) {
 	}))
 	defer srv.Close()
 	s = testService("", srv.URL)
-	if _, err := s.Search(context.Background(), models.MediaTypeBook, "x"); !errors.Is(err, ErrUpstream) || !strings.Contains(Detail(err), "500") {
+	if _, err := s.Search(context.Background(), mediatype.Book, "x"); !errors.Is(err, ErrUpstream) || !strings.Contains(Detail(err), "500") {
 		t.Fatalf("expected ErrUpstream with status, got %v", err)
 	}
-	if res, err := s.Search(context.Background(), models.MediaTypeBook, "   "); err != nil || len(res) != 0 {
+	if res, err := s.Search(context.Background(), mediatype.Book, "   "); err != nil || len(res) != 0 {
 		t.Fatalf("blank query should return no results, got %v %v", res, err)
 	}
 }
@@ -202,7 +202,7 @@ func TestTransportErrorHasNoAPIKey(t *testing.T) {
 	base := srv.URL
 	srv.Close() // connection refused
 	svc := testService("secretkey123", base)
-	_, err := svc.Search(context.Background(), models.MediaTypeMovie, "heat")
+	_, err := svc.Search(context.Background(), mediatype.Movie, "heat")
 	if !errors.Is(err, ErrUpstream) {
 		t.Fatalf("want ErrUpstream, got %v", err)
 	}
@@ -219,7 +219,7 @@ func TestUpstreamBodyNotEchoed(t *testing.T) {
 		io.WriteString(w, "internal secret upstream body")
 	}))
 	defer srv.Close()
-	_, err := testService("k", srv.URL).Search(context.Background(), models.MediaTypeBook, "dune")
+	_, err := testService("k", srv.URL).Search(context.Background(), mediatype.Book, "dune")
 	if !errors.Is(err, ErrUpstream) {
 		t.Fatalf("want ErrUpstream, got %v", err)
 	}

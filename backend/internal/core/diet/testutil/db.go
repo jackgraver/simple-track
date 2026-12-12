@@ -1,12 +1,13 @@
 package testutil
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/diet/models"
-	"be-simpletracker/internal/database"
 	"context"
 	"testing"
 	"time"
+
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/diet"
+	"be-simpletracker/internal/database"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -34,26 +35,26 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	if err := db.AutoMigrate(
-		&models.Plan{},
-		&models.DietDay{},
-		&models.Meal{},
-		&models.MealItem{},
-		&models.SavedMeal{},
-		&models.SavedMealItem{},
-		&models.PlannedMeal{},
-		&models.DayLog{},
-		&models.Food{},
-		&models.CompositeFood{},
-		&models.CompositeFoodItem{},
+		&diet.Plan{},
+		&diet.DietDay{},
+		&diet.Meal{},
+		&diet.MealItem{},
+		&diet.SavedMeal{},
+		&diet.SavedMealItem{},
+		&diet.PlannedMeal{},
+		&diet.DayLog{},
+		&diet.Food{},
+		&diet.CompositeFood{},
+		&diet.CompositeFoodItem{},
 	); err != nil {
 		t.Fatal(err)
 	}
 	return db
 }
 
-func SeedPlan(t *testing.T, db *gorm.DB, name string) models.Plan {
+func SeedPlan(t *testing.T, db *gorm.DB, name string) diet.Plan {
 	t.Helper()
-	p := models.Plan{
+	p := diet.Plan{
 		Owner:    owner,
 		Name:     name,
 		Calories: 2000,
@@ -68,7 +69,7 @@ func SeedPlan(t *testing.T, db *gorm.DB, name string) models.Plan {
 	return p
 }
 
-func SeedFood(t *testing.T, db *gorm.DB, name string, macros models.Food) models.Food {
+func SeedFood(t *testing.T, db *gorm.DB, name string, macros diet.Food) diet.Food {
 	t.Helper()
 	f := macros
 	f.CreatedBy = UserID
@@ -81,9 +82,9 @@ func SeedFood(t *testing.T, db *gorm.DB, name string, macros models.Food) models
 	return f
 }
 
-func SeedDay(t *testing.T, db *gorm.DB, date time.Time, planID uint) models.DietDay {
+func SeedDay(t *testing.T, db *gorm.DB, date time.Time, planID uint) diet.DietDay {
 	t.Helper()
-	d := models.DietDay{
+	d := diet.DietDay{
 		Owner:  owner,
 		Date:   date,
 		PlanID: planID,
@@ -94,12 +95,12 @@ func SeedDay(t *testing.T, db *gorm.DB, date time.Time, planID uint) models.Diet
 	return d
 }
 
-func SeedMeal(t *testing.T, db *gorm.DB, name string, foodID uint, amount float32) models.Meal {
+func SeedMeal(t *testing.T, db *gorm.DB, name string, foodID uint, amount float32) diet.Meal {
 	t.Helper()
-	m := models.Meal{
+	m := diet.Meal{
 		Owner: owner,
 		Name:  name,
-		Items: []models.MealItem{{
+		Items: []diet.MealItem{{
 			Owner:  owner,
 			FoodID: foodID,
 			Amount: amount,
@@ -111,12 +112,12 @@ func SeedMeal(t *testing.T, db *gorm.DB, name string, foodID uint, amount float3
 	return m
 }
 
-func SeedSavedMeal(t *testing.T, db *gorm.DB, name string, foodID uint) models.SavedMeal {
+func SeedSavedMeal(t *testing.T, db *gorm.DB, name string, foodID uint) diet.SavedMeal {
 	t.Helper()
-	sm := models.SavedMeal{
+	sm := diet.SavedMeal{
 		Owner: owner,
 		Name:  name,
-		Items: []models.SavedMealItem{{
+		Items: []diet.SavedMealItem{{
 			Owner:  owner,
 			FoodID: foodID,
 			Amount: 1,
@@ -128,18 +129,18 @@ func SeedSavedMeal(t *testing.T, db *gorm.DB, name string, foodID uint) models.S
 	return sm
 }
 
-func SeedDayLog(t *testing.T, db *gorm.DB, dayID, mealID uint) models.DayLog {
+func SeedDayLog(t *testing.T, db *gorm.DB, dayID, mealID uint) diet.DayLog {
 	t.Helper()
-	dl := models.DayLog{Owner: owner, DayID: dayID, MealID: mealID}
+	dl := diet.DayLog{Owner: owner, DayID: dayID, MealID: mealID}
 	if err := db.Create(&dl).Error; err != nil {
 		t.Fatal(err)
 	}
 	return dl
 }
 
-func SeedPlannedMeal(t *testing.T, db *gorm.DB, dayID, mealID uint, order int, logged bool) models.PlannedMeal {
+func SeedPlannedMeal(t *testing.T, db *gorm.DB, dayID, mealID uint, order int, logged bool) diet.PlannedMeal {
 	t.Helper()
-	pm := models.PlannedMeal{
+	pm := diet.PlannedMeal{
 		Owner:        owner,
 		DayID:        dayID,
 		MealID:       mealID,
@@ -156,8 +157,8 @@ func Today() time.Time {
 	return clock.ZerodTime(0)
 }
 
-func DefaultMacros() models.Food {
-	return models.Food{
+func DefaultMacros() diet.Food {
+	return diet.Food{
 		Calories: 100,
 		Protein:  10,
 		Fiber:    2,
@@ -167,9 +168,9 @@ func DefaultMacros() models.Food {
 }
 
 // SeedPlannedFromSaved is an unlogged planned meal that came from a saved meal.
-func SeedPlannedFromSaved(t *testing.T, db *gorm.DB, dayID, mealID, savedMealID uint) models.PlannedMeal {
+func SeedPlannedFromSaved(t *testing.T, db *gorm.DB, dayID, mealID, savedMealID uint) diet.PlannedMeal {
 	t.Helper()
-	pm := models.PlannedMeal{Owner: owner, DayID: dayID, MealID: mealID, SavedMealID: &savedMealID}
+	pm := diet.PlannedMeal{Owner: owner, DayID: dayID, MealID: mealID, SavedMealID: &savedMealID}
 	if err := db.Create(&pm).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,7 @@
 // (docs/ARCHITECTURE.md "Rules for new code": Alice's data, Bob's token).
 //
 //	h := twousers.New(t)                       // skipped without TEST_DATABASE_URL (fails in CI)
-//	api := h.Router(func(g *gin.RouterGroup) { water.RegisterWaterRoutes(g.Group("/water")) })
+//	api := h.Router(func(g *gin.RouterGroup) { water.Register(g.Group("/water")) })
 //	res := api.Do(h.Alice, "POST", "/water/presets", map[string]any{"name": "Cup", "amount_oz": 8})
 //	res.Status(t, 200)
 //	api.Do(h.Bob, "GET", "/water/presets", nil)   // Bob sees an empty list
@@ -26,10 +26,10 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/core/auth"
-	"be-simpletracker/internal/core/auth/features"
 	authm "be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
+	"be-simpletracker/internal/features"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -130,12 +130,8 @@ func (h *Harness) Run(u User, fn func(ctx context.Context) error) error {
 	return end(true)
 }
 
-// Router builds an API like cmd/server's: database.Middleware on the app pool, then
-// auth.AuthMiddleware, then the routes register adds to the group (mounted at "/").
-//
-// AuthMiddleware refuses routes with no feature rule (features.ForRoute), so the group's paths
-// must be real top-level ones (/diet, /media). For a module mounted deeper in cmd/server, use
-// RouterAt.
+// Router builds an API like cmd/server's, without a feature gate: database.Middleware on the app
+// pool, auth.AuthMiddleware, then the routes register adds at "/".
 func (h *Harness) Router(register func(g *gin.RouterGroup)) *API {
 	return h.RouterAt("", register)
 }
@@ -148,16 +144,6 @@ func (h *Harness) RouterAt(prefix string, register func(g *gin.RouterGroup)) *AP
 	r.Use(gin.Recovery(), database.Middleware(h.App))
 	register(r.Group(prefix+"/", auth.AuthMiddleware(h.App)))
 	return &API{t: h.t, engine: r, prefix: prefix}
-}
-
-// Engine is Router for modules that register on the engine itself and take the auth middleware
-// as an argument (workout.RegisterRoutes): same stack, the routes keep their own paths.
-func (h *Harness) Engine(register func(r *gin.Engine, authMiddleware gin.HandlerFunc)) *API {
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
-	r.Use(gin.Recovery(), database.Middleware(h.App))
-	register(r, auth.AuthMiddleware(h.App))
-	return &API{t: h.t, engine: r}
 }
 
 // API sends requests to a Router.

@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
-
 	authm "be-simpletracker/internal/core/auth/models"
-	dietm "be-simpletracker/internal/core/diet/models"
+	dietm "be-simpletracker/internal/core/diet"
 	workm "be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/database"
+
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 // Username and Password of the seeded login (the same as the dev stack's devuser).

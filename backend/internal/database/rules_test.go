@@ -23,7 +23,7 @@ import (
 // chain: gorm would also write whatever nested structs the value carries (a food inside a saved
 // meal item). Sites that predate the rule; each module's C lane converts its own.
 var createWithAssociationsAllowed = map[string]int{
-	"internal/core/auth/repository/user_repository.go": 1, // C6 (users: no associations)
+	"internal/core/auth/user_repository.go": 1, // C6 (users: no associations)
 }
 
 // Advisory locks taken without LockKey: C2 and C3 move them to database.XactLock.
@@ -33,7 +33,7 @@ var rawAdvisoryLockAllowed = map[string]int{}
 // relation needs Preload("X", database.Owned(ctx)) (or a func applying it). Shared catalog
 // relations need none.
 var barePreloadAllowed = map[string]int{
-	"internal/utils/query_helper.go": 1, // generic helper; callers pass catalog relations
+	"internal/api/query/list.go": 1, // generic helper; callers pass catalog relations
 }
 
 var catalogRelations = map[string]bool{"Exercise": true, "Food": true, "MediaItem": true, "ContributionType": true}
@@ -47,11 +47,11 @@ var ownerFieldWriteAllowed = map[string]int{
 	// user_id names the account a link or event is about (often not the caller: an admin acts on
 	// someone else, a failed login has no caller), so the Owner hook can't stamp it. RLS guards
 	// them instead.
-	"internal/core/auth/auth_api.go":                 1,
-	"internal/core/auth/controller/account_route.go": 1,
-	"internal/core/auth/controller/auth_route.go":    2,
-	"internal/core/auth/services/account_service.go": 11,
-	"internal/core/auth/services/auth_service.go":    3,
+	"internal/core/auth/auth_api.go":        1,
+	"internal/core/auth/account_route.go":   1,
+	"internal/core/auth/auth_route.go":      2,
+	"internal/core/auth/account_service.go": 11,
+	"internal/core/auth/auth_service.go":    3,
 }
 
 var (
@@ -69,7 +69,7 @@ type goFile struct {
 	fset *token.FileSet
 }
 
-// requestCode parses the non-test Go files under internal/core and internal/utils (the same
+// requestCode parses the non-test Go files under internal/core and internal/api (the same
 // scope as TestRequestCodeUsesFrom), testutil packages excluded.
 func requestCode(t *testing.T, root string) []goFile {
 	t.Helper()

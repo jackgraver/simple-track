@@ -1,23 +1,16 @@
 package media
 
 import (
-	"be-simpletracker/internal/core/media/controller"
 	"be-simpletracker/internal/core/media/lookup"
 	"be-simpletracker/internal/env"
 
 	"github.com/gin-gonic/gin"
 )
 
-type Handler struct{}
-
-func NewHandler() *Handler {
-	return &Handler{}
-}
-
-func (h *Handler) RegisterRoutes(router *gin.Engine, authMiddleware gin.HandlerFunc) {
+func Register(group *gin.RouterGroup) {
 	lookupService := lookup.NewService(env.OptionalString("TMDB_API_KEY"))
 	applyLookupURLOverrides(lookupService)
-	controller.RegisterMediaRoutes(router.Group("/media", authMiddleware), lookupService)
+	registerRoutes(group, lookupService)
 }
 
 // applyLookupURLOverrides points the lookup sources at other servers (the e2e suite's fake

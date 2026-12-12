@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"be-simpletracker/internal/core/auth/models"
-	"be-simpletracker/internal/core/auth/services"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
 
@@ -239,7 +238,7 @@ func TestAccounts_newLinkRevokesOlder_resetSignsOutEverywhere(t *testing.T) {
 	}
 }
 
-func hashOf(token string) string { return services.HashSetupToken(token) }
+func hashOf(token string) string { return HashSetupToken(token) }
 
 func TestAccounts_adminOnly(t *testing.T) {
 	e := newAccountsEnv(t)
