@@ -33,6 +33,7 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
   test('toggle: the Edit dialog turns unilateral logging on', async ({ page, db }) => {
     await page.goto(`/gym/plans/${LEGS_PLAN}`);
     await page.getByRole('button', { name: `1 ${SQUAT.name}` }).click();
+    await page.getByRole('button', { name: 'Edit exercise', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: `Edit ${SQUAT.name}` });
     await dialog.getByRole('switch', { name: 'Unilateral' }).click();
     await dialog.getByRole('button', { name: 'Save' }).click();

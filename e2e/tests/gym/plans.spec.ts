@@ -53,9 +53,10 @@ async function expectLifts(page: Page, names: string[]) {
   await expect(lifts(page).getByRole('listitem').filter({ hasNotText: 'Add exercise' })).toHaveText(names.map((n, i) => new RegExp(`^\\s*${i + 1}\\s*${n}\\s*$`)));
 }
 
+/** Open the exercise's row in place and press one of its panel's buttons. */
 async function rowAction(page: Page, exercise: string, action: string) {
-  await page.getByRole('button', { name: `${exercise} actions` }).click();
-  await page.getByRole('menuitem', { name: action }).click();
+  await lifts(page).getByRole('button', { name: new RegExp(`^\\d+ ${exercise}$`) }).click();
+  await lifts(page).getByRole('button', { name: action, exact: true }).click();
 }
 
 async function count(db: import('pg').Client, sql: string, params: unknown[] = []): Promise<number> {
@@ -260,7 +261,7 @@ test.describe('gym plans: routine exercises', { tag: ['@gym'] }, () => {
   test('remove an exercise: only that one goes, the rest keep their order', async ({ page, db }) => {
     await openRoutine(page, LEGS, 'Legs');
     const removed = waitForApi(page, 'DELETE /workout/plans/:id/blocks/:blockId/exercises/:exerciseId');
-    await rowAction(page, 'Romanian Deadlift', 'Remove from block');
+    await rowAction(page, 'Romanian Deadlift', 'Remove');
     await expectLifts(page, ['Back Squat', 'Leg Press', 'Leg Curl']);
     await removed;
     await page.reload();
@@ -274,7 +275,7 @@ test.describe('gym plans: routine exercises', { tag: ['@gym'] }, () => {
   test('remove an exercise, then Undo: it goes back in its place', async ({ page }) => {
     await openRoutine(page, LEGS, 'Legs');
     const removed = waitForApi(page, 'DELETE /workout/plans/:id/blocks/:blockId/exercises/:exerciseId');
-    await rowAction(page, 'Romanian Deadlift', 'Remove from block');
+    await rowAction(page, 'Romanian Deadlift', 'Remove');
     await removed;
     // Undo re-adds (to the end) and then reorders back to the old position.
     const reordered = waitForApi(page, 'PUT /workout/plans/:id/blocks/:blockId/exercises/reorder');
