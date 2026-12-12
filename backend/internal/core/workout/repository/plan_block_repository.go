@@ -189,7 +189,7 @@ func frequencyOr(byExercise map[uint]models.Frequency, exerciseID uint) models.F
 func UpdatePlanExerciseFrequency(ctx context.Context, planID, blockID, exerciseID uint, f models.Frequency) error {
 	return database.Affected(database.From(ctx).Model(&models.WorkoutPlanExercise{}).Scopes(database.Owned(ctx)).
 		Where("workout_plan_id = ? AND block_id = ? AND exercise_id = ?", planID, blockID, exerciseID).
-		Updates(map[string]any{"every_n": f.EveryN, "every_offset": f.EveryOffset}))
+		Updates(map[string]any{"every_n": f.EveryN, "every_offset": f.EveryOffset, "every_unit": f.EveryUnit}))
 }
 
 // FindPlanBlock returns one block of the caller's plan.

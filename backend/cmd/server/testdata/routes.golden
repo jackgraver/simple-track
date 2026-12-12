@@ -80,6 +80,7 @@ GET     /workout/logs/month                                          core
 GET     /workout/logs/previous                                       core
 GET     /workout/logs/timing                                         core
 GET     /workout/logs/today                                          core
+GET     /workout/plans/:id/sessions                                  core
 GET     /workout/plans/all                                           core
 GET     /workout/programs                                            core
 GET     /workout/schedule                                            core

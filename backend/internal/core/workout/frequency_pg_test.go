@@ -160,3 +160,83 @@ func TestPlanItemFrequency_survivesBlockUndo(t *testing.T) {
 		t.Fatalf("undo restores both frequencies: %+v", b)
 	}
 }
+
+func TestPlanItemFrequency_weeksAndMonths(t *testing.T) {
+	h, api := workoutAPI(t)
+	squat := createExercise(t, api, h.Alice, "Squat", nil)
+	deload := createExercise(t, api, h.Alice, "Deload", nil)
+	maxTest := createExercise(t, api, h.Alice, "Max test", nil)
+	plan := newPlan(t, api, h.Alice, "Daily")
+	base := fmt.Sprintf("/workout/plans/%d", plan.ID)
+	for dow := 0; dow < 7; dow++ {
+		api.Do(h.Alice, http.MethodPost, base+"/assign-day", map[string]any{"day_of_week": dow}).Status(t, http.StatusOK)
+	}
+	_, main := addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "lifts", "label": "Main"})
+	for _, ex := range []exerciseJSON{squat, deload, maxTest} {
+		api.Do(h.Alice, http.MethodPost, fmt.Sprintf("%s/blocks/%d/exercises", base, main.ID), map[string]any{"exercise_id": ex.ID}).Status(t, http.StatusOK)
+	}
+	freq := func(ex exerciseJSON, f map[string]any, status int) {
+		t.Helper()
+		api.Do(h.Alice, http.MethodPatch, fmt.Sprintf("%s/blocks/%d/exercises/%d", base, main.ID, ex.ID), map[string]any{"frequency": f}).Status(t, status)
+	}
+	freq(deload, map[string]any{"every_n": 2, "every_offset": 0, "every_unit": "fortnight"}, http.StatusBadRequest)
+	// The week of Sunday 2026-01-04 is week 2922 since the epoch, so offset 0 of 2 puts Deload on it.
+	freq(deload, map[string]any{"every_n": 2, "every_offset": 0, "every_unit": "week"}, http.StatusOK)
+	freq(maxTest, map[string]any{"every_n": 1, "every_offset": 0, "every_unit": "month"}, http.StatusOK)
+
+	type nextJSON struct {
+		Name   string `json:"name"`
+		Unit   string `json:"every_unit"`
+		NextOn string `json:"next_on"`
+	}
+	expect := func(date, blocks, notDue string) frequencyDay {
+		t.Helper()
+		v := viewOn(t, api, h.Alice, date)
+		if got := viewSummary(v.Blocks); got != blocks {
+			t.Fatalf("%s blocks: %q, want %q", date, got, blocks)
+		}
+		var raw struct {
+			NotDue []nextJSON `json:"not_due"`
+		}
+		api.Do(h.Alice, http.MethodGet, "/workout/logs/previous?date="+date, nil).Status(t, http.StatusOK).JSON(t, &raw)
+		parts := []string{}
+		for _, it := range raw.NotDue {
+			parts = append(parts, it.Name+" "+it.Unit+" "+it.NextOn)
+		}
+		if got := strings.Join(parts, ", "); got != notDue {
+			t.Fatalf("%s not due: %q, want %q", date, got, notDue)
+		}
+		return v
+	}
+	sessions := func(date string, want string) {
+		t.Helper()
+		var info struct {
+			NextSession int     `json:"next_session"`
+			LastOn      *string `json:"last_on"`
+		}
+		api.Do(h.Alice, http.MethodGet, base+"/sessions?date="+date, nil).Status(t, http.StatusOK).JSON(t, fresh(&info))
+		last := "none"
+		if info.LastOn != nil {
+			last = *info.LastOn
+		}
+		if got := fmt.Sprintf("%d %s", info.NextSession, last); got != want {
+			t.Fatalf("sessions as of %s: %q, want %q", date, got, want)
+		}
+	}
+
+	sessions("2026-01-06", "1 none")
+	v := expect("2026-01-06", "0:lifts/Main+Squat+Deload+Max test ", "")
+	logSetInBlockOn(t, api, h.Alice, "2026-01-06", squat.ID, blockOfType(t, v, "lifts").ID, clientID(9101))
+	sessions("2026-01-06", "2 2026-01-06")
+	sessions("2026-01-08", "2 2026-01-06")
+
+	expect("2026-01-06", "0:lifts/Main+Squat(1)+Deload+Max test ", "")
+	expect("2026-01-08", "0:lifts/Main+Squat ", "Deload week 2026-01-18, Max test month 2026-02-01")
+	expect("2026-01-13", "0:lifts/Main+Squat ", "Deload week 2026-01-18, Max test month 2026-02-01")
+	expect("2026-01-19", "0:lifts/Main+Squat+Deload ", "Max test month 2026-02-01")
+	expect("2026-02-02", "0:lifts/Main+Squat+Deload+Max test ", "")
+	expect("2026-02-09", "0:lifts/Main+Squat+Max test ", "Deload week 2026-02-15")
+
+	api.Do(h.Bob, http.MethodGet, base+"/sessions?date=2026-01-06", nil).NotFound(t)
+	api.Do(h.Alice, http.MethodGet, base+"/sessions?date=soon", nil).Status(t, http.StatusBadRequest)
+}
