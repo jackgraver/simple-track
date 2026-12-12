@@ -66,7 +66,6 @@ const chart = computed<{ data: ChartData<"line">; options: ChartOptions<"line"> 
                         order: s.id === on ? 0 : 1,
                     };
                 }),
-                { label: "Goal", data: d.labels.map(() => 100), borderColor: t.success, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1.5, order: 2 },
             ],
         },
         options: {
@@ -78,7 +77,7 @@ const chart = computed<{ data: ChartData<"line">; options: ChartOptions<"line"> 
                 legend: { display: false },
                 eventMarkers: { indices: markers.value.map((m) => m.index), color: t.muted },
                 tooltip: {
-                    filter: (item) => item.raw != null && item.dataset.label !== "Goal",
+                    filter: (item) => item.raw != null,
                     callbacks: {
                         label: (item) => {
                             const name = item.dataset.label ?? "";
