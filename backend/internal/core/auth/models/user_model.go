@@ -3,7 +3,7 @@ package models
 import (
 	"time"
 
-	"be-simpletracker/internal/core/auth/features"
+	"be-simpletracker/internal/features"
 
 	"gorm.io/gorm"
 )

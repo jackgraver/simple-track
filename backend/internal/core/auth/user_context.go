@@ -3,7 +3,7 @@ package auth
 import (
 	"context"
 
-	"be-simpletracker/internal/core/auth/features"
+	"be-simpletracker/internal/features"
 
 	"github.com/gin-gonic/gin"
 )

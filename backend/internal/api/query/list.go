@@ -1,4 +1,4 @@
-package utils
+package query
 
 import (
 	"fmt"
@@ -10,25 +10,25 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// QueryParams represents parsed query parameters from HTTP requests
-type QueryParams struct {
+// Params represents parsed query parameters from HTTP requests
+type Params struct {
 	Page       int
 	PageSize   int
 	OrderBy    string
 	OrderDesc  bool
 	Filters    map[string]string // Field -> value mappings
 	ExcludeIDs []uint
-	Preloads   []string // Relations to preload, from QueryPolicy.AllowedPreloads
+	Preloads   []string // Relations to preload, from Policy.AllowedPreloads
 }
 
-type QueryPolicy struct {
+type Policy struct {
 	SortableFields   map[string]string
 	FilterableFields map[string]string
 	AllowedPreloads  map[string]string
 }
 
-func ParseQueryParams(c *gin.Context, policy QueryPolicy) (QueryParams, error) {
-	params := QueryParams{
+func ParseParams(c *gin.Context, policy Policy) (Params, error) {
+	params := Params{
 		Filters: make(map[string]string),
 	}
 
@@ -41,7 +41,7 @@ func ParseQueryParams(c *gin.Context, policy QueryPolicy) (QueryParams, error) {
 	if orderBy := c.Query("orderBy"); orderBy != "" {
 		field, ok := policy.SortableFields[orderBy]
 		if !ok {
-			return QueryParams{}, fmt.Errorf("unsupported sort field %q", orderBy)
+			return Params{}, fmt.Errorf("unsupported sort field %q", orderBy)
 		}
 		params.OrderBy = field
 	}
@@ -54,7 +54,7 @@ func ParseQueryParams(c *gin.Context, policy QueryPolicy) (QueryParams, error) {
 			if len(values) > 0 {
 				field, ok := policy.FilterableFields[key]
 				if !ok {
-					return QueryParams{}, fmt.Errorf("unsupported filter field %q", key)
+					return Params{}, fmt.Errorf("unsupported filter field %q", key)
 				}
 				params.Filters[field] = values[0]
 			}
@@ -77,7 +77,7 @@ func ParseQueryParams(c *gin.Context, policy QueryPolicy) (QueryParams, error) {
 			requested = strings.TrimSpace(requested)
 			preload, ok := policy.AllowedPreloads[requested]
 			if !ok {
-				return QueryParams{}, fmt.Errorf("unsupported preload %q", requested)
+				return Params{}, fmt.Errorf("unsupported preload %q", requested)
 			}
 			params.Preloads = append(params.Preloads, preload)
 		}
@@ -104,8 +104,8 @@ type ListResult[T any] struct {
 
 // List queries T with params' filters, excluded IDs, preloads and ordering (defaultOrderBy
 // when params has none). It returns one page when params.Page and params.PageSize are both set,
-// otherwise every matching row. Field names in params come from a QueryPolicy allowlist.
-func List[T any](db *gorm.DB, params QueryParams, defaultOrderBy string, defaultOrderDesc bool) (*ListResult[T], error) {
+// otherwise every matching row. Field names in params come from a Policy allowlist.
+func List[T any](db *gorm.DB, params Params, defaultOrderBy string, defaultOrderDesc bool) (*ListResult[T], error) {
 	q := db.Model(new(T))
 	for field, value := range params.Filters {
 		q = q.Where(clause.Eq{Column: clause.Column{Name: field}, Value: value})

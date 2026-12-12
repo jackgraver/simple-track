@@ -1,12 +1,6 @@
 package controller
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/diet/models"
-	dietrepo "be-simpletracker/internal/core/diet/repository"
-	"be-simpletracker/internal/core/diet/services"
-	"be-simpletracker/internal/search"
-	"be-simpletracker/internal/utils/apierr"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,6 +8,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/diet/models"
+	dietrepo "be-simpletracker/internal/core/diet/repository"
+	"be-simpletracker/internal/core/diet/services"
+	"be-simpletracker/internal/search"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"

@@ -6,11 +6,11 @@ import (
 	"strconv"
 	"time"
 
-	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/core/auth/services"
 	"be-simpletracker/internal/env"
+	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"

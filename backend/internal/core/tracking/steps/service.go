@@ -1,11 +1,12 @@
 package steps
 
 import (
-	"be-simpletracker/internal/core/tracking/common"
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -16,7 +17,7 @@ const defaultListLimit = 365
 // UpsertSteps sets the current user's step count for date: one row per (user, date).
 func UpsertSteps(ctx context.Context, date time.Time, stepsVal int) (*StepLog, error) {
 	if stepsVal < 0 {
-		return nil, common.Invalid("steps must be non-negative")
+		return nil, apierr.Invalid("steps must be non-negative")
 	}
 	db := database.From(ctx)
 	find := func() (*StepLog, error) {

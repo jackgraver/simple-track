@@ -1,4 +1,4 @@
-package utils
+package days
 
 import (
 	"encoding/json"
@@ -14,8 +14,8 @@ func TestDayOffsetMiddleware_missingQueryDefaultsToZero(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	var got int
 	r := gin.New()
-	r.GET("/", DayOffsetMiddleware(), func(c *gin.Context) {
-		got = GetDayOffset(c)
+	r.GET("/", OffsetMiddleware(), func(c *gin.Context) {
+		got = Offset(c)
 	})
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
@@ -23,7 +23,7 @@ func TestDayOffsetMiddleware_missingQueryDefaultsToZero(t *testing.T) {
 		t.Fatalf("status %d", w.Code)
 	}
 	if got != 0 {
-		t.Fatalf("GetDayOffset: got %d want 0", got)
+		t.Fatalf("Offset: got %d want 0", got)
 	}
 }
 
@@ -31,8 +31,8 @@ func TestDayOffsetMiddleware_validOffset(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	var got int
 	r := gin.New()
-	r.GET("/", DayOffsetMiddleware(), func(c *gin.Context) {
-		got = GetDayOffset(c)
+	r.GET("/", OffsetMiddleware(), func(c *gin.Context) {
+		got = Offset(c)
 	})
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/?offset=7", nil))
@@ -40,7 +40,7 @@ func TestDayOffsetMiddleware_validOffset(t *testing.T) {
 		t.Fatalf("status %d", w.Code)
 	}
 	if got != 7 {
-		t.Fatalf("GetDayOffset: got %d want 7", got)
+		t.Fatalf("Offset: got %d want 7", got)
 	}
 }
 
@@ -48,9 +48,9 @@ func TestDayOffsetMiddleware_invalidOffsetReturns400AndSkipsHandler(t *testing.T
 	gin.SetMode(gin.TestMode)
 	handlerRan := false
 	r := gin.New()
-	r.GET("/", DayOffsetMiddleware(), func(c *gin.Context) {
+	r.GET("/", OffsetMiddleware(), func(c *gin.Context) {
 		handlerRan = true
-		_ = GetDayOffset(c)
+		_ = Offset(c)
 	})
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/?offset=xyz", nil))
@@ -75,8 +75,8 @@ func TestDayOffsetMiddleware_dateTakesPrecedence(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	var got int
 	r := gin.New()
-	r.GET("/", DayOffsetMiddleware(), func(c *gin.Context) {
-		got = GetDayOffset(c)
+	r.GET("/", OffsetMiddleware(), func(c *gin.Context) {
+		got = Offset(c)
 	})
 	yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
 	w := httptest.NewRecorder()
@@ -85,14 +85,14 @@ func TestDayOffsetMiddleware_dateTakesPrecedence(t *testing.T) {
 		t.Fatalf("status %d", w.Code)
 	}
 	if got != 1 {
-		t.Fatalf("GetDayOffset: got %d want 1", got)
+		t.Fatalf("Offset: got %d want 1", got)
 	}
 }
 
 func TestDayOffsetMiddleware_invalidDateReturns400(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.GET("/", DayOffsetMiddleware(), func(c *gin.Context) {})
+	r.GET("/", OffsetMiddleware(), func(c *gin.Context) {})
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/?date=22-11-2026", nil))
 	if w.Code != http.StatusBadRequest {

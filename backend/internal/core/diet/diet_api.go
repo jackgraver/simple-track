@@ -1,20 +1,20 @@
 package diet
 
 import (
+	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/core/diet/controller"
-	"be-simpletracker/internal/utils"
+	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/module"
 
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterRoutes(router *gin.Engine, authMiddleware gin.HandlerFunc) {
-	RegisterGroup(router.Group("/diet", authMiddleware))
-}
+var Module = module.Module{Prefix: "/diet", Feature: features.Diet, Register: RegisterGroup}
 
-// RegisterGroup mounts the diet routes on group (already behind authentication). Tests mount it
+// RegisterGroup adds the diet routes to group (already gated, see module.Mount). Tests mount it
 // on the two-user harness's router.
 func RegisterGroup(group *gin.RouterGroup) {
-	dayOffsetMiddleware := utils.DayOffsetMiddleware()
+	dayOffsetMiddleware := days.OffsetMiddleware()
 	{
 		plans := group.Group("/plans")
 		{

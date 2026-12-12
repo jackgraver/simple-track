@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"be-simpletracker/internal/core/tracking/common"
-	"be-simpletracker/internal/utils/apierr"
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/days"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -30,7 +30,7 @@ func RegisterWaterRoutes(group *gin.RouterGroup) {
 
 func (h *handler) getWater(c *gin.Context) {
 	dateStr := c.Query("date")
-	date, err := common.ParseDateString(dateStr)
+	date, err := days.Parse(dateStr)
 	if err != nil {
 		apierr.BadRequest(c, "invalid date")
 		return
@@ -56,7 +56,7 @@ func (h *handler) postWater(c *gin.Context) {
 		apierr.BadRequest(c, "invalid body")
 		return
 	}
-	date, err := common.ParseDateString(body.Date)
+	date, err := days.Parse(body.Date)
 	if err != nil {
 		apierr.BadRequest(c, "invalid date")
 		return

@@ -11,12 +11,12 @@ import (
 
 var update = flag.Bool("update", false, "rewrite the frontend's generated feature keys")
 
-const frontendKeysFile = "../../../../../frontend/src/composables/auth/featureKeys.gen.ts"
+const frontendKeysFile = "../../../frontend/src/composables/auth/featureKeys.gen.ts"
 
 func renderFrontendKeys() string {
 	var b strings.Builder
-	b.WriteString("// Code generated from backend/internal/core/auth/features. DO NOT EDIT.\n")
-	b.WriteString("// Regenerate: cd backend && go test ./internal/core/auth/features -run TestFrontendFeatureKeys -update\n\n")
+	b.WriteString("// Code generated from backend/internal/features. DO NOT EDIT.\n")
+	b.WriteString("// Regenerate: cd backend && go test ./internal/features -run TestFrontendFeatureKeys -update\n\n")
 	b.WriteString("export const FEATURE_KEYS = [\n")
 	for _, f := range All {
 		fmt.Fprintf(&b, "    %q,\n", f.Key)

@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/features"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"

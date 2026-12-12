@@ -5,7 +5,7 @@ export type { FeatureKey };
 
 /**
  * Per-user feature toggles. The server owns them: the registry and defaults are in
- * backend/internal/core/auth/features, /auth/me sends the resolved list, and the API refuses
+ * backend/internal/features, /auth/me sends the resolved list, and the API refuses
  * (403 `feature_disabled`) any route whose feature is off. The SPA only hides what the server
  * would refuse: routes set `meta.feature`, the router guard and the nav read it.
  *

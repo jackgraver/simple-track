@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/core/auth"
-	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
+	"be-simpletracker/internal/features"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"

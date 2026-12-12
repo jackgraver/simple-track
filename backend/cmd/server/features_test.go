@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"be-simpletracker/internal/core/auth/features"
+	"be-simpletracker/internal/features"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/postgres"
@@ -24,7 +24,7 @@ func TestEveryRouteHasAFeature(t *testing.T) {
 	CreateFeatures(db, router)
 	for _, r := range router.Routes() {
 		if _, ok := features.ForRoute(r.Path); !ok {
-			t.Errorf("%s %s: no rule in features.routeRules (internal/core/auth/features)", r.Method, r.Path)
+			t.Errorf("%s %s: no rule in features.routeRules (internal/features)", r.Method, r.Path)
 		}
 	}
 }

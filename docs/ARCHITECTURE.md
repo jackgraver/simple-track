@@ -303,7 +303,7 @@ CREATE POLICY owner ON water_logs
 Per-user switches for whole modules (diet, grocery, finances, media) and for new features being
 rolled out. Gym (`/workout`, weight, steps), profile and the account pages are core: always on.
 
-- **Registry in code** (`internal/core/auth/features`): every feature with its default. The
+- **Registry in code** (`internal/features`): every feature with its default. The
   `users.feature_overrides` jsonb column (migration 0030) holds only where a user differs from the
   default, e.g. `{"finances": false}`. Changing a default in code reaches every user without an
   override for it; users explicitly set On or Off keep that. Unknown keys are ignored. Admins have
@@ -329,7 +329,7 @@ rolled out. Gym (`/workout`, weight, steps), profile and the account pages are c
   audit event.
 - Adding a feature: a `Key` and an entry in `features.All`, its route prefixes in `routeRules`,
   then regenerate the SPA's `FeatureKey` (`frontend/src/composables/auth/featureKeys.gen.ts`:
-  `go test ./internal/core/auth/features -run TestFrontendFeatureKeys -update`; the test fails
+  `go test ./internal/features -run TestFrontendFeatureKeys -update`; the test fails
   while it is stale), its paths in `router/routes.test.ts` and a `featureRoutes` group for its
   pages. Retiring one: remove all of those; leftover overrides are ignored.
 - Not handled yet: offline writes queued (`api/outbox`) for a feature switched off meanwhile get

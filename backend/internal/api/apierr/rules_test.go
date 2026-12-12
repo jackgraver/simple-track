@@ -38,7 +38,7 @@ var raw4xxErrorAllowed = map[string]int{
 	"internal/core/tracking/weight/routes.go":              1,
 	"internal/core/workout/controller/exercises_route.go":  1,
 	"internal/core/workout/controller/workoutlog_route.go": 1,
-	"internal/utils/offset_middleware.go":                  1,
+	"internal/api/days/offset.go":                          1,
 }
 
 // A request body that fails to bind is always answered with a fixed message.
@@ -67,7 +67,7 @@ func checkRawErrors(t *testing.T, pattern *regexp.Regexp, allowed map[string]int
 		}
 		rel, _ := filepath.Rel(root, path)
 		rel = filepath.ToSlash(rel)
-		if !strings.HasPrefix(rel, "internal/core/") && !strings.HasPrefix(rel, "internal/utils/") {
+		if !strings.HasPrefix(rel, "internal/core/") && !strings.HasPrefix(rel, "internal/api/") {
 			return nil
 		}
 		src, err := os.ReadFile(path)

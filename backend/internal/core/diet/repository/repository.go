@@ -1,17 +1,17 @@
 package dietrepo
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/diet/models"
+	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
-	"be-simpletracker/internal/utils"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -1005,8 +1005,8 @@ func UpdateDayLogMeal(ctx context.Context, dayID uint, oldMealID uint, newMealID
 	return database.Affected(owned(ctx).Model(&log).Update("meal_id", newMealID))
 }
 
-func PlansGetAll(ctx context.Context, params utils.QueryParams) (*utils.ListResult[models.Plan], error) {
-	return utils.List[models.Plan](owned(ctx).WithContext(ctx), params, "id", true)
+func PlansGetAll(ctx context.Context, params query.Params) (*query.ListResult[models.Plan], error) {
+	return query.List[models.Plan](owned(ctx).WithContext(ctx), params, "id", true)
 }
 
 func CompositeFoodByID(ctx context.Context, id uint) (*models.CompositeFood, error) {

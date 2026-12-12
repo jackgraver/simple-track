@@ -1,19 +1,6 @@
 package main
 
 import (
-	"be-simpletracker/internal/core/auth"
-	diet "be-simpletracker/internal/core/diet"
-	media "be-simpletracker/internal/core/media"
-	money "be-simpletracker/internal/core/money"
-	tracking "be-simpletracker/internal/core/tracking"
-	workout "be-simpletracker/internal/core/workout"
-	"be-simpletracker/internal/database"
-	"be-simpletracker/internal/e2e"
-	"be-simpletracker/internal/env"
-	"be-simpletracker/internal/logx"
-	"be-simpletracker/internal/migrate"
-	"be-simpletracker/internal/utils"
-	"be-simpletracker/migrations"
 	"context"
 	"fmt"
 	"log"
@@ -22,6 +9,24 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"be-simpletracker/internal/api/benchmark"
+	"be-simpletracker/internal/core/auth"
+	diet "be-simpletracker/internal/core/diet"
+	media "be-simpletracker/internal/core/media"
+	money "be-simpletracker/internal/core/money"
+	tracking "be-simpletracker/internal/core/tracking"
+	"be-simpletracker/internal/core/tracking/grocery"
+	"be-simpletracker/internal/core/tracking/water"
+	workout "be-simpletracker/internal/core/workout"
+	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/e2e"
+	"be-simpletracker/internal/env"
+	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/logx"
+	"be-simpletracker/internal/migrate"
+	"be-simpletracker/internal/module"
+	"be-simpletracker/migrations"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -53,7 +58,7 @@ func main() {
 	router.Use(corsMiddleware(env.SliceOr("CORS_ORIGINS", ",", nil)))
 
 	if !env.IsProduction() {
-		router.Use(utils.BenchmarkMiddleware(router))
+		router.Use(benchmark.Middleware(router))
 	}
 
 	trustedProxies := env.SliceOr("TRUSTED_PROXIES", ",", nil)
@@ -135,18 +140,13 @@ func checkSchema(db *gorm.DB) error {
 func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 	auth.RegisterRoutes(router, db)
 
-	authMW := auth.AuthMiddleware(db)
-
-	diet.RegisterRoutes(router, authMW)
-
-	workout.RegisterRoutes(router, authMW)
-
-	trackingHandler := tracking.NewHandler()
-	trackingHandler.RegisterRoutes(router, authMW)
-
-	moneyHandler := money.NewHandler()
-	moneyHandler.RegisterRoutes(router, authMW)
-
-	mediaHandler := media.NewHandler()
-	mediaHandler.RegisterRoutes(router, authMW)
+	module.Mount(router, func(key features.Key) gin.HandlerFunc { return auth.Gate(db, key) },
+		workout.Module,
+		tracking.Module,
+		diet.Module,
+		water.Module,
+		grocery.Module,
+		money.Module,
+		media.Module,
+	)
 }

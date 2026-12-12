@@ -1,11 +1,12 @@
 package weight
 
 import (
-	"be-simpletracker/internal/core/tracking/common"
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -16,7 +17,7 @@ const defaultListLimit = 365
 // UpsertBodyWeight sets the current user's weight for date: one row per (user, date).
 func UpsertBodyWeight(ctx context.Context, date time.Time, weightLbs float64) (*BodyWeightLog, error) {
 	if weightLbs <= 0 {
-		return nil, common.Invalid("weight_lbs must be positive")
+		return nil, apierr.Invalid("weight_lbs must be positive")
 	}
 	db := database.From(ctx)
 	find := func() (*BodyWeightLog, error) {

@@ -1,17 +1,18 @@
 package dietrepo_test
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/diet/models"
-	dietrepo "be-simpletracker/internal/core/diet/repository"
-	"be-simpletracker/internal/core/diet/testutil"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
-	"be-simpletracker/internal/utils"
+	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/diet/models"
+	dietrepo "be-simpletracker/internal/core/diet/repository"
+	"be-simpletracker/internal/core/diet/testutil"
+
 	"gorm.io/gorm"
 )
 
@@ -330,11 +331,11 @@ func TestPlansGetAll(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	testutil.SeedPlan(t, db, "A")
 	testutil.SeedPlan(t, db, "B")
-	all, err := dietrepo.PlansGetAll(ctx, utils.QueryParams{})
+	all, err := dietrepo.PlansGetAll(ctx, query.Params{})
 	if err != nil || len(all.Data) != 2 {
 		t.Fatalf("all %+v err %v", all, err)
 	}
-	paged, err := dietrepo.PlansGetAll(ctx, utils.QueryParams{Page: 1, PageSize: 1})
+	paged, err := dietrepo.PlansGetAll(ctx, query.Params{Page: 1, PageSize: 1})
 	if err != nil || paged.Pagination == nil || len(paged.Data) != 1 {
 		t.Fatalf("paged %+v err %v", paged, err)
 	}
@@ -342,7 +343,7 @@ func TestPlansGetAll(t *testing.T) {
 	if paged.Data[0].Name != "B" || paged.Pagination.Total != 2 || paged.Pagination.TotalPages != 2 || !paged.Pagination.HasNext {
 		t.Fatalf("paged %+v pagination %+v", paged.Data, paged.Pagination)
 	}
-	filtered, err := dietrepo.PlansGetAll(ctx, utils.QueryParams{Filters: map[string]string{"name": "A"}})
+	filtered, err := dietrepo.PlansGetAll(ctx, query.Params{Filters: map[string]string{"name": "A"}})
 	if err != nil || len(filtered.Data) != 1 || filtered.Data[0].Name != "A" {
 		t.Fatalf("filtered %+v err %v", filtered, err)
 	}

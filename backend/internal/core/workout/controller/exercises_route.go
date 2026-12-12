@@ -1,15 +1,17 @@
 package controller
 
 import (
+	"errors"
+	"net/http"
+	"strconv"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/services"
 	"be-simpletracker/internal/search"
-	"be-simpletracker/internal/utils"
-	"be-simpletracker/internal/utils/apierr"
-	"errors"
-	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -20,7 +22,7 @@ import (
 // when page_size > 0, set limit and offset. Rows come in rank order (recently used first for an
 // empty q); total counts every match.
 func GetAllExercises(c *gin.Context) {
-	page, err := utils.ParseQueryInt(c, utils.QueryIntVar{
+	page, err := query.Int(c, query.IntVar{
 		Key:        "page",
 		Default:    1,
 		ErrInvalid: "page must be an integer",
@@ -29,7 +31,7 @@ func GetAllExercises(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	pageSize, err := utils.ParseQueryInt(c, utils.QueryIntVar{
+	pageSize, err := query.Int(c, query.IntVar{
 		Key:        "page_size",
 		Default:    0,
 		ErrInvalid: "page_size must be an integer",
@@ -150,7 +152,7 @@ type AddExerciseRequest struct {
 }
 
 func getOrCreateTodayOrAbort(c *gin.Context) (models.WorkoutLog, bool) {
-	today, err := services.GetOrCreateToday(c.Request.Context(), utils.GetDayOffset(c))
+	today, err := services.GetOrCreateToday(c.Request.Context(), days.Offset(c))
 	if err != nil {
 		respondError(c, err)
 		return models.WorkoutLog{}, false
@@ -208,7 +210,7 @@ func RemoveExerciseFromWorkout(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	err := services.RemoveLoggedExerciseForDay(c.Request.Context(), utils.GetDayOffset(c), request.ExerciseID)
+	err := services.RemoveLoggedExerciseForDay(c.Request.Context(), days.Offset(c), request.ExerciseID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "Exercise not found in workout")

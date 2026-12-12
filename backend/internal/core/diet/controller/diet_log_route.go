@@ -1,18 +1,20 @@
 package controller
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/diet/services"
-	"be-simpletracker/internal/utils"
-	"be-simpletracker/internal/utils/apierr"
 	"net/http"
 	"strconv"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/diet/services"
 
 	"github.com/gin-gonic/gin"
 )
 
 func GetMealPlanToday(c *gin.Context) {
-	offset := utils.GetDayOffset(c)
+	offset := days.Offset(c)
 	day, tot, err := services.MealPlanToday(c.Request.Context(), offset)
 	if err != nil {
 		respondErr(c, err)
@@ -42,7 +44,7 @@ func GetMealPlanWeek(c *gin.Context) {
 }
 
 func GetMonthPlannedSummary(c *gin.Context) {
-	offset, err := utils.ParseQueryInt(c, monthOffsetQuery)
+	offset, err := query.Int(c, monthOffsetQuery)
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
@@ -59,7 +61,7 @@ func GetMonthPlannedSummary(c *gin.Context) {
 }
 
 func GetMealPlanMonth(c *gin.Context) {
-	offset, err := utils.ParseQueryInt(c, monthOffsetQuery)
+	offset, err := query.Int(c, monthOffsetQuery)
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return

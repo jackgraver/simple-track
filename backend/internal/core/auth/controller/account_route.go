@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strconv"
 
-	"be-simpletracker/internal/core/auth/features"
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/core/auth/services"
-	"be-simpletracker/internal/utils/apierr"
+	"be-simpletracker/internal/features"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"

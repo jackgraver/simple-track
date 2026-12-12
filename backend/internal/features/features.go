@@ -14,7 +14,7 @@
 // Gym (/workout, weight, steps) and the account pages are core: always on, not a feature.
 //
 // Adding a feature: add a Key and an entry to All, then regenerate the frontend's FeatureKey
-// (go test ./internal/core/auth/features -run TestFrontendFeatureKeys -update). If it owns API
+// (go test ./internal/features -run TestFrontendFeatureKeys -update). If it owns API
 // routes, add them to routeRules. Retiring one
 // (everyone has it now): remove it here and its checks; overrides left in the database for it
 // are ignored.
