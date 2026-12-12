@@ -1,4 +1,4 @@
-package service
+package money
 
 import (
 	"be-simpletracker/internal/database"
@@ -7,15 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"be-simpletracker/internal/core/money/models"
-
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 // Contribution types are a shared catalog (everyone reads, anyone adds, the creator or the admin
-// edits, only the admin deletes); each user's own room figures live in models.ContributionRoom.
+// edits, only the admin deletes); each user's own room figures live in ContributionRoom.
 
 // ContributionTypeInput is the shared rules of a type. It is the request body for editing a type.
 type ContributionTypeInput struct {
@@ -49,7 +47,7 @@ type AccountRef struct {
 }
 
 type ContributionTypeSummary struct {
-	models.ContributionType
+	ContributionType
 	// The caller's own room figures for this type (null when they have none).
 	StartYear       *int     `json:"start_year"`
 	OpeningRoomYear *int     `json:"opening_room_year"`
@@ -64,7 +62,7 @@ type ContributionTypeSummary struct {
 	RoomIssue string `json:"room_issue,omitempty"`
 }
 
-func canEditType(id database.Identity, contributionType models.ContributionType) bool {
+func canEditType(id database.Identity, contributionType ContributionType) bool {
 	return id.IsAdmin || contributionType.CreatedBy == id.UserID
 }
 
@@ -74,21 +72,21 @@ func ListContributionTypes(ctx context.Context, birthYear *int, now time.Time) (
 		return nil, err
 	}
 	db := database.From(ctx)
-	var types []models.ContributionType
+	var types []ContributionType
 	if err := db.Preload("Limits", func(tx *gorm.DB) *gorm.DB {
 		return tx.Order("year DESC")
 	}).Order("name ASC").Find(&types).Error; err != nil {
 		return nil, err
 	}
-	var rooms []models.ContributionRoom
+	var rooms []ContributionRoom
 	if err := db.Scopes(database.Owned(ctx)).Find(&rooms).Error; err != nil {
 		return nil, err
 	}
-	roomByType := make(map[uint]*models.ContributionRoom, len(rooms))
+	roomByType := make(map[uint]*ContributionRoom, len(rooms))
 	for i := range rooms {
 		roomByType[rooms[i].ContributionTypeID] = &rooms[i]
 	}
-	var accounts []models.Account
+	var accounts []Account
 	if err := db.Scopes(database.Owned(ctx)).Where("investment_account_type_id IS NOT NULL").Order("name ASC").Find(&accounts).Error; err != nil {
 		return nil, err
 	}
@@ -131,7 +129,7 @@ func GetContributionType(ctx context.Context, id uint, birthYear *int, now time.
 	return nil, database.ErrNotFound
 }
 
-func roomFor(contributionType models.ContributionType, room *models.ContributionRoom, birthYear *int, flows map[int]YearFlow, currentYear int) (*RoomSummary, string) {
+func roomFor(contributionType ContributionType, room *ContributionRoom, birthYear *int, flows map[int]YearFlow, currentYear int) (*RoomSummary, string) {
 	startYear, ok := ResolveStartYear(contributionType, room, birthYear)
 	if !ok {
 		if contributionType.EligibilityAge != nil && birthYear == nil {
@@ -162,7 +160,7 @@ func roomFor(contributionType models.ContributionType, room *models.Contribution
 func contributionFlows(ctx context.Context, db *gorm.DB) (map[uint]map[int]YearFlow, error) {
 	type row struct {
 		TypeID uint
-		Kind   models.TransactionKind
+		Kind   TransactionKind
 		Amount float64
 		Date   time.Time
 	}
@@ -183,7 +181,7 @@ func contributionFlows(ctx context.Context, db *gorm.DB) (map[uint]map[int]YearF
 		}
 		year := r.Date.In(time.Local).Year()
 		flow := byYear[year]
-		if r.Kind == models.TransactionWithdrawal {
+		if r.Kind == TransactionWithdrawal {
 			flow.Withdrawn += r.Amount
 		} else {
 			flow.Contributed += r.Amount
@@ -193,9 +191,9 @@ func contributionFlows(ctx context.Context, db *gorm.DB) (map[uint]map[int]YearF
 	return flows, nil
 }
 
-func CreateContributionType(ctx context.Context, input ContributionTypeCreateInput) (*models.ContributionType, error) {
+func CreateContributionType(ctx context.Context, input ContributionTypeCreateInput) (*ContributionType, error) {
 	db := database.From(ctx)
-	contributionType := models.ContributionType{}
+	contributionType := ContributionType{}
 	applyContributionTypeInput(&contributionType, input.ContributionTypeInput)
 	if err := validateContributionType(db, contributionType); err != nil {
 		return nil, err
@@ -216,13 +214,13 @@ func CreateContributionType(ctx context.Context, input ContributionTypeCreateInp
 }
 
 // UpdateContributionType edits the shared rules of a type: its creator or the admin only.
-func UpdateContributionType(ctx context.Context, id uint, input ContributionTypeInput) (*models.ContributionType, error) {
+func UpdateContributionType(ctx context.Context, id uint, input ContributionTypeInput) (*ContributionType, error) {
 	identity, err := caller(ctx)
 	if err != nil {
 		return nil, err
 	}
 	db := database.From(ctx)
-	var contributionType models.ContributionType
+	var contributionType ContributionType
 	if err := db.First(&contributionType, id).Error; err != nil {
 		return nil, err
 	}
@@ -246,7 +244,7 @@ func SetContributionRoom(ctx context.Context, id uint, input RoomInput) error {
 		return err
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
-		var contributionType models.ContributionType
+		var contributionType ContributionType
 		if err := tx.Select("id").First(&contributionType, id).Error; err != nil {
 			return err
 		}
@@ -256,14 +254,14 @@ func SetContributionRoom(ctx context.Context, id uint, input RoomInput) error {
 
 // saveRoom upserts the caller's room row for a type; an empty input removes it.
 func saveRoom(ctx context.Context, tx *gorm.DB, typeID uint, input RoomInput) error {
-	var row models.ContributionRoom
+	var row ContributionRoom
 	err := tx.Scopes(database.Owned(ctx)).Where("investment_account_type_id = ?", typeID).First(&row).Error
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		if input.empty() {
 			return nil
 		}
-		row = models.ContributionRoom{
+		row = ContributionRoom{
 			ContributionTypeID: typeID,
 			StartYear:          input.StartYear,
 			OpeningRoomYear:    input.OpeningRoomYear,
@@ -291,7 +289,7 @@ type PresetInput struct {
 // schedule in one go, plus the caller's own room figures. The catalog is shared: when a type with
 // that name already exists (another user added their TFSA first) it is reused as is and only the
 // caller's room figures are saved.
-func CreateContributionTypeFromPreset(ctx context.Context, input PresetInput) (*models.ContributionType, error) {
+func CreateContributionTypeFromPreset(ctx context.Context, input PresetInput) (*ContributionType, error) {
 	db := database.From(ctx)
 	preset, ok := findContributionPreset(input.Key)
 	if !ok {
@@ -305,7 +303,7 @@ func CreateContributionTypeFromPreset(ctx context.Context, input PresetInput) (*
 	if err := validateRoom(room); err != nil {
 		return nil, err
 	}
-	var existing models.ContributionType
+	var existing ContributionType
 	err := db.Where("LOWER(name) = LOWER(?)", name).First(&existing).Error
 	switch {
 	case err == nil:
@@ -316,7 +314,7 @@ func CreateContributionTypeFromPreset(ctx context.Context, input PresetInput) (*
 	case !errors.Is(err, gorm.ErrRecordNotFound):
 		return nil, err
 	}
-	contributionType := models.ContributionType{}
+	contributionType := ContributionType{}
 	applyContributionTypeInput(&contributionType, ContributionTypeInput{
 		Name:                   name,
 		EligibilityAge:         preset.EligibilityAge,
@@ -332,7 +330,7 @@ func CreateContributionTypeFromPreset(ctx context.Context, input PresetInput) (*
 			return err
 		}
 		for _, limit := range preset.Limits {
-			row := models.ContributionLimit{ContributionTypeID: contributionType.ID, Year: limit.Year, AnnualLimit: limit.AnnualLimit}
+			row := ContributionLimit{ContributionTypeID: contributionType.ID, Year: limit.Year, AnnualLimit: limit.AnnualLimit}
 			if err := tx.Omit(clause.Associations).Create(&row).Error; err != nil {
 				return err
 			}
@@ -358,17 +356,17 @@ func DeleteContributionType(ctx context.Context, id uint) error {
 	}
 	db := database.From(ctx)
 	var count int64
-	if err := db.Scopes(database.Owned(ctx)).Model(&models.Account{}).Where("investment_account_type_id = ?", id).Count(&count).Error; err != nil {
+	if err := db.Scopes(database.Owned(ctx)).Model(&Account{}).Where("investment_account_type_id = ?", id).Count(&count).Error; err != nil {
 		return err
 	}
 	if count > 0 {
 		return invalid("this contribution type is assigned to %d account(s); reassign them first", count)
 	}
 	err = db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Unscoped().Where("investment_account_type_id = ?", id).Delete(&models.ContributionLimit{}).Error; err != nil {
+		if err := tx.Unscoped().Where("investment_account_type_id = ?", id).Delete(&ContributionLimit{}).Error; err != nil {
 			return err
 		}
-		return database.Affected(tx.Unscoped().Delete(&models.ContributionType{}, id))
+		return database.Affected(tx.Unscoped().Delete(&ContributionType{}, id))
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
@@ -378,7 +376,7 @@ func DeleteContributionType(ctx context.Context, id uint) error {
 }
 
 // UpsertContributionLimit sets the limit for a year: the type's creator or the admin only.
-func UpsertContributionLimit(ctx context.Context, contributionTypeID uint, year int, annualLimit float64) (*models.ContributionLimit, error) {
+func UpsertContributionLimit(ctx context.Context, contributionTypeID uint, year int, annualLimit float64) (*ContributionLimit, error) {
 	identity, err := caller(ctx)
 	if err != nil {
 		return nil, err
@@ -390,17 +388,17 @@ func UpsertContributionLimit(ctx context.Context, contributionTypeID uint, year 
 	if annualLimit < 0 {
 		return nil, invalid("annual limit must not be negative")
 	}
-	var contributionType models.ContributionType
+	var contributionType ContributionType
 	if err := db.First(&contributionType, contributionTypeID).Error; err != nil {
 		return nil, err
 	}
 	if !canEditType(identity, contributionType) {
 		return nil, ErrForbidden
 	}
-	var limit models.ContributionLimit
+	var limit ContributionLimit
 	err = db.Unscoped().Where("investment_account_type_id = ? AND year = ?", contributionTypeID, year).First(&limit).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		limit = models.ContributionLimit{ContributionTypeID: contributionTypeID, Year: year, AnnualLimit: annualLimit}
+		limit = ContributionLimit{ContributionTypeID: contributionTypeID, Year: year, AnnualLimit: annualLimit}
 		if err := db.Omit(clause.Associations).Create(&limit).Error; err != nil {
 			return nil, err
 		}
@@ -428,10 +426,10 @@ func DeleteContributionLimit(ctx context.Context, contributionTypeID uint, year 
 		return ErrForbidden
 	}
 	db := database.From(ctx)
-	return database.Affected(db.Unscoped().Where("investment_account_type_id = ? AND year = ?", contributionTypeID, year).Delete(&models.ContributionLimit{}))
+	return database.Affected(db.Unscoped().Where("investment_account_type_id = ? AND year = ?", contributionTypeID, year).Delete(&ContributionLimit{}))
 }
 
-func applyContributionTypeInput(contributionType *models.ContributionType, input ContributionTypeInput) {
+func applyContributionTypeInput(contributionType *ContributionType, input ContributionTypeInput) {
 	contributionType.Name = strings.TrimSpace(input.Name)
 	contributionType.EligibilityAge = input.EligibilityAge
 	contributionType.CarryForwardCap = input.CarryForwardCap
@@ -439,12 +437,12 @@ func applyContributionTypeInput(contributionType *models.ContributionType, input
 	contributionType.WithdrawalsRestoreRoom = input.WithdrawalsRestoreRoom
 }
 
-func validateContributionType(db *gorm.DB, contributionType models.ContributionType) error {
+func validateContributionType(db *gorm.DB, contributionType ContributionType) error {
 	if contributionType.Name == "" {
 		return invalid("name is required")
 	}
 	var existing int64
-	if err := db.Model(&models.ContributionType{}).
+	if err := db.Model(&ContributionType{}).
 		Where("LOWER(name) = LOWER(?) AND id <> ?", contributionType.Name, contributionType.ID).
 		Count(&existing).Error; err != nil {
 		return err

@@ -1,10 +1,8 @@
-package service
+package money
 
 import (
 	"math"
 	"sort"
-
-	"be-simpletracker/internal/core/money/models"
 )
 
 // RoomRules is everything needed to calculate contribution room for a
@@ -12,7 +10,7 @@ import (
 // calculation can be tested directly.
 type RoomRules struct {
 	StartYear              int
-	Limits                 []models.ContributionLimit
+	Limits                 []ContributionLimit
 	CarryForwardCap        *float64
 	LifetimeLimit          *float64
 	WithdrawalsRestoreRoom bool
@@ -65,8 +63,8 @@ type RoomSummary struct {
 }
 
 // limitForYear returns the most recent limit at or before year.
-func limitForYear(limits []models.ContributionLimit, year int) (models.ContributionLimit, bool) {
-	var best models.ContributionLimit
+func limitForYear(limits []ContributionLimit, year int) (ContributionLimit, bool) {
+	var best ContributionLimit
 	found := false
 	for _, limit := range limits {
 		if limit.Year <= year && (!found || limit.Year > best.Year) {
@@ -183,7 +181,7 @@ func CalculateRoom(rules RoomRules, flows map[int]YearFlow, currentYear int) Roo
 // otherwise the first limit year. Returns false when room cannot be
 // calculated, including when an eligibility age is set but the birth year is
 // unknown.
-func ResolveStartYear(contributionType models.ContributionType, room *models.ContributionRoom, birthYear *int) (int, bool) {
+func ResolveStartYear(contributionType ContributionType, room *ContributionRoom, birthYear *int) (int, bool) {
 	var explicitStart, openingYear *int
 	var opening *float64
 	if room != nil {
