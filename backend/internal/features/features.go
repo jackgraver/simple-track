@@ -1,23 +1,10 @@
-// Package features is the per-user feature toggle registry.
+// Package features is the per-user feature toggle registry. Each feature has a default here;
+// users.feature_overrides stores only where a user differs, so changing a default reaches every
+// user without an override. Enforcement: auth.Gate, per module (module.Module).
 //
-// A feature is a part of the app that can be switched on or off per user: a whole module
-// (diet, finances) or something new being rolled out. Each one has a default here; the
-// users.feature_overrides column stores only where a user differs from it. So changing a
-// default here and deploying reaches every user without an override for that feature, and
-// a user explicitly switched off stays off.
-//
-// Enforcement is on the server: each API module declares its feature where it is mounted
-// (module.Module), and auth.Gate resolves the user's features from the users row it already
-// loads on every request (no extra query) and refuses the module's routes when it is off.
-// Handlers check finer-grained features with auth.HasFeature. The SPA gets the
-// resolved list from /auth/me and only uses it to hide what the server would refuse.
-//
-// Gym (/workout, weight, steps) and the account pages are core: always on, not a feature.
-//
-// Adding a feature: add a Key and an entry to All, then regenerate the frontend's FeatureKey
-// (go test ./internal/features -run TestFrontendFeatureKeys -update). A module it owns names
-// it in its module.Module. Retiring one (everyone has it now): remove it here and its checks;
-// overrides left in the database for it are ignored.
+// Adding a feature: a Key and an entry in All, then regenerate the frontend's FeatureKey
+// (go test ./internal/features -run TestFrontendFeatureKeys -update). Retiring one: remove it;
+// leftover overrides are ignored.
 package features
 
 import (

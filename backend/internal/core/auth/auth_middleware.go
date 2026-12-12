@@ -24,8 +24,14 @@ var (
 	errDevUserNotFound = invalidToken("DEV_AUTH_USER not found (run cmd/devuser)")
 )
 
-// AuthMiddleware validates the JWT stored in the httpOnly auth_token cookie from the SPA and
-// puts the signed-in user on the request context (read it with UserID / MustUser).
+// AuthMiddleware is Gate for core routes (auth's own /auth/me and /admin).
+func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
+	return Gate(db, features.Core)
+}
+
+// Gate validates the JWT in the httpOnly auth_token cookie, puts the signed-in user on the
+// request context (UserID / MustUser) and refuses the route when feature is off for them.
+// module.Mount puts it in front of each module's group.
 //
 // Every request loads the user row by primary key, so a disabled user, a bumped
 // token_version or a removed admin flag takes effect on the next request. Missing or
@@ -35,15 +41,6 @@ var (
 // still begins lazily: a handler that does external work before touching the database (media
 // lookups) doesn't hold a connection meanwhile. The user then becomes the transaction's
 // identity (app.user_id, app.is_admin) through database.SetIdentity.
-//
-// It is Gate for core routes: auth's own (/auth/me, /admin). Modules mount behind Gate.
-func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
-	return Gate(db, features.Core)
-}
-
-// Gate admits signed-in users who have feature on (features.Core: everyone), as AuthMiddleware
-// describes. module.Mount puts it in front of each module's group, so every module route has
-// the feature its module declares.
 func Gate(db *gorm.DB, feature features.Key) gin.HandlerFunc {
 	if _, ok := features.Lookup(feature); !ok && feature != features.Core {
 		panic("auth.Gate: unknown feature " + string(feature))
@@ -101,8 +98,7 @@ func Gate(db *gorm.DB, feature features.Key) gin.HandlerFunc {
 	}
 }
 
-// admit makes user the request's user and checks key is on for them. It answers and returns
-// false otherwise.
+// admit answers and returns false when the user can't have the route.
 func admit(c *gin.Context, user models.User, key features.Key) bool {
 	if !setRequestUser(c, user) {
 		return false
