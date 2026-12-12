@@ -217,6 +217,23 @@ export function percentText(l: LiftSummary): string {
     return l.percent_of_goal == null ? '–' : `${Math.round(l.percent_of_goal)}%`;
 }
 
+/** The engine's reading of what the weight change is made of, if it has one. */
+export function compositionText(s: Pick<Summary, 'highlights'>): string | null {
+    return s.highlights?.find((h) => h.kind === 'composition')?.text ?? null;
+}
+
+/** "1.39× BW · goal around Jan 10", "1.2× BW · holding is the aim on a cut". */
+export function trajectoryText(l: LiftSummary, phaseKind: PhaseKind | null): string | null {
+    const parts: string[] = [];
+    if (l.bodyweight_ratio != null) parts.push(`${l.bodyweight_ratio.toFixed(2)}× BW`);
+    if (!l.achieved) {
+        if (l.projected_on) parts.push(`goal around ${shortDay(l.projected_on)} at this rate`);
+        else if (phaseKind === 'cut') parts.push('holding is the aim on a cut');
+        else if (l.e1rm_per_week != null && l.e1rm_per_week <= 0) parts.push('no upward trend yet');
+    }
+    return parts.length ? parts.join(' · ') : null;
+}
+
 export type Marker = { label: string; tone: 'success' | 'warn' | 'neutral' };
 
 export function liftMarkers(l: LiftSummary): Marker[] {

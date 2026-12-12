@@ -109,14 +109,19 @@ type WeightPoint struct {
 }
 
 type LiftSummary struct {
-	GoalID          uint        `json:"goal_id"`
-	ExerciseID      uint        `json:"exercise_id"`
-	ExerciseName    string      `json:"exercise_name"`
-	GoalWeight      float64     `json:"goal_weight"`
-	GoalReps        int         `json:"goal_reps"`
-	GoalE1RM        float64     `json:"goal_e1rm"`
-	Best            *BestSet    `json:"best"`
-	PercentOfGoal   *float64    `json:"percent_of_goal"`
+	GoalID        uint     `json:"goal_id"`
+	ExerciseID    uint     `json:"exercise_id"`
+	ExerciseName  string   `json:"exercise_name"`
+	GoalWeight    float64  `json:"goal_weight"`
+	GoalReps      int      `json:"goal_reps"`
+	GoalE1RM      float64  `json:"goal_e1rm"`
+	Best          *BestSet `json:"best"`
+	PercentOfGoal *float64 `json:"percent_of_goal"`
+	// BodyweightRatio is the best e1RM over the current weight trend.
+	BodyweightRatio *float64 `json:"bodyweight_ratio"`
+	// E1RMPerWeek is the fitted e1RM trend; ProjectedOn is when it reaches the goal (not in a cut).
+	E1RMPerWeek     *float64    `json:"e1rm_per_week"`
+	ProjectedOn     *clock.Day  `json:"projected_on"`
 	Achieved        bool        `json:"achieved"`
 	AchievedOn      *clock.Day  `json:"achieved_on"`
 	Stalled         bool        `json:"stalled"`
@@ -137,6 +142,8 @@ type LiftPoint struct {
 	Date    clock.Day `json:"date"`
 	E1RM    float64   `json:"e1rm"`
 	Percent float64   `json:"percent"`
+	// BodyweightRatio is nil when there is no weight trend on that day.
+	BodyweightRatio *float64 `json:"bodyweight_ratio"`
 }
 
 type WeekSummary struct {

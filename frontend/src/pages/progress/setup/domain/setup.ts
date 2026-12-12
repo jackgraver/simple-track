@@ -6,16 +6,10 @@ export const PHASE_KINDS: { value: PhaseKind; label: string }[] = [
     { value: 'maintain', label: 'Maintain' },
 ];
 
-export const DEFAULT_RATES: Record<PhaseKind, number> = { cut: -0.75, gain: 0.25, maintain: 0 };
-
 export const MAX_RATE = 3;
 
 export function kindLabel(kind: PhaseKind): string {
     return PHASE_KINDS.find((k) => k.value === kind)?.label ?? kind;
-}
-
-export function defaultRateFor(kind: PhaseKind): number {
-    return DEFAULT_RATES[kind];
 }
 
 /** "−0.75 lb/wk", "+0.25 lb/wk", "0 lb/wk". */
@@ -25,11 +19,49 @@ export function rateLabel(rate: number): string {
     return `${rate < 0 ? '−' : '+'}${n} lb/wk`;
 }
 
-/** What the rate means, in plain words: the sign must match the kind. */
-export function rateRuleHint(kind: PhaseKind): string {
-    if (kind === 'cut') return 'Negative: pounds lost per week.';
-    if (kind === 'gain') return 'Positive: pounds gained per week.';
-    return 'Zero: hold your weight.';
+/** Weekly paces offered for a cut or gain, slowest first. A custom rate is always allowed. */
+export const PACE_PRESETS: Record<'cut' | 'gain', number[]> = { cut: [-1, -1.5, -2], gain: [0.1, 0.25, 0.5] };
+
+/** A target this close to the trend weight is a maintain. */
+export const MAINTAIN_WITHIN_LBS = 2;
+
+const KCAL_PER_LB = 3500;
+
+/** The phase a target weight implies from the current trend, or null when either is unknown. */
+export function kindForTarget(trend: number | null, target: number | null): PhaseKind | null {
+    if (trend == null || target == null) return null;
+    const gap = target - trend;
+    if (Math.abs(gap) <= MAINTAIN_WITHIN_LBS) return 'maintain';
+    return gap < 0 ? 'cut' : 'gain';
+}
+
+/** Rough daily calorie change from maintenance for a weekly rate, to the nearest 10. */
+export function dailyKcalFor(rate: number): number {
+    return Math.round((rate * KCAL_PER_LB) / 7 / 10) * 10;
+}
+
+/** Whole weeks to reach the target at the rate, or null when the rate doesn't head there. */
+export function weeksToTarget(trend: number | null, target: number | null, rate: number | null): number | null {
+    if (trend == null || target == null || rate == null || rate === 0) return null;
+    const weeks = (target - trend) / rate;
+    return weeks > 0 ? Math.ceil(weeks) : null;
+}
+
+/** "about 500 kcal/day below maintenance · about 8 weeks to 175 lb" */
+export function phasePreview(kind: PhaseKind, rate: number | null, trend: number | null, target: number | null): string[] {
+    if (kind === 'maintain') return target != null ? [`Hold around ${target} lb`] : ['Hold your current weight'];
+    if (rate == null || rate === 0) return [];
+    const kcal = Math.abs(dailyKcalFor(rate));
+    const lines = [`About ${kcal.toLocaleString('en-US')} kcal/day ${rate < 0 ? 'below' : 'above'} maintenance`];
+    const weeks = weeksToTarget(trend, target, rate);
+    if (weeks != null) lines.push(`About ${weeks} ${weeks === 1 ? 'week' : 'weeks'} to ${target} lb at this pace`);
+    return lines;
+}
+
+/** What strength goals can expect from the phase, or null when there is nothing to say. */
+export function strengthOutlook(kind: PhaseKind, goalCount: number): string | null {
+    if (goalCount === 0 || kind !== 'cut') return null;
+    return `Expect your ${goalCount === 1 ? 'goal lift' : `${goalCount} goal lifts`} to hold rather than climb until the cut ends. Strength held on a cut means the weight lost is mostly fat.`;
 }
 
 export type PhaseDraft = { kind: PhaseKind; rate: number | null; targetWeight: number | null };

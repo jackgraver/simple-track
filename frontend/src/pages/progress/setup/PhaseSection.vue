@@ -90,7 +90,7 @@ async function endActive() {
                         Starting a phase today ends the current {{ kindLabel(active.kind).toLowerCase() }}.
                     </p>
                     <p v-else class="m-0 text-sm text-fg-muted">
-                        What are you doing right now? Rates are what you aim to move per week.
+                        What are you doing right now? Start from where you want your weight to be.
                     </p>
                     <PhaseForm :pending="start.isPending.value" @submit="submit" />
                 </div>

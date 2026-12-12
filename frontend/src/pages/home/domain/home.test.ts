@@ -29,6 +29,8 @@ import {
     stepWeek,
     weekRange,
     weighInsText,
+    compositionText,
+    trajectoryText,
 } from './home';
 
 const lift = (over: Partial<LiftSummary> = {}): LiftSummary => ({
@@ -233,5 +235,28 @@ describe('chart markers', () => {
     it('spans the dates of several lists', () => {
         expect(dateSpan(['2026-12-03'], ['2026-12-01', '2026-12-05'])).toEqual({ from: '2026-12-01', to: '2026-12-05' });
         expect(dateSpan([], [])).toBeNull();
+    });
+});
+
+describe('trajectoryText', () => {
+    it('shows the bodyweight ratio and the projected goal date', () => {
+        expect(trajectoryText(lift({ bodyweight_ratio: 1.386, projected_on: '2027-01-10' }), 'gain')).toBe('1.39× BW · goal around Jan 10 at this rate');
+    });
+    it('sets the expectation on a cut', () => {
+        expect(trajectoryText(lift({ bodyweight_ratio: 1.2 }), 'cut')).toBe('1.20× BW · holding is the aim on a cut');
+    });
+    it('says when there is no upward trend', () => {
+        expect(trajectoryText(lift({ e1rm_per_week: -1 }), 'maintain')).toBe('no upward trend yet');
+    });
+    it('stays quiet for an achieved goal or a snapshot without the fields', () => {
+        expect(trajectoryText(lift({ achieved: true, projected_on: '2027-01-10' }), null)).toBeNull();
+        expect(trajectoryText(lift(), null)).toBeNull();
+    });
+});
+
+describe('compositionText', () => {
+    it('picks the composition highlight', () => {
+        expect(compositionText({ highlights: [{ kind: 'weight', text: 'x' }, { kind: 'composition', text: 'Down 2 lb' }] })).toBe('Down 2 lb');
+        expect(compositionText({ highlights: null })).toBeNull();
     });
 });

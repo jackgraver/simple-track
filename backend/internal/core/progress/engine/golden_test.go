@@ -165,6 +165,30 @@ func scenarios() map[string]Input {
 		},
 	}
 
+	cases["cut_losing_strength"] = Input{
+		WeekStart: week, Today: closed, Phase: cut(-0.75, &target), Goals: goals(), Habits: habits(8000, 60, 4), DietRating: ptr(4),
+		Facts: Facts{
+			Days: span("2026-10-26", "2026-11-29", func(i int, d clock.Day) DailyFacts {
+				f := good1.fn()(i, d)
+				f.ProteinLogged = ptr(140.0)
+				return f
+			}),
+			Lifts: append(weekly(benchID, weekDates, []float64{205, 205, 200, 195, 190}, 5),
+				weekly(ohpID, weekDates, []float64{125, 120, 120, 115, 115}, 5)...),
+		},
+	}
+
+	cases["gain_outpacing_strength"] = Input{
+		WeekStart: week, Today: closed, Habits: habits(7000, 0, 4), DietRating: ptr(4),
+		Phase: &models.Phase{Kind: "gain", StartedOn: day("2026-09-01"), TargetRateLbs: 0.5},
+		Goals: goals(),
+		Facts: Facts{
+			Days: span("2026-10-26", "2026-11-29", gain.fn()),
+			Lifts: append(weekly(benchID, weekDates, []float64{200, 200, 200, 200, 200}, 5),
+				weekly(ohpID, weekDates, []float64{115, 115, 115, 115, 115}, 5)...),
+		},
+	}
+
 	patchy := good1
 	patchy.kcal = 0
 	patchyDays := span("2026-10-26", "2026-11-29", func(i int, d clock.Day) DailyFacts {

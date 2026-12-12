@@ -213,6 +213,9 @@
         "date": "2026-11-17"
       },
       "percent_of_goal": 104.5,
+      "bodyweight_ratio": 1.34,
+      "e1rm_per_week": 3.8,
+      "projected_on": null,
       "achieved": true,
       "achieved_on": "2026-11-25",
       "stalled": false,
@@ -222,27 +225,32 @@
         {
           "date": "2026-10-27",
           "e1rm": 233.3,
-          "percent": 97.2
+          "percent": 97.2,
+          "bodyweight_ratio": 1.23
         },
         {
           "date": "2026-11-03",
           "e1rm": 239.2,
-          "percent": 99.7
+          "percent": 99.7,
+          "bodyweight_ratio": 1.26
         },
         {
           "date": "2026-11-10",
           "e1rm": 245,
-          "percent": 102.1
+          "percent": 102.1,
+          "bodyweight_ratio": 1.3
         },
         {
           "date": "2026-11-17",
           "e1rm": 250.8,
-          "percent": 104.5
+          "percent": 104.5,
+          "bodyweight_ratio": 1.33
         },
         {
           "date": "2026-11-25",
           "e1rm": 247.5,
-          "percent": 103.1
+          "percent": 103.1,
+          "bodyweight_ratio": 1.32
         }
       ]
     },
@@ -260,6 +268,9 @@
         "date": "2026-11-24"
       },
       "percent_of_goal": 96.3,
+      "bodyweight_ratio": 0.81,
+      "e1rm_per_week": null,
+      "projected_on": null,
       "achieved": false,
       "achieved_on": null,
       "stalled": false,
@@ -269,7 +280,8 @@
         {
           "date": "2026-11-24",
           "e1rm": 151.7,
-          "percent": 96.3
+          "percent": 96.3,
+          "bodyweight_ratio": 0.81
         }
       ]
     }
@@ -301,6 +313,10 @@
     {
       "kind": "goal_reached",
       "text": "Goal reached: Barbell Bench Press 225×2"
+    },
+    {
+      "kind": "composition",
+      "text": "Down 3.4 lb in 5 weeks with strength held: likely mostly fat"
     },
     {
       "kind": "lifts_trained",

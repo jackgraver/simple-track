@@ -107,7 +107,8 @@ export type WeightSummary = {
 
 export type BestSet = { weight: number; reps: number; e1rm: number; date: Day };
 
-export type LiftPoint = { date: Day; e1rm: number; percent: number };
+/** Weeks closed before the bodyweight ratio was added have no `bodyweight_ratio`. */
+export type LiftPoint = { date: Day; e1rm: number; percent: number; bodyweight_ratio?: number | null };
 
 export type LiftSummary = {
     goal_id: number;
@@ -118,6 +119,9 @@ export type LiftSummary = {
     goal_e1rm: number;
     best: BestSet | null;
     percent_of_goal: number | null;
+    bodyweight_ratio?: number | null;
+    e1rm_per_week?: number | null;
+    projected_on?: Day | null;
     achieved: boolean;
     achieved_on: Day | null;
     stalled: boolean;

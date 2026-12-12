@@ -57,11 +57,13 @@ func (c *calc) lift(g Goal) liftState {
 		best.E1RM = r1(best.E1RM)
 		s.Best = best
 		s.PercentOfGoal = ptrR(best.E1RM/goalE1*100, r1)
+		s.BodyweightRatio = ratio(best.E1RM, c.trendOn(c.ref))
 	}
 	seriesStart := c.ref.AddDays(-LiftSeriesWeeks * 7)
 	for _, b := range st.sessions {
 		if !b.date.Before(seriesStart) {
-			s.Series = append(s.Series, LiftPoint{Date: b.date, E1RM: r1(b.e1rm), Percent: r1(b.e1rm / goalE1 * 100)})
+			s.Series = append(s.Series, LiftPoint{Date: b.date, E1RM: r1(b.e1rm), Percent: r1(b.e1rm / goalE1 * 100),
+				BodyweightRatio: ratio(b.e1rm, c.trendOn(b.date))})
 		}
 	}
 	n := len(st.sessions)
@@ -79,6 +81,7 @@ func (c *calc) lift(g Goal) liftState {
 		}
 	}
 	st.summary = s
+	c.trajectory(&st, goalE1)
 	return st
 }
 

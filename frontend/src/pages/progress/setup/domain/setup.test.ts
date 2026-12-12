@@ -4,14 +4,18 @@ import {
     browserTimezone,
     currentHabitTarget,
     daysBetween,
-    defaultRateFor,
+    dailyKcalFor,
     formatDay,
     habitSummary,
     hasErrors,
+    kindForTarget,
     isValidTimezone,
     movedGoalIds,
+    PACE_PRESETS,
+    phasePreview,
     phaseSpan,
     rateLabel,
+    strengthOutlook,
     suggestTimezone,
     todayIn,
     validateGoal,
@@ -19,13 +23,13 @@ import {
     validatePhase,
     weekRangeLabel,
     weekdayLabel,
+    weeksToTarget,
 } from './setup';
 
 describe('rates', () => {
-    it('defaults per kind', () => {
-        expect(defaultRateFor('cut')).toBe(-0.75);
-        expect(defaultRateFor('gain')).toBe(0.25);
-        expect(defaultRateFor('maintain')).toBe(0);
+    it('offers presets with the right sign', () => {
+        expect(PACE_PRESETS.cut.every((r) => r < 0)).toBe(true);
+        expect(PACE_PRESETS.gain.every((r) => r > 0)).toBe(true);
     });
     it('labels with a sign', () => {
         expect(rateLabel(-0.75)).toBe('−0.75 lb/wk');
@@ -34,10 +38,41 @@ describe('rates', () => {
     });
 });
 
+describe('goal-first phase', () => {
+    it('derives the kind from the target and the trend', () => {
+        expect(kindForTarget(185, 175)).toBe('cut');
+        expect(kindForTarget(175, 185)).toBe('gain');
+        expect(kindForTarget(180, 181.5)).toBe('maintain');
+        expect(kindForTarget(180, 178)).toBe('maintain');
+        expect(kindForTarget(null, 175)).toBeNull();
+        expect(kindForTarget(180, null)).toBeNull();
+    });
+    it('converts a rate to daily calories', () => {
+        expect(dailyKcalFor(-1)).toBe(-500);
+        expect(dailyKcalFor(0.25)).toBe(130);
+    });
+    it('counts weeks only when the rate heads to the target', () => {
+        expect(weeksToTarget(185, 175, -1.5)).toBe(7);
+        expect(weeksToTarget(185, 175, 0.5)).toBeNull();
+        expect(weeksToTarget(null, 175, -1)).toBeNull();
+    });
+    it('previews the phase', () => {
+        expect(phasePreview('cut', -1, 185, 175)).toEqual(['About 500 kcal/day below maintenance', 'About 10 weeks to 175 lb at this pace']);
+        expect(phasePreview('gain', 0.25, null, null)).toEqual(['About 130 kcal/day above maintenance']);
+        expect(phasePreview('maintain', 0, 180, null)).toEqual(['Hold your current weight']);
+        expect(phasePreview('cut', null, 185, 175)).toEqual([]);
+    });
+    it('sets strength expectations on a cut', () => {
+        expect(strengthOutlook('cut', 2)).toMatch(/2 goal lifts to hold/);
+        expect(strengthOutlook('cut', 0)).toBeNull();
+        expect(strengthOutlook('gain', 2)).toBeNull();
+    });
+});
+
 describe('validatePhase', () => {
     it('accepts the defaults', () => {
-        for (const kind of ['cut', 'gain', 'maintain'] as const) {
-            expect(hasErrors(validatePhase({ kind, rate: defaultRateFor(kind), targetWeight: null }))).toBe(false);
+        for (const [kind, rate] of [['cut', PACE_PRESETS.cut[0]!], ['gain', PACE_PRESETS.gain[0]!], ['maintain', 0]] as const) {
+            expect(hasErrors(validatePhase({ kind, rate, targetWeight: null }))).toBe(false);
         }
     });
     it('rejects a rate whose sign does not match the kind', () => {

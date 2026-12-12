@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import type { ChartData, ChartOptions } from "chart.js";
 import { computed, ref } from "vue";
-import type { Day, LiftSummary, ProgressChange } from "~/api/progress/types";
+import type { Day, LiftSummary, PhaseKind, ProgressChange } from "~/api/progress/types";
 import Chart from "~/shared/chart/Chart.vue";
 import { markerFooter } from "~/shared/chart/markers";
 import { chartTheme, withAlpha } from "~/shared/chart/theme";
 import { Badge, Button, Card, Disclosure, EmptyState, ProgressBar } from "~/shared/ui";
 import ChangeList from "./ChangeList.vue";
-import { changeMarkers, changeText, E1RM_EXPLAINER, goalText, liftChartData, liftMarkers, markerLabel, percentText, setText, shortDay, weekChange } from "./domain/home";
+import { changeMarkers, changeText, E1RM_EXPLAINER, goalText, liftChartData, liftMarkers, markerLabel, percentText, setText, shortDay, trajectoryText, weekChange } from "./domain/home";
 
-const props = defineProps<{ lifts: LiftSummary[]; weekStart: Day; changes?: ProgressChange[] }>();
+const props = defineProps<{ lifts: LiftSummary[]; weekStart: Day; phaseKind?: PhaseKind | null; changes?: ProgressChange[] }>();
 
 const rows = computed(() =>
     props.lifts.map((l) => {
@@ -21,6 +21,7 @@ const rows = computed(() =>
             change: changeText(change),
             changeTone: change == null || change === 0 ? "text-fg-muted" : change > 0 ? "text-success" : "text-warn",
             markers: liftMarkers(l),
+            trajectory: trajectoryText(l, props.phaseKind ?? null),
         };
     }),
 );
@@ -147,6 +148,7 @@ const colourOf = computed(() => {
                         <ProgressBar class="flex-1" :value="r.lift.percent_of_goal ?? 0" :max="100" :tone="r.lift.achieved ? 'success' : 'accent'" :label="`${r.lift.exercise_name}: ${percentText(r.lift)} of goal`" />
                         <span class="hidden w-10 text-right text-sm text-fg tabular-nums lg:block">{{ percentText(r.lift) }}</span>
                     </span>
+                    <span v-if="r.trajectory" class="col-span-full text-sm text-fg-muted tabular-nums lg:pt-1 lg:text-xs">{{ r.trajectory }}</span>
                 </label>
             </fieldset>
 

@@ -213,6 +213,9 @@
         "date": "2026-11-24"
       },
       "percent_of_goal": 94.7,
+      "bodyweight_ratio": null,
+      "e1rm_per_week": null,
+      "projected_on": null,
       "achieved": false,
       "achieved_on": null,
       "stalled": false,
@@ -222,17 +225,20 @@
         {
           "date": "2026-11-03",
           "e1rm": 43.2,
-          "percent": 85.2
+          "percent": 85.2,
+          "bodyweight_ratio": null
         },
         {
           "date": "2026-11-17",
           "e1rm": 44.3,
-          "percent": 87.5
+          "percent": 87.5,
+          "bodyweight_ratio": null
         },
         {
           "date": "2026-11-24",
           "e1rm": 48,
-          "percent": 94.7
+          "percent": 94.7,
+          "bodyweight_ratio": null
         }
       ]
     }
