@@ -9,6 +9,7 @@
 package main
 
 import (
+	"be-simpletracker/internal/clock"
 	progressm "be-simpletracker/internal/core/progress/models"
 	"errors"
 	"fmt"
@@ -431,7 +432,7 @@ func seedProgress(tx *gorm.DB, owner uint) error {
 	if err := tx.Create(&settings).Error; err != nil {
 		return err
 	}
-	day := progressm.DayOf(today())
+	day := clock.DayOf(today())
 	target := 175.0
 	phase := progressm.Phase{Owner: own, Kind: "cut", StartedOn: day.AddDays(-42), TargetRateLbs: -0.75, TargetWeightLbs: &target}
 	if err := tx.Create(&phase).Error; err != nil {

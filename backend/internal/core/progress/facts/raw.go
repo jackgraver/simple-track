@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/engine"
-	"be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -19,23 +19,23 @@ type RawSource struct{}
 
 func NewRawSource() RawSource { return RawSource{} }
 
-func localMidnight(d models.Day) time.Time {
+func localMidnight(d clock.Day) time.Time {
 	t := d.Time()
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
 }
 
-func dayOf(t time.Time) models.Day { return models.DayOf(t.In(time.Local)) }
+func dayOf(t time.Time) clock.Day { return clock.DayOf(t.In(time.Local)) }
 
 func owned(ctx context.Context, table string) *gorm.DB {
 	return database.From(ctx).Table(table).Scopes(database.Owned(ctx)).Where(table + ".deleted_at IS NULL")
 }
 
-func (RawSource) Load(ctx context.Context, from, to models.Day, exerciseIDs []uint) (engine.Facts, error) {
+func (RawSource) Load(ctx context.Context, from, to clock.Day, exerciseIDs []uint) (engine.Facts, error) {
 	var out engine.Facts
 	if to.Before(from) {
 		return out, nil
 	}
-	l := loader{ctx: ctx, from: localMidnight(from), end: localMidnight(to.AddDays(1)), days: map[models.Day]*engine.DailyFacts{}}
+	l := loader{ctx: ctx, from: localMidnight(from), end: localMidnight(to.AddDays(1)), days: map[clock.Day]*engine.DailyFacts{}}
 	for d := from; !d.After(to); d = d.AddDays(1) {
 		l.days[d] = &engine.DailyFacts{Date: d}
 		out.Days = append(out.Days, engine.DailyFacts{})
@@ -59,7 +59,7 @@ func (RawSource) Load(ctx context.Context, from, to models.Day, exerciseIDs []ui
 type loader struct {
 	ctx       context.Context
 	from, end time.Time
-	days      map[models.Day]*engine.DailyFacts
+	days      map[clock.Day]*engine.DailyFacts
 }
 
 func (l loader) day(t time.Time) *engine.DailyFacts { return l.days[dayOf(t)] }
@@ -154,7 +154,7 @@ func (l loader) diet() error {
 	if err := l.inRange("days").Select("id, date").Scan(&dayRows).Error; err != nil || len(dayRows) == 0 {
 		return err
 	}
-	dayOfID := map[uint]models.Day{}
+	dayOfID := map[uint]clock.Day{}
 	dayIDs := make([]uint, len(dayRows))
 	for i, r := range dayRows {
 		dayOfID[r.ID] = dayOf(r.Date)
@@ -262,7 +262,7 @@ func (l loader) workouts(exerciseIDs []uint) ([]engine.LiftSession, error) {
 	if err := l.inRange("workout_logs").Select("id, date").Scan(&windowLogs).Error; err != nil {
 		return nil, err
 	}
-	logDay := map[uint]models.Day{}
+	logDay := map[uint]clock.Day{}
 	for _, r := range windowLogs {
 		logDay[r.ID] = dayOf(r.Date)
 	}
@@ -329,7 +329,7 @@ func (l loader) workouts(exerciseIDs []uint) ([]engine.LiftSession, error) {
 	return l.lifts(goalExercises, logDay)
 }
 
-func (l loader) lifts(exercises []exerciseRow, logDay map[uint]models.Day) ([]engine.LiftSession, error) {
+func (l loader) lifts(exercises []exerciseRow, logDay map[uint]clock.Day) ([]engine.LiftSession, error) {
 	if len(exercises) == 0 {
 		return nil, nil
 	}

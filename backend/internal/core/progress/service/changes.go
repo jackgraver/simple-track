@@ -30,18 +30,18 @@ const (
 
 // ChangeItem is one entry of the change log: something that changed on Date.
 type ChangeItem struct {
-	Date   models.Day `json:"date"`
-	Kind   string     `json:"kind"`
-	Text   string     `json:"text"`
-	Reason string     `json:"reason"`
-	Source string     `json:"source"`
+	Date   clock.Day `json:"date"`
+	Kind   string    `json:"kind"`
+	Text   string    `json:"text"`
+	Reason string    `json:"reason"`
+	Source string    `json:"source"`
 	at     time.Time
 }
 
 // ListChanges merges quick actions, phase starts and ends, and diet and habit target versions
 // dated within [from, to], newest first. A target version or phase created by an action appears
 // once, as the action.
-func ListChanges(ctx context.Context, from, to models.Day) ([]ChangeItem, error) {
+func ListChanges(ctx context.Context, from, to clock.Day) ([]ChangeItem, error) {
 	if to.Before(from) {
 		return nil, apierr.Invalid("to is before from")
 	}
@@ -71,7 +71,7 @@ func ListChanges(ctx context.Context, from, to models.Day) ([]ChangeItem, error)
 		taken[claimKey(a.Kind, item.Date)] = true
 	}
 
-	inRange := func(d models.Day) bool { return !d.Before(from) && !d.After(to) }
+	inRange := func(d clock.Day) bool { return !d.Before(from) && !d.After(to) }
 	add := func(it ChangeItem, claim string) {
 		if inRange(it.Date) && !taken[claimKey(claim, it.Date)] {
 			it.at = it.Date.Time()
@@ -83,7 +83,7 @@ func ListChanges(ctx context.Context, from, to models.Day) ([]ChangeItem, error)
 	if err != nil {
 		return nil, err
 	}
-	starts := map[models.Day]bool{}
+	starts := map[clock.Day]bool{}
 	for _, p := range phases {
 		starts[p.StartedOn] = true
 	}
@@ -107,7 +107,7 @@ func ListChanges(ctx context.Context, from, to models.Day) ([]ChangeItem, error)
 		if plans[i].EffectiveFrom == nil {
 			continue
 		}
-		day := models.DayOf(plans[i].EffectiveFrom.In(clock.Now().Location()))
+		day := clock.DayOf(plans[i].EffectiveFrom.In(clock.Now().Location()))
 		add(ChangeItem{Date: day, Kind: KindDietTarget, Text: text, Reason: plans[i].Reason, Source: SourceDiet}, ActionCalories)
 	}
 
@@ -138,7 +138,7 @@ func ListChanges(ctx context.Context, from, to models.Day) ([]ChangeItem, error)
 	return items, nil
 }
 
-func claimKey(kind string, day models.Day) string { return kind + "|" + day.String() }
+func claimKey(kind string, day clock.Day) string { return kind + "|" + day.String() }
 
 func dietDiff(prev, cur dietm.Plan) string {
 	var parts []string

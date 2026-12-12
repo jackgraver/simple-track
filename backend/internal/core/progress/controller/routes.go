@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"be-simpletracker/internal/api/apierr"
-	"be-simpletracker/internal/core/progress/models"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/service"
 
 	"github.com/gin-gonic/gin"
@@ -60,11 +60,11 @@ func idParam(c *gin.Context) (uint, bool) {
 	return uint(id), true
 }
 
-func dayParam(c *gin.Context, raw string) (models.Day, bool) {
-	d, err := models.ParseDay(raw)
+func dayParam(c *gin.Context, raw string) (clock.Day, bool) {
+	d, err := clock.ParseDay(raw)
 	if err != nil {
 		apierr.BadRequest(c, "invalid date, want YYYY-MM-DD")
-		return models.Day{}, false
+		return clock.Day{}, false
 	}
 	return d, true
 }
@@ -125,13 +125,13 @@ func updatePhase(c *gin.Context) {
 func endPhase(c *gin.Context) {
 	id, ok := idParam(c)
 	var body struct {
-		EndedOn *models.Day `json:"ended_on"`
-		Reason  string      `json:"reason"`
+		EndedOn *clock.Day `json:"ended_on"`
+		Reason  string     `json:"reason"`
 	}
 	if !ok || !bind(c, &body) {
 		return
 	}
-	var endedOn models.Day
+	var endedOn clock.Day
 	if body.EndedOn != nil {
 		endedOn = *body.EndedOn
 	}

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/core/workout/testutil"
@@ -226,7 +227,9 @@ func TestWeekdayRoutinesInTheOrderTheyWereAdded(t *testing.T) {
 	}
 }
 
-func dateOnWeekday(dow int) models.Date { return models.NewDate(2026, 12, 6+dow) }
+func dateOnWeekday(dow int) clock.Day {
+	return clock.DayOf(time.Date(2026, 12, 6+dow, 0, 0, 0, 0, time.UTC))
+}
 
 func firstPlanOn(t *testing.T, ctx context.Context, dow int) *models.WorkoutPlan {
 	t.Helper()
@@ -248,7 +251,7 @@ func TestNewDayRunsRoutinesDueByCadence(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Date(2026, 12, 7, 0, 0, 0, 0, time.Local)
-	anchor := models.DateOf(start)
+	anchor := clock.DayOf(start)
 	everyThird := models.WorkoutPlan{Name: "Conditioning", WorkoutProgramID: &program.ID,
 		ScheduleKind: models.ScheduleEveryNDays, ScheduleEvery: 3, ScheduleAnchor: &anchor}
 	if err := db.Create(&everyThird).Error; err != nil {

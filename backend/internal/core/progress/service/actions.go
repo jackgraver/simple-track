@@ -35,7 +35,7 @@ type ActionInput struct {
 	Kind      string          `json:"kind"`
 	Params    json.RawMessage `json:"params"`
 	Reason    string          `json:"reason"`
-	WeekStart *models.Day     `json:"week_start"`
+	WeekStart *clock.Day      `json:"week_start"`
 }
 
 type ActionResult struct {
@@ -114,7 +114,7 @@ func decodeParams(raw json.RawMessage, into any) error {
 	return nil
 }
 
-func dietDate(day models.Day) time.Time {
+func dietDate(day clock.Day) time.Time {
 	t := day.Time()
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, clock.Now().Location())
 }
@@ -290,11 +290,11 @@ func fmtNum(n float64) string {
 }
 
 func actionChange(settings models.Settings, a models.Action) ChangeItem {
-	return ChangeItem{Date: models.DayOf(a.CreatedAt.In(settings.Location())), Kind: a.Kind, Text: a.Summary, Reason: a.Reason, Source: SourceAction}
+	return ChangeItem{Date: clock.DayOf(a.CreatedAt.In(settings.Location())), Kind: a.Kind, Text: a.Summary, Reason: a.Reason, Source: SourceAction}
 }
 
 // actionsForWeek is the week's actions: those it prompted, and the unattributed ones taken during it.
-func actionsForWeek(ctx context.Context, settings models.Settings, start models.Day) ([]models.Action, error) {
+func actionsForWeek(ctx context.Context, settings models.Settings, start clock.Day) ([]models.Action, error) {
 	loc := settings.Location()
 	from := time.Date(start.Time().Year(), start.Time().Month(), start.Time().Day(), 0, 0, 0, 0, loc)
 	to := from.AddDate(0, 0, 7)

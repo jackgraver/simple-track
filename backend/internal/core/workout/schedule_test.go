@@ -1,24 +1,24 @@
 package workout
 
 import (
-	"encoding/json"
 	"testing"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/models"
 
 	"gorm.io/gorm"
 )
 
-func d(s string) models.Date {
-	date, err := models.ParseDate(s)
+func d(s string) clock.Day {
+	date, err := clock.ParseDay(s)
 	if err != nil {
 		panic(err)
 	}
 	return date
 }
 
-func anchor(s string) *models.Date {
+func anchor(s string) *clock.Day {
 	date := d(s)
 	return &date
 }
@@ -79,6 +79,24 @@ func TestPlanDueOn(t *testing.T) {
 			not:  []string{"2026-12-09"},
 		},
 		{
+			name: "monthly first of Mon/Thu",
+			plan: models.WorkoutPlan{ScheduleKind: models.ScheduleMonthly, ScheduleEvery: 1, AssignedDays: monThu},
+			due:  []string{"2026-12-03", "2027-01-04", "2027-02-01", "2027-04-01"},
+			not:  []string{"2026-12-07", "2026-12-10", "2026-12-01", "2027-01-07", "2027-02-04"},
+		},
+		{
+			name: "monthly second and fifth occurrence",
+			plan: models.WorkoutPlan{ScheduleKind: models.ScheduleMonthly, ScheduleEvery: 2, AssignedDays: monThu},
+			due:  []string{"2026-12-07", "2027-01-07"},
+			not:  []string{"2026-12-03", "2026-12-10"},
+		},
+		{
+			name: "monthly fifth Sunday only in months that have one",
+			plan: models.WorkoutPlan{ScheduleKind: models.ScheduleMonthly, ScheduleEvery: 5, AssignedDays: []int{0}},
+			due:  []string{"2027-01-31"},
+			not:  []string{"2027-01-24", "2027-02-28"},
+		},
+		{
 			name: "every N days without an anchor is never due",
 			plan: models.WorkoutPlan{ScheduleKind: models.ScheduleEveryNDays, ScheduleEvery: 2},
 			not:  []string{"2026-12-07"},
@@ -106,13 +124,13 @@ func TestPlanDueOnAcrossDST(t *testing.T) {
 		t.Skip("no tzdata")
 	}
 	plan := models.WorkoutPlan{ScheduleKind: models.ScheduleEveryNDays, ScheduleEvery: 7, ScheduleAnchor: anchor("2027-03-07")}
-	afterSpringForward := models.DateOf(time.Date(2027, 3, 14, 0, 0, 0, 0, loc))
+	afterSpringForward := clock.DayOf(time.Date(2027, 3, 14, 0, 0, 0, 0, loc))
 	if !planDueOn(plan, afterSpringForward) {
 		t.Fatal("expected due a week after the anchor across the DST change")
 	}
 }
 
-func TestPlansDueOnOrder(t *testing.T) {
+func TestDuePlansInOrder(t *testing.T) {
 	early := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	late := early.Add(time.Hour)
 	plans := []models.WorkoutPlan{
@@ -122,7 +140,7 @@ func TestPlansDueOnOrder(t *testing.T) {
 		{Model: idModel(4), Name: "early", ScheduleKind: models.ScheduleWeekly, ScheduleEvery: 1, AssignedDays: []int{1}, AssignedAt: map[int]time.Time{1: early}},
 		{Model: idModel(5), Name: "tuesday", ScheduleKind: models.ScheduleWeekly, ScheduleEvery: 1, AssignedDays: []int{2}},
 	}
-	got := plansDueOn(plans, d("2026-12-07"))
+	got := duePlansInOrder(plans, d("2026-12-07"))
 	var names []string
 	for _, p := range got {
 		names = append(names, p.Name)
@@ -139,28 +157,3 @@ func TestPlansDueOnOrder(t *testing.T) {
 }
 
 func idModel(id uint) gorm.Model { return gorm.Model{ID: id} }
-
-func TestDateJSONAndScan(t *testing.T) {
-	b, err := json.Marshal(anchor("2026-12-07"))
-	if err != nil || string(b) != `"2026-12-07"` {
-		t.Fatalf("marshal = %s, %v", b, err)
-	}
-	var back models.Date
-	if err := json.Unmarshal([]byte(`"2027-01-31"`), &back); err != nil || back.String() != "2027-01-31" {
-		t.Fatalf("unmarshal = %v, %v", back, err)
-	}
-	if err := json.Unmarshal([]byte(`"31/01/2027"`), &back); err == nil {
-		t.Fatal("expected an error for a non-ISO date")
-	}
-	for _, src := range []any{
-		time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
-		"2026-12-07",
-		"2026-12-07T00:00:00Z",
-		[]byte("2026-12-07"),
-	} {
-		var got models.Date
-		if err := got.Scan(src); err != nil || got.String() != "2026-12-07" {
-			t.Errorf("Scan(%#v) = %v, %v", src, got, err)
-		}
-	}
-}
