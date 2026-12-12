@@ -1,4 +1,4 @@
-import type { BaseModel } from "./diet";
+import type { BaseModel } from "~/api/model";
 
 export interface PlannedSet extends BaseModel {
     planned_exercise_id: number;

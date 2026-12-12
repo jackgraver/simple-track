@@ -2,7 +2,7 @@ import type { ComputedRef, Ref } from "vue";
 import { computed } from "vue";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
 import { userKey } from "~/utils/userStorage";
-import type { Food, Meal, MealItem } from "~/types/diet";
+import type { Food, Meal, MealItem } from "~/api/diet/types";
 import { PAGE_MODE, type LogMealPageMode } from "./logmealMode";
 
 const DRAFT_VERSION = 1;

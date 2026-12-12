@@ -1,5 +1,5 @@
-import type { DietLogsTodayResponse } from "~/api/diet/api";
-import type { PlannedMeal, SavedMeal } from "~/types/diet";
+import type { DietLogsTodayResponse } from "~/api/diet/types";
+import type { PlannedMeal, SavedMeal } from "~/api/diet/types";
 import { formatInt, mealMacros, type DietWeekDay, type Macros } from "~/pages/diet/home/dietDay";
 
 /**

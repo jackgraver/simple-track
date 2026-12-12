@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronRight, MoreVertical } from "lucide-vue-next";
 import { computed } from "vue";
-import type { Food } from "~/types/diet";
+import type { Food } from "~/api/diet/types";
 import type { MealItemDisplayBlock } from "~/utils/mealItemGroups";
 import { blockMacros } from "~/utils/mealItemGroups";
 import { toast } from "~/composables/toast/useToast";
 import LogMealItemRow from "./LogMealItemRow.vue";
 import { formatKcal, shareOfMeal } from "./domain/mealCard";
 import MacroValues from "./components/MacroValues.vue";
-import { useCreateCompositeFood } from "~/api/diet/queries";
+import { useCreateCompositeFood } from "~/api/diet/mutations";
 import { IconButton, Input, List, Menu } from "~/shared/ui";
 
 const props = defineProps<{

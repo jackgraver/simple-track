@@ -1,6 +1,6 @@
 import { getApiErrorMessage } from "~/api/httpError";
 import type { ComputedRef, Ref } from "vue";
-import type { Meal } from "~/types/diet";
+import type { Meal } from "~/api/diet/types";
 import { toast } from "~/composables/toast/useToast";
 import {
     useCreateMeal,
@@ -8,7 +8,7 @@ import {
     useLogEditedMeal,
     useUpdateLoggedMeal,
     useUpdateSavedMeal,
-} from "~/api/diet/queries";
+} from "~/api/diet/mutations";
 import { EDIT_VARIANT } from "./logmealMode";
 import type { EditMealVariant } from "./logmealMode";
 import { emptyMeal } from "./useEditableMeal";

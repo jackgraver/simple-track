@@ -1,8 +1,4 @@
-export interface BaseModel {
-    ID: number;
-    created_at: string;
-    updated_at: string;
-}
+import type { BaseModel } from "~/api/model";
 
 export interface DietDay extends BaseModel {
     date: string;
@@ -99,3 +95,74 @@ export interface CompositeFood extends BaseModel {
     carbs?: number;
     fat?: number;
 }
+
+export type DietLogsTodayResponse = {
+    day: DietDay;
+    totalCalories: number;
+    totalProtein: number;
+    totalFiber: number;
+    totalCarbs: number;
+    totalFat: number;
+};
+
+export type MealResponse = {
+    meal: Meal;
+};
+
+export type CreateMealResponse = {
+    meal_id: number;
+};
+
+export type CreateSavedMealResponse = {
+    saved_meal_id: number;
+};
+
+export type CreateCompositeFoodResponse = {
+    composite_food: CompositeFood;
+};
+
+export type LogMealResponse = {
+    day: DietDay;
+    totalCalories: number;
+    totalProtein: number;
+    totalFiber: number;
+    totalCarbs: number;
+    totalFat: number;
+};
+
+export type UpdatePlanMacrosPayload = {
+    calories: number;
+    protein: number;
+    fiber: number;
+    carbs: number;
+    fat: number;
+};
+
+export type QuickLogPayload = {
+    name: string;
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+    fiber: number;
+    offset?: number;
+    replace_meal_id?: number;
+    /** Retry-safe: the server creates nothing for a known id and returns the current day. */
+    client_id?: string;
+};
+
+export type SavedMealItemPayload = {
+    food_id: number;
+    amount: number;
+    group_id?: string;
+    group_label?: string;
+    composite_food_id?: number | null;
+};
+
+export type SavedMealDeleteDependentsInfo = {
+    reference_count: number;
+};
+
+export type CreateFoodResponse = {
+    food: Food;
+};

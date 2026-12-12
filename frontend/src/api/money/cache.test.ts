@@ -56,7 +56,7 @@ vi.mock("~/api/optimistic", () => ({
     useOptimisticMutation: (opts: unknown) => opts,
     useServerMutation: (opts: unknown) => opts,
 }));
-vi.mock("./api", () => ({ deleteTransaction: vi.fn(), deleteBalance: vi.fn() }));
+vi.mock("./endpoints", () => ({ deleteTransaction: vi.fn(), deleteBalance: vi.fn() }));
 
 describe("delete hooks (partial optimistic)", () => {
     it("transaction: patches only the transactions list; totals refetch on settle", () => {

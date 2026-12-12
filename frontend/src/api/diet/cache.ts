@@ -7,8 +7,8 @@
  * Logging a planned meal moves it to `loggedMeals` (the server only returns planned meals not yet
  * logged); unlogging removes the `DayLog` and, like the server, does not re-plan the meal.
  */
-import type { DietLogsTodayResponse } from './api';
-import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from '~/types/diet';
+import type { DietLogsTodayResponse } from './types';
+import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from '~/api/diet/types';
 
 export type Totals = Pick<
     DietLogsTodayResponse,

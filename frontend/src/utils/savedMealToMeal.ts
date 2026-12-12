@@ -1,4 +1,4 @@
-import type { Food, Meal, MealItem, SavedMeal } from "~/types/diet";
+import type { Food, Meal, MealItem, SavedMeal } from "~/api/diet/types";
 
 function itemFood(it: SavedMeal["items"][number]): Food | undefined {
     return it.food ?? (it as SavedMeal["items"][number] & { Food?: Food }).Food;

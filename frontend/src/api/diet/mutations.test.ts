@@ -13,21 +13,21 @@ const api = vi.hoisted(() => ({
     reorderPlannedMeals: vi.fn(),
     quickLog: vi.fn(),
 }));
-vi.mock("./api", () => api);
+vi.mock("./endpoints", () => api);
 vi.mock("vue-router", () => ({ useRouter: () => ({}) }));
 vi.mock("~/composables/toast/useToast", () => ({ toast: { push: vi.fn() } }));
 
+import { dietQueries } from "./queries";
 import {
     dayRef,
-    dietQueries,
     quickLogVars,
     useAddPlannedFromSavedAt,
     useDeletePlannedMealAt,
     useQuickLog,
     useReorderPlannedMealsAt,
-} from "./queries";
+} from "./mutations";
 import { dietKeys } from "./keys";
-import type { SavedMeal } from "~/types/diet";
+import type { SavedMeal } from "~/api/diet/types";
 
 const BEFORE_MIDNIGHT = new Date(2026, 10, 22, 23, 59, 0);
 const AFTER_MIDNIGHT = new Date(2026, 10, 23, 0, 1, 0);

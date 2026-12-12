@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DayLog, Meal, PlannedMeal } from "~/types/diet";
+import type { DayLog, Meal, PlannedMeal } from "~/api/diet/types";
 import {
     averageLogged,
     dietWeek,

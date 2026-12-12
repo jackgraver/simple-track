@@ -1,11 +1,5 @@
 import { computed, ref, toRaw } from "vue";
-import type {
-    CompositeFood,
-    Food,
-    Meal,
-    MealItem,
-    SavedMeal,
-} from "~/types/diet";
+import type { CompositeFood, Food, Meal, MealItem, SavedMeal } from "~/api/diet/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import { mealItemsToDisplayBlocks } from "~/utils/mealItemGroups";

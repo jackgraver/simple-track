@@ -1,4 +1,4 @@
-import type { DayLog, Meal, PlannedMeal } from "~/types/diet";
+import type { DayLog, Meal, PlannedMeal } from "~/api/diet/types";
 
 export type Macros = {
     calories: number;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from "~/types/diet";
-import type { DietLogsTodayResponse } from "./api";
+import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
+import type { DietLogsTodayResponse } from "./types";
 import {
     applyAddPlanned,
     applyDeletePlanned,
@@ -10,14 +10,14 @@ import {
     applyReorder,
     applyUnlog,
     isTempId,
+    resolveLoggedMealId,
     revertAddPlanned,
     revertDeletePlanned,
     revertLogPlanned,
     revertQuickLog,
     revertReorder,
     revertUnlog,
-    resolveLoggedMealId,
-} from "./dayPatches";
+} from "./cache";
 
 const base = { created_at: "", updated_at: "" };
 const food = (ID: number, calories: number, protein = 0): Food => ({

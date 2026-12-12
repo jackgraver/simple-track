@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Plus } from "lucide-vue-next";
 import { computed } from "vue";
-import type { SavedMeal } from "~/types/diet";
+import type { SavedMeal } from "~/api/diet/types";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { CREATE_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { formatInt } from "~/pages/diet/home/dietDay";

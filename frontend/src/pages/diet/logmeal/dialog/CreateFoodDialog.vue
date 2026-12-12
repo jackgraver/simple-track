@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import type { Food } from "~/types/diet";
+import type { Food } from "~/api/diet/types";
 import SearchList from "~/shared/SearchList.vue";
 import FoodDisplay from "~/pages/diet/logmeal/components/FoodDisplay.vue";
-import { useCreateFood } from "~/api/diet/queries";
+import { useCreateFood } from "~/api/diet/mutations";
 import { ChevronDown, ChevronUp } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
 import { toast } from "~/composables/toast/useToast";

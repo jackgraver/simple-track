@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useDietLogsToday, usePlans, useRecentDietDays, useSavePlanMacros } from "~/api/diet/queries";
+import { useDietLogsToday, usePlans, useRecentDietDays } from "~/api/diet/queries";
+import { useSavePlanMacros } from "~/api/diet/mutations";
 import { latestWeightLbs, useProfile, useWeightLogs } from "~/api/tracking/queries";
 import { useSaveProfile } from "~/api/tracking/mutations";
 import type { ActivityLevel } from "~/api/tracking/types";
