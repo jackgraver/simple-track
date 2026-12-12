@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ChevronDown, GripVertical, Trash2, X } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { Trash2, X } from "lucide-vue-next";
+import { computed, ref, watch } from "vue";
 import { useLiftGoals } from "~/api/progress/queries";
 import { useCreateGoal, useDeleteGoal, useReorderGoals, useUpdateGoal } from "~/api/progress/mutations";
 import type { LiftGoal } from "~/api/progress/types";
@@ -16,13 +16,10 @@ import {
     ErrorState,
     Field,
     IconButton,
-    List,
-    ListRow,
     NumberField,
+    ReorderList,
     Section,
     SkeletonList,
-    Sortable,
-    SortableItem,
     useDelayedFlag,
     type ComboboxOption,
 } from "~/shared/ui";
@@ -80,16 +77,13 @@ const editReps = ref<number | null>(null);
 const editTried = ref(false);
 const editErrors = computed(() => validateGoal({ exerciseId: null, weight: editWeight.value, reps: editReps.value }, { needsExercise: false }));
 
-function toggle(g: LiftGoal) {
-    if (openId.value === g.ID) {
-        openId.value = null;
-        return;
-    }
-    openId.value = g.ID;
+watch(openId, (id) => {
+    const g = goals.value.find((goal) => goal.ID === id);
+    if (!g) return;
     editWeight.value = g.weight_lbs;
     editReps.value = g.reps;
     editTried.value = false;
-}
+});
 
 function save(g: LiftGoal) {
     editTried.value = true;
@@ -103,7 +97,6 @@ function save(g: LiftGoal) {
 function del(g: LiftGoal) {
     remove.mutate(g.ID, {
         onSuccess: () => {
-            if (openId.value === g.ID) openId.value = null;
             toast.push(`Removed ${g.exercise_name}`, "success");
         },
     });
@@ -123,59 +116,39 @@ function move(from: number, to: number) {
         </template>
         <template v-else>
             <Card v-if="goals.length" padding="none">
-                <List>
-                    <Sortable @reorder="move" @pickup="(id) => openId === id && (openId = null)">
-                        <SortableItem
-                            v-for="(g, i) in goals"
-                            :id="g.ID"
-                            :key="g.ID"
-                            :index="i"
-                            as-child
-                            variant="row"
-                        >
-                            <ListRow
-                                :pending="remove.isPending.value && remove.variables.value === g.ID"
-                                :aria-expanded="openId === g.ID"
-                                @click="toggle(g)"
-                            >
-                                <template #leading>
-                                    <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />
-                                </template>
-                                {{ g.exercise_name }}
-                                <template #trailing>
-                                    {{ goalLabel(g.weight_lbs, g.reps) }}
-                                    <ChevronDown
-                                        class="size-4 text-fg-subtle transition-transform duration-150 ease-out"
-                                        :class="{ 'rotate-180': openId === g.ID }"
-                                        aria-hidden="true"
-                                    />
-                                </template>
-                                <template v-if="openId === g.ID" #below>
-                                    <form data-no-drag class="flex flex-col gap-4 px-1 pt-2 pb-1 lg:px-2" novalidate @submit.prevent="save(g)">
-                                        <div class="grid grid-cols-1 gap-4" :class="{ 'lg:grid-cols-2': !plateConfigFor(g) }">
-                                            <GoalWeightInput
-                                                v-model="editWeight"
-                                                :config="plateConfigFor(g)"
-                                                :label="`${g.exercise_name} goal weight`"
-                                                :error="editTried ? editErrors.weight : undefined"
-                                            />
-                                            <Field label="Reps" :error="editTried ? editErrors.reps : undefined">
-                                                <NumberField v-model="editReps" :label="`${g.exercise_name} goal reps`" :step="1" :min="1" :max="12" :decimals="0" />
-                                            </Field>
-                                        </div>
-                                        <div class="flex items-center gap-2">
-                                            <Button variant="danger" :loading="remove.isPending.value" @click="del(g)">
-                                                <template #icon-left><Trash2 class="size-4" /></template>
-                                                Delete
-                                            </Button>
-                                            <Button type="submit" variant="primary" class="ml-auto" :loading="update.isPending.value">Save</Button>
-                                        </div>
-                                    </form>
-                                </template>
-                            </ListRow>
-                        </SortableItem>
-                    </Sortable>
-                </List>
+                <ReorderList
+                    v-model:open="openId"
+                    :items="goals"
+                    :item-key="(g) => g.ID"
+                    :item-label="(g) => g.exercise_name"
+                    :pending="(g) => remove.isPending.value && remove.variables.value === g.ID"
+                    @reorder="move"
+                >
+                    <template #default="{ item: g }">{{ g.exercise_name }}</template>
+                    <template #trailing="{ item: g }">{{ goalLabel(g.weight_lbs, g.reps) }}</template>
+                    <template #panel="{ item: g }">
+                        <form :id="`goal-form-${g.ID}`" novalidate @submit.prevent="save(g)">
+                            <div class="grid grid-cols-1 gap-4" :class="{ 'lg:grid-cols-2': !plateConfigFor(g) }">
+                                <GoalWeightInput
+                                    v-model="editWeight"
+                                    :config="plateConfigFor(g)"
+                                    :label="`${g.exercise_name} goal weight`"
+                                    :error="editTried ? editErrors.weight : undefined"
+                                />
+                                <Field label="Reps" :error="editTried ? editErrors.reps : undefined">
+                                    <NumberField v-model="editReps" :label="`${g.exercise_name} goal reps`" :step="1" :min="1" :max="12" :decimals="0" />
+                                </Field>
+                            </div>
+                        </form>
+                    </template>
+                    <template #actions="{ item: g }">
+                        <Button variant="danger" :loading="remove.isPending.value" @click="del(g)">
+                            <template #icon-left><Trash2 class="size-4" /></template>
+                            Delete
+                        </Button>
+                        <Button type="submit" :form="`goal-form-${g.ID}`" variant="primary" :loading="update.isPending.value">Save</Button>
+                    </template>
+                </ReorderList>
             </Card>
             <Card v-else>
                 <EmptyState title="No goal lifts yet" description="Pick the lifts you are working toward and a weight × reps for each." />
