@@ -10,9 +10,9 @@ import (
 
 	authm "be-simpletracker/internal/core/auth/models"
 	dietm "be-simpletracker/internal/core/diet/models"
+	"be-simpletracker/internal/core/grocery"
 	mediam "be-simpletracker/internal/core/media/models"
 	moneym "be-simpletracker/internal/core/money/models"
-	"be-simpletracker/internal/core/tracking/grocery"
 	"be-simpletracker/internal/core/tracking/steps"
 	"be-simpletracker/internal/core/tracking/weight"
 	workm "be-simpletracker/internal/core/workout/models"

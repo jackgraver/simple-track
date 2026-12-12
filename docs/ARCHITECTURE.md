@@ -338,7 +338,7 @@ rolled out. Gym (`/workout`, weight, steps), profile and the account pages are c
 ### Rules for new code
 
 Enforced by tests (`internal/database/{guard,rules,ownerkit_pg}_test.go`,
-`internal/utils/apierr/rules_test.go`, `cmd/devseed/main_pg_test.go`, `migrations/migrations_test.go`):
+`internal/api/apierr/rules_test.go`, `cmd/devseed/main_pg_test.go`, `migrations/migrations_test.go`):
 `database.From(ctx)` instead of `GetDB()` in request code; RLS and a NOT NULL `user_id` FK on every
 table; request DTOs instead of gorm models; `Omit(clause.Associations)` on writes; advisory locks
 through `database.XactLock`; no raw errors in 500s; owned preloads scoped; `Select("*")` writes omit
