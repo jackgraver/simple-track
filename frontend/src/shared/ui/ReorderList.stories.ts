@@ -17,11 +17,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<Args>;
 
-type Lift = { id: number; name: string; goal: string };
+type Lift = { id: number; name: string; goal: string; note?: string };
 const lifts: Lift[] = [
     { id: 1, name: "Bench press", goal: "225 × 5" },
     { id: 2, name: "Incline dumbbell press", goal: "80 × 8" },
-    { id: 3, name: "Cable fly", goal: "40 × 12" },
+    { id: 3, name: "Cable fly", goal: "40 × 12", note: "Every other session" },
     { id: 4, name: "Triceps pushdown", goal: "60 × 10" },
 ];
 
@@ -51,6 +51,7 @@ const story = (initialOpen: number | null, pendingId: number | null = null): Sto
         template: `<Card padding="none" class="w-96">
             <ReorderList v-model:open="open" :items :item-key="key" :item-label="label" :pending numbered @reorder="onReorder">
                 <template #default="{ item }">{{ item.name }}</template>
+                <template #subtitle="{ item }">{{ item.note }}</template>
                 <template #trailing="{ item }">{{ item.goal }}</template>
                 <template #actions="{ item }">
                     <Button variant="danger" @click="removeItem(item)"><template #icon-left><X class="size-4" /></template>Remove</Button>
