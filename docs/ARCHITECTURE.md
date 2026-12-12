@@ -300,44 +300,25 @@ CREATE POLICY owner ON water_logs
 
 ### Feature toggles
 
-Per-user switches for whole modules (diet, grocery, finances, media) and for new features being
-rolled out. Gym (`/workout`, weight, steps), profile and the account pages are core: always on.
+Per-user switches for whole modules (diet, grocery, finances, media). Gym, weight, steps, profile
+and the account pages are core: always on. Admins have every feature.
 
-- **Registry in code** (`internal/features`): every feature with its default. The
-  `users.feature_overrides` jsonb column (migration 0030) holds only where a user differs from the
-  default, e.g. `{"finances": false}`. Changing a default in code reaches every user without an
-  override for it; users explicitly set On or Off keep that. Unknown keys are ignored. Admins have
-  every feature.
-- **Enforced where each module is mounted.** Every API module is a `module.Module{Prefix, Feature,
-  Register}` (`internal/module`, declared in the module's package, e.g. `diet.Module`,
-  `water.Module`); `cmd/server` mounts them with `module.Mount`, which gives `Register` a group
-  already behind `auth.Gate(db, feature)`, so a module can't add a route outside its feature.
-  The gate reads the `users` row it already loads on every request, so it costs no query and a
-  change applies on the user's next request (no sign-out); off gives **403 with
-  `code: "feature_disabled"`**. Auth's own routes use `AuthMiddleware` (= `Gate(db, Core)`).
-  Checks inside a route: `auth.HasFeature(ctx, key)`.
-- **Route snapshot**: `cmd/server/testdata/routes.golden` lists every route with who may call
-  it (public / admin / core / a feature), found by sending requests as users with every feature
-  off and on, so a route mounted without its gate, or under the wrong feature, is a diff.
-  `go test ./cmd/server -run TestRoutesSnapshot -update-routes` rewrites it for an intended change.
-- **SPA**: `/auth/me` (and login/setup) return the resolved `features` list, so no extra request.
-  Each module's routes are wrapped in `featureRoutes(key, [...])` (`frontend/src/router/routes.ts`),
-  which sets `meta.feature`; `routes.test.ts` fails if a page under a module's path lacks it. The
-  router guard sends users without it to `/gym` and the nav hides it. Every authenticated response
-  carries `X-Features` (the enabled keys joined with commas, `-` for none); when it differs from
-  the SPA's list, or on a `feature_disabled` 403, the SPA re-reads `/auth/me`, so a change shows on
-  the next request in every open tab. This is only cosmetic: the server is the enforcement.
-- **Admin**: Settings → Users → a user's menu → Features: Default / On / Off per feature
-  (`PUT /admin/users/:id/features/:feature`, `{"value": "on"|"off"|"default"}`), one key at a
-  time in SQL so concurrent edits don't clobber each other. Each change is a `feature_changed`
-  audit event.
-- Adding a feature: a `Key` and an entry in `features.All`, a `module.Module` naming it for its
-  API (mounted in `cmd/server`'s `CreateFeatures`), then regenerate the SPA's `FeatureKey` (`frontend/src/composables/auth/featureKeys.gen.ts`:
-  `go test ./internal/features -run TestFrontendFeatureKeys -update`; the test fails
-  while it is stale), its paths in `router/routes.test.ts` and a `featureRoutes` group for its
-  pages. Retiring one: remove all of those; leftover overrides are ignored.
-- Not handled yet: offline writes queued (`api/outbox`) for a feature switched off meanwhile get
-  the 403 on replay.
+- **Registry** (`internal/features`): each feature's default. `users.feature_overrides` (jsonb)
+  holds only a user's differences, so changing a default reaches everyone without an override.
+- **Enforced at mount**: `module.Mount` gives each module's `Register` a group behind
+  `auth.Gate(db, feature)`. The gate reuses the `users` row loaded on every request, so a change
+  applies on the next request; off gives 403 `code: "feature_disabled"`. Inside a route:
+  `auth.HasFeature(ctx, key)`.
+- **Route snapshot** (`cmd/server/testdata/routes.golden`): every route with who may call it,
+  found by sending requests; a missing or wrong gate shows as a diff (`-update-routes` to accept).
+- **SPA** (cosmetic only): `/auth/me` returns the list; `featureRoutes(key, [...])` in
+  `router/routes.ts` sets `meta.feature`, the guard redirects to `/gym` and the nav hides it.
+  Every response carries `X-Features`; a mismatch or a `feature_disabled` 403 re-reads `/auth/me`.
+- **Admin**: Settings → Users → Features (Default / On / Off), audited as `feature_changed`.
+- **Adding one**: a `Key` in `features.All`, its module's `Feature`, regenerate the SPA keys
+  (`go test ./internal/features -run TestFrontendFeatureKeys -update`), its paths in
+  `router/routes.test.ts` and a `featureRoutes` group.
+- Not handled: outbox writes queued before a feature was switched off get the 403 on replay.
 
 ### Rules for new code
 
