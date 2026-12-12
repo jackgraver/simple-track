@@ -21,7 +21,7 @@ export function shouldDismiss(out: number, size: number, v: number, fling: numbe
 const LOCK = 10;
 
 /**
- * Swipe one toast away: it follows the finger along the dismiss axis (up on phones, right on
+ * Swipe one toast away: it follows the finger along the dismiss axis (down on phones, right on
  * desktop), a release flies it off the screen carrying its speed or springs it back. `dismiss`
  * runs once it is off screen; `swiped` then tells the toast to skip its CSS exit animation.
  */
@@ -33,7 +33,6 @@ export function createToastSwipe(dismiss: () => void) {
     let pointer: number | null = null;
     let dragging = false;
     let axis: "x" | "y" = "y";
-    let dir = -1; // toward the dismiss edge: -1 = up, +1 = right
     let startX = 0;
     let startY = 0;
     let last = 0;
@@ -41,7 +40,7 @@ export function createToastSwipe(dismiss: () => void) {
     let velocity = 0;
     let anim: ReturnType<typeof animate> | null = null;
 
-    const along = (e: PointerEvent) => (axis === "x" ? e.clientX - startX : e.clientY - startY) * dir;
+    const along = (e: PointerEvent) => axis === "x" ? e.clientX - startX : e.clientY - startY;
     const across = (e: PointerEvent) => (axis === "x" ? e.clientY - startY : e.clientX - startX);
     const value = () => (axis === "x" ? x : y);
 
@@ -49,7 +48,6 @@ export function createToastSwipe(dismiss: () => void) {
         if (pointer !== null || swiped.value || (e.pointerType === "mouse" && e.button !== 0)) return;
         pointer = e.pointerId;
         axis = desktop ? "x" : "y";
-        dir = desktop ? 1 : -1;
         anim?.stop();
         startX = e.clientX - (axis === "x" ? x.get() : 0);
         startY = e.clientY - (axis === "y" ? y.get() : 0);
@@ -73,7 +71,7 @@ export function createToastSwipe(dismiss: () => void) {
         velocity = ((d - last) / Math.max(1, e.timeStamp - lastT)) * 1000;
         last = d;
         lastT = e.timeStamp;
-        value().jump(dir * resist(d, tuning.resistance));
+        value().jump(resist(d, tuning.resistance));
     }
 
     function onUp(e: PointerEvent) {
@@ -89,15 +87,15 @@ export function createToastSwipe(dismiss: () => void) {
         const v = e.timeStamp - lastT < 80 ? velocity : 0;
         const rect = el.getBoundingClientRect();
         const size = axis === "x" ? rect.width : rect.height;
-        const out = dir * value().get();
+        const out = value().get();
         if (!shouldDismiss(out, size, v, tuning.flingVelocity, tuning.dismissShare)) {
-            anim = animate(value(), 0, toastSpring(dir * v));
+            anim = animate(value(), 0, toastSpring(v));
             return;
         }
-        // Off screen: past the top edge, or past the right edge, with a little room for the shadow.
-        const gone = axis === "x" ? window.innerWidth - rect.left + out + 24 : rect.bottom + out + 24;
+        // Off screen: past the bottom or right edge, with a little room for the shadow.
+        const gone = (axis === "x" ? window.innerWidth - rect.left : window.innerHeight - rect.top) + out + 24;
         swiped.value = true;
-        anim = animate(value(), dir * gone, { ...toastSpring(dir * Math.max(v, 0)), restDelta: 1 });
+        anim = animate(value(), gone, { ...toastSpring(Math.max(v, 0)), restDelta: 1 });
         void anim.then(dismiss);
     }
 

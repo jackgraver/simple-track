@@ -41,7 +41,7 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * One toast at a time (the store, `useToast`, replaces the open one; the story just appends). Desktop: bottom-right,
- * swipe right to dismiss. Mobile: top of the screen, swipe up, a replaced toast sinks behind the new one.
+ * swipe right to dismiss. Mobile: bottom of the screen, swipe down, a replaced toast sinks behind the new one.
  * Hover or focus pauses the timer.
  */
 export const Playground: Story = { args: { toasts: [] } };

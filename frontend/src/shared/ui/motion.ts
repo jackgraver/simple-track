@@ -100,7 +100,7 @@ export const sheet = tunable("Sheet", {
     },
 });
 
-/** Toast swipe-to-dismiss (up on phones, right on desktop): a fling faster than `flingVelocity` px/s
+/** Toast swipe-to-dismiss (down on phones, right on desktop): a fling faster than `flingVelocity` px/s
  * goes its way, otherwise it leaves once `dismissShare` of it is dragged out. */
 export const toast = tunable("Toast", {
     releaseDuration: { value: 0.22, min: 0.1, max: 0.6, step: 0.01, hint: releaseHint("toast") },

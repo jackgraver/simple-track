@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Reka Toast gives the live region, pause on hover/focus, swipe to dismiss and the F8 hotkey;
 // the look is ours. `toast.push` (composables/toast/useToast.ts) is the API; ToastContainer feeds this.
-// Mobile: top of the screen (under the notch), swipe up to dismiss. Desktop: bottom-right, swipe right.
+// Mobile: bottom of the screen in thumb reach (above the home bar), swipe down to dismiss. Desktop:
+// bottom-right, swipe right.
 // The swipe is ours (toastSwipe.ts), as with the nav drawer: Reka's goes by distance only.
 // Toasts share one grid cell, so a replaced toast sinks away behind the new one (a short z-axis stack).
 import { ToastAction, ToastClose, ToastDescription, ToastProvider, ToastRoot, ToastViewport } from "reka-ui";
@@ -50,7 +51,7 @@ function onOpen(t: ToastItem, open: boolean) {
             @update:open="(o: boolean) => onOpen(t, o)"
         >
             <motion.li
-                class="pointer-events-auto col-start-1 row-start-1 flex touch-none items-center gap-3 rounded-card border border-line bg-surface p-3 text-sm text-fg shadow-overlay [--toast-enter-y:-0.5rem] [--toast-exit-scale:0.95] [--toast-exit-y:0.5rem] data-[state=open]:animate-toast-in lg:[--toast-enter-y:0.5rem] lg:[--toast-exit-scale:1] lg:[--toast-exit-y:0rem]"
+                class="pointer-events-auto col-start-1 row-start-1 flex touch-none items-center gap-3 rounded-card border border-line bg-surface p-3 text-sm text-fg shadow-overlay [--toast-exit-scale:0.95] [--toast-exit-y:0.5rem] data-[state=open]:animate-toast-in lg:[--toast-exit-scale:1] lg:[--toast-exit-y:0rem]"
                 :class="!swipeOf(t.id).swiped.value && 'data-[state=closed]:animate-toast-out'"
                 :style="{ x: swipeOf(t.id).x, y: swipeOf(t.id).y }"
                 @pointerdown="(e: PointerEvent) => swipeOf(t.id).onDown(e, isDesktop)"
@@ -81,7 +82,7 @@ function onOpen(t: ToastItem, open: boolean) {
             </motion.li>
         </ToastRoot>
         <ToastViewport
-            class="pointer-events-none fixed inset-x-4 top-3 z-toast m-0 grid list-none p-0 pt-safe outline-none lg:inset-x-auto lg:top-auto lg:right-4 lg:bottom-4 lg:w-96 lg:pt-0"
+            class="pointer-events-none fixed inset-x-4 bottom-3 z-toast m-0 grid list-none p-0 pb-safe outline-none lg:inset-x-auto lg:right-4 lg:bottom-4 lg:w-96 lg:pb-0"
         />
     </ToastProvider>
 </template>
