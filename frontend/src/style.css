@@ -98,8 +98,8 @@
         from { transform: translateX(-100%); }
         to { transform: translateX(300%); }
     }
-    /* Mobile toasts come down from the top and, when replaced, sink back behind the new one (z-stack);
-       desktop slides up from the bottom and just fades. The vars are set on the toast (Toaster.vue). */
+    /* Toasts slide up from the bottom. On mobile a replaced one sinks back behind the new one (z-stack);
+       desktop just fades. The vars are set on the toast (Toaster.vue). */
     @keyframes toast-in {
         from { opacity: 0; transform: translateY(var(--toast-enter-y, 0.5rem)); }
     }

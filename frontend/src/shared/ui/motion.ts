@@ -100,6 +100,22 @@ export const sheet = tunable("Sheet", {
     },
 });
 
+/** Toast swipe-to-dismiss (down on phones, right on desktop): a fling faster than `flingVelocity` px/s
+ * goes its way, otherwise it leaves once `dismissShare` of it is dragged out. */
+export const toast = tunable("Toast", {
+    releaseDuration: { value: 0.22, min: 0.1, max: 0.6, step: 0.01, hint: releaseHint("toast") },
+    flingVelocity: { value: 300, min: 50, max: 2000, step: 10, hint: flingHint("toast") },
+    dismissShare: {
+        value: 0.5, min: 0.1, max: 1, step: 0.05,
+        hint: "For a slow release: how much of the toast has to be dragged out for it to go (0.5 = half its height or width), otherwise it springs back.",
+    },
+    resistance: {
+        value: 16, min: 0, max: 60, step: 1,
+        hint: "Dragging the wrong way: the most it moves (px) before stopping. 0 = it doesn't move at all.",
+    },
+});
+export const toastSpring = (velocity = 0): Transition => spring(toast.releaseDuration, 0, velocity);
+
 export type SlideTuning = Readonly<{ openDuration: number; closeDuration: number; releaseDuration: number }>;
 
 /** Reduced motion: no slide, a quick fade. */
