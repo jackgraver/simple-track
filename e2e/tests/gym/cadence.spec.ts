@@ -42,13 +42,12 @@ test.describe('gym cadence', { tag: ['@gym'] }, () => {
 
   test('an every-3rd-session exercise is in session 1, off for 2 and 3, and back for 4', async ({ page, api }) => {
     await page.goto(`/gym/plans/${PPL}/days/${LEGS_PLAN}`);
-    await page.getByRole('button', { name: 'Leg Curl actions' }).click();
-    await page.getByRole('menuitem', { name: 'How often…' }).click();
-    const dialog = page.getByRole('dialog', { name: 'How often: Leg Curl' });
-    await dialog.getByRole('combobox', { name: 'Comes up' }).selectOption('Every 3rd session');
-    await expect(dialog.getByText('Sessions 1, 4, 7, …')).toBeVisible();
+    await page.getByRole('button', { name: /Leg Curl/, expanded: false }).click();
     const saved = waitForApi(page, 'PATCH /workout/plans/:id/blocks/:blockId/exercises/:exerciseId');
-    await dialog.getByRole('button', { name: 'Save' }).click();
+    const more = page.getByRole('button', { name: 'Increase sessions for Leg Curl' });
+    await more.click();
+    await more.click();
+    await expect(page.getByText('Sessions 1, 4, 7, … of this routine')).toBeVisible();
     await saved;
     await expect(page.getByRole('listitem').filter({ hasText: 'Leg Curl' })).toContainText('Every 3rd session');
 
