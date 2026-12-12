@@ -17,6 +17,7 @@ import type {
     PlanBlock,
     PlanBlockConfig,
     PlanSchedule,
+    PlanSessions,
     ProgressionEntry,
     SavedLogBlock,
     ScheduleRange,
@@ -59,6 +60,10 @@ export async function createWorkoutPlan(
 
 export async function setPlanSchedule(planId: number, schedule: PlanSchedule): Promise<{ plan: WorkoutPlan }> {
     return apiPUT<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/schedule`, schedule);
+}
+
+export async function getPlanSessions(planId: number, date: string): Promise<PlanSessions> {
+    return apiGET<PlanSessions>(`/workout/plans/${planId}/sessions`, { params: { date } });
 }
 
 export async function getSchedule(from: string, to: string): Promise<ScheduleRange> {

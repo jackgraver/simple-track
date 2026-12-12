@@ -107,6 +107,22 @@ export function useWorkoutSchedule(range: MaybeRefOrGetter<{ from: string; to: s
     );
 }
 
+/** Which session of the routine comes next as of today, for "next time" in the routine editor. */
+export function usePlanSessions(planId: MaybeRefOrGetter<number | undefined>) {
+    return useQuery(
+        computed(() => {
+            const id = toValue(planId);
+            const date = offsetToDate(0);
+            return {
+                queryKey: workoutKeys.planSessions(id ?? 0, date),
+                queryFn: () => endpoints.getPlanSessions(id!, date),
+                enabled: id !== undefined,
+                staleTime: STALE_HOT,
+            };
+        }),
+    );
+}
+
 export function useWorkoutPrograms() {
     return useQuery(workoutQueries.programs());
 }

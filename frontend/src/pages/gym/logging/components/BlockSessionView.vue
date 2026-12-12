@@ -17,6 +17,8 @@ const props = defineProps<{
     setupRoute?: RouteLocationRaw | null;
     addingBlock?: boolean;
     notDue?: NotDueItem[];
+    /** The day shown (YYYY-MM-DD), which "next week" in the not-due line is counted from. */
+    date: string;
 }>();
 
 const emit = defineEmits<{
@@ -181,7 +183,7 @@ const finishLabel = computed(() => (started.value && !allDone.value ? "Finish wo
                 @set-mobility="(checked: string[]) => emit('set-mobility', b.id, checked)"
                 @set-mobility-items="(items: string[]) => emit('set-mobility-items', b.id, items)"
             />
-            <p v-if="notDue?.length" class="m-0 pt-3 text-sm text-fg-subtle">Not this session: {{ notDueLine(notDue) }}</p>
+            <p v-if="notDue?.length" class="m-0 pt-3 text-sm text-fg-subtle">Not this session: {{ notDueLine(notDue, date) }}</p>
             <div class="flex justify-center pt-3">
                 <Menu :items="blockTypeItems" align="center" @select="addBlock">
                     <Button variant="ghost" :loading="addingBlock">

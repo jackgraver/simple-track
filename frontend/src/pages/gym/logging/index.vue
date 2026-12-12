@@ -93,6 +93,7 @@ const openCardio = (blockId: number) => {
             :setup-route="setupRoute"
             :adding-block="addingBlock"
             :not-due="data?.not_due"
+            :date="offsetToDate(offset)"
             @open-exercise="openExercise"
             @open-cardio="openCardio"
             @add-exercise="addExerciseToBlock"
