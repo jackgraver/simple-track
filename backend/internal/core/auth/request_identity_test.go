@@ -54,8 +54,8 @@ func pgUsers(t *testing.T) *gorm.DB {
 func TestAuthMiddleware_setsRequestIdentityForRLS(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := pgUsers(t)
-	createUser(t, db, "first", false)
-	wanda := createUser(t, db, "wanda", true)
+	insertUser(t, db, "first", false)
+	wanda := insertUser(t, db, "wanda", true)
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

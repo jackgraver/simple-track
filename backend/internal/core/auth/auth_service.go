@@ -1,15 +1,14 @@
-package services
+package auth
 
 import (
-	"be-simpletracker/internal/clock"
 	"context"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/auth/models"
-	authrepo "be-simpletracker/internal/core/auth/repository"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -71,7 +70,7 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (AuthRe
 	if err := ValidatePassword(input.Password); err != nil {
 		return AuthResult{}, err
 	}
-	_, err = authrepo.FindUserByUsername(ctx, input.Username)
+	_, err = FindUserByUsername(ctx, input.Username)
 	if err == nil {
 		return AuthResult{}, ErrUsernameExists
 	}
@@ -89,7 +88,7 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (AuthRe
 		Password: string(hashedPassword),
 		Email:    input.Email,
 	}
-	if err := authrepo.CreateUser(ctx, &user); errors.Is(err, authrepo.ErrUsernameTaken) {
+	if err := CreateUser(ctx, &user); errors.Is(err, ErrUsernameTaken) {
 		return AuthResult{}, ErrUsernameExists
 	} else if err != nil {
 		return AuthResult{}, fmt.Errorf("%w: %v", ErrUserCreation, err)
@@ -115,7 +114,7 @@ func (f *LoginFailure) Error() string { return ErrInvalidCredentials.Error() + "
 func (f *LoginFailure) Unwrap() error { return ErrInvalidCredentials }
 
 func (s *AuthService) Login(ctx context.Context, input LoginInput) (AuthResult, error) {
-	user, err := authrepo.FindUserByUsername(ctx, input.Username)
+	user, err := FindUserByUsername(ctx, input.Username)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(input.Password))
@@ -149,7 +148,7 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (AuthResult, 
 }
 
 func (s *AuthService) CurrentUser(ctx context.Context, userID uint) (models.User, error) {
-	user, err := authrepo.FindUserByID(ctx, userID)
+	user, err := FindUserByID(ctx, userID)
 	if err != nil {
 		return models.User{}, err
 	}
@@ -163,7 +162,7 @@ func (s *AuthService) UpdateProfileColor(ctx context.Context, userID uint, color
 	if !profileColorPattern.MatchString(color) {
 		return models.User{}, ErrInvalidProfileColor
 	}
-	user, err := authrepo.UpdateUserProfileColor(ctx, userID, color)
+	user, err := UpdateUserProfileColor(ctx, userID, color)
 	if err != nil {
 		return models.User{}, err
 	}
@@ -176,7 +175,7 @@ func (s *AuthService) UpdateBirthYear(ctx context.Context, userID uint, birthYea
 	if birthYear < 1900 || birthYear > currentYear {
 		return models.User{}, ErrInvalidBirthYear
 	}
-	user, err := authrepo.UpdateUserBirthYear(ctx, userID, &birthYear)
+	user, err := UpdateUserBirthYear(ctx, userID, &birthYear)
 	if err != nil {
 		return models.User{}, err
 	}

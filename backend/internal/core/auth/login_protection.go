@@ -1,7 +1,6 @@
-package controller
+package auth
 
 import (
-	"be-simpletracker/internal/env"
 	"context"
 	"log/slog"
 	"net/netip"
@@ -9,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"be-simpletracker/internal/env"
 )
 
 // maxLoginRateEntries caps the limiter's memory (roughly 150 bytes per entry). When full, the

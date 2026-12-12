@@ -52,7 +52,7 @@ func setOverrides(t *testing.T, db *gorm.DB, user models.User, o features.Overri
 func TestGate_featureOffRefusesItsRoutes(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	user := createUser(t, db, "first", false)
+	user := insertUser(t, db, "first", false)
 	tok := tokenFor(t, user)
 
 	if code, _ := serveRoute(t, features.Finances, "/money/accounts", tok); code != http.StatusOK {
@@ -76,7 +76,7 @@ func TestGate_featureOffRefusesItsRoutes(t *testing.T) {
 func TestGate_adminHasEveryFeature(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	admin := createUser(t, db, "wanda", true)
+	admin := insertUser(t, db, "wanda", true)
 	setOverrides(t, db, admin, features.Overrides{features.Media: false})
 	if code, _ := serveRoute(t, features.Media, "/media/stats", tokenFor(t, admin)); code != http.StatusOK {
 		t.Fatalf("admin: status %d, want 200", code)
@@ -105,7 +105,7 @@ func TestHasFeature(t *testing.T) {
 func TestAuthMiddleware_featuresHeaderFollowsOverrides(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := setupUsers(t)
-	user := createUser(t, db, "first", false)
+	user := insertUser(t, db, "first", false)
 	tok := tokenFor(t, user)
 
 	all := features.Resolve(false, nil).Fingerprint()

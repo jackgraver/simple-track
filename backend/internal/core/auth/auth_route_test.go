@@ -1,4 +1,4 @@
-package controller
+package auth
 
 import (
 	"bytes"
@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"be-simpletracker/internal/core/auth/models"
-	"be-simpletracker/internal/core/auth/services"
 	"be-simpletracker/internal/database"
 
 	"github.com/gin-gonic/gin"
@@ -29,10 +28,10 @@ func setupLoginRouteTest(t *testing.T, config LoginProtectionConfig) (*gin.Engin
 		t.Fatal(err)
 	}
 
-	service := services.NewAuthService(func(models.User) (string, error) {
+	service := NewAuthService(func(models.User) (string, error) {
 		return "server-only-token", nil
 	})
-	if _, err := service.Register(database.WithDB(context.Background(), db), services.RegisterInput{
+	if _, err := service.Register(database.WithDB(context.Background(), db), RegisterInput{
 		Username: "alice",
 		Password: "correct-password",
 	}); err != nil {
@@ -51,7 +50,7 @@ func setupLoginRouteTest(t *testing.T, config LoginProtectionConfig) (*gin.Engin
 	router := gin.New()
 	router.Use(database.Middleware(db))
 	router.POST("/login", func(c *gin.Context) {
-		Login(c, service, cookie, protection)
+		login(c, service, cookie, protection)
 	})
 	return router, &logs
 }

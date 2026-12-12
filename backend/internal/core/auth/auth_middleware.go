@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"be-simpletracker/internal/core/auth/models"
-	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/logx"
@@ -163,7 +162,7 @@ func resolveTokenUser(ctx context.Context, claims *Claims) (models.User, error) 
 	if claims.UID == 0 {
 		return models.User{}, errNoUID
 	}
-	user, err := authrepo.FindUserByID(ctx, claims.UID)
+	user, err := FindUserByID(ctx, claims.UID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return models.User{}, errUserGone
