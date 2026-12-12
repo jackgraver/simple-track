@@ -16,7 +16,7 @@ type WeekNoteInput struct {
 }
 
 // GetWeekNote returns the note for the week starting on start, or nil.
-func GetWeekNote(ctx context.Context, start models.Day) (*models.WeekNote, error) {
+func GetWeekNote(ctx context.Context, start clock.Day) (*models.WeekNote, error) {
 	var rows []models.WeekNote
 	err := database.From(ctx).Scopes(database.Owned(ctx)).Where("week_start = ?", start).Limit(1).Find(&rows).Error
 	if err != nil || len(rows) == 0 {
@@ -26,7 +26,7 @@ func GetWeekNote(ctx context.Context, start models.Day) (*models.WeekNote, error
 }
 
 // ListWeekNotes returns notes for weeks starting in [from, to], newest first.
-func ListWeekNotes(ctx context.Context, from, to models.Day) ([]models.WeekNote, error) {
+func ListWeekNotes(ctx context.Context, from, to clock.Day) ([]models.WeekNote, error) {
 	var rows []models.WeekNote
 	err := database.From(ctx).Scopes(database.Owned(ctx)).
 		Where("week_start BETWEEN ? AND ?", from, to).Order("week_start DESC").Find(&rows).Error
@@ -35,7 +35,7 @@ func ListWeekNotes(ctx context.Context, from, to models.Day) ([]models.WeekNote,
 
 // SaveWeekNote sets the note for the week starting on start, which must be a week start under the
 // user's current settings.
-func SaveWeekNote(ctx context.Context, start models.Day, in WeekNoteInput) (*models.WeekNote, error) {
+func SaveWeekNote(ctx context.Context, start clock.Day, in WeekNoteInput) (*models.WeekNote, error) {
 	if in.DietRating != nil && (*in.DietRating < 1 || *in.DietRating > 5) {
 		return nil, apierr.Invalid("diet_rating must be 1 to 5")
 	}

@@ -32,12 +32,12 @@ func (s Settings) Location() *time.Location {
 }
 
 // Today is the current day in the user's timezone.
-func (s Settings) Today() Day {
-	return DayOf(clock.Now().In(s.Location()))
+func (s Settings) Today() clock.Day {
+	return clock.DayOf(clock.Now().In(s.Location()))
 }
 
 // WeekStart is the first day of the gym week that contains d.
-func (s Settings) WeekStart(d Day) Day {
+func (s Settings) WeekStart(d clock.Day) clock.Day {
 	back := (int(d.Weekday()) - s.WeekStartsOn + 7) % 7
 	return d.AddDays(-back)
 }
@@ -46,14 +46,14 @@ func (s Settings) WeekStart(d Day) Day {
 type Phase struct {
 	gorm.Model
 	database.Owner
-	Kind            string   `json:"kind"`
-	StartedOn       Day      `json:"started_on"`
-	EndedOn         *Day     `json:"ended_on"`
-	TargetRateLbs   float64  `json:"target_rate_lbs"`
-	TargetWeightLbs *float64 `json:"target_weight_lbs"`
-	Note            string   `json:"note"`
-	Reason          string   `json:"reason"`
-	EndReason       string   `json:"end_reason"`
+	Kind            string     `json:"kind"`
+	StartedOn       clock.Day  `json:"started_on"`
+	EndedOn         *clock.Day `json:"ended_on"`
+	TargetRateLbs   float64    `json:"target_rate_lbs"`
+	TargetWeightLbs *float64   `json:"target_weight_lbs"`
+	Note            string     `json:"note"`
+	Reason          string     `json:"reason"`
+	EndReason       string     `json:"end_reason"`
 }
 
 func (Phase) TableName() string { return "phases" }
@@ -76,11 +76,11 @@ func (LiftGoal) TableName() string { return "lift_goals" }
 type HabitTarget struct {
 	gorm.Model
 	database.Owner
-	EffectiveFrom        Day    `json:"effective_from"`
-	StepsPerDay          *int   `json:"steps_per_day"`
-	CardioMinutesPerWeek *int   `json:"cardio_minutes_per_week"`
-	SessionsPerWeek      *int   `json:"sessions_per_week"`
-	Reason               string `json:"reason"`
+	EffectiveFrom        clock.Day `json:"effective_from"`
+	StepsPerDay          *int      `json:"steps_per_day"`
+	CardioMinutesPerWeek *int      `json:"cardio_minutes_per_week"`
+	SessionsPerWeek      *int      `json:"sessions_per_week"`
+	Reason               string    `json:"reason"`
 }
 
 func (HabitTarget) TableName() string { return "habit_targets" }
@@ -91,9 +91,9 @@ type WeekNote struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	database.Owner
-	WeekStart  Day    `json:"week_start"`
-	DietRating *int   `json:"diet_rating"`
-	Note       string `json:"note"`
+	WeekStart  clock.Day `json:"week_start"`
+	DietRating *int      `json:"diet_rating"`
+	Note       string    `json:"note"`
 }
 
 func (WeekNote) TableName() string { return "week_notes" }
@@ -107,7 +107,7 @@ type Action struct {
 	Kind      string          `json:"kind"`
 	Params    json.RawMessage `json:"params" gorm:"type:jsonb"`
 	Reason    string          `json:"reason"`
-	WeekStart *Day            `json:"week_start"`
+	WeekStart *clock.Day      `json:"week_start"`
 	Summary   string          `json:"summary"`
 }
 

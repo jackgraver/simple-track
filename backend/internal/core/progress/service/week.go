@@ -27,8 +27,8 @@ var weekFacts facts.Source = facts.NewRawSource()
 // WeekView is a gym week and its summary. A closed week's summary is its snapshot; a live or
 // closing week's is computed on request.
 type WeekView struct {
-	Start    models.Day     `json:"start"`
-	End      models.Day     `json:"end"`
+	Start    clock.Day      `json:"start"`
+	End      clock.Day      `json:"end"`
 	Status   string         `json:"status"`
 	ClosesAt time.Time      `json:"closes_at"`
 	Summary  engine.Summary `json:"summary"`
@@ -36,12 +36,12 @@ type WeekView struct {
 
 // WeekClosesAt is the end of the week's grace period: midnight at the end of the day after it,
 // in the user's timezone.
-func WeekClosesAt(s models.Settings, start models.Day) time.Time {
+func WeekClosesAt(s models.Settings, start clock.Day) time.Time {
 	end := start.AddDays(6).Time()
 	return time.Date(end.Year(), end.Month(), end.Day()+2, 0, 0, 0, 0, s.Location())
 }
 
-func weekStatus(s models.Settings, start models.Day) string {
+func weekStatus(s models.Settings, start clock.Day) string {
 	switch {
 	case !s.Today().After(start.AddDays(6)):
 		return WeekLive
@@ -53,7 +53,7 @@ func weekStatus(s models.Settings, start models.Day) string {
 
 // GetWeek returns the week starting on start, or the current week when start is nil. A start that
 // isn't a week start under the user's settings is invalid.
-func GetWeek(ctx context.Context, start *models.Day) (*WeekView, error) {
+func GetWeek(ctx context.Context, start *clock.Day) (*WeekView, error) {
 	settings, err := GetSettings(ctx)
 	if err != nil {
 		return nil, err
@@ -97,7 +97,7 @@ func GetWeek(ctx context.Context, start *models.Day) (*WeekView, error) {
 
 // freezes reports whether the week gets a snapshot once closed: only weeks from the user's first
 // phase on, with saved settings, so history from before setup follows later changes to it.
-func freezes(ctx context.Context, settings models.Settings, start models.Day) (bool, error) {
+func freezes(ctx context.Context, settings models.Settings, start clock.Day) (bool, error) {
 	if !settings.Saved {
 		return false, nil
 	}
@@ -108,8 +108,8 @@ func freezes(ctx context.Context, settings models.Settings, start models.Day) (b
 	return !start.Before(*first), nil
 }
 
-func firstPhaseWeek(ctx context.Context, settings models.Settings) (*models.Day, error) {
-	var firsts []models.Day
+func firstPhaseWeek(ctx context.Context, settings models.Settings) (*clock.Day, error) {
+	var firsts []clock.Day
 	err := database.From(ctx).Model(&models.Phase{}).Scopes(database.Owned(ctx)).
 		Order("started_on ASC").Limit(1).Pluck("started_on", &firsts).Error
 	if err != nil || len(firsts) == 0 {
@@ -121,7 +121,7 @@ func firstPhaseWeek(ctx context.Context, settings models.Settings) (*models.Day,
 
 // closeWeek returns the week's snapshot, writing it first if there is none. The first writer
 // wins, so a concurrent close can't change a frozen week.
-func closeWeek(ctx context.Context, settings models.Settings, start models.Day) (engine.Summary, error) {
+func closeWeek(ctx context.Context, settings models.Settings, start clock.Day) (engine.Summary, error) {
 	if snap, ok, err := readSnapshot(ctx, start); err != nil || ok {
 		return snap, err
 	}
@@ -162,7 +162,7 @@ func closeWeek(ctx context.Context, settings models.Settings, start models.Day) 
 	return snap, err
 }
 
-func readSnapshot(ctx context.Context, start models.Day) (engine.Summary, bool, error) {
+func readSnapshot(ctx context.Context, start clock.Day) (engine.Summary, bool, error) {
 	var raws [][]byte
 	err := database.From(ctx).Table("week_snapshots").Scopes(database.Owned(ctx)).
 		Where("week_start = ?", start).Limit(1).Pluck("summary", &raws).Error
@@ -195,7 +195,7 @@ func CloseDueWeeks(ctx context.Context) (int, error) {
 	if floor := cur.AddDays(-FactsWeeks * 7); from.Before(floor) {
 		from = floor
 	}
-	var have []models.Day
+	var have []clock.Day
 	err = database.From(ctx).Table("week_snapshots").Scopes(database.Owned(ctx)).
 		Where("week_start >= ?", from).Pluck("week_start", &have).Error
 	if err != nil {
@@ -218,7 +218,7 @@ func CloseDueWeeks(ctx context.Context) (int, error) {
 	return closed, nil
 }
 
-func liveWeek(ctx context.Context, settings models.Settings, start models.Day) (*WeekView, error) {
+func liveWeek(ctx context.Context, settings models.Settings, start clock.Day) (*WeekView, error) {
 	today := settings.Today()
 	end := start.AddDays(6)
 	ref := today
@@ -241,7 +241,7 @@ func liveWeek(ctx context.Context, settings models.Settings, start models.Day) (
 	for i, g := range goals {
 		exerciseIDs[i] = g.ExerciseID
 		in.Goals = append(in.Goals, engine.Goal{ID: g.ID, ExerciseID: g.ExerciseID, ExerciseName: g.ExerciseName,
-			WeightLbs: g.WeightLbs, Reps: g.Reps, SetOn: models.DayOf(g.CreatedAt.In(settings.Location()))})
+			WeightLbs: g.WeightLbs, Reps: g.Reps, SetOn: clock.DayOf(g.CreatedAt.In(settings.Location()))})
 	}
 
 	if in.Habits, err = habitsInForce(ctx, ref); err != nil {
@@ -261,7 +261,7 @@ func liveWeek(ctx context.Context, settings models.Settings, start models.Day) (
 }
 
 // phaseDuring is the latest phase that overlaps [start, end].
-func phaseDuring(ctx context.Context, start, end models.Day) (*models.Phase, error) {
+func phaseDuring(ctx context.Context, start, end clock.Day) (*models.Phase, error) {
 	var rows []models.Phase
 	err := database.From(ctx).Scopes(database.Owned(ctx)).
 		Where("started_on <= ? AND (ended_on IS NULL OR ended_on >= ?)", end, start).
@@ -272,7 +272,7 @@ func phaseDuring(ctx context.Context, start, end models.Day) (*models.Phase, err
 	return &rows[0], nil
 }
 
-func habitsInForce(ctx context.Context, day models.Day) (*models.HabitTarget, error) {
+func habitsInForce(ctx context.Context, day clock.Day) (*models.HabitTarget, error) {
 	var rows []models.HabitTarget
 	err := database.From(ctx).Scopes(database.Owned(ctx)).
 		Where("effective_from <= ?", day).Order("effective_from DESC, id DESC").Limit(1).Find(&rows).Error

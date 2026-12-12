@@ -4,11 +4,12 @@ import (
 	"math"
 	"testing"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/models"
 )
 
-func day(s string) models.Day {
-	d, err := models.ParseDay(s)
+func day(s string) clock.Day {
+	d, err := clock.ParseDay(s)
 	if err != nil {
 		panic(err)
 	}

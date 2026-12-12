@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/database"
 
@@ -19,13 +20,13 @@ var phaseKinds = map[string]struct{}{"cut": {}, "gain": {}, "maintain": {}}
 
 // PhaseInput is a new phase, or the fields to change on one (nil = keep).
 type PhaseInput struct {
-	Kind            *string     `json:"kind"`
-	StartedOn       *models.Day `json:"started_on"`
-	TargetRateLbs   *float64    `json:"target_rate_lbs"`
-	TargetWeightLbs *float64    `json:"target_weight_lbs"`
-	ClearTarget     bool        `json:"clear_target_weight"`
-	Note            *string     `json:"note"`
-	Reason          *string     `json:"reason"`
+	Kind            *string    `json:"kind"`
+	StartedOn       *clock.Day `json:"started_on"`
+	TargetRateLbs   *float64   `json:"target_rate_lbs"`
+	TargetWeightLbs *float64   `json:"target_weight_lbs"`
+	ClearTarget     bool       `json:"clear_target_weight"`
+	Note            *string    `json:"note"`
+	Reason          *string    `json:"reason"`
 }
 
 func ListPhases(ctx context.Context) ([]models.Phase, error) {
@@ -109,7 +110,7 @@ func UpdatePhase(ctx context.Context, id uint, in PhaseInput) (*models.Phase, er
 }
 
 // EndPhase ends a phase on endedOn (today when zero).
-func EndPhase(ctx context.Context, id uint, endedOn models.Day, reason string) (*models.Phase, error) {
+func EndPhase(ctx context.Context, id uint, endedOn clock.Day, reason string) (*models.Phase, error) {
 	row, err := getPhase(ctx, id)
 	if err != nil {
 		return nil, err

@@ -1,9 +1,9 @@
 package engine
 
-import "be-simpletracker/internal/core/progress/models"
+import "be-simpletracker/internal/clock"
 
 type sessionBest struct {
-	date models.Day
+	date clock.Day
 	e1rm float64
 }
 
@@ -85,7 +85,7 @@ func (c *calc) lift(g Goal) liftState {
 // stallBarFrom is the first day whose sessions set the bar a stall is measured against: the last 12
 // weeks, but in a gain or maintain phase nothing from before it started, since a lift being rebuilt
 // after a cut is not stalled for falling short of what it was before the cut.
-func (c *calc) stallBarFrom(before models.Day) models.Day {
+func (c *calc) stallBarFrom(before clock.Day) clock.Day {
 	from := before.AddDays(-StallLookbackDays)
 	if p := c.in.Phase; p != nil && p.Kind != "cut" && p.StartedOn.After(from) {
 		return p.StartedOn
@@ -101,7 +101,7 @@ func climbing(s []sessionBest) bool {
 	return s[n-1].e1rm > maxE1RM(s[from:n-1])+1e-9
 }
 
-func sessionsSince(s []sessionBest, from models.Day) []sessionBest {
+func sessionsSince(s []sessionBest, from clock.Day) []sessionBest {
 	for i, b := range s {
 		if !b.date.Before(from) {
 			return s[i:]

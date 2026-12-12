@@ -1,4 +1,4 @@
-package models
+package clock
 
 import (
 	"database/sql/driver"
@@ -7,12 +7,13 @@ import (
 	"time"
 )
 
-const dayLayout = "2006-01-02"
+const dayLayout = time.DateOnly
 
 // Day is a calendar date with no time or zone, stored in a Postgres `date` column and sent as
-// "YYYY-MM-DD". Progress dates are days in the user's own timezone (Settings.Timezone).
+// "YYYY-MM-DD". It holds UTC midnight, so the difference between two Days is whole days.
 type Day struct{ t time.Time }
 
+// DayOf is the calendar day t falls on in its own location.
 func DayOf(t time.Time) Day {
 	return Day{time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)}
 }
@@ -30,6 +31,7 @@ func (d Day) Time() time.Time              { return d.t }
 func (d Day) IsZero() bool                 { return d.t.IsZero() }
 func (d Day) Weekday() time.Weekday        { return d.t.Weekday() }
 func (d Day) AddDays(n int) Day            { return Day{d.t.AddDate(0, 0, n)} }
+func (d Day) DaysSince(o Day) int          { return int(d.t.Sub(o.t).Hours() / 24) }
 func (d Day) Before(o Day) bool            { return d.t.Before(o.t) }
 func (d Day) After(o Day) bool             { return d.t.After(o.t) }
 func (d Day) MarshalJSON() ([]byte, error) { return json.Marshal(d.String()) }
@@ -49,19 +51,26 @@ func (d *Day) UnmarshalJSON(b []byte) error {
 
 func (d Day) Value() (driver.Value, error) { return d.String(), nil }
 
+// Scan reads a date column. SQLite (the module tests) can hand back a full timestamp string, so
+// only its date part is read.
 func (d *Day) Scan(v any) error {
 	switch x := v.(type) {
 	case time.Time:
 		*d = DayOf(x)
 		return nil
 	case string:
-		p, err := ParseDay(x)
-		*d = p
-		return err
+		return d.scanString(x)
 	case []byte:
-		p, err := ParseDay(string(x))
-		*d = p
-		return err
+		return d.scanString(string(x))
 	}
-	return fmt.Errorf("progress.Day: cannot scan %T", v)
+	return fmt.Errorf("clock.Day: cannot scan %T", v)
+}
+
+func (d *Day) scanString(s string) error {
+	if len(s) > len(dayLayout) {
+		s = s[:len(dayLayout)]
+	}
+	p, err := ParseDay(s)
+	*d = p
+	return err
 }

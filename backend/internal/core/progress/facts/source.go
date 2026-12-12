@@ -4,12 +4,12 @@ package facts
 import (
 	"context"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/engine"
-	"be-simpletracker/internal/core/progress/models"
 )
 
 // Source returns daily facts for every day in [from, to] (oldest first, none missing) and the lift
 // sessions of exerciseIDs from the start of history to the end of to.
 type Source interface {
-	Load(ctx context.Context, from, to models.Day, exerciseIDs []uint) (engine.Facts, error)
+	Load(ctx context.Context, from, to clock.Day, exerciseIDs []uint) (engine.Facts, error)
 }
