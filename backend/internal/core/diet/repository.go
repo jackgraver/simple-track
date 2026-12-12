@@ -1,4 +1,4 @@
-package dietrepo
+package diet
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 
 	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/diet/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
 
@@ -52,15 +51,15 @@ func canEditCatalog(ctx context.Context, createdBy uint) bool {
 	return ok && (id.IsAdmin || id.UserID == createdBy)
 }
 
-func EnrichFoodVariants(ctx context.Context, f *models.Food) {
+func EnrichFoodVariants(ctx context.Context, f *Food) {
 	if f == nil {
 		return
 	}
-	models.NormalizeQuickLogFoodNameForResponse(f)
+	NormalizeQuickLogFoodNameForResponse(f)
 	if f.VariantGroupID == nil {
 		return
 	}
-	var sibs []models.Food
+	var sibs []Food
 	// Best effort: a failed lookup leaves the food without variants.
 	if err := database.Optional(ctx, func() error {
 		return database.From(ctx).Where("variant_group_id = ? AND id != ?", *f.VariantGroupID, f.ID).Order("name ASC").Find(&sibs).Error
@@ -68,12 +67,12 @@ func EnrichFoodVariants(ctx context.Context, f *models.Food) {
 		return
 	}
 	for i := range sibs {
-		models.NormalizeQuickLogFoodNameForResponse(&sibs[i])
+		NormalizeQuickLogFoodNameForResponse(&sibs[i])
 	}
 	f.Variants = sibs
 }
 
-func enrichMealFoodVariants(ctx context.Context, m *models.Meal) {
+func enrichMealFoodVariants(ctx context.Context, m *Meal) {
 	if m == nil {
 		return
 	}
@@ -84,7 +83,7 @@ func enrichMealFoodVariants(ctx context.Context, m *models.Meal) {
 	}
 }
 
-func enrichSavedMealFoodVariants(ctx context.Context, sm *models.SavedMeal) {
+func enrichSavedMealFoodVariants(ctx context.Context, sm *SavedMeal) {
 	if sm == nil {
 		return
 	}
@@ -95,7 +94,7 @@ func enrichSavedMealFoodVariants(ctx context.Context, sm *models.SavedMeal) {
 	}
 }
 
-func enrichDietDayFoodVariants(ctx context.Context, d *models.DietDay) {
+func enrichDietDayFoodVariants(ctx context.Context, d *DietDay) {
 	if d == nil {
 		return
 	}
@@ -111,9 +110,9 @@ func enrichDietDayFoodVariants(ctx context.Context, d *models.DietDay) {
 	}
 }
 
-func FoodsAll(ctx context.Context, excludeIDs []uint) ([]models.Food, error) {
-	var foods []models.Food
-	query := database.From(ctx).Model(&models.Food{}).Where("quick_entry = ? OR quick_entry IS NULL", false).Order("name ASC")
+func FoodsAll(ctx context.Context, excludeIDs []uint) ([]Food, error) {
+	var foods []Food
+	query := database.From(ctx).Model(&Food{}).Where("quick_entry = ? OR quick_entry IS NULL", false).Order("name ASC")
 	if len(excludeIDs) > 0 {
 		query = query.Where("id NOT IN ?", excludeIDs)
 	}
@@ -123,7 +122,7 @@ func FoodsAll(ctx context.Context, excludeIDs []uint) ([]models.Food, error) {
 	return foods, nil
 }
 
-func FoodCreate(ctx context.Context, food *models.Food) error {
+func FoodCreate(ctx context.Context, food *Food) error {
 	return database.From(ctx).Omit(clause.Associations).Create(food).Error
 }
 
@@ -142,8 +141,8 @@ type FoodFields struct {
 
 // FoodUpdate edits a catalog food: its creator or an admin (ErrForbidden for anyone else, who can
 // see the row), ErrNotFound if it doesn't exist or isn't visible to the caller.
-func FoodUpdate(ctx context.Context, id uint, in FoodFields) (*models.Food, error) {
-	var food models.Food
+func FoodUpdate(ctx context.Context, id uint, in FoodFields) (*Food, error) {
+	var food Food
 	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.First(&food, id).Error; err != nil {
 			return err
@@ -152,7 +151,7 @@ func FoodUpdate(ctx context.Context, id uint, in FoodFields) (*models.Food, erro
 			return ErrForbidden
 		}
 		res := tx.Model(&food).Select("name", "serving_type", "serving_amount", "calories", "protein", "fiber", "carbs", "fat").
-			Updates(models.Food{Name: in.Name, ServingType: in.ServingType, ServingAmount: in.ServingAmount,
+			Updates(Food{Name: in.Name, ServingType: in.ServingType, ServingAmount: in.ServingAmount,
 				Calories: in.Calories, Protein: in.Protein, Fiber: in.Fiber, Carbs: in.Carbs, Fat: in.Fat})
 		if isUniqueConstraintError(res.Error) {
 			return ErrFoodNameTaken
@@ -169,7 +168,7 @@ func FoodUpdate(ctx context.Context, id uint, in FoodFields) (*models.Food, erro
 // see the row). Meals that used the food keep it: their history still loads it.
 func FoodDelete(ctx context.Context, id uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		var food models.Food
+		var food Food
 		if err := tx.First(&food, id).Error; err != nil {
 			return err
 		}
@@ -185,7 +184,7 @@ func FoodDelete(ctx context.Context, id uint) error {
 // (unique index idx_foods_name, which also covers soft-deleted foods).
 var ErrFoodNameTaken = errors.New("a food with this name already exists")
 
-func FoodCreateWithOptionalRelated(ctx context.Context, food *models.Food, relatedFoodID *uint) error {
+func FoodCreateWithOptionalRelated(ctx context.Context, food *Food, relatedFoodID *uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		food.ID = 0
 		if err := tx.Omit(clause.Associations).Create(food).Error; err != nil {
@@ -205,14 +204,14 @@ func FoodCreateWithOptionalRelated(ctx context.Context, food *models.Food, relat
 // between, say, ground beef fat levels). Nothing about existing meals changes. If the related
 // food has no group yet it gets one, which edits that catalog row, so only its creator or an
 // admin may start a group; joining an existing group touches only the new food.
-func linkNewFoodToRelatedInTx(ctx context.Context, tx *gorm.DB, food *models.Food, relatedFoodID uint) error {
+func linkNewFoodToRelatedInTx(ctx context.Context, tx *gorm.DB, food *Food, relatedFoodID uint) error {
 	if food.ID == 0 {
 		return errors.New("food must be persisted before linking")
 	}
 	if food.ID == relatedFoodID {
 		return nil
 	}
-	var related models.Food
+	var related Food
 	if err := tx.First(&related, relatedFoodID).Error; err != nil {
 		if database.IsNotFound(err) {
 			return ErrUnknownFood
@@ -227,7 +226,7 @@ func linkNewFoodToRelatedInTx(ctx context.Context, tx *gorm.DB, food *models.Foo
 			return ErrForbidden
 		}
 		var m uint
-		if err := tx.Unscoped().Model(&models.Food{}).Select("COALESCE(MAX(variant_group_id), 0)").Scan(&m).Error; err != nil {
+		if err := tx.Unscoped().Model(&Food{}).Select("COALESCE(MAX(variant_group_id), 0)").Scan(&m).Error; err != nil {
 			return err
 		}
 		gid = m + 1
@@ -242,12 +241,12 @@ func linkNewFoodToRelatedInTx(ctx context.Context, tx *gorm.DB, food *models.Foo
 	return nil
 }
 
-func foodsByVariantGroup(ctx context.Context) (map[uint][]models.Food, error) {
-	var list []models.Food
-	if err := database.From(ctx).Model(&models.Food{}).Where("variant_group_id IS NOT NULL").Order("name ASC").Find(&list).Error; err != nil {
+func foodsByVariantGroup(ctx context.Context) (map[uint][]Food, error) {
+	var list []Food
+	if err := database.From(ctx).Model(&Food{}).Where("variant_group_id IS NOT NULL").Order("name ASC").Find(&list).Error; err != nil {
 		return nil, err
 	}
-	m := make(map[uint][]models.Food)
+	m := make(map[uint][]Food)
 	for _, f := range list {
 		if f.VariantGroupID == nil {
 			continue
@@ -261,7 +260,7 @@ func foodsByVariantGroup(ctx context.Context) (map[uint][]models.Food, error) {
 // mealItemUsage is the caller's meal items per key column (food_id or composite_food_id): when
 // each was last added and how often. It is joined as "item_usage" by the picker searches.
 func mealItemUsage(ctx context.Context, column string) *gorm.DB {
-	return owned(ctx).Model(&models.MealItem{}).Where(column + " IS NOT NULL").
+	return owned(ctx).Model(&MealItem{}).Where(column + " IS NOT NULL").
 		Select(column + " AS key_id, MAX(created_at) AS last_used, COUNT(*) AS uses").Group(column)
 }
 
@@ -281,35 +280,35 @@ var foodSpec = search.Spec{
 // FoodsSearch is the food picker: catalog foods (no quick entries) ranked for q (internal/search),
 // or with an empty query the foods the caller logged most recently first, then by name. Each row
 // carries its variant siblings and, for a text query, its score.
-func FoodsSearch(ctx context.Context, q search.Query) ([]models.FoodWithVariants, error) {
-	base := database.From(ctx).Model(&models.Food{}).
+func FoodsSearch(ctx context.Context, q search.Query) ([]FoodWithVariants, error) {
+	base := database.From(ctx).Model(&Food{}).
 		Where("COALESCE(foods.quick_entry, false) = false").
 		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = foods.id", mealItemUsage(ctx, "food_id"))
 	res, err := search.Run(ctx, base, foodSpec, q)
 	if err != nil {
 		return nil, err
 	}
-	foods := []models.Food{}
+	foods := []Food{}
 	if ids := res.IDs(); len(ids) > 0 {
 		if err := database.From(ctx).Where("id IN ?", ids).Find(&foods).Error; err != nil {
 			return nil, err
 		}
-		foods = search.InOrder(foods, ids, func(f models.Food) uint { return f.ID })
+		foods = search.InOrder(foods, ids, func(f Food) uint { return f.ID })
 	}
 	byGroup, err := foodsByVariantGroup(ctx)
 	if err != nil {
 		return nil, err
 	}
 	scores := res.Scores()
-	out := make([]models.FoodWithVariants, 0, len(foods))
+	out := make([]FoodWithVariants, 0, len(foods))
 	for _, f := range foods {
-		row := models.FoodWithVariants{Food: f, Score: scores[f.ID]}
-		models.NormalizeQuickLogFoodNameForResponse(&row.Food)
+		row := FoodWithVariants{Food: f, Score: scores[f.ID]}
+		NormalizeQuickLogFoodNameForResponse(&row.Food)
 		if f.VariantGroupID != nil {
 			for _, s := range byGroup[*f.VariantGroupID] {
 				if s.ID != f.ID {
 					sibling := s
-					models.NormalizeQuickLogFoodNameForResponse(&sibling)
+					NormalizeQuickLogFoodNameForResponse(&sibling)
 					row.Variants = append(row.Variants, sibling)
 				}
 			}
@@ -328,14 +327,14 @@ var compositeSpec = search.Spec{
 }
 
 // CompositeFoodsSearch is the caller's recipes ranked for q, or most recently logged first.
-func CompositeFoodsSearch(ctx context.Context, q search.Query) ([]models.CompositeFood, error) {
-	base := owned(ctx).Model(&models.CompositeFood{}).
+func CompositeFoodsSearch(ctx context.Context, q search.Query) ([]CompositeFood, error) {
+	base := owned(ctx).Model(&CompositeFood{}).
 		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = composite_foods.id", mealItemUsage(ctx, "composite_food_id"))
 	res, err := search.Run(ctx, base, compositeSpec, q)
 	if err != nil {
 		return nil, err
 	}
-	list := []models.CompositeFood{}
+	list := []CompositeFood{}
 	ids := res.IDs()
 	if len(ids) == 0 {
 		return list, nil
@@ -344,12 +343,12 @@ func CompositeFoodsSearch(ctx context.Context, q search.Query) ([]models.Composi
 		Preload("Items.Food", unscopedFoods).Find(&list).Error; err != nil {
 		return nil, err
 	}
-	list = search.InOrder(list, ids, func(c models.CompositeFood) uint { return c.ID })
+	list = search.InOrder(list, ids, func(c CompositeFood) uint { return c.ID })
 	scores := res.Scores()
 	for i := range list {
 		list[i].Score = scores[list[i].ID]
 		for j := range list[i].Items {
-			models.NormalizeQuickLogFoodNameForResponse(&list[i].Items[j].Food)
+			NormalizeQuickLogFoodNameForResponse(&list[i].Items[j].Food)
 		}
 	}
 	return list, nil
@@ -360,12 +359,12 @@ var ErrCompositeNameTaken = errors.New("you already have a recipe with this name
 
 // CompositeFoodCreate saves a recipe and its ingredient lines. Ingredients reference catalog foods
 // by FoodID only; nothing nested is written.
-func CompositeFoodCreate(ctx context.Context, cf *models.CompositeFood) (uint, error) {
+func CompositeFoodCreate(ctx context.Context, cf *CompositeFood) (uint, error) {
 	cf.ID = 0
 	items := cf.Items
 	cf.Items = nil
 	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := requireFoods(tx, pluck(items, func(i models.CompositeFoodItem) uint { return i.FoodID })); err != nil {
+		if err := requireFoods(tx, pluck(items, func(i CompositeFoodItem) uint { return i.FoodID })); err != nil {
 			return err
 		}
 		if err := tx.Omit(clause.Associations).Create(cf).Error; err != nil {
@@ -415,7 +414,7 @@ func requireFoods(tx *gorm.DB, ids []uint) error {
 	// (copying a planned day, editing a saved meal); the picker no longer offers it. Row-level
 	// security still hides other users' quick-entry foods.
 	var n int64
-	if err := tx.Unscoped().Model(&models.Food{}).Where("id IN ?", list).Count(&n).Error; err != nil {
+	if err := tx.Unscoped().Model(&Food{}).Where("id IN ?", list).Count(&n).Error; err != nil {
 		return err
 	}
 	if int(n) != len(uniq) {
@@ -440,7 +439,7 @@ func requireComposites(ctx context.Context, tx *gorm.DB, ids []*uint) error {
 		list = append(list, id)
 	}
 	var n int64
-	if err := tx.Model(&models.CompositeFood{}).
+	if err := tx.Model(&CompositeFood{}).
 		Scopes(database.Owned(ctx)).Where("id IN ?", list).Count(&n).Error; err != nil {
 		return err
 	}
@@ -452,14 +451,14 @@ func requireComposites(ctx context.Context, tx *gorm.DB, ids []*uint) error {
 
 // insertMealItems validates and writes a meal's lines. Items carry IDs only; the caller's stamp
 // hook sets user_id, and the composite FK pins them to the meal's owner.
-func insertMealItems(ctx context.Context, tx *gorm.DB, mealID uint, items []models.MealItem) error {
+func insertMealItems(ctx context.Context, tx *gorm.DB, mealID uint, items []MealItem) error {
 	if len(items) == 0 {
 		return nil
 	}
-	if err := requireFoods(tx, pluck(items, func(i models.MealItem) uint { return i.FoodID })); err != nil {
+	if err := requireFoods(tx, pluck(items, func(i MealItem) uint { return i.FoodID })); err != nil {
 		return err
 	}
-	if err := requireComposites(ctx, tx, pluck(items, func(i models.MealItem) *uint { return i.CompositeFoodID })); err != nil {
+	if err := requireComposites(ctx, tx, pluck(items, func(i MealItem) *uint { return i.CompositeFoodID })); err != nil {
 		return err
 	}
 	for i := range items {
@@ -470,7 +469,7 @@ func insertMealItems(ctx context.Context, tx *gorm.DB, mealID uint, items []mode
 }
 
 // createMealTx writes a meal and its lines, without touching anything nested (no foods).
-func createMealTx(ctx context.Context, tx *gorm.DB, meal *models.Meal) error {
+func createMealTx(ctx context.Context, tx *gorm.DB, meal *Meal) error {
 	items := meal.Items
 	meal.ID = 0
 	meal.Items = nil
@@ -484,14 +483,14 @@ func createMealTx(ctx context.Context, tx *gorm.DB, meal *models.Meal) error {
 	return nil
 }
 
-func insertSavedMealItems(ctx context.Context, tx *gorm.DB, savedID uint, items []models.SavedMealItem) error {
+func insertSavedMealItems(ctx context.Context, tx *gorm.DB, savedID uint, items []SavedMealItem) error {
 	if len(items) == 0 {
 		return nil
 	}
-	if err := requireFoods(tx, pluck(items, func(i models.SavedMealItem) uint { return i.FoodID })); err != nil {
+	if err := requireFoods(tx, pluck(items, func(i SavedMealItem) uint { return i.FoodID })); err != nil {
 		return err
 	}
-	if err := requireComposites(ctx, tx, pluck(items, func(i models.SavedMealItem) *uint { return i.CompositeFoodID })); err != nil {
+	if err := requireComposites(ctx, tx, pluck(items, func(i SavedMealItem) *uint { return i.CompositeFoodID })); err != nil {
 		return err
 	}
 	for i := range items {
@@ -501,9 +500,9 @@ func insertSavedMealItems(ctx context.Context, tx *gorm.DB, savedID uint, items 
 	return tx.Omit(clause.Associations).Create(&items).Error
 }
 
-func MealsAll(ctx context.Context, excludeIDs []uint) ([]models.Meal, error) {
-	var meals []models.Meal
-	query := owned(ctx).Model(&models.Meal{}).Order("name ASC")
+func MealsAll(ctx context.Context, excludeIDs []uint) ([]Meal, error) {
+	var meals []Meal
+	query := owned(ctx).Model(&Meal{}).Order("name ASC")
 	if len(excludeIDs) > 0 {
 		query = query.Where("id NOT IN ?", excludeIDs)
 	}
@@ -522,12 +521,12 @@ var savedMealSpec = search.Spec{
 }
 
 // SavedMealsSearch is the caller's saved meals ranked for q, or most recently changed first.
-func SavedMealsSearch(ctx context.Context, q search.Query) ([]models.SavedMeal, error) {
-	res, err := search.Run(ctx, owned(ctx).Model(&models.SavedMeal{}), savedMealSpec, q)
+func SavedMealsSearch(ctx context.Context, q search.Query) ([]SavedMeal, error) {
+	res, err := search.Run(ctx, owned(ctx).Model(&SavedMeal{}), savedMealSpec, q)
 	if err != nil {
 		return nil, err
 	}
-	meals := []models.SavedMeal{}
+	meals := []SavedMeal{}
 	ids := res.IDs()
 	if len(ids) == 0 {
 		return meals, nil
@@ -536,7 +535,7 @@ func SavedMealsSearch(ctx context.Context, q search.Query) ([]models.SavedMeal, 
 		Preload("Items.Food", unscopedFoods).Find(&meals).Error; err != nil {
 		return nil, err
 	}
-	meals = search.InOrder(meals, ids, func(m models.SavedMeal) uint { return m.ID })
+	meals = search.InOrder(meals, ids, func(m SavedMeal) uint { return m.ID })
 	scores := res.Scores()
 	for i := range meals {
 		meals[i].Score = scores[meals[i].ID]
@@ -547,7 +546,7 @@ func SavedMealsSearch(ctx context.Context, q search.Query) ([]models.SavedMeal, 
 	return meals, nil
 }
 
-func SavedMealCreate(ctx context.Context, sm *models.SavedMeal) (uint, error) {
+func SavedMealCreate(ctx context.Context, sm *SavedMeal) (uint, error) {
 	items := sm.Items
 	sm.ID = 0
 	sm.Items = nil
@@ -564,8 +563,8 @@ func SavedMealCreate(ctx context.Context, sm *models.SavedMeal) (uint, error) {
 	return sm.ID, nil
 }
 
-func SavedMealByID(ctx context.Context, id uint) (*models.SavedMeal, error) {
-	var sm models.SavedMeal
+func SavedMealByID(ctx context.Context, id uint) (*SavedMeal, error) {
+	var sm SavedMeal
 	if err := owned(ctx).Preload("Items", database.Owned(ctx)).Preload("Items.Food", unscopedFoods).
 		First(&sm, id).Error; err != nil {
 		return nil, err
@@ -575,7 +574,7 @@ func SavedMealByID(ctx context.Context, id uint) (*models.SavedMeal, error) {
 }
 
 func SavedMealDelete(ctx context.Context, id uint) error {
-	var sm models.SavedMeal
+	var sm SavedMeal
 	if err := owned(ctx).First(&sm, id).Error; err != nil {
 		return err
 	}
@@ -584,24 +583,24 @@ func SavedMealDelete(ctx context.Context, id uint) error {
 
 func CountUnloggedPlannedBySavedMealID(ctx context.Context, savedMealID uint) (int64, error) {
 	var count int64
-	err := owned(ctx).Model(&models.PlannedMeal{}).
+	err := owned(ctx).Model(&PlannedMeal{}).
 		Where("saved_meal_id = ? AND logged = ?", savedMealID, false).
 		Count(&count).Error
 	return count, err
 }
 
 func DeleteUnloggedPlannedBySavedMealID(ctx context.Context, savedMealID uint) error {
-	return owned(ctx).Where("saved_meal_id = ? AND logged = ?", savedMealID, false).Delete(&models.PlannedMeal{}).Error
+	return owned(ctx).Where("saved_meal_id = ? AND logged = ?", savedMealID, false).Delete(&PlannedMeal{}).Error
 }
 
 // SavedMealReplace updates the template name and replaces all items in one transaction.
-func SavedMealReplace(ctx context.Context, id uint, incoming *models.SavedMeal) error {
+func SavedMealReplace(ctx context.Context, id uint, incoming *SavedMeal) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		var existing models.SavedMeal
+		var existing SavedMeal
 		if err := ownedTx(ctx, tx).First(&existing, id).Error; err != nil {
 			return err
 		}
-		if err := ownedTx(ctx, tx).Where("saved_meal_id = ?", id).Delete(&models.SavedMealItem{}).Error; err != nil {
+		if err := ownedTx(ctx, tx).Where("saved_meal_id = ?", id).Delete(&SavedMealItem{}).Error; err != nil {
 			return err
 		}
 		if err := database.Affected(ownedTx(ctx, tx).Model(&existing).Update("name", incoming.Name)); err != nil {
@@ -611,13 +610,13 @@ func SavedMealReplace(ctx context.Context, id uint, incoming *models.SavedMeal) 
 	})
 }
 
-func PlannedMealCreate(ctx context.Context, pm *models.PlannedMeal) error {
+func PlannedMealCreate(ctx context.Context, pm *PlannedMeal) error {
 	pm.ID = 0
 	return database.From(ctx).Omit(clause.Associations).Create(pm).Error
 }
 
 func PlannedMealDelete(ctx context.Context, plannedMealID uint, dayID uint) error {
-	var pm models.PlannedMeal
+	var pm PlannedMeal
 	if err := owned(ctx).Where("id = ? AND day_id = ?", plannedMealID, dayID).First(&pm).Error; err != nil {
 		return err
 	}
@@ -626,7 +625,7 @@ func PlannedMealDelete(ctx context.Context, plannedMealID uint, dayID uint) erro
 
 func NextPlannedMealDisplayOrder(ctx context.Context, dayID uint) (int, error) {
 	var next int
-	err := owned(ctx).Model(&models.PlannedMeal{}).
+	err := owned(ctx).Model(&PlannedMeal{}).
 		Where("day_id = ? AND logged = ?", dayID, false).
 		Select("COALESCE(MAX(display_order), -1) + 1").
 		Scan(&next).Error
@@ -636,7 +635,7 @@ func NextPlannedMealDisplayOrder(ctx context.Context, dayID uint) (int, error) {
 func PlannedMealReorder(ctx context.Context, dayID uint, orderedIDs []uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		var count int64
-		if err := ownedTx(ctx, tx).Model(&models.PlannedMeal{}).
+		if err := ownedTx(ctx, tx).Model(&PlannedMeal{}).
 			Where("day_id = ? AND logged = ?", dayID, false).
 			Count(&count).Error; err != nil {
 			return err
@@ -656,13 +655,13 @@ func PlannedMealReorder(ctx context.Context, dayID uint, orderedIDs []uint) erro
 				return fmt.Errorf("%w: duplicate planned meal id in reorder list", ErrInvalidRequest)
 			}
 			seen[id] = struct{}{}
-			var pm models.PlannedMeal
+			var pm PlannedMeal
 			if err := ownedTx(ctx, tx).Where("id = ? AND day_id = ? AND logged = ?", id, dayID, false).First(&pm).Error; err != nil {
 				return err
 			}
 		}
 		for i, id := range orderedIDs {
-			if err := ownedTx(ctx, tx).Model(&models.PlannedMeal{}).
+			if err := ownedTx(ctx, tx).Model(&PlannedMeal{}).
 				Where("id = ? AND day_id = ?", id, dayID).
 				Update("display_order", i).Error; err != nil {
 				return err
@@ -672,8 +671,8 @@ func PlannedMealReorder(ctx context.Context, dayID uint, orderedIDs []uint) erro
 	})
 }
 
-func MealByID(ctx context.Context, id uint) (*models.Meal, error) {
-	var meal models.Meal
+func MealByID(ctx context.Context, id uint) (*Meal, error) {
+	var meal Meal
 	if err := owned(ctx).Preload("Items", database.Owned(ctx)).Preload("Items.Food", unscopedFoods).
 		First(&meal, id).Error; err != nil {
 		return nil, err
@@ -682,7 +681,7 @@ func MealByID(ctx context.Context, id uint) (*models.Meal, error) {
 	return &meal, nil
 }
 
-func MealCreate(ctx context.Context, meal *models.Meal) (uint, error) {
+func MealCreate(ctx context.Context, meal *Meal) (uint, error) {
 	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		return createMealTx(ctx, tx, meal)
 	})
@@ -699,8 +698,8 @@ func calendarDayRange(t time.Time) (start, end time.Time) {
 	return start, end
 }
 
-func createDefaultPlan(db *gorm.DB) (models.Plan, error) {
-	p := models.Plan{
+func createDefaultPlan(db *gorm.DB) (Plan, error) {
+	p := Plan{
 		Name:     "Default",
 		Calories: 2000,
 		Protein:  150,
@@ -709,14 +708,14 @@ func createDefaultPlan(db *gorm.DB) (models.Plan, error) {
 		Fat:      65,
 	}
 	if err := db.Omit(clause.Associations).Create(&p).Error; err != nil {
-		return models.Plan{}, err
+		return Plan{}, err
 	}
 	return p, nil
 }
 
-func planForDate(ctx context.Context, db *gorm.DB, t time.Time) (models.Plan, error) {
+func planForDate(ctx context.Context, db *gorm.DB, t time.Time) (Plan, error) {
 	start, _ := calendarDayRange(t)
-	var plan models.Plan
+	var plan Plan
 	err := ownedTx(ctx, db).
 		Where("effective_from IS NOT NULL AND effective_from <= ?", start).
 		Order("effective_from DESC, id DESC").
@@ -725,49 +724,49 @@ func planForDate(ctx context.Context, db *gorm.DB, t time.Time) (models.Plan, er
 		return plan, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return models.Plan{}, err
+		return Plan{}, err
 	}
 
 	if err := ownedTx(ctx, db).Order("id ASC").First(&plan).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return createDefaultPlan(db)
 		}
-		return models.Plan{}, err
+		return Plan{}, err
 	}
 	return plan, nil
 }
 
 // findOrCreateDietDayForCalendarDate returns a day row for the wall-clock calendar day of t (location from t).
-func findOrCreateDietDayForCalendarDate(ctx context.Context, t time.Time) (models.DietDay, error) {
+func findOrCreateDietDayForCalendarDate(ctx context.Context, t time.Time) (DietDay, error) {
 	start, end := calendarDayRange(t)
-	var day models.DietDay
+	var day DietDay
 	err := owned(ctx).Where("date >= ? AND date < ?", start, end).First(&day).Error
 	if err == nil {
 		return day, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return models.DietDay{}, err
+		return DietDay{}, err
 	}
 
 	plan, err := planForDate(ctx, database.From(ctx), t)
 	if err != nil {
-		return models.DietDay{}, err
+		return DietDay{}, err
 	}
 
 	loc := t.Location()
 	atMidnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
-	day = models.DietDay{
+	day = DietDay{
 		Date:   atMidnight,
 		PlanID: plan.ID,
 	}
 	if err := database.CreateInSavepoint(database.From(ctx), &day); err != nil {
 		if isUniqueConstraintError(err) {
 			if err := owned(ctx).Where("date >= ? AND date < ?", start, end).First(&day).Error; err != nil {
-				return models.DietDay{}, err
+				return DietDay{}, err
 			}
 			return day, nil
 		}
-		return models.DietDay{}, err
+		return DietDay{}, err
 	}
 	return day, nil
 }
@@ -782,8 +781,8 @@ func isUniqueConstraintError(err error) bool {
 		strings.Contains(s, "unique constraint failed")
 }
 
-func loadDietDayWithPreloads(ctx context.Context, id uint) (models.DietDay, error) {
-	var day models.DietDay
+func loadDietDayWithPreloads(ctx context.Context, id uint) (DietDay, error) {
+	var day DietDay
 	if err := owned(ctx).
 		Preload("PlannedMeals", func(db *gorm.DB) *gorm.DB {
 			return database.Owned(ctx)(db).Where("logged = ?", false).Order("display_order ASC, id ASC")
@@ -793,16 +792,16 @@ func loadDietDayWithPreloads(ctx context.Context, id uint) (models.DietDay, erro
 		Preload("Logs", database.Owned(ctx)).
 		Scopes(preloadMeal(ctx, "Logs.Meal")).
 		First(&day, id).Error; err != nil {
-		return models.DietDay{}, err
+		return DietDay{}, err
 	}
 	enrichDietDayFoodVariants(ctx, &day)
 	return day, nil
 }
 
-func DayMealPlanToday(ctx context.Context, offset int) (models.DietDay, error) {
+func DayMealPlanToday(ctx context.Context, offset int) (DietDay, error) {
 	d, err := findOrCreateDietDayForCalendarDate(ctx, clock.ZerodTime(offset))
 	if err != nil {
-		return models.DietDay{}, err
+		return DietDay{}, err
 	}
 	return loadDietDayWithPreloads(ctx, d.ID)
 }
@@ -810,7 +809,7 @@ func DayMealPlanToday(ctx context.Context, offset int) (models.DietDay, error) {
 // CountUnloggedPlannedMealsPerCalendarDay returns YYYY-MM-DD (loc) → count for that calendar day.
 func CountUnloggedPlannedMealsPerCalendarDay(ctx context.Context, start, end time.Time) (map[string]int, error) {
 	out := make(map[string]int)
-	rows, err := owned(ctx).Model(&models.PlannedMeal{}).
+	rows, err := owned(ctx).Model(&PlannedMeal{}).
 		Joins("JOIN days ON days.id = planned_meals.day_id AND days.user_id = planned_meals.user_id").
 		Where("planned_meals.logged = ?", false).
 		Where("days.date >= ? AND days.date <= ?", start, end).
@@ -834,7 +833,7 @@ func CountUnloggedPlannedMealsPerCalendarDay(ctx context.Context, start, end tim
 	return out, rows.Err()
 }
 
-func DayByID(ctx context.Context, id int) (*models.DietDay, error) {
+func DayByID(ctx context.Context, id int) (*DietDay, error) {
 	day, err := loadDietDayWithPreloads(ctx, uint(id))
 	if err != nil {
 		return nil, err
@@ -853,8 +852,8 @@ func preloadDietDay(ctx context.Context) func(*gorm.DB) *gorm.DB {
 	}
 }
 
-func DaysByDateRange(ctx context.Context, start, end time.Time) ([]models.DietDay, error) {
-	var days []models.DietDay
+func DaysByDateRange(ctx context.Context, start, end time.Time) ([]DietDay, error) {
+	var days []DietDay
 	err := owned(ctx).WithContext(ctx).Scopes(preloadDietDay(ctx)).
 		Where("date >= ? AND date <= ?", start, end).
 		Order("date ASC").
@@ -862,8 +861,8 @@ func DaysByDateRange(ctx context.Context, start, end time.Time) ([]models.DietDa
 	return days, err
 }
 
-func DayByIDGeneric(ctx context.Context, id uint) (models.DietDay, error) {
-	var day models.DietDay
+func DayByIDGeneric(ctx context.Context, id uint) (DietDay, error) {
+	var day DietDay
 	err := owned(ctx).WithContext(ctx).Scopes(preloadDietDay(ctx)).First(&day, id).Error
 	return day, err
 }
@@ -906,27 +905,27 @@ func CalculateTotals(ctx context.Context, dayID uint) MealDayTotals {
 	return totals
 }
 
-func AllMealDays(ctx context.Context) ([]models.DietDay, error) {
-	var days []models.DietDay
+func AllMealDays(ctx context.Context) ([]DietDay, error) {
+	var days []DietDay
 	if err := owned(ctx).Find(&days).Error; err != nil {
 		return nil, err
 	}
 	return days, nil
 }
 
-func GoalsToday(ctx context.Context) (*models.Plan, error) {
+func GoalsToday(ctx context.Context) (*Plan, error) {
 	todayDay, err := findOrCreateDietDayForCalendarDate(ctx, clock.ZerodTime(0))
 	if err != nil {
 		return nil, err
 	}
-	var plan models.Plan
+	var plan Plan
 	if err := owned(ctx).First(&plan, todayDay.PlanID).Error; err != nil {
 		return nil, err
 	}
 	return &plan, nil
 }
 
-func FindDayByDate(ctx context.Context, date time.Time) (*models.DietDay, error) {
+func FindDayByDate(ctx context.Context, date time.Time) (*DietDay, error) {
 	day, err := findOrCreateDietDayForCalendarDate(ctx, date)
 	if err != nil {
 		return nil, err
@@ -934,13 +933,13 @@ func FindDayByDate(ctx context.Context, date time.Time) (*models.DietDay, error)
 	return &day, nil
 }
 
-func CreateDayMeal(ctx context.Context, dayMeal *models.DayLog) error {
+func CreateDayMeal(ctx context.Context, dayMeal *DayLog) error {
 	return database.From(ctx).Omit(clause.Associations).Create(dayMeal).Error
 }
 
 func DayLogExists(ctx context.Context, dayID uint, mealID uint) (bool, error) {
 	var count int64
-	err := owned(ctx).Model(&models.DayLog{}).
+	err := owned(ctx).Model(&DayLog{}).
 		Where("day_id = ? AND meal_id = ?", dayID, mealID).
 		Count(&count).Error
 	if err != nil {
@@ -950,7 +949,7 @@ func DayLogExists(ctx context.Context, dayID uint, mealID uint) (bool, error) {
 }
 
 func SetPlannedMealLogged(ctx context.Context, dayID uint, mealID uint) error {
-	var pm models.PlannedMeal
+	var pm PlannedMeal
 	if err := owned(ctx).Where("day_id = ? AND meal_id = ?", dayID, mealID).First(&pm).Error; err != nil {
 		return err
 	}
@@ -963,7 +962,7 @@ func SetPlannedMealLogged(ctx context.Context, dayID uint, mealID uint) error {
 // It does not reset planned_meals.logged: whether an unlogged planned meal returns to
 // "planned" is undecided.
 func DeleteLoggedMeal(ctx context.Context, dayID uint, mealID uint) error {
-	return owned(ctx).Where("day_id = ? AND meal_id = ?", dayID, mealID).Delete(&models.DayLog{}).Error
+	return owned(ctx).Where("day_id = ? AND meal_id = ?", dayID, mealID).Delete(&DayLog{}).Error
 }
 
 // LogPlannedMeal marks the day's planned meal as logged and ensures exactly one day log exists
@@ -975,7 +974,7 @@ func LogPlannedMeal(ctx context.Context, dayID uint, mealID uint) error {
 		// already logged=true (after an unlog, which keeps the flag), so the day_log count below
 		// sees the other call's insert instead of both inserting and one hitting
 		// uq_day_logs_day_meal.
-		var pm models.PlannedMeal
+		var pm PlannedMeal
 		if err := ownedTx(ctx, tx).Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("day_id = ? AND meal_id = ?", dayID, mealID).First(&pm).Error; err != nil {
 			return err
@@ -986,52 +985,52 @@ func LogPlannedMeal(ctx context.Context, dayID uint, mealID uint) error {
 			}
 		}
 		var count int64
-		if err := ownedTx(ctx, tx).Model(&models.DayLog{}).
+		if err := ownedTx(ctx, tx).Model(&DayLog{}).
 			Where("day_id = ? AND meal_id = ?", dayID, mealID).Count(&count).Error; err != nil {
 			return err
 		}
 		if count > 0 {
 			return nil
 		}
-		return tx.Omit(clause.Associations).Create(&models.DayLog{DayID: dayID, MealID: mealID}).Error
+		return tx.Omit(clause.Associations).Create(&DayLog{DayID: dayID, MealID: mealID}).Error
 	})
 }
 
 func UpdateDayLogMeal(ctx context.Context, dayID uint, oldMealID uint, newMealID uint) error {
-	var log models.DayLog
+	var log DayLog
 	if err := owned(ctx).Where("day_id = ? AND meal_id = ?", dayID, oldMealID).First(&log).Error; err != nil {
 		return err
 	}
 	return database.Affected(owned(ctx).Model(&log).Update("meal_id", newMealID))
 }
 
-func PlansGetAll(ctx context.Context, params query.Params) (*query.ListResult[models.Plan], error) {
-	return query.List[models.Plan](owned(ctx).WithContext(ctx), params, "id", true)
+func PlansGetAll(ctx context.Context, params query.Params) (*query.ListResult[Plan], error) {
+	return query.List[Plan](owned(ctx).WithContext(ctx), params, "id", true)
 }
 
-func CompositeFoodByID(ctx context.Context, id uint) (*models.CompositeFood, error) {
-	var cf models.CompositeFood
+func CompositeFoodByID(ctx context.Context, id uint) (*CompositeFood, error) {
+	var cf CompositeFood
 	if err := owned(ctx).Preload("Items", database.Owned(ctx)).Preload("Items.Food", unscopedFoods).
 		First(&cf, id).Error; err != nil {
 		return nil, err
 	}
 	for i := range cf.Items {
-		models.NormalizeQuickLogFoodNameForResponse(&cf.Items[i].Food)
+		NormalizeQuickLogFoodNameForResponse(&cf.Items[i].Food)
 	}
 	return &cf, nil
 }
 
-func UpdatePlanMacros(ctx context.Context, id uint, calories, protein, fiber, carbs, fat float32) (*models.Plan, error) {
+func UpdatePlanMacros(ctx context.Context, id uint, calories, protein, fiber, carbs, fat float32) (*Plan, error) {
 	effectiveStart, _ := calendarDayRange(clock.ZerodTime(0))
-	var plan models.Plan
+	var plan Plan
 
 	if err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		var basePlan models.Plan
+		var basePlan Plan
 		if err := ownedTx(ctx, tx).First(&basePlan, id).Error; err != nil {
 			return err
 		}
 
-		plan = models.Plan{
+		plan = Plan{
 			Name:          basePlan.Name,
 			Calories:      calories,
 			Protein:       protein,
@@ -1044,7 +1043,7 @@ func UpdatePlanMacros(ctx context.Context, id uint, calories, protein, fiber, ca
 			return err
 		}
 
-		return ownedTx(ctx, tx).Model(&models.DietDay{}).
+		return ownedTx(ctx, tx).Model(&DietDay{}).
 			Where("date >= ?", effectiveStart).
 			Update("plan_id", plan.ID).Error
 	}); err != nil {
@@ -1055,11 +1054,11 @@ func UpdatePlanMacros(ctx context.Context, id uint, calories, protein, fiber, ca
 
 func DeleteSavedMeal(ctx context.Context, id uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		var sm models.SavedMeal
+		var sm SavedMeal
 		if err := ownedTx(ctx, tx).First(&sm, id).Error; err != nil {
 			return err
 		}
-		if err := ownedTx(ctx, tx).Where("saved_meal_id = ? AND logged = ?", id, false).Delete(&models.PlannedMeal{}).Error; err != nil {
+		if err := ownedTx(ctx, tx).Where("saved_meal_id = ? AND logged = ?", id, false).Delete(&PlannedMeal{}).Error; err != nil {
 			return err
 		}
 		return database.Affected(ownedTx(ctx, tx).Delete(&sm))
@@ -1084,7 +1083,7 @@ func nilIfEmpty(s string) *string {
 
 // AddPlannedMealFromSavedMeal appends a planned copy of a saved meal. A non-empty clientID makes it
 // idempotent: when a planned meal with that id exists, nothing is created.
-func AddPlannedMealFromSavedMeal(ctx context.Context, offset int, savedMealID uint, meal *models.Meal, clientID string) error {
+func AddPlannedMealFromSavedMeal(ctx context.Context, offset int, savedMealID uint, meal *Meal, clientID string) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, clock.ZerodTime(offset))
 		if err != nil {
@@ -1098,7 +1097,7 @@ func AddPlannedMealFromSavedMeal(ctx context.Context, offset int, savedMealID ui
 			// after the planned meal was removed is still a replay. The count is the caller's own
 			// rows: another user's identical client_id is not a replay of this request.
 			var existing int64
-			if err := ownedTx(ctx, tx).Unscoped().Model(&models.PlannedMeal{}).Where("client_id = ?", clientID).Count(&existing).Error; err != nil {
+			if err := ownedTx(ctx, tx).Unscoped().Model(&PlannedMeal{}).Where("client_id = ?", clientID).Count(&existing).Error; err != nil {
 				return err
 			}
 			if existing > 0 {
@@ -1109,14 +1108,14 @@ func AddPlannedMealFromSavedMeal(ctx context.Context, offset int, savedMealID ui
 			return err
 		}
 		var next int
-		if err := ownedTx(ctx, tx).Model(&models.PlannedMeal{}).
+		if err := ownedTx(ctx, tx).Model(&PlannedMeal{}).
 			Where("day_id = ? AND logged = ?", day.ID, false).
 			Select("COALESCE(MAX(display_order), -1) + 1").
 			Scan(&next).Error; err != nil {
 			return err
 		}
 		sid := savedMealID
-		pm := models.PlannedMeal{
+		pm := PlannedMeal{
 			DayID:        day.ID,
 			MealID:       meal.ID,
 			SavedMealID:  &sid,
@@ -1128,34 +1127,34 @@ func AddPlannedMealFromSavedMeal(ctx context.Context, offset int, savedMealID ui
 	})
 }
 
-func findOrCreateDietDayForCalendarDateInTx(ctx context.Context, tx *gorm.DB, t time.Time) (models.DietDay, error) {
+func findOrCreateDietDayForCalendarDateInTx(ctx context.Context, tx *gorm.DB, t time.Time) (DietDay, error) {
 	start, end := calendarDayRange(t)
-	var day models.DietDay
+	var day DietDay
 	err := ownedTx(ctx, tx).Where("date >= ? AND date < ?", start, end).First(&day).Error
 	if err == nil {
 		return day, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return models.DietDay{}, err
+		return DietDay{}, err
 	}
 	plan, err := planForDate(ctx, tx, t)
 	if err != nil {
-		return models.DietDay{}, err
+		return DietDay{}, err
 	}
 	loc := t.Location()
 	atMidnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
-	day = models.DietDay{
+	day = DietDay{
 		Date:   atMidnight,
 		PlanID: plan.ID,
 	}
 	if err := database.CreateInSavepoint(tx, &day); err != nil {
 		if isUniqueConstraintError(err) {
 			if err := ownedTx(ctx, tx).Where("date >= ? AND date < ?", start, end).First(&day).Error; err != nil {
-				return models.DietDay{}, err
+				return DietDay{}, err
 			}
 			return day, nil
 		}
-		return models.DietDay{}, err
+		return DietDay{}, err
 	}
 	return day, nil
 }
@@ -1186,14 +1185,14 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 				return err
 			}
 			var existing int64
-			if cerr := ownedTx(ctx, tx).Unscoped().Model(&models.Meal{}).Where("client_id = ?", params.ClientID).Count(&existing).Error; cerr != nil {
+			if cerr := ownedTx(ctx, tx).Unscoped().Model(&Meal{}).Where("client_id = ?", params.ClientID).Count(&existing).Error; cerr != nil {
 				return cerr
 			}
 			if existing > 0 {
 				return nil
 			}
 		}
-		food := models.Food{
+		food := Food{
 			Name:          params.FoodRowName,
 			ServingType:   "",
 			ServingAmount: 1,
@@ -1207,10 +1206,10 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 		if err := tx.Omit(clause.Associations).Create(&food).Error; err != nil {
 			return err
 		}
-		meal := models.Meal{
+		meal := Meal{
 			Name:     params.DisplayName,
 			ClientID: nilIfEmpty(params.ClientID),
-			Items: []models.MealItem{{
+			Items: []MealItem{{
 				FoodID: food.ID,
 				Amount: 1,
 			}},
@@ -1220,7 +1219,7 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 		}
 		if params.ReplaceMealID != 0 {
 			var cnt int64
-			if cerr := ownedTx(ctx, tx).Model(&models.DayLog{}).
+			if cerr := ownedTx(ctx, tx).Model(&DayLog{}).
 				Where("day_id = ? AND meal_id = ? AND deleted_at IS NULL", dayID, params.ReplaceMealID).
 				Count(&cnt).Error; cerr != nil {
 				return cerr
@@ -1228,7 +1227,7 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 			if cnt != 1 {
 				return fmt.Errorf("%w: replace_meal_id does not match a log on this day", ErrInvalidRequest)
 			}
-			var log models.DayLog
+			var log DayLog
 			if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, params.ReplaceMealID).First(&log).Error; err != nil {
 				return err
 			}
@@ -1237,7 +1236,7 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 			}
 			return deleteMealIfUnusedTx(ctx, tx, params.ReplaceMealID)
 		}
-		return tx.Omit(clause.Associations).Create(&models.DayLog{
+		return tx.Omit(clause.Associations).Create(&DayLog{
 			DayID:  dayID,
 			MealID: meal.ID,
 		}).Error
@@ -1245,9 +1244,9 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 	return dayID, err
 }
 
-func EditLoggedMeal(ctx context.Context, dayID uint, oldMealID uint, meal *models.Meal) error {
+func EditLoggedMeal(ctx context.Context, dayID uint, oldMealID uint, meal *Meal) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		var log models.DayLog
+		var log DayLog
 		if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, oldMealID).First(&log).Error; err != nil {
 			return err
 		}
@@ -1264,22 +1263,22 @@ func EditLoggedMeal(ctx context.Context, dayID uint, oldMealID uint, meal *model
 // deleteMealIfUnusedTx soft-deletes a meal and its items once no day log or planned meal points at it.
 func deleteMealIfUnusedTx(ctx context.Context, tx *gorm.DB, mealID uint) error {
 	var refs int64
-	if err := ownedTx(ctx, tx).Model(&models.DayLog{}).Where("meal_id = ?", mealID).Count(&refs).Error; err != nil {
+	if err := ownedTx(ctx, tx).Model(&DayLog{}).Where("meal_id = ?", mealID).Count(&refs).Error; err != nil {
 		return err
 	}
 	if refs > 0 {
 		return nil
 	}
-	if err := ownedTx(ctx, tx).Model(&models.PlannedMeal{}).Where("meal_id = ?", mealID).Count(&refs).Error; err != nil {
+	if err := ownedTx(ctx, tx).Model(&PlannedMeal{}).Where("meal_id = ?", mealID).Count(&refs).Error; err != nil {
 		return err
 	}
 	if refs > 0 {
 		return nil
 	}
-	if err := ownedTx(ctx, tx).Where("meal_id = ?", mealID).Delete(&models.MealItem{}).Error; err != nil {
+	if err := ownedTx(ctx, tx).Where("meal_id = ?", mealID).Delete(&MealItem{}).Error; err != nil {
 		return err
 	}
-	return ownedTx(ctx, tx).Delete(&models.Meal{}, mealID).Error
+	return ownedTx(ctx, tx).Delete(&Meal{}, mealID).Error
 }
 
 // CopyPlannedMeals appends a copy of every unlogged planned meal on the source day (in its order) to
@@ -1293,7 +1292,7 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 		if err != nil {
 			return err
 		}
-		var planned []models.PlannedMeal
+		var planned []PlannedMeal
 		if err := ownedTx(ctx, tx).Where("day_id = ? AND logged = ?", src.ID, false).
 			Order("display_order ASC, id ASC").
 			Preload("Meal", database.Owned(ctx)).
@@ -1316,16 +1315,16 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 				return err
 			}
 			var next int
-			if err := ownedTx(ctx, tx).Model(&models.PlannedMeal{}).
+			if err := ownedTx(ctx, tx).Model(&PlannedMeal{}).
 				Where("day_id = ? AND logged = ?", day.ID, false).
 				Select("COALESCE(MAX(display_order), -1) + 1").
 				Scan(&next).Error; err != nil {
 				return err
 			}
 			for i, p := range planned {
-				meal := models.Meal{Name: p.Meal.Name}
+				meal := Meal{Name: p.Meal.Name}
 				for _, it := range p.Meal.Items {
-					meal.Items = append(meal.Items, models.MealItem{
+					meal.Items = append(meal.Items, MealItem{
 						FoodID:          it.FoodID,
 						Amount:          it.Amount,
 						GroupID:         it.GroupID,
@@ -1336,7 +1335,7 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 				if err := createMealTx(ctx, tx, &meal); err != nil {
 					return err
 				}
-				pm := models.PlannedMeal{
+				pm := PlannedMeal{
 					DayID:        day.ID,
 					MealID:       meal.ID,
 					SavedMealID:  p.SavedMealID,

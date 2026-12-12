@@ -15,7 +15,7 @@ import (
 	"time"
 
 	authm "be-simpletracker/internal/core/auth/models"
-	dietm "be-simpletracker/internal/core/diet/models"
+	dietm "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/water"
 	"be-simpletracker/internal/core/grocery"
 	mediam "be-simpletracker/internal/core/media"

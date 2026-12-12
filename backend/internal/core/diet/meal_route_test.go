@@ -1,14 +1,14 @@
-package controller_test
+package diet_test
 
 import (
-	"be-simpletracker/internal/database"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"be-simpletracker/internal/core/diet/controller"
+	"be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/testutil"
+	"be-simpletracker/internal/database"
 
 	"github.com/gin-gonic/gin"
 )
@@ -23,10 +23,7 @@ func dietRouter(t *testing.T) *gin.Engine {
 		c.Request = c.Request.WithContext(database.WithIdentity(c.Request.Context(), database.Identity{UserID: testutil.UserID}))
 		c.Next()
 	})
-	r.POST("/quick-log", controller.PostQuickLog)
-	r.POST("/planned/from-saved", controller.PostPlannedFromSaved)
-	r.DELETE("/meal/logged", controller.DeleteLoggedMeal)
-	r.POST("/foods", controller.PostFood)
+	diet.RegisterGroup(r.Group(""))
 	return r
 }
 
@@ -42,8 +39,8 @@ func send(r *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
 func TestDietRoutes_rejectNonUUIDClientID(t *testing.T) {
 	r := dietRouter(t)
 	for _, tc := range []struct{ path, body string }{
-		{"/quick-log", `{"name": "Bar", "calories": 100, "client_id": "not-a-uuid"}`},
-		{"/planned/from-saved", `{"saved_meal_id": 1, "client_id": "not-a-uuid"}`},
+		{"/meals/quick-log", `{"name": "Bar", "calories": 100, "client_id": "not-a-uuid"}`},
+		{"/meals/planned/from-saved", `{"saved_meal_id": 1, "client_id": "not-a-uuid"}`},
 	} {
 		w := send(r, http.MethodPost, tc.path, tc.body)
 		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "client_id") {
@@ -55,7 +52,7 @@ func TestDietRoutes_rejectNonUUIDClientID(t *testing.T) {
 // Review finding 6: unlogging from a day that doesn't exist is a 404.
 func TestDeleteLoggedMeal_unknownDayIs404(t *testing.T) {
 	r := dietRouter(t)
-	w := send(r, http.MethodDelete, "/meal/logged", `{"day_id": 9999, "meal_id": 1}`)
+	w := send(r, http.MethodDelete, "/meals/meal/logged", `{"day_id": 9999, "meal_id": 1}`)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("want 404, got %d %s", w.Code, w.Body.String())
 	}

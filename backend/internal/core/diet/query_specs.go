@@ -1,4 +1,4 @@
-package controller
+package diet
 
 import (
 	"be-simpletracker/internal/api/query"

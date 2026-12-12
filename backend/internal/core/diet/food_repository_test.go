@@ -1,16 +1,16 @@
-package dietrepo_test
+package diet_test
 
 import (
-	"be-simpletracker/internal/core/diet/models"
-	dietrepo "be-simpletracker/internal/core/diet/repository"
+	"testing"
+
+	"be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/testutil"
 	"be-simpletracker/internal/search"
-	"testing"
 )
 
 func TestEnrichFoodVariants_nilSafe(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	dietrepo.EnrichFoodVariants(ctx, nil)
+	diet.EnrichFoodVariants(ctx, nil)
 }
 
 func TestFoodCreateAndFoodsAll_excludesQuickEntry(t *testing.T) {
@@ -23,7 +23,7 @@ func TestFoodCreateAndFoodsAll_excludesQuickEntry(t *testing.T) {
 	q.QuickEntry = true
 	testutil.SeedFood(t, db, "Quick Snack [ql-1]", q)
 
-	foods, err := dietrepo.FoodsAll(ctx, nil)
+	foods, err := diet.FoodsAll(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,20 +37,20 @@ func TestFoodCreateWithOptionalRelated_linksVariantGroup(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	base := testutil.SeedFood(t, db, "Rice White", testutil.DefaultMacros())
 	related := base.ID
-	newFood := &models.Food{
+	newFood := &diet.Food{
 		Name:          "Rice Brown",
 		ServingType:   "g",
 		ServingAmount: 100,
 		Calories:      110,
 		Protein:       3,
 	}
-	if err := dietrepo.FoodCreateWithOptionalRelated(ctx, newFood, &related); err != nil {
+	if err := diet.FoodCreateWithOptionalRelated(ctx, newFood, &related); err != nil {
 		t.Fatal(err)
 	}
 	if newFood.VariantGroupID == nil {
 		t.Fatal("expected variant group")
 	}
-	dietrepo.EnrichFoodVariants(ctx, newFood)
+	diet.EnrichFoodVariants(ctx, newFood)
 	if len(newFood.Variants) != 1 || newFood.Variants[0].ID != base.ID {
 		t.Fatalf("variants %+v", newFood.Variants)
 	}
@@ -58,13 +58,13 @@ func TestFoodCreateWithOptionalRelated_linksVariantGroup(t *testing.T) {
 
 func TestFoodCreateWithOptionalRelated_noRelated(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	f := &models.Food{
+	f := &diet.Food{
 		Name:          "Oats",
 		ServingType:   "g",
 		ServingAmount: 40,
 		Calories:      150,
 	}
-	if err := dietrepo.FoodCreateWithOptionalRelated(ctx, f, nil); err != nil {
+	if err := diet.FoodCreateWithOptionalRelated(ctx, f, nil); err != nil {
 		t.Fatal(err)
 	}
 	if f.ID == 0 {
@@ -84,7 +84,7 @@ func TestFoodsSearch_variantSiblingsAndExclude(t *testing.T) {
 	if err := db.Model(&b).Update("variant_group_id", gid).Error; err != nil {
 		t.Fatal(err)
 	}
-	rows, err := dietrepo.FoodsSearch(ctx, search.Query{Exclude: []uint{a.ID}})
+	rows, err := diet.FoodsSearch(ctx, search.Query{Exclude: []uint{a.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,22 +100,22 @@ func TestCompositeFoodCreateAndByID(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	f := testutil.SeedFood(t, db, "Egg", testutil.DefaultMacros())
-	cf := &models.CompositeFood{
+	cf := &diet.CompositeFood{
 		Name: "Scramble",
-		Items: []models.CompositeFoodItem{{
+		Items: []diet.CompositeFoodItem{{
 			FoodID: f.ID,
 			Amount: 2,
 		}},
 	}
-	id, err := dietrepo.CompositeFoodCreate(ctx, cf)
+	id, err := diet.CompositeFoodCreate(ctx, cf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, err := dietrepo.CompositeFoodsSearch(ctx, search.Query{})
+	all, err := diet.CompositeFoodsSearch(ctx, search.Query{})
 	if err != nil || len(all) != 1 {
 		t.Fatalf("all %+v err %v", all, err)
 	}
-	loaded, err := dietrepo.CompositeFoodByID(ctx, id)
+	loaded, err := diet.CompositeFoodByID(ctx, id)
 	if err != nil || loaded.Name != "Scramble" {
 		t.Fatalf("loaded %+v err %v", loaded, err)
 	}
@@ -125,7 +125,7 @@ func TestUpdatePlanMacros(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	p := testutil.SeedPlan(t, db, "Cut")
-	updated, err := dietrepo.UpdatePlanMacros(ctx, p.ID, 1800, 140, 25, 150, 55)
+	updated, err := diet.UpdatePlanMacros(ctx, p.ID, 1800, 140, 25, 150, 55)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestUpdatePlanMacros(t *testing.T) {
 
 func TestUpdatePlanMacros_notFound(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	_, err := dietrepo.UpdatePlanMacros(ctx, 9999, 1, 1, 1, 1, 1)
+	_, err := diet.UpdatePlanMacros(ctx, 9999, 1, 1, 1, 1, 1)
 	if err == nil {
 		t.Fatal("expected error")
 	}

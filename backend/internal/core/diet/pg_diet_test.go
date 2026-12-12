@@ -1,4 +1,4 @@
-package dietrepo_test
+package diet_test
 
 import (
 	"context"
@@ -9,8 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"be-simpletracker/internal/core/diet/models"
-	dietrepo "be-simpletracker/internal/core/diet/repository"
+	"be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/testutil"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
@@ -120,14 +119,14 @@ func TestPostgres_dietConcurrentReplays(t *testing.T) {
 	qlID := "22222222-2222-4222-8222-222222222222"
 	parallel(t, 12, func(i int) error {
 		return inRequest(db, func(ctx context.Context) error {
-			_, err := dietrepo.QuickLogMeal(ctx, dietrepo.QuickLogParams{
+			_, err := diet.QuickLogMeal(ctx, diet.QuickLogParams{
 				DisplayName: "Bar", FoodRowName: fmt.Sprintf("Bar [ql-%d]", i), Calories: 200, ClientID: qlID,
 			})
 			return err
 		})
 	})
 	var n int64
-	db.Model(&models.Meal{}).Where("client_id = ?", qlID).Count(&n)
+	db.Model(&diet.Meal{}).Where("client_id = ?", qlID).Count(&n)
 	if n != 1 {
 		t.Fatalf("quick log: want 1 meal, got %d", n)
 	}
@@ -135,17 +134,17 @@ func TestPostgres_dietConcurrentReplays(t *testing.T) {
 	// Planned from saved: same, then a replay after the planned meal was (soft) deleted.
 	pmID := "33333333-3333-4333-8333-333333333333"
 	addFromSaved := func(int) error {
-		meal := models.Meal{Name: saved.Name, Items: []models.MealItem{{FoodID: food.ID, Amount: 1}}}
+		meal := diet.Meal{Name: saved.Name, Items: []diet.MealItem{{FoodID: food.ID, Amount: 1}}}
 		return inRequest(db, func(ctx context.Context) error {
-			return dietrepo.AddPlannedMealFromSavedMeal(ctx, 0, saved.ID, &meal, pmID)
+			return diet.AddPlannedMealFromSavedMeal(ctx, 0, saved.ID, &meal, pmID)
 		})
 	}
 	parallel(t, 12, addFromSaved)
-	var pm models.PlannedMeal
+	var pm diet.PlannedMeal
 	if err := db.Where("client_id = ?", pmID).First(&pm).Error; err != nil {
 		t.Fatal(err)
 	}
-	db.Model(&models.PlannedMeal{}).Where("client_id = ?", pmID).Count(&n)
+	db.Model(&diet.PlannedMeal{}).Where("client_id = ?", pmID).Count(&n)
 	if n != 1 {
 		t.Fatalf("from saved: want 1 planned meal, got %d", n)
 	}
@@ -161,13 +160,13 @@ func TestPostgres_dietConcurrentReplays(t *testing.T) {
 	testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, true)
 	for round := 0; round < 5; round++ {
 		parallel(t, 8, func(int) error {
-			return inRequest(db, func(ctx context.Context) error { return dietrepo.LogPlannedMeal(ctx, day.ID, meal.ID) })
+			return inRequest(db, func(ctx context.Context) error { return diet.LogPlannedMeal(ctx, day.ID, meal.ID) })
 		})
-		db.Model(&models.DayLog{}).Where("day_id = ? AND meal_id = ?", day.ID, meal.ID).Count(&n)
+		db.Model(&diet.DayLog{}).Where("day_id = ? AND meal_id = ?", day.ID, meal.ID).Count(&n)
 		if n != 1 {
 			t.Fatalf("round %d: want 1 live day log, got %d", round, n)
 		}
-		if err := inRequest(db, func(ctx context.Context) error { return dietrepo.DeleteLoggedMeal(ctx, day.ID, meal.ID) }); err != nil {
+		if err := inRequest(db, func(ctx context.Context) error { return diet.DeleteLoggedMeal(ctx, day.ID, meal.ID) }); err != nil {
 			t.Fatal(err)
 		}
 	}

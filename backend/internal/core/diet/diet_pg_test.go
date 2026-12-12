@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"be-simpletracker/internal/core/diet"
-	dietrepo "be-simpletracker/internal/core/diet/repository"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
 
@@ -542,7 +541,7 @@ func TestDiet_lockIsPerUser(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- h.Run(h.Bob, func(ctx context.Context) error {
-			_, err := dietrepo.QuickLogMeal(ctx, dietrepo.QuickLogParams{
+			_, err := diet.QuickLogMeal(ctx, diet.QuickLogParams{
 				DisplayName: "Bar", FoodRowName: "Bar [ql-1]", Calories: 100, ClientID: cid,
 			})
 			return err
