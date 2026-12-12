@@ -13,8 +13,6 @@ import (
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
-
-	"github.com/gin-gonic/gin"
 )
 
 // Two-user tests for the workout module: exercises are
@@ -22,7 +20,7 @@ import (
 
 func workoutAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	api := h.Engine(func(r *gin.Engine, auth gin.HandlerFunc) { workout.RegisterRoutes(r, auth) })
+	api := h.Module(workout.Module)
 	return h, api
 }
 

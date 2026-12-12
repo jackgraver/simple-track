@@ -29,6 +29,8 @@ import (
 	authm "be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
+	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/module"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -143,13 +145,13 @@ func (h *Harness) RouterAt(prefix string, register func(g *gin.RouterGroup)) *AP
 	return &API{t: h.t, engine: r, prefix: prefix}
 }
 
-// Engine is Router for modules that register on the engine itself and take the auth middleware
-// as an argument (workout.RegisterRoutes): same stack, the routes keep their own paths.
-func (h *Harness) Engine(register func(r *gin.Engine, authMiddleware gin.HandlerFunc)) *API {
+// Module mounts m as cmd/server does (module.Mount behind auth.Gate). Requests name full paths
+// (/workout/...).
+func (h *Harness) Module(m module.Module) *API {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(gin.Recovery(), database.Middleware(h.App))
-	register(r, auth.AuthMiddleware(h.App))
+	module.Mount(r, func(key features.Key) gin.HandlerFunc { return auth.Gate(h.App, key) }, m)
 	return &API{t: h.t, engine: r}
 }
 

@@ -36,7 +36,27 @@ var (
 // still begins lazily: a handler that does external work before touching the database (media
 // lookups) doesn't hold a connection meanwhile. The user then becomes the transaction's
 // identity (app.user_id, app.is_admin) through database.SetIdentity.
+//
+// The route's feature comes from features.ForRoute. Modules mount through Gate instead, which
+// names the feature.
 func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
+	return authenticate(db, routeFeature)
+}
+
+// Gate is AuthMiddleware for every route of a module: it admits signed-in users who have feature
+// on (features.Core: everyone). module.Mount puts it in front of each module's group.
+func Gate(db *gorm.DB, feature features.Key) gin.HandlerFunc {
+	if _, ok := features.Lookup(feature); !ok && feature != features.Core {
+		panic("auth.Gate: unknown feature " + string(feature))
+	}
+	return authenticate(db, func(*gin.Context) (features.Key, bool) { return feature, true })
+}
+
+func routeFeature(c *gin.Context) (features.Key, bool) {
+	return features.ForRoute(c.FullPath())
+}
+
+func authenticate(db *gorm.DB, featureOf func(*gin.Context) (features.Key, bool)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		lookup := database.WithDB(c.Request.Context(), db)
 		if crossSiteWrite(c.Request) {
@@ -55,7 +75,7 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 				rejectSession(c, err)
 				return
 			}
-			if !admit(c, user) {
+			if !admit(c, user, featureOf) {
 				return
 			}
 			// Every `dev api` call takes this path, so debug, not warn. The backend refuses
@@ -83,24 +103,24 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		if !admit(c, user) {
+		if !admit(c, user, featureOf) {
 			return
 		}
 		c.Next()
 	}
 }
 
-// admit makes user the request's user and checks the route's feature (features.ForRoute) is on
-// for them. It answers and returns false otherwise.
+// admit makes user the request's user and checks the route's feature is on for them. It answers
+// and returns false otherwise.
 //
 // A route no rule covers is refused (500) rather than let through: TestEveryRouteHasAFeature in
 // cmd/server fails first, so this only guards against a route added without running it.
-func admit(c *gin.Context, user models.User) bool {
+func admit(c *gin.Context, user models.User, featureOf func(*gin.Context) (features.Key, bool)) bool {
 	if !setRequestUser(c, user) {
 		return false
 	}
 	c.Header(FeaturesHeader, MustUser(c).Features.Fingerprint())
-	key, ok := features.ForRoute(c.FullPath())
+	key, ok := featureOf(c)
 	if !ok {
 		logx.From(c).Error("route has no feature rule", "event", "auth.route_unclassified", "route", routePattern(c))
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})

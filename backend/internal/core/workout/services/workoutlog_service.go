@@ -149,10 +149,10 @@ const (
 var ErrInvalidActivityMode = errors.New("invalid activity mode")
 
 type WorkoutActivityResponse struct {
-	ActiveDates []string `json:"active_dates"`
-	DayPlans map[string][]string `json:"day_plans"`
-	Range    MonthRange          `json:"range"`
-	Mode     string              `json:"mode"`
+	ActiveDates []string            `json:"active_dates"`
+	DayPlans    map[string][]string `json:"day_plans"`
+	Range       MonthRange          `json:"range"`
+	Mode        string              `json:"mode"`
 }
 
 func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutActivityResponse, error) {

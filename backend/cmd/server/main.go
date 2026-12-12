@@ -6,12 +6,16 @@ import (
 	media "be-simpletracker/internal/core/media"
 	money "be-simpletracker/internal/core/money"
 	tracking "be-simpletracker/internal/core/tracking"
+	"be-simpletracker/internal/core/tracking/grocery"
+	"be-simpletracker/internal/core/tracking/water"
 	workout "be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/e2e"
 	"be-simpletracker/internal/env"
+	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/migrate"
+	"be-simpletracker/internal/module"
 	"be-simpletracker/internal/utils"
 	"be-simpletracker/migrations"
 	"context"
@@ -135,18 +139,13 @@ func checkSchema(db *gorm.DB) error {
 func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 	auth.RegisterRoutes(router, db)
 
-	authMW := auth.AuthMiddleware(db)
-
-	diet.RegisterRoutes(router, authMW)
-
-	workout.RegisterRoutes(router, authMW)
-
-	trackingHandler := tracking.NewHandler()
-	trackingHandler.RegisterRoutes(router, authMW)
-
-	moneyHandler := money.NewHandler()
-	moneyHandler.RegisterRoutes(router, authMW)
-
-	mediaHandler := media.NewHandler()
-	mediaHandler.RegisterRoutes(router, authMW)
+	module.Mount(router, func(key features.Key) gin.HandlerFunc { return auth.Gate(db, key) },
+		workout.Module,
+		tracking.Module,
+		diet.Module,
+		water.Module,
+		grocery.Module,
+		money.Module,
+		media.Module,
+	)
 }
