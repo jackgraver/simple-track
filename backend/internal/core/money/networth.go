@@ -1,12 +1,10 @@
-package service
+package money
 
 import (
 	"be-simpletracker/internal/database"
 	"context"
 	"sort"
 	"time"
-
-	"be-simpletracker/internal/core/money/models"
 )
 
 type NetWorthPoint struct {
@@ -21,19 +19,19 @@ type NetWorthPoint struct {
 // and stops counting once it is archived.
 func NetWorthHistory(ctx context.Context) ([]NetWorthPoint, error) {
 	db := database.From(ctx)
-	var accounts []models.Account
+	var accounts []Account
 	if err := db.Scopes(database.Owned(ctx)).Find(&accounts).Error; err != nil {
 		return nil, err
 	}
-	var balances []models.AccountBalance
+	var balances []AccountBalance
 	if err := db.Scopes(database.Owned(ctx)).Order("date ASC").Find(&balances).Error; err != nil {
 		return nil, err
 	}
 	return buildNetWorthHistory(accounts, balances), nil
 }
 
-func buildNetWorthHistory(accounts []models.Account, balances []models.AccountBalance) []NetWorthPoint {
-	byID := make(map[uint]models.Account, len(accounts))
+func buildNetWorthHistory(accounts []Account, balances []AccountBalance) []NetWorthPoint {
+	byID := make(map[uint]Account, len(accounts))
 	for _, account := range accounts {
 		byID[account.ID] = account
 	}

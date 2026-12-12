@@ -12,7 +12,7 @@ import (
 	dietm "be-simpletracker/internal/core/diet/models"
 	"be-simpletracker/internal/core/grocery"
 	mediam "be-simpletracker/internal/core/media/models"
-	moneym "be-simpletracker/internal/core/money/models"
+	moneym "be-simpletracker/internal/core/money"
 	"be-simpletracker/internal/core/tracking/steps"
 	"be-simpletracker/internal/core/tracking/weight"
 	workm "be-simpletracker/internal/core/workout/models"

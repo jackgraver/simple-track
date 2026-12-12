@@ -1,4 +1,4 @@
-package service
+package money
 
 // ContributionPreset is a ready-made Canadian registered account setup.
 // Figures are CRA dollar limits as of 2026; adjust them in the UI if they

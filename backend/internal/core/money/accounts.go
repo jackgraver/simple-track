@@ -1,4 +1,4 @@
-package service
+package money
 
 import (
 	"be-simpletracker/internal/clock"
@@ -8,23 +8,21 @@ import (
 	"strings"
 	"time"
 
-	"be-simpletracker/internal/core/money/models"
-
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 type AccountInput struct {
-	Name               string             `json:"name"`
-	Kind               models.AccountKind `json:"kind"`
-	Institution        string             `json:"institution"`
-	Notes              string             `json:"notes"`
-	ContributionTypeID *uint              `json:"contribution_type_id"`
-	Archived           bool               `json:"archived"`
+	Name               string      `json:"name"`
+	Kind               AccountKind `json:"kind"`
+	Institution        string      `json:"institution"`
+	Notes              string      `json:"notes"`
+	ContributionTypeID *uint       `json:"contribution_type_id"`
+	Archived           bool        `json:"archived"`
 }
 
 type AccountSummary struct {
-	models.Account
+	Account
 	IsLiability bool       `json:"is_liability"`
 	BalanceDate *time.Time `json:"balance_date"`
 	// PreviousBalance is the snapshot before the latest one, for showing
@@ -46,7 +44,7 @@ func ListAccounts(ctx context.Context, includeArchived bool) ([]AccountSummary, 
 	if !includeArchived {
 		query = query.Where("archived_at IS NULL")
 	}
-	var accounts []models.Account
+	var accounts []Account
 	if err := query.Find(&accounts).Error; err != nil {
 		return nil, err
 	}
@@ -55,18 +53,18 @@ func ListAccounts(ctx context.Context, includeArchived bool) ([]AccountSummary, 
 
 func GetAccount(ctx context.Context, id uint) (*AccountSummary, error) {
 	db := database.From(ctx)
-	var account models.Account
+	var account Account
 	if err := db.Scopes(database.Owned(ctx)).Preload("ContributionType").First(&account, id).Error; err != nil {
 		return nil, err
 	}
-	summaries, err := summarizeAccounts(ctx, db, []models.Account{account})
+	summaries, err := summarizeAccounts(ctx, db, []Account{account})
 	if err != nil {
 		return nil, err
 	}
 	return &summaries[0], nil
 }
 
-func summarizeAccounts(ctx context.Context, db *gorm.DB, accounts []models.Account) ([]AccountSummary, error) {
+func summarizeAccounts(ctx context.Context, db *gorm.DB, accounts []Account) ([]AccountSummary, error) {
 	summaries := make([]AccountSummary, 0, len(accounts))
 	if len(accounts) == 0 {
 		return summaries, nil
@@ -78,12 +76,12 @@ func summarizeAccounts(ctx context.Context, db *gorm.DB, accounts []models.Accou
 
 	type totalRow struct {
 		AccountID uint
-		Kind      models.TransactionKind
+		Kind      TransactionKind
 		Total     float64
 		Count     int64
 	}
 	var totals []totalRow
-	if err := db.Scopes(database.Owned(ctx)).Model(&models.AccountTransaction{}).
+	if err := db.Scopes(database.Owned(ctx)).Model(&AccountTransaction{}).
 		Select("account_id, kind, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count").
 		Where("account_id IN ?", ids).
 		Group("account_id, kind").
@@ -91,11 +89,11 @@ func summarizeAccounts(ctx context.Context, db *gorm.DB, accounts []models.Accou
 		return nil, err
 	}
 
-	var balances []models.AccountBalance
+	var balances []AccountBalance
 	if err := db.Scopes(database.Owned(ctx)).Where("account_id IN ?", ids).Order("account_id ASC, date DESC").Find(&balances).Error; err != nil {
 		return nil, err
 	}
-	latest := map[uint][]models.AccountBalance{}
+	latest := map[uint][]AccountBalance{}
 	for _, balance := range balances {
 		if len(latest[balance.AccountID]) < 2 {
 			latest[balance.AccountID] = append(latest[balance.AccountID], balance)
@@ -109,7 +107,7 @@ func summarizeAccounts(ctx context.Context, db *gorm.DB, accounts []models.Accou
 				continue
 			}
 			summary.TransactionCount += total.Count
-			if total.Kind == models.TransactionWithdrawal {
+			if total.Kind == TransactionWithdrawal {
 				summary.TotalWithdrawals += total.Total
 			} else {
 				summary.TotalDeposits += total.Total
@@ -136,9 +134,9 @@ func summarizeAccounts(ctx context.Context, db *gorm.DB, accounts []models.Accou
 
 // CreateAccount creates an account and, when given, records its opening
 // balance as the first snapshot.
-func CreateAccount(ctx context.Context, input AccountInput, openingBalance *float64, balanceDate time.Time) (*models.Account, error) {
+func CreateAccount(ctx context.Context, input AccountInput, openingBalance *float64, balanceDate time.Time) (*Account, error) {
 	db := database.From(ctx)
-	account := models.Account{}
+	account := Account{}
 	applyAccountInput(&account, input, clock.Now())
 	if err := validateAccount(db, account); err != nil {
 		return nil, err
@@ -158,9 +156,9 @@ func CreateAccount(ctx context.Context, input AccountInput, openingBalance *floa
 	return &account, nil
 }
 
-func UpdateAccount(ctx context.Context, id uint, input AccountInput) (*models.Account, error) {
+func UpdateAccount(ctx context.Context, id uint, input AccountInput) (*Account, error) {
 	db := database.From(ctx)
-	var account models.Account
+	var account Account
 	if err := db.Scopes(database.Owned(ctx)).First(&account, id).Error; err != nil {
 		return nil, err
 	}
@@ -180,21 +178,21 @@ func UpdateAccount(ctx context.Context, id uint, input AccountInput) (*models.Ac
 func DeleteAccount(ctx context.Context, id uint) error {
 	db := database.From(ctx)
 	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Unscoped().Scopes(database.Owned(ctx)).Where("account_id = ?", id).Delete(&models.AccountBalance{}).Error; err != nil {
+		if err := tx.Unscoped().Scopes(database.Owned(ctx)).Where("account_id = ?", id).Delete(&AccountBalance{}).Error; err != nil {
 			return err
 		}
-		if err := tx.Unscoped().Scopes(database.Owned(ctx)).Where("account_id = ?", id).Delete(&models.AccountTransaction{}).Error; err != nil {
+		if err := tx.Unscoped().Scopes(database.Owned(ctx)).Where("account_id = ?", id).Delete(&AccountTransaction{}).Error; err != nil {
 			return err
 		}
-		return database.Affected(tx.Unscoped().Scopes(database.Owned(ctx)).Delete(&models.Account{}, id))
+		return database.Affected(tx.Unscoped().Scopes(database.Owned(ctx)).Delete(&Account{}, id))
 	})
 }
 
-func applyAccountInput(account *models.Account, input AccountInput, now time.Time) {
+func applyAccountInput(account *Account, input AccountInput, now time.Time) {
 	account.Name = strings.TrimSpace(input.Name)
 	account.Kind = input.Kind
 	if account.Kind == "" {
-		account.Kind = models.AccountKindOther
+		account.Kind = AccountKindOther
 	}
 	account.Institution = strings.TrimSpace(input.Institution)
 	account.Notes = strings.TrimSpace(input.Notes)
@@ -208,7 +206,7 @@ func applyAccountInput(account *models.Account, input AccountInput, now time.Tim
 	}
 }
 
-func validateAccount(db *gorm.DB, account models.Account) error {
+func validateAccount(db *gorm.DB, account Account) error {
 	if account.Name == "" {
 		return invalid("name is required")
 	}
@@ -219,7 +217,7 @@ func validateAccount(db *gorm.DB, account models.Account) error {
 		if account.Kind.IsLiability() {
 			return invalid("liability accounts cannot have a contribution type")
 		}
-		var contributionType models.ContributionType
+		var contributionType ContributionType
 		if err := db.First(&contributionType, *account.ContributionTypeID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return invalid("contribution type not found")
@@ -233,18 +231,18 @@ func validateAccount(db *gorm.DB, account models.Account) error {
 // accountExists is the "not found or not yours" check every balance and transaction call starts
 // with: someone else's account answers like a missing one.
 func accountExists(ctx context.Context, db *gorm.DB, id uint) error {
-	var account models.Account
+	var account Account
 	return db.Scopes(database.Owned(ctx)).Select("id").First(&account, id).Error
 }
 
 // ---- Balances ----
 
-func ListBalances(ctx context.Context, accountID uint) ([]models.AccountBalance, error) {
+func ListBalances(ctx context.Context, accountID uint) ([]AccountBalance, error) {
 	db := database.From(ctx)
 	if err := accountExists(ctx, db, accountID); err != nil {
 		return nil, err
 	}
-	var balances []models.AccountBalance
+	var balances []AccountBalance
 	if err := db.Scopes(database.Owned(ctx)).Where("account_id = ?", accountID).Order("date DESC").Find(&balances).Error; err != nil {
 		return nil, err
 	}
@@ -292,7 +290,7 @@ func SetBalances(ctx context.Context, date time.Time, entries []BalanceEntry) er
 }
 
 func setBalance(ctx context.Context, tx *gorm.DB, accountID uint, date time.Time, balance float64) error {
-	snapshot := models.AccountBalance{AccountID: accountID, Date: date, Balance: roundCents(balance)}
+	snapshot := AccountBalance{AccountID: accountID, Date: date, Balance: roundCents(balance)}
 	if err := tx.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "account_id"}, {Name: "date"}},
 		DoUpdates: clause.AssignmentColumns([]string{"balance", "updated_at"}),
@@ -305,7 +303,7 @@ func setBalance(ctx context.Context, tx *gorm.DB, accountID uint, date time.Time
 func DeleteBalance(ctx context.Context, accountID, balanceID uint) error {
 	db := database.From(ctx)
 	return db.Transaction(func(tx *gorm.DB) error {
-		res := tx.Unscoped().Scopes(database.Owned(ctx)).Where("account_id = ?", accountID).Delete(&models.AccountBalance{}, balanceID)
+		res := tx.Unscoped().Scopes(database.Owned(ctx)).Where("account_id = ?", accountID).Delete(&AccountBalance{}, balanceID)
 		if err := database.Affected(res); err != nil {
 			return err
 		}
@@ -314,7 +312,7 @@ func DeleteBalance(ctx context.Context, accountID, balanceID uint) error {
 }
 
 func refreshCachedBalance(ctx context.Context, tx *gorm.DB, accountID uint) error {
-	var latest models.AccountBalance
+	var latest AccountBalance
 	balance := 0.0
 	err := tx.Scopes(database.Owned(ctx)).Where("account_id = ?", accountID).Order("date DESC").First(&latest).Error
 	if err == nil {
@@ -322,17 +320,17 @@ func refreshCachedBalance(ctx context.Context, tx *gorm.DB, accountID uint) erro
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
-	return tx.Scopes(database.Owned(ctx)).Model(&models.Account{}).Where("id = ?", accountID).Update("current_balance", balance).Error
+	return tx.Scopes(database.Owned(ctx)).Model(&Account{}).Where("id = ?", accountID).Update("current_balance", balance).Error
 }
 
 // ---- Transactions ----
 
-func ListTransactions(ctx context.Context, accountID uint) ([]models.AccountTransaction, error) {
+func ListTransactions(ctx context.Context, accountID uint) ([]AccountTransaction, error) {
 	db := database.From(ctx)
 	if err := accountExists(ctx, db, accountID); err != nil {
 		return nil, err
 	}
-	var transactions []models.AccountTransaction
+	var transactions []AccountTransaction
 	if err := db.Scopes(database.Owned(ctx)).Where("account_id = ?", accountID).Order("date DESC, id DESC").Find(&transactions).Error; err != nil {
 		return nil, err
 	}
@@ -340,20 +338,20 @@ func ListTransactions(ctx context.Context, accountID uint) ([]models.AccountTran
 }
 
 type TransactionInput struct {
-	Kind   models.TransactionKind `json:"kind"`
-	Amount float64                `json:"amount"`
-	Date   time.Time              `json:"-"`
-	Note   string                 `json:"note"`
+	Kind   TransactionKind `json:"kind"`
+	Amount float64         `json:"amount"`
+	Date   time.Time       `json:"-"`
+	Note   string          `json:"note"`
 	// UpdateBalance also moves the account balance by the amount (deposit adds,
 	// withdrawal subtracts), recorded as a snapshot on the transaction's date.
 	// Both writes happen in one DB transaction, so a failure leaves neither.
 	UpdateBalance bool `json:"update_balance"`
 }
 
-func CreateTransaction(ctx context.Context, accountID uint, input TransactionInput) (*models.AccountTransaction, error) {
+func CreateTransaction(ctx context.Context, accountID uint, input TransactionInput) (*AccountTransaction, error) {
 	db := database.From(ctx)
 	if input.Kind == "" {
-		input.Kind = models.TransactionDeposit
+		input.Kind = TransactionDeposit
 	}
 	if !input.Kind.Valid() {
 		return nil, invalid("kind must be deposit or withdrawal")
@@ -361,7 +359,7 @@ func CreateTransaction(ctx context.Context, accountID uint, input TransactionInp
 	if input.Amount <= 0 {
 		return nil, invalid("amount must be positive")
 	}
-	transaction := models.AccountTransaction{
+	transaction := AccountTransaction{
 		AccountID: accountID,
 		Kind:      input.Kind,
 		Amount:    roundCents(input.Amount),
@@ -389,8 +387,8 @@ func CreateTransaction(ctx context.Context, accountID uint, input TransactionInp
 // applyTransactionToBalance records latest balance +/- the transaction amount
 // as a snapshot on the transaction's date. Only allowed on or after the latest
 // snapshot: a back-dated adjustment would be overwritten by the later one.
-func applyTransactionToBalance(ctx context.Context, tx *gorm.DB, accountID uint, transaction models.AccountTransaction) error {
-	var latest models.AccountBalance
+func applyTransactionToBalance(ctx context.Context, tx *gorm.DB, accountID uint, transaction AccountTransaction) error {
+	var latest AccountBalance
 	current := 0.0
 	err := tx.Scopes(database.Owned(ctx)).Where("account_id = ?", accountID).Order("date DESC").First(&latest).Error
 	switch {
@@ -403,7 +401,7 @@ func applyTransactionToBalance(ctx context.Context, tx *gorm.DB, accountID uint,
 		return err
 	}
 	delta := transaction.Amount
-	if transaction.Kind == models.TransactionWithdrawal {
+	if transaction.Kind == TransactionWithdrawal {
 		delta = -delta
 	}
 	return setBalance(ctx, tx, accountID, transaction.Date, current+delta)
@@ -411,5 +409,5 @@ func applyTransactionToBalance(ctx context.Context, tx *gorm.DB, accountID uint,
 
 func DeleteTransaction(ctx context.Context, accountID, transactionID uint) error {
 	db := database.From(ctx)
-	return database.Affected(db.Scopes(database.Owned(ctx)).Where("account_id = ?", accountID).Delete(&models.AccountTransaction{}, transactionID))
+	return database.Affected(db.Scopes(database.Owned(ctx)).Where("account_id = ?", accountID).Delete(&AccountTransaction{}, transactionID))
 }
