@@ -1,12 +1,13 @@
-package common
+package days
 
 import (
-	"be-simpletracker/internal/clock"
 	"time"
+
+	"be-simpletracker/internal/clock"
 )
 
-// ParseDateString parses YYYY-MM-DD in local time, or returns today at midnight if empty.
-func ParseDateString(dateStr string) (time.Time, error) {
+// Parse parses YYYY-MM-DD in local time, or returns today at midnight if empty.
+func Parse(dateStr string) (time.Time, error) {
 	if dateStr == "" {
 		return clock.ZerodTime(0), nil
 	}

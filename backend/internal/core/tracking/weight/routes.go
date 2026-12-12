@@ -3,8 +3,9 @@ package weight
 import (
 	"net/http"
 
-	"be-simpletracker/internal/core/tracking/common"
-	"be-simpletracker/internal/utils/apierr"
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/api/query"
 
 	"github.com/gin-gonic/gin"
 )
@@ -19,7 +20,7 @@ func RegisterWeightRoutes(group *gin.RouterGroup) {
 }
 
 func (h *handler) getWeights(c *gin.Context) {
-	limit := common.ParseLimitQuery(c)
+	limit := query.Limit(c)
 	rows, err := ListBodyWeights(c.Request.Context(), limit)
 	if err != nil {
 		apierr.Internal(c, err)
@@ -39,14 +40,14 @@ func (h *handler) postWeight(c *gin.Context) {
 		apierr.BadRequest(c, "invalid body")
 		return
 	}
-	date, err := common.ParseDateString(body.Date)
+	date, err := days.Parse(body.Date)
 	if err != nil {
 		apierr.BadRequest(c, "invalid date")
 		return
 	}
 	row, err := UpsertBodyWeight(c.Request.Context(), date, body.WeightLbs)
 	if err != nil {
-		common.Respond(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"log": row})

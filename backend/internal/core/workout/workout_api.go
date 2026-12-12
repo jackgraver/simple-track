@@ -1,10 +1,10 @@
 package workout
 
 import (
+	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/core/workout/controller"
 	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/module"
-	"be-simpletracker/internal/utils"
 
 	"github.com/gin-gonic/gin"
 )
@@ -12,7 +12,7 @@ import (
 var Module = module.Module{Prefix: "/workout", Feature: features.Core, Register: register}
 
 func register(group *gin.RouterGroup) {
-	dayOffsetMiddleware := utils.DayOffsetMiddleware()
+	dayOffsetMiddleware := days.OffsetMiddleware()
 	{
 		programs := group.Group("/programs")
 		{

@@ -1,11 +1,12 @@
 package controller
 
 import (
+	"errors"
+
+	"be-simpletracker/internal/api/apierr"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/services"
 	"be-simpletracker/internal/database"
-	"be-simpletracker/internal/utils/apierr"
-	"errors"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"

@@ -1,4 +1,4 @@
-package utils
+package query
 
 import (
 	"errors"
@@ -9,9 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// QueryIntVar describes a query parameter to parse as an integer and the
+// IntVar describes a query parameter to parse as an integer and the
 // user-facing errors to return when validation fails.
-type QueryIntVar struct {
+type IntVar struct {
 	Key      string
 	Default  int
 	Required bool
@@ -21,9 +21,9 @@ type QueryIntVar struct {
 	ErrInvalid string
 }
 
-// ParseQueryInt reads and parses c.Query(v.Key) according to v.
+// Int reads and parses c.Query(v.Key) according to v.
 // When Required is false and the value is missing or empty, it returns v.Default with a nil error.
-func ParseQueryInt(c *gin.Context, v QueryIntVar) (int, error) {
+func Int(c *gin.Context, v IntVar) (int, error) {
 	s := strings.TrimSpace(c.Query(v.Key))
 	if s == "" {
 		if v.Required {

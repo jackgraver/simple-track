@@ -1,6 +1,16 @@
 package main
 
 import (
+	"context"
+	"fmt"
+	"log"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"be-simpletracker/internal/api/benchmark"
 	"be-simpletracker/internal/core/auth"
 	diet "be-simpletracker/internal/core/diet"
 	media "be-simpletracker/internal/core/media"
@@ -16,16 +26,7 @@ import (
 	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/migrate"
 	"be-simpletracker/internal/module"
-	"be-simpletracker/internal/utils"
 	"be-simpletracker/migrations"
-	"context"
-	"fmt"
-	"log"
-	"log/slog"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -57,7 +58,7 @@ func main() {
 	router.Use(corsMiddleware(env.SliceOr("CORS_ORIGINS", ",", nil)))
 
 	if !env.IsProduction() {
-		router.Use(utils.BenchmarkMiddleware(router))
+		router.Use(benchmark.Middleware(router))
 	}
 
 	trustedProxies := env.SliceOr("TRUSTED_PROXIES", ",", nil)

@@ -1,12 +1,13 @@
 package controller
 
 import (
-	"be-simpletracker/internal/core/workout/models"
-	"be-simpletracker/internal/core/workout/services"
-	"be-simpletracker/internal/utils"
-	"be-simpletracker/internal/utils/apierr"
 	"net/http"
 	"strconv"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/core/workout/models"
+	"be-simpletracker/internal/core/workout/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -200,7 +201,7 @@ func AddLogBlock(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	block, err := services.AddLogBlock(c.Request.Context(), utils.GetDayOffset(c), services.LogBlockInput{
+	block, err := services.AddLogBlock(c.Request.Context(), days.Offset(c), services.LogBlockInput{
 		Type:          req.Type,
 		Label:         req.Label,
 		MobilityItems: req.MobilityItems,

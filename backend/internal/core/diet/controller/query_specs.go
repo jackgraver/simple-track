@@ -1,9 +1,11 @@
 package controller
 
-import "be-simpletracker/internal/utils"
+import (
+	"be-simpletracker/internal/api/query"
+)
 
 var (
-	monthOffsetQuery = utils.QueryIntVar{
+	monthOffsetQuery = query.IntVar{
 		Key:        "monthoffset",
 		Default:    0,
 		ErrInvalid: "monthoffset must be an integer",

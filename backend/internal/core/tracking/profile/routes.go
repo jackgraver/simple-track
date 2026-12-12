@@ -3,8 +3,7 @@ package profile
 import (
 	"net/http"
 
-	"be-simpletracker/internal/core/tracking/common"
-	"be-simpletracker/internal/utils/apierr"
+	"be-simpletracker/internal/api/apierr"
 
 	"github.com/gin-gonic/gin"
 )
@@ -45,7 +44,7 @@ func (h *handler) putProfile(c *gin.Context) {
 	}
 	row, err := UpsertProfile(c.Request.Context(), body.HeightIn, body.Age, body.Sex, body.ActivityLevel)
 	if err != nil {
-		common.Respond(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"profile": row})

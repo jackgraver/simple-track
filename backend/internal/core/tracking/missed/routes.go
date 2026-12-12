@@ -3,7 +3,7 @@ package missed
 import (
 	"net/http"
 
-	"be-simpletracker/internal/utils/apierr"
+	"be-simpletracker/internal/api/apierr"
 
 	"github.com/gin-gonic/gin"
 )

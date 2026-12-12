@@ -1,21 +1,23 @@
-package utils
+package days
 
 import (
-	"be-simpletracker/internal/clock"
 	"net/http"
 	"time"
+
+	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/clock"
 
 	"github.com/gin-gonic/gin"
 )
 
 const ginContextKeyDayOffset = "dayOffset"
 
-// DayOffsetMiddleware parses the "offset" query param (days from today: 0 = today)
-// and stores it on the gin context for GetDayOffset. A "date" param (YYYY-MM-DD) takes
+// OffsetMiddleware parses the "offset" query param (days from today: 0 = today)
+// and stores it on the gin context for Offset. A "date" param (YYYY-MM-DD) takes
 // precedence: it is the server-local calendar day, the same way POST /workout/sets reads its
 // date, so a client in another time zone reads and writes the same day.
-func DayOffsetMiddleware() gin.HandlerFunc {
-	spec := QueryIntVar{
+func OffsetMiddleware() gin.HandlerFunc {
+	spec := query.IntVar{
 		Key:        "offset",
 		Default:    0,
 		ErrInvalid: "offset must be an integer",
@@ -32,7 +34,7 @@ func DayOffsetMiddleware() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		dayOffset, err := ParseQueryInt(c, spec)
+		dayOffset, err := query.Int(c, spec)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			c.Abort()
@@ -43,8 +45,8 @@ func DayOffsetMiddleware() gin.HandlerFunc {
 	}
 }
 
-// GetDayOffset returns the day offset set by DayOffsetMiddleware.
-func GetDayOffset(c *gin.Context) int {
+// Offset returns the day offset set by OffsetMiddleware.
+func Offset(c *gin.Context) int {
 	v, _ := c.Get(ginContextKeyDayOffset)
 	return v.(int)
 }

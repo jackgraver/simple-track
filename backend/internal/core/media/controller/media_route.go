@@ -1,18 +1,18 @@
 package controller
 
 import (
-	"be-simpletracker/internal/clock"
 	"errors"
 	"io"
 	"net/http"
 	"strconv"
 
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/media/lookup"
 	"be-simpletracker/internal/core/media/models"
 	"be-simpletracker/internal/core/media/service"
 	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/search"
-	"be-simpletracker/internal/utils/apierr"
 
 	"github.com/gin-gonic/gin"
 )

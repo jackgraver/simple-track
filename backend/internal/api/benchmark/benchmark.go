@@ -1,7 +1,6 @@
-package utils
+package benchmark
 
 import (
-	"be-simpletracker/internal/env"
 	"bufio"
 	"encoding/json"
 	"log/slog"
@@ -11,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"be-simpletracker/internal/env"
 
 	"github.com/gin-gonic/gin"
 )
@@ -94,9 +95,9 @@ func runBenchmarkLogWriter() {
 
 const benchmarkRoutePath = "/benchmark"
 
-// BenchmarkMiddleware records per-route timing and registers GET /benchmark for stats.
+// Middleware records per-route timing and registers GET /benchmark for stats.
 // Query: none → all routes; path=… exact; q=… substring; sort=path|avg|time|total (default path asc); order=asc|desc (time sorts default desc).
-func BenchmarkMiddleware(router *gin.Engine) gin.HandlerFunc {
+func Middleware(router *gin.Engine) gin.HandlerFunc {
 	if env.IsProduction() {
 		return func(c *gin.Context) {
 			c.Next()

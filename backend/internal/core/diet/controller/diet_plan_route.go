@@ -1,16 +1,17 @@
 package controller
 
 import (
-	"be-simpletracker/internal/core/diet/services"
-	"be-simpletracker/internal/utils"
-	"be-simpletracker/internal/utils/apierr"
 	"net/http"
 	"strconv"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/core/diet/services"
 
 	"github.com/gin-gonic/gin"
 )
 
-var planQueryPolicy = utils.QueryPolicy{
+var planQueryPolicy = query.Policy{
 	SortableFields: map[string]string{
 		"id":             "id",
 		"name":           "name",
@@ -35,7 +36,7 @@ type updatePlanMacrosRequest struct {
 
 func GetAllPlans(c *gin.Context) {
 	ctx := c.Request.Context()
-	params, err := utils.ParseQueryParams(c, planQueryPolicy)
+	params, err := query.ParseParams(c, planQueryPolicy)
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return

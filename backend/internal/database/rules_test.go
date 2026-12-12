@@ -33,7 +33,7 @@ var rawAdvisoryLockAllowed = map[string]int{}
 // relation needs Preload("X", database.Owned(ctx)) (or a func applying it). Shared catalog
 // relations need none.
 var barePreloadAllowed = map[string]int{
-	"internal/utils/query_helper.go": 1, // generic helper; callers pass catalog relations
+	"internal/api/query/list.go": 1, // generic helper; callers pass catalog relations
 }
 
 var catalogRelations = map[string]bool{"Exercise": true, "Food": true, "MediaItem": true, "ContributionType": true}
@@ -69,7 +69,7 @@ type goFile struct {
 	fset *token.FileSet
 }
 
-// requestCode parses the non-test Go files under internal/core and internal/utils (the same
+// requestCode parses the non-test Go files under internal/core and internal/api (the same
 // scope as TestRequestCodeUsesFrom), testutil packages excluded.
 func requestCode(t *testing.T, root string) []goFile {
 	t.Helper()
