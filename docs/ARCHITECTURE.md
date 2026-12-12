@@ -324,9 +324,9 @@ and the account pages are core: always on. Admins have every feature.
 
 `backend/internal/core/` is grouped by domain, not by layer:
 
-- One package per domain with its routes, handlers, services and models (`diet`, `diet/water`,
-  `grocery`, `money`, `media`, `workout`, `tracking/*`, `auth`). Sub-packages only along real
-  boundaries (`media/lookup`) or to break cycles (`auth/models`, `workout/models`,
+- One package per domain with its routes, handlers, services and models: `diet` (+ `water`,
+  `grocery`), `workout` (+ `weight`, `steps`, `profile`, `missed`), `money`, `media`, `auth`.
+  Sub-packages only along real boundaries (`media/lookup`, the ones above) or to break cycles (`auth/models`, `workout/models`,
   `media/mediatype`); `workout/repository` stays because its services validate before calling it.
 - Each module is a `module.Module` mounted in `cmd/server` (auth isn't: its sign-in routes are
   public). Handlers are plain unexported funcs; services take `ctx` and use `database.From(ctx)`.

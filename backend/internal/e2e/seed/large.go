@@ -7,13 +7,13 @@ import (
 
 	authm "be-simpletracker/internal/core/auth/models"
 	dietm "be-simpletracker/internal/core/diet"
-	"be-simpletracker/internal/core/grocery"
+	"be-simpletracker/internal/core/diet/grocery"
 	mediam "be-simpletracker/internal/core/media"
 	"be-simpletracker/internal/core/media/mediatype"
 	moneym "be-simpletracker/internal/core/money"
-	"be-simpletracker/internal/core/tracking/steps"
-	"be-simpletracker/internal/core/tracking/weight"
 	workm "be-simpletracker/internal/core/workout/models"
+	"be-simpletracker/internal/core/workout/steps"
+	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"

@@ -1,12 +1,13 @@
 package grocery
 
 import (
-	"be-simpletracker/internal/clock"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"be-simpletracker/internal/clock"
 )
 
 func TestMoveItemToBottom_reordersActiveList(t *testing.T) {

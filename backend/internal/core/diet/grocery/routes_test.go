@@ -1,11 +1,12 @@
 package grocery
 
 import (
-	"be-simpletracker/internal/database"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"be-simpletracker/internal/database"
 
 	"github.com/gin-gonic/gin"
 )

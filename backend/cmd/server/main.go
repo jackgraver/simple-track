@@ -13,11 +13,10 @@ import (
 	"be-simpletracker/internal/api/benchmark"
 	"be-simpletracker/internal/core/auth"
 	diet "be-simpletracker/internal/core/diet"
+	"be-simpletracker/internal/core/diet/grocery"
 	"be-simpletracker/internal/core/diet/water"
-	"be-simpletracker/internal/core/grocery"
 	media "be-simpletracker/internal/core/media"
 	money "be-simpletracker/internal/core/money"
-	tracking "be-simpletracker/internal/core/tracking"
 	workout "be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/e2e"
@@ -142,7 +141,7 @@ func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 
 	module.Mount(router, func(key features.Key) gin.HandlerFunc { return auth.Gate(db, key) },
 		workout.Module,
-		tracking.Module,
+		workout.TrackingModule,
 		diet.Module,
 		water.Module,
 		grocery.Module,

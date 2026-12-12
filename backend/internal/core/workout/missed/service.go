@@ -1,13 +1,13 @@
 package missed
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/database"
 	"context"
 	"time"
 
-	"be-simpletracker/internal/core/tracking/steps"
-	"be-simpletracker/internal/core/tracking/weight"
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/workout/steps"
+	"be-simpletracker/internal/core/workout/weight"
+	"be-simpletracker/internal/database"
 )
 
 func GetMissedYesterday(ctx context.Context) (date time.Time, missingWeight bool, missingSteps bool, err error) {

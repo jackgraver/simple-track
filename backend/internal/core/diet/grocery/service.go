@@ -1,12 +1,13 @@
 package grocery
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/database"
-	"be-simpletracker/internal/search"
 	"context"
 	"errors"
 	"strings"
+
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/search"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"

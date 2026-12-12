@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/tracking/steps"
-	"be-simpletracker/internal/core/tracking/weight"
+	"be-simpletracker/internal/core/workout/steps"
+	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database/twousers"
 
 	"github.com/gin-gonic/gin"
