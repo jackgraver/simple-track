@@ -237,6 +237,12 @@ func TestPlanItemFrequency_weeksAndMonths(t *testing.T) {
 	expect("2026-02-02", "0:lifts/Main+Squat+Deload+Max test ", "")
 	expect("2026-02-09", "0:lifts/Main+Squat+Max test ", "Deload week 2026-02-15")
 
-	api.Do(h.Bob, http.MethodGet, base+"/sessions?date=2026-01-06", nil).NotFound(t)
+	var bobs struct {
+		NextSession int `json:"next_session"`
+	}
+	api.Do(h.Bob, http.MethodGet, base+"/sessions?date=2026-01-08", nil).Status(t, http.StatusOK).JSON(t, &bobs)
+	if bobs.NextSession != 1 {
+		t.Fatalf("another user's plan reads as never trained, got next session %d", bobs.NextSession)
+	}
 	api.Do(h.Alice, http.MethodGet, base+"/sessions?date=soon", nil).Status(t, http.StatusBadRequest)
 }
