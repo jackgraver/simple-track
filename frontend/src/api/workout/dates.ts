@@ -30,7 +30,7 @@ function gymDay(now: Date): Date {
 
 const gymToday = shallowRef(localDateString(gymDay(new Date())));
 
-/** Re-reads the clock; computeds over `offsetToDate` follow when the gym day changes. */
+/** Re-reads the clock; computeds over `offsetToDate` re-run when the gym day changes. */
 export function refreshGymToday(): void {
     const today = localDateString(gymDay(new Date()));
     if (today !== gymToday.value) gymToday.value = today;
@@ -44,11 +44,12 @@ if (typeof document !== "undefined") {
 
 /**
  * Gym date for a day offset, e.g. `offsetToDate(1)` is the gym day before today. Without `now` it
- * reads the reactive gym day, so a computed over it moves to the new day after the rollover.
+ * reads the clock and tracks the gym day, so a computed over it moves to the new day after the rollover.
  */
 export function offsetToDate(offset: number, now?: Date): string {
-    const [y, m, d] = (now ? localDateString(gymDay(now)) : gymToday.value).split("-").map(Number);
-    return localDateString(new Date(y, m - 1, d - offset));
+    if (!now) void gymToday.value;
+    const today = gymDay(now ?? new Date());
+    return localDateString(new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset));
 }
 
 /** Calendar-day offset of `date` from `now` (midnight rollover), as the server counts its `offset` param. */
