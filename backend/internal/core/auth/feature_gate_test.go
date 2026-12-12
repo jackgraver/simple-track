@@ -20,7 +20,6 @@ type gateBody struct {
 	Feature string `json:"feature"`
 }
 
-// serveRoute sends a GET for path through Gate(feature).
 func serveRoute(t *testing.T, feature features.Key, path, cookie string) (int, gateBody) {
 	t.Helper()
 	rec := serveRouteRec(t, feature, path, cookie)

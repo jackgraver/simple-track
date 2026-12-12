@@ -24,7 +24,6 @@ var updateRoutes = flag.Bool("update-routes", false, "rewrite testdata/routes.go
 
 const routesGolden = "testdata/routes.golden"
 
-// samplePath fills a route pattern's params so the request matches it.
 func samplePath(pattern string) string {
 	parts := strings.Split(pattern, "/")
 	for i, p := range parts {
@@ -35,8 +34,8 @@ func samplePath(pattern string) string {
 	return strings.Join(parts, "/")
 }
 
-// renderRoutes lists every route of the real router with who may call it, found by sending
-// requests rather than by reading the gating code, so it holds whatever the wiring looks like:
+// renderRoutes lists every route with who may call it, found by sending requests (not by reading
+// the gating code, so it survives rewiring):
 //
 //	public      answers without a session
 //	admin       signed in, admins only
@@ -114,8 +113,7 @@ func renderRoutes(t *testing.T) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// The API surface (every method + path and who may call it) must not change by accident: refactors keep it byte-identical. An intended change reruns with -update-routes and
-// the diff of testdata/routes.golden shows up in review.
+// An intended API change reruns with -update-routes, so the golden file's diff shows in review.
 func TestRoutesSnapshot(t *testing.T) {
 	got := renderRoutes(t)
 	if *updateRoutes {
