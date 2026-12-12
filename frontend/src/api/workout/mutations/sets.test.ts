@@ -230,6 +230,22 @@ describe("useUpdateSet", () => {
     });
 });
 
+describe("useUpdateSet: the set is gone", () => {
+    it("a 404 drops the edit: no failed row, the day refetches, and the user is told", async () => {
+        qc.setQueryData(KEY, day(logged([set(1, "a")])));
+        http.apiPATCH.mockRejectedValueOnce(httpError(404));
+        const refetch = vi.spyOn(qc, "invalidateQueries");
+        const m = scope.run(() => useUpdateSet())!;
+        const intents = scope.run(() => useSetIntents())!;
+        m.mutate({ client_id: "a", date: DATE, exercise_id: BENCH, weight: 100, reps: 5, weight_setup: "" });
+        await flush();
+        expect(intents.value.failedUpdate.has("a")).toBe(false);
+        expect(qc.getMutationCache().findAll({ status: "error" })).toEqual([]);
+        expect(push).toHaveBeenCalledWith(expect.stringContaining("deleted"), "info");
+        expect(refetch).toHaveBeenCalledWith({ queryKey: KEY, exact: true });
+    });
+});
+
 describe("useDeleteSet", () => {
     it("removes at once and drops the logged exercise when the server removed it", async () => {
         qc.setQueryData(KEY, day(logged([set(1, "a")])));
@@ -368,7 +384,7 @@ describe("rev-g2 fixes", () => {
 
     it("#6: a 4xx is not retried, so later writes in the scope don't wait on backoff", async () => {
         qc.setQueryData(KEY, day(logged([set(1, "a"), set(2, "b")])));
-        http.apiPATCH.mockRejectedValueOnce(httpError(404));
+        http.apiPATCH.mockRejectedValueOnce(httpError(409));
         http.apiPATCH.mockResolvedValueOnce({ exercise: logged([set(1, "a"), set(2, "b", 9)]), set: set(2, "b", 9) });
         const m = scope.run(() => useUpdateSet())!;
         const intents = scope.run(() => useSetIntents())!;

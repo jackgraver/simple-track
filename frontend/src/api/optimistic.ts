@@ -28,7 +28,7 @@ import {
 } from "@tanstack/vue-query";
 import { computed, type Ref } from "vue";
 
-import { getApiErrorMessage, isUnauthorizedError, OFFLINE_MESSAGE } from "~/api/httpError";
+import { getApiErrorMessage, httpStatus, isUnauthorizedError, OFFLINE_MESSAGE } from "~/api/httpError";
 import { putOutbox, removeOutbox } from "~/api/outbox";
 import { toast } from "~/composables/toast/useToast";
 
@@ -97,6 +97,12 @@ export type OptimisticMutationOptions<TVars, TData> = BaseOptions<TVars, TData> 
      */
     onFailure?: FailureMode;
     errorMessage?: (err: unknown, vars: TVars) => string;
+    /**
+     * Message for a 404: the write's target is gone (deleted on another device), so no retry can
+     * succeed. The patched queries are refetched, the call is forgotten (outbox included, so it is
+     * not replayed on every start) and this is shown instead of a failed row or a Retry toast.
+     */
+    goneMessage?: (vars: TVars) => string;
 };
 
 export type ServerMutationOptions<TVars, TData> = BaseOptions<TVars, TData> & {
@@ -184,6 +190,7 @@ type CoreOptions<TVars, TData> = BaseOptions<TVars, TData> & {
     optimistic?: (vars: TVars) => CachePatch<TVars>[];
     onFailure?: FailureMode;
     errorMessage?: ((err: unknown, vars: TVars) => string) | false;
+    goneMessage?: (vars: TVars) => string;
     retryAction: boolean;
 };
 
@@ -261,6 +268,15 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
                 if (opts.durable && isUnauthorizedError(err)) {
                     if (ctx) rollback(qc, ctx, vars);
                     if (mark) dropMutation(qc, ctx);
+                    return;
+                }
+                if (opts.goneMessage && httpStatus(err) === 404) {
+                    if (ctx) rollback(qc, ctx, vars);
+                    if (mark) dropMutation(qc, ctx);
+                    // The rollback restored the row the server no longer has.
+                    for (const { patch } of ctx?.snapshots ?? []) void qc.invalidateQueries({ queryKey: patch.queryKey, exact: true });
+                    if (opts.durable) removeOutbox(opts.mutationKey, vars);
+                    toast.push(opts.goneMessage(vars), "info");
                     return;
                 }
                 if (!mark && ctx) rollback(qc, ctx, vars);

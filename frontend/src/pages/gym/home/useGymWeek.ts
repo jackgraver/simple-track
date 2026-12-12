@@ -1,4 +1,5 @@
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
+import { offsetToDate } from "~/api/workout/dates";
 import { ROLLING_YEAR_ACTIVITY, useWorkoutActivity, useWorkoutPrograms } from "~/api/workout/queries";
 import type { WorkoutPlan } from "~/api/workout/types";
 import { DAY_NAMES, plansOnDay } from "~/pages/gym/plans/domain/week";
@@ -28,8 +29,9 @@ export function dateKey(d: Date): string {
     return `${d.getFullYear()}-${mo}-${da}`;
 }
 
-function startOfDay(d: Date): Date {
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+function parseDateKey(key: string): Date {
+    const [y, m, d] = key.split("-").map(Number);
+    return new Date(y, m - 1, d);
 }
 
 function addDays(d: Date, n: number): Date {
@@ -71,7 +73,7 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
     // Same options as WorkoutActivityGraph's default view, so both read one cached response.
     const activity = useWorkoutActivity(ROLLING_YEAR_ACTIVITY);
 
-    const today = computed(() => startOfDay(new Date()));
+    const today = computed(() => parseDateKey(offsetToDate(0)));
     const selected = computed(() => addDays(today.value, -toValue(offset)));
 
     const activeProgram = computed(() => {
