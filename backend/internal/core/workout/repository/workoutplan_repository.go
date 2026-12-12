@@ -224,7 +224,7 @@ func AddExerciseToPlan(ctx context.Context, planID uint, exerciseID uint) error 
 		if err := tx.Scopes(database.Owned(ctx)).Model(&models.WorkoutPlanExercise{}).Where("block_id = ?", blockID).Count(&count).Error; err != nil {
 			return err
 		}
-		return insertPlanExercise(ctx, tx, planID, blockID, exerciseID, int(count))
+		return insertPlanExercise(ctx, tx, planID, blockID, exerciseID, int(count), models.EverySession)
 	})
 }
 

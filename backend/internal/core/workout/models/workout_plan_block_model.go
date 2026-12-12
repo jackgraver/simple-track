@@ -34,6 +34,7 @@ type WorkoutPlanBlock struct {
 	MobilityItems []string   `gorm:"type:jsonb;serializer:json" json:"mobility_items,omitempty"`
 	CardioType    *string    `json:"cardio_type,omitempty"`
 	CardioMinutes *int       `json:"cardio_minutes,omitempty"`
+	Frequency     Frequency  `json:"frequency" gorm:"embedded"`
 	Exercises     []Exercise `json:"exercises,omitempty" gorm:"-"`
 }
 

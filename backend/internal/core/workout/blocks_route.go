@@ -30,13 +30,15 @@ func planAndBlock(c *gin.Context) (uint, uint, bool) {
 }
 
 type createPlanBlockRequest struct {
-	Type          models.BlockType `json:"type"`
-	Label         string           `json:"label"`
-	MobilityItems []string         `json:"mobility_items"`
-	CardioType    string           `json:"cardio_type"`
-	CardioMinutes int              `json:"cardio_minutes"`
-	Position      *int             `json:"position"`
-	ExerciseIDs   []uint           `json:"exercise_ids"`
+	Type              models.BlockType          `json:"type"`
+	Label             string                    `json:"label"`
+	MobilityItems     []string                  `json:"mobility_items"`
+	CardioType        string                    `json:"cardio_type"`
+	CardioMinutes     int                       `json:"cardio_minutes"`
+	Position          *int                      `json:"position"`
+	ExerciseIDs       []uint                    `json:"exercise_ids"`
+	Frequency         *models.Frequency         `json:"frequency"`
+	ExerciseFrequency map[uint]models.Frequency `json:"exercise_frequency"`
 }
 
 // CreatePlanBlock handles POST /workout/plans/:id/blocks. Without position the block goes last.
@@ -52,13 +54,15 @@ func createPlanBlock(c *gin.Context) {
 		return
 	}
 	plan, block, err := CreatePlanBlock(c.Request.Context(), planID, BlockInput{
-		Type:          req.Type,
-		Label:         req.Label,
-		MobilityItems: req.MobilityItems,
-		CardioType:    req.CardioType,
-		CardioMinutes: req.CardioMinutes,
-		Position:      req.Position,
-		ExerciseIDs:   req.ExerciseIDs,
+		Type:              req.Type,
+		Label:             req.Label,
+		MobilityItems:     req.MobilityItems,
+		CardioType:        req.CardioType,
+		CardioMinutes:     req.CardioMinutes,
+		Position:          req.Position,
+		ExerciseIDs:       req.ExerciseIDs,
+		Frequency:         req.Frequency,
+		ExerciseFrequency: req.ExerciseFrequency,
 	})
 	if err != nil {
 		respondError(c, err)
@@ -68,10 +72,11 @@ func createPlanBlock(c *gin.Context) {
 }
 
 type updatePlanBlockRequest struct {
-	Label         *string   `json:"label"`
-	MobilityItems *[]string `json:"mobility_items"`
-	CardioType    *string   `json:"cardio_type"`
-	CardioMinutes *int      `json:"cardio_minutes"`
+	Label         *string           `json:"label"`
+	MobilityItems *[]string         `json:"mobility_items"`
+	CardioType    *string           `json:"cardio_type"`
+	CardioMinutes *int              `json:"cardio_minutes"`
+	Frequency     *models.Frequency `json:"frequency"`
 }
 
 func updatePlanBlock(c *gin.Context) {
@@ -89,6 +94,7 @@ func updatePlanBlock(c *gin.Context) {
 		MobilityItems: req.MobilityItems,
 		CardioType:    req.CardioType,
 		CardioMinutes: req.CardioMinutes,
+		Frequency:     req.Frequency,
 	})
 	if err != nil {
 		respondError(c, err)
@@ -162,6 +168,32 @@ func removeExerciseFromPlanBlock(c *gin.Context) {
 		return
 	}
 	plan, err := RemoveExerciseFromPlanBlock(c.Request.Context(), planID, blockID, exerciseID)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"plan": plan})
+}
+
+type setPlanExerciseFrequencyRequest struct {
+	Frequency *models.Frequency `json:"frequency" binding:"required"`
+}
+
+func setPlanExerciseFrequency(c *gin.Context) {
+	planID, blockID, ok := planAndBlock(c)
+	if !ok {
+		return
+	}
+	exerciseID, ok := parseUintParam(c, "exerciseId", "exercise ID")
+	if !ok {
+		return
+	}
+	var req setPlanExerciseFrequencyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	plan, err := SetPlanExerciseFrequency(c.Request.Context(), planID, blockID, exerciseID, *req.Frequency)
 	if err != nil {
 		respondError(c, err)
 		return

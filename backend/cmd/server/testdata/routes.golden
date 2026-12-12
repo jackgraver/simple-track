@@ -93,6 +93,7 @@ PATCH   /workout/logs/blocks/:blockId                                core
 PATCH   /workout/logs/switch-plan                                    core
 PATCH   /workout/plans/:id                                           core
 PATCH   /workout/plans/:id/blocks/:blockId                           core
+PATCH   /workout/plans/:id/blocks/:blockId/exercises/:exerciseId     core
 PATCH   /workout/programs/:id                                        core
 PATCH   /workout/sets/:id                                            core
 POST    /admin/users                                                 admin
