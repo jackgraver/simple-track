@@ -58,11 +58,13 @@ export function phasePreview(kind: PhaseKind, rate: number | null, trend: number
     return lines;
 }
 
-export const STRENGTH_GOALS: { value: StrengthGoal; label: string; hint: string }[] = [
-    { value: 'accept_loss', label: 'Some loss is OK', hint: 'Lifts can slip up to about 10% before it gets flagged.' },
-    { value: 'hold', label: 'Hold', hint: 'Stalls are fine; a drop of more than 5% gets flagged.' },
-    { value: 'progress', label: 'Keep progressing', hint: 'Stalls get flagged, and each goal lift gets a projected date.' },
+export const STRENGTH_GOALS: { value: StrengthGoal; label: string; short: string; hint: string }[] = [
+    { value: 'accept_loss', label: 'Some loss is OK', short: 'Some loss', hint: 'Lifts can slip up to about 10% before it gets flagged.' },
+    { value: 'hold', label: 'Hold', short: 'Hold', hint: 'Stalls are fine; a drop of more than 5% gets flagged.' },
+    { value: 'progress', label: 'Keep progressing', short: 'Progress', hint: 'Stalls get flagged, and each goal lift gets a projected date.' },
 ];
+
+export const STRENGTH_OPTIONS = STRENGTH_GOALS.map((g) => ({ value: g.value, label: g.short }));
 
 export function defaultStrengthFor(kind: PhaseKind): StrengthGoal {
     return kind === 'cut' ? 'hold' : 'progress';
