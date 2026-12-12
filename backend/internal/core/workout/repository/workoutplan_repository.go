@@ -70,8 +70,8 @@ func loadAssignedDays(ctx context.Context, plan *models.WorkoutPlan) error {
 	if len(plan.AssignedDays) > 0 {
 		day := plan.AssignedDays[0]
 		plan.DayOfWeek = &day
-	} else {
-		plan.DayOfWeek = nil
+	} else if plan.DayOfWeek != nil {
+		plan.AssignedDays = append(plan.AssignedDays, *plan.DayOfWeek)
 	}
 	return nil
 }
@@ -168,29 +168,6 @@ func WorkoutPlanExists(ctx context.Context, planID uint) (bool, error) {
 	var n int64
 	err := database.From(ctx).Scopes(database.Owned(ctx)).WithContext(ctx).Model(&models.WorkoutPlan{}).Where("id = ?", planID).Count(&n).Error
 	return n > 0, err
-}
-
-func FindWorkoutPlanByDayOfWeek(ctx context.Context, dayOfWeek int) (models.WorkoutPlan, error) {
-	var plan models.WorkoutPlan
-	err := database.From(ctx).Scopes(database.Owned(ctx)).Joins("INNER JOIN workout_plan_days AS wpd ON wpd.workout_plan_id = workout_plans.id").
-		Where("wpd.day_of_week = ?", dayOfWeek).First(&plan).Error
-	if err == gorm.ErrRecordNotFound {
-		err = database.From(ctx).Scopes(database.Owned(ctx)).Where("day_of_week = ?", dayOfWeek).First(&plan).Error
-	}
-	return plan, err
-}
-
-func FindWorkoutPlansByProgramAndDay(ctx context.Context, programID uint, dayOfWeek int) ([]models.WorkoutPlan, error) {
-	var plans []models.WorkoutPlan
-	err := database.From(ctx).Scopes(database.Owned(ctx)).Joins("INNER JOIN workout_plan_days AS wpd ON wpd.workout_plan_id = workout_plans.id").
-		Where("workout_plans.workout_program_id = ? AND wpd.day_of_week = ?", programID, dayOfWeek).
-		Order("wpd.created_at ASC NULLS FIRST, workout_plans.id ASC").Find(&plans).Error
-	if err != nil || len(plans) > 0 {
-		return plans, err
-	}
-	err = database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_program_id = ? AND day_of_week = ?", programID, dayOfWeek).
-		Order("id ASC").Find(&plans).Error
-	return plans, err
 }
 
 func AssignWorkoutPlanToProgram(ctx context.Context, planID uint, programID uint) error {

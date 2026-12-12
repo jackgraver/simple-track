@@ -1,6 +1,7 @@
 package workout_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -29,10 +30,7 @@ func TestActiveWorkoutProgramResolvesItsOwnWeek(t *testing.T) {
 	if err := db.Create(&otherPlan).Error; err != nil {
 		t.Fatal(err)
 	}
-	plan, err := workout.GetPlanByDay(ctx, day)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := firstPlanOn(t, ctx, day)
 	if plan == nil || plan.ID != currentPlan.ID {
 		t.Fatalf("expected current program plan, got %+v", plan)
 	}
@@ -154,10 +152,7 @@ func TestGetPlanByDayPrefersActiveProgramWithPlans(t *testing.T) {
 	if err := db.Create(&push).Error; err != nil {
 		t.Fatal(err)
 	}
-	plan, err := workout.GetPlanByDay(ctx, day)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := firstPlanOn(t, ctx, day)
 	if plan == nil || plan.ID != push.ID {
 		t.Fatalf("expected Push from the active program with plans, got %+v", plan)
 	}
@@ -189,10 +184,7 @@ func TestWeekdayHoldsSeveralRoutinesButEachOnce(t *testing.T) {
 	if len(rows) != 2 || rows[0].WorkoutPlanID != push.ID || rows[1].WorkoutPlanID != core.ID {
 		t.Fatalf("expected Push and Core once each on Tuesday, got %+v", rows)
 	}
-	plan, err := workout.GetPlanByDay(ctx, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := firstPlanOn(t, ctx, 2)
 	if plan == nil || plan.ID != push.ID {
 		t.Fatalf("expected the first routine for the day's log, got %+v", plan)
 	}
@@ -222,7 +214,7 @@ func TestWeekdayRoutinesInTheOrderTheyWereAdded(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	plans, err := workout.GetPlansByDay(ctx, 3)
+	plans, err := workout.PlansForDate(ctx, dateOnWeekday(3))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,5 +223,49 @@ func TestWeekdayRoutinesInTheOrderTheyWereAdded(t *testing.T) {
 	}
 	if !plans[1].AssignedAt[3].Equal(base.Add(time.Hour)) {
 		t.Fatalf("expected assigned_at on Wednesday, got %v", plans[1].AssignedAt)
+	}
+}
+
+func dateOnWeekday(dow int) models.Date { return models.NewDate(2026, 12, 6+dow) }
+
+func firstPlanOn(t *testing.T, ctx context.Context, dow int) *models.WorkoutPlan {
+	t.Helper()
+	plans, err := workout.PlansForDate(ctx, dateOnWeekday(dow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plans) == 0 {
+		return nil
+	}
+	return &plans[0]
+}
+
+func TestNewDayRunsRoutinesDueByCadence(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	var program models.WorkoutProgram
+	if err := db.Where("is_active = ?", true).First(&program).Error; err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 7, 0, 0, 0, 0, time.Local)
+	anchor := models.DateOf(start)
+	everyThird := models.WorkoutPlan{Name: "Conditioning", WorkoutProgramID: &program.ID,
+		ScheduleKind: models.ScheduleEveryNDays, ScheduleEvery: 3, ScheduleAnchor: &anchor}
+	if err := db.Create(&everyThird).Error; err != nil {
+		t.Fatal(err)
+	}
+	stored, err := workout.PlansForDate(ctx, anchor)
+	if err != nil || len(stored) != 1 || stored[0].ScheduleAnchor == nil || stored[0].ScheduleAnchor.String() != "2026-12-07" {
+		t.Fatalf("expected the anchor to round-trip, got %+v err=%v", stored, err)
+	}
+	for offset, want := range []bool{true, false, false, true, false, false, true} {
+		day, err := workout.GetOrCreateDay(ctx, start.AddDate(0, 0, offset))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := len(day.WorkoutPlans) == 1 && day.WorkoutPlans[0].ID == everyThird.ID
+		if got != want || (!want && len(day.WorkoutPlans) != 0) {
+			t.Errorf("day +%d: plans %+v, want due=%v", offset, day.WorkoutPlans, want)
+		}
 	}
 }
