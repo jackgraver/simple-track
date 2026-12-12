@@ -71,6 +71,9 @@ export interface SavedMeal {
     ID: number;
     name: string;
     items: SavedMealItem[];
+    /** Times planned on a day in the last 90 days (logged or not). */
+    planned_count?: number;
+    last_planned_at?: string | null;
 }
 
 export interface SavedMealItem {
