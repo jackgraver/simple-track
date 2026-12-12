@@ -1,4 +1,4 @@
-package services_test
+package workout_test
 
 import (
 	"context"
@@ -50,34 +50,34 @@ func TestPostgres_migration0017Backfill(t *testing.T) {
 	if err := m.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
-	owner := count(t, sqlDB, `SELECT id FROM users WHERE username = 'owner'`)
+	owner := countRows(t, sqlDB, `SELECT id FROM users WHERE username = 'owner'`)
 	for tbl, want := range map[string]int{
 		"workout_programs": 2 /* PPL + the baseline Default */, "workout_plans": 1, "workout_plan_days": 1, "workout_plan_exercises": 2,
 		"workout_logs": 3, "logged_exercises": 1, "logged_sets": 1, "cardios": 1,
 	} {
-		if n := count(t, sqlDB, `SELECT count(*) FROM `+tbl); n != want {
+		if n := countRows(t, sqlDB, `SELECT count(*) FROM `+tbl); n != want {
 			t.Errorf("%s: %d rows after migrating, want %d", tbl, n, want)
 		}
-		if n := count(t, sqlDB, `SELECT count(*) FROM `+tbl+` WHERE user_id <> $1`, owner); n != 0 {
+		if n := countRows(t, sqlDB, `SELECT count(*) FROM `+tbl+` WHERE user_id <> $1`, owner); n != 0 {
 			t.Errorf("%s: %d rows not given to the admin", tbl, n)
 		}
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM exercises WHERE created_by = $1`, owner); n != 2 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM exercises WHERE created_by = $1`, owner); n != 2 {
 		t.Errorf("%d exercises credited to the admin, want 2", n)
 	}
 	// Machine settings moved to the admin's per-user rows; exercises without any get none.
-	if n := count(t, sqlDB, `SELECT count(*) FROM exercise_settings WHERE user_id = $1 AND exercise_id = 1
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM exercise_settings WHERE user_id = $1 AND exercise_id = 1
 		AND machine_settings @> '[{"label":"Seat","value":"4"}]'`, owner); n != 1 {
 		t.Errorf("machine settings not copied: %d", n)
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM exercise_settings`); n != 1 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM exercise_settings`); n != 1 {
 		t.Errorf("%d settings rows, want 1", n)
 	}
 	// The empty extra log is soft-deleted, the oldest kept; the unique index holds from now on.
-	if n := count(t, sqlDB, `SELECT count(*) FROM workout_logs WHERE deleted_at IS NULL AND date = '2026-04-03 06:00:00+00'`); n != 1 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM workout_logs WHERE deleted_at IS NULL AND date = '2026-04-03 06:00:00+00'`); n != 1 {
 		t.Errorf("%d live logs on the duplicated date, want 1", n)
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM workout_logs WHERE id = 125 AND deleted_at IS NOT NULL`); n != 1 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM workout_logs WHERE id = 125 AND deleted_at IS NOT NULL`); n != 1 {
 		t.Errorf("duplicate log 125 not soft-deleted")
 	}
 	if _, err := sqlDB.Exec(`INSERT INTO workout_logs (date, user_id) VALUES ('2026-04-03 06:00:00+00', $1)`, owner); err == nil {
@@ -87,7 +87,7 @@ func TestPostgres_migration0017Backfill(t *testing.T) {
 	if _, err := m.Down(ctx, fromThis); err != nil {
 		t.Fatalf("down: %v", err)
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM exercises WHERE machine_settings IS NOT NULL`); n != 1 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM exercises WHERE machine_settings IS NOT NULL`); n != 1 {
 		t.Errorf("machine settings not restored on down: %d", n)
 	}
 	if _, err := m.Up(ctx, 0); err != nil {
@@ -125,7 +125,7 @@ func TestPostgres_migration0017FreshDatabase(t *testing.T) {
 	if _, err := m.Up(context.Background(), 0); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM workout_programs`); n != 0 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM workout_programs`); n != 0 {
 		t.Fatalf("%d programs on a fresh database, want 0", n)
 	}
 }

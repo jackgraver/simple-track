@@ -1,4 +1,4 @@
-package controller
+package workout
 
 import (
 	"errors"
@@ -10,7 +10,6 @@ import (
 	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
-	"be-simpletracker/internal/core/workout/services"
 	"be-simpletracker/internal/search"
 
 	"github.com/gin-gonic/gin"
@@ -21,7 +20,7 @@ import (
 // Search params (q, alias search; limit; offset; exclude) are internal/search's; page/page_size,
 // when page_size > 0, set limit and offset. Rows come in rank order (recently used first for an
 // empty q); total counts every match.
-func GetAllExercises(c *gin.Context) {
+func getAllExercises(c *gin.Context) {
 	page, err := query.Int(c, query.IntVar{
 		Key:        "page",
 		Default:    1,
@@ -50,7 +49,7 @@ func GetAllExercises(c *gin.Context) {
 		q.Limit, q.Offset = pageSize, (page-1)*pageSize
 	}
 
-	result, err := services.ListExercises(c.Request.Context(), q)
+	result, err := ListExercises(c.Request.Context(), q)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -101,7 +100,7 @@ func (b loggedExerciseBody) model() models.LoggedExercise {
 	return out
 }
 
-func LogExercise(c *gin.Context) {
+func logExercise(c *gin.Context) {
 	var request logExerciseRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
 		apierr.BadRequest(c, "Invalid request body")
@@ -117,18 +116,18 @@ func LogExercise(c *gin.Context) {
 			log.Sets[i].LoggedExerciseID = 0
 			log.Sets[i].ID = 0
 		}
-		err := services.LogExercise(c.Request.Context(), &log)
+		err := LogExercise(c.Request.Context(), &log)
 		if errors.Is(err, workoutrepo.ErrLoggedExerciseExists) {
 			// A double tap or retry already created the row (log.ID now points at it).
 			// Treat this request as the full replace it describes instead of adding a duplicate.
-			err = services.UpdateLoggedExercise(c.Request.Context(), log)
+			err = UpdateLoggedExercise(c.Request.Context(), log)
 		}
 		if err != nil {
 			respondError(c, err)
 			return
 		}
 	case "logged":
-		err := services.UpdateLoggedExercise(c.Request.Context(), log)
+		err := UpdateLoggedExercise(c.Request.Context(), log)
 		if err != nil {
 			respondError(c, err)
 			return
@@ -138,7 +137,7 @@ func LogExercise(c *gin.Context) {
 		return
 	}
 
-	savedExercise, err := services.LoadLoggedExercise(c.Request.Context(), log.ID)
+	savedExercise, err := LoadLoggedExercise(c.Request.Context(), log.ID)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -152,7 +151,7 @@ type AddExerciseRequest struct {
 }
 
 func getOrCreateTodayOrAbort(c *gin.Context) (models.WorkoutLog, bool) {
-	today, err := services.GetOrCreateToday(c.Request.Context(), days.Offset(c))
+	today, err := GetOrCreateToday(c.Request.Context(), days.Offset(c))
 	if err != nil {
 		respondError(c, err)
 		return models.WorkoutLog{}, false
@@ -160,7 +159,7 @@ func getOrCreateTodayOrAbort(c *gin.Context) (models.WorkoutLog, bool) {
 	return today, true
 }
 
-func AddExerciseToWorkout(c *gin.Context) {
+func addExerciseToWorkout(c *gin.Context) {
 	var request AddExerciseRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
 		apierr.BadRequest(c, "Invalid request body")
@@ -182,7 +181,7 @@ func AddExerciseToWorkout(c *gin.Context) {
 		Sets:         []models.LoggedSet{},
 		Notes:        "",
 	}
-	err := services.LogExercise(c.Request.Context(), &newExercise)
+	err := LogExercise(c.Request.Context(), &newExercise)
 	if errors.Is(err, workoutrepo.ErrLoggedExerciseExists) {
 		apierr.Conflict(c, "Exercise already in workout")
 		return
@@ -191,7 +190,7 @@ func AddExerciseToWorkout(c *gin.Context) {
 		apierr.Internal(c, err)
 		return
 	}
-	createdExercise, err := services.LoadLoggedExercise(c.Request.Context(), newExercise.ID)
+	createdExercise, err := LoadLoggedExercise(c.Request.Context(), newExercise.ID)
 	if err != nil {
 		apierr.Internal(c, err)
 		return
@@ -204,13 +203,13 @@ type RemoveExerciseRequest struct {
 	ExerciseID uint `json:"exercise_id"`
 }
 
-func RemoveExerciseFromWorkout(c *gin.Context) {
+func removeExerciseFromWorkout(c *gin.Context) {
 	var request RemoveExerciseRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	err := services.RemoveLoggedExerciseForDay(c.Request.Context(), days.Offset(c), request.ExerciseID)
+	err := RemoveLoggedExerciseForDay(c.Request.Context(), days.Offset(c), request.ExerciseID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "Exercise not found in workout")
@@ -222,14 +221,14 @@ func RemoveExerciseFromWorkout(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
-func DeleteLoggedSet(c *gin.Context) {
+func deleteLoggedSet(c *gin.Context) {
 	setID, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
 		apierr.BadRequest(c, "Invalid set ID")
 		return
 	}
 
-	err = services.DeleteLoggedSet(c.Request.Context(), uint(setID))
+	err = DeleteLoggedSet(c.Request.Context(), uint(setID))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "not found")
@@ -242,7 +241,7 @@ func DeleteLoggedSet(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
-func GetExerciseProgression(c *gin.Context) {
+func getExerciseProgression(c *gin.Context) {
 	exerciseIDStr := c.Param("id")
 	exerciseID, err := strconv.ParseUint(exerciseIDStr, 10, 32)
 	if err != nil {
@@ -250,14 +249,14 @@ func GetExerciseProgression(c *gin.Context) {
 		return
 	}
 
-	progression, err := services.GetExerciseProgression(c.Request.Context(), uint(exerciseID))
+	progression, err := GetExerciseProgression(c.Request.Context(), uint(exerciseID))
 	if err != nil {
 		respondError(c, err)
 		return
 	}
 
 	if progression == nil {
-		progression = []services.ExerciseProgressionEntry{}
+		progression = []ExerciseProgressionEntry{}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"progression": progression})
@@ -270,7 +269,7 @@ type CreateExerciseRequest struct {
 	LoadType    models.ExerciseLoadType `json:"load_type"`
 }
 
-func CreateExercise(c *gin.Context) {
+func createExercise(c *gin.Context) {
 	var request CreateExerciseRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
 		apierr.BadRequest(c, "Invalid request body")
@@ -286,7 +285,7 @@ func CreateExercise(c *gin.Context) {
 		request.RepRollover = 10
 	}
 
-	exercise, err := services.CreateExercise(c.Request.Context(), request.Name, request.RepRollover, request.Cues, request.LoadType)
+	exercise, err := CreateExercise(c.Request.Context(), request.Name, request.RepRollover, request.Cues, request.LoadType)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -304,7 +303,7 @@ type updateExerciseRequest struct {
 	Unilateral *bool `json:"unilateral"`
 }
 
-func UpdateExercise(c *gin.Context) {
+func updateExercise(c *gin.Context) {
 	idStr := c.Param("id")
 	id64, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil {
@@ -323,7 +322,7 @@ func UpdateExercise(c *gin.Context) {
 	if req.RepRollover == 0 {
 		req.RepRollover = 10
 	}
-	exercise, err := services.UpdateExerciseWithUnilateral(c.Request.Context(), uint(id64), req.Name, req.RepRollover, req.Cues, req.Unilateral, req.LoadType)
+	exercise, err := UpdateExerciseWithUnilateral(c.Request.Context(), uint(id64), req.Name, req.RepRollover, req.Cues, req.Unilateral, req.LoadType)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -335,7 +334,7 @@ type updateExerciseCuesRequest struct {
 	Cues string `json:"cues"`
 }
 
-func UpdateExerciseCues(c *gin.Context) {
+func updateExerciseCues(c *gin.Context) {
 	idStr := c.Param("id")
 	id64, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil {
@@ -347,7 +346,7 @@ func UpdateExerciseCues(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	exercise, err := services.UpdateExerciseCues(c.Request.Context(), uint(id64), req.Cues)
+	exercise, err := UpdateExerciseCues(c.Request.Context(), uint(id64), req.Cues)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -371,7 +370,7 @@ type exerciseSettingsRequest struct {
 // SaveExerciseSettings handles PUT /workout/exercises/:id/settings: the caller's own settings for
 // a shared exercise (machine settings, base weight, weight step). Any signed-in user may save
 // theirs for any catalog exercise.
-func SaveExerciseSettings(c *gin.Context) {
+func saveExerciseSettings(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
 		apierr.BadRequest(c, "Invalid exercise ID")
@@ -382,7 +381,7 @@ func SaveExerciseSettings(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	in := services.ExerciseSettingsInput{BaseWeight: req.BaseWeight, WeightStep: req.WeightStep}
+	in := ExerciseSettingsInput{BaseWeight: req.BaseWeight, WeightStep: req.WeightStep}
 	if req.MachineSettings.Set {
 		var body []machineSettingBody
 		if req.MachineSettings.Value != nil {
@@ -394,7 +393,7 @@ func SaveExerciseSettings(c *gin.Context) {
 		}
 		in.MachineSettings = &settings
 	}
-	exercise, err := services.SaveExerciseSettings(c.Request.Context(), uint(id64), in)
+	exercise, err := SaveExerciseSettings(c.Request.Context(), uint(id64), in)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -404,13 +403,13 @@ func SaveExerciseSettings(c *gin.Context) {
 
 // DeleteExercise handles DELETE /workout/exercises/:id. Admin only (403 for everyone else); API
 // only, there is no UI for it yet.
-func DeleteExercise(c *gin.Context) {
+func deleteExercise(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
 		apierr.BadRequest(c, "Invalid exercise ID")
 		return
 	}
-	if err := services.DeleteExercise(c.Request.Context(), uint(id64)); err != nil {
+	if err := DeleteExercise(c.Request.Context(), uint(id64)); err != nil {
 		respondError(c, err)
 		return
 	}

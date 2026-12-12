@@ -1,11 +1,12 @@
-package services
+package workout
 
 import (
-	"be-simpletracker/internal/clock"
-	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"context"
 	"sort"
 	"time"
+
+	"be-simpletracker/internal/clock"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
 )
 
 const (

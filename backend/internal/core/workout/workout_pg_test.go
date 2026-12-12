@@ -1,4 +1,4 @@
-package controller_test
+package workout_test
 
 import (
 	"context"

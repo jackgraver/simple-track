@@ -1,4 +1,4 @@
-package controller
+package workout
 
 import (
 	"errors"
@@ -10,7 +10,6 @@ import (
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
-	"be-simpletracker/internal/core/workout/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -44,7 +43,7 @@ type logSetRequest struct {
 
 // LogSet handles POST /workout/sets. Idempotent by client_id: a replay returns the stored set
 // with created=false. Responds with the full logged exercise so the client can reconcile.
-func LogSet(c *gin.Context) {
+func logSet(c *gin.Context) {
 	var req logSetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		apierr.BadRequest(c, "Invalid request body")
@@ -83,7 +82,7 @@ func LogSet(c *gin.Context) {
 		pairID = &id
 	}
 
-	res, err := services.LogSet(c.Request.Context(), services.LogSetInput{
+	res, err := LogSet(c.Request.Context(), LogSetInput{
 		ClientID:    clientID,
 		Day:         day,
 		LogBlockID:  req.LogBlockID,
@@ -96,7 +95,7 @@ func LogSet(c *gin.Context) {
 		PairID:      pairID,
 	})
 	switch {
-	case errors.Is(err, services.ErrExerciseNotFound):
+	case errors.Is(err, ErrExerciseNotFound):
 		apierr.NotFound(c, "Exercise not found")
 		return
 	case err != nil:
@@ -125,7 +124,7 @@ type updateSetRequest struct {
 
 // UpdateSet handles PATCH /workout/sets/:id, where :id is the numeric set id or its client_id.
 // Only fields present in the body change, so a replay is harmless.
-func UpdateSet(c *gin.Context) {
+func updateSet(c *gin.Context) {
 	ref, ok := parseSetRef(c.Param("id"))
 	if !ok {
 		apierr.BadRequest(c, "id must be a set id or client_id")
@@ -150,7 +149,7 @@ func UpdateSet(c *gin.Context) {
 		}
 		req.PairID = &id
 	}
-	set, exercise, err := services.UpdateSet(c.Request.Context(), ref, workoutrepo.SetPatch{
+	set, exercise, err := UpdateSet(c.Request.Context(), ref, workoutrepo.SetPatch{
 		Reps:        req.Reps,
 		Weight:      req.Weight,
 		WeightSetup: req.WeightSetup,
@@ -171,13 +170,13 @@ func UpdateSet(c *gin.Context) {
 
 // DeleteSet handles DELETE /workout/sets/:id (numeric id or client_id). A set that is already
 // gone returns 200 with deleted=false, so retries and double taps are safe.
-func DeleteSet(c *gin.Context) {
+func deleteSet(c *gin.Context) {
 	ref, ok := parseSetRef(c.Param("id"))
 	if !ok {
 		apierr.BadRequest(c, "id must be a set id or client_id")
 		return
 	}
-	res, err := services.DeleteSet(c.Request.Context(), ref)
+	res, err := DeleteSet(c.Request.Context(), ref)
 	if err != nil {
 		apierr.Internal(c, err)
 		return

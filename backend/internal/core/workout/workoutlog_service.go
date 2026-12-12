@@ -1,16 +1,17 @@
-package services
+package workout
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/workout/models"
-	workoutrepo "be-simpletracker/internal/core/workout/repository"
-	"be-simpletracker/internal/database"
-	"be-simpletracker/internal/search"
 	"context"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
+	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/search"
 
 	"gorm.io/gorm"
 )
@@ -648,17 +649,17 @@ func AssignPlanToDay(ctx context.Context, planID uint, dayOfWeek int) (*models.W
 }
 
 func UnassignPlanFromDay(ctx context.Context, planID uint) (*models.WorkoutPlan, error) {
-	return unassignPlanFromDay(ctx, planID, nil)
+	return clearPlanDay(ctx, planID, nil)
 }
 
 func UnassignPlanFromSpecificDay(ctx context.Context, planID uint, dayOfWeek int) (*models.WorkoutPlan, error) {
 	if dayOfWeek < 0 || dayOfWeek > 6 {
 		return nil, workoutrepo.Invalid("day_of_week must be between 0 (Sunday) and 6 (Saturday)")
 	}
-	return unassignPlanFromDay(ctx, planID, &dayOfWeek)
+	return clearPlanDay(ctx, planID, &dayOfWeek)
 }
 
-func unassignPlanFromDay(ctx context.Context, planID uint, dayOfWeek *int) (*models.WorkoutPlan, error) {
+func clearPlanDay(ctx context.Context, planID uint, dayOfWeek *int) (*models.WorkoutPlan, error) {
 	if _, err := workoutrepo.FindWorkoutPlanByID(ctx, planID); err != nil {
 		return nil, fmt.Errorf("plan not found: %w", err)
 	}

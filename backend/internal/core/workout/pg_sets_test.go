@@ -1,8 +1,6 @@
-package services_test
+package workout_test
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/workout/testutil"
 	"context"
 	"database/sql"
 	"fmt"
@@ -12,9 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
-	"be-simpletracker/internal/core/workout/services"
+	"be-simpletracker/internal/core/workout/testutil"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
 	"be-simpletracker/internal/migrate"
@@ -60,7 +60,7 @@ func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {
 	}
 }
 
-func count(t *testing.T, db *sql.DB, q string, args ...any) int {
+func countRows(t *testing.T, db *sql.DB, q string, args ...any) int {
 	t.Helper()
 	var n int
 	if err := db.QueryRow(q, args...).Scan(&n); err != nil {
@@ -98,17 +98,17 @@ func TestPostgres_setsMigrationAndConcurrency(t *testing.T) {
 	if _, err := m.Up(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM logged_exercises WHERE exercise_id = 1`); n != 1 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM logged_exercises WHERE exercise_id = 1`); n != 1 {
 		t.Fatalf("duplicates not merged: %d parents", n)
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM logged_sets WHERE logged_exercise_id = 10`); n != 4 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM logged_sets WHERE logged_exercise_id = 10`); n != 4 {
 		t.Fatalf("sets not moved to the kept parent: %d", n)
 	}
 	var notes string
 	if err := sqlDB.QueryRow(`SELECT notes FROM logged_exercises WHERE id = 10`).Scan(&notes); err != nil || notes != "felt heavy\nbelt" {
 		t.Fatalf("notes = %q, %v", notes, err)
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM logged_exercises WHERE id = 13 AND notes = 'solo'`); n != 1 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM logged_exercises WHERE id = 13 AND notes = 'solo'`); n != 1 {
 		t.Fatalf("non-duplicate parent changed")
 	}
 	// Since 0022 the unique key is (log_block_id, exercise_id).
@@ -151,7 +151,7 @@ func TestPostgres_setsMigrationAndConcurrency(t *testing.T) {
 				defer dayWG.Done()
 				<-gate
 				_, err := inRequest(gdb, func(ctx context.Context) (models.WorkoutLog, error) {
-					return services.GetOrCreateDay(ctx, clock.ZerodTime(d))
+					return workout.GetOrCreateDay(ctx, clock.ZerodTime(d))
 				})
 				dayErrs <- err
 			}(d)
@@ -165,7 +165,7 @@ func TestPostgres_setsMigrationAndConcurrency(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM (SELECT date FROM workout_logs GROUP BY date HAVING count(*) > 1) d`); n != 0 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM (SELECT date FROM workout_logs GROUP BY date HAVING count(*) > 1) d`); n != 0 {
 		t.Fatalf("%d days got duplicate workout logs", n)
 	}
 
@@ -180,8 +180,8 @@ func TestPostgres_setsMigrationAndConcurrency(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			res, err := inRequest(gdb, func(ctx context.Context) (services.LogSetResult, error) {
-				return services.LogSet(ctx, services.LogSetInput{
+			res, err := inRequest(gdb, func(ctx context.Context) (workout.LogSetResult, error) {
+				return workout.LogSet(ctx, workout.LogSetInput{
 					ClientID: clientID(500 + i%8), Day: day, ExerciseID: 2, Reps: 5, Weight: 80,
 				})
 			})
@@ -210,18 +210,18 @@ func TestPostgres_setsMigrationAndConcurrency(t *testing.T) {
 		t.Fatalf("no create reported first_set_of_day")
 	}
 	t.Logf("first_set_of_day reported by %d of 8 creates", nFirst)
-	if n := count(t, sqlDB, `SELECT count(*) FROM workout_logs WHERE date = $1`, day); n != 1 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM workout_logs WHERE date = $1`, day); n != 1 {
 		t.Fatalf("want 1 workout log for the day, got %d", n)
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM logged_exercises le JOIN workout_logs wl ON wl.id = le.workout_log_id
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM logged_exercises le JOIN workout_logs wl ON wl.id = le.workout_log_id
 		WHERE wl.date = $1 AND le.exercise_id = 2`, day); n != 1 {
 		t.Fatalf("want 1 parent, got %d", n)
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM logged_sets WHERE client_id IS NOT NULL`); n != 8 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM logged_sets WHERE client_id IS NOT NULL`); n != 8 {
 		t.Fatalf("want 8 sets, got %d", n)
 	}
 
-	res, err := services.LogSet(ctx, services.LogSetInput{ClientID: clientID(500), Day: day, ExerciseID: 2})
+	res, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(500), Day: day, ExerciseID: 2})
 	if err != nil || res.Created || len(res.Exercise.Sets) != 8 {
 		t.Fatalf("replay after the burst: %+v, %v", res, err)
 	}
@@ -279,7 +279,7 @@ func waitForLockWait(t *testing.T, db *sql.DB) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if count(t, db, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`) > 0 {
+		if countRows(t, db, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`) > 0 {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -295,7 +295,7 @@ func TestPostgres_deleteLastSetDoesNotEatConcurrentCreate(t *testing.T) {
 	mustExec(t, sqlDB, `INSERT INTO exercises (id, name, created_by) VALUES (1, 'Squat', 1)`)
 	day := clock.ZerodTime(0)
 
-	first, err := services.LogSet(ctx, services.LogSetInput{ClientID: clientID(1), Day: day, ExerciseID: 1, Reps: 5})
+	first, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(1), Day: day, ExerciseID: 1, Reps: 5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestPostgres_deleteLastSetDoesNotEatConcurrentCreate(t *testing.T) {
 	if !res.Deleted || res.ExerciseRemoved {
 		t.Fatalf("delete result %+v: want deleted, parent kept", res)
 	}
-	if n := count(t, sqlDB, `SELECT count(*) FROM logged_sets WHERE client_id = $1`, clientID(2)); n != 1 {
+	if n := countRows(t, sqlDB, `SELECT count(*) FROM logged_sets WHERE client_id = $1`, clientID(2)); n != 1 {
 		t.Fatalf("concurrently created set was cascaded away (%d rows)", n)
 	}
 
@@ -346,7 +346,7 @@ func TestPostgres_deleteLastSetDoesNotEatConcurrentCreate(t *testing.T) {
 		ex := uint(100 + i)
 		mustExec(t, sqlDB, `INSERT INTO exercises (id, name, created_by) VALUES ($1, $2, 1)`, ex, fmt.Sprintf("Ex %d", ex))
 		old, newID := clientID(1000+2*i), clientID(1001+2*i)
-		if _, err := services.LogSet(ctx, services.LogSetInput{ClientID: old, Day: day, ExerciseID: ex, Reps: 1}); err != nil {
+		if _, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: old, Day: day, ExerciseID: ex, Reps: 1}); err != nil {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
@@ -363,8 +363,8 @@ func TestPostgres_deleteLastSetDoesNotEatConcurrentCreate(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, logErr = inRequest(gdb, func(ctx context.Context) (services.LogSetResult, error) {
-				return services.LogSet(ctx, services.LogSetInput{ClientID: newID, Day: day, ExerciseID: ex, Reps: 2})
+			_, logErr = inRequest(gdb, func(ctx context.Context) (workout.LogSetResult, error) {
+				return workout.LogSet(ctx, workout.LogSetInput{ClientID: newID, Day: day, ExerciseID: ex, Reps: 2})
 			})
 		}()
 		close(start)
@@ -372,7 +372,7 @@ func TestPostgres_deleteLastSetDoesNotEatConcurrentCreate(t *testing.T) {
 		if delErr != nil || logErr != nil {
 			t.Fatalf("round %d: delete %v, log %v", i, delErr, logErr)
 		}
-		if n := count(t, sqlDB, `SELECT count(*) FROM logged_sets WHERE client_id = $1`, newID); n != 1 {
+		if n := countRows(t, sqlDB, `SELECT count(*) FROM logged_sets WHERE client_id = $1`, newID); n != 1 {
 			t.Fatalf("round %d: confirmed set lost", i)
 		}
 	}
