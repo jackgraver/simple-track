@@ -65,6 +65,7 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 		admin.POST("/users/:id/setup-link", func(c *gin.Context) { controller.CreateSetupLink(c, service, actor(c)) })
 		admin.POST("/users/:id/disable", func(c *gin.Context) { controller.SetUserDisabled(c, service, actor(c), true) })
 		admin.POST("/users/:id/enable", func(c *gin.Context) { controller.SetUserDisabled(c, service, actor(c), false) })
+		admin.PUT("/users/:id/features/:feature", func(c *gin.Context) { controller.SetUserFeature(c, service, actor(c)) })
 		admin.GET("/auth-events", func(c *gin.Context) { controller.ListAuthEvents(c, service) })
 	}
 }

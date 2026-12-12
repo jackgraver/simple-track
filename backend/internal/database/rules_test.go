@@ -50,7 +50,7 @@ var ownerFieldWriteAllowed = map[string]int{
 	"internal/core/auth/auth_api.go":                 1,
 	"internal/core/auth/controller/account_route.go": 1,
 	"internal/core/auth/controller/auth_route.go":    2,
-	"internal/core/auth/services/account_service.go": 10,
+	"internal/core/auth/services/account_service.go": 11,
 	"internal/core/auth/services/auth_service.go":    3,
 }
 

@@ -17,6 +17,8 @@ import { clearUserStorage, currentUserId } from "~/utils/userStorage";
 export interface AuthResponse {
     username?: string;
     environment?: string;
+    /** Enabled features (FeatureKey); see composables/auth/features.ts. */
+    features?: string[];
     user?: {
         ID: number;
         username: string;
@@ -31,7 +33,13 @@ export function applyAuthResponse(data: AuthResponse): boolean {
     const name = data.username ?? data.user?.username;
     if (!name) return false;
     setEnvironment(data.environment);
-    markAuthenticated(name, data.user?.ID, data.user?.is_admin === true, data.user?.profile_color ?? "");
+    markAuthenticated(
+        name,
+        data.user?.ID,
+        data.user?.is_admin === true,
+        data.user?.profile_color ?? "",
+        data.features ?? null,
+    );
     return true;
 }
 
@@ -52,6 +60,27 @@ export async function resolveAuthSession(): Promise<void> {
         })();
     }
     await resolveInFlight;
+}
+
+let refreshInFlight: Promise<void> | null = null;
+
+/**
+ * Re-reads /auth/me for a signed-in session (an admin changed this user's features meanwhile).
+ * Concurrent calls share one request. A 401 signs out through the client's interceptor; other
+ * errors leave the session as it was.
+ */
+export function refreshAuthSession(): Promise<void> {
+    refreshInFlight ??= (async () => {
+        try {
+            const { data } = await apiClient.get<AuthResponse>("/auth/me");
+            applyAuthResponse(data);
+        } catch {
+            // keep the current session
+        } finally {
+            refreshInFlight = null;
+        }
+    })();
+    return refreshInFlight;
 }
 
 export function useAuth() {

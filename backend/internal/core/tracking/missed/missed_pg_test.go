@@ -15,7 +15,7 @@ import (
 // Yesterday's gaps are per user: Alice logging doesn't hide Bob's missing entries.
 func TestMissed_isPerUser(t *testing.T) {
 	h := twousers.New(t)
-	api := h.Router(func(g *gin.RouterGroup) {
+	api := h.RouterAt("/tracking", func(g *gin.RouterGroup) {
 		RegisterMissedRoutes(g)
 		weight.RegisterWeightRoutes(g.Group("/weight"))
 		steps.RegisterStepsRoutes(g.Group("/steps"))

@@ -15,7 +15,7 @@ import (
 
 func weightAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	api := h.Router(func(g *gin.RouterGroup) { RegisterWeightRoutes(g.Group("/weight")) })
+	api := h.RouterAt("/tracking", func(g *gin.RouterGroup) { RegisterWeightRoutes(g.Group("/weight")) })
 	return h, api
 }
 

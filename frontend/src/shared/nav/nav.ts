@@ -122,6 +122,17 @@ export const navGroups: NavGroup[] = [
     },
 ];
 
+/**
+ * The nav without what the user can't open: items whose route needs a feature they don't have
+ * (`allowed` is given the item's route name), and groups left with no items. A group keeps its
+ * header link pointing at its first remaining item.
+ */
+export function allowedNavGroups(allowed: (routeName: string) => boolean): NavGroup[] {
+    return navGroups
+        .map((group) => ({ ...group, items: group.items.filter((item) => allowed(item.to)) }))
+        .filter((group) => group.items.length > 0);
+}
+
 function routeNameOf(route: RouteLocationNormalizedLoaded): string {
     return typeof route.name === "string" ? route.name : "";
 }

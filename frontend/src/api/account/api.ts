@@ -1,4 +1,4 @@
-import { apiClient, apiGET, apiPOST } from "~/api/client";
+import { apiClient, apiGET, apiPOST, apiPUT } from "~/api/client";
 import type { AuthResponse } from "~/composables/auth/useAuth";
 
 /** Saves the signed-in user's avatar colour (#rrggbb). */
@@ -18,6 +18,30 @@ export interface AdminUser {
     link_expires_at: string | null;
     link_purpose: SetupPurpose | null;
     last_login_at: string | null;
+    /** Where this user differs from the feature defaults (feature key -> on/off). */
+    feature_overrides: Record<string, boolean>;
+}
+
+/** A feature in the server's registry (backend internal/core/auth/features). */
+export interface FeatureInfo {
+    key: string;
+    label: string;
+    default: boolean;
+}
+
+/** A user's setting for one feature: follow the default, or always on / off. */
+export type FeatureSetting = "default" | "on" | "off";
+
+export function featureSetting(user: AdminUser, key: string): FeatureSetting {
+    const v = user.feature_overrides?.[key];
+    return v === undefined ? "default" : v ? "on" : "off";
+}
+
+/** Whether the feature is on for the user once the default applies. Admins have every feature. */
+export function featureOn(user: AdminUser, feature: FeatureInfo): boolean {
+    if (user.is_admin) return true;
+    const setting = featureSetting(user, feature.key);
+    return setting === "default" ? feature.default : setting === "on";
 }
 
 export type SetupPurpose = "setup" | "reset";
@@ -47,8 +71,18 @@ export interface SetupInfo {
     expires_at: string;
 }
 
-export async function fetchUsers(): Promise<AdminUser[]> {
-    return (await apiGET<{ users: AdminUser[] }>("/admin/users")).users;
+export interface AdminUsersResponse {
+    users: AdminUser[];
+    /** The feature registry, so the UI lists features without knowing them. */
+    features: FeatureInfo[];
+}
+
+export async function fetchUsers(): Promise<AdminUsersResponse> {
+    return apiGET<AdminUsersResponse>("/admin/users");
+}
+
+export async function setUserFeature(userId: number, feature: string, value: FeatureSetting): Promise<void> {
+    await apiPUT(`/admin/users/${userId}/features/${encodeURIComponent(feature)}`, { value });
 }
 
 export async function createUser(username: string): Promise<{ link: SetupLink }> {

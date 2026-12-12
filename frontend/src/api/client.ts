@@ -1,6 +1,7 @@
-import axios, { type AxiosRequestConfig } from 'axios';
+import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { config } from '~/config/env';
-import { markUnauthorized, notifyUnauthorized } from '~/composables/auth/session';
+import { markUnauthorized, notifyFeaturesChanged, notifyUnauthorized } from '~/composables/auth/session';
+import { FEATURE_DISABLED_CODE, FEATURES_HEADER, featuresHeaderDiffers } from '~/composables/auth/features';
 
 export const api = axios.create({
     baseURL: config.apiBase,
@@ -59,8 +60,20 @@ function isAuthCredentialRequest(url: string): boolean {
     );
 }
 
+// The auth requests apply the features they return themselves.
+function checkFeatures(response: AxiosResponse | undefined) {
+    if (!response) return;
+    const reqUrl = typeof response.config?.url === "string" ? response.config.url : "";
+    if (!isAuthCredentialRequest(reqUrl) && featuresHeaderDiffers(response.headers?.[FEATURES_HEADER])) {
+        notifyFeaturesChanged();
+    }
+}
+
 api.interceptors.response.use(
-    (response) => response,
+    (response) => {
+        checkFeatures(response);
+        return response;
+    },
     (error) => {
         if (error.response?.status === 401) {
             markUnauthorized();
@@ -68,6 +81,11 @@ api.interceptors.response.use(
             if (!isAuthCredentialRequest(reqUrl)) {
                 notifyUnauthorized();
             }
+        }
+        if (error.response?.status === 403 && error.response.data?.code === FEATURE_DISABLED_CODE) {
+            notifyFeaturesChanged();
+        } else {
+            checkFeatures(error.response);
         }
         return Promise.reject(error);
     },

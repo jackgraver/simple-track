@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/database"
@@ -54,7 +55,7 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 				rejectSession(c, err)
 				return
 			}
-			if !setRequestUser(c, user) {
+			if !admit(c, user) {
 				return
 			}
 			// Every `dev api` call takes this path, so debug, not warn. The backend refuses
@@ -82,12 +83,49 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		if !setRequestUser(c, user) {
+		if !admit(c, user) {
 			return
 		}
 		c.Next()
 	}
 }
+
+// admit makes user the request's user and checks the route's feature (features.ForRoute) is on
+// for them. It answers and returns false otherwise.
+//
+// A route no rule covers is refused (500) rather than let through: TestEveryRouteHasAFeature in
+// cmd/server fails first, so this only guards against a route added without running it.
+func admit(c *gin.Context, user models.User) bool {
+	if !setRequestUser(c, user) {
+		return false
+	}
+	c.Header(FeaturesHeader, MustUser(c).Features.Fingerprint())
+	key, ok := features.ForRoute(c.FullPath())
+	if !ok {
+		logx.From(c).Error("route has no feature rule", "event", "auth.route_unclassified", "route", routePattern(c))
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
+		return false
+	}
+	if !MustUser(c).Features.Has(key) {
+		logx.EventFrom(c).Step("auth.feature_disabled")
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+			"error":   "This feature isn't enabled for your account",
+			"code":    FeatureDisabledCode,
+			"feature": key,
+		})
+		return false
+	}
+	return true
+}
+
+// FeatureDisabledCode is the `code` of a 403 for a route whose feature is off for the user. The
+// SPA re-reads /auth/me when it sees it, so a feature switched off mid-session drops out of the UI.
+const FeatureDisabledCode = "feature_disabled"
+
+// FeaturesHeader carries the user's enabled features (features.Set.Fingerprint) on every
+// authenticated response. The SPA compares it with the list it got from /auth/me and re-reads
+// that on a mismatch, so a feature switched on or off shows without a reload, in every tab.
+const FeaturesHeader = "X-Features"
 
 // OutsideRequestTx runs the rest of the route on the pool, without the request transaction. For
 // /auth/login and /auth/register: there is no user yet, `users` has no row-level security, and
@@ -149,6 +187,7 @@ func setRequestUser(c *gin.Context, user models.User) bool {
 		ID:       user.ID,
 		Username: user.Username,
 		IsAdmin:  user.IsAdmin,
+		Features: user.Features(),
 	}))
 	logx.EventFrom(c).SetUser(user.ID, user.Username, user.IsAdmin)
 	// Kept for handlers that still read the gin key; new code uses UserID(ctx).

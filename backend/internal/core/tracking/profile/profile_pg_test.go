@@ -15,7 +15,7 @@ import (
 
 func profileAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	api := h.Router(func(g *gin.RouterGroup) { RegisterProfileRoutes(g.Group("/profile")) })
+	api := h.RouterAt("/tracking", func(g *gin.RouterGroup) { RegisterProfileRoutes(g.Group("/profile")) })
 	return h, api
 }
 

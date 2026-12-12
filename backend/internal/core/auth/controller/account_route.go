@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/core/auth/services"
 	"be-simpletracker/internal/utils/apierr"
@@ -22,7 +23,7 @@ func respondAccountError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, services.ErrInvalidUsername), errors.Is(err, services.ErrPasswordTooShort),
 		errors.Is(err, services.ErrPasswordTooLong), errors.Is(err, services.ErrSamePassword),
-		errors.Is(err, services.ErrSelfDisable):
+		errors.Is(err, services.ErrSelfDisable), errors.Is(err, services.ErrUnknownFeature):
 		apierr.BadRequest(c, err.Error())
 	case errors.Is(err, services.ErrWrongPassword):
 		// 400, not 401: the client treats 401 as "signed out".
@@ -55,7 +56,38 @@ func ListUsers(c *gin.Context, service *services.AuthService) {
 		apierr.Internal(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"users": users})
+	// The feature registry comes along so the admin UI lists features without knowing them.
+	c.JSON(http.StatusOK, gin.H{"users": users, "features": features.All})
+}
+
+type setFeatureRequest struct {
+	// "on", "off" or "default" (remove the override). Required, so a malformed body can't
+	// silently reset a user to the default.
+	Value string `json:"value" binding:"required,oneof=on off default"`
+}
+
+// SetUserFeature sets one feature override for a user.
+func SetUserFeature(c *gin.Context, service *services.AuthService, actor services.Actor) {
+	id, ok := pathUserID(c)
+	if !ok {
+		return
+	}
+	var req setFeatureRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, `value must be "on", "off" or "default"`)
+		return
+	}
+	var on *bool
+	if req.Value != "default" {
+		v := req.Value == "on"
+		on = &v
+	}
+	overrides, err := service.SetFeature(c.Request.Context(), actor, id, features.Key(c.Param("feature")), on)
+	if err != nil {
+		respondAccountError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"feature_overrides": overrides})
 }
 
 type createUserRequest struct {
@@ -176,7 +208,7 @@ func CompleteSetup(c *gin.Context, service *services.AuthService, cookie CookieC
 	}
 	protection.RecordSuccess(clientIP, key)
 	setAuthCookie(c, cookie, result.Token)
-	c.JSON(http.StatusOK, AuthResponse{User: result.User, Username: result.User.Username, Environment: currentEnvironment()})
+	c.JSON(http.StatusOK, newAuthResponse(result.User))
 }
 
 // waitBackoff applies the limiter's username-wide backoff (S1) before a password is checked. It

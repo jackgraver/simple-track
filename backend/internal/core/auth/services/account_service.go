@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth/features"
 	"be-simpletracker/internal/core/auth/models"
 	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/database"
@@ -28,6 +29,7 @@ var (
 	ErrSetupLinkInvalid = errors.New("setup link is invalid, expired or already used")
 	ErrWrongPassword    = errors.New("current password is incorrect")
 	ErrSamePassword     = errors.New("new password must differ from the current one")
+	ErrUnknownFeature   = errors.New("unknown feature")
 	ErrUserNotFound     = gorm.ErrRecordNotFound
 )
 
@@ -180,6 +182,37 @@ func (s *AuthService) SetDisabled(ctx context.Context, actor Actor, userID uint,
 	}
 	user.Password = ""
 	return user, nil
+}
+
+// SetFeature sets a user's override for a feature: on or off, or nil to follow the default.
+// Unchanged (double click, stale tab) writes nothing and logs no event.
+func (s *AuthService) SetFeature(ctx context.Context, actor Actor, userID uint, key features.Key, on *bool) (features.Overrides, error) {
+	if _, ok := features.Lookup(key); !ok {
+		return nil, ErrUnknownFeature
+	}
+	current, err := authrepo.FindUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	was, had := current.FeatureOverrides[key]
+	if (on == nil && !had) || (on != nil && had && was == *on) {
+		return current.FeatureOverrides, nil
+	}
+	user, err := authrepo.SetFeatureOverride(ctx, userID, key, on)
+	if err != nil {
+		return nil, err
+	}
+	state := "default"
+	if on != nil && *on {
+		state = "on"
+	} else if on != nil {
+		state = "off"
+	}
+	ev := models.AuthEvent{Event: models.EventFeatureChanged, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP, Detail: string(key) + ":" + state}
+	if err := RecordEvent(ctx, ev); err != nil {
+		return nil, err
+	}
+	return user.FeatureOverrides, nil
 }
 
 // ListEvents is the admin's view of the audit log.

@@ -60,7 +60,7 @@ func TestAuthMiddleware_setsRequestIdentityForRLS(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(database.Middleware(db))
-	r.GET("/x", AuthMiddleware(db), func(c *gin.Context) {
+	r.GET("/workout/x", AuthMiddleware(db), func(c *gin.Context) {
 		var row struct{ UID, Admin string }
 		if err := database.From(c.Request.Context()).
 			Raw("SELECT current_setting('app.user_id', true) AS uid, current_setting('app.is_admin', true) AS admin").
@@ -70,7 +70,7 @@ func TestAuthMiddleware_setsRequestIdentityForRLS(t *testing.T) {
 		}
 		c.JSON(http.StatusOK, row)
 	})
-	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req := httptest.NewRequest(http.MethodGet, "/workout/x", nil)
 	req.AddCookie(&http.Cookie{Name: AuthTokenCookieName, Value: tokenFor(t, wanda)})
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)

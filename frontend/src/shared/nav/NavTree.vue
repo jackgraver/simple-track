@@ -1,13 +1,20 @@
 <script setup lang="ts">
-import { useRoute } from "vue-router";
+import { computed } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { hasFeature } from "~/composables/auth/features";
 import { SlidingHighlight } from "~/shared/ui";
 import NavLink from "./NavLink.vue";
-import { isItemActive, itemLocation, navGroups } from "./nav";
+import { allowedNavGroups, isItemActive, itemLocation } from "./nav";
 
 // The group/sub-page tree shared by the desktop sidebar and the mobile drawer.
 // Rows are touch-sized below lg and compact from lg. Hover and active backgrounds are drawn by
 // SlidingHighlight (they slide between rows), so rows only set their text colour.
 const route = useRoute();
+const router = useRouter();
+// An item shows when the user has its route's feature (meta.feature, inherited by child routes).
+const navGroups = computed(() =>
+    allowedNavGroups((name) => hasFeature(router.resolve({ name }).meta.feature)),
+);
 </script>
 
 <template>
