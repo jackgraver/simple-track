@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
-import { ArrowDown, ArrowUp, Dumbbell, Ellipsis, GripVertical, HeartPulse, Layers, Pencil, Plus, SearchX, StretchHorizontal, Trash2, X } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, Dumbbell, Ellipsis, HeartPulse, Layers, Pencil, Plus, SearchX, StretchHorizontal, Trash2, X } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
 import { workoutKeys } from "~/api/workout/keys";
 import { useOnline } from "~/api/online";
@@ -23,6 +23,7 @@ import {
     useUpdatePlanBlock,
     type CreateBlockVars,
 } from "~/api/workout/mutations/routines";
+import { isAdmin } from "~/composables/auth/session";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import type { BlockType, Exercise, PlanBlock, PlanSchedule } from "~/api/workout/types";
@@ -32,14 +33,12 @@ import {
     EmptyState,
     ErrorState,
     IconButton,
-    List,
     ListRow,
     Menu,
     PageHeader,
+    ReorderList,
     Skeleton,
     SkeletonList,
-    Sortable,
-    SortableItem,
     useDelayedFlag,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
@@ -327,19 +326,6 @@ const openEdit = (exercise: Exercise) => {
         });
 };
 
-const rowMenu = (block: PlanBlock, index: number): MenuItem[] => [
-    { key: "edit", label: "Edit exercise", icon: Pencil },
-    { key: "up", label: "Move up", icon: ArrowUp, disabled: index === 0 },
-    { key: "down", label: "Move down", icon: ArrowDown, disabled: index === (block.exercises?.length ?? 0) - 1 },
-    { key: "remove", label: "Remove from block", icon: X, tone: "danger" },
-];
-const onRowMenu = (key: string, block: PlanBlock, exercise: Exercise, index: number) => {
-    if (key === "edit") openEdit(exercise);
-    if (key === "up") moveExercise(block, index, index - 1);
-    if (key === "down") moveExercise(block, index, index + 1);
-    if (key === "remove") remove(block, exercise);
-};
-
 </script>
 
 <template>
@@ -444,32 +430,32 @@ const onRowMenu = (key: string, block: PlanBlock, exercise: Exercise, index: num
                         <CardioBlockEditor v-else-if="block.type === 'cardio'" :block="block" @save="saveCardio(block, $event)" />
 
                         <Card v-else padding="none">
-                            <List v-if="block.exercises?.length">
-                                <Sortable @reorder="(from, to) => moveExercise(block, from, to)">
-                                    <SortableItem v-for="(exercise, index) in block.exercises" :id="exercise.ID" :key="exercise.ID" :index as-child variant="row">
-                                        <ListRow @click="openEdit(exercise)">
-                                            <template #leading>
-                                                <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />
-                                                <span class="w-5 text-right text-sm text-fg-muted tabular-nums">{{ index + 1 }}</span>
-                                            </template>
-                                            {{ exercise.name }}
-                                            <template #end>
-                                                <Menu
-                                                    :items="rowMenu(block, index)"
-                                                    align="end"
-                                                    @select="onRowMenu($event, block, exercise, index)"
-                                                >
-                                                    <IconButton :label="`${exercise.name} actions`" size="sm"><Ellipsis /></IconButton>
-                                                </Menu>
-                                            </template>
-                                        </ListRow>
-                                    </SortableItem>
-                                </Sortable>
-                                <ListRow @click="openAdd(block)">
-                                    <template #leading><Plus class="size-4" aria-hidden="true" /></template>
-                                    <span class="text-fg-muted">Add exercise</span>
-                                </ListRow>
-                            </List>
+                            <ReorderList
+                                v-if="block.exercises?.length"
+                                :items="block.exercises"
+                                :item-key="(e) => e.ID"
+                                :item-label="(e) => e.name"
+                                numbered
+                                @reorder="(from, to) => moveExercise(block, from, to)"
+                            >
+                                <template #default="{ item }">{{ item.name }}</template>
+                                <template #actions="{ item }">
+                                    <Button v-if="isAdmin" @click="openEdit(item)">
+                                        <template #icon-left><Pencil class="size-4" /></template>
+                                        Edit exercise
+                                    </Button>
+                                    <Button variant="danger" @click="remove(block, item)">
+                                        <template #icon-left><X class="size-4" /></template>
+                                        Remove
+                                    </Button>
+                                </template>
+                                <template #append>
+                                    <ListRow @click="openAdd(block)">
+                                        <template #leading><Plus class="size-4" aria-hidden="true" /></template>
+                                        <span class="text-fg-muted">Add exercise</span>
+                                    </ListRow>
+                                </template>
+                            </ReorderList>
                             <EmptyState
                                 v-else
                                 :icon="Dumbbell"

@@ -50,5 +50,6 @@ export { default as WeekCarousel } from "./WeekCarousel.vue";
 export { default as SlidingHighlight } from "./SlidingHighlight.vue";
 export { default as Sortable } from "./Sortable.vue";
 export { default as SortableItem } from "./SortableItem.vue";
+export { default as ReorderList } from "./ReorderList.vue";
 export { drawer as drawerTuning } from "./motion";
 export { MotionConfig } from "./motion";
