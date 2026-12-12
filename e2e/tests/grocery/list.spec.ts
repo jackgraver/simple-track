@@ -56,6 +56,28 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
     expect(rows[0].deleted_at).not.toBeNull();
   });
 
+  test('Paste list: items already on the list start unticked; only the new ones are added and persist', async ({ page, api }) => {
+    await api.createGroceryItem('Milk');
+    await page.goto('/grocery');
+    await page.getByRole('button', { name: 'Paste list' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add from List' });
+    await dialog.getByRole('textbox', { name: 'List to add' }).fill('- milk\n- Bread\n- Apples');
+    await dialog.getByRole('button', { name: 'Review' }).click();
+
+    await expect(dialog.getByText('Already on your list')).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: /^Include milk$/i })).not.toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: 'Include Bread' })).toBeChecked();
+    const saved = waitForApi(page, 'POST /tracking/grocery/items/bulk');
+    await dialog.getByRole('button', { name: 'Add 2 items' }).click();
+    await saved;
+    await expect(dialog).toBeHidden();
+
+    await page.reload();
+    await expect(row(page, 'Bread')).toBeVisible();
+    await expect(row(page, 'Apples')).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: /^Complete / })).toHaveCount(3);
+  });
+
   // Suggestions come from completed items, so the fixture completes one.
   async function savedItem(api: { createGroceryItem(n: string): Promise<{ ID: number }> }, db: { query(sql: string, args?: unknown[]): Promise<unknown> }, name: string) {
     const item = await api.createGroceryItem(name);
