@@ -5,8 +5,8 @@ import { Badge, Button, Card } from "~/shared/ui";
 import type { MachineSetting } from "~/api/workout/types";
 import { formatWeightDelta, type OverloadStatus } from "../domain/liveLogging";
 import type { WeightProgression } from "../domain/weightProgression";
-import type { PlateCounts } from "../domain/plates";
-import PlateBar from "./PlateBar.vue";
+import type { PlateCounts } from "~/shared/plates/plates";
+import PlateBar from "~/shared/plates/PlateBar.vue";
 
 // Today's weight + how to set the machine up. Open before the first set (that's when you set up),
 // one line after it. The whole card opens the weight & setup sheet.

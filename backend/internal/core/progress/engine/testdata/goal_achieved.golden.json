@@ -1,0 +1,327 @@
+{
+  "week_start": "2026-11-23",
+  "week_end": "2026-11-29",
+  "engine_version": 1,
+  "phase": {
+    "kind": "cut",
+    "started_on": "2026-10-12",
+    "week_number": 7,
+    "target_rate_lbs": -0.75,
+    "target_weight_lbs": 180
+  },
+  "weight": {
+    "trend_lbs": 186.85,
+    "rate_lbs_per_week": -0.75,
+    "weigh_ins": 7,
+    "low_confidence": false,
+    "on_pace": true,
+    "band": {
+      "min_lbs_per_week": -1.13,
+      "max_lbs_per_week": -0.38
+    },
+    "finish_estimate": "2027-02-01",
+    "series": [
+      {
+        "date": "2026-10-26",
+        "weight": 190.3,
+        "trend": 190.3
+      },
+      {
+        "date": "2026-10-27",
+        "weight": 189.49,
+        "trend": 190.14
+      },
+      {
+        "date": "2026-10-28",
+        "weight": 189.89,
+        "trend": 190.09
+      },
+      {
+        "date": "2026-10-29",
+        "weight": 189.48,
+        "trend": 189.97
+      },
+      {
+        "date": "2026-10-30",
+        "weight": 189.97,
+        "trend": 189.97
+      },
+      {
+        "date": "2026-10-31",
+        "weight": 189.36,
+        "trend": 189.85
+      },
+      {
+        "date": "2026-11-01",
+        "weight": 189.56,
+        "trend": 189.79
+      },
+      {
+        "date": "2026-11-02",
+        "weight": 189.55,
+        "trend": 189.74
+      },
+      {
+        "date": "2026-11-03",
+        "weight": 188.74,
+        "trend": 189.54
+      },
+      {
+        "date": "2026-11-04",
+        "weight": 189.14,
+        "trend": 189.46
+      },
+      {
+        "date": "2026-11-05",
+        "weight": 188.73,
+        "trend": 189.31
+      },
+      {
+        "date": "2026-11-06",
+        "weight": 189.22,
+        "trend": 189.3
+      },
+      {
+        "date": "2026-11-07",
+        "weight": 188.61,
+        "trend": 189.16
+      },
+      {
+        "date": "2026-11-08",
+        "weight": 188.81,
+        "trend": 189.09
+      },
+      {
+        "date": "2026-11-09",
+        "weight": 188.8,
+        "trend": 189.03
+      },
+      {
+        "date": "2026-11-10",
+        "weight": 187.99,
+        "trend": 188.82
+      },
+      {
+        "date": "2026-11-11",
+        "weight": 188.39,
+        "trend": 188.74
+      },
+      {
+        "date": "2026-11-12",
+        "weight": 187.98,
+        "trend": 188.59
+      },
+      {
+        "date": "2026-11-13",
+        "weight": 188.47,
+        "trend": 188.56
+      },
+      {
+        "date": "2026-11-14",
+        "weight": 187.86,
+        "trend": 188.42
+      },
+      {
+        "date": "2026-11-15",
+        "weight": 188.06,
+        "trend": 188.35
+      },
+      {
+        "date": "2026-11-16",
+        "weight": 188.05,
+        "trend": 188.29
+      },
+      {
+        "date": "2026-11-17",
+        "weight": 187.24,
+        "trend": 188.08
+      },
+      {
+        "date": "2026-11-18",
+        "weight": 187.64,
+        "trend": 187.99
+      },
+      {
+        "date": "2026-11-19",
+        "weight": 187.23,
+        "trend": 187.84
+      },
+      {
+        "date": "2026-11-20",
+        "weight": 187.72,
+        "trend": 187.82
+      },
+      {
+        "date": "2026-11-21",
+        "weight": 187.11,
+        "trend": 187.67
+      },
+      {
+        "date": "2026-11-22",
+        "weight": 187.31,
+        "trend": 187.6
+      },
+      {
+        "date": "2026-11-23",
+        "weight": 187.3,
+        "trend": 187.54
+      },
+      {
+        "date": "2026-11-24",
+        "weight": 186.49,
+        "trend": 187.33
+      },
+      {
+        "date": "2026-11-25",
+        "weight": 186.89,
+        "trend": 187.24
+      },
+      {
+        "date": "2026-11-26",
+        "weight": 186.48,
+        "trend": 187.09
+      },
+      {
+        "date": "2026-11-27",
+        "weight": 186.97,
+        "trend": 187.07
+      },
+      {
+        "date": "2026-11-28",
+        "weight": 186.36,
+        "trend": 186.92
+      },
+      {
+        "date": "2026-11-29",
+        "weight": 186.56,
+        "trend": 186.85
+      }
+    ]
+  },
+  "lifts": [
+    {
+      "goal_id": 1,
+      "exercise_id": 10,
+      "exercise_name": "Barbell Bench Press",
+      "goal_weight": 225,
+      "goal_reps": 2,
+      "goal_e1rm": 240,
+      "best": {
+        "weight": 215,
+        "reps": 5,
+        "e1rm": 250.8,
+        "date": "2026-11-17"
+      },
+      "percent_of_goal": 104.5,
+      "achieved": true,
+      "achieved_on": "2026-11-25",
+      "stalled": false,
+      "holding": false,
+      "trained_this_week": true,
+      "series": [
+        {
+          "date": "2026-10-27",
+          "e1rm": 233.3,
+          "percent": 97.2
+        },
+        {
+          "date": "2026-11-03",
+          "e1rm": 239.2,
+          "percent": 99.7
+        },
+        {
+          "date": "2026-11-10",
+          "e1rm": 245,
+          "percent": 102.1
+        },
+        {
+          "date": "2026-11-17",
+          "e1rm": 250.8,
+          "percent": 104.5
+        },
+        {
+          "date": "2026-11-25",
+          "e1rm": 247.5,
+          "percent": 103.1
+        }
+      ]
+    },
+    {
+      "goal_id": 2,
+      "exercise_id": 11,
+      "exercise_name": "Overhead Press",
+      "goal_weight": 135,
+      "goal_reps": 5,
+      "goal_e1rm": 157.5,
+      "best": {
+        "weight": 130,
+        "reps": 5,
+        "e1rm": 151.7,
+        "date": "2026-11-24"
+      },
+      "percent_of_goal": 96.3,
+      "achieved": false,
+      "achieved_on": null,
+      "stalled": false,
+      "holding": false,
+      "trained_this_week": true,
+      "series": [
+        {
+          "date": "2026-11-24",
+          "e1rm": 151.7,
+          "percent": 96.3
+        }
+      ]
+    }
+  ],
+  "week": {
+    "sessions": 4,
+    "sessions_target": 4,
+    "steps_avg": 9971,
+    "steps_days_logged": 7,
+    "steps_target": 8000,
+    "cardio_minutes": 60,
+    "cardio_target": 60,
+    "diet": {
+      "complete_days": 7,
+      "days_elapsed": 7,
+      "kcal_avg": 2340,
+      "protein_avg": 170,
+      "kcal_target": 2500,
+      "protein_target": 180,
+      "enough": true,
+      "rating": null
+    }
+  },
+  "highlights": [
+    {
+      "kind": "weight",
+      "text": "Weight: on pace"
+    },
+    {
+      "kind": "goal_reached",
+      "text": "Goal reached: Barbell Bench Press 225×2"
+    },
+    {
+      "kind": "lifts_trained",
+      "text": "2/2 goal lifts trained"
+    },
+    {
+      "kind": "sessions",
+      "text": "Sessions: 4/4 done"
+    },
+    {
+      "kind": "steps",
+      "text": "Steps: over by 2,000"
+    },
+    {
+      "kind": "cardio",
+      "text": "Cardio: target hit (60 min)"
+    },
+    {
+      "kind": "diet",
+      "text": "Diet: logged all 7 days"
+    }
+  ],
+  "signals": []
+}

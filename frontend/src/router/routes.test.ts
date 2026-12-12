@@ -8,6 +8,7 @@ const featurePaths: Record<FeatureKey, string[]> = {
     diet: ["/diet", "/grocery"],
     finances: ["/finances", "/finance"],
     media: ["/media"],
+    progress: ["/home", "/progress"],
 };
 
 function expectedFeature(path: string): FeatureKey | undefined {

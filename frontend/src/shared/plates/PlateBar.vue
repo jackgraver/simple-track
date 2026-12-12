@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { plateStack, type PlateCounts } from "../domain/plates";
+import { plateStack, type PlateCounts } from "./plates";
 
 // One side of the bar, drawn: a sleeve with the plates on it, heaviest nearest the collar, sized
 // by weight so 45s and 10s read apart at a glance. Decorative; the text next to it says the same.

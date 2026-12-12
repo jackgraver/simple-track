@@ -3,7 +3,7 @@ import type { ExerciseGroup } from "../../store/useWorkoutStore";
 import { formatSets } from "../../domain/formatSets";
 import { initialWeight } from "./loggedSetDefaults";
 import { getWeightProgression } from "./weightProgression";
-import { weightStepFor } from "./plates";
+import { weightStepFor } from "~/shared/plates/plates";
 import { formatWeightDelta, overloadStatus, visibleMachineSettings, type OverloadStatus } from "./liveLogging";
 import { sideStarts } from "./sideStarts";
 import { defaultFirstSide, setsForProgression } from "./unilateral";

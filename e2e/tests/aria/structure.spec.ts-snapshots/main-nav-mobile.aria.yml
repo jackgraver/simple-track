@@ -1,4 +1,8 @@
 - navigation "Main":
+  - link "Home":
+    - /url: /home
+    - img
+    - text: ""
   - link "Fitness":
     - /url: /gym
     - img

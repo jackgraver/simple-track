@@ -1,5 +1,5 @@
 import type { PlateSetup, SetSide } from "~/api/workout/types";
-import { platesOfSet, type PlateCounts } from "./plates";
+import { platesOfSet, type PlateCounts } from "~/shared/plates/plates";
 
 /**
  * Unilateral logging: each side is its own logged set (`side` = "left"/"right"), and one set number

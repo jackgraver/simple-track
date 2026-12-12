@@ -7,8 +7,9 @@ import { useRouter } from "vue-router";
 import WorkoutActivityGraph from "~/pages/gym/WorkoutActivityGraph.vue";
 import { preloadRouteChunks } from "~/router/preloadChunks";
 import { useDayOffset } from "~/composables/useDayOffset";
+import { ChevronRight } from "lucide-vue-next";
 import { Card } from "~/shared/ui";
-import InsightsSection from "./InsightsSection.vue";
+import { hasFeature } from "~/composables/auth/features";
 import TodayCard from "./TodayCard.vue";
 import WeekStrip from "./WeekStrip.vue";
 import { useGymWeek } from "./useGymWeek";
@@ -52,7 +53,15 @@ onMounted(() =>
 <template>
     <WeekStrip :week="week" :offset="offset" @update:offset="setOffset" />
     <TodayCard :offset="shownOffset" :week="shownWeek" />
-    <InsightsSection />
+    <Card v-if="hasFeature('progress')" to="/home" padding="sm">
+        <div class="flex items-center gap-3">
+            <span class="flex min-w-0 flex-1 flex-col">
+                <span class="text-base font-medium text-fg lg:text-sm">Progress</span>
+                <span class="text-sm text-fg-muted">Goal lifts and weekly check-in</span>
+            </span>
+            <ChevronRight aria-hidden="true" class="size-4 shrink-0 text-fg-subtle" />
+        </div>
+    </Card>
     <Card padding="sm">
         <WorkoutActivityGraph />
     </Card>

@@ -9,6 +9,7 @@
 package main
 
 import (
+	progressm "be-simpletracker/internal/core/progress/models"
 	"errors"
 	"fmt"
 	"os"
@@ -102,7 +103,8 @@ func seed(tx *gorm.DB, owner uint) error {
 	money := func(tx *gorm.DB) error { return seedMoney(tx, owner) }
 	gym := func(tx *gorm.DB) error { return seedGym(tx, owner) }
 	diet := func(tx *gorm.DB) error { return seedDiet(tx, owner) }
-	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money} {
+	prog := func(tx *gorm.DB) error { return seedProgress(tx, owner) }
+	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money, prog} {
 		if err := f(tx); err != nil {
 			return err
 		}
@@ -209,13 +211,14 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		}
 	}
 
-	// Past sessions on each plan's scheduled weekday over the last four weeks (today excluded), with
-	// weights rising session by session. One session is skipped so the UI shows a missed day.
+	// Past sessions on each plan's scheduled weekday over the last six weeks (today excluded), with
+	// weights rising session by session; the goal lifts (bench, overhead press) climb over weeks
+	// towards their goals, with the press levelling off. One session is skipped so the UI shows a missed day.
 	byWeekday := map[time.Weekday]int{}
 	for i, p := range plans {
 		byWeekday[time.Weekday(p.day)] = i
 	}
-	const daysBack = 28
+	const daysBack = 42
 	skipped := false
 	session := 0
 	for back := daysBack; back >= 1; back-- {
@@ -262,11 +265,22 @@ func seedGym(tx *gorm.DB, owner uint) error {
 				at = at.Add(time.Duration(180+((session+ei)%5)*30) * time.Second)
 			}
 			base := float32(45 + ei*10 + session*2)
+			weeksAgo := (back - 1) / 7
+			switch ei {
+			case 0:
+				base = float32(175 + 5*(5-weeksAgo))
+			case 1:
+				base = float32(min(105+5*(5-weeksAgo), 115))
+			}
 			for s := 0; s < 3; s++ {
 				if s > 0 {
 					at = at.Add(time.Duration(120+((session*3+ei+s)%7)*15) * time.Second)
 				}
-				set := workm.LoggedSet{Owner: database.Owner{UserID: owner}, LoggedExerciseID: le.ID, Reps: uint(10 - s), Weight: base, WeightSetup: ""}
+				reps := uint(10 - s)
+				if ei < 2 {
+					reps = 5 - uint(s/2)
+				}
+				set := workm.LoggedSet{Owner: database.Owner{UserID: owner}, LoggedExerciseID: le.ID, Reps: reps, Weight: base, WeightSetup: ""}
 				set.CreatedAt = at
 				if err := tx.Create(&set).Error; err != nil {
 					return err
@@ -351,6 +365,17 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 			if err := tx.Create(&dietm.DayLog{Owner: own, DayID: day.ID, MealID: meal.ID}).Error; err != nil {
 				return err
 			}
+			if i%7 != -5 {
+				dinner := dietm.Meal{Owner: own, Name: "Dinner", Items: []dietm.MealItem{
+					{Owner: own, FoodID: foods[8].ID, Amount: 3}, {Owner: own, FoodID: foods[1].ID, Amount: 5}, {Owner: own, FoodID: foods[3].ID, Amount: 2},
+				}}
+				if err := tx.Create(&dinner).Error; err != nil {
+					return err
+				}
+				if err := tx.Create(&dietm.DayLog{Owner: own, DayID: day.ID, MealID: dinner.ID}).Error; err != nil {
+					return err
+				}
+			}
 		}
 		if i >= 0 {
 			meal := dietm.Meal{Owner: own, Name: "Dinner", Items: []dietm.MealItem{{Owner: own, FoodID: foods[8].ID, Amount: 1.8}, {Owner: own, FoodID: foods[6].ID, Amount: 1.5}}}
@@ -398,6 +423,41 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 		}
 	}
 	return nil
+}
+
+func seedProgress(tx *gorm.DB, owner uint) error {
+	own := database.Owner{UserID: owner}
+	settings := progressm.Settings{Owner: own, WeekStartsOn: int(time.Friday), Timezone: "America/New_York"}
+	if err := tx.Create(&settings).Error; err != nil {
+		return err
+	}
+	day := progressm.DayOf(today())
+	target := 175.0
+	phase := progressm.Phase{Owner: own, Kind: "cut", StartedOn: day.AddDays(-42), TargetRateLbs: -0.75, TargetWeightLbs: &target}
+	if err := tx.Create(&phase).Error; err != nil {
+		return err
+	}
+	goals := []struct {
+		exercise string
+		weight   float64
+		reps     int
+	}{{"Barbell Bench Press", 225, 2}, {"Overhead Press", 135, 5}}
+	for i, g := range goals {
+		var ex workm.Exercise
+		if err := tx.Where("name = ?", g.exercise).First(&ex).Error; err != nil {
+			return err
+		}
+		if err := tx.Create(&progressm.LiftGoal{Owner: own, ExerciseID: ex.ID, WeightLbs: g.weight, Reps: g.reps, Position: i}).Error; err != nil {
+			return err
+		}
+	}
+	stepsTarget, cardio, sessions := 8000, 60, 4
+	if err := tx.Create(&progressm.HabitTarget{Owner: own, EffectiveFrom: phase.StartedOn, StepsPerDay: &stepsTarget, CardioMinutesPerWeek: &cardio, SessionsPerWeek: &sessions}).Error; err != nil {
+		return err
+	}
+	rating := 3
+	lastWeek := settings.WeekStart(day).AddDays(-7)
+	return tx.Create(&progressm.WeekNote{Owner: own, WeekStart: lastWeek, DietRating: &rating, Note: "Two dinners out"}).Error
 }
 
 // seedMedia adds the shared catalog entries and the dev login's saves of them (both created by owner).

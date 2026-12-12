@@ -32,8 +32,9 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             saving ? 'opacity-60' : '',
             disabled ? 'opacity-50' : '',
             error ? 'ring-1 ring-inset ring-danger' : '',
-            selected ? 'bg-surface-2' : '',
-            interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
+            'first:rounded-t-card last:rounded-b-card',
+            selected && !$slots.below ? 'bg-surface-2' : '',
+            interactive && !$slots.below ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
         ]"
         :aria-busy="pending || undefined"
         :aria-disabled="disabled || undefined"
@@ -48,6 +49,9 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
                 interactive
                     ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
                     : '',
+                $slots.below ? 'group-first:rounded-t-card' : '',
+                $slots.below && selected ? 'bg-surface-2' : '',
+                $slots.below && interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
                 disabled ? 'cursor-not-allowed' : '',
             ]"
         >
@@ -69,7 +73,8 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
         <!-- Always visible, at every width: a sibling of the main element so a clickable row can hold a
              44px IconButton or a Menu trigger without nesting buttons. -->
         <div v-if="$slots.end" class="flex shrink-0 items-center gap-1 pr-1 lg:pr-2"><slot name="end" /></div>
-        <!-- Full-width detail under the row (e.g. an expanded peek). -->
+        <!-- Full-width detail under the row (e.g. an expanded peek). While it shows, hover and selection
+             mark only the row itself, not the detail. -->
         <div v-if="$slots.below" class="w-full basis-full px-2 pb-2"><slot name="below" /></div>
         <!-- Desktop only; on mobile the trailing slot holds an IconButton that opens a sheet or menu. -->
         <div

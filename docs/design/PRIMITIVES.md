@@ -69,6 +69,11 @@ Checked by tests: every component is exported and rendered by a story
   (the account menu).
 - **WeekCarousel:** pass neighbour weeks built without fetching, decide where a week lands with
   `weekLandingOffset`, and keep it mounted while a week loads. A swipe never selects a day.
+- **ProgressBar vs ProgressRing:** a bar for a value against a target inside a row or card
+  (habits, macros, % of a goal), with a `label` that reads the numbers; the ring for a compact count
+  beside a title. `tone="success"` once the target is met.
+- **Disclosure:** secondary detail a reader rarely needs (an explainer, a list behind a chart).
+  Never for content someone needs to act.
 - **Drawer:** one `createSlideOver` per drawer, usually at module level. The edge swipe is in
   `shared/nav/mobile/useDrawerGesture.ts`.
 

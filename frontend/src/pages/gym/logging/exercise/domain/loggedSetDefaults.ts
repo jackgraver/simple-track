@@ -1,5 +1,5 @@
 import type { PlateSetup } from "~/api/workout/types";
-import { platesOfSet, type PlateCounts } from "./plates";
+import { platesOfSet, type PlateCounts } from "~/shared/plates/plates";
 
 type SetForDefaults = {
     weight: number;

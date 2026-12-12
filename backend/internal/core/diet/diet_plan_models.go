@@ -19,6 +19,7 @@ type Plan struct {
 	Carbs         float32    `json:"carbs"`
 	Fat           float32    `json:"fat"`
 	EffectiveFrom *time.Time `json:"effective_from,omitempty" gorm:"index"`
+	Reason        string     `json:"reason" gorm:"not null;default:''"`
 }
 
 func (p Plan) TableName() string { return "plans" }

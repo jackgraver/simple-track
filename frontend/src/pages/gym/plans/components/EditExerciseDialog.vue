@@ -11,7 +11,7 @@ import { useSaveExerciseSettings, useUpdateExercise } from "~/api/workout/mutati
 import { Button, Field, IconButton, Input, NumberField, Select, Textarea, Toggle } from "~/shared/ui";
 import { Plus, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
-import { DEFAULT_WEIGHT_STEP_LBS, defaultBaseWeight, isPlateLoaded } from "~/pages/gym/logging/exercise/domain/plates";
+import { DEFAULT_WEIGHT_STEP_LBS, defaultBaseWeight, isPlateLoaded } from "~/shared/plates/plates";
 
 const props = defineProps<{
     exercise: Exercise;

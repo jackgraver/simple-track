@@ -36,7 +36,7 @@ import {
     platesOfSet,
     toPlateSetup,
     weightStepFor,
-} from "../domain/plates";
+} from "~/shared/plates/plates";
 import { getWeightProgression, type WeightProgression } from "../domain/weightProgression";
 import type { SetSide } from "~/api/workout/types";
 import { sideStarts } from "../domain/sideStarts";

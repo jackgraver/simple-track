@@ -1,0 +1,75 @@
+import type { APIRequestContext } from '@playwright/test';
+import { expect, test, waitForApi } from '../../fixtures';
+import type { Api } from '../../fixtures/api';
+import { arrangeProgram, logSteps, logWeights, openChangeLog } from './helpers';
+
+// A week stays "closing" until midnight at the end of the day after it ends (in the user's zone), and a
+// closing week still offers quick actions. The fixed clock is Thursday 2026-01-15, so weeks that start
+// on Thursday make Jan 8-14 the week that ended yesterday: closing, one step before it freezes.
+const THURSDAY = 4;
+const CLOSING_WEEK = '2026-01-08';
+const STEPS_ACTION = 'Lower steps to 6,000';
+
+async function arrangeClosingWeek(api: Api) {
+  await arrangeProgram(api, { weekStartsOn: THURSDAY, stepsTarget: 10000 });
+  await logWeights(api, '2026-01-01', '2026-01-15', 180);
+  await logSteps(api, CLOSING_WEEK, '2026-01-14', 6000); // averages 6,000 against a 10,000 target
+}
+
+test.describe('progress: quick actions', { tag: ['@progress'] }, () => {
+  test('a below-target steps signal on a closing week: confirm the action with a reason', { tag: ['@smoke'] }, async ({ page, api }) => {
+    await arrangeClosingWeek(api);
+    await page.goto(`/home?week=${CLOSING_WEEK}`);
+    await expect(page.getByText('Closing tonight', { exact: true })).toBeVisible();
+
+    const signals = page.getByRole('region', { name: 'Needs attention' });
+    await expect(signals.getByRole('heading', { name: 'Steps are below target' })).toBeVisible();
+    await signals.getByRole('button', { name: STEPS_ACTION }).click();
+
+    const dialog = page.getByRole('dialog', { name: STEPS_ACTION });
+    await expect(dialog).toContainText('Steps target 10,000 → 6,000 per day');
+    await dialog.getByRole('textbox', { name: 'Reason' }).fill('knee is sore, walking less');
+    const applied = waitForApi(page, 'POST /progress/actions');
+    await dialog.getByRole('button', { name: STEPS_ACTION }).click();
+    await applied;
+
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText(/^Steps target 10,000 → 6,000/).first()).toBeVisible(); // the success toast
+    await expect(signals.getByText('Done: Steps target 10,000 → 6,000/day')).toBeVisible();
+    await expect(signals.getByRole('button', { name: STEPS_ACTION })).toHaveCount(0);
+
+    const log = await openChangeLog(page);
+    await expect(log.getByText(/^Steps target 10,000 → 6,000/)).toBeVisible();
+    await expect(log.getByText('knee is sore, walking less', { exact: true })).toBeVisible();
+    await expect(log.getByText('Action', { exact: true })).toBeVisible();
+
+    const targets = (await api.get<{ targets: { steps_per_day: number; effective_from: string; reason: string }[] }>('/progress/habit-targets')).targets;
+    expect(targets[0]).toMatchObject({ steps_per_day: 6000, effective_from: '2026-01-15', reason: 'knee is sore, walking less' });
+  });
+
+  test.use({ allowedErrors: [/status of 409/] }); // the 409 test below provokes one
+
+  test('applying the same target twice is a 409 and the dialog shows why', async ({ page, api }) => {
+    await arrangeClosingWeek(api);
+    await page.goto(`/home?week=${CLOSING_WEEK}`);
+    await page.getByRole('region', { name: 'Needs attention' }).getByRole('button', { name: STEPS_ACTION }).click();
+
+    // Someone else applies the same target between the page loading and the confirm.
+    await api.post('/progress/actions', { kind: 'steps_target', params: { steps_per_day: 6000 }, reason: 'first', week_start: CLOSING_WEEK });
+
+    const dialog = page.getByRole('dialog', { name: STEPS_ACTION });
+    const conflict = page.waitForResponse((r) => r.url().endsWith('/api/progress/actions') && r.status() === 409);
+    await dialog.getByRole('button', { name: STEPS_ACTION }).click();
+    await conflict;
+    await expect(dialog.getByRole('alert')).toContainText('steps target is already 6,000');
+    await expect(dialog).toBeVisible();
+  });
+});
+
+test('the API refuses the same steps target twice with a 409', { tag: ['@progress'] }, async ({ api }) => {
+  await arrangeClosingWeek(api);
+  const body = { kind: 'steps_target', params: { steps_per_day: 6000 }, reason: 'x', week_start: CLOSING_WEEK };
+  await api.post('/progress/actions', body);
+  const r = await (api.request as APIRequestContext).post(`${api.baseUrl}/progress/actions`, { data: body });
+  expect(r.status()).toBe(409);
+});

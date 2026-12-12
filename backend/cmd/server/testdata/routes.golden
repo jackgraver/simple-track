@@ -9,6 +9,9 @@ DELETE  /money/accounts/:id/balances/:balance_id                     finances
 DELETE  /money/accounts/:id/transactions/:transaction_id             finances
 DELETE  /money/contribution-types/:id                                finances
 DELETE  /money/contribution-types/:id/limits/:year                   finances
+DELETE  /progress/goals/:id                                          progress
+DELETE  /progress/habit-targets/:id                                  progress
+DELETE  /progress/phases/:id                                         progress
 DELETE  /tracking/grocery/items/:id                                  diet
 DELETE  /tracking/water/:id                                          diet
 DELETE  /tracking/water/presets/:id                                  diet
@@ -53,6 +56,15 @@ GET     /money/contribution-types                                    finances
 GET     /money/contribution-types/:id                                finances
 GET     /money/contribution-types/presets                            finances
 GET     /money/net-worth/history                                     finances
+GET     /progress/changes                                            progress
+GET     /progress/goals                                              progress
+GET     /progress/habit-targets                                      progress
+GET     /progress/phases                                             progress
+GET     /progress/settings                                           progress
+GET     /progress/week-notes                                         progress
+GET     /progress/week-notes/:start                                  progress
+GET     /progress/weeks/:start                                       progress
+GET     /progress/weeks/current                                      progress
 GET     /tracking/grocery/items                                      diet
 GET     /tracking/grocery/suggestions                                diet
 GET     /tracking/missed                                             core
@@ -73,6 +85,8 @@ GET     /workout/programs                                            core
 PATCH   /auth/me                                                     core
 PATCH   /media/:id                                                   media
 PATCH   /media/catalog/:id                                           media
+PATCH   /progress/goals/:id                                          progress
+PATCH   /progress/phases/:id                                         progress
 PATCH   /tracking/grocery/items/:id/complete                         diet
 PATCH   /tracking/grocery/items/:id/move-to-bottom                   diet
 PATCH   /workout/logs/blocks/:blockId                                core
@@ -107,6 +121,11 @@ POST    /money/accounts                                              finances
 POST    /money/accounts/:id/transactions                             finances
 POST    /money/contribution-types                                    finances
 POST    /money/contribution-types/presets                            finances
+POST    /progress/actions                                            progress
+POST    /progress/goals                                              progress
+POST    /progress/habit-targets                                      progress
+POST    /progress/phases                                             progress
+POST    /progress/phases/:id/end                                     progress
 POST    /tracking/grocery/items                                      diet
 POST    /tracking/grocery/items/bulk                                 diet
 POST    /tracking/grocery/items/parse                                diet
@@ -140,6 +159,9 @@ PUT     /money/balances                                              finances
 PUT     /money/contribution-types/:id                                finances
 PUT     /money/contribution-types/:id/limits/:year                   finances
 PUT     /money/contribution-types/:id/room                           finances
+PUT     /progress/goals/order                                        progress
+PUT     /progress/settings                                           progress
+PUT     /progress/week-notes/:start                                  progress
 PUT     /tracking/profile                                            core
 PUT     /tracking/water/presets/:id                                  diet
 PUT     /workout/exercises/:id                                       core

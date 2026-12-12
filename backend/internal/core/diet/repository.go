@@ -1052,6 +1052,68 @@ func UpdatePlanMacros(ctx context.Context, id uint, calories, protein, fiber, ca
 	return &plan, nil
 }
 
+// PlanMacros are the targets of one diet plan version.
+type PlanMacros struct{ Calories, Protein, Fiber, Carbs, Fat float32 }
+
+// PlanInForce is the plan that applies on the calendar day of t.
+func PlanInForce(ctx context.Context, t time.Time) (*Plan, error) {
+	plan, err := planForDate(ctx, database.From(ctx), t)
+	if err != nil {
+		return nil, err
+	}
+	return &plan, nil
+}
+
+// SavePlanVersion makes macros the targets from the calendar day of t onwards: days from then on
+// point at the new version, up to the next version if one is dated later, and earlier days keep theirs. A version already effective that day is
+// updated instead of adding another.
+func SavePlanVersion(ctx context.Context, t time.Time, macros PlanMacros, reason string) (*Plan, error) {
+	start, end := calendarDayRange(t)
+	var plan Plan
+	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		base, err := planForDate(ctx, tx, t)
+		if err != nil {
+			return err
+		}
+		found := ownedTx(ctx, tx).Where("effective_from >= ? AND effective_from < ?", start, end).
+			Order("id DESC").Limit(1).Find(&plan)
+		if found.Error != nil {
+			return found.Error
+		}
+		plan.Calories, plan.Protein, plan.Fiber, plan.Carbs, plan.Fat = macros.Calories, macros.Protein, macros.Fiber, macros.Carbs, macros.Fat
+		plan.Reason = reason
+		if found.RowsAffected == 0 {
+			plan.Name, plan.EffectiveFrom = base.Name, &start
+			if err := tx.Omit(clause.Associations).Create(&plan).Error; err != nil {
+				return err
+			}
+		} else if err := tx.Omit(clause.Associations).Save(&plan).Error; err != nil {
+			return err
+		}
+		days := ownedTx(ctx, tx).Model(&DietDay{}).Where("date >= ?", start)
+		var next []time.Time
+		if err := ownedTx(ctx, tx).Model(&Plan{}).Where("effective_from >= ?", end).
+			Order("effective_from").Limit(1).Pluck("effective_from", &next).Error; err != nil {
+			return err
+		}
+		if len(next) > 0 {
+			days = days.Where("date < ?", next[0])
+		}
+		return days.Update("plan_id", plan.ID).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &plan, nil
+}
+
+// PlanVersions is every plan version with an effective date, oldest first.
+func PlanVersions(ctx context.Context) ([]Plan, error) {
+	var rows []Plan
+	err := owned(ctx).Where("effective_from IS NOT NULL").Order("effective_from ASC, id ASC").Find(&rows).Error
+	return rows, err
+}
+
 func DeleteSavedMeal(ctx context.Context, id uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		var sm SavedMeal

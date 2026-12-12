@@ -47,12 +47,26 @@ export const appRoutes: RouteRecordRaw[] = [
         path: "/",
         redirect: { name: "gym" },
     },
-    {
-        path: "/home",
-        name: "home",
-        component: () => import("~/pages/home/index.vue"),
-        meta: { breadcrumb: "Home" },
-    },
+    ...featureRoutes("progress", [
+        {
+            path: "/home",
+            name: "home",
+            component: () => import("~/pages/home/index.vue"),
+            meta: { breadcrumb: "Home", wide: true },
+        },
+        {
+            path: "/progress/setup",
+            name: "progress-setup",
+            component: () => import("~/pages/progress/setup/index.vue"),
+            meta: { breadcrumb: "Progress setup", backTo: "home" },
+        },
+        {
+            path: "/progress/history",
+            name: "progress-history",
+            component: () => import("~/pages/progress/history/index.vue"),
+            meta: { breadcrumb: "Progress history", backTo: "home" },
+        },
+    ]),
     ...featureRoutes("diet", [{
         path: "/diet",
         name: "diet",

@@ -1,5 +1,5 @@
 import type { PlateSetup, SetSide } from "~/api/workout/types";
-import { platesOfSet, type PlateCounts } from "./plates";
+import { platesOfSet, type PlateCounts } from "~/shared/plates/plates";
 import { pairSets, sideSet, type SidedSet } from "./unilateral";
 import { getWeightProgression, type WeightProgression } from "./weightProgression";
 
