@@ -12,8 +12,6 @@ export const api = axios.create({
     timeout: 10000,
 });
 
-export const apiClient = api;
-
 export const apiGET = async <T = unknown>(url: string, config?: AxiosRequestConfig): Promise<T> => {
     const response = await api.get<T>(url, config);
     return response.data as T;

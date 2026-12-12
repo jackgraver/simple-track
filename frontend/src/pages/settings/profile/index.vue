@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import axios from 'axios';
+import { getApiErrorMessage } from '~/api/httpError';
 import { computed, ref, watch } from 'vue';
 import { Button, Card, ErrorState, Page, Skeleton, useDelayedFlag } from '~/shared/ui';
 import { useProfile, useSaveProfile } from '~/api/tracking/queries';
@@ -36,11 +36,7 @@ async function save() {
         });
         toast.push('Profile saved', 'success');
     } catch (err: unknown) {
-        const msg =
-            axios.isAxiosError(err) && typeof err.response?.data === 'object'
-                ? String((err.response.data as { error?: string }).error ?? '')
-                : '';
-        toast.push(msg || 'Could not save profile', 'error');
+        toast.push(getApiErrorMessage(err, 'Could not save profile'), 'error');
     }
 }
 </script>

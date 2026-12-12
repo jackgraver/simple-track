@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { searchListKeys } from "~/shared/searchListKeys";
+import { searchListKeys } from "~/api/search/keys";
 import { Check, ChevronDown, Plus } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import type { Component } from "vue";
-import { apiClient } from "~/api/client";
+import { searchRoute } from "~/api/search/endpoints";
 import { SEARCH_LIMIT, SEARCH_MAX_LIMIT, SLOW_RESULTS_CLASS, searchParams, useServerSearch } from "~/composables/useServerSearch";
 import { usePickedFlash } from "~/composables/usePickedFlash";
 import { useListNavigation } from "~/composables/useListNavigation";
@@ -51,16 +51,12 @@ const { data, isPending, isError, error, refetch, isSlow, isSearching, q } = use
     key: () => searchListKeys.search(requestPath.value),
     text: search,
     enabled: () => !!props.route,
-    fetch: async (query, signal) => {
-        const res = await apiClient.get<unknown>(requestPath.value, {
-            params: searchParams({
-                q: query,
-                limit: query ? SEARCH_LIMIT : SEARCH_MAX_LIMIT,
-            }),
+    fetch: (query, signal) =>
+        searchRoute(
+            requestPath.value,
+            searchParams({ q: query, limit: query ? SEARCH_LIMIT : SEARCH_MAX_LIMIT }),
             signal,
-        });
-        return res.data;
-    },
+        ),
 });
 
 type Row = { id?: number; ID?: number; name?: string; score?: number; entry_kind?: string };

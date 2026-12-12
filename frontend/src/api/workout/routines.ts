@@ -20,7 +20,7 @@ import {
     updateBlock,
     type ProgramsData,
 } from "~/api/workout/routinePatches";
-import { searchListKeys } from "~/shared/searchListKeys";
+import { searchListKeys } from "~/api/search/keys";
 import type { BlockType, Exercise, ExerciseLoadType, MachineSetting, PlanBlock, WorkoutPlan } from "~/types/workout";
 
 /**

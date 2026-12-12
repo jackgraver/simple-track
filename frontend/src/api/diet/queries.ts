@@ -58,7 +58,7 @@ import { newClientId } from '~/api/ids';
 import { dateToOffset } from '~/api/workout/dates';
 import { useOptimisticMutation, type CachePatch, type ReconcileHelpers } from '~/api/optimistic';
 import { toast } from '~/composables/toast/useToast';
-import { searchListKeys } from '~/shared/searchListKeys';
+import { searchListKeys } from '~/api/search/keys';
 import { parseDietDayOffsetQuery, withDietDayOffsetQuery, ymdForDayOffset } from '~/utils/dateUtil';
 import type { Food, Meal, SavedMeal } from '~/types/diet';
 
