@@ -1,4 +1,4 @@
-import type { SetSide } from "~/types/workout";
+import type { SetSide } from "~/api/workout/types";
 import { hasSides, type SidedSet } from "./unilateral";
 
 /** Reps a draft starts on when there is nothing to copy them from. */

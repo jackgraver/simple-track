@@ -34,13 +34,15 @@ function deferred<T>() {
     return { promise, resolve, reject };
 }
 
+const notFound = () => new AxiosError("fail", "ERR_BAD_REQUEST", undefined, undefined, { status: 404 } as AxiosResponse);
+
 const flush = () => new Promise((r) => setTimeout(r, 10));
 
 let scope: EffectScope;
 let qc: QueryClient;
 let pending: ReturnType<typeof deferred<Row>>[];
 
-function useAdd(opts: { durable?: boolean; onFailure?: "mark" | "rollback"; qc?: QueryClient } = {}) {
+function useAdd(opts: { durable?: boolean; onFailure?: "mark" | "rollback"; qc?: QueryClient; gone?: boolean } = {}) {
     return scope.run(() =>
         useOptimisticMutation<Vars, Row>({
             mutationKey: KEY,
@@ -53,6 +55,7 @@ function useAdd(opts: { durable?: boolean; onFailure?: "mark" | "rollback"; qc?:
             queryClient: opts.qc ?? qc,
             durable: opts.durable,
             onFailure: opts.onFailure,
+            ...(opts.gone && { goneMessage: () => "gone" }),
         }),
     )!;
 }
@@ -113,6 +116,26 @@ describe("durable outbox", () => {
         add.dismiss(vars);
         await flush();
         expect(await listOutbox(1)).toHaveLength(0);
+    });
+
+    it("forgets a 'mark' call on a 404 when the hook says its target can be gone", async () => {
+        const add = useAdd({ durable: true, onFailure: "mark", gone: true });
+        add.mutate({ client_id: "a", name: "A" });
+        await flush();
+        pending[0].reject(notFound());
+        await flush();
+        expect(await listOutbox(1)).toHaveLength(0);
+        expect(qc.getMutationCache().findAll({ status: "error" })).toEqual([]);
+        expect(toast.push).toHaveBeenCalledWith("gone", "info");
+    });
+
+    it("keeps a failed 'mark' entry on a 404 without goneMessage", async () => {
+        const add = useAdd({ durable: true, onFailure: "mark" });
+        add.mutate({ client_id: "a", name: "A" });
+        await flush();
+        pending[0].reject(notFound());
+        await flush();
+        expect(await listOutbox(1)).toHaveLength(1);
     });
 
     it("keeps the original seq when a failed call is retried", async () => {

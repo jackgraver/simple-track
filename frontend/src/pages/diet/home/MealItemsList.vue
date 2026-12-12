@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { ChevronDown, ChevronRight } from "lucide-vue-next";
-import type { Meal } from "~/types/diet";
+import type { Meal } from "~/api/diet/types";
 import { List, ListRow } from "~/shared/ui";
 import { blockMacros, mealItemsToDisplayBlocks, type MealItemWithIndex } from "~/utils/mealItemGroups";
 import { formatInt, macroLine, mealMacros } from "./dietDay";

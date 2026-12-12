@@ -6,11 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
-	dietm "be-simpletracker/internal/core/diet/models"
-	diet "be-simpletracker/internal/core/diet/services"
+	diet "be-simpletracker/internal/core/diet"
+	dietm "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/progress/models"
-	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 )
 
@@ -43,10 +43,10 @@ type ChangeItem struct {
 // once, as the action.
 func ListChanges(ctx context.Context, from, to models.Day) ([]ChangeItem, error) {
 	if to.Before(from) {
-		return nil, common.Invalid("to is before from")
+		return nil, apierr.Invalid("to is before from")
 	}
 	if to.Time().Sub(from.Time()) > maxChangesDays*24*time.Hour {
-		return nil, common.Invalid("range is too long")
+		return nil, apierr.Invalid("range is too long")
 	}
 	settings, err := GetSettings(ctx)
 	if err != nil {

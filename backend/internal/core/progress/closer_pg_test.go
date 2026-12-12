@@ -10,7 +10,7 @@ import (
 	"be-simpletracker/internal/core/progress"
 	"be-simpletracker/internal/core/progress/controller"
 	"be-simpletracker/internal/core/progress/service"
-	"be-simpletracker/internal/core/tracking/weight"
+	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { WaterLog } from "~/api/tracking/types";
-import { useDeleteWater, useWaterLogs } from "~/api/tracking/queries";
+import { useWaterLogs } from "~/api/tracking/queries";
+import { useDeleteWater } from "~/api/tracking/mutations";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { Trash2 } from "lucide-vue-next";
 import { EmptyState, ErrorState, IconButton, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";

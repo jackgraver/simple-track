@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useDeleteHabitTarget, useHabitTargets, useProgressSettings, useSaveHabitTargets } from "~/api/progress/queries";
+import { useHabitTargets, useProgressSettings } from "~/api/progress/queries";
+import { useDeleteHabitTarget, useSaveHabitTargets } from "~/api/progress/mutations";
 import { toast } from "~/composables/toast/useToast";
 import {
     Badge,

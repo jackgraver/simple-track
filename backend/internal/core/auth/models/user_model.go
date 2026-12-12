@@ -3,6 +3,8 @@ package models
 import (
 	"time"
 
+	"be-simpletracker/internal/features"
+
 	"gorm.io/gorm"
 )
 
@@ -21,6 +23,14 @@ type User struct {
 	TokenVersion int64 `json:"-" gorm:"not null;default:1"`
 	// DisabledAt set means the user can't sign in and their tokens are rejected.
 	DisabledAt *time.Time `json:"disabled_at,omitempty"`
+	// FeatureOverrides: where this user's features differ from the defaults (features.All).
+	// Not sent as part of the user; responses carry the resolved list (Features) instead.
+	FeatureOverrides features.Overrides `json:"-" gorm:"type:jsonb;not null;default:'{}'"`
+}
+
+// Features is the user's resolved feature set.
+func (u User) Features() features.Set {
+	return features.Resolve(u.IsAdmin, u.FeatureOverrides)
 }
 
 // InitialTokenVersion is the token_version a new user starts with (the column default).

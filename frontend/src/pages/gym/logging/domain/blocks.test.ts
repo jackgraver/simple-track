@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LogBlock } from "~/api/workout/api";
+import type { LogBlock } from "~/api/workout/types";
 import {
     blockDetail,
     blockName,

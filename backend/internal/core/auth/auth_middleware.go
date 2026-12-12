@@ -6,8 +6,8 @@ import (
 	"net/http"
 
 	"be-simpletracker/internal/core/auth/models"
-	authrepo "be-simpletracker/internal/core/auth/repository"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
@@ -24,8 +24,14 @@ var (
 	errDevUserNotFound = invalidToken("DEV_AUTH_USER not found (run cmd/devuser)")
 )
 
-// AuthMiddleware validates the JWT stored in the httpOnly auth_token cookie from the SPA and
-// puts the signed-in user on the request context (read it with UserID / MustUser).
+// AuthMiddleware is Gate for core routes (auth's own /auth/me and /admin).
+func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
+	return Gate(db, features.Core)
+}
+
+// Gate validates the JWT in the httpOnly auth_token cookie, puts the signed-in user on the
+// request context (UserID / MustUser) and refuses the route when feature is off for them.
+// module.Mount puts it in front of each module's group.
 //
 // Every request loads the user row by primary key, so a disabled user, a bumped
 // token_version or a removed admin flag takes effect on the next request. Missing or
@@ -35,7 +41,10 @@ var (
 // still begins lazily: a handler that does external work before touching the database (media
 // lookups) doesn't hold a connection meanwhile. The user then becomes the transaction's
 // identity (app.user_id, app.is_admin) through database.SetIdentity.
-func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
+func Gate(db *gorm.DB, feature features.Key) gin.HandlerFunc {
+	if _, ok := features.Lookup(feature); !ok && feature != features.Core {
+		panic("auth.Gate: unknown feature " + string(feature))
+	}
 	return func(c *gin.Context) {
 		lookup := database.WithDB(c.Request.Context(), db)
 		if crossSiteWrite(c.Request) {
@@ -54,7 +63,7 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 				rejectSession(c, err)
 				return
 			}
-			if !setRequestUser(c, user) {
+			if !admit(c, user, feature) {
 				return
 			}
 			// Every `dev api` call takes this path, so debug, not warn. The backend refuses
@@ -82,12 +91,39 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
-		if !setRequestUser(c, user) {
+		if !admit(c, user, feature) {
 			return
 		}
 		c.Next()
 	}
 }
+
+// admit answers and returns false when the user can't have the route.
+func admit(c *gin.Context, user models.User, key features.Key) bool {
+	if !setRequestUser(c, user) {
+		return false
+	}
+	c.Header(FeaturesHeader, MustUser(c).Features.Fingerprint())
+	if !MustUser(c).Features.Has(key) {
+		logx.EventFrom(c).Step("auth.feature_disabled")
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+			"error":   "This feature isn't enabled for your account",
+			"code":    FeatureDisabledCode,
+			"feature": key,
+		})
+		return false
+	}
+	return true
+}
+
+// FeatureDisabledCode is the `code` of a 403 for a route whose feature is off for the user. The
+// SPA re-reads /auth/me when it sees it, so a feature switched off mid-session drops out of the UI.
+const FeatureDisabledCode = "feature_disabled"
+
+// FeaturesHeader carries the user's enabled features (features.Set.Fingerprint) on every
+// authenticated response. The SPA compares it with the list it got from /auth/me and re-reads
+// that on a mismatch, so a feature switched on or off shows without a reload, in every tab.
+const FeaturesHeader = "X-Features"
 
 // OutsideRequestTx runs the rest of the route on the pool, without the request transaction. For
 // /auth/login and /auth/register: there is no user yet, `users` has no row-level security, and
@@ -122,7 +158,7 @@ func resolveTokenUser(ctx context.Context, claims *Claims) (models.User, error) 
 	if claims.UID == 0 {
 		return models.User{}, errNoUID
 	}
-	user, err := authrepo.FindUserByID(ctx, claims.UID)
+	user, err := FindUserByID(ctx, claims.UID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return models.User{}, errUserGone
@@ -149,6 +185,7 @@ func setRequestUser(c *gin.Context, user models.User) bool {
 		ID:       user.ID,
 		Username: user.Username,
 		IsAdmin:  user.IsAdmin,
+		Features: user.Features(),
 	}))
 	logx.EventFrom(c).SetUser(user.ID, user.Username, user.IsAdmin)
 	// Kept for handlers that still read the gin key; new code uses UserID(ctx).

@@ -1,20 +1,6 @@
 package main
 
 import (
-	"be-simpletracker/internal/core/auth"
-	diet "be-simpletracker/internal/core/diet"
-	media "be-simpletracker/internal/core/media"
-	money "be-simpletracker/internal/core/money"
-	"be-simpletracker/internal/core/progress"
-	tracking "be-simpletracker/internal/core/tracking"
-	workout "be-simpletracker/internal/core/workout"
-	"be-simpletracker/internal/database"
-	"be-simpletracker/internal/e2e"
-	"be-simpletracker/internal/env"
-	"be-simpletracker/internal/logx"
-	"be-simpletracker/internal/migrate"
-	"be-simpletracker/internal/utils"
-	"be-simpletracker/migrations"
 	"context"
 	"fmt"
 	"log"
@@ -23,6 +9,28 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"be-simpletracker/internal/api/benchmark"
+	"be-simpletracker/internal/core/auth"
+	diet "be-simpletracker/internal/core/diet"
+	"be-simpletracker/internal/core/diet/grocery"
+	"be-simpletracker/internal/core/diet/water"
+	media "be-simpletracker/internal/core/media"
+	money "be-simpletracker/internal/core/money"
+	"be-simpletracker/internal/core/progress"
+	workout "be-simpletracker/internal/core/workout"
+	"be-simpletracker/internal/core/workout/missed"
+	"be-simpletracker/internal/core/workout/profile"
+	"be-simpletracker/internal/core/workout/steps"
+	"be-simpletracker/internal/core/workout/weight"
+	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/e2e"
+	"be-simpletracker/internal/env"
+	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/logx"
+	"be-simpletracker/internal/migrate"
+	"be-simpletracker/internal/module"
+	"be-simpletracker/migrations"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -54,7 +62,7 @@ func main() {
 	router.Use(corsMiddleware(env.SliceOr("CORS_ORIGINS", ",", nil)))
 
 	if !env.IsProduction() {
-		router.Use(utils.BenchmarkMiddleware(router))
+		router.Use(benchmark.Middleware(router))
 	}
 
 	trustedProxies := env.SliceOr("TRUSTED_PROXIES", ",", nil)
@@ -92,6 +100,7 @@ func main() {
 	defer stop()
 	// Pool pressure (connection waits) shows up here; quiet at debug level unless requests blocked.
 	go database.LogPoolStats(ctx, db, time.Minute)
+	go progress.RunCloser(ctx, db, time.Duration(max(1, env.IntOr("PROGRESS_CLOSE_INTERVAL_MINUTES", int(progress.DefaultCloseInterval/time.Minute))))*time.Minute)
 	go progress.RunCloser(ctx, db, time.Duration(max(1, env.IntOr("PROGRESS_CLOSE_INTERVAL_MINUTES", int(progress.DefaultCloseInterval/time.Minute))))*time.Minute)
 	// After the first signal, restore default handling so a second Ctrl-C/SIGTERM kills at once.
 	go func() { <-ctx.Done(); stop() }()
@@ -137,21 +146,18 @@ func checkSchema(db *gorm.DB) error {
 func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 	auth.RegisterRoutes(router, db)
 
-	authMW := auth.AuthMiddleware(db)
-
-	diet.RegisterRoutes(router, authMW)
-
-	workout.RegisterRoutes(router, authMW)
-
-	trackingHandler := tracking.NewHandler()
-	trackingHandler.RegisterRoutes(router, authMW)
-
-	moneyHandler := money.NewHandler()
-	moneyHandler.RegisterRoutes(router, authMW)
-
-	mediaHandler := media.NewHandler()
-	mediaHandler.RegisterRoutes(router, authMW)
-
-	progressHandler := progress.NewHandler()
-	progressHandler.RegisterRoutes(router, authMW)
+	gate := func(key features.Key) gin.HandlerFunc { return auth.Gate(db, key) }
+	module.Mount(router, gate,
+		module.Module{Prefix: "/workout", Feature: features.Core, Register: workout.Register},
+		module.Module{Prefix: "/tracking/weight", Feature: features.Core, Register: weight.Register},
+		module.Module{Prefix: "/tracking/steps", Feature: features.Core, Register: steps.Register},
+		module.Module{Prefix: "/tracking/profile", Feature: features.Core, Register: profile.Register},
+		module.Module{Prefix: "/tracking/missed", Feature: features.Core, Register: missed.Register},
+		module.Module{Prefix: "/diet", Feature: features.Diet, Register: diet.Register},
+		module.Module{Prefix: "/tracking/water", Feature: features.Diet, Register: water.Register},
+		module.Module{Prefix: "/tracking/grocery", Feature: features.Diet, Register: grocery.Register},
+		module.Module{Prefix: "/money", Feature: features.Finances, Register: money.Register},
+		module.Module{Prefix: "/media", Feature: features.Media, Register: media.Register},
+		module.Module{Prefix: "/progress", Feature: features.Progress, Register: progress.Register},
+	)
 }

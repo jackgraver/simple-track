@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import axios from "axios";
+import { getApiErrorMessage } from "~/api/httpError";
 import { computed, ref, watch } from "vue";
 import type { DrinkSizePreset } from "~/api/tracking/types";
+import { useDrinkSizePresets } from "~/api/tracking/queries";
 import {
     useCreateDrinkSizePreset,
     useDeleteDrinkSizePreset,
-    useDrinkSizePresets,
     useUpdateDrinkSizePreset,
-} from "~/api/tracking/queries";
+} from "~/api/tracking/mutations";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
@@ -102,7 +102,7 @@ async function createPreset() {
         newName.value = "";
         newAmount.value = "";
     } catch (err: unknown) {
-        toast.push(axiosMsg(err), "error");
+        toast.push(getApiErrorMessage(err, "Couldn’t add the size"), "error");
     }
 }
 
@@ -136,7 +136,7 @@ async function saveEdit() {
         toast.push("Updated", "success");
         editingId.value = null;
     } catch (err: unknown) {
-        toast.push(axiosMsg(err), "error");
+        toast.push(getApiErrorMessage(err, "Couldn’t update the size"), "error");
     }
 }
 
@@ -154,23 +154,10 @@ async function removePreset(id: number) {
         toast.push("Deleted", "success");
         if (editingId.value === id) editingId.value = null;
     } catch (err: unknown) {
-        toast.push(axiosMsg(err), "error");
+        toast.push(getApiErrorMessage(err, "Couldn’t delete the size"), "error");
     }
 }
 
-function axiosMsg(err: unknown): string {
-    if (
-        axios.isAxiosError(err) &&
-        err.response?.data &&
-        typeof err.response.data === "object" &&
-        "error" in err.response.data
-    ) {
-        const e0 = (err.response.data as { error?: string }).error;
-        if (e0) return e0;
-    }
-    if (err instanceof Error) return err.message;
-    return "Request failed";
-}
 
 function displayAmountLabel(amountOz: number): string {
     const f = formatVolumeFromOz(amountOz);

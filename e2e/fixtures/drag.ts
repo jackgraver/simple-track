@@ -38,3 +38,19 @@ export async function dragReorder(page: Page, item: Locator, target: Locator, to
     await page.mouse.up();
   }
 }
+
+type Point = { x: number; y: number };
+
+/** A one-finger swipe in frame-sized steps (raw CDP touch events, as above). */
+export async function touchSwipe(page: Page, start: Point, end: Point, steps = 10) {
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+  for (let i = 1; i <= steps; i++) {
+    const at = { x: start.x + ((end.x - start.x) * i) / steps, y: start.y + ((end.y - start.y) * i) / steps };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at] });
+    await frame();
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}

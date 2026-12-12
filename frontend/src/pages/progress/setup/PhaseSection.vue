@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { activePhase, useEndPhase, usePhases, useStartPhase } from "~/api/progress/queries";
+import { activePhase, usePhases } from "~/api/progress/queries";
+import { useEndPhase, useStartPhase } from "~/api/progress/mutations";
 import type { Phase, PhaseInput } from "~/api/progress/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";

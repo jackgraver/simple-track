@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { SavedMeal } from "~/types/diet";
+import type { SavedMeal } from "~/api/diet/types";
 import SimpleMacros from "~/shared/SimpleMacros.vue";
 import { itemsMacros } from "../domain/mealCard";
 

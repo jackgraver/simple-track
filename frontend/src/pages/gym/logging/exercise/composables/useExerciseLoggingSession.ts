@@ -21,8 +21,8 @@ import {
     useSaveExerciseNotes,
     useSetIntents,
     useUpdateSet,
-} from "~/api/workout/queries";
-import { deriveSetRows, planSetRetry, type SetFields } from "~/api/workout/setsCache";
+} from "~/api/workout/mutations/sets";
+import { deriveSetRows, planSetRetry, type SetFields } from "~/api/workout/cache/sets";
 import { initialWeight } from "../domain/loggedSetDefaults";
 import { initialReps, setBeforeDraft } from "../domain/initialReps";
 import {
@@ -38,7 +38,7 @@ import {
     weightStepFor,
 } from "~/shared/plates/plates";
 import { getWeightProgression, type WeightProgression } from "../domain/weightProgression";
-import type { SetSide } from "~/types/workout";
+import type { SetSide } from "~/api/workout/types";
 import { sideStarts } from "../domain/sideStarts";
 import {
     carriedSideWeight,
@@ -138,9 +138,9 @@ export function useExerciseLoggingSession(options: {
     const intents = useSetIntents();
 
     /**
-     * The day this page reads and writes. A computed over the route offset only, so it is fixed when
-     * the page opens (it stays on that day past midnight, like the day query's key). Each action
-     * copies it into its mutation variables, and the server reads it as its own local calendar day.
+     * The day this page reads and writes: the route offset on the gym day, which rolls over at 4 a.m.
+     * (dates.ts). Each action copies it into its mutation variables, and the server reads it as its
+     * own local calendar day.
      */
     const date = computed(() => offsetToDate(offset.value));
 

@@ -11,28 +11,6 @@ const SAME_IN_BOTH_THEMES = ["on-solid", "on-primary", "avatar-a", "avatar-b"];
 
 const TONES = ["accent", "success", "warn", "danger", "info"];
 
-// Below 4.5:1 today: tone text on its *-soft tint. Each entry is the floor it may not drop below;
-// fix the token, then delete the entry (the test fails once a pair reaches 4.5).
-const KNOWN_GAPS: Record<string, number> = {
-    "dark accent on accent-soft/surface-2": 4.1,
-    "dark danger on danger-soft/surface": 4.2,
-    "dark danger on danger-soft/surface-2": 3.9,
-    "light accent on accent-soft/canvas": 4.1,
-    "light accent on accent-soft/surface": 4.4,
-    "light success on success-soft/canvas": 3.2,
-    "light success on success-soft/surface": 3.4,
-    "light success on success-soft/surface-2": 3.6,
-    "light warn on warn-soft/canvas": 2.6,
-    "light warn on warn-soft/surface": 2.8,
-    "light warn on warn-soft/surface-2": 3.0,
-    "light danger on danger-soft/canvas": 3.6,
-    "light danger on danger-soft/surface": 3.9,
-    "light danger on danger-soft/surface-2": 4.1,
-    "light info on info-soft/canvas": 3.3,
-    "light info on info-soft/surface": 3.5,
-    "light info on info-soft/surface-2": 3.7,
-};
-
 const PAIRS: [fg: string, bg: string, min: number][] = [
     ...["canvas", "surface", "surface-2", "surface-3"].map((bg): [string, string, number] => ["fg", bg, 4.5]),
     ...["canvas", "surface", "surface-2"].map((bg): [string, string, number] => ["fg-muted", bg, 4.5]),
@@ -45,7 +23,7 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
 describe.each([
     ["dark", dark],
     ["light", light],
-])("%s theme", (theme, vars) => {
+])("%s theme", (_theme, vars) => {
     const color = (name: string): Rgba => {
         const [top, bottom] = name.split("/");
         const c = parseColor(resolve(vars[`--color-${top}`], vars));
@@ -57,11 +35,7 @@ describe.each([
     });
 
     it.each(PAIRS)("%s on %s reaches %s:1", (fg, bg, min) => {
-        const ratio = contrast(color(fg), color(bg));
-        const gap = KNOWN_GAPS[`${theme} ${fg} on ${bg}`];
-        if (gap === undefined) return expect(ratio).toBeGreaterThanOrEqual(min);
-        expect(ratio, "known gap got worse").toBeGreaterThanOrEqual(gap);
-        expect(ratio, "known gap is fixed: delete it from KNOWN_GAPS").toBeLessThan(min);
+        expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(min);
     });
 });
 

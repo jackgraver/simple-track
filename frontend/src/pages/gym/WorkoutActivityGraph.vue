@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from "vue";
 import { useRouter } from "vue-router";
-import {
-    ROLLING_YEAR_ACTIVITY,
-    useWorkoutActivity,
-    type WorkoutActivityQueryOpts,
-} from "~/api/workout/queries";
+import { ROLLING_YEAR_ACTIVITY, useWorkoutActivity } from "~/api/workout/queries";
+import type { WorkoutActivityOpts } from "~/api/workout/types";
 import { ErrorState, SegmentedControl, Skeleton, useDelayedFlag } from "~/shared/ui";
 import { formatDateLong, withDietDayOffsetQuery } from "~/utils/dateUtil";
 
@@ -16,7 +13,7 @@ type ViewMode = "year" | "weeks52";
 const viewMode = ref<ViewMode>("weeks52");
 const scrollContainer = ref<HTMLElement | null>(null);
 
-const activityOpts = computed<WorkoutActivityQueryOpts>(() => {
+const activityOpts = computed<WorkoutActivityOpts>(() => {
     if (viewMode.value === "year") {
         return { mode: "year", weeks: null, days: null };
     }

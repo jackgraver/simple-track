@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/progress/models"
-	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -33,11 +33,11 @@ func ListHabitTargets(ctx context.Context) ([]models.HabitTarget, error) {
 func SaveHabitTargets(ctx context.Context, in HabitTargetInput) (*models.HabitTarget, error) {
 	for _, v := range []*int{in.StepsPerDay, in.CardioMinutesPerWeek} {
 		if v != nil && (*v < 0 || *v > 100000) {
-			return nil, common.Invalid("targets must be between 0 and 100000")
+			return nil, apierr.Invalid("targets must be between 0 and 100000")
 		}
 	}
 	if in.SessionsPerWeek != nil && (*in.SessionsPerWeek < 0 || *in.SessionsPerWeek > 14) {
-		return nil, common.Invalid("sessions_per_week must be between 0 and 14")
+		return nil, apierr.Invalid("sessions_per_week must be between 0 and 14")
 	}
 	from := in.EffectiveFrom
 	if from == nil {

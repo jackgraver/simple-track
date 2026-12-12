@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"be-simpletracker/internal/core/media/models"
+	"be-simpletracker/internal/core/media/mediatype"
 )
 
 var (
@@ -120,7 +120,7 @@ const maxResults = 8
 
 // Search returns candidate matches for a title. Results may be partial
 // (e.g. no creator for TMDB); call Details on the chosen one.
-func (s *Service) Search(ctx context.Context, mediaType models.MediaType, query string) ([]Result, error) {
+func (s *Service) Search(ctx context.Context, mediaType mediatype.Type, query string) ([]Result, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return []Result{}, nil
@@ -130,19 +130,19 @@ func (s *Service) Search(ctx context.Context, mediaType models.MediaType, query 
 		err     error
 	)
 	switch mediaType {
-	case models.MediaTypeMovie:
+	case mediatype.Movie:
 		results, err = s.tmdbSearch(ctx, "movie", query)
-	case models.MediaTypeTV:
+	case mediatype.TV:
 		results, err = s.tmdbSearch(ctx, "tv", query)
-	case models.MediaTypeBook:
+	case mediatype.Book:
 		results, err = s.openLibrarySearch(ctx, query)
-	case models.MediaTypeAnime:
+	case mediatype.Anime:
 		results, err = s.aniListSearch(ctx, "ANIME", query)
-	case models.MediaTypeComic:
+	case mediatype.Comic:
 		results, err = s.aniListSearch(ctx, "MANGA", query)
-	case models.MediaTypeAlbum:
+	case mediatype.Album:
 		results, err = s.iTunesSearch(ctx, "album", query)
-	case models.MediaTypePodcast:
+	case mediatype.Podcast:
 		results, err = s.iTunesSearch(ctx, "podcast", query)
 	default:
 		return nil, fmt.Errorf("%w: %s", ErrUnsupported, mediaType)

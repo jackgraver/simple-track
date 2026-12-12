@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive } from "vue";
-import { createContributionType, setContributionRoom, updateContributionType } from "~/api/money/api";
-import { useMoneyMutation } from "~/api/money/queries";
+import { useSaveContributionType } from "~/api/money/mutations";
 import type { ContributionRoomSettings, ContributionType, ContributionTypeRules } from "~/api/money/types";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Checkbox, Field, Input, Select } from "~/shared/ui";
@@ -68,26 +67,16 @@ function room(): ContributionRoomSettings {
     };
 }
 
-const mutation = useMoneyMutation(
-    async (payload: { rules: ContributionTypeRules; room: ContributionRoomSettings }) => {
-        if (!existing) {
-            await createContributionType({ ...payload.rules, ...payload.room });
-            return;
-        }
-        if (canEditRules) await updateContributionType(existing.ID, payload.rules);
-        await setContributionRoom(existing.ID, payload.room);
-    },
-    "Failed to save",
-);
+const mutation = useSaveContributionType();
 
 async function submit() {
     if (!form.name.trim() || mutation.isPending.value) return;
     try {
-        await mutation.mutateAsync({ rules: rules(), room: room() });
+        await mutation.mutateAsync({ id: existing?.ID ?? null, canEditRules, rules: rules(), room: room() });
         toast.push(!existing ? "Account type added" : canEditRules ? "Rules saved" : "Room saved", "success");
         props.onResolve?.(true);
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 </script>

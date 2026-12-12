@@ -9,6 +9,7 @@ import { preloadRouteChunks } from "~/router/preloadChunks";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { ChevronRight } from "lucide-vue-next";
 import { Card } from "~/shared/ui";
+import { hasFeature } from "~/composables/auth/features";
 import TodayCard from "./TodayCard.vue";
 import WeekStrip from "./WeekStrip.vue";
 import { useGymWeek } from "./useGymWeek";
@@ -52,7 +53,7 @@ onMounted(() =>
 <template>
     <WeekStrip :week="week" :offset="offset" @update:offset="setOffset" />
     <TodayCard :offset="shownOffset" :week="shownWeek" />
-    <Card to="/home" padding="sm">
+    <Card v-if="hasFeature('progress')" to="/home" padding="sm">
         <div class="flex items-center gap-3">
             <span class="flex min-w-0 flex-1 flex-col">
                 <span class="text-base font-medium text-fg lg:text-sm">Progress</span>

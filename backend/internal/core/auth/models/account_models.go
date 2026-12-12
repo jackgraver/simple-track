@@ -52,4 +52,5 @@ const (
 	EventSetupLinkRejected    = "setup_link_rejected"
 	EventPasswordChanged      = "password_changed"
 	EventPasswordChangeFailed = "password_change_failed"
+	EventFeatureChanged       = "feature_changed" // detail: <feature>:on, :off or :default
 )

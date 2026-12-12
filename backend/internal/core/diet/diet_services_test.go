@@ -1,0 +1,443 @@
+package diet_test
+
+import (
+	"testing"
+
+	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/core/diet"
+	"be-simpletracker/internal/core/diet/testutil"
+	"be-simpletracker/internal/search"
+)
+
+func TestMealPlanToday_returnsDayAndTotals(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Rice", testutil.DefaultMacros())
+	meal := testutil.SeedMeal(t, db, "Lunch", food.ID, 1)
+	testutil.SeedDayLog(t, db, day.ID, meal.ID)
+
+	gotDay, tot, err := diet.MealPlanToday(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotDay.ID == 0 || tot.Calories != 100 {
+		t.Fatalf("day %+v totals %+v", gotDay, tot)
+	}
+}
+
+func TestMealPlanWeek_andMonth(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	week, err := diet.MealPlanWeek(ctx)
+	if err != nil || len(week) == 0 {
+		t.Fatalf("week %+v err %v", week, err)
+	}
+	days, start, end, month, err := diet.MealPlanMonth(ctx, 0)
+	if err != nil || len(days) == 0 || month == 0 || !start.Before(end) {
+		t.Fatalf("month days=%d start=%v end=%v month=%v err=%v", len(days), start, end, month, err)
+	}
+}
+
+func TestMonthPlannedSummary(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Carrot", testutil.DefaultMacros())
+	meal := testutil.SeedMeal(t, db, "Side", food.ID, 1)
+	testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
+	counts, err := diet.MonthPlannedSummary(ctx, 0)
+	if err != nil || len(counts) == 0 {
+		t.Fatalf("counts %+v err %v", counts, err)
+	}
+	found := false
+	for _, c := range counts {
+		if c > 0 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected planned count in month summary")
+	}
+}
+
+func TestMealPlanDay_andGoalsToday(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "Goals")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	gotDay, tot, err := diet.MealPlanDay(ctx, day.ID)
+	if err != nil || gotDay.ID != day.ID {
+		t.Fatalf("day %+v err %v", gotDay, err)
+	}
+	if tot.Calories != 0 {
+		t.Fatalf("expected zero totals, got %+v", tot)
+	}
+	goals, err := diet.GoalsToday(ctx)
+	if err != nil || goals.Name != "Goals" {
+		t.Fatalf("goals %+v err %v", goals, err)
+	}
+}
+
+func TestDayWithTotalsHelpers(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Nuts", testutil.DefaultMacros())
+	meal := testutil.SeedMeal(t, db, "Snack", food.ID, 1)
+	testutil.SeedDayLog(t, db, day.ID, meal.ID)
+
+	byID, err := diet.DayWithTotalsByID(ctx, int(day.ID))
+	if err != nil || byID.Totals.Calories != 100 {
+		t.Fatalf("byID %+v err %v", byID, err)
+	}
+	loaded, err := diet.MealPlanDayByID(ctx, int(day.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrap := diet.DayWithTotalsForDay(ctx, loaded)
+	if wrap.Totals.Calories != 100 {
+		t.Fatalf("wrap %+v", wrap)
+	}
+	reloaded, err := diet.ReloadDayWithTotals(ctx, loaded)
+	if err != nil || reloaded.Totals.Calories != 100 {
+		t.Fatalf("reloaded %+v err %v", reloaded, err)
+	}
+}
+
+func TestFindMealPlanDayByRowIDOrToday(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	byID, err := diet.FindMealPlanDayByRowIDOrToday(ctx, day.ID)
+	if err != nil || byID.ID != day.ID {
+		t.Fatalf("byID %+v err %v", byID, err)
+	}
+	today, err := diet.FindMealPlanDayByRowIDOrToday(ctx, 0)
+	if err != nil || today.ID == 0 {
+		t.Fatalf("today %+v err %v", today, err)
+	}
+}
+
+func TestFoodAndCompositeServices(t *testing.T) {
+	ctx := testutil.Ctx(testutil.SetupTestDB(t))
+	created, err := diet.CreateFood(ctx, &diet.Food{
+		Name: "Broccoli", ServingType: "g", ServingAmount: 100, Calories: 34,
+	}, nil)
+	if err != nil || created.ID == 0 {
+		t.Fatalf("food %+v err %v", created, err)
+	}
+	all, err := diet.AllFoods(ctx, nil)
+	if err != nil || len(all) != 1 {
+		t.Fatalf("all %+v err %v", all, err)
+	}
+	picker, err := diet.AllFoodsForPicker(ctx, search.Query{})
+	if err != nil || len(picker) != 1 {
+		t.Fatalf("picker %+v err %v", picker, err)
+	}
+	cfID, err := diet.CreateCompositeFood(ctx, &diet.CompositeFood{
+		Name: "Mix",
+		Items: []diet.CompositeFoodItem{{
+			FoodID: created.ID,
+			Amount: 1,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cf, err := diet.CompositeFoodByID(ctx, cfID)
+	if err != nil || cf.Name != "Mix" {
+		t.Fatalf("cf %+v err %v", cf, err)
+	}
+	composites, err := diet.AllCompositeFoods(ctx, search.Query{})
+	if err != nil || len(composites) != 1 {
+		t.Fatalf("composites %+v err %v", composites, err)
+	}
+}
+
+func TestMealAndLoggingServices(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Potato", testutil.DefaultMacros())
+	mealID, err := diet.CreateMeal(ctx, &diet.Meal{
+		Name:  "Baked",
+		Items: []diet.MealItem{{FoodID: food.ID, Amount: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := diet.CreateDayMeal(ctx, &diet.DayLog{DayID: day.ID, MealID: mealID}); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := diet.DayLogExistsForMeal(ctx, day.ID, mealID)
+	if err != nil || !ok {
+		t.Fatalf("exists %v err %v", ok, err)
+	}
+	meal, err := diet.MealByID(ctx, mealID)
+	if err != nil || meal.Name != "Baked" {
+		t.Fatalf("meal %+v err %v", meal, err)
+	}
+	meals, err := diet.AllMeals(ctx, nil)
+	if err != nil || len(meals) != 1 {
+		t.Fatalf("meals %+v err %v", meals, err)
+	}
+	tot := diet.CalculateTotals(ctx, day.ID)
+	if tot.Calories != 100 {
+		t.Fatalf("tot %+v", tot)
+	}
+}
+
+func TestSavedMealServices(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Avocado", testutil.DefaultMacros())
+	smID, err := diet.CreateSavedMeal(ctx, &diet.SavedMeal{
+		Name:  "Avocado Toast",
+		Items: []diet.SavedMealItem{{FoodID: food.ID, Amount: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	meal := testutil.SeedMeal(t, db, "Toast", food.ID, 1)
+	testutil.SeedPlannedFromSaved(t, db, day.ID, meal.ID, smID)
+	info, err := diet.SavedMealPlannedUsageInfo(ctx, smID)
+	if err != nil || info.ReferenceCount != 1 {
+		t.Fatalf("info %+v err %v", info, err)
+	}
+	all, err := diet.AllSavedMeals(ctx, search.Query{})
+	if err != nil || len(all) != 1 {
+		t.Fatalf("all %+v err %v", all, err)
+	}
+	if err := diet.ReplaceSavedMeal(ctx, smID, &diet.SavedMeal{
+		Name:  "Updated Toast",
+		Items: []diet.SavedMealItem{{FoodID: food.ID, Amount: 2}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := diet.DeleteSavedMeal(ctx, smID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSavedMealByID(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	food := testutil.SeedFood(t, db, "Cheddar", testutil.DefaultMacros())
+	smID, err := diet.CreateSavedMeal(ctx, &diet.SavedMeal{
+		Name:  "Cheese Snack",
+		Items: []diet.SavedMealItem{{FoodID: food.ID, Amount: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sm, err := diet.SavedMealByID(ctx, smID)
+	if err != nil || sm.Name != "Cheese Snack" {
+		t.Fatalf("sm %+v err %v", sm, err)
+	}
+}
+
+func TestPlannedMealServices(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Chicken Breast", testutil.DefaultMacros())
+	sm := testutil.SeedSavedMeal(t, db, "Meal Prep", food.ID)
+	if err := diet.PlanSavedMeal(ctx, 0, sm.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	day, err := diet.FindMealPlanDay(ctx, testutil.Today())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(day.PlannedMeals) == 0 {
+		loaded, err := diet.MealPlanDayByID(ctx, int(day.ID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(loaded.PlannedMeals) == 0 {
+			t.Fatal("expected planned meal")
+		}
+		ids := make([]uint, len(loaded.PlannedMeals))
+		for i, pm := range loaded.PlannedMeals {
+			ids[i] = pm.ID
+		}
+		if err := diet.ReorderPlannedMeals(ctx, 0, ids); err != nil {
+			t.Fatal(err)
+		}
+		if err := diet.DeletePlannedMeal(ctx, 0, ids[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestSetPlannedMealLogged_andDeleteLoggedMeal(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Cottage Cheese", testutil.DefaultMacros())
+	meal := testutil.SeedMeal(t, db, "Snack", food.ID, 1)
+	testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
+	testutil.SeedDayLog(t, db, day.ID, meal.ID)
+	if err := diet.SetPlannedMealLogged(ctx, day.ID, meal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := diet.DeleteLoggedMeal(ctx, day.ID, meal.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEditAndQuickLogServices(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Protein Bar", testutil.DefaultMacros())
+	oldMeal := testutil.SeedMeal(t, db, "Old", food.ID, 1)
+	testutil.SeedDayLog(t, db, day.ID, oldMeal.ID)
+	if err := diet.EditLoggedMeal(ctx, day.ID, oldMeal.ID, &diet.Meal{
+		Name:  "Edited",
+		Items: []diet.MealItem{{FoodID: food.ID, Amount: 2}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := diet.QuickLogDay(ctx, diet.QuickLogParams{
+		DisplayName: "Shake",
+		FoodRowName: "Shake [ql-42]",
+		Calories:    180,
+		Protein:     25,
+	})
+	if err != nil || result.Totals.Calories == 0 {
+		t.Fatalf("quick log %+v err %v", result, err)
+	}
+}
+
+func TestUpdateDayLogMeal(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Bread", testutil.DefaultMacros())
+	oldMeal := testutil.SeedMeal(t, db, "Old", food.ID, 1)
+	newMeal := testutil.SeedMeal(t, db, "New", food.ID, 1)
+	testutil.SeedDayLog(t, db, day.ID, oldMeal.ID)
+	if err := diet.UpdateDayLogMeal(ctx, day.ID, oldMeal.ID, newMeal.ID); err != nil {
+		t.Fatal(err)
+	}
+	ok, _ := diet.DayLogExistsForMeal(ctx, day.ID, newMeal.ID)
+	if !ok {
+		t.Fatal("expected updated log")
+	}
+}
+
+func TestGetAllPlans_andUpdatePlanMacros(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	testutil.SeedPlan(t, db, "One")
+	testutil.SeedPlan(t, db, "Two")
+	all, err := diet.GetAllPlans(ctx, query.Params{})
+	if err != nil || len(all.Data) != 2 {
+		t.Fatalf("all %+v err %v", all, err)
+	}
+	updated, err := diet.UpdatePlanMacros(ctx, all.Data[0].ID, 2100, 160, 35, 180, 70)
+	if err != nil || updated.Calories != 2100 {
+		t.Fatalf("updated %+v err %v", updated, err)
+	}
+}
+
+func TestUpdatePlanMacrosCreatesPlanSnapshotForTodayForward(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	today := testutil.Today()
+	yesterday := testutil.SeedDay(t, db, today.AddDate(0, 0, -1), plan.ID)
+	todayDay := testutil.SeedDay(t, db, today, plan.ID)
+	tomorrow := testutil.SeedDay(t, db, today.AddDate(0, 0, 1), plan.ID)
+
+	updated, err := diet.UpdatePlanMacros(ctx, plan.ID, 2100, 160, 35, 180, 70)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ID == plan.ID {
+		t.Fatal("expected a new plan snapshot")
+	}
+	if updated.EffectiveFrom == nil {
+		t.Fatal("expected new plan to have an effective date")
+	}
+
+	var oldPlan diet.Plan
+	if err := db.First(&oldPlan, plan.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if oldPlan.Calories != 2000 {
+		t.Fatalf("old plan was mutated: %+v", oldPlan)
+	}
+
+	var days []diet.DietDay
+	if err := db.Order("date ASC").Find(&days).Error; err != nil {
+		t.Fatal(err)
+	}
+	if days[0].ID != yesterday.ID || days[0].PlanID != plan.ID {
+		t.Fatalf("yesterday should keep old plan, got %+v", days[0])
+	}
+	if days[1].ID != todayDay.ID || days[1].PlanID != updated.ID {
+		t.Fatalf("today should use new plan, got %+v", days[1])
+	}
+	if days[2].ID != tomorrow.ID || days[2].PlanID != updated.ID {
+		t.Fatalf("future days should use new plan, got %+v", days[2])
+	}
+}
+
+func TestFindMealPlanDayUsesPlanEffectiveForDate(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+
+	updated, err := diet.UpdatePlanMacros(ctx, plan.ID, 2100, 160, 35, 180, 70)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	yesterday, err := diet.FindMealPlanDay(ctx, testutil.Today().AddDate(0, 0, -1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if yesterday.PlanID != plan.ID {
+		t.Fatalf("missing past day should use old plan, got %d want %d", yesterday.PlanID, plan.ID)
+	}
+
+	tomorrow, err := diet.FindMealPlanDay(ctx, testutil.Today().AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tomorrow.PlanID != updated.ID {
+		t.Fatalf("missing future day should use new plan, got %d want %d", tomorrow.PlanID, updated.ID)
+	}
+}
+
+func TestAllMealDays_andFindMealPlanDay(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	days, err := diet.AllMealDays(ctx)
+	if err != nil || len(days) != 1 {
+		t.Fatalf("days %+v err %v", days, err)
+	}
+	day, err := diet.FindMealPlanDay(ctx, testutil.Today())
+	if err != nil || day.ID == 0 {
+		t.Fatalf("day %+v err %v", day, err)
+	}
+}

@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"be-simpletracker/internal/core/progress/service"
-	"be-simpletracker/internal/core/tracking/weight"
 	workm "be-simpletracker/internal/core/workout/models"
+	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm/clause"

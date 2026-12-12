@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"be-simpletracker/internal/clock"
-	dietm "be-simpletracker/internal/core/diet/models"
-	diet "be-simpletracker/internal/core/diet/services"
+	diet "be-simpletracker/internal/core/diet"
+	dietm "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/core/progress/service"
 	"be-simpletracker/internal/database"

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from "vue";
-import { setBalances } from "~/api/money/api";
-import { useMoneyMutation } from "~/api/money/queries";
+import { useSetBalances } from "~/api/money/mutations";
 import type { Account } from "~/api/money/types";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -39,7 +38,7 @@ function change(account: Account) {
     return diff === 0 ? null : diff;
 }
 
-const mutation = useMoneyMutation(setBalances, "Failed to save balances");
+const mutation = useSetBalances();
 
 async function submit() {
     if (entries.value.length === 0 || mutation.isPending.value) return;
@@ -48,7 +47,7 @@ async function submit() {
         toast.push(`Recorded ${entries.value.length} balance(s)`, "success");
         props.onResolve?.(true);
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 </script>

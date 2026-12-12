@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { getApiErrorMessage } from "~/api/httpError";
-import { useApplyProgressAction } from "~/api/progress/queries";
+import { useApplyProgressAction } from "~/api/progress/mutations";
 import type { SignalAction, WeekSummary } from "~/api/progress/types";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Field, Textarea } from "~/shared/ui";

@@ -4,6 +4,8 @@ import { useRoute } from "vue-router";
 import ToastContainer from "./composables/toast/ToastContainer.vue";
 import DialogContainer from "./composables/dialog/DialogContainer.vue";
 import { useOutboxReplayer } from "./api/outboxReplay";
+// Registers the durable set writes, so a reload replays queued sets before the gym chunk loads.
+import "./api/workout/mutations/sets";
 import { isAuthenticated } from "./composables/auth/session";
 // Breadcrumbs (./shared/Breadcrumbs.vue) are kept but not displayed for now.
 import SideNav from "./shared/nav/SideNav.vue";

@@ -1,4 +1,4 @@
-import type { Router } from "vue-router";
+import type { RouteRecordNormalized, Router } from "vue-router";
 
 type Loader = () => Promise<unknown>;
 
@@ -15,6 +15,20 @@ function whenIdle(fn: () => void): void {
     else globalThis.setTimeout(fn, 1500);
 }
 
+type Matched = Pick<RouteRecordNormalized, "components">;
+
+/**
+ * Start loading every lazy component of a resolved route (parents included), e.g. on hover, so
+ * the click doesn't wait on the chunk. A failed load is harmless: the navigation retries it.
+ */
+export function loadRouteComponents(route: { matched: Matched[] }): void {
+    for (const record of route.matched) {
+        for (const component of Object.values(record.components ?? {})) {
+            loaderOf(component)?.().catch(() => undefined);
+        }
+    }
+}
+
 /**
  * Download the code of the named routes once the browser is idle, so navigating there later
  * doesn't wait on chunk requests. Only fetches JS (no data, no render), and skips Save-Data
@@ -26,10 +40,12 @@ export function preloadRouteChunks(router: Router, names: string[]): void {
     if (conn?.saveData) return;
     whenIdle(() => {
         for (const name of names) {
-            const record = router.getRoutes().find((r) => r.name === name);
-            const load = loaderOf(record?.components?.default);
-            // A failed preload is harmless: the real navigation retries and reports errors.
-            if (load) load().catch(() => undefined);
+            if (!router.hasRoute(name)) continue;
+            try {
+                loadRouteComponents(router.resolve({ name }));
+            } catch {
+                // a route that needs params can't be resolved by name alone
+            }
         }
     });
 }

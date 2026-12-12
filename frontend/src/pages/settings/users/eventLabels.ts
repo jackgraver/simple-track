@@ -1,4 +1,4 @@
-import type { AuthEvent } from "~/api/account/api";
+import type { AuthEvent } from "~/api/account/types";
 
 const labels: Record<string, string> = {
     login_ok: "Signed in",
@@ -12,6 +12,7 @@ const labels: Record<string, string> = {
     setup_link_rejected: "Dead link used",
     password_changed: "Password changed",
     password_change_failed: "Password change failed",
+    feature_changed: "Feature changed",
 };
 
 const details: Record<string, string> = {
@@ -41,6 +42,13 @@ export function eventLabel(e: AuthEvent): string {
     return labels[e.event] ?? e.event;
 }
 
+const featureStates: Record<string, string> = { on: "on", off: "off", default: "back to default" };
+
 export function eventDetail(e: AuthEvent): string {
+    if (e.event === "feature_changed") {
+        // "<feature>:<on|off|default>"
+        const [feature = "", state = ""] = e.detail.split(":");
+        return `${feature} ${featureStates[state] ?? state}`;
+    }
     return details[e.detail] ?? e.detail;
 }

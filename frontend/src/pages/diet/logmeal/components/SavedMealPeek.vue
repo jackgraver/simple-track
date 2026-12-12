@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SavedMeal } from "~/types/diet";
+import type { SavedMeal } from "~/api/diet/types";
 import MacroValues from "./MacroValues.vue";
 import { itemLabel } from "../logmealItemFormat";
 import { formatKcal, itemMacros } from "../domain/mealCard";

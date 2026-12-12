@@ -30,7 +30,7 @@
     --color-fg-inverse: hsl(0 0% 7%);
     --color-on-solid: hsl(0 0% 100%);
 
-    --color-accent: hsl(212 92% 62%);
+    --color-accent: hsl(212 92% 66%);
     --color-primary: hsl(214 70% 48%);
     --color-on-primary: hsl(0 0% 100%);
     --color-thumb: oklch(calc(var(--n-l) + 0.095) var(--n-c) var(--n-h));
@@ -42,7 +42,7 @@
     /* Gym rest clock: danger (red) <1:00, rest-wait (orange) <1:30, rest-near (yellow) <2:00, success after. */
     --color-rest-wait: hsl(24 92% 60%);
     --color-rest-near: hsl(50 95% 55%);
-    --color-danger: hsl(0 80% 66%);
+    --color-danger: hsl(0 80% 72%);
     --color-danger-soft: color-mix(in oklab, var(--color-danger) 16%, transparent);
     --color-info: hsl(199 89% 60%);
     --color-info-soft: color-mix(in oklab, var(--color-info) 16%, transparent);
@@ -98,8 +98,8 @@
         from { transform: translateX(-100%); }
         to { transform: translateX(300%); }
     }
-    /* Mobile toasts come down from the top and, when replaced, sink back behind the new one (z-stack);
-       desktop slides up from the bottom and just fades. The vars are set on the toast (Toaster.vue). */
+    /* Toasts slide up from the bottom. On mobile a replaced one sinks back behind the new one (z-stack);
+       desktop just fades. The vars are set on the toast (Toaster.vue). */
     @keyframes toast-in {
         from { opacity: 0; transform: translateY(var(--toast-enter-y, 0.5rem)); }
     }
@@ -126,19 +126,19 @@
     --color-fg-muted: oklch(0.43 var(--t-c) var(--n-h));
     --color-fg-subtle: oklch(0.54 var(--t-c) var(--n-h));
     --color-fg-inverse: var(--color-canvas);
-    --color-accent: hsl(217 85% 46%);
+    --color-accent: hsl(217 85% 42%);
     --color-primary: hsl(217 85% 46%);
     --color-thumb: var(--color-surface-2);
     --color-accent-soft: color-mix(in oklab, var(--color-accent) 12%, transparent);
-    --color-success: hsl(142 64% 33%);
+    --color-success: hsl(142 64% 26%);
     --color-success-soft: color-mix(in oklab, var(--color-success) 12%, transparent);
-    --color-warn: hsl(30 94% 42%);
+    --color-warn: hsl(28 94% 29%);
     --color-warn-soft: color-mix(in oklab, var(--color-warn) 12%, transparent);
     --color-rest-wait: hsl(22 92% 48%);
     --color-rest-near: hsl(44 96% 40%);
-    --color-danger: hsl(0 74% 48%);
+    --color-danger: hsl(0 74% 40%);
     --color-danger-soft: color-mix(in oklab, var(--color-danger) 12%, transparent);
-    --color-info: hsl(203 88% 40%);
+    --color-info: hsl(203 88% 32%);
     --color-info-soft: color-mix(in oklab, var(--color-info) 12%, transparent);
     --color-macro-calories: #ea580c;
     --color-macro-protein: #2563eb;

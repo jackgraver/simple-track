@@ -10,3 +10,12 @@ shows pending and failure, and layout switches at `lg` only.
 
 A new shared component goes in `src/shared/ui/` with a `*.stories.ts`: the stories are the
 component catalogue and also run as browser tests with axe.
+
+## Data layer (`src/api/`)
+
+Each domain (`account`, `diet`, `media`, `money`, `tracking`, `workout`, `search`) uses the same file names:
+`types.ts` (wire types), `endpoints.ts` (plain fetchers, the only domain file that imports
+`~/api/client`), `keys.ts` (query and mutation keys), `queries.ts` (`queryOptions` + read hooks),
+`mutations.ts` or `mutations/` (write hooks) and `cache.ts` or `cache/` (pure cache patches, tested).
+Pages use the hooks, never `endpoints` or `client`; only `client.ts` and `httpError.ts` import axios
+(inspect errors with `httpStatus` / `getApiErrorMessage`). ESLint enforces these imports. No `index.ts` barrels.

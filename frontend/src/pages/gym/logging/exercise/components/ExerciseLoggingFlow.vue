@@ -5,7 +5,7 @@ import { dialogManager } from "~/composables/dialog/useDialog";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { ChartLine } from "lucide-vue-next";
 import { Button, IconButton, SegmentedControl, Skeleton } from "~/shared/ui";
-import type { SetSide } from "~/types/workout";
+import type { SetSide } from "~/api/workout/types";
 import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";
 import { findBlockExercise, parseBlockRef, parseExerciseIdParam } from "../domain/exerciseRouteGroup";

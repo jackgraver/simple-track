@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/progress/models"
-	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm/clause"
@@ -46,7 +46,7 @@ func getPhase(ctx context.Context, id uint) (*models.Phase, error) {
 // ended on or after that day, ends the day before.
 func StartPhase(ctx context.Context, in PhaseInput) (*models.Phase, error) {
 	if in.Kind == nil || in.TargetRateLbs == nil {
-		return nil, common.Invalid("kind and target_rate_lbs are required")
+		return nil, apierr.Invalid("kind and target_rate_lbs are required")
 	}
 	settings, err := GetSettings(ctx)
 	if err != nil {
@@ -166,27 +166,27 @@ func applyPhaseInput(row *models.Phase, in PhaseInput) {
 
 func validatePhase(p models.Phase) error {
 	if _, ok := phaseKinds[p.Kind]; !ok {
-		return common.Invalid("kind must be cut, gain or maintain")
+		return apierr.Invalid("kind must be cut, gain or maintain")
 	}
 	r := p.TargetRateLbs
 	switch {
 	case math.IsNaN(r) || math.Abs(r) > maxRateLbs:
-		return common.Invalid("target_rate_lbs must be between -3 and 3 lb/week")
+		return apierr.Invalid("target_rate_lbs must be between -3 and 3 lb/week")
 	case p.Kind == "cut" && r >= 0:
-		return common.Invalid("a cut needs a negative target rate")
+		return apierr.Invalid("a cut needs a negative target rate")
 	case p.Kind == "gain" && r <= 0:
-		return common.Invalid("a gain needs a positive target rate")
+		return apierr.Invalid("a gain needs a positive target rate")
 	case p.Kind == "maintain" && r != 0:
-		return common.Invalid("maintain has a target rate of 0")
+		return apierr.Invalid("maintain has a target rate of 0")
 	}
 	if p.TargetWeightLbs != nil && (*p.TargetWeightLbs <= 0 || math.IsNaN(*p.TargetWeightLbs)) {
-		return common.Invalid("target_weight_lbs must be positive")
+		return apierr.Invalid("target_weight_lbs must be positive")
 	}
 	if p.StartedOn.IsZero() {
-		return common.Invalid("started_on is required")
+		return apierr.Invalid("started_on is required")
 	}
 	if p.EndedOn != nil && p.EndedOn.Before(p.StartedOn) {
-		return common.Invalid("a phase can't end before it starts")
+		return apierr.Invalid("a phase can't end before it starts")
 	}
 	return nil
 }
@@ -211,10 +211,10 @@ func checkTimeline(phases []models.Phase) error {
 	for i := 1; i < len(sorted); i++ {
 		prev, next := sorted[i-1], sorted[i]
 		if !next.StartedOn.After(prev.StartedOn) {
-			return common.Invalid("two phases can't start on the same day")
+			return apierr.Invalid("two phases can't start on the same day")
 		}
 		if prev.EndedOn == nil || !prev.EndedOn.Before(next.StartedOn) {
-			return common.Invalid("phases can't overlap")
+			return apierr.Invalid("phases can't overlap")
 		}
 	}
 	return nil

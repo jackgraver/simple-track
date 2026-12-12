@@ -2,7 +2,7 @@
 import { Pencil, RotateCcw, Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
 import { IconButton, List } from "~/shared/ui";
-import type { SetSide } from "~/types/workout";
+import type { SetSide } from "~/api/workout/types";
 import type { LoggedSetWithStatus } from "../../store/useWorkoutStore";
 import { setsTally } from "../domain/liveLogging";
 import { dialogManager } from "~/composables/dialog/useDialog";

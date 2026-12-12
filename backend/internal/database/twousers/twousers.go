@@ -2,7 +2,7 @@
 // (docs/ARCHITECTURE.md "Rules for new code": Alice's data, Bob's token).
 //
 //	h := twousers.New(t)                       // skipped without TEST_DATABASE_URL (fails in CI)
-//	api := h.Router(func(g *gin.RouterGroup) { water.RegisterWaterRoutes(g.Group("/water")) })
+//	api := h.Router(func(g *gin.RouterGroup) { water.Register(g.Group("/water")) })
 //	res := api.Do(h.Alice, "POST", "/water/presets", map[string]any{"name": "Cup", "amount_oz": 8})
 //	res.Status(t, 200)
 //	api.Do(h.Bob, "GET", "/water/presets", nil)   // Bob sees an empty list
@@ -29,6 +29,7 @@ import (
 	authm "be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
+	"be-simpletracker/internal/features"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -71,15 +72,21 @@ func New(t testing.TB) *Harness {
 	return h
 }
 
-// NewUser adds another account (as the owner) and signs a session token for it.
+// NewUser adds another account (as the owner) with every feature on and signs a session token
+// for it. Feature gating itself is tested in the auth package.
 func (h *Harness) NewUser(username string, admin bool) User {
 	h.t.Helper()
+	allOn := features.Overrides{}
+	for _, f := range features.All {
+		allOn[f.Key] = true
+	}
 	row := authm.User{
-		Username:     username,
-		Password:     "unused", // sessions come from tokens; nobody logs in with a password here
-		Email:        username + "@example.test",
-		IsAdmin:      admin,
-		TokenVersion: authm.InitialTokenVersion,
+		FeatureOverrides: allOn,
+		Username:         username,
+		Password:         "unused", // sessions come from tokens; nobody logs in with a password here
+		Email:            username + "@example.test",
+		IsAdmin:          admin,
+		TokenVersion:     authm.InitialTokenVersion,
 	}
 	if err := h.Owner.Create(&row).Error; err != nil {
 		h.t.Fatalf("create user %s: %v", username, err)
@@ -123,30 +130,27 @@ func (h *Harness) Run(u User, fn func(ctx context.Context) error) error {
 	return end(true)
 }
 
-// Router builds an API like cmd/server's: database.Middleware on the app pool, then
-// auth.AuthMiddleware, then the routes register adds to the group (mounted at "/").
+// Router builds an API like cmd/server's, without a feature gate: database.Middleware on the app
+// pool, auth.AuthMiddleware, then the routes register adds at "/".
 func (h *Harness) Router(register func(g *gin.RouterGroup)) *API {
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
-	r.Use(gin.Recovery(), database.Middleware(h.App))
-	register(r.Group("/", auth.AuthMiddleware(h.App)))
-	return &API{t: h.t, engine: r}
+	return h.RouterAt("", register)
 }
 
-// Engine is Router for modules that register on the engine itself and take the auth middleware
-// as an argument (workout.RegisterRoutes): same stack, the routes keep their own paths.
-func (h *Harness) Engine(register func(r *gin.Engine, authMiddleware gin.HandlerFunc)) *API {
+// RouterAt is Router with the group mounted at prefix, where cmd/server mounts it (e.g.
+// "/tracking" for the tracking modules). Requests name paths relative to it, as with Router.
+func (h *Harness) RouterAt(prefix string, register func(g *gin.RouterGroup)) *API {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(gin.Recovery(), database.Middleware(h.App))
-	register(r, auth.AuthMiddleware(h.App))
-	return &API{t: h.t, engine: r}
+	register(r.Group(prefix+"/", auth.AuthMiddleware(h.App)))
+	return &API{t: h.t, engine: r, prefix: prefix}
 }
 
 // API sends requests to a Router.
 type API struct {
 	t      testing.TB
 	engine *gin.Engine
+	prefix string // RouterAt's prefix, added to every request path
 }
 
 // Response is a recorded response.
@@ -174,7 +178,7 @@ func (a *API) Do(u User, method, path string, body any) *Response {
 		}
 		r = bytes.NewReader(buf)
 	}
-	req := httptest.NewRequest(method, path, r)
+	req := httptest.NewRequest(method, a.prefix+path, r)
 	if r != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

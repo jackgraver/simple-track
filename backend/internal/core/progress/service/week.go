@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/engine"
 	"be-simpletracker/internal/core/progress/facts"
 	"be-simpletracker/internal/core/progress/models"
-	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 )
 
@@ -62,12 +62,12 @@ func GetWeek(ctx context.Context, start *models.Day) (*WeekView, error) {
 	first := settings.WeekStart(today)
 	if start != nil {
 		if settings.WeekStart(*start) != *start {
-			return nil, common.Invalid("week start " + start.String() + " is not the first day of a week")
+			return nil, apierr.Invalid("week start " + start.String() + " is not the first day of a week")
 		}
 		first = *start
 	}
 	if first.After(settings.WeekStart(today)) {
-		return nil, common.Invalid("week " + first.String() + " hasn't started yet")
+		return nil, apierr.Invalid("week " + first.String() + " hasn't started yet")
 	}
 	status := weekStatus(settings, first)
 	frozen, err := freezes(ctx, settings, first)

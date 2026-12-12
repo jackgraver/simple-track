@@ -5,8 +5,8 @@ import (
 	"math"
 	"strings"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/progress/models"
-	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -103,7 +103,7 @@ func view(ctx context.Context, g models.LiftGoal) (*LiftGoalView, error) {
 
 func CreateLiftGoal(ctx context.Context, in LiftGoalInput) (*LiftGoalView, error) {
 	if in.ExerciseID == nil || in.WeightLbs == nil || in.Reps == nil {
-		return nil, common.Invalid("exercise_id, weight_lbs and reps are required")
+		return nil, apierr.Invalid("exercise_id, weight_lbs and reps are required")
 	}
 	db := database.From(ctx)
 	var exists int64
@@ -111,7 +111,7 @@ func CreateLiftGoal(ctx context.Context, in LiftGoalInput) (*LiftGoalView, error
 		return nil, err
 	}
 	if exists == 0 {
-		return nil, common.Invalid("unknown exercise")
+		return nil, apierr.Invalid("unknown exercise")
 	}
 	var maxPos *int
 	if err := db.Model(&models.LiftGoal{}).Scopes(database.Owned(ctx)).Select("max(position)").Scan(&maxPos).Error; err != nil {
@@ -136,7 +136,7 @@ func CreateLiftGoal(ctx context.Context, in LiftGoalInput) (*LiftGoalView, error
 
 func UpdateLiftGoal(ctx context.Context, id uint, in LiftGoalInput) (*LiftGoalView, error) {
 	if in.ExerciseID != nil {
-		return nil, common.Invalid("a goal's exercise can't change; delete it and add a new one")
+		return nil, apierr.Invalid("a goal's exercise can't change; delete it and add a new one")
 	}
 	var row models.LiftGoal
 	db := database.From(ctx)
@@ -172,12 +172,12 @@ func ReorderLiftGoals(ctx context.Context, ids []uint) error {
 	seen := make(map[uint]bool, len(ids))
 	for _, id := range ids {
 		if _, ok := current[id]; !ok || seen[id] {
-			return common.Invalid("ids must list each of your goals once")
+			return apierr.Invalid("ids must list each of your goals once")
 		}
 		seen[id] = true
 	}
 	if len(ids) != len(rows) {
-		return common.Invalid("ids must list each of your goals once")
+		return apierr.Invalid("ids must list each of your goals once")
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		for position, id := range ids {
@@ -210,13 +210,13 @@ func applyGoalInput(row *models.LiftGoal, in LiftGoalInput) {
 
 func validateGoal(g models.LiftGoal) error {
 	if g.WeightLbs <= 0 || math.IsNaN(g.WeightLbs) || g.WeightLbs > 2000 {
-		return common.Invalid("weight_lbs must be between 0 and 2000")
+		return apierr.Invalid("weight_lbs must be between 0 and 2000")
 	}
 	if g.Reps < 1 || g.Reps > 12 {
-		return common.Invalid("reps must be between 1 and 12")
+		return apierr.Invalid("reps must be between 1 and 12")
 	}
 	if g.Position < 0 {
-		return common.Invalid("position can't be negative")
+		return apierr.Invalid("position can't be negative")
 	}
 	return nil
 }

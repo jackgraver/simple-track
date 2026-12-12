@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LogBlock } from "~/api/workout/api";
+import type { LogBlock } from "~/api/workout/types";
 import LoggingHeader from "./LoggingHeader.vue";
 import { ref, watch, computed } from "vue";
 import { useWorkoutStore } from "../../store/useWorkoutStore";

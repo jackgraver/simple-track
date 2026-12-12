@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ChevronDown, GripVertical, Trash2, X } from "lucide-vue-next";
 import { computed, ref } from "vue";
-import { useCreateGoal, useDeleteGoal, useLiftGoals, useReorderGoals, useUpdateGoal } from "~/api/progress/queries";
+import { useLiftGoals } from "~/api/progress/queries";
+import { useCreateGoal, useDeleteGoal, useReorderGoals, useUpdateGoal } from "~/api/progress/mutations";
 import type { LiftGoal } from "~/api/progress/types";
 import { plateConfigFor } from "~/shared/plates/plates";
-import type { ExerciseLoadType } from "~/types/workout";
+import type { ExerciseLoadType } from "~/api/workout/types";
 import { useExerciseSearchPages } from "~/api/workout/queries";
 import { toast } from "~/composables/toast/useToast";
 import {

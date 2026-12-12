@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // Admin: family accounts and their sign-in activity. Accounts are created with a username only;
 // the person sets their own password through a one-time link the admin texts them.
-import { Ban, CircleCheck, KeyRound, MoreVertical, ShieldAlert, UserPlus } from "lucide-vue-next";
+import { Ban, CircleCheck, KeyRound, MoreVertical, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-vue-next";
 import { computed, ref } from "vue";
-import type { AdminUser, SetupLink } from "~/api/account/api";
-import { useAdminUsers, useAuthEvents, useCreateSetupLink, useCreateUser, useSetUserDisabled } from "~/api/account/queries";
+import type { AdminUser, SetupLink } from "~/api/account/types";
+import { featureOn } from "./features";
+import { useCreateSetupLink, useCreateUser, useSetUserDisabled } from "~/api/account/mutations";
+import { useAdminUsers, useAuthEvents, useFeatureCatalog } from "~/api/account/queries";
 import { getApiErrorMessage } from "~/api/httpError";
 import { username as me } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";
@@ -27,10 +29,13 @@ import {
     useDelayedFlag,
     type MenuItem,
 } from "~/shared/ui";
+import FeaturesOverlay from "./FeaturesOverlay.vue";
 import SetupLinkOverlay from "./SetupLinkOverlay.vue";
 import { eventDetail, eventLabel, failureEvents } from "./eventLabels";
 
 const users = useAdminUsers();
+const featureCatalog = useFeatureCatalog();
+const features = computed(() => featureCatalog.data.value ?? []);
 const events = useAuthEvents();
 const showUsersSkeleton = useDelayedFlag(users.isPending);
 const showEventsSkeleton = useDelayedFlag(events.isPending);
@@ -45,6 +50,10 @@ const linkOpen = ref(false);
 const shownLink = ref<SetupLink | null>(null);
 const shownFor = ref("");
 const busyId = ref<number | null>(null);
+const featuresOpen = ref(false);
+const featuresForId = ref<number | null>(null);
+// From the live list, so the overlay shows each change once the list refetches.
+const featuresFor = computed(() => users.data.value?.find((u) => u.id === featuresForId.value) ?? null);
 
 function showLink(name: string, link: SetupLink) {
     shownFor.value = name;
@@ -76,8 +85,18 @@ function status(u: AdminUser): string {
     return u.last_login_at ? `Last sign-in ${fmt(u.last_login_at)}` : "Never signed in";
 }
 
+/** "Off: Finances, Media" for a user missing features; admins have them all. */
+function featureNote(u: AdminUser): string {
+    const off = features.value.filter((f) => !featureOn(u, f)).map((f) => f.label);
+    return off.length ? `Off: ${off.join(", ")}` : "";
+}
+
 function menuFor(u: AdminUser): MenuItem[] {
     const items: MenuItem[] = [];
+    // Admins have every feature, so there is nothing to set for them.
+    if (!u.is_admin && features.value.length) {
+        items.push({ key: "features", label: "Features", icon: SlidersHorizontal });
+    }
     if (!u.disabled_at) {
         items.push({ key: "link", label: u.has_password ? "Password reset link" : "New setup link", icon: KeyRound });
     }
@@ -92,6 +111,11 @@ function menuFor(u: AdminUser): MenuItem[] {
 }
 
 async function onMenu(u: AdminUser, key: string) {
+    if (key === "features") {
+        featuresForId.value = u.id;
+        featuresOpen.value = true;
+        return;
+    }
     busyId.value = u.id;
     try {
         if (key === "link") {
@@ -135,7 +159,9 @@ async function onMenu(u: AdminUser, key: string) {
                     <ListRow v-for="u in users.data.value" :key="u.id" :pending="busyId === u.id">
                         <template #leading><Avatar :name="u.username" size="sm" /></template>
                         <span class="font-medium">{{ u.username }}</span>
-                        <template #subtitle>{{ status(u) }}</template>
+                        <template #subtitle>
+                            {{ status(u) }}<template v-if="featureNote(u)"> · {{ featureNote(u) }}</template>
+                        </template>
                         <template #end>
                             <Badge v-if="u.is_admin" tone="accent">Admin</Badge>
                             <Badge v-if="u.disabled_at" tone="danger">Disabled</Badge>
@@ -187,5 +213,6 @@ async function onMenu(u: AdminUser, key: string) {
         </Section>
 
         <SetupLinkOverlay v-model:open="linkOpen" :username="shownFor" :link="shownLink" />
+        <FeaturesOverlay v-model:open="featuresOpen" :user="featuresFor" :features="features" />
     </Page>
 </template>

@@ -298,10 +298,48 @@ CREATE POLICY owner ON water_logs
   the setup endpoint.
 - Passkeys (WebAuthn) are a later add-on; the setup link becomes how a first passkey is registered.
 
+### Feature toggles
+
+Per-user switches for whole modules (diet, grocery, finances, media). Gym, weight, steps, profile
+and the account pages are core: always on. Admins have every feature.
+
+- **Registry** (`internal/features`): each feature's default. `users.feature_overrides` (jsonb)
+  holds only a user's differences, so changing a default reaches everyone without an override.
+- **Enforced at mount**: `module.Mount` gives each module's `Register` a group behind
+  `auth.Gate(db, feature)`. The gate reuses the `users` row loaded on every request, so a change
+  applies on the next request; off gives 403 `code: "feature_disabled"`. Inside a route:
+  `auth.HasFeature(ctx, key)`.
+- **Route snapshot** (`cmd/server/testdata/routes.golden`): every route with who may call it,
+  found by sending requests; a missing or wrong gate shows as a diff (`-update-routes` to accept).
+- **SPA** (cosmetic only): `/auth/me` returns the list; `featureRoutes(key, [...])` in
+  `router/routes.ts` sets `meta.feature`, the guard redirects to `/gym` and the nav hides it.
+  Every response carries `X-Features`; a mismatch or a `feature_disabled` 403 re-reads `/auth/me`.
+- **Admin**: Settings → Users → Features (Default / On / Off), audited as `feature_changed`.
+- **Adding one**: a `Key` in `features.All`, its modules' rows in `CreateFeatures`, regenerate the SPA keys
+  (`go test ./internal/features -run TestFrontendFeatureKeys -update`), its paths in
+  `router/routes.test.ts` and a `featureRoutes` group.
+- Not handled: outbox writes queued before a feature was switched off get the 403 on replay.
+
+### Backend modules
+
+`backend/internal/core/` is grouped by domain, not by layer:
+
+- One package per domain with its routes, handlers, services and models: `diet` (+ `water`,
+  `grocery`), `workout` (+ `weight`, `steps`, `profile`, `missed`), `money`, `media`, `auth`.
+  Other sub-packages only along real boundaries (`media/lookup`) or to break cycles
+  (`auth/models`, `workout/models`, `media/mediatype`); `workout/repository` stays because its
+  services validate before calling it.
+- Each package exports `Register(group)`; `cmd/server`'s `CreateFeatures` lists every module
+  with its prefix and feature (not auth: its sign-in routes are public). Handlers are plain
+  unexported funcs; services take `ctx` and use `database.From(ctx)`. A real dependency (media
+  lookup, auth limiters) is built once in `Register`.
+- Shared request helpers: `internal/api/` (`apierr`, `query`, `days`, `benchmark`).
+- Moving a package doesn't move its URLs; the route snapshot catches any change.
+
 ### Rules for new code
 
 Enforced by tests (`internal/database/{guard,rules,ownerkit_pg}_test.go`,
-`internal/utils/apierr/rules_test.go`, `cmd/devseed/main_pg_test.go`, `migrations/migrations_test.go`):
+`internal/api/apierr/rules_test.go`, `cmd/devseed/main_pg_test.go`, `migrations/migrations_test.go`):
 `database.From(ctx)` instead of `GetDB()` in request code; RLS and a NOT NULL `user_id` FK on every
 table; request DTOs instead of gorm models; `Omit(clause.Associations)` on writes; advisory locks
 through `database.XactLock`; no raw errors in 500s; owned preloads scoped; `Select("*")` writes omit

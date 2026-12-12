@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/models"
-	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 )
 
@@ -28,7 +28,7 @@ func GetSettings(ctx context.Context) (models.Settings, error) {
 
 func SaveSettings(ctx context.Context, weekStartsOn int, timezone string) (models.Settings, error) {
 	if weekStartsOn < 0 || weekStartsOn > 6 {
-		return models.Settings{}, common.Invalid("week_starts_on must be 0 (Sunday) to 6 (Saturday)")
+		return models.Settings{}, apierr.Invalid("week_starts_on must be 0 (Sunday) to 6 (Saturday)")
 	}
 	if _, err := loadLocation(timezone); err != nil {
 		return models.Settings{}, err
@@ -51,11 +51,11 @@ func SaveSettings(ctx context.Context, weekStartsOn int, timezone string) (model
 
 func loadLocation(name string) (*time.Location, error) {
 	if name == "" || name == "Local" {
-		return nil, common.Invalid("timezone must be an IANA name like America/Toronto")
+		return nil, apierr.Invalid("timezone must be an IANA name like America/Toronto")
 	}
 	loc, err := time.LoadLocation(name)
 	if err != nil {
-		return nil, common.Invalid("unknown timezone")
+		return nil, apierr.Invalid("unknown timezone")
 	}
 	return loc, nil
 }

@@ -1,4 +1,4 @@
-import type { ExerciseLoadType } from '~/types/workout';
+import type { ExerciseLoadType } from '~/api/workout/types';
 
 /** Dates are "YYYY-MM-DD" strings in the user's progress timezone. */
 export type Day = string;

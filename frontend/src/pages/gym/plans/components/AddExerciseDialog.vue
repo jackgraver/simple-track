@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onlineManager } from "@tanstack/vue-query";
 import { getApiErrorMessage } from "~/api/httpError";
-import type { WorkoutPlan, Exercise } from "~/types/workout";
+import type { Exercise, WorkoutPlan } from "~/api/workout/types";
 import SearchList from "~/shared/SearchList.vue";
 import { toast } from "~/composables/toast/useToast";
-import { useAddBlockExercise, useCreateExercise } from "~/api/workout/routines";
+import { useAddBlockExercise, useCreateExercise } from "~/api/workout/mutations/routines";
 
 const props = defineProps<{
     plan: WorkoutPlan;

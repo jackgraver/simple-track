@@ -53,7 +53,10 @@ Checked by tests: every component is exported and rendered by a story
   `dialogManager` (`composables/dialog/useDialog.ts`: `confirm()`, `custom()`); `confirm()` with
   `tone: "danger"` gets a `danger-solid` confirm.
 - **Toast:** for failed or undoable actions, never for load errors (those are `ErrorState`). Pass
-  `action` for Undo.
+  `action` for Undo. Prefer inline feedback where the action happened; a toast is for what can't be
+  shown inline. Placement: bottom of the screen on mobile (thumb reach for Undo/Retry and the swipe
+  down), bottom-right on desktop. It can briefly cover a page's sticky bottom button (gym logging,
+  log meal); that's accepted because toasts are rare.
 - **States:** `Skeleton`/`SkeletonList` for first loads (with `useDelayedFlag` so fast loads never
   flash), `EmptyState` with the action that fills it, `ErrorState` with Retry (the raw message only
   in its details), `PendingSave`/ListRow `pending` for optimistic rows.

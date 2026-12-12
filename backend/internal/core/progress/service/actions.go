@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
-	dietrepo "be-simpletracker/internal/core/diet/repository"
-	diet "be-simpletracker/internal/core/diet/services"
+	diet "be-simpletracker/internal/core/diet"
+	dietrepo "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/progress/models"
-	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 )
 
@@ -48,7 +48,7 @@ type ActionResult struct {
 func ApplyAction(ctx context.Context, in ActionInput) (*ActionResult, error) {
 	reason := strings.TrimSpace(in.Reason)
 	if len(reason) > maxReasonLength {
-		return nil, common.Invalid("reason is too long")
+		return nil, apierr.Invalid("reason is too long")
 	}
 	settings, err := GetSettings(ctx)
 	if err != nil {
@@ -56,10 +56,10 @@ func ApplyAction(ctx context.Context, in ActionInput) (*ActionResult, error) {
 	}
 	if in.WeekStart != nil {
 		if settings.WeekStart(*in.WeekStart) != *in.WeekStart {
-			return nil, common.Invalid("week_start " + in.WeekStart.String() + " is not the first day of a week")
+			return nil, apierr.Invalid("week_start " + in.WeekStart.String() + " is not the first day of a week")
 		}
 		if in.WeekStart.After(settings.Today()) {
-			return nil, common.Invalid("week_start " + in.WeekStart.String() + " hasn't started yet")
+			return nil, apierr.Invalid("week_start " + in.WeekStart.String() + " hasn't started yet")
 		}
 	}
 
@@ -85,7 +85,7 @@ func ApplyAction(ctx context.Context, in ActionInput) (*ActionResult, error) {
 	case ActionStartPhase:
 		summary, params, err = applyStartPhase(ctx, in, reason)
 	default:
-		err = common.Invalid("unknown action kind")
+		err = apierr.Invalid("unknown action kind")
 	}
 	if err != nil {
 		return nil, err
@@ -109,7 +109,7 @@ func decodeParams(raw json.RawMessage, into any) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(into); err != nil {
-		return common.Invalid("invalid params")
+		return apierr.Invalid("invalid params")
 	}
 	return nil
 }
@@ -121,7 +121,7 @@ func dietDate(day models.Day) time.Time {
 
 func applyCalories(ctx context.Context, settings models.Settings, delta *int, reason string) (string, error) {
 	if delta == nil || *delta == 0 || *delta < -maxActionKcal || *delta > maxActionKcal {
-		return "", common.Invalid("delta_kcal must be a non-zero whole number between -2000 and 2000")
+		return "", apierr.Invalid("delta_kcal must be a non-zero whole number between -2000 and 2000")
 	}
 	at := dietDate(settings.Today())
 	cur, err := diet.PlanInForce(ctx, at)
@@ -164,7 +164,7 @@ func applyHabit(ctx context.Context, settings models.Settings, in ActionInput, r
 			return "", nil, err
 		}
 		if p.StepsPerDay == nil || *p.StepsPerDay <= 0 || *p.StepsPerDay > maxHabitTargetVal {
-			return "", nil, common.Invalid("steps_per_day must be between 1 and 100000")
+			return "", nil, apierr.Invalid("steps_per_day must be between 1 and 100000")
 		}
 		if sameInt(next.StepsPerDay, *p.StepsPerDay) {
 			return "", nil, conflict("steps target is already " + fmtNum(float64(*p.StepsPerDay)))
@@ -179,7 +179,7 @@ func applyHabit(ctx context.Context, settings models.Settings, in ActionInput, r
 			return "", nil, err
 		}
 		if p.MinutesPerWeek == nil || *p.MinutesPerWeek < 0 || *p.MinutesPerWeek > maxHabitTargetVal {
-			return "", nil, common.Invalid("minutes_per_week must be between 0 and 100000")
+			return "", nil, apierr.Invalid("minutes_per_week must be between 0 and 100000")
 		}
 		if sameInt(next.CardioMinutesPerWeek, *p.MinutesPerWeek) {
 			return "", nil, conflict("cardio target is already " + fmtNum(float64(*p.MinutesPerWeek)) + " min/week")
@@ -220,7 +220,7 @@ func applyStartPhase(ctx context.Context, in ActionInput, reason string) (string
 	}
 	def, ok := defaultPhaseRates[p.Kind]
 	if !ok {
-		return "", nil, common.Invalid("kind must be cut, gain or maintain")
+		return "", nil, apierr.Invalid("kind must be cut, gain or maintain")
 	}
 	if p.TargetRateLbs == nil {
 		p.TargetRateLbs = &def

@@ -4,8 +4,9 @@ import { router } from './router'
 import App from './App.vue'
 import '@fontsource-variable/plus-jakarta-sans/wght.css'
 import './style.css'
-import { setUnauthorizedRedirect } from './composables/auth/session'
-import { resolveAuthSession } from './composables/auth/useAuth'
+import { setFeaturesChangedHandler, setUnauthorizedRedirect } from './composables/auth/session'
+import { hasFeature } from './composables/auth/features'
+import { refreshAuthSession, resolveAuthSession } from './composables/auth/useAuth'
 import { queryClient } from './api/queryClient'
 import './api/workout/queries'
 import { initTheme } from './composables/useTheme'
@@ -38,6 +39,13 @@ setUnauthorizedRedirect(() => {
     name: 'signin',
     query: { redirect: router.currentRoute.value.fullPath },
   })
+})
+
+// An admin changed this user's features since /auth/me (a feature_disabled 403 or a changed
+// X-Features header): pick up the new list (the nav follows) and leave the page if it's now off.
+setFeaturesChangedHandler(async () => {
+  await refreshAuthSession()
+  if (!hasFeature(router.currentRoute.value.meta.feature)) void router.replace({ name: 'gym' })
 })
 
 initTheme()

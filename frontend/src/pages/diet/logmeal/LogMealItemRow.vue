@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Food, MealItem } from "~/types/diet";
+import type { Food, MealItem } from "~/api/diet/types";
 import { MoreVertical } from "lucide-vue-next";
 import { computed } from "vue";
 import { itemServingAmount } from "./logmealItemFormat";

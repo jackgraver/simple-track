@@ -3,7 +3,7 @@
 // drag at once (profileColor is the shared state); the server save is debounced and flushed on close,
 // and a failed save puts back the last colour the server accepted.
 import { onBeforeUnmount, ref, watch } from "vue";
-import { updateProfileColor } from "~/api/account/api";
+import { useUpdateProfileColor } from "~/api/account/mutations";
 import { getApiErrorMessage } from "~/api/httpError";
 import { profileColor, username } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";
@@ -12,6 +12,7 @@ import { Avatar, ColorPicker, Popover } from "~/shared/ui";
 const open = defineModel<boolean>("open", { default: false });
 
 const SAVE_DELAY_MS = 400;
+const updateProfileColor = useUpdateProfileColor();
 const saving = ref(false);
 let saved = profileColor.value;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -35,7 +36,7 @@ async function flush() {
     if (!color || color === saved) return;
     saving.value = true;
     try {
-        await updateProfileColor(color);
+        await updateProfileColor.mutateAsync(color);
         saved = color;
     } catch (err) {
         // Put back the last colour the server accepted, unless the user has picked again since.

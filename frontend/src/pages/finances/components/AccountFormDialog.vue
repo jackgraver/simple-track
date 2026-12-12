@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive } from "vue";
-import { createAccount, updateAccount } from "~/api/money/api";
-import { useMoneyMutation } from "~/api/money/queries";
+import { useSaveAccount } from "~/api/money/mutations";
 import type { Account, AccountKind, ContributionType } from "~/api/money/types";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -52,35 +51,28 @@ const balanceLabel = computed(() =>
     isLiability.value ? "Amount owed" : "Current balance",
 );
 
-const mutation = useMoneyMutation(async () => {
-    const settings = {
-        name: form.name.trim(),
-        kind: form.kind,
-        institution: form.institution.trim(),
-        notes: form.notes.trim(),
-        contribution_type_id: isLiability.value ? null : form.contributionTypeId,
-        archived: form.archived,
-    };
-    if (props.account) {
-        await updateAccount(props.account.ID, settings);
-        return props.account.ID;
-    }
-    const created = await createAccount({
-        ...settings,
-        opening_balance: parseAmount(form.openingBalance),
-        balance_date: form.balanceDate,
-    });
-    return created.ID;
-}, "Failed to save account");
+const mutation = useSaveAccount();
 
 async function submit() {
     if (!form.name.trim() || mutation.isPending.value) return;
     try {
-        const id = await mutation.mutateAsync(undefined);
+        const id = await mutation.mutateAsync({
+            id: props.account?.ID ?? null,
+            settings: {
+                name: form.name.trim(),
+                kind: form.kind,
+                institution: form.institution.trim(),
+                notes: form.notes.trim(),
+                contribution_type_id: isLiability.value ? null : form.contributionTypeId,
+                archived: form.archived,
+            },
+            opening_balance: parseAmount(form.openingBalance),
+            balance_date: form.balanceDate,
+        });
         toast.push(isEdit.value ? "Account updated" : "Account added", "success");
         props.onResolve?.(id);
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 </script>

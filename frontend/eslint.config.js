@@ -23,6 +23,25 @@ const colorLiteralSelectors = [
     { selector: `TemplateElement[value.raw=${COLOR_LITERAL}]`, message: COLOR_LITERAL_MESSAGE },
 ];
 
+const UI_LIBRARY_IMPORTS = [
+    { group: ["reka-ui", "reka-ui/*"], message: "Import Reka UI only inside src/shared/ui/. Pages use the shared/ui primitives." },
+    { group: ["motion-v", "motion-v/*"], message: "Import motion-v only inside src/shared/ui/. Pages use the shared/ui motion primitives (WeekCarousel, ...)." },
+    { group: ["@dnd-kit/*"], message: "Import dnd-kit only inside src/shared/ui/. Pages use Sortable and SortableItem." },
+];
+const AXIOS_IMPORT = {
+    group: ["axios", "axios/*"],
+    message: "Only src/api/client.ts and src/api/httpError.ts import axios. Inspect errors with ~/api/httpError (httpStatus, getApiErrorMessage).",
+};
+const CLIENT_IMPORT = {
+    group: ["~/api/client", "./client", "../client", "../../client"],
+    message: "Only src/api/<domain>/endpoints.ts (and src/api/ shared modules) import the HTTP client. Add a fetcher to the domain's endpoints.ts.",
+};
+const ENDPOINTS_IMPORT = {
+    group: ["~/api/*/endpoints"],
+    message: "Outside src/api/, use the domain's queries.ts / mutations.ts hooks, not its endpoints.",
+};
+const restrictImports = (...patterns) => ["error", { patterns: patterns.flat() }];
+
 export default [
     { ignores: ["dist/**", "public/**", "coverage/**"] },
 
@@ -117,16 +136,7 @@ export default [
             ],
             "no-restricted-syntax": ["error", ...colorLiteralSelectors],
             // Reka UI, motion-v and dnd-kit are implementation details of shared/ui/ (docs/design/PRIMITIVES.md).
-            "no-restricted-imports": [
-                "error",
-                {
-                    patterns: [
-                        { group: ["reka-ui", "reka-ui/*"], message: "Import Reka UI only inside src/shared/ui/. Pages use the shared/ui primitives." },
-                        { group: ["motion-v", "motion-v/*"], message: "Import motion-v only inside src/shared/ui/. Pages use the shared/ui motion primitives (WeekCarousel, ...)." },
-                        { group: ["@dnd-kit/*"], message: "Import dnd-kit only inside src/shared/ui/. Pages use Sortable and SortableItem." },
-                    ],
-                },
-            ],
+            "no-restricted-imports": restrictImports(UI_LIBRARY_IMPORTS, AXIOS_IMPORT, CLIENT_IMPORT, ENDPOINTS_IMPORT),
             "vue/no-restricted-syntax": ["error", ...colorLiteralSelectors],
             // Primitives only: raw form controls live in shared/ui/. A legitimate exception
             // (an sr-only native radio, a range input under a drawn slider) gets an
@@ -145,5 +155,25 @@ export default [
     {
         files: ["src/shared/ui/**/*.{ts,vue}"],
         rules: { "no-restricted-imports": "off", "vue/no-restricted-html-elements": "off" },
+    },
+
+    // src/api layers (frontend/CLAUDE.md): hooks reach the server only through their domain's
+    // endpoints.ts, endpoints.ts only through client.ts, and only client.ts/httpError.ts touch axios.
+    // The auth session is resolved in the router guard, before and outside the query cache.
+    {
+        files: ["src/composables/auth/useAuth.ts"],
+        rules: { "no-restricted-imports": restrictImports(UI_LIBRARY_IMPORTS, AXIOS_IMPORT, CLIENT_IMPORT) },
+    },
+    {
+        files: ["src/api/**/*.ts"],
+        rules: { "no-restricted-imports": restrictImports(UI_LIBRARY_IMPORTS, AXIOS_IMPORT, CLIENT_IMPORT) },
+    },
+    {
+        files: ["src/api/*.ts", "src/api/*/endpoints.ts"],
+        rules: { "no-restricted-imports": restrictImports(UI_LIBRARY_IMPORTS, AXIOS_IMPORT) },
+    },
+    {
+        files: ["src/api/client.ts", "src/api/httpError.ts", "src/api/**/*.test.ts"],
+        rules: { "no-restricted-imports": restrictImports(UI_LIBRARY_IMPORTS) },
     },
 ];

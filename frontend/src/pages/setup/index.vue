@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // /setup/:token: the one-time link an admin texts to set (new account) or reset a password.
 // Public: no session needed. Setting the password signs this device in as that user.
-import axios from "axios";
 import { KeyRound, Link2Off } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useQuery } from "@tanstack/vue-query";
-import { completeSetup, inspectSetupLink, passwordProblem } from "~/api/account/api";
-import { getApiErrorMessage } from "~/api/httpError";
+import { useCompleteSetup } from "~/api/account/mutations";
+import { useSetupLinkInfo } from "~/api/account/queries";
+import { passwordProblem } from "~/utils/password";
+import { getApiErrorMessage, httpStatus } from "~/api/httpError";
 import { queryClient } from "~/api/queryClient";
 import { applyAuthResponse } from "~/composables/auth/useAuth";
 import { toast } from "~/composables/toast/useToast";
@@ -17,16 +17,10 @@ const route = useRoute();
 const router = useRouter();
 const token = computed(() => String(route.params.token ?? ""));
 
-// Not cached: the link's state is what matters, and it changes once it's used.
-const { data: info, isPending, isError, error, refetch } = useQuery({
-    queryKey: computed(() => ["setup-link", token.value]),
-    queryFn: () => inspectSetupLink(token.value),
-    retry: false,
-    gcTime: 0,
-    staleTime: Infinity,
-});
+const { data: info, isPending, isError, error, refetch } = useSetupLinkInfo(token);
+const completeSetup = useCompleteSetup();
 const showSkeleton = useDelayedFlag(isPending);
-const linkDead = computed(() => axios.isAxiosError(error.value) && error.value.response?.status === 410);
+const linkDead = computed(() => httpStatus(error.value) === 410);
 
 const password = ref("");
 const confirm = ref("");
@@ -45,14 +39,14 @@ async function submit() {
     if (passwordError.value || confirmError.value) return;
     saving.value = true;
     try {
-        const data = await completeSetup(token.value, password.value);
+        const data = await completeSetup.mutateAsync({ token: token.value, password: password.value });
         // Whoever used this device before is signed out now; drop their cached data.
         queryClient.clear();
         applyAuthResponse(data);
         toast.push(isReset.value ? "Password changed. You're signed in." : "Welcome! You're signed in.", "success");
         await router.replace("/");
     } catch (err) {
-        if (axios.isAxiosError(err) && err.response?.status === 410) {
+        if (httpStatus(err) === 410) {
             deadOnSubmit.value = true;
         } else {
             toast.push(getApiErrorMessage(err, "Couldn't set the password"), "error");

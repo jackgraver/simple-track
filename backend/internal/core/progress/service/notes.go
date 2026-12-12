@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/models"
-	"be-simpletracker/internal/core/tracking/common"
 	"be-simpletracker/internal/database"
 )
 
@@ -37,17 +37,17 @@ func ListWeekNotes(ctx context.Context, from, to models.Day) ([]models.WeekNote,
 // user's current settings.
 func SaveWeekNote(ctx context.Context, start models.Day, in WeekNoteInput) (*models.WeekNote, error) {
 	if in.DietRating != nil && (*in.DietRating < 1 || *in.DietRating > 5) {
-		return nil, common.Invalid("diet_rating must be 1 to 5")
+		return nil, apierr.Invalid("diet_rating must be 1 to 5")
 	}
 	settings, err := GetSettings(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if settings.WeekStart(start) != start {
-		return nil, common.Invalid("week_start " + start.String() + " is not the first day of a week")
+		return nil, apierr.Invalid("week_start " + start.String() + " is not the first day of a week")
 	}
 	if start.After(settings.Today()) {
-		return nil, common.Invalid("that week hasn't started yet")
+		return nil, apierr.Invalid("that week hasn't started yet")
 	}
 	if weekStatus(settings, start) == WeekClosed {
 		return nil, conflict("week is closed")

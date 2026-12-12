@@ -1,11 +1,5 @@
 import { computed, ref, toRaw } from "vue";
-import type {
-    CompositeFood,
-    Food,
-    Meal,
-    MealItem,
-    SavedMeal,
-} from "~/types/diet";
+import type { CompositeFood, Food, Meal, MealItem, SavedMeal } from "~/api/diet/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import { mealItemsToDisplayBlocks } from "~/utils/mealItemGroups";
@@ -25,8 +19,6 @@ export type MealMacroTotals = {
 export function emptyMeal(): Meal {
     return {
         ID: 0,
-        created_at: "",
-        updated_at: "",
         name: "",
         items: [],
     };
@@ -228,8 +220,6 @@ export function useEditableMeal() {
             ...meal.value.items,
             {
                 ID: 0,
-                created_at: "",
-                updated_at: "",
                 meal_id: meal.value.ID,
                 food_id: food.ID,
                 food: food,
@@ -252,8 +242,6 @@ export function useEditableMeal() {
             if (!food) continue;
             newItems.push({
                 ID: 0,
-                created_at: "",
-                updated_at: "",
                 meal_id: meal.value.ID,
                 food_id: line.food_id,
                 food,

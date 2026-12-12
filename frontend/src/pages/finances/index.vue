@@ -2,11 +2,7 @@
 import { computed, ref } from "vue";
 import Chart from "~/shared/chart/Chart.vue";
 import { AlertTriangle, ChevronRight, Landmark, Plus, RefreshCw } from "lucide-vue-next";
-import {
-    useAccounts,
-    useContributionTypes,
-    useNetWorthHistory,
-} from "~/api/money/queries";
+import { useAccounts, useContributionTypes, useNetWorthHistory } from "~/api/money/queries";
 import type { Account, AccountKind } from "~/api/money/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import AccountFormDialog from "./components/AccountFormDialog.vue";

@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { getApiErrorMessage } from "~/api/httpError";
-import type { Exercise, ExerciseLoadType, MachineSetting } from "~/types/workout";
-import { DEFAULT_EXERCISE_LOAD_TYPE } from "~/types/workout";
+import {
+    DEFAULT_EXERCISE_LOAD_TYPE,
+    type Exercise,
+    type ExerciseLoadType,
+    type MachineSetting,
+} from "~/api/workout/types";
 import { toast } from "~/composables/toast/useToast";
-import { useSaveExerciseSettings, useUpdateExercise } from "~/api/workout/routines";
+import { useSaveExerciseSettings, useUpdateExercise } from "~/api/workout/mutations/routines";
 import { Button, Field, IconButton, Input, NumberField, Select, Textarea, Toggle } from "~/shared/ui";
 import { Plus, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";

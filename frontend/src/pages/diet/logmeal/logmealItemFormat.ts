@@ -1,4 +1,4 @@
-import type { MealItem } from "~/types/diet";
+import type { MealItem } from "~/api/diet/types";
 
 export function formatNum(n: number): number {
     const s = n.toFixed(2);

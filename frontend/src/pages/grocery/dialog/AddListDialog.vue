@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import axios from "axios";
+import { getApiErrorMessage } from "~/api/httpError";
 import { computed, nextTick, onMounted, ref, useTemplateRef } from "vue";
-import {
-    useCreateGroceryItems,
-    useParseGroceryList,
-} from "~/api/tracking/queries";
+import { useCreateGroceryItems, useParseGroceryList } from "~/api/tracking/mutations";
 import { toast } from "~/composables/toast/useToast";
 import { Badge, Button, Checkbox, Input, List, ListRow, Textarea } from "~/shared/ui";
 
@@ -37,13 +34,6 @@ const selectedNames = computed(() =>
 
 onMounted(focusText);
 
-function errorMessage(err: unknown, fallback: string) {
-    if (axios.isAxiosError(err)) {
-        const data = err.response?.data as { error?: string } | undefined;
-        if (data?.error) return data.error;
-    }
-    return err instanceof Error ? err.message : fallback;
-}
 
 async function review() {
     if (!text.value.trim() || parseMutation.isPending.value) return;
@@ -61,7 +51,7 @@ async function review() {
             include: !l.on_list,
         }));
     } catch (err) {
-        toast.push(errorMessage(err, "Failed to read list"), "error");
+        toast.push(getApiErrorMessage(err, "Failed to read list"), "error");
     }
 }
 
@@ -83,7 +73,7 @@ async function addSelected() {
         );
         props.onResolve?.(true);
     } catch (err) {
-        toast.push(errorMessage(err, "Failed to add items"), "error");
+        toast.push(getApiErrorMessage(err, "Failed to add items"), "error");
     }
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Exercise } from "~/types/workout";
+import type { Exercise } from "~/api/workout/types";
 import ExerciseProgressionChartPanel from "~/pages/gym/progression/ExerciseProgressionChartPanel.vue";
 import { computed, ref, watch } from "vue";
 import { Dumbbell } from "lucide-vue-next";

@@ -5,10 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/core/progress/service"
-	"be-simpletracker/internal/core/tracking/common"
-	"be-simpletracker/internal/utils/apierr"
 
 	"github.com/gin-gonic/gin"
 )
@@ -284,5 +283,5 @@ func respond(c *gin.Context, err error) {
 		apierr.Conflict(c, cf.Msg)
 		return
 	}
-	common.Respond(c, err)
+	apierr.Respond(c, err)
 }

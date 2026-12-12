@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useSaveWeekNote, useWeekNote } from "~/api/progress/queries";
+import { useWeekNote } from "~/api/progress/queries";
+import { useSaveWeekNote } from "~/api/progress/mutations";
 import type { ProgressWeek } from "~/api/progress/types";
 import { toast } from "~/composables/toast/useToast";
 import { Card, ProgressBar, Spinner } from "~/shared/ui";

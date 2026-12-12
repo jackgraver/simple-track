@@ -1,4 +1,4 @@
-import type { BlockType, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/types/workout";
+import type { BlockType, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
 import { DAY_NAMES, DAY_SHORT, assignedDays, plural } from "./week";
 
 /**

@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, TransitionGroup, watch } from "vue";
 import {
-    MEDIA_STATUS_LABELS,
     MEDIA_STATUSES,
-    MEDIA_TYPE_LABELS,
     MEDIA_TYPES,
     type MediaItem,
     type MediaListParams,
     type MediaStatus,
     type MediaType,
-} from "~/api/media/api";
+} from "~/api/media/types";
+import { MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "./labels";
 import { mediaQueries, useMediaList, useMediaStats } from "~/api/media/queries";
 import { useQueryClient } from "@tanstack/vue-query";
 import { Ellipsis, GripVertical } from "lucide-vue-next";

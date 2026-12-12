@@ -1,4 +1,4 @@
-import type { PlateSetup, SetSide } from "~/types/workout";
+import type { PlateSetup, SetSide } from "~/api/workout/types";
 import { platesOfSet, type PlateCounts } from "~/shared/plates/plates";
 
 /**

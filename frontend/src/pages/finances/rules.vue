@@ -2,12 +2,12 @@
 import { computed, reactive, ref } from "vue";
 import { ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-vue-next";
 import {
-    deleteContributionLimit,
-    deleteContributionType,
-    saveBirthYear,
-    upsertContributionLimit,
-} from "~/api/money/api";
-import { useContributionTypes, useMoneyMutation } from "~/api/money/queries";
+    useDeleteContributionLimit,
+    useDeleteContributionType,
+    useSaveBirthYear,
+    useUpsertContributionLimit,
+} from "~/api/money/mutations";
+import { useContributionTypes } from "~/api/money/queries";
 import type { ContributionType } from "~/api/money/types";
 import { isAdmin } from "~/composables/auth/session";
 import { dialogManager } from "~/composables/dialog/useDialog";
@@ -72,17 +72,10 @@ function limitInput(id: number) {
     return limitInputs[id];
 }
 
-const limitMutation = useMoneyMutation(
-    (args: { id: number; year: number; amount: number }) =>
-        upsertContributionLimit(args.id, args.year, args.amount),
-    "Failed to save limit",
-);
-const removeLimitMutation = useMoneyMutation((args: { id: number; year: number }) =>
-    deleteContributionLimit(args.id, args.year),
-    "Failed to remove limit",
-);
-const deleteTypeMutation = useMoneyMutation(deleteContributionType, "Failed to delete");
-const birthYearMutation = useMoneyMutation(saveBirthYear, "Failed to save birth year");
+const limitMutation = useUpsertContributionLimit();
+const removeLimitMutation = useDeleteContributionLimit();
+const deleteTypeMutation = useDeleteContributionType();
+const birthYearMutation = useSaveBirthYear();
 
 async function saveLimit(type: ContributionType) {
     const input = limitInput(type.ID);
@@ -94,7 +87,7 @@ async function saveLimit(type: ContributionType) {
         input.amount = "";
         toast.push(`${type.name} limit for ${year} saved`, "success");
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 
@@ -109,7 +102,7 @@ async function removeLimit(type: ContributionType, year: number) {
     try {
         await removeLimitMutation.mutateAsync({ id: type.ID, year });
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 
@@ -127,7 +120,7 @@ async function removeType(type: ContributionType) {
         await deleteTypeMutation.mutateAsync(type.ID);
         toast.push(`${type.name} deleted`, "success");
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 
@@ -162,7 +155,7 @@ async function submitBirthYear() {
         await birthYearMutation.mutateAsync(Math.trunc(year));
         toast.push("Birth year saved", "success");
     } catch {
-        // useMoneyMutation already toasted the error.
+        // The mutation already toasted the error.
     }
 }
 

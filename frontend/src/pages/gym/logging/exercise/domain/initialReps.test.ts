@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SetSide } from "~/types/workout";
+import type { SetSide } from "~/api/workout/types";
 import { DEFAULT_REPS, initialReps, setBeforeDraft } from "./initialReps";
 import type { SidedSet } from "./unilateral";
 

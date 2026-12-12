@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useProgressSettings, useSaveProgressSettings } from "~/api/progress/queries";
+import { useProgressSettings } from "~/api/progress/queries";
+import { useSaveProgressSettings } from "~/api/progress/mutations";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Card, ErrorState, Field, Select, Skeleton, Section, useDelayedFlag } from "~/shared/ui";
 import {

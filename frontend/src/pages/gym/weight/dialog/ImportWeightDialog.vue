@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import axios from "axios";
+import { getApiErrorMessage } from "~/api/httpError";
 import { ref } from "vue";
-import { useImportWeightCsv } from "~/api/tracking/queries";
+import { useImportWeightCsv } from "~/api/tracking/mutations";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Textarea } from "~/shared/ui";
 
@@ -13,13 +13,6 @@ const props = defineProps<{
 const text = ref("");
 const importMutation = useImportWeightCsv();
 
-function errorMessage(err: unknown, fallback: string) {
-    if (axios.isAxiosError(err)) {
-        const data = err.response?.data as { error?: string } | undefined;
-        if (data?.error) return data.error;
-    }
-    return err instanceof Error ? err.message : fallback;
-}
 
 async function submit() {
     if (!text.value.trim() || importMutation.isPending.value) return;
@@ -31,7 +24,7 @@ async function submit() {
         );
         props.onResolve?.(true);
     } catch (err) {
-        toast.push(errorMessage(err, "Import failed"), "error");
+        toast.push(getApiErrorMessage(err, "Import failed"), "error");
     }
 }
 

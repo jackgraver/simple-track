@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	dietm "be-simpletracker/internal/core/diet/models"
+	dietm "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/progress/engine"
 	"be-simpletracker/internal/core/progress/models"
-	"be-simpletracker/internal/core/tracking/steps"
-	"be-simpletracker/internal/core/tracking/weight"
 	workm "be-simpletracker/internal/core/workout/models"
+	"be-simpletracker/internal/core/workout/steps"
+	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
 

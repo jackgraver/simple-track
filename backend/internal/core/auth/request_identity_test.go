@@ -54,13 +54,13 @@ func pgUsers(t *testing.T) *gorm.DB {
 func TestAuthMiddleware_setsRequestIdentityForRLS(t *testing.T) {
 	t.Setenv("APP_ENV", "prod")
 	db := pgUsers(t)
-	createUser(t, db, "first", false)
-	wanda := createUser(t, db, "wanda", true)
+	insertUser(t, db, "first", false)
+	wanda := insertUser(t, db, "wanda", true)
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(database.Middleware(db))
-	r.GET("/x", AuthMiddleware(db), func(c *gin.Context) {
+	r.GET("/workout/x", AuthMiddleware(db), func(c *gin.Context) {
 		var row struct{ UID, Admin string }
 		if err := database.From(c.Request.Context()).
 			Raw("SELECT current_setting('app.user_id', true) AS uid, current_setting('app.is_admin', true) AS admin").
@@ -70,7 +70,7 @@ func TestAuthMiddleware_setsRequestIdentityForRLS(t *testing.T) {
 		}
 		c.JSON(http.StatusOK, row)
 	})
-	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req := httptest.NewRequest(http.MethodGet, "/workout/x", nil)
 	req.AddCookie(&http.Cookie{Name: AuthTokenCookieName, Value: tokenFor(t, wanda)})
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
