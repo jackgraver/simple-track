@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { searchListKeys } from "~/api/search/keys";
 import { Check, ChevronDown, Plus } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import type { Component } from "vue";
-import { searchRoute } from "~/api/search/endpoints";
-import { SEARCH_LIMIT, SEARCH_MAX_LIMIT, SLOW_RESULTS_CLASS, searchParams, useServerSearch } from "~/composables/useServerSearch";
+import { useRouteSearch } from "~/api/search/queries";
+import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { usePickedFlash } from "~/composables/usePickedFlash";
 import { useListNavigation } from "~/composables/useListNavigation";
 import { EmptyState, ErrorState, IconButton, Input, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
@@ -46,18 +45,11 @@ const requestPath = computed(() =>
     props.route.startsWith("/") ? props.route : `/${props.route}`,
 );
 
-// The server searches and ranks (fuzzy); the empty query lists recent/frequent rows.
-const { data, isPending, isError, error, refetch, isSlow, isSearching, q } = useServerSearch({
-    key: () => searchListKeys.search(requestPath.value),
-    text: search,
-    enabled: () => !!props.route,
-    fetch: (query, signal) =>
-        searchRoute(
-            requestPath.value,
-            searchParams({ q: query, limit: query ? SEARCH_LIMIT : SEARCH_MAX_LIMIT }),
-            signal,
-        ),
-});
+const { data, isPending, isError, error, refetch, isSlow, isSearching, q } = useRouteSearch(
+    requestPath,
+    search,
+    () => !!props.route,
+);
 
 type Row = { id?: number; ID?: number; name?: string; score?: number; entry_kind?: string };
 

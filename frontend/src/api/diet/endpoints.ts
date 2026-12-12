@@ -1,6 +1,9 @@
 import { api } from "~/api/client";
-import type { Food, Meal, Plan, SavedMeal } from "~/api/diet/types";
 import type {
+    Food,
+    Meal,
+    Plan,
+    SavedMeal,
     CreateCompositeFoodResponse,
     CreateFoodResponse,
     CreateMealResponse,
