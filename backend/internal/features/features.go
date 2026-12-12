@@ -21,7 +21,6 @@ const (
 	Diet     Key = "diet"
 	Finances Key = "finances"
 	Media    Key = "media"
-	Grocery  Key = "grocery"
 )
 
 // Feature is a registry entry.
@@ -34,7 +33,6 @@ type Feature struct {
 // All lists every feature, in the order the admin UI shows them.
 var All = []Feature{
 	{Key: Diet, Label: "Diet", Default: true},
-	{Key: Grocery, Label: "Grocery", Default: true},
 	{Key: Finances, Label: "Finances", Default: false},
 	{Key: Media, Label: "Media", Default: true},
 }
