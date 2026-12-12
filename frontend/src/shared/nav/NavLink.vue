@@ -2,17 +2,20 @@
 import { useRouter, type RouteLocationRaw } from "vue-router";
 import { queryClient } from "~/api/queryClient";
 import { prefetchRoute } from "~/router/prefetch";
+import { loadRouteComponents } from "~/router/preloadChunks";
 
 /**
- * `<router-link>` that warms the target route's `meta.queries` on hover, touch and keyboard focus,
- * so the page usually renders from cache. Attributes and slots pass through to the link.
+ * `<router-link>` that warms the target route's code and `meta.queries` on hover, touch and keyboard
+ * focus, so the page usually renders from cache. Attributes and slots pass through to the link.
  */
 const props = defineProps<{ to: RouteLocationRaw }>();
 const router = useRouter();
 
 function warm() {
     try {
-        prefetchRoute(queryClient, router.resolve(props.to));
+        const target = router.resolve(props.to);
+        loadRouteComponents(target);
+        prefetchRoute(queryClient, target);
     } catch {
         // an unresolvable target is the link's problem, not prefetch's
     }

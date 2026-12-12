@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { hasFeature } from "~/composables/auth/features";
 import { SlidingHighlight } from "~/shared/ui";
+import { preloadRouteChunks } from "~/router/preloadChunks";
 import NavLink from "./NavLink.vue";
 import { allowedNavGroups, isItemActive, itemLocation } from "./nav";
 
@@ -15,6 +16,7 @@ const router = useRouter();
 const navGroups = computed(() =>
     allowedNavGroups((name) => hasFeature(router.resolve({ name }).meta.feature)),
 );
+onMounted(() => preloadRouteChunks(router, navGroups.value.flatMap((g) => g.items.map((i) => i.to))));
 </script>
 
 <template>

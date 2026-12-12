@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 
-import { preloadRouteChunks } from "./preloadChunks";
+import { loadRouteComponents, preloadRouteChunks } from "./preloadChunks";
 
 const Loaded = defineComponent({ render: () => null });
 
@@ -50,6 +50,34 @@ describe("preloadRouteChunks", () => {
         router.addRoute({ path: "/d", name: "d", component: failing });
         preloadRouteChunks(router, ["d"]);
         await vi.runAllTimersAsync();
+        expect(failing).toHaveBeenCalledOnce();
+    });
+});
+
+describe("loadRouteComponents", () => {
+    it("loads the lazy components of every matched record, parents included", () => {
+        const parent = vi.fn(() => Promise.resolve({ default: Loaded }));
+        const child = vi.fn(() => Promise.resolve({ default: Loaded }));
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [{ path: "/p", component: parent, children: [{ path: "c", name: "c", component: child }] }],
+        });
+        loadRouteComponents(router.resolve("/p/c"));
+        expect(parent).toHaveBeenCalledOnce();
+        expect(child).toHaveBeenCalledOnce();
+    });
+
+    it("skips loaded components and swallows a failed load", () => {
+        const failing = vi.fn(() => Promise.reject(new Error("offline")));
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [
+                { path: "/x", component: Loaded },
+                { path: "/y", component: failing },
+            ],
+        });
+        expect(() => loadRouteComponents(router.resolve("/x"))).not.toThrow();
+        loadRouteComponents(router.resolve("/y"));
         expect(failing).toHaveBeenCalledOnce();
     });
 });
