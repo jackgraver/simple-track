@@ -1,18 +1,18 @@
 package controller
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/database"
 	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/clock"
 	authmodels "be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/core/money/models"
 	"be-simpletracker/internal/core/money/service"
-	"be-simpletracker/internal/core/tracking/common"
-	"be-simpletracker/internal/utils/apierr"
+	"be-simpletracker/internal/database"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -472,7 +472,7 @@ func parseYearParam(c *gin.Context) (int, bool) {
 
 // parseDate parses YYYY-MM-DD; an empty string means today.
 func parseDate(c *gin.Context, value string) (time.Time, bool) {
-	date, err := common.ParseDateString(value)
+	date, err := days.Parse(value)
 	if err != nil {
 		apierr.BadRequest(c, "invalid date, expected YYYY-MM-DD")
 		return time.Time{}, false

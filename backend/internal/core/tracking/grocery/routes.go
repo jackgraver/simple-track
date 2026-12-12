@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/search"
-	"be-simpletracker/internal/utils/apierr"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"

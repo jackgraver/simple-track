@@ -1,4 +1,4 @@
-package utils
+package query
 
 import (
 	"net/http"
@@ -16,12 +16,12 @@ func queryTestContext(target string) *gin.Context {
 }
 
 func TestParseQueryParamsMapsAllowedFields(t *testing.T) {
-	policy := QueryPolicy{
+	policy := Policy{
 		SortableFields:   map[string]string{"created": "created_at"},
 		FilterableFields: map[string]string{"name": "name"},
 		AllowedPreloads:  map[string]string{"items": "Items"},
 	}
-	params, err := ParseQueryParams(queryTestContext("/?orderBy=created&name=test&preloads=items"), policy)
+	params, err := ParseParams(queryTestContext("/?orderBy=created&name=test&preloads=items"), policy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,21 +34,21 @@ func TestParseQueryParamsMapsAllowedFields(t *testing.T) {
 }
 
 func TestParseQueryParamsRejectsUnknownSortField(t *testing.T) {
-	_, err := ParseQueryParams(queryTestContext("/?orderBy=id%3BSELECT+1"), QueryPolicy{})
+	_, err := ParseParams(queryTestContext("/?orderBy=id%3BSELECT+1"), Policy{})
 	if err == nil {
 		t.Fatal("expected unsupported sort field error")
 	}
 }
 
 func TestParseQueryParamsRejectsUnknownFilterField(t *testing.T) {
-	_, err := ParseQueryParams(queryTestContext("/?id%3BSELECT+1=value"), QueryPolicy{})
+	_, err := ParseParams(queryTestContext("/?id%3BSELECT+1=value"), Policy{})
 	if err == nil {
 		t.Fatal("expected unsupported filter field error")
 	}
 }
 
 func TestParseQueryParamsRejectsUnknownPreload(t *testing.T) {
-	_, err := ParseQueryParams(queryTestContext("/?preloads=Secrets"), QueryPolicy{})
+	_, err := ParseParams(queryTestContext("/?preloads=Secrets"), Policy{})
 	if err == nil {
 		t.Fatal("expected unsupported preload error")
 	}

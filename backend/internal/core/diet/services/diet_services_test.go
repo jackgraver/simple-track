@@ -1,13 +1,14 @@
 package services_test
 
 import (
+	"testing"
+
+	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/core/diet/models"
 	dietrepo "be-simpletracker/internal/core/diet/repository"
 	"be-simpletracker/internal/core/diet/services"
 	"be-simpletracker/internal/core/diet/testutil"
 	"be-simpletracker/internal/search"
-	"be-simpletracker/internal/utils"
-	"testing"
 )
 
 func TestMealPlanToday_returnsDayAndTotals(t *testing.T) {
@@ -348,7 +349,7 @@ func TestGetAllPlans_andUpdatePlanMacros(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	testutil.SeedPlan(t, db, "One")
 	testutil.SeedPlan(t, db, "Two")
-	all, err := services.GetAllPlans(ctx, utils.QueryParams{})
+	all, err := services.GetAllPlans(ctx, query.Params{})
 	if err != nil || len(all.Data) != 2 {
 		t.Fatalf("all %+v err %v", all, err)
 	}

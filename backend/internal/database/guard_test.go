@@ -25,7 +25,7 @@ var requestPathForbidden = []struct {
 }
 
 // Code under these paths serves requests.
-var requestPaths = []string{"internal/core/", "internal/utils/"}
+var requestPaths = []string{"internal/core/", "internal/api/"}
 
 // Allowed exceptions, each with its reason.
 var requestPathAllowed = map[string][]string{

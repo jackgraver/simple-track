@@ -1,15 +1,16 @@
 package controller
 
 import (
-	"be-simpletracker/internal/core/workout/models"
-	workoutrepo "be-simpletracker/internal/core/workout/repository"
-	"be-simpletracker/internal/core/workout/services"
-	"be-simpletracker/internal/utils/apierr"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
+	"be-simpletracker/internal/core/workout/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"

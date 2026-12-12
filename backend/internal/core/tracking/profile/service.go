@@ -1,11 +1,12 @@
 package profile
 
 import (
-	"be-simpletracker/internal/core/tracking/common"
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
 	"strings"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -26,14 +27,14 @@ var allowedActivity = map[string]struct{}{
 
 func ValidateSex(s string) error {
 	if _, ok := allowedSex[strings.ToLower(strings.TrimSpace(s))]; !ok {
-		return common.Invalid("sex must be male or female")
+		return apierr.Invalid("sex must be male or female")
 	}
 	return nil
 }
 
 func ValidateActivity(a string) error {
 	if _, ok := allowedActivity[strings.TrimSpace(a)]; !ok {
-		return common.Invalid("invalid activity_level")
+		return apierr.Invalid("invalid activity_level")
 	}
 	return nil
 }
@@ -56,10 +57,10 @@ func GetProfile(ctx context.Context) (*UserProfile, error) {
 // per user (unique index, migration 0013).
 func UpsertProfile(ctx context.Context, heightIn float64, age int, sex, activityLevel string) (*UserProfile, error) {
 	if heightIn <= 0 {
-		return nil, common.Invalid("height_in must be positive")
+		return nil, apierr.Invalid("height_in must be positive")
 	}
 	if age <= 0 || age > 130 {
-		return nil, common.Invalid("age must be between 1 and 130")
+		return nil, apierr.Invalid("age must be between 1 and 130")
 	}
 	sex = strings.ToLower(strings.TrimSpace(sex))
 	if err := ValidateSex(sex); err != nil {

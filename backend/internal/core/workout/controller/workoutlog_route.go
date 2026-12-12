@@ -1,21 +1,23 @@
 package controller
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/workout/services"
-	"be-simpletracker/internal/utils"
-	"be-simpletracker/internal/utils/apierr"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/workout/services"
+
 	"github.com/gin-gonic/gin"
 )
 
 func GetWorkoutToday(c *gin.Context) {
-	day, err := services.GetOrCreateToday(c.Request.Context(), utils.GetDayOffset(c))
+	day, err := services.GetOrCreateToday(c.Request.Context(), days.Offset(c))
 	if err != nil {
 		respondError(c, err)
 		return
@@ -25,7 +27,7 @@ func GetWorkoutToday(c *gin.Context) {
 }
 
 func GetWorkoutMonth(c *gin.Context) {
-	offset, err := utils.ParseQueryInt(c, utils.QueryIntVar{
+	offset, err := query.Int(c, query.IntVar{
 		Key:        "monthoffset",
 		Default:    0,
 		ErrInvalid: "monthoffset must be an integer",
@@ -45,7 +47,7 @@ func GetWorkoutMonth(c *gin.Context) {
 }
 
 func GetPreviousWorkout(c *gin.Context) {
-	offset := utils.GetDayOffset(c)
+	offset := days.Offset(c)
 	payload, err := services.GetPreviousWorkoutView(c.Request.Context(), offset)
 	if err != nil {
 		respondError(c, err)
@@ -61,7 +63,7 @@ type switchPlanRequest struct {
 }
 
 func SwitchPlan(c *gin.Context) {
-	offset := utils.GetDayOffset(c)
+	offset := days.Offset(c)
 	var req switchPlanRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		apierr.BadRequest(c, "Invalid request body")
@@ -87,7 +89,7 @@ func GetWorkoutActivity(c *gin.Context) {
 		mode = "rolling"
 	}
 
-	weeks, err := utils.ParseQueryInt(c, utils.QueryIntVar{
+	weeks, err := query.Int(c, query.IntVar{
 		Key:        "weeks",
 		Default:    52,
 		ErrInvalid: "weeks must be an integer",
@@ -109,7 +111,7 @@ func GetWorkoutActivity(c *gin.Context) {
 }
 
 func GetWorkoutTimingStats(c *gin.Context) {
-	days, err := utils.ParseQueryInt(c, utils.QueryIntVar{Key: "days", Default: 90, ErrInvalid: "days must be an integer"})
+	days, err := query.Int(c, query.IntVar{Key: "days", Default: 90, ErrInvalid: "days must be an integer"})
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return

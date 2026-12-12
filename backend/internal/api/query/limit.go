@@ -1,4 +1,4 @@
-package common
+package query
 
 import (
 	"strconv"
@@ -6,8 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ParseLimitQuery reads optional positive integer limit query param; 0 means use service default.
-func ParseLimitQuery(c *gin.Context) int {
+// Limit reads optional positive integer limit query param; 0 means use service default.
+func Limit(c *gin.Context) int {
 	raw := c.Query("limit")
 	if raw == "" {
 		return 0

@@ -1,14 +1,14 @@
 package services
 
 import (
-	"be-simpletracker/internal/clock"
 	"context"
 	"time"
 
+	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/diet/models"
 	dietrepo "be-simpletracker/internal/core/diet/repository"
 	"be-simpletracker/internal/search"
-	"be-simpletracker/internal/utils"
 )
 
 type SavedMealPlannedUsage struct {
@@ -269,7 +269,7 @@ func QuickLogMeal(ctx context.Context, params dietrepo.QuickLogParams) (DayWithT
 	return DayWithTotalsByID(ctx, int(dayID))
 }
 
-func GetAllPlans(ctx context.Context, params utils.QueryParams) (*utils.ListResult[models.Plan], error) {
+func GetAllPlans(ctx context.Context, params query.Params) (*query.ListResult[models.Plan], error) {
 	return dietrepo.PlansGetAll(ctx, params)
 }
 

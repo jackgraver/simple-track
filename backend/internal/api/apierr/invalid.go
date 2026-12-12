@@ -1,9 +1,7 @@
-package common
+package apierr
 
 import (
 	"errors"
-
-	"be-simpletracker/internal/utils/apierr"
 
 	"github.com/gin-gonic/gin"
 )
@@ -17,14 +15,14 @@ func (e *InvalidError) Error() string { return e.Msg }
 // Invalid returns an InvalidError (answered as 400 by Respond).
 func Invalid(msg string) error { return &InvalidError{Msg: msg} }
 
-// Respond answers an error from a tracking service: 400 with its own message for an InvalidError,
+// Respond answers an error from a service: 400 with its own message for an InvalidError,
 // 404 {"error":"not found"} for a row that is missing or someone else's, otherwise a logged 500
 // with a fixed message. Database error text never reaches the client.
 func Respond(c *gin.Context, err error) {
 	var invalid *InvalidError
 	if errors.As(err, &invalid) {
-		apierr.BadRequest(c, invalid.Msg)
+		BadRequest(c, invalid.Msg)
 		return
 	}
-	apierr.NotFoundOrInternal(c, err)
+	NotFoundOrInternal(c, err)
 }

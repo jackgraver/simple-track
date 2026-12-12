@@ -3,8 +3,9 @@ package steps
 import (
 	"net/http"
 
-	"be-simpletracker/internal/core/tracking/common"
-	"be-simpletracker/internal/utils/apierr"
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/api/query"
 
 	"github.com/gin-gonic/gin"
 )
@@ -18,7 +19,7 @@ func RegisterStepsRoutes(group *gin.RouterGroup) {
 }
 
 func (h *handler) getSteps(c *gin.Context) {
-	limit := common.ParseLimitQuery(c)
+	limit := query.Limit(c)
 	rows, err := ListSteps(c.Request.Context(), limit)
 	if err != nil {
 		apierr.Internal(c, err)
@@ -38,14 +39,14 @@ func (h *handler) postSteps(c *gin.Context) {
 		apierr.BadRequest(c, "invalid body")
 		return
 	}
-	date, err := common.ParseDateString(body.Date)
+	date, err := days.Parse(body.Date)
 	if err != nil {
 		apierr.BadRequest(c, "invalid date")
 		return
 	}
 	row, err := UpsertSteps(c.Request.Context(), date, body.Steps)
 	if err != nil {
-		common.Respond(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"log": row})
