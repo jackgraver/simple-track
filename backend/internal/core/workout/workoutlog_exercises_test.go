@@ -1,30 +1,31 @@
-package services_test
+package workout_test
 
 import (
+	"testing"
+
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
-	"be-simpletracker/internal/core/workout/services"
 	"be-simpletracker/internal/core/workout/testutil"
 	"be-simpletracker/internal/search"
-	"testing"
 
 	"gorm.io/gorm"
 )
 
 func TestCreateExercise_andGetAllExercises(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	created, err := services.CreateExercise(ctx, "Bench Press", 12, "squeeze")
+	created, err := workout.CreateExercise(ctx, "Bench Press", 12, "squeeze")
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, err := services.GetAllExercises(ctx, nil)
+	all, err := workout.GetAllExercises(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(all) != 1 || all[0].ID != created.ID {
 		t.Fatalf("got %+v", all)
 	}
-	excluded, err := services.GetAllExercises(ctx, []uint{created.ID})
+	excluded, err := workout.GetAllExercises(ctx, []uint{created.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,11 +39,11 @@ func TestCreateExercise_andGetAllExercises(t *testing.T) {
 
 func TestUpdateExercise_andUpdateExerciseCues(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	created, err := services.CreateExercise(ctx, "Row", 10, "old")
+	created, err := workout.CreateExercise(ctx, "Row", 10, "old")
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated, err := services.UpdateExercise(ctx,
+	updated, err := workout.UpdateExercise(ctx,
 		created.ID,
 		"Barbell Row",
 		8,
@@ -57,7 +58,7 @@ func TestUpdateExercise_andUpdateExerciseCues(t *testing.T) {
 		updated.LoadType != models.ExerciseLoadTypePlateLoadedWithoutBar {
 		t.Fatalf("got %+v", updated)
 	}
-	updated, err = services.UpdateExercise(ctx,
+	updated, err = workout.UpdateExercise(ctx,
 		created.ID,
 		"Barbell Row",
 		8,
@@ -70,7 +71,7 @@ func TestUpdateExercise_andUpdateExerciseCues(t *testing.T) {
 	if updated.LoadType != models.ExerciseLoadTypeFreeWeights {
 		t.Fatalf("expected free weights load type, got %q", updated.LoadType)
 	}
-	updated, err = services.UpdateExercise(ctx,
+	updated, err = workout.UpdateExercise(ctx,
 		created.ID,
 		"Barbell Row",
 		8,
@@ -83,7 +84,7 @@ func TestUpdateExercise_andUpdateExerciseCues(t *testing.T) {
 	if updated.LoadType != models.ExerciseLoadTypePlateLoadedTotal {
 		t.Fatalf("expected total plate load type, got %q", updated.LoadType)
 	}
-	cued, err := services.UpdateExerciseCues(ctx, created.ID, "new cue")
+	cued, err := workout.UpdateExerciseCues(ctx, created.ID, "new cue")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,11 +96,11 @@ func TestUpdateExercise_andUpdateExerciseCues(t *testing.T) {
 func TestListExercises_paginates(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
 	for _, name := range []string{"Alpha", "Beta", "Gamma"} {
-		if _, err := services.CreateExercise(ctx, name, 10, ""); err != nil {
+		if _, err := workout.CreateExercise(ctx, name, 10, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
-	res, err := services.ListExercises(ctx, search.Query{Limit: 2})
+	res, err := workout.ListExercises(ctx, search.Query{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +113,7 @@ func TestLogExercise_UpdateLoggedExercise_DeleteLoggedSet(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	today := clock.ZerodTime(0)
-	ex, err := services.CreateExercise(ctx, "Curl", 12, "")
+	ex, err := workout.CreateExercise(ctx, "Curl", 12, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +122,7 @@ func TestLogExercise_UpdateLoggedExercise_DeleteLoggedSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	le := models.LoggedExercise{WorkoutLogID: wl.ID, ExerciseID: ex.ID, Sets: []models.LoggedSet{{Reps: 10, Weight: 20}}}
-	if err := services.LogExercise(ctx, &le); err != nil {
+	if err := workout.LogExercise(ctx, &le); err != nil {
 		t.Fatal(err)
 	}
 	if len(le.Sets) != 1 || le.Sets[0].ID == 0 {
@@ -130,20 +131,20 @@ func TestLogExercise_UpdateLoggedExercise_DeleteLoggedSet(t *testing.T) {
 	setID := le.Sets[0].ID
 	le.Sets[0].Reps = 12
 	le.Sets[0].Weight = 22.5
-	if err := services.UpdateLoggedExercise(ctx, le); err != nil {
+	if err := workout.UpdateLoggedExercise(ctx, le); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := services.LoadLoggedExercise(ctx, le.ID)
+	loaded, err := workout.LoadLoggedExercise(ctx, le.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if loaded.Sets[0].Reps != 12 || loaded.Sets[0].Weight != 22.5 {
 		t.Fatalf("update failed: %+v", loaded.Sets)
 	}
-	if err := services.DeleteLoggedSet(ctx, setID); err != nil {
+	if err := workout.DeleteLoggedSet(ctx, setID); err != nil {
 		t.Fatal(err)
 	}
-	_, err = services.LoadLoggedExercise(ctx, le.ID)
+	_, err = workout.LoadLoggedExercise(ctx, le.ID)
 	if err != gorm.ErrRecordNotFound {
 		t.Fatalf("expected logged exercise removed, got %v", err)
 	}
@@ -153,7 +154,7 @@ func TestRemoveLoggedExerciseForDay(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	today := clock.ZerodTime(0)
-	ex, err := services.CreateExercise(ctx, "Lat Raise", 15, "")
+	ex, err := workout.CreateExercise(ctx, "Lat Raise", 15, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,13 +163,13 @@ func TestRemoveLoggedExerciseForDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	le := models.LoggedExercise{WorkoutLogID: wl.ID, ExerciseID: ex.ID}
-	if err := services.LogExercise(ctx, &le); err != nil {
+	if err := workout.LogExercise(ctx, &le); err != nil {
 		t.Fatal(err)
 	}
-	if err := services.RemoveLoggedExerciseForDay(ctx, 0, ex.ID); err != nil {
+	if err := workout.RemoveLoggedExerciseForDay(ctx, 0, ex.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, err = services.LoadLoggedExercise(ctx, le.ID)
+	_, err = workout.LoadLoggedExercise(ctx, le.ID)
 	if err != gorm.ErrRecordNotFound {
 		t.Fatalf("expected removal, got %v", err)
 	}
@@ -177,7 +178,7 @@ func TestRemoveLoggedExerciseForDay(t *testing.T) {
 func TestGetExerciseProgression(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	ex, err := services.CreateExercise(ctx, "OHP", 10, "")
+	ex, err := workout.CreateExercise(ctx, "OHP", 10, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +201,7 @@ func TestGetExerciseProgression(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entries, err := services.GetExerciseProgression(ctx, ex.ID)
+	entries, err := workout.GetExerciseProgression(ctx, ex.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

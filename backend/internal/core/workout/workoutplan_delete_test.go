@@ -1,11 +1,12 @@
-package services_test
+package workout_test
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/workout/models"
-	"be-simpletracker/internal/core/workout/services"
-	"be-simpletracker/internal/core/workout/testutil"
 	"testing"
+
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/workout"
+	"be-simpletracker/internal/core/workout/models"
+	"be-simpletracker/internal/core/workout/testutil"
 )
 
 func TestRenameWorkoutPlan(t *testing.T) {
@@ -19,17 +20,17 @@ func TestRenameWorkoutPlan(t *testing.T) {
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
 	}
-	renamed, err := services.RenameWorkoutPlan(ctx, plan.ID, "  Push A ")
+	renamed, err := workout.RenameWorkoutPlan(ctx, plan.ID, "  Push A ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if renamed.Name != "Push A" {
 		t.Fatalf("got %q", renamed.Name)
 	}
-	if _, err := services.RenameWorkoutPlan(ctx, plan.ID, " "); err == nil {
+	if _, err := workout.RenameWorkoutPlan(ctx, plan.ID, " "); err == nil {
 		t.Fatal("expected error for blank name")
 	}
-	if _, err := services.RenameWorkoutPlan(ctx, 9999, "X"); err == nil {
+	if _, err := workout.RenameWorkoutPlan(ctx, 9999, "X"); err == nil {
 		t.Fatal("expected error for missing routine")
 	}
 }
@@ -49,19 +50,19 @@ func TestDeleteAndRestoreWorkoutPlanKeepsExercisesAndDays(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := services.AddExerciseToPlan(ctx, push.ID, bench.ID); err != nil {
+	if err := workout.AddExerciseToPlan(ctx, push.ID, bench.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range []int{1, 4} {
-		if _, err := services.AssignPlanToDay(ctx, push.ID, d); err != nil {
+		if _, err := workout.AssignPlanToDay(ctx, push.ID, d); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if err := services.DeleteWorkoutPlan(ctx, push.ID); err != nil {
+	if err := workout.DeleteWorkoutPlan(ctx, push.ID); err != nil {
 		t.Fatal(err)
 	}
-	plans, err := services.GetAllWorkoutPlans(ctx)
+	plans, err := workout.GetAllWorkoutPlans(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,11 +72,11 @@ func TestDeleteAndRestoreWorkoutPlanKeepsExercisesAndDays(t *testing.T) {
 		}
 	}
 	// Pull joins Monday while Push is deleted.
-	if _, err := services.AssignPlanToDay(ctx, pull.ID, 1); err != nil {
+	if _, err := workout.AssignPlanToDay(ctx, pull.ID, 1); err != nil {
 		t.Fatal(err)
 	}
 
-	restored, err := services.RestoreWorkoutPlan(ctx, push.ID)
+	restored, err := workout.RestoreWorkoutPlan(ctx, push.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,7 @@ func TestDeleteAndRestoreWorkoutPlanKeepsExercisesAndDays(t *testing.T) {
 	if restored.DayOfWeek == nil || *restored.DayOfWeek != 1 {
 		t.Fatalf("legacy day not refreshed: %v", restored.DayOfWeek)
 	}
-	if _, err := services.RestoreWorkoutPlan(ctx, push.ID); err == nil {
+	if _, err := workout.RestoreWorkoutPlan(ctx, push.ID); err == nil {
 		t.Fatal("restoring a live routine should fail")
 	}
 }
@@ -103,17 +104,17 @@ func TestLogKeepsRoutineAfterDelete(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := services.AddExerciseToPlan(ctx, plan.ID, squat.ID); err != nil {
+	if err := workout.AddExerciseToPlan(ctx, plan.ID, squat.ID); err != nil {
 		t.Fatal(err)
 	}
 	past := models.WorkoutLog{Date: clock.ZerodTime(3), WorkoutPlanID: &plan.ID}
 	if err := db.Create(&past).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := services.DeleteWorkoutPlan(ctx, plan.ID); err != nil {
+	if err := workout.DeleteWorkoutPlan(ctx, plan.ID); err != nil {
 		t.Fatal(err)
 	}
-	got, err := services.GetOrCreateToday(ctx, 3)
+	got, err := workout.GetOrCreateToday(ctx, 3)
 	if err != nil {
 		t.Fatal(err)
 	}

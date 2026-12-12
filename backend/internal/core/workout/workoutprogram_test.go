@@ -1,11 +1,12 @@
-package services_test
+package workout_test
 
 import (
-	"be-simpletracker/internal/core/workout/models"
-	"be-simpletracker/internal/core/workout/services"
-	"be-simpletracker/internal/core/workout/testutil"
 	"testing"
 	"time"
+
+	"be-simpletracker/internal/core/workout"
+	"be-simpletracker/internal/core/workout/models"
+	"be-simpletracker/internal/core/workout/testutil"
 )
 
 func TestActiveWorkoutProgramResolvesItsOwnWeek(t *testing.T) {
@@ -28,7 +29,7 @@ func TestActiveWorkoutProgramResolvesItsOwnWeek(t *testing.T) {
 	if err := db.Create(&otherPlan).Error; err != nil {
 		t.Fatal(err)
 	}
-	plan, err := services.GetPlanByDay(ctx, day)
+	plan, err := workout.GetPlanByDay(ctx, day)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +54,7 @@ func TestActivatingWorkoutProgramPreservesExistingDayLog(t *testing.T) {
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.ActivateWorkoutProgram(ctx, next.ID); err != nil {
+	if _, err := workout.ActivateWorkoutProgram(ctx, next.ID); err != nil {
 		t.Fatal(err)
 	}
 	var currentLog models.WorkoutLog
@@ -83,13 +84,13 @@ func TestWorkoutPlanCanBeAssignedToMultipleWeekdays(t *testing.T) {
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.AssignPlanToDay(ctx, plan.ID, 1); err != nil {
+	if _, err := workout.AssignPlanToDay(ctx, plan.ID, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.AssignPlanToDay(ctx, plan.ID, 4); err != nil {
+	if _, err := workout.AssignPlanToDay(ctx, plan.ID, 4); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := services.LoadPlanWithOrderedExercises(ctx, plan.ID)
+	loaded, err := workout.LoadPlanWithOrderedExercises(ctx, plan.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,13 +110,13 @@ func TestUnassignWorkoutPlanFromSpecificWeekdayKeepsOtherAssignments(t *testing.
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.AssignPlanToDay(ctx, plan.ID, 1); err != nil {
+	if _, err := workout.AssignPlanToDay(ctx, plan.ID, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := services.AssignPlanToDay(ctx, plan.ID, 4); err != nil {
+	if _, err := workout.AssignPlanToDay(ctx, plan.ID, 4); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := services.UnassignPlanFromSpecificDay(ctx, plan.ID, 1)
+	loaded, err := workout.UnassignPlanFromSpecificDay(ctx, plan.ID, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,11 +127,11 @@ func TestUnassignWorkoutPlanFromSpecificWeekdayKeepsOtherAssignments(t *testing.
 
 func TestCreateWorkoutPlanWithoutDayCreatesUnassignedRoutine(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	program, err := services.CreateWorkoutProgram(ctx, "New Split")
+	program, err := workout.CreateWorkoutProgram(ctx, "New Split")
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := services.CreateWorkoutPlan(ctx, program.ID, "Push", nil)
+	plan, err := workout.CreateWorkoutPlan(ctx, program.ID, "Push", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func TestGetPlanByDayPrefersActiveProgramWithPlans(t *testing.T) {
 	if err := db.Create(&push).Error; err != nil {
 		t.Fatal(err)
 	}
-	plan, err := services.GetPlanByDay(ctx, day)
+	plan, err := workout.GetPlanByDay(ctx, day)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +178,7 @@ func TestWeekdayHoldsSeveralRoutinesButEachOnce(t *testing.T) {
 		}
 	}
 	for _, id := range []uint{push.ID, core.ID, push.ID} {
-		if _, err := services.AssignPlanToDay(ctx, id, 2); err != nil {
+		if _, err := workout.AssignPlanToDay(ctx, id, 2); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -188,7 +189,7 @@ func TestWeekdayHoldsSeveralRoutinesButEachOnce(t *testing.T) {
 	if len(rows) != 2 || rows[0].WorkoutPlanID != push.ID || rows[1].WorkoutPlanID != core.ID {
 		t.Fatalf("expected Push and Core once each on Tuesday, got %+v", rows)
 	}
-	plan, err := services.GetPlanByDay(ctx, 2)
+	plan, err := workout.GetPlanByDay(ctx, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +214,7 @@ func TestWeekdayRoutinesInTheOrderTheyWereAdded(t *testing.T) {
 	}
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i, id := range []uint{core.ID, push.ID} {
-		if _, err := services.AssignPlanToDay(ctx, id, 3); err != nil {
+		if _, err := workout.AssignPlanToDay(ctx, id, 3); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.Model(&models.WorkoutPlanDay{}).Where("workout_plan_id = ? AND day_of_week = ?", id, 3).
@@ -221,7 +222,7 @@ func TestWeekdayRoutinesInTheOrderTheyWereAdded(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	plans, err := services.GetPlansByDay(ctx, 3)
+	plans, err := workout.GetPlansByDay(ctx, 3)
 	if err != nil {
 		t.Fatal(err)
 	}

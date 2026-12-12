@@ -1,11 +1,10 @@
-package controller
+package workout
 
 import (
 	"errors"
 
 	"be-simpletracker/internal/api/apierr"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
-	"be-simpletracker/internal/core/workout/services"
 	"be-simpletracker/internal/database"
 
 	"github.com/gin-gonic/gin"
@@ -17,14 +16,14 @@ import (
 // body for both), 409 for a unique-index race or an exercise still in use, otherwise a logged 500
 // with a fixed message. Database error text never reaches the client.
 func respondError(c *gin.Context, err error) {
-	var invalid services.ValidationError
+	var invalid ValidationError
 	var pgErr *pgconn.PgError
 	switch {
 	case errors.As(err, &invalid):
 		apierr.BadRequest(c, invalid.Message)
-	case errors.Is(err, services.ErrForbidden):
+	case errors.Is(err, ErrForbidden):
 		apierr.Forbidden(c, "You can't change this exercise")
-	case errors.Is(err, services.ErrExerciseInUse):
+	case errors.Is(err, ErrExerciseInUse):
 		apierr.Conflict(c, "Exercise is still used by a routine or workout")
 	case errors.Is(err, workoutrepo.ErrNotInPlan):
 		apierr.NotFound(c, "Exercise not in plan")
@@ -32,7 +31,7 @@ func respondError(c *gin.Context, err error) {
 		apierr.Conflict(c, "Exercise already in this block")
 	case errors.Is(err, workoutrepo.ErrClientIDConflict):
 		apierr.Conflict(c, "client_id already used for a different set")
-	case errors.Is(err, services.ErrExerciseNotFound):
+	case errors.Is(err, ErrExerciseNotFound):
 		apierr.NotFound(c, "Exercise not found")
 	case database.IsNotFound(err):
 		apierr.NotFound(c, "not found")

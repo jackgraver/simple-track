@@ -1,7 +1,6 @@
-package controller_test
+package workout_test
 
 import (
-	"be-simpletracker/internal/database"
 	"bytes"
 	"encoding/json"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/core/workout/testutil"
+	"be-simpletracker/internal/database"
 
 	"github.com/gin-gonic/gin"
 )

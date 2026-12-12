@@ -1,4 +1,4 @@
-package controller
+package workout
 
 import (
 	"net/http"
@@ -7,7 +7,6 @@ import (
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/core/workout/models"
-	"be-simpletracker/internal/core/workout/services"
 
 	"github.com/gin-gonic/gin"
 )
@@ -42,7 +41,7 @@ type createPlanBlockRequest struct {
 
 // CreatePlanBlock handles POST /workout/plans/:id/blocks. Without position the block goes last.
 // position and exercise_ids together recreate a deleted block (undo).
-func CreatePlanBlock(c *gin.Context) {
+func createPlanBlock(c *gin.Context) {
 	planID, ok := parsePlanID(c)
 	if !ok {
 		return
@@ -52,7 +51,7 @@ func CreatePlanBlock(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	plan, block, err := services.CreatePlanBlock(c.Request.Context(), planID, services.BlockInput{
+	plan, block, err := CreatePlanBlock(c.Request.Context(), planID, BlockInput{
 		Type:          req.Type,
 		Label:         req.Label,
 		MobilityItems: req.MobilityItems,
@@ -75,7 +74,7 @@ type updatePlanBlockRequest struct {
 	CardioMinutes *int      `json:"cardio_minutes"`
 }
 
-func UpdatePlanBlock(c *gin.Context) {
+func updatePlanBlock(c *gin.Context) {
 	planID, blockID, ok := planAndBlock(c)
 	if !ok {
 		return
@@ -85,7 +84,7 @@ func UpdatePlanBlock(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	plan, err := services.UpdatePlanBlock(c.Request.Context(), planID, blockID, services.BlockPatch{
+	plan, err := UpdatePlanBlock(c.Request.Context(), planID, blockID, BlockPatch{
 		Label:         req.Label,
 		MobilityItems: req.MobilityItems,
 		CardioType:    req.CardioType,
@@ -100,12 +99,12 @@ func UpdatePlanBlock(c *gin.Context) {
 
 // DeletePlanBlock answers with the plan and the removed block (with its exercises), which the
 // client sends back to POST .../blocks to undo.
-func DeletePlanBlock(c *gin.Context) {
+func deletePlanBlock(c *gin.Context) {
 	planID, blockID, ok := planAndBlock(c)
 	if !ok {
 		return
 	}
-	plan, block, err := services.DeletePlanBlock(c.Request.Context(), planID, blockID)
+	plan, block, err := DeletePlanBlock(c.Request.Context(), planID, blockID)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -117,7 +116,7 @@ type reorderBlocksRequest struct {
 	BlockIDs []uint `json:"block_ids" binding:"required"`
 }
 
-func ReorderPlanBlocks(c *gin.Context) {
+func reorderPlanBlocks(c *gin.Context) {
 	planID, ok := parsePlanID(c)
 	if !ok {
 		return
@@ -127,7 +126,7 @@ func ReorderPlanBlocks(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	plan, err := services.ReorderPlanBlocks(c.Request.Context(), planID, req.BlockIDs)
+	plan, err := ReorderPlanBlocks(c.Request.Context(), planID, req.BlockIDs)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -135,7 +134,7 @@ func ReorderPlanBlocks(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
 }
 
-func AddExerciseToPlanBlock(c *gin.Context) {
+func addExerciseToPlanBlock(c *gin.Context) {
 	planID, blockID, ok := planAndBlock(c)
 	if !ok {
 		return
@@ -145,7 +144,7 @@ func AddExerciseToPlanBlock(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	plan, err := services.AddExerciseToPlanBlock(c.Request.Context(), planID, blockID, req.ExerciseID)
+	plan, err := AddExerciseToPlanBlock(c.Request.Context(), planID, blockID, req.ExerciseID)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -153,7 +152,7 @@ func AddExerciseToPlanBlock(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
 }
 
-func RemoveExerciseFromPlanBlock(c *gin.Context) {
+func removeExerciseFromPlanBlock(c *gin.Context) {
 	planID, blockID, ok := planAndBlock(c)
 	if !ok {
 		return
@@ -162,7 +161,7 @@ func RemoveExerciseFromPlanBlock(c *gin.Context) {
 	if !ok {
 		return
 	}
-	plan, err := services.RemoveExerciseFromPlanBlock(c.Request.Context(), planID, blockID, exerciseID)
+	plan, err := RemoveExerciseFromPlanBlock(c.Request.Context(), planID, blockID, exerciseID)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -170,7 +169,7 @@ func RemoveExerciseFromPlanBlock(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
 }
 
-func ReorderPlanBlockExercises(c *gin.Context) {
+func reorderPlanBlockExercises(c *gin.Context) {
 	planID, blockID, ok := planAndBlock(c)
 	if !ok {
 		return
@@ -180,7 +179,7 @@ func ReorderPlanBlockExercises(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	plan, err := services.ReorderPlanBlockExercises(c.Request.Context(), planID, blockID, req.ExerciseIDs)
+	plan, err := ReorderPlanBlockExercises(c.Request.Context(), planID, blockID, req.ExerciseIDs)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -195,13 +194,13 @@ type addLogBlockRequest struct {
 }
 
 // AddLogBlock handles POST /workout/logs/blocks: a block for that day only, the plan is untouched.
-func AddLogBlock(c *gin.Context) {
+func addLogBlock(c *gin.Context) {
 	var req addLogBlockRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	block, err := services.AddLogBlock(c.Request.Context(), days.Offset(c), services.LogBlockInput{
+	block, err := AddLogBlock(c.Request.Context(), days.Offset(c), LogBlockInput{
 		Type:          req.Type,
 		Label:         req.Label,
 		MobilityItems: req.MobilityItems,
@@ -221,7 +220,7 @@ type updateLogBlockRequest struct {
 	MobilityItems      *[]string `json:"mobility_items"`
 }
 
-func UpdateLogBlock(c *gin.Context) {
+func updateLogBlock(c *gin.Context) {
 	blockID, ok := parseUintParam(c, "blockId", "block ID")
 	if !ok {
 		return
@@ -231,7 +230,7 @@ func UpdateLogBlock(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	block, err := services.UpdateLogBlock(c.Request.Context(), blockID, services.LogBlockPatch{
+	block, err := UpdateLogBlock(c.Request.Context(), blockID, LogBlockPatch{
 		Label:              req.Label,
 		Done:               req.Done,
 		Skipped:            req.Skipped,
@@ -245,19 +244,19 @@ func UpdateLogBlock(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"block": block})
 }
 
-func DeleteLogBlock(c *gin.Context) {
+func deleteLogBlock(c *gin.Context) {
 	blockID, ok := parseUintParam(c, "blockId", "block ID")
 	if !ok {
 		return
 	}
-	if err := services.DeleteLogBlock(c.Request.Context(), blockID); err != nil {
+	if err := DeleteLogBlock(c.Request.Context(), blockID); err != nil {
 		respondError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-func UpsertLogBlockCardio(c *gin.Context) {
+func upsertLogBlockCardio(c *gin.Context) {
 	blockID, ok := parseUintParam(c, "blockId", "block ID")
 	if !ok {
 		return
@@ -267,7 +266,7 @@ func UpsertLogBlockCardio(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	cardio, err := services.UpsertLogBlockCardio(c.Request.Context(), blockID, req.Minutes, req.Type, req.Notes)
+	cardio, err := UpsertLogBlockCardio(c.Request.Context(), blockID, req.Minutes, req.Type, req.Notes)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -275,7 +274,7 @@ func UpsertLogBlockCardio(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"cardio": cardio})
 }
 
-func SetLogBlockMobility(c *gin.Context) {
+func setLogBlockMobility(c *gin.Context) {
 	blockID, ok := parseUintParam(c, "blockId", "block ID")
 	if !ok {
 		return
@@ -285,7 +284,7 @@ func SetLogBlockMobility(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	block, err := services.SetLogBlockMobility(c.Request.Context(), blockID, req.Checked)
+	block, err := SetLogBlockMobility(c.Request.Context(), blockID, req.Checked)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -293,7 +292,7 @@ func SetLogBlockMobility(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"block": block})
 }
 
-func AddExerciseToLogBlock(c *gin.Context) {
+func addExerciseToLogBlock(c *gin.Context) {
 	blockID, ok := parseUintParam(c, "blockId", "block ID")
 	if !ok {
 		return
@@ -303,7 +302,7 @@ func AddExerciseToLogBlock(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	exercise, err := services.AddExerciseToLogBlock(c.Request.Context(), blockID, req.ExerciseID)
+	exercise, err := AddExerciseToLogBlock(c.Request.Context(), blockID, req.ExerciseID)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -311,7 +310,7 @@ func AddExerciseToLogBlock(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"exercise": exercise})
 }
 
-func RemoveExerciseFromLogBlock(c *gin.Context) {
+func removeExerciseFromLogBlock(c *gin.Context) {
 	blockID, ok := parseUintParam(c, "blockId", "block ID")
 	if !ok {
 		return
@@ -320,7 +319,7 @@ func RemoveExerciseFromLogBlock(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := services.RemoveExerciseFromLogBlock(c.Request.Context(), blockID, exerciseID); err != nil {
+	if err := RemoveExerciseFromLogBlock(c.Request.Context(), blockID, exerciseID); err != nil {
 		respondError(c, err)
 		return
 	}

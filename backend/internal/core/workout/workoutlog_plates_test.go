@@ -1,13 +1,14 @@
-package services_test
+package workout_test
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/workout/models"
-	workoutrepo "be-simpletracker/internal/core/workout/repository"
-	"be-simpletracker/internal/core/workout/services"
-	"be-simpletracker/internal/core/workout/testutil"
 	"errors"
 	"testing"
+
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/workout"
+	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
+	"be-simpletracker/internal/core/workout/testutil"
 )
 
 func TestExerciseSettings_weightsSetKeepAndClear(t *testing.T) {
@@ -15,7 +16,7 @@ func TestExerciseSettings_weightsSetKeepAndClear(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	ex := setsTestExercise(t, db, "EZ Curl")
 
-	got, err := services.SaveExerciseSettings(ctx, ex.ID, services.ExerciseSettingsInput{
+	got, err := workout.SaveExerciseSettings(ctx, ex.ID, workout.ExerciseSettingsInput{
 		BaseWeight: models.Some(float32(25)),
 		WeightStep: models.Some(float32(2.5)),
 	})
@@ -28,7 +29,7 @@ func TestExerciseSettings_weightsSetKeepAndClear(t *testing.T) {
 
 	// Machine settings alone leave the weights as they were.
 	settings := []models.MachineSetting{{Label: "Seat", Value: "4"}}
-	got, err = services.SaveExerciseSettings(ctx, ex.ID, services.ExerciseSettingsInput{MachineSettings: &settings})
+	got, err = workout.SaveExerciseSettings(ctx, ex.ID, workout.ExerciseSettingsInput{MachineSettings: &settings})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +38,7 @@ func TestExerciseSettings_weightsSetKeepAndClear(t *testing.T) {
 	}
 
 	// Null resets one weight to the default and keeps the rest.
-	got, err = services.SaveExerciseSettings(ctx, ex.ID, services.ExerciseSettingsInput{
+	got, err = workout.SaveExerciseSettings(ctx, ex.ID, workout.ExerciseSettingsInput{
 		WeightStep: models.Optional[float32]{Set: true},
 	})
 	if err != nil {
@@ -49,7 +50,7 @@ func TestExerciseSettings_weightsSetKeepAndClear(t *testing.T) {
 
 	// Clearing everything drops the row.
 	empty := []models.MachineSetting{}
-	if _, err := services.SaveExerciseSettings(ctx, ex.ID, services.ExerciseSettingsInput{
+	if _, err := workout.SaveExerciseSettings(ctx, ex.ID, workout.ExerciseSettingsInput{
 		MachineSettings: &empty,
 		BaseWeight:      models.Optional[float32]{Set: true},
 	}); err != nil {
@@ -66,13 +67,13 @@ func TestExerciseSettings_rejectsBadWeights(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	ex := setsTestExercise(t, db, "Squat")
-	for name, in := range map[string]services.ExerciseSettingsInput{
+	for name, in := range map[string]workout.ExerciseSettingsInput{
 		"negative base": {BaseWeight: models.Some(float32(-5))},
 		"zero step":     {WeightStep: models.Some(float32(0))},
 		"negative step": {WeightStep: models.Some(float32(-2.5))},
 	} {
 		var invalid workoutrepo.ValidationError
-		if _, err := services.SaveExerciseSettings(ctx, ex.ID, in); !errors.As(err, &invalid) {
+		if _, err := workout.SaveExerciseSettings(ctx, ex.ID, in); !errors.As(err, &invalid) {
 			t.Errorf("%s: want a validation error, got %v", name, err)
 		}
 	}
@@ -83,7 +84,7 @@ func TestPlateSetup_logPatchAndClear(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	ex := setsTestExercise(t, db, "Bench")
 	setup := &models.PlateSetup{Base: 45, Mode: models.PlateModePerSide, Plates: map[string]int{"45": 1, "2.5": 1}}
-	res, err := services.LogSet(ctx, services.LogSetInput{
+	res, err := workout.LogSet(ctx, workout.LogSetInput{
 		ClientID: clientID(40), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 5, Weight: 140, PlateSetup: setup,
 	})
 	if err != nil {
@@ -99,20 +100,20 @@ func TestPlateSetup_logPatchAndClear(t *testing.T) {
 
 	// A patch without plate_setup leaves it alone.
 	reps := uint(6)
-	set, _, err := services.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(40)}, workoutrepo.SetPatch{Reps: &reps})
+	set, _, err := workout.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(40)}, workoutrepo.SetPatch{Reps: &reps})
 	if err != nil || set.PlateSetup == nil || set.PlateSetup.Plates["45"] != 1 {
 		t.Fatalf("reps-only patch: %+v, %v", set.PlateSetup, err)
 	}
 
 	// A new setup replaces it.
 	next := models.PlateSetup{Base: 45, Mode: models.PlateModePerSide, Plates: map[string]int{"45": 1, "5": 1}}
-	set, _, err = services.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(40)}, workoutrepo.SetPatch{PlateSetup: models.Some(next)})
+	set, _, err = workout.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(40)}, workoutrepo.SetPatch{PlateSetup: models.Some(next)})
 	if err != nil || set.PlateSetup == nil || set.PlateSetup.Plates["5"] != 1 || set.PlateSetup.Plates["2.5"] != 0 || set.Reps != 6 {
 		t.Fatalf("replace: %+v, %v", set, err)
 	}
 
 	// Null clears it.
-	set, _, err = services.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(40)}, workoutrepo.SetPatch{PlateSetup: models.Optional[models.PlateSetup]{Set: true}})
+	set, _, err = workout.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(40)}, workoutrepo.SetPatch{PlateSetup: models.Optional[models.PlateSetup]{Set: true}})
 	if err != nil || set.PlateSetup != nil {
 		t.Fatalf("clear: %+v, %v", set.PlateSetup, err)
 	}
@@ -124,13 +125,13 @@ func TestPlateSetup_rejectedOnLogAndPatch(t *testing.T) {
 	ex := setsTestExercise(t, db, "Bench")
 	bad := models.PlateSetup{Mode: "both"}
 	var invalid workoutrepo.ValidationError
-	_, err := services.LogSet(ctx, services.LogSetInput{
+	_, err := workout.LogSet(ctx, workout.LogSetInput{
 		ClientID: clientID(41), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 5, Weight: 45, PlateSetup: &bad,
 	})
 	if !errors.As(err, &invalid) {
 		t.Fatalf("log: want a validation error, got %v", err)
 	}
-	_, _, err = services.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(41)}, workoutrepo.SetPatch{PlateSetup: models.Some(bad)})
+	_, _, err = workout.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(41)}, workoutrepo.SetPatch{PlateSetup: models.Some(bad)})
 	if !errors.As(err, &invalid) {
 		t.Fatalf("patch: want a validation error, got %v", err)
 	}

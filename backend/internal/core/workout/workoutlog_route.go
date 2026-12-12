@@ -1,4 +1,4 @@
-package controller
+package workout
 
 import (
 	"errors"
@@ -11,13 +11,12 @@ import (
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/core/workout/services"
 
 	"github.com/gin-gonic/gin"
 )
 
-func GetWorkoutToday(c *gin.Context) {
-	day, err := services.GetOrCreateToday(c.Request.Context(), days.Offset(c))
+func getWorkoutToday(c *gin.Context) {
+	day, err := GetOrCreateToday(c.Request.Context(), days.Offset(c))
 	if err != nil {
 		respondError(c, err)
 		return
@@ -26,7 +25,7 @@ func GetWorkoutToday(c *gin.Context) {
 	c.JSON(http.StatusOK, day)
 }
 
-func GetWorkoutMonth(c *gin.Context) {
+func getWorkoutMonth(c *gin.Context) {
 	offset, err := query.Int(c, query.IntVar{
 		Key:        "monthoffset",
 		Default:    0,
@@ -37,7 +36,7 @@ func GetWorkoutMonth(c *gin.Context) {
 		return
 	}
 
-	data, err := services.GetMonthWorkoutLogs(c.Request.Context(), offset)
+	data, err := GetMonthWorkoutLogs(c.Request.Context(), offset)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -46,9 +45,9 @@ func GetWorkoutMonth(c *gin.Context) {
 	c.JSON(http.StatusOK, data)
 }
 
-func GetPreviousWorkout(c *gin.Context) {
+func getPreviousWorkout(c *gin.Context) {
 	offset := days.Offset(c)
-	payload, err := services.GetPreviousWorkoutView(c.Request.Context(), offset)
+	payload, err := GetPreviousWorkoutView(c.Request.Context(), offset)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -62,19 +61,19 @@ type switchPlanRequest struct {
 	PlanIDs *[]uint `json:"plan_ids"`
 }
 
-func SwitchPlan(c *gin.Context) {
+func switchPlan(c *gin.Context) {
 	offset := days.Offset(c)
 	var req switchPlanRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	var payload services.PreviousWorkoutResponse
+	var payload PreviousWorkoutResponse
 	var err error
 	if req.PlanIDs != nil {
-		payload, err = services.SetDayPlans(c.Request.Context(), offset, *req.PlanIDs)
+		payload, err = SetDayPlans(c.Request.Context(), offset, *req.PlanIDs)
 	} else {
-		payload, err = services.SwitchPlan(c.Request.Context(), offset, req.PlanID)
+		payload, err = SwitchPlan(c.Request.Context(), offset, req.PlanID)
 	}
 	if err != nil {
 		respondError(c, err)
@@ -83,7 +82,7 @@ func SwitchPlan(c *gin.Context) {
 	c.JSON(http.StatusOK, payload)
 }
 
-func GetWorkoutActivity(c *gin.Context) {
+func getWorkoutActivity(c *gin.Context) {
 	mode := strings.TrimSpace(strings.ToLower(c.Query("mode")))
 	if mode == "" {
 		mode = "rolling"
@@ -98,9 +97,9 @@ func GetWorkoutActivity(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	data, err := services.GetWorkoutActivity(c.Request.Context(), mode, weeks)
+	data, err := GetWorkoutActivity(c.Request.Context(), mode, weeks)
 	if err != nil {
-		if errors.Is(err, services.ErrInvalidActivityMode) {
+		if errors.Is(err, ErrInvalidActivityMode) {
 			apierr.BadRequest(c, "mode must be year or rolling")
 			return
 		}
@@ -110,13 +109,13 @@ func GetWorkoutActivity(c *gin.Context) {
 	c.JSON(http.StatusOK, data)
 }
 
-func GetWorkoutTimingStats(c *gin.Context) {
+func getWorkoutTimingStats(c *gin.Context) {
 	days, err := query.Int(c, query.IntVar{Key: "days", Default: 90, ErrInvalid: "days must be an integer"})
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	q := services.TimingQuery{Days: days}
+	q := TimingQuery{Days: days}
 	if raw := c.Query("plan_ids"); raw != "" {
 		for _, part := range strings.Split(raw, ",") {
 			id, err := strconv.ParseUint(strings.TrimSpace(part), 10, 64)
@@ -135,7 +134,7 @@ func GetWorkoutTimingStats(c *gin.Context) {
 		}
 		q.Before = &before
 	}
-	stats, err := services.GetWorkoutTimingStats(c.Request.Context(), q)
+	stats, err := GetWorkoutTimingStats(c.Request.Context(), q)
 	if err != nil {
 		respondError(c, err)
 		return
