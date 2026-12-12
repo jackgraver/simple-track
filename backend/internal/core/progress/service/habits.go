@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/database"
 
@@ -14,11 +15,11 @@ import (
 )
 
 type HabitTargetInput struct {
-	EffectiveFrom        *models.Day `json:"effective_from"`
-	StepsPerDay          *int        `json:"steps_per_day"`
-	CardioMinutesPerWeek *int        `json:"cardio_minutes_per_week"`
-	SessionsPerWeek      *int        `json:"sessions_per_week"`
-	Reason               string      `json:"reason"`
+	EffectiveFrom        *clock.Day `json:"effective_from"`
+	StepsPerDay          *int       `json:"steps_per_day"`
+	CardioMinutesPerWeek *int       `json:"cardio_minutes_per_week"`
+	SessionsPerWeek      *int       `json:"sessions_per_week"`
+	Reason               string     `json:"reason"`
 }
 
 // ListHabitTargets returns every version, newest first.

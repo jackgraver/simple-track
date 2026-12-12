@@ -1,11 +1,10 @@
 package engine
 
 import (
+	"be-simpletracker/internal/clock"
 	"fmt"
 	"math"
 	"sort"
-
-	"be-simpletracker/internal/core/progress/models"
 )
 
 const (
@@ -79,17 +78,17 @@ func Summarize(in Input) Summary {
 
 type calc struct {
 	in       Input
-	weekEnd  models.Day
-	ref      models.Day
+	weekEnd  clock.Day
+	ref      clock.Day
 	closed   bool
-	days     map[models.Day]*DailyFacts
-	trend    map[models.Day]float64
-	segment  map[models.Day]models.Day
-	lastDays []models.Day
+	days     map[clock.Day]*DailyFacts
+	trend    map[clock.Day]float64
+	segment  map[clock.Day]clock.Day
+	lastDays []clock.Day
 }
 
 func newCalc(in Input) *calc {
-	c := &calc{in: in, weekEnd: in.WeekStart.AddDays(6), days: map[models.Day]*DailyFacts{}, trend: map[models.Day]float64{}, segment: map[models.Day]models.Day{}}
+	c := &calc{in: in, weekEnd: in.WeekStart.AddDays(6), days: map[clock.Day]*DailyFacts{}, trend: map[clock.Day]float64{}, segment: map[clock.Day]clock.Day{}}
 	c.closed = in.Today.After(c.weekEnd)
 	c.ref = in.Today
 	if c.closed {
@@ -97,7 +96,7 @@ func newCalc(in Input) *calc {
 	}
 	facts := in.Facts.Days
 	var cur *float64
-	var lastWeighIn, segment models.Day
+	var lastWeighIn, segment clock.Day
 	for i := range facts {
 		d := &facts[i]
 		if d.Date.After(c.ref) {
@@ -124,7 +123,7 @@ func newCalc(in Input) *calc {
 	return c
 }
 
-func daysBetween(a, b models.Day) int { return int(math.Round(b.Time().Sub(a.Time()).Hours() / 24)) }
+func daysBetween(a, b clock.Day) int { return int(math.Round(b.Time().Sub(a.Time()).Hours() / 24)) }
 
 func r1(x float64) float64 { return math.Round(x*10) / 10 }
 func r2(x float64) float64 { return math.Round(x*100) / 100 }

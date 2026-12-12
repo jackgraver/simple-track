@@ -1,9 +1,8 @@
 package engine
 
 import (
+	"be-simpletracker/internal/clock"
 	"math"
-
-	"be-simpletracker/internal/core/progress/models"
 )
 
 type rateInfo struct {
@@ -15,7 +14,7 @@ type rateInfo struct {
 
 // rateAt is the trend on ref and how far it moved over the 7 days before (unless the trend restarted
 // in between), with the weigh-ins from start (the week's first day) to ref.
-func (c *calc) rateAt(start, ref models.Day) rateInfo {
+func (c *calc) rateAt(start, ref clock.Day) rateInfo {
 	var r rateInfo
 	for d := start; !d.After(ref); d = d.AddDays(1) {
 		if f := c.days[d]; f != nil && f.WeightLbs != nil {
@@ -91,7 +90,7 @@ func (c *calc) weight() WeightSummary {
 	return w
 }
 
-func (c *calc) finishEstimate(r rateInfo, low bool) *models.Day {
+func (c *calc) finishEstimate(r rateInfo, low bool) *clock.Day {
 	p := c.in.Phase
 	if p == nil || p.TargetWeightLbs == nil || r.trend == nil || r.rate == nil || low {
 		return nil
@@ -110,7 +109,7 @@ func (c *calc) finishEstimate(r rateInfo, low bool) *models.Day {
 
 // offPace is the direction (-1 or +1) the weekly rate is outside the band for the week ending on
 // ref, or 0 when it is inside, unknown or too thinly measured.
-func (c *calc) offPace(start, ref models.Day) int {
+func (c *calc) offPace(start, ref clock.Day) int {
 	b := c.band()
 	r := c.rateAt(start, ref)
 	if b == nil || r.rate == nil || r.low {

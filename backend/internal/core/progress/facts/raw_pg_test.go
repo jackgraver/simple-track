@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	dietm "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/progress/engine"
-	"be-simpletracker/internal/core/progress/models"
 	workm "be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/core/workout/steps"
 	"be-simpletracker/internal/core/workout/weight"
@@ -20,7 +20,7 @@ import (
 
 func localDay(t *testing.T, s string) time.Time {
 	t.Helper()
-	d, err := models.ParseDay(s)
+	d, err := clock.ParseDay(s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,8 +146,8 @@ func TestRawSource_loadsTheUsersOwnFacts(t *testing.T) {
 	logMeal(alice, planA.ID, "2026-11-24")
 	logMeal(bob, planBob.ID, "2026-11-23", map[uint]float32{chicken: 10})
 
-	from, _ := models.ParseDay("2026-11-23")
-	to, _ := models.ParseDay("2026-11-29")
+	from, _ := clock.ParseDay("2026-11-23")
+	to, _ := clock.ParseDay("2026-11-29")
 	loadFor := func(u twousers.User, ids ...uint) engine.Facts {
 		t.Helper()
 		var f engine.Facts

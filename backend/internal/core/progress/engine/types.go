@@ -2,22 +2,25 @@
 // clock, everything arrives through Input.
 package engine
 
-import "be-simpletracker/internal/core/progress/models"
+import (
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/progress/models"
+)
 
 // EngineVersion is bumped when a Summary's meaning changes, so stored snapshots can be told apart.
 const EngineVersion = 1
 
 // DailyFacts is everything known about one calendar day. Nil means "not logged".
 type DailyFacts struct {
-	Date          models.Day `json:"date"`
-	WeightLbs     *float64   `json:"weight_lbs"`
-	Steps         *int       `json:"steps"`
-	CardioMinutes int        `json:"cardio_minutes"`
-	KcalLogged    *float64   `json:"kcal_logged"`
-	ProteinLogged *float64   `json:"protein_logged"`
-	KcalTarget    *float64   `json:"kcal_target"`
-	ProteinTarget *float64   `json:"protein_target"`
-	Sessions      int        `json:"sessions"`
+	Date          clock.Day `json:"date"`
+	WeightLbs     *float64  `json:"weight_lbs"`
+	Steps         *int      `json:"steps"`
+	CardioMinutes int       `json:"cardio_minutes"`
+	KcalLogged    *float64  `json:"kcal_logged"`
+	ProteinLogged *float64  `json:"protein_logged"`
+	KcalTarget    *float64  `json:"kcal_target"`
+	ProteinTarget *float64  `json:"protein_target"`
+	Sessions      int       `json:"sessions"`
 }
 
 // Set is one working set, already reduced by SetsForProgression.
@@ -28,9 +31,9 @@ type Set struct {
 
 // LiftSession is one exercise in one workout.
 type LiftSession struct {
-	ExerciseID uint       `json:"exercise_id"`
-	Date       models.Day `json:"date"`
-	Sets       []Set      `json:"sets"`
+	ExerciseID uint      `json:"exercise_id"`
+	Date       clock.Day `json:"date"`
+	Sets       []Set     `json:"sets"`
 }
 
 // Facts is the raw material: contiguous days (oldest first) and every lift session of the goal
@@ -42,19 +45,19 @@ type Facts struct {
 
 // Goal is a lift goal with its exercise's name. Only sets from SetOn count towards achieving it.
 type Goal struct {
-	ID           uint       `json:"id"`
-	ExerciseID   uint       `json:"exercise_id"`
-	ExerciseName string     `json:"exercise_name"`
-	WeightLbs    float64    `json:"weight_lbs"`
-	Reps         int        `json:"reps"`
-	SetOn        models.Day `json:"set_on"`
+	ID           uint      `json:"id"`
+	ExerciseID   uint      `json:"exercise_id"`
+	ExerciseName string    `json:"exercise_name"`
+	WeightLbs    float64   `json:"weight_lbs"`
+	Reps         int       `json:"reps"`
+	SetOn        clock.Day `json:"set_on"`
 }
 
 // Input is one week to summarise. Phase and Habits are the ones in force during that week.
 type Input struct {
 	Facts      Facts
-	WeekStart  models.Day
-	Today      models.Day
+	WeekStart  clock.Day
+	Today      clock.Day
 	Phase      *models.Phase
 	Goals      []Goal
 	Habits     *models.HabitTarget
@@ -63,8 +66,8 @@ type Input struct {
 
 // Summary is the API contract of a gym week.
 type Summary struct {
-	WeekStart     models.Day    `json:"week_start"`
-	WeekEnd       models.Day    `json:"week_end"`
+	WeekStart     clock.Day     `json:"week_start"`
+	WeekEnd       clock.Day     `json:"week_end"`
 	EngineVersion int           `json:"engine_version"`
 	Phase         *PhaseInfo    `json:"phase"`
 	Weight        WeightSummary `json:"weight"`
@@ -75,11 +78,11 @@ type Summary struct {
 }
 
 type PhaseInfo struct {
-	Kind            string     `json:"kind"`
-	StartedOn       models.Day `json:"started_on"`
-	WeekNumber      int        `json:"week_number"`
-	TargetRateLbs   float64    `json:"target_rate_lbs"`
-	TargetWeightLbs *float64   `json:"target_weight_lbs"`
+	Kind            string    `json:"kind"`
+	StartedOn       clock.Day `json:"started_on"`
+	WeekNumber      int       `json:"week_number"`
+	TargetRateLbs   float64   `json:"target_rate_lbs"`
+	TargetWeightLbs *float64  `json:"target_weight_lbs"`
 }
 
 type WeightSummary struct {
@@ -89,7 +92,7 @@ type WeightSummary struct {
 	LowConfidence  bool          `json:"low_confidence"`
 	OnPace         *bool         `json:"on_pace"`
 	Band           *RateBand     `json:"band"`
-	FinishEstimate *models.Day   `json:"finish_estimate"`
+	FinishEstimate *clock.Day    `json:"finish_estimate"`
 	Series         []WeightPoint `json:"series"`
 }
 
@@ -100,9 +103,9 @@ type RateBand struct {
 }
 
 type WeightPoint struct {
-	Date   models.Day `json:"date"`
-	Weight *float64   `json:"weight"`
-	Trend  *float64   `json:"trend"`
+	Date   clock.Day `json:"date"`
+	Weight *float64  `json:"weight"`
+	Trend  *float64  `json:"trend"`
 }
 
 type LiftSummary struct {
@@ -115,7 +118,7 @@ type LiftSummary struct {
 	Best            *BestSet    `json:"best"`
 	PercentOfGoal   *float64    `json:"percent_of_goal"`
 	Achieved        bool        `json:"achieved"`
-	AchievedOn      *models.Day `json:"achieved_on"`
+	AchievedOn      *clock.Day  `json:"achieved_on"`
 	Stalled         bool        `json:"stalled"`
 	Holding         bool        `json:"holding"`
 	TrainedThisWeek bool        `json:"trained_this_week"`
@@ -124,16 +127,16 @@ type LiftSummary struct {
 
 // BestSet is the highest-e1RM set of the last 28 days.
 type BestSet struct {
-	Weight float64    `json:"weight"`
-	Reps   int        `json:"reps"`
-	E1RM   float64    `json:"e1rm"`
-	Date   models.Day `json:"date"`
+	Weight float64   `json:"weight"`
+	Reps   int       `json:"reps"`
+	E1RM   float64   `json:"e1rm"`
+	Date   clock.Day `json:"date"`
 }
 
 type LiftPoint struct {
-	Date    models.Day `json:"date"`
-	E1RM    float64    `json:"e1rm"`
-	Percent float64    `json:"percent"`
+	Date    clock.Day `json:"date"`
+	E1RM    float64   `json:"e1rm"`
+	Percent float64   `json:"percent"`
 }
 
 type WeekSummary struct {

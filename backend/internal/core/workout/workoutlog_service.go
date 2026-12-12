@@ -30,7 +30,7 @@ func GetOrCreateDay(ctx context.Context, day time.Time) (models.WorkoutLog, erro
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.WorkoutLog{}, err
 	}
-	plans, err := PlansForDate(ctx, models.DateOf(day))
+	plans, err := PlansForDate(ctx, clock.DayOf(day))
 	if err != nil {
 		return models.WorkoutLog{}, err
 	}
@@ -686,7 +686,7 @@ func clearPlanDay(ctx context.Context, planID uint, dayOfWeek *int) (*models.Wor
 }
 
 // PlansForDate lists the active program's routines due on day, in the order the day runs them.
-func PlansForDate(ctx context.Context, day models.Date) ([]models.WorkoutPlan, error) {
+func PlansForDate(ctx context.Context, day clock.Day) ([]models.WorkoutPlan, error) {
 	program, err := workoutrepo.FindActiveWorkoutProgram(ctx)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -698,7 +698,7 @@ func PlansForDate(ctx context.Context, day models.Date) ([]models.WorkoutPlan, e
 	if err != nil {
 		return nil, err
 	}
-	return plansDueOn(plans, day), nil
+	return duePlansInOrder(plans, day), nil
 }
 
 func UpdateExerciseCues(ctx context.Context, exerciseID uint, cues string) (*models.Exercise, error) {

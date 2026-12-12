@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/models"
 )
 
@@ -21,7 +22,7 @@ const (
 
 var noise = []float64{0.3, -0.4, 0.1, -0.2, 0.4, -0.1, 0.2}
 
-type dayFn func(i int, d models.Day) DailyFacts
+type dayFn func(i int, d clock.Day) DailyFacts
 
 // span builds contiguous days from first to last inclusive.
 func span(first, last string, fn dayFn) []DailyFacts {
@@ -41,13 +42,13 @@ type habitDay struct {
 	weight   func(i int) *float64
 	steps    int
 	cardio   int
-	sessions func(d models.Day) int
+	sessions func(d clock.Day) int
 	kcal     float64
 	target   float64
 }
 
 func (h habitDay) fn() dayFn {
-	return func(i int, d models.Day) DailyFacts {
+	return func(i int, d clock.Day) DailyFacts {
 		f := DailyFacts{Date: d, CardioMinutes: 0}
 		if h.weight != nil {
 			f.WeightLbs = h.weight(i)
@@ -72,7 +73,7 @@ func (h habitDay) fn() dayFn {
 }
 
 // trainDays is 4 sessions in the week starting Monday: Mon, Tue, Thu, Sat.
-func trainDays(d models.Day) int {
+func trainDays(d clock.Day) int {
 	switch d.Weekday() {
 	case 1, 2, 4, 6:
 		return 1
@@ -166,7 +167,7 @@ func scenarios() map[string]Input {
 
 	patchy := good1
 	patchy.kcal = 0
-	patchyDays := span("2026-10-26", "2026-11-29", func(i int, d models.Day) DailyFacts {
+	patchyDays := span("2026-10-26", "2026-11-29", func(i int, d clock.Day) DailyFacts {
 		f := patchy.fn()(i, d)
 		switch d.String() {
 		case "2026-11-23", "2026-11-24":
@@ -183,7 +184,7 @@ func scenarios() map[string]Input {
 
 	lazy := flat
 	lazy.steps, lazy.cardio = 5000, 10
-	lazy.sessions = func(d models.Day) int {
+	lazy.sessions = func(d clock.Day) int {
 		if d.Weekday() == 1 || d.Weekday() == 4 {
 			return 1
 		}
@@ -219,14 +220,14 @@ func scenarios() map[string]Input {
 
 	cases["empty"] = Input{
 		WeekStart: week, Today: closed,
-		Facts: Facts{Days: span("2026-11-23", "2026-11-29", func(i int, d models.Day) DailyFacts { return DailyFacts{Date: d} })},
+		Facts: Facts{Days: span("2026-11-23", "2026-11-29", func(i int, d clock.Day) DailyFacts { return DailyFacts{Date: d} })},
 	}
 
 	mid := good1
 	cases["mid_week_partial"] = Input{
 		WeekStart: week, Today: day("2026-11-26"), Phase: cut(-0.75, &target), Goals: goals(), Habits: habits(8000, 60, 4), DietRating: nil,
 		Facts: Facts{
-			Days: span("2026-10-26", "2026-11-29", func(i int, d models.Day) DailyFacts {
+			Days: span("2026-10-26", "2026-11-29", func(i int, d clock.Day) DailyFacts {
 				f := mid.fn()(i, d)
 				if d.After(day("2026-11-26")) {
 					f.WeightLbs, f.Steps, f.Sessions, f.CardioMinutes = ptr(300.0), ptr(1), 9, 999
