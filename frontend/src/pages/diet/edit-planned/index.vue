@@ -27,6 +27,8 @@ import {
 import {
     dayRef,
     useAddPlannedFromSavedAt,
+    useCopyPlannedDayAt,
+    useUndoPlannedCopy,
     useDeletePlannedMealAt,
     useReorderPlannedMealsAt,
 } from "~/api/diet/mutations";
@@ -57,7 +59,7 @@ import DayView from "./DayView.vue";
 import MealPeekCard from "./MealPeekCard.vue";
 import MealRail from "./MealRail.vue";
 import PlanDayColumn from "./PlanDayColumn.vue";
-import { useCopySubmit } from "./useCopyPlan";
+import { toast } from "~/composables/toast/useToast";
 import { EMPTY_SELECTION, type Selection } from "./domain/mealRail";
 import type { DayWorkout } from "./domain/planWeek";
 import {
@@ -201,8 +203,8 @@ watch(isDesktop, (d) => {
 const addMeal = useAddPlannedFromSavedAt();
 const removeMeal = useDeletePlannedMealAt();
 const reorder = useReorderPlannedMealsAt();
-const copySubmit = useCopySubmit();
-const busyDays = reactive(new Set<number>());
+const copyDay = useCopyPlannedDayAt();
+const undoCopy = useUndoPlannedCopy();
 const busyMeals = reactive(new Set<number>());
 
 const justAdded = reactive(new Map<number, ReturnType<typeof setTimeout>>());
@@ -306,15 +308,26 @@ async function clear(day: PlanDay) {
     for (const m of day.meals) remove(day, m.id);
 }
 
-async function copyFromPrevious(from: PlanDay, to: PlanDay) {
-    busyDays.add(to.offset);
-    try {
-        await copySubmit.submit([{ from: from.offset, to: to.offset }], "skip", "Couldn't copy that day", {
-            message: `Copied ${shortDayLabel(from.date)} to ${shortDayLabel(to.date)}`,
-        });
-    } finally {
-        busyDays.delete(to.offset);
-    }
+function copyFromPrevious(from: PlanDay, to: PlanDay) {
+    if (from.meals.some((m) => isTempId(m.id))) return; // the server would copy without them
+    copyDay.mutate(
+        { ...dayRef(to.offset), from: from.offset, rows: from.meals.map((m) => ({ meal: m.meal })), client_id: newClientId() },
+        {
+            onSuccess: (res) =>
+                toast.push({
+                    message: `Copied ${shortDayLabel(from.date)} to ${shortDayLabel(to.date)}`,
+                    tone: "success",
+                    action: {
+                        label: "Undo",
+                        onClick: () =>
+                            undoCopy.mutate(res, {
+                                onSuccess: () => toast.push("Copy undone"),
+                                onError: () => toast.push("Couldn't undo the copy", "error"),
+                            }),
+                    },
+                }),
+        },
+    );
 }
 
 const copyWeeksOpen = ref(false);
@@ -541,7 +554,6 @@ function onCopyTo(day: PlanDay) {
                                 :previous="days[i - 1]"
                                 :add-label="addLabel"
                                 :add-text="addText"
-                                :busy="busyDays.has(day.offset)"
                                 :busy-meal-ids="busyMeals"
                                 :peek-id="peek?.offset === day.offset ? peek.mealId : null"
                                 :added="justAdded.has(day.offset)"

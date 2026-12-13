@@ -50,14 +50,16 @@ const proteinNote = computed(() => {
 const workout = computed(() => props.workouts.get(props.day.offset) ?? null);
 const same = computed(() => sameSequenceDays(props.days, props.day).map((d) => weekdayShort(d.date)).join(", "));
 
-function mealSplit(m: PlanMealRow) {
-    const s = calorieSplit(m.macros);
-    return [
-        { cls: "bg-macro-protein", pct: s.protein },
-        { cls: "bg-macro-carbs", pct: s.carbs },
-        { cls: "bg-macro-fat", pct: s.fat },
-    ];
-}
+const MACROS = [
+    { key: "protein", short: "P", cls: "text-macro-protein", align: "text-left" },
+    { key: "carbs", short: "C", cls: "text-macro-carbs", align: "text-center" },
+    { key: "fat", short: "F", cls: "text-macro-fat", align: "text-right" },
+] as const;
+const runningFill = (i: number) => {
+    const target = props.day.target.calories || props.day.planned.calories;
+    return target > 0 ? Math.min(100, ((running.value[i] ?? 0) / target) * 100) : 0;
+};
+const runningOver = (i: number) => props.day.target.calories > 0 && (running.value[i] ?? 0) > props.day.target.calories;
 const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.name ?? "").filter(Boolean).join(", ");
 </script>
 
@@ -115,7 +117,6 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                         :item-key="(m) => m.id"
                         :item-label="(m) => m.name"
                         :pending="(m) => busyMealIds.has(m.id)"
-                        numbered
                         class="-mx-4 lg:-mx-5"
                         @reorder="(from, to) => emit('reorder', from, to)"
                     >
@@ -125,16 +126,30 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                                 <span class="truncate text-xs text-fg-muted">{{ foods(item) }}</span>
                             </span>
                         </template>
-                        <template #trailing="{ item, index }">
-                            <span class="hidden w-36 flex-col gap-1 text-xs sm:flex">
-                                <span>{{ formatInt(item.macros.calories) }} kcal · P {{ formatInt(item.macros.protein) }}</span>
-                                <span class="flex h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
-                                    <span v-for="(s, i) in mealSplit(item)" :key="i" :class="s.cls" :style="{ width: `${s.pct}%` }"></span>
+                        <template #trailing="{ item }">
+                            <span class="flex flex-col items-end gap-1 text-xs tabular-nums sm:w-40 sm:items-stretch">
+                                <span class="text-fg sm:text-right">{{ formatInt(item.macros.calories) }} kcal</span>
+                                <span class="hidden grid-cols-3 gap-2 sm:grid">
+                                    <span v-for="m in MACROS" :key="m.key" :class="m.align"
+                                        ><span :class="m.cls">{{ formatInt(item.macros[m.key]) }}</span><span class="text-fg-muted">{{ m.short }}</span></span
+                                    >
                                 </span>
                             </span>
-                            <span class="w-16 text-right text-xs text-fg-subtle" :aria-label="`Day total after it: ${formatInt(running[index] ?? 0)} kcal`"
-                                >→ {{ formatInt(running[index] ?? 0) }}</span
-                            >
+                        </template>
+                        <template #seam="{ index }">
+                            <span class="flex items-center gap-3 py-1 text-2xs text-fg-muted tabular-nums">
+                                <span class="block h-0.5 flex-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+                                    <span
+                                        class="block h-full rounded-full"
+                                        :class="runningOver(index) ? 'bg-warn' : 'bg-macro-calories'"
+                                        :style="{ width: `${runningFill(index)}%` }"
+                                    ></span>
+                                </span>
+                                <span
+                                    >{{ formatInt(running[index] ?? 0) }}<template v-if="day.target.calories > 0"> / {{ formatInt(day.target.calories) }}</template>
+                                    kcal so far</span
+                                >
+                            </span>
                         </template>
                         <template #panel="{ item }">
                             <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
@@ -156,8 +171,8 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                     <div class="flex flex-col gap-2">
                         <h3 id="dv-protein" class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Protein by meal</h3>
                         <p v-if="!day.meals.length" class="m-0 text-sm text-fg-muted">No meals yet.</p>
-                        <div v-for="(m, i) in day.meals" :key="m.id" class="flex items-center gap-2 text-xs tabular-nums">
-                            <span class="w-4 text-fg-subtle">{{ i + 1 }}</span>
+                        <div v-for="m in day.meals" :key="m.id" class="flex items-center gap-2 text-xs tabular-nums">
+                            <span class="w-20 truncate text-fg-muted">{{ m.name }}</span>
                             <span class="block h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                                 <span
                                     class="block h-full rounded-full"
@@ -165,7 +180,6 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                                     :style="{ width: `${(m.macros.protein / proteinMax) * 100}%` }"
                                 ></span>
                             </span>
-                            <span class="sr-only">{{ m.name }}:</span>
                             <span class="w-10 text-right">{{ formatInt(m.macros.protein) }} g</span>
                         </div>
                         <p v-if="day.meals.length" class="m-0 text-xs text-fg-muted">{{ proteinNote }}</p>

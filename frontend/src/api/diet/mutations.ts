@@ -8,7 +8,6 @@ import type {
 } from "./types";
 import {
     addPlannedMealFromSaved,
-    copyPlannedDay,
     copyPlannedPairs,
     undoPlannedCopy,
     createCompositeFood,
@@ -29,6 +28,7 @@ import {
 } from "./endpoints";
 import {
     applyAddPlanned,
+    applyCopyPlanned,
     applyDeletePlanned,
     applyLogPlanned,
     applyQuickLog,
@@ -38,6 +38,7 @@ import {
     type QuickLogEntry,
     resolveLoggedMealId,
     revertAddPlanned,
+    revertCopyPlanned,
     revertDeletePlanned,
     revertLogPlanned,
     revertQuickLog,
@@ -51,12 +52,8 @@ import { type CachePatch, type ReconcileHelpers, useOptimisticMutation } from "~
 import { toast } from "~/composables/toast/useToast";
 import { searchListKeys } from "~/api/search/keys";
 import { parseDietDayOffsetQuery, withDietDayOffsetQuery, ymdForDayOffset } from "~/utils/dateUtil";
-import type { CopyMode, CopyPair, CopyResult, Food, Meal, SavedMeal } from "~/api/diet/types";
+import type { CopyMode, CopyPair, CopyResult, Food, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
 import { apiOffset } from "./queries";
-
-function invalidateMonthPlannedSummaries(queryClient: QueryClient) {
-    queryClient.invalidateQueries({ queryKey: dietKeys.days.monthPlannedSummaryAll });
-}
 
 /**
  * The day a mutation targets, resolved when the caller builds the variables (not at settle, and not
@@ -212,18 +209,23 @@ export function useReorderPlannedMealsAt() {
     });
 }
 
-export function useCopyPlannedDay() {
-    const queryClient = useQueryClient();
-    return useMutation({
-        meta: CALLER_TOASTS, // the page toasts the error
-        mutationFn: ({ from, to }: { from: number; to: number[] }) => copyPlannedDay(from, to),
-        onMutate: ({ to }) => ({ dates: to.map(ymdForDayOffset) }),
-        onSuccess: (_d, _vars, ctx) => {
-            for (const date of ctx.dates) {
-                queryClient.invalidateQueries({ queryKey: dietKeys.days.day(date) });
-            }
-            invalidateMonthPlannedSummaries(queryClient);
-        },
+type CopyDayVars = DayVars & { from: number; rows: Pick<PlannedMeal, "meal" | "saved_meal_id">[]; client_id: string };
+
+/** One day's meals onto an empty day, shown at once. The server answers with ids (for Undo), so the day refetches. */
+export function useCopyPlannedDayAt() {
+    return useOptimisticMutation({
+        mutationKey: dietKeys.mutations.copyPlannedDay(),
+        mutationFn: (v: CopyDayVars) => copyPlannedPairs([{ from: v.from, to: v.offset }], "skip"),
+        optimistic: (v: CopyDayVars): DayPatch<CopyDayVars>[] => [
+            {
+                queryKey: dayKey(v),
+                apply: (old) => applyCopyPlanned(old, v.rows, v.client_id),
+                revert: (cur) => revertCopyPlanned(cur, v.client_id),
+            },
+        ],
+        invalidate: (v) => [dayKey(v), dietKeys.days.monthPlannedSummaryAll, dietKeys.savedMeals.all],
+        scope: dayScope,
+        errorMessage: () => "Couldn’t copy that day",
     });
 }
 

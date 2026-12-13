@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Check, Plus, X } from "lucide-vue-next";
+import { Check, Plus } from "lucide-vue-next";
 import { computed } from "vue";
 import { formatInt } from "~/pages/diet/home/dietDay";
 import CountUp from "~/pages/diet/components/macrobar/CountUp.vue";
-import { Button, IconButton, Sortable, SortableItem } from "~/shared/ui";
+import { Button, Sortable, SortableItem } from "~/shared/ui";
 import { shortDayLabel, weekdayShort, type DayWorkout, type PlanDay } from "./domain/planWeek";
 
 const props = defineProps<{
@@ -12,7 +12,6 @@ const props = defineProps<{
     /** The picked meals, for the add button: their summary for its label, and the short text it shows. */
     addLabel: string | null;
     addText: string | null;
-    busy: boolean;
     busyMealIds: Set<number>;
     /** Temp (unsaved) meals can't be reordered yet. */
     canReorder: boolean;
@@ -39,22 +38,19 @@ const missedWorkout = computed(() => !!props.workout?.names && props.day.isPast 
 const canCopyPrevious = computed(() => !props.day.meals.length && (props.previous?.meals.length ?? 0) > 0);
 
 const pct = (value: number, target: number) => (target > 0 ? Math.min(100, (value / target) * 100) : 0);
+const MACROS = [
+    { key: "protein", short: "P", cls: "text-macro-protein", bar: "bg-macro-protein", align: "items-start text-left" },
+    { key: "carbs", short: "C", cls: "text-macro-carbs", bar: "bg-macro-carbs", align: "items-center text-center" },
+    { key: "fat", short: "F", cls: "text-macro-fat", bar: "bg-macro-fat", align: "items-end text-right" },
+] as const;
 const macros = computed(() =>
-    (
-        [
-            { key: "protein", short: "P", cls: "text-macro-protein", bar: "bg-macro-protein", align: "items-start text-left" },
-            { key: "carbs", short: "C", cls: "text-macro-carbs", bar: "bg-macro-carbs", align: "items-center text-center" },
-            { key: "fat", short: "F", cls: "text-macro-fat", bar: "bg-macro-fat", align: "items-end text-right" },
-        ] as const
-    ).map((m) => ({ ...m, value: props.day.planned[m.key], fill: pct(props.day.planned[m.key], props.day.target[m.key]) })),
+    MACROS.map((m) => ({ ...m, value: props.day.planned[m.key], fill: pct(props.day.planned[m.key], props.day.target[m.key]) })),
 );
-
 </script>
 
 <template>
     <section
         :aria-label="label"
-        :aria-busy="busy || undefined"
         class="flex min-w-0 flex-col gap-2 rounded-card border bg-surface p-2 max-lg:p-3 lg:min-h-0"
         :class="day.isToday ? 'border-line-strong' : 'border-line'"
     >
@@ -118,45 +114,36 @@ const macros = computed(() =>
                     tag="li"
                     class="min-w-0"
                 >
-                    <div
+                    <Button
                         data-peek-anchor
-                        class="group relative flex min-w-0 rounded-control border bg-surface-2 transition-opacity duration-150 hover:border-line-strong"
+                        variant="ghost"
+                        size="sm"
+                        class="w-full min-w-0 flex-col items-stretch gap-1 rounded-control border bg-surface-2 px-1.5 py-1.5 text-left transition-opacity duration-150 hover:border-line-strong"
                         :class="[busyMealIds.has(meal.id) ? 'opacity-60' : '', peekId === meal.id ? 'border-line-strong' : 'border-line']"
+                        :disabled="busyMealIds.has(meal.id)"
+                        :aria-expanded="peekId === meal.id"
+                        :aria-label="`${index + 1}. ${meal.name}, ${formatInt(meal.macros.calories)} kcal. Options`"
+                        aria-keyshortcuts="Delete"
+                        @click="(e: MouseEvent) => emit('peek', meal.id, e.currentTarget as HTMLElement)"
+                        @keydown.delete.prevent="emit('remove', meal.id)"
                     >
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            class="min-w-0 flex-1 items-start justify-start px-1.5 py-1 text-left"
-                            :disabled="busyMealIds.has(meal.id)"
-                            :aria-expanded="peekId === meal.id"
-                            :aria-label="`${index + 1}. ${meal.name}, ${formatInt(meal.macros.calories)} kcal. Options`"
-                            @click="(e: MouseEvent) => emit('peek', meal.id, e.currentTarget as HTMLElement)"
-                        >
-                            <span class="flex min-w-0 flex-col">
-                                <span class="line-clamp-2 text-sm font-medium hyphens-auto break-words whitespace-normal text-fg lg:text-xs">{{ meal.name }}</span>
-                                <span class="text-2xs font-normal whitespace-normal text-fg-muted tabular-nums"
-                                    >{{ formatInt(meal.macros.calories) }} kcal ·
-                                    <span class="text-macro-protein">{{ formatInt(meal.macros.protein) }}</span>P</span
-                                >
-                            </span>
-                        </Button>
-                        <!-- Desktop: over the chip's right end on hover or focus (the peek has Remove too). Touch: always, beside it. -->
-                        <IconButton
-                            class="lg:absolute lg:inset-y-0 lg:right-0 lg:my-auto lg:bg-surface-2 lg:opacity-0 lg:shadow-raised lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
-                            :label="`Remove ${meal.name} from ${label}`"
-                            variant="danger"
-                            size="sm"
-                            :disabled="busyMealIds.has(meal.id)"
-                            @click="emit('remove', meal.id)"
-                        >
-                            <X class="size-4" />
-                        </IconButton>
-                    </div>
+                        <span class="flex min-w-0 items-baseline gap-1.5">
+                            <span class="line-clamp-2 flex-1 text-sm font-medium hyphens-auto break-words whitespace-normal text-fg lg:text-xs">{{
+                                meal.name
+                            }}</span>
+                            <span class="shrink-0 text-2xs font-normal text-fg-muted tabular-nums">{{ formatInt(meal.macros.calories) }}</span>
+                        </span>
+                        <span class="grid grid-cols-3 gap-1.5 text-2xs font-normal tabular-nums">
+                            <span v-for="m in MACROS" :key="m.key" class="min-w-0 truncate" :class="m.align"
+                                ><span :class="m.cls">{{ formatInt(meal.macros[m.key]) }}</span><span class="text-fg-muted">{{ m.short }}</span></span
+                            >
+                        </span>
+                    </Button>
                 </SortableItem>
             </ol>
         </Sortable>
 
-        <Button v-if="canCopyPrevious" size="sm" variant="secondary" :loading="busy" @click="emit('copyFromPrevious')">
+        <Button v-if="canCopyPrevious" size="sm" variant="secondary" @click="emit('copyFromPrevious')">
             <span class="truncate">Same as {{ weekdayShort(previous!.date) }}</span>
         </Button>
 
@@ -165,7 +152,6 @@ const macros = computed(() =>
             size="sm"
             :variant="addLabel ? 'primary' : 'secondary'"
             :aria-label="addLabel ? `Add ${addLabel} to ${label}` : `Add meals to ${label}`"
-            :loading="busy && !!addLabel"
             @click="emit('add')"
         >
             <template #icon-left>

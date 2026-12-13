@@ -36,12 +36,12 @@ export function usePlannedDays(offsets: MaybeRefOrGetter<number[]>) {
 export function useCopySubmit() {
     const copy = useCopyPlannedPairs();
     const undo = useUndoPlannedCopy();
-    async function submit(pairs: CopyPair[], mode: CopyMode, failText: string, opts: { message?: string } = {}): Promise<boolean> {
+    async function submit(pairs: CopyPair[], mode: CopyMode, failText: string): Promise<boolean> {
         if (!pairs.length) return false;
         try {
             const res = await copy.mutateAsync({ pairs, mode });
             toast.push({
-                message: opts.message ?? `Copied to ${res.filled_days} ${res.filled_days === 1 ? "day" : "days"}`,
+                message: `Copied to ${res.filled_days} ${res.filled_days === 1 ? "day" : "days"}`,
                 tone: "success",
                 action: {
                     label: "Undo",

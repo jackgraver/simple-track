@@ -309,3 +309,32 @@ export function resolveLoggedMealId(
     }
     return null;
 }
+
+/** Copies of `rows` appended to the day, tagged `${clientId}#n` so the copy can be taken back as one. */
+export function applyCopyPlanned(
+    old: DietLogsTodayResponse,
+    rows: Pick<PlannedMeal, 'meal' | 'saved_meal_id'>[],
+    clientId: string,
+): DietLogsTodayResponse {
+    const planned = old.day.plannedMeals ?? [];
+    if (planned.some((p) => p.client_id?.startsWith(`${clientId}#`))) return old;
+    const start = nextOrder(planned);
+    const copies = rows.map((r, i): PlannedMeal => {
+        const mealId = tempId();
+        return {
+            ID: tempId(),
+            day_id: old.day.ID,
+            meal_id: mealId,
+            meal: { ...r.meal, ID: mealId, items: (r.meal.items ?? []).map((it) => ({ ...it, ID: tempId(), meal_id: mealId })) },
+            display_order: start + i,
+            saved_meal_id: r.saved_meal_id ?? null,
+            client_id: `${clientId}#${i}`,
+        };
+    });
+    return withDay(old, { plannedMeals: [...planned, ...copies] });
+}
+
+export function revertCopyPlanned(cur: DietLogsTodayResponse, clientId: string): DietLogsTodayResponse {
+    const planned = cur.day.plannedMeals ?? [];
+    return withDay(cur, { plannedMeals: planned.filter((p) => !p.client_id?.startsWith(`${clientId}#`)) });
+}

@@ -4,6 +4,7 @@ import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from "~/api/diet/type
 import type { DietLogsTodayResponse } from "./types";
 import {
     applyAddPlanned,
+    applyCopyPlanned,
     applyDeletePlanned,
     applyLogPlanned,
     applyQuickLog,
@@ -12,6 +13,7 @@ import {
     isTempId,
     resolveLoggedMealId,
     revertAddPlanned,
+    revertCopyPlanned,
     revertDeletePlanned,
     revertLogPlanned,
     revertQuickLog,
@@ -147,6 +149,18 @@ describe("planned meals", () => {
             [...r.day.plannedMeals].sort((a, b) => a.display_order! - b.display_order!).map((p) => p.ID);
         expect(order(next)).toEqual([102, 101]);
         expect(order(revertReorder(next, d))).toEqual([101, 102]);
+    });
+    it("copy appends fresh copies after the day's meals, once; revert takes them all back", () => {
+        const src = day().day.plannedMeals;
+        const next = applyCopyPlanned(day(), src, "k1");
+        const copies = next.day.plannedMeals.slice(2);
+        expect(copies.map((p) => [p.client_id, p.display_order, p.meal.name])).toEqual([
+            ["k1#0", 3, "m11"],
+            ["k1#1", 4, "m12"],
+        ]);
+        expect(copies.every((p) => isTempId(p.ID) && isTempId(p.meal.ID) && p.meal.items.every((it) => it.meal_id === p.meal.ID))).toBe(true);
+        expect(applyCopyPlanned(next, src, "k1")).toBe(next);
+        expect(revertCopyPlanned(next, "k1")).toEqual(day());
     });
     it("reorder keeps rows it does not name after the named ones", () => {
         const next = applyReorder(day(), [102]);

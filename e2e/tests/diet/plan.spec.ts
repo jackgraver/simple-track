@@ -89,7 +89,7 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     await expect.poll(order).toEqual(['Chicken and rice', 'Oats bowl', 'Banana']);
   });
 
-  test('remove with ✕, and move earlier / later from the peek: order persists', async ({ page, api }) => {
+  test('move earlier / later and remove from the peek, or with Delete: order persists', async ({ page, api }) => {
     const { oats, banana, chicken } = await createSavedMeals(api);
     for (const id of [oats, banana, chicken]) await api.addPlannedFromSaved(id, OFFSET.fri);
     await openPlan(page);
@@ -113,13 +113,21 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     await saved;
     await expect.poll(order).toEqual(['Banana', 'Chicken and rice', 'Oats bowl']);
 
-    const removed = waitForApi(page, REMOVE);
-    await dayCard(page, FRI).getByRole('button', { name: `Remove Chicken and rice from ${FRI}` }).click();
+    let removed = waitForApi(page, REMOVE);
+    await plannedChip(page, FRI, 'Chicken and rice').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(plannedChip(page, FRI, 'Chicken and rice')).toHaveCount(0);
+    await removed;
+
+    // Delete on a focused meal removes it too.
+    removed = waitForApi(page, REMOVE);
+    await plannedChip(page, FRI, 'Banana').focus();
+    await page.keyboard.press('Delete');
+    await expect(plannedChip(page, FRI, 'Banana')).toHaveCount(0);
     await removed;
     await page.reload();
     await expect(plannedChip(page, FRI, 'Oats bowl')).toBeVisible();
-    expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Banana', 'Oats bowl']);
+    expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Oats bowl']);
   });
 
   test('"Same as Fri" on an empty day after a planned one copies it; Undo takes it back', async ({ page, api }) => {
@@ -131,8 +139,17 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     await expect(dayCard(page, 'Thu 15').getByRole('button', { name: /^Same as/ })).toHaveCount(0);
     await expect(dayCard(page, FRI).getByRole('button', { name: /^Same as/ })).toHaveCount(0);
 
+    // The copy shows before the server answers.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route('**/api/diet/meals/planned/copy', async (route) => {
+      await held;
+      await route.continue();
+    });
     const copied = waitForApi(page, COPY_PAIRS);
     await dayCard(page, SAT).getByRole('button', { name: 'Same as Fri' }).click();
+    await expect(plannedChip(page, SAT, 'Chicken and rice')).toBeVisible();
+    release();
     await copied;
     await expect(page.getByText('Copied Fri 16 to Sat 17', { exact: true })).toBeVisible();
     await expect(plannedChip(page, SAT, 'Chicken and rice')).toBeVisible();

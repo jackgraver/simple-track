@@ -76,6 +76,8 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
         <!-- Full-width detail under the row (e.g. an expanded peek). While it shows, hover and selection
              mark only the row itself, not the detail. -->
         <div v-if="$slots.below" class="w-full basis-full px-2 pb-2"><slot name="below" /></div>
+        <!-- Full-width line under the row (and its detail), for a list that separates rows with its own content. -->
+        <div v-if="$slots.seam" class="w-full basis-full px-3 lg:px-4"><slot name="seam" /></div>
         <!-- Desktop only; on mobile the trailing slot holds an IconButton that opens a sheet or menu. -->
         <div
             v-if="$slots.actions"
