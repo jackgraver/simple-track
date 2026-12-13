@@ -8,7 +8,7 @@ import NavLink from "./NavLink.vue";
 import { allowedNavGroups, isItemActive, itemLocation } from "./nav";
 
 // The group/sub-page tree shared by the desktop sidebar and the mobile drawer.
-// Rows are touch-sized at every width. Hover and active backgrounds are drawn by
+// Rows are touch-sized below lg and compact from lg. Hover and active backgrounds are drawn by
 // SlidingHighlight (they slide between rows), so rows only set their text colour.
 const route = useRoute();
 const router = useRouter();
@@ -26,7 +26,7 @@ onMounted(() => preloadRouteChunks(router, navGroups.value.flatMap((g) => g.item
             <NavLink
                 :to="itemLocation(group.items[0]!, route)"
                 data-highlight
-                class="relative flex min-h-touch items-center gap-2 rounded-control px-2 py-1.5 text-xs font-semibold tracking-wide uppercase"
+                class="relative flex min-h-touch items-center gap-2 rounded-control px-2 py-1.5 text-xs font-semibold tracking-wide uppercase lg:min-h-0 lg:py-1"
                 :class="
                     isItemActive(group.items[0]!, route)
                         ? 'text-fg'
@@ -42,7 +42,7 @@ onMounted(() => preloadRouteChunks(router, navGroups.value.flatMap((g) => g.item
                     <NavLink
                         :to="itemLocation(item, route)"
                         data-highlight
-                        class="relative flex min-h-touch items-center rounded-control px-2 py-1.5 pl-7.5 text-base lg:text-sm"
+                        class="relative flex min-h-touch items-center rounded-control px-2 py-1.5 pl-7.5 text-base lg:block lg:min-h-0 lg:text-sm"
                         :class="
                             isItemActive(item, route)
                                 ? 'font-medium text-fg'
