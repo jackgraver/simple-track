@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { Eye, EyeOff, Plus, Search, X } from "lucide-vue-next";
+import { Eye, Pencil, Plus, Search, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import type { SavedMeal } from "~/api/diet/types";
 import { formatInt } from "~/pages/diet/home/dietDay";
-import SavedMealPeek from "~/pages/diet/logmeal/components/SavedMealPeek.vue";
 import { CREATE_TYPE, EDIT_SAVED_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import {
@@ -14,11 +13,14 @@ import {
     Input,
     List,
     ListRow,
+    Popover,
     SegmentedControl,
     SkeletonList,
     useDelayedFlag,
+    useIsDesktop,
 } from "~/shared/ui";
 import { EMPTY_SELECTION, pick, pruneSelection, railMeals, type RailTab, type Selection } from "./domain/mealRail";
+import MealPeekCard from "./MealPeekCard.vue";
 import { savedMealMacros } from "./domain/planWeek";
 
 const props = defineProps<{
@@ -40,7 +42,7 @@ const showSkeleton = useDelayedFlag(() => props.pending);
 const query = ref("");
 const tab = ref<RailTab>("most");
 const tabs: { label: string; value: RailTab }[] = [
-    { label: "Most planned", value: "most" },
+    { label: "Frequent", value: "most" },
     { label: "Recent", value: "recent" },
     { label: "Fits", value: "fits" },
 ];
@@ -84,6 +86,7 @@ function addPicked() {
     selection.value = EMPTY_SELECTION;
 }
 
+const isDesktop = useIsDesktop();
 const peeked = ref<number | null>(null);
 const createTo = computed(() => ({ name: "diet-log", query: withDietDayOffsetQuery(0, { type: CREATE_TYPE }) }));
 const editTo = (sm: SavedMeal) => ({
@@ -91,16 +94,12 @@ const editTo = (sm: SavedMeal) => ({
     query: withDietDayOffsetQuery(0, { type: EDIT_SAVED_TYPE, id: String(sm.ID) }),
 });
 
-const hint = computed(() => {
-    if (props.mode === "select") return "Pick meals, then + on a day. Ctrl-click or Shift-click picks several.";
-    return props.target ? `Click to add to ${props.target.label}. Ctrl-click or Shift-click picks several.` : "";
-});
 const fitsNote = computed(() => {
     if (tab.value !== "fits" || !props.target) return "";
-    if (left.value === null) return `${props.target.label} has no kcal target, so these are by use.`;
+    if (left.value === null) return `No kcal target on ${props.target.label}`;
     return left.value > 0
-        ? `${formatInt(left.value)} kcal left on ${props.target.label}. Closest first.`
-        : `${props.target.label} is ${formatInt(-left.value)} kcal over. Smallest first.`;
+        ? `${formatInt(left.value)} kcal left on ${props.target.label}`
+        : `${props.target.label} is ${formatInt(-left.value)} kcal over`;
 });
 </script>
 
@@ -109,11 +108,11 @@ const fitsNote = computed(() => {
         <Input v-model="query" type="search" placeholder="Search meals" aria-label="Search meals" enterkeyhint="search">
             <template #prefix><Search class="size-4" aria-hidden="true" /></template>
         </Input>
-        <SegmentedControl v-model="tab" :options="tabs" label="Sort meals" />
-        <p v-if="selection.ids.length === 0" class="m-0 text-xs text-fg-muted">{{ fitsNote || hint }}</p>
-        <div v-else class="flex items-center gap-2 rounded-control bg-accent-soft px-2 py-1.5 text-sm" role="status">
+        <SegmentedControl v-model="tab" :options="tabs" label="Sort meals" size="sm" />
+        <p v-if="selection.ids.length === 0 && fitsNote" class="m-0 text-xs text-fg-muted">{{ fitsNote }}</p>
+        <div v-else-if="selection.ids.length" class="flex items-center gap-2 rounded-control bg-accent-soft px-2 py-1.5 text-sm" role="status">
             <span class="min-w-0 flex-1 truncate text-fg">
-                {{ picked.length }} picked<template v-if="mode === 'select'"> · + on a day adds them</template>
+                {{ picked.length }} picked
             </span>
             <Button v-if="mode === 'add' && target" size="sm" variant="primary" @click="addPicked">
                 Add to {{ target.label }}
@@ -125,8 +124,8 @@ const fitsNote = computed(() => {
 
         <ErrorState v-if="error" compact title="Couldn't load your meals" :error="error" @retry="emit('retry')" />
         <SkeletonList v-else-if="pending" :rows="showSkeleton ? 6 : 0" :leading="false" />
-        <EmptyState v-else-if="!savedMeals.length" title="No meals yet" description="Make a meal once, then plan it on any day.">
-            <template #action><Button :to="createTo">New meal</Button></template>
+        <EmptyState v-else-if="!savedMeals.length" title="No meals yet">
+            <template #action><Button :to="createTo">Create meal</Button></template>
         </EmptyState>
         <p v-else-if="!rows.length" class="m-0 py-4 text-center text-sm text-fg-muted">No meals match “{{ query }}”.</p>
         <List v-else class="-mx-1 min-h-0 overflow-y-auto">
@@ -159,29 +158,36 @@ const fitsNote = computed(() => {
                     <span :aria-label="`${target?.label} would be ${formatInt(r.after)} kcal`">→ {{ formatInt(r.after) }}</span>
                 </template>
                 <template #end>
-                    <IconButton
-                        :label="peeked === r.sm.ID ? `Hide ${r.sm.name}` : `Show what's in ${r.sm.name}`"
-                        size="sm"
-                        :aria-expanded="peeked === r.sm.ID"
-                        @click="peeked = peeked === r.sm.ID ? null : r.sm.ID"
+                    <Popover
+                        :open="peeked === r.sm.ID"
+                        :label="r.sm.name"
+                        :side="isDesktop ? 'right' : 'bottom'"
+                        align="start"
+                        @update:open="(v: boolean) => (peeked = v ? r.sm.ID : null)"
                     >
-                        <EyeOff v-if="peeked === r.sm.ID" class="size-4" />
-                        <Eye v-else class="size-4" />
-                    </IconButton>
-                </template>
-                <template v-if="peeked === r.sm.ID" #below>
-                    <div class="flex flex-col gap-3 rounded-control bg-surface-2 p-3">
-                        <SavedMealPeek :item="r.sm" />
-                        <div class="flex gap-2">
-                            <Button size="sm" :to="editTo(r.sm)">Edit meal</Button>
-                        </div>
-                    </div>
+                        <template #anchor>
+                            <IconButton
+                                :label="`Show what's in ${r.sm.name}`"
+                                size="sm"
+                                :aria-expanded="peeked === r.sm.ID"
+                                @click="peeked = peeked === r.sm.ID ? null : r.sm.ID"
+                            >
+                                <Eye class="size-4" />
+                            </IconButton>
+                        </template>
+                        <MealPeekCard :meal="r.sm" :macros="r.macros">
+                            <Button size="sm" :to="editTo(r.sm)">
+                                <template #icon-left><Pencil class="size-4" /></template>
+                                Edit meal
+                            </Button>
+                        </MealPeekCard>
+                    </Popover>
                 </template>
             </ListRow>
         </List>
         <Button :to="createTo" variant="ghost" block>
             <template #icon-left><Plus class="size-4" /></template>
-            New meal
+            Create meal
         </Button>
     </section>
 </template>

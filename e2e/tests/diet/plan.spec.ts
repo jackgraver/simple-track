@@ -64,7 +64,29 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     expect(await api.plannedMeals(OFFSET.thu)).toEqual([]);
   });
 
-  test('remove with ✕, and move earlier / later: order persists', async ({ page, api }) => {
+  test('drag a meal to reorder the day: order persists', async ({ page, api, isMobile }) => {
+    test.skip(isMobile, 'week columns sit side by side only at lg; touch drags need a long press');
+    const { oats, banana, chicken } = await createSavedMeals(api);
+    for (const id of [oats, banana, chicken]) await api.addPlannedFromSaved(id, OFFSET.fri);
+    await openPlan(page);
+    const order = async () => names(await dayCard(page, FRI).getByRole('listitem').allInnerTexts());
+    await expect(plannedChip(page, FRI, 'Chicken and rice')).toBeVisible();
+
+    const from = (await plannedChip(page, FRI, 'Chicken and rice').boundingBox())!;
+    const to = (await plannedChip(page, FRI, 'Oats bowl').boundingBox())!;
+    const saved = waitForApi(page, REORDER);
+    await page.mouse.move(from.x + 10, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 10, from.y + from.height / 2 - 10, { steps: 5 });
+    await page.mouse.move(to.x + 10, to.y + 2, { steps: 15 });
+    await page.mouse.up();
+    await saved;
+    await expect.poll(order).toEqual(['Chicken and rice', 'Oats bowl', 'Banana']);
+    await page.reload();
+    await expect.poll(order).toEqual(['Chicken and rice', 'Oats bowl', 'Banana']);
+  });
+
+  test('remove with ✕, and move earlier / later from the peek: order persists', async ({ page, api }) => {
     const { oats, banana, chicken } = await createSavedMeals(api);
     for (const id of [oats, banana, chicken]) await api.addPlannedFromSaved(id, OFFSET.fri);
     await openPlan(page);
@@ -74,16 +96,17 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
 
     await plannedChip(page, FRI, 'Banana').click();
     let saved = waitForApi(page, REORDER);
-    await page.getByRole('menuitem', { name: 'Move earlier' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Earlier', exact: true }).click();
     await saved;
     await expect.poll(order).toEqual(['Banana', 'Oats bowl', 'Chicken and rice']);
 
     await plannedChip(page, FRI, 'Chicken and rice').click();
-    await expect(page.getByRole('menuitem', { name: 'Move later' })).toBeDisabled();
+    await expect(page.getByRole('dialog').getByText(/Chicken Breast/)).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Later', exact: true })).toBeDisabled();
     await page.keyboard.press('Escape');
     await plannedChip(page, FRI, 'Oats bowl').click();
     saved = waitForApi(page, REORDER);
-    await page.getByRole('menuitem', { name: 'Move later' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Later', exact: true }).click();
     await saved;
     await expect.poll(order).toEqual(['Banana', 'Chicken and rice', 'Oats bowl']);
 
@@ -169,7 +192,6 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
       await added;
       await sheet.getByRole('button', { name: 'Done' }).click();
     } else {
-      await expect(rail(page).getByText(`Click to add to ${FRI}.`, { exact: false })).toBeVisible();
       await railMeal(page, 'Chicken and rice').click();
       await added;
     }
@@ -260,18 +282,19 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
 
     await openPlan(page, '?offset=-1&view=day');
     await rail(page).getByText('Fits', { exact: true }).click();
-    await expect(rail(page).getByText('2,500 kcal left on Fri 16. Closest first.')).toBeVisible();
+    await expect(rail(page).getByText('2,500 kcal left on Fri 16')).toBeVisible();
   });
 
-  test('peek shows what is in a meal without leaving the page', async ({ page, api, isMobile }) => {
+  test('peek shows what is in a meal in a popover', async ({ page, api, isMobile }) => {
     test.skip(isMobile, 'the rail is desktop only (lg breakpoint)');
     await createSavedMeals(api);
     await openPlan(page);
     await rail(page).getByRole('button', { name: "Show what's in Chicken and rice" }).click();
-    await expect(rail(page).getByText(/Chicken Breast/)).toBeVisible();
-    await expect(rail(page).getByRole('link', { name: 'Edit meal' })).toBeVisible();
-    await rail(page).getByRole('button', { name: 'Hide Chicken and rice' }).click();
-    await expect(rail(page).getByText(/Chicken Breast/)).toHaveCount(0);
+    const peek = page.getByRole('dialog');
+    await expect(peek.getByText(/Chicken Breast/)).toBeVisible();
+    await expect(peek.getByRole('link', { name: 'Edit meal' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(peek).toHaveCount(0);
   });
 
   test('no saved meals: an empty state that links to making one', async ({ page, isMobile }) => {
@@ -279,7 +302,7 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
     const scope = isMobile ? page.getByRole('dialog', { name: `Add to ${FRI}` }) : page;
     if (isMobile) await dayCard(page, FRI).getByRole('button', { name: `Add meals to ${FRI}` }).click();
     await expect(rail(scope).getByText('No meals yet')).toBeVisible();
-    await rail(scope).getByRole('link', { name: 'New meal' }).first().click();
+    await rail(scope).getByRole('link', { name: 'Create meal' }).first().click();
     await expect(page).toHaveURL(/\/diet\/log\?.*type=create/);
   });
 });
@@ -293,7 +316,7 @@ test.describe('diet plan: copy weeks forward', { tag: ['@diet'] }, () => {
 
   async function openCopy(page: Page) {
     await openPlan(page);
-    await page.getByRole('button', { name: 'Copy weeks forward…' }).click();
+    await page.getByRole('button', { name: 'Copy weeks forward' }).click();
     const dialog = page.getByRole('dialog', { name: 'Copy weeks forward' });
     await dialog.getByRole('spinbutton', { name: 'Weeks' }).fill('2');
     await dialog.getByRole('spinbutton', { name: 'Weeks' }).blur();

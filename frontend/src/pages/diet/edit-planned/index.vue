@@ -56,7 +56,6 @@ import { EMPTY_SELECTION, type Selection } from "./domain/mealRail";
 import {
     buildPlanDay,
     formatWeekSummary,
-    moveId,
     shortDayLabel,
     weekRangeLabel,
     weekSummary,
@@ -216,15 +215,6 @@ function remove(day: PlanDay, mealId: number) {
 function sendOrder(day: PlanDay, ids: number[]) {
     reorder.mutate({ ids, ...dayRef(day.offset), client_id: newClientId() });
 }
-function move(day: PlanDay, index: number, dir: -1 | 1) {
-    if (day.meals.some((m) => isTempId(m.id))) return; // reorder needs the server ids
-    const ids = moveId(
-        day.meals.map((m) => m.id),
-        index,
-        dir,
-    );
-    if (ids) sendOrder(day, ids);
-}
 function reorderTo(day: PlanDay, from: number, to: number) {
     if (from === to || day.meals.some((m) => isTempId(m.id))) return;
     const ids = day.meals.map((m) => m.id);
@@ -337,7 +327,7 @@ function onCopyTo(day: PlanDay) {
         />
         <div class="flex min-w-0 flex-col gap-6 lg:min-h-0 lg:flex-1 lg:flex-row">
             <aside
-                class="hidden w-56 shrink-0 flex-col rounded-card border border-line bg-surface p-3 lg:flex 2xl:w-64"
+                class="hidden w-60 shrink-0 flex-col rounded-card border border-line bg-surface p-3 lg:flex 2xl:w-72"
             >
                 <MealRail
                     v-model:selection="selection"
@@ -452,22 +442,19 @@ function onCopyTo(day: PlanDay) {
                                     days[i - 1] &&
                                     copy(days[i - 1]!, [day.offset])
                                 "
-                                @move="(idx, dir) => move(day, idx, dir)"
+                                :can-reorder="!day.meals.some((m) => isTempId(m.id))"
+                                @reorder="(from, to) => reorderTo(day, from, to)"
                                 @remove="(id) => remove(day, id)"
                             />
                         </li>
                     </ol>
-                    <div class="flex flex-wrap items-center gap-3">
+                    <div>
                         <Button size="sm" @click="copyWeeksOpen = true">
                             <template #icon-left
                                 ><CalendarRange class="size-4"
                             /></template>
-                            Copy weeks forward…
+                            Copy weeks forward
                         </Button>
-                        <span class="text-xs text-fg-muted"
-                            >Repeat this week, or two in rotation, over the
-                            weeks or months ahead.</span
-                        >
                     </div>
                 </template>
             </div>

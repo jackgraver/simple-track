@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
-import { formatInt, type MacroKey } from "~/pages/diet/home/dietDay";
+import MacroBar from "~/pages/diet/components/macrobar/MacroBar.vue";
+import type { MacroBarNutrientType } from "~/pages/diet/components/macrobar/useMacroBarStyling";
+import { formatInt } from "~/pages/diet/home/dietDay";
 import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
-import { Button, Card, EmptyState, ProgressBar, ReorderList } from "~/shared/ui";
+import { Button, Card, EmptyState, ReorderList } from "~/shared/ui";
 import {
     calorieSplit,
     kcalLine,
@@ -31,20 +33,7 @@ const emit = defineEmits<{
     reorder: [from: number, to: number];
 }>();
 
-const TILES: { key: MacroKey; label: string }[] = [
-    { key: "calories", label: "Kcal" },
-    { key: "protein", label: "Protein" },
-    { key: "carbs", label: "Carbs" },
-    { key: "fat", label: "Fat" },
-    { key: "fiber", label: "Fiber" },
-];
-const tiles = computed(() =>
-    TILES.map((t) => {
-        const value = props.day.planned[t.key];
-        const target = props.day.target[t.key];
-        return { ...t, value, target, over: t.key === "calories" && props.day.status === "over" };
-    }),
-);
+const TILES = ["calories", "protein", "carbs", "fat", "fiber"] as const satisfies readonly MacroBarNutrientType[];
 
 const running = computed(() => runningKcal(props.day.meals));
 const split = computed(() => calorieSplit(props.day.planned));
@@ -84,7 +73,7 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
             >
                 <span class="text-xs" :class="d.isToday ? 'text-accent' : ''">{{ shortDayLabel(d.date) }}</span>
                 <span class="block h-1 w-full overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
-                    <span class="block h-full rounded-full" :class="d.status === 'over' ? 'bg-warn' : 'bg-accent'" :style="{ width: `${d.fill}%` }"></span>
+                    <span class="block h-full rounded-full" :class="d.status === 'over' ? 'bg-warn' : 'bg-macro-calories'" :style="{ width: `${d.fill}%` }"></span>
                 </span>
             </Button>
         </nav>
@@ -96,26 +85,20 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                         <h2 class="m-0 text-lg font-semibold">{{ longDayLabel(day.date) }}</h2>
                         <span class="text-sm text-fg-muted tabular-nums">{{ kcalLine(day.planned.calories, day.target.calories) }}</span>
                     </div>
-                    <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                        <div v-for="t in tiles" :key="t.key" class="flex flex-col gap-1.5 rounded-control bg-surface-2 px-3 py-2">
-                            <span class="text-xs font-semibold tracking-wide text-fg-muted uppercase">{{ t.label }}</span>
-                            <span class="flex flex-col tabular-nums">
-                                <span class="font-semibold">{{ formatInt(t.value) }}</span>
-                                <span class="text-xs text-fg-muted">{{ t.target > 0 ? `of ${formatInt(t.target)}` : "no target" }}</span>
-                            </span>
-                            <ProgressBar
-                                :value="t.value"
-                                :max="t.target || t.value || 1"
-                                :tone="t.over ? 'warn' : 'accent'"
-                                :label="`${t.label}: ${formatInt(t.value)}${t.target > 0 ? ` of ${formatInt(t.target)}` : ''}`"
-                            />
-                        </div>
+                    <div class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
+                        <MacroBar
+                            v-for="t in TILES"
+                            :key="t"
+                            :type="t"
+                            :total="day.planned[t]"
+                            :planned="day.target[t]"
+                            :indicate-overflow="t === 'calories' || t === 'protein'"
+                        />
                     </div>
 
                     <EmptyState
                         v-if="!day.meals.length"
                         :title="`Nothing planned for ${weekdayShort(day.date)}`"
-                        description="Pick meals in the list to add them here, in the order you'll eat them."
                     />
                     <ReorderList
                         v-else
@@ -156,9 +139,6 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                             </Button>
                         </template>
                     </ReorderList>
-                    <p v-if="day.meals.length > 1" class="m-0 text-xs text-fg-muted">
-                        Drag or open a meal to move it. The arrow column is the day's total after each meal.
-                    </p>
                 </div>
             </Card>
 
@@ -169,13 +149,14 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                         <p v-if="!day.meals.length" class="m-0 text-sm text-fg-muted">No meals yet.</p>
                         <div v-for="(m, i) in day.meals" :key="m.id" class="flex items-center gap-2 text-xs tabular-nums">
                             <span class="w-4 text-fg-subtle">{{ i + 1 }}</span>
-                            <ProgressBar
-                                class="flex-1"
-                                :value="m.macros.protein"
-                                :max="proteinMax"
-                                :tone="m.macros.protein < LOW_PROTEIN_MEAL ? 'warn' : 'accent'"
-                                :label="`${m.name}: ${formatInt(m.macros.protein)} g protein`"
-                            />
+                            <span class="block h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+                                <span
+                                    class="block h-full rounded-full"
+                                    :class="m.macros.protein < LOW_PROTEIN_MEAL ? 'bg-warn' : 'bg-macro-protein'"
+                                    :style="{ width: `${(m.macros.protein / proteinMax) * 100}%` }"
+                                ></span>
+                            </span>
+                            <span class="sr-only">{{ m.name }}:</span>
                             <span class="w-10 text-right">{{ formatInt(m.macros.protein) }} g</span>
                         </div>
                         <p v-if="day.meals.length" class="m-0 text-xs text-fg-muted">{{ proteinNote }}</p>
