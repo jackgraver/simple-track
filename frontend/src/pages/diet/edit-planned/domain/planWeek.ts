@@ -182,7 +182,6 @@ export function moveId(ids: number[], index: number, dir: -1 | 1): number[] | nu
     return next;
 }
 
-/** The day's kcal after each meal, in order. */
 /** The day's totals after each meal, in order. */
 export function runningTotals(meals: PlanMealRow[]): Macros[] {
     let total: Macros = { ...ZERO };

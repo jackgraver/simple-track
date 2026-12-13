@@ -143,7 +143,6 @@ function openDay(day: PlanDay) {
     });
 }
 
-// ---- Meals and picking -----------------------------------------------------------------------
 const {
     savedMeals,
     isPending: savedPending,
@@ -199,7 +198,7 @@ watch(isDesktop, (d) => {
     if (d) sheetOpen.value = false;
 });
 
-// ---- Edits (optimistic; each day's writes run in order) ---------------------------------------
+// Edits are optimistic; each day's writes run in order.
 const addMeal = useAddPlannedFromSavedAt();
 const removeMeal = useDeletePlannedMealAt();
 const reorder = useReorderPlannedMealsAt();

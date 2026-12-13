@@ -20,7 +20,7 @@ async function openPlan(page: Page, query = '') {
 }
 
 const dayView = (page: Page, long: string) => page.getByRole('region', { name: long });
-/** The meal names from a column's list items, whose text starts with the item's number. */
+/** The meal names from a column's list items: each item's first line that isn't a number. */
 const names = (list: string[]) => list.map((t) => t.split('\n').map((l) => l.trim()).find((l) => l && !/^\d+$/.test(l)) ?? '');
 
 test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {

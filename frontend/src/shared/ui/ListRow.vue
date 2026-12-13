@@ -16,8 +16,7 @@ const props = defineProps<{
 }>();
 const attrs = useAttrs();
 const slots = useSlots();
-// With content under the row, hover and selection mark only the row itself.
-const hasUnder = computed(() => props.inset || !!slots.below || !!slots.seam);
+const highlightRowOnly = computed(() => props.inset || !!slots.below || !!slots.seam);
 
 // Optimistic rows are `pending` until the server confirms. Only show that once it has been slow
 // (a fast save would just flicker), and confirm a visibly slow save with a brief green fade.
@@ -38,8 +37,8 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             disabled ? 'opacity-50' : '',
             error ? 'ring-1 ring-inset ring-danger' : '',
             'first:rounded-t-card last:rounded-b-card',
-            selected && !hasUnder ? 'bg-surface-2' : '',
-            interactive && !hasUnder ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
+            selected && !highlightRowOnly ? 'bg-surface-2' : '',
+            interactive && !highlightRowOnly ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
         ]"
         :aria-busy="pending || undefined"
         :aria-disabled="disabled || undefined"
@@ -54,9 +53,9 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
                 interactive
                     ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
                     : '',
-                hasUnder && !inset ? 'group-first:rounded-t-card' : '',
-                hasUnder && selected ? 'bg-surface-2' : '',
-                hasUnder && interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
+                highlightRowOnly && !inset ? 'group-first:rounded-t-card' : '',
+                highlightRowOnly && selected ? 'bg-surface-2' : '',
+                highlightRowOnly && interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
                 disabled ? 'cursor-not-allowed' : '',
             ]"
         >
