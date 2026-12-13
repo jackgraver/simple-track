@@ -153,6 +153,7 @@ POST    /workout/programs/:id/plans                                  core
 POST    /workout/sets                                                core
 PUT     /admin/users/:id/features/:feature                           admin
 PUT     /diet/foods/:id                                              diet
+PUT     /diet/meals/planned/:id                                      diet
 PUT     /diet/meals/saved-meal/:id                                   diet
 PUT     /diet/plans/plan/:id                                         diet
 PUT     /media/planned/order                                         media
