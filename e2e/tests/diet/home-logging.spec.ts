@@ -94,6 +94,17 @@ test.describe('diet home: log a planned meal', { tag: ['@diet'] }, () => {
     expect(await rowNames(page)).toEqual([BOWL.name, BREAKFAST.name]); // what's next on top
   });
 
+  test('phone: the Log next bar is in view without scrolling, even with a long day', async ({ page, api, isMobile }) => {
+    test.skip(!isMobile, 'the bar is phone only');
+    for (let i = 0; i < 6; i++) await planMeal(api, { ...BOWL, name: `${BOWL.name} ${i + 1}` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/diet');
+    await expect(logNext(page)).toContainText(`${BOWL.name} 1`);
+    await expect(logNext(page)).toBeInViewport({ ratio: 1 });
+    await page.mouse.wheel(0, 2000);
+    await expect(logNext(page)).toBeInViewport({ ratio: 1 });
+  });
+
   test('double tap with the request held: logs, then un-logs behind it, and nothing is left', async ({ page, api, e2e, db }) => {
     await planMeal(api, BOWL);
     await page.goto('/diet');
