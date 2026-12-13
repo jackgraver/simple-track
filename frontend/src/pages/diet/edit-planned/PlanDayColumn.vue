@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Dumbbell, Plus, X } from "lucide-vue-next";
+import { Check, Plus, X } from "lucide-vue-next";
 import { computed } from "vue";
 import { formatInt } from "~/pages/diet/home/dietDay";
 import { Button, IconButton, Sortable, SortableItem } from "~/shared/ui";
@@ -69,14 +69,17 @@ const macros = computed(() =>
                 :aria-label="`Open ${label}`"
                 @click="emit('open')"
             >
-                <span class="flex flex-wrap items-baseline justify-between gap-x-1 whitespace-normal">
+                <span class="flex flex-wrap items-baseline gap-x-1.5 whitespace-normal">
                     <span :class="day.isPast ? 'text-fg-muted' : 'text-fg'">{{ label }}</span>
-                    <span v-if="day.isToday" class="text-xs font-medium text-accent">Today</span>
-                </span>
-                <span v-if="workout" class="flex min-w-0 items-center gap-1 text-2xs font-normal" :class="workout.names ? 'text-fg' : 'text-fg-subtle'">
-                    <Dumbbell v-if="workout.names" class="size-3 shrink-0 text-fg-muted" aria-hidden="true" />
-                    <span class="truncate">{{ workout.names || "Rest day" }}</span>
-                    <Check v-if="workout.trained" class="size-3 shrink-0 text-success" aria-label="Trained" />
+                    <span v-if="day.isToday" class="text-2xs font-medium text-fg-muted">Today</span>
+                    <span
+                        v-if="workout?.names"
+                        class="ml-auto flex min-w-0 items-center gap-0.5 text-2xs font-medium text-accent"
+                        :title="workout.trained ? `${workout.names} (trained)` : workout.names"
+                    >
+                        <span class="truncate">{{ workout.names }}</span>
+                        <Check v-if="workout.trained" class="size-3 shrink-0" aria-label="Trained" />
+                    </span>
                 </span>
                 <span class="block h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                     <span

@@ -145,10 +145,12 @@ const fitsNote = computed(() => {
         <p v-else-if="!groups.length" class="m-0 py-4 text-center text-sm text-fg-muted">No meals match “{{ query }}”.</p>
         <div v-else class="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
             <template v-for="g in groups" :key="g.key">
-                <h3 v-if="g.heading" class="m-0 border-t border-line px-1 pt-2 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+                <h3 v-if="g.heading" class="m-0 flex items-center gap-2 px-1 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+                    <span class="h-px flex-1 bg-line" aria-hidden="true"></span>
                     {{ g.heading }}
+                    <span class="h-px flex-1 bg-line" aria-hidden="true"></span>
                 </h3>
-                <List>
+                <List plain>
                     <ListRow
                         v-for="r in g.rows"
                         :key="r.sm.ID"
