@@ -8,7 +8,7 @@ import NavLink from "./NavLink.vue";
 import { allowedNavGroups, isItemActive, itemLocation } from "./nav";
 
 // The group/sub-page tree shared by the desktop sidebar and the mobile drawer.
-// Rows are touch-sized at every width. Hover and active backgrounds are drawn by
+// Rows are touch-sized below lg and compact from lg. Hover and active backgrounds are drawn by
 // SlidingHighlight (they slide between rows), so rows only set their text colour.
 const route = useRoute();
 const router = useRouter();
@@ -21,12 +21,12 @@ onMounted(() => preloadRouteChunks(router, navGroups.value.flatMap((g) => g.item
 
 <template>
     <SlidingHighlight as="nav" aria-label="Main">
-        <section v-for="group in navGroups" :key="group.key" :class="{ 'mb-1': group.items.length > 1 }">
+        <section v-for="group in navGroups" :key="group.key" class="mb-2">
             <!-- The header links to the group's home (its first item). -->
             <NavLink
                 :to="itemLocation(group.items[0]!, route)"
                 data-highlight
-                class="relative flex min-h-touch items-center gap-2 rounded-control px-2 py-1.5 text-xs font-semibold tracking-wide uppercase"
+                class="relative flex min-h-touch items-center gap-2 rounded-control px-2 py-1.5 text-xs font-semibold tracking-wide uppercase lg:min-h-0"
                 :class="
                     isItemActive(group.items[0]!, route)
                         ? 'text-fg'
@@ -37,12 +37,12 @@ onMounted(() => preloadRouteChunks(router, navGroups.value.flatMap((g) => g.item
                 <component :is="group.icon" class="size-4 lg:size-3.5" />
                 {{ group.label }}
             </NavLink>
-            <ul v-if="group.items.length > 1" class="m-0 flex list-none flex-col p-0">
+            <ul v-if="group.items.length > 1" class="m-0 mt-0.5 flex list-none flex-col p-0">
                 <li v-for="item in group.items.slice(1)" :key="item.to">
                     <NavLink
                         :to="itemLocation(item, route)"
                         data-highlight
-                        class="relative flex min-h-touch items-center rounded-control px-2 py-1.5 pl-7.5 text-base lg:text-sm"
+                        class="relative flex min-h-touch items-center rounded-control px-2 py-1.5 pl-7.5 text-base lg:block lg:min-h-0 lg:text-sm"
                         :class="
                             isItemActive(item, route)
                                 ? 'font-medium text-fg'
