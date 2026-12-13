@@ -58,7 +58,7 @@ export const appRoutes: RouteRecordRaw[] = [
             path: "/home",
             name: "home",
             component: () => import("~/pages/home/index.vue"),
-            meta: { breadcrumb: "Home", wide: true },
+            meta: { breadcrumb: "Home", fill: true },
         },
         {
             path: "/progress/setup",
