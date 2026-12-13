@@ -39,6 +39,8 @@ const kcalText = computed(() => {
     if (props.day.meals.length) return target > 0 ? `${formatInt(calories)} / ${formatInt(target)}` : formatInt(calories);
     return props.day.isPast ? "No plan" : "Nothing planned";
 });
+/** A past day whose routine wasn't logged. */
+const missedWorkout = computed(() => !!props.workout?.names && props.day.isPast && !props.workout.trained);
 const canCopyPrevious = computed(() => !props.day.meals.length && (props.previous?.meals.length ?? 0) > 0);
 
 const pct = (value: number, target: number) => (target > 0 ? Math.min(100, (value / target) * 100) : 0);
@@ -74,12 +76,11 @@ const macros = computed(() =>
                     <span v-if="day.isToday" class="text-2xs font-medium text-fg-muted">Today</span>
                     <span
                         v-if="workout?.names"
-                        class="ml-auto flex min-w-0 items-center gap-0.5 text-2xs font-medium text-accent"
-                        :title="workout.trained ? `${workout.names} (trained)` : workout.names"
+                        class="ml-auto min-w-0 truncate text-2xs font-medium"
+                        :class="missedWorkout ? 'text-fg-subtle' : 'text-accent'"
+                        :title="missedWorkout ? `${workout.names} (missed)` : workout.names"
+                        >{{ workout.names }}</span
                     >
-                        <span class="truncate">{{ workout.names }}</span>
-                        <Check v-if="workout.trained" class="size-3 shrink-0" aria-label="Trained" />
-                    </span>
                 </span>
                 <span class="block h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                     <span

@@ -137,12 +137,11 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     expect(await api.plannedMeals(OFFSET.sat)).toEqual(['Oats bowl', 'Chicken and rice']);
   });
 
-  test('week paging: Previous / Next week, "This week", past empty days read "No plan"', async ({ page, api }) => {
+  test('week paging: Previous / Next week, Today, past empty days read "No plan"', async ({ page, api }) => {
     const { banana } = await createSavedMeals(api);
     await api.addPlannedFromSaved(banana, OFFSET.fri);
     await openPlan(page);
-    await expect(page.getByText('This week', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'This week' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Today' })).toHaveCount(0);
     await expect(dayCard(page, 'Thu 15').getByText('Today')).toBeVisible();
     for (const d of ['Sun 11', 'Mon 12', 'Tue 13', 'Wed 14']) await expect(dayCard(page, d).getByText('No plan')).toBeVisible();
     await expect(dayCard(page, 'Thu 15').getByText('Nothing planned')).toBeVisible();
@@ -153,7 +152,7 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     await page.reload();
     await expect(page.getByRole('list', { name: 'Week of Jan 4 – 10' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'This week' }).click();
+    await page.getByRole('button', { name: 'Today' }).click();
     await expect(page.getByRole('list', { name: 'Week of Jan 11 – 17' })).toBeVisible();
     await expect(plannedChip(page, FRI, 'Banana')).toBeVisible();
 
@@ -245,13 +244,13 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
     expect(await api.plannedMeals(OFFSET.sat)).toEqual(['Banana']);
   });
 
-  test('Copy to other days: shift-click picks a range; planned days keep their meals; Undo', async ({ page, api }) => {
+  test('Copy day: shift-click picks a range; planned days keep their meals; Undo', async ({ page, api }) => {
     const { oats, banana } = await createSavedMeals(api);
     for (const id of [oats, banana]) await api.addPlannedFromSaved(id, OFFSET.thu);
     await api.addPlannedFromSaved(banana, OFFSET.sat);
     await openPlan(page, '?offset=0&view=day');
 
-    await page.getByRole('button', { name: 'Copy to other days' }).click();
+    await page.getByRole('button', { name: 'Copy day' }).click();
     const dialog = page.getByRole('dialog', { name: 'Copy Thu 15' });
     await expect(dialog).toContainText('2 meals · 255 kcal');
     await dialog.getByRole('button', { name: /^Fri, Jan 16/ }).click();
@@ -383,7 +382,7 @@ test.describe('diet plan: copy weeks forward', { tag: ['@diet'] }, () => {
 
   async function openCopy(page: Page) {
     await openPlan(page);
-    await page.getByRole('button', { name: 'Copy weeks forward' }).click();
+    await page.getByRole('button', { name: 'Copy weeks', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Copy weeks forward' });
     await dialog.getByRole('button', { name: 'Clear' }).click();
     return dialog;

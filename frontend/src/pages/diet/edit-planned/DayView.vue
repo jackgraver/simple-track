@@ -87,8 +87,11 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <h2 class="m-0 text-lg font-semibold">{{ longDayLabel(day.date) }}</h2>
                         <span class="text-sm text-fg-muted tabular-nums">{{ kcalLine(day.planned.calories, day.target.calories) }}</span>
-                        <span v-if="workout" class="text-sm" :class="workout.names ? 'text-fg' : 'text-fg-subtle'"
-                            >· {{ workout.names || "Rest day" }}<template v-if="workout.trained"> (trained)</template></span
+                        <span
+                            v-if="workout?.names"
+                            class="ml-auto text-sm font-medium"
+                            :class="day.isPast && !workout.trained ? 'text-fg-subtle' : 'text-accent'"
+                            >{{ workout.names }}<template v-if="day.isPast && !workout.trained"> (missed)</template></span
                         >
                     </div>
                     <div class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">

@@ -343,11 +343,7 @@ function onCopyTo(day: PlanDay) {
 <template>
     <Page title="Plan meals" class="pb-above-tabbar lg:min-h-0 lg:flex-1 lg:pb-6">
         <template #meta>
-            <span class="tabular-nums">{{
-                isCurrentWeek ? "This week" : rangeLabel
-            }}</span>
             <template v-if="summary && !loading">
-                ·
                 <span
                     :class="
                         summary.tone === 'warn'
@@ -361,6 +357,38 @@ function onCopyTo(day: PlanDay) {
             </template>
         </template>
         <template #actions>
+            <span class="hidden lg:contents">
+                <Button
+                    v-if="view === 'week'"
+                    size="sm"
+                    @click="copyWeeksOpen = true"
+                >
+                    <template #icon-left
+                        ><CalendarRange class="size-4"
+                    /></template>
+                    Copy weeks
+                </Button>
+                <template v-else>
+                    <Button
+                        size="sm"
+                        :disabled="!selectedDay.meals.length"
+                        @click="onCopyTo(selectedDay)"
+                    >
+                        <template #icon-left><Copy class="size-4" /></template>
+                        Copy day
+                    </Button>
+                    <Button
+                        size="sm"
+                        :disabled="!selectedDay.meals.length"
+                        @click="clear(selectedDay)"
+                    >
+                        <template #icon-left
+                            ><Eraser class="size-4"
+                        /></template>
+                        Clear day
+                    </Button>
+                </template>
+            </span>
             <div class="hidden w-36 lg:block">
                 <SegmentedControl
                     v-model="view"
@@ -376,15 +404,7 @@ function onCopyTo(day: PlanDay) {
             >
                 <ChevronLeft class="size-5" />
             </IconButton>
-            <Button
-                v-if="!isCurrentWeek"
-                size="sm"
-                variant="ghost"
-                @click="offset = 0"
-                >This week</Button
-            >
             <span
-                v-else
                 class="hidden min-w-28 text-center text-sm text-fg-muted tabular-nums sm:inline"
                 >{{ rangeLabel }}</span
             >
@@ -395,14 +415,62 @@ function onCopyTo(day: PlanDay) {
             >
                 <ChevronRight class="size-5" />
             </IconButton>
+            <Button
+                v-if="!isCurrentWeek"
+                size="sm"
+                variant="ghost"
+                @click="offset = 0"
+                >Today</Button
+            >
         </template>
 
-        <SegmentedControl
-            v-model="view"
-            class="lg:hidden"
-            :options="viewOptions"
-            label="View"
-        />
+        <div class="flex flex-col gap-3 lg:hidden">
+            <SegmentedControl
+                v-model="view"
+                :options="viewOptions"
+                label="View"
+            />
+            <div class="flex flex-wrap gap-2">
+                <template v-if="view === 'week'">
+                    <Button size="sm" @click="copyWeeksOpen = true">
+                        <template #icon-left
+                            ><CalendarRange class="size-4"
+                        /></template>
+                        Copy weeks
+                    </Button>
+                </template>
+                <template v-else>
+                    <Button
+                        size="sm"
+                        @click="
+                            ((sheetOffset = selectedDay.offset),
+                            (sheetOpen = true))
+                        "
+                    >
+                        <template #icon-left><Plus class="size-4" /></template>
+                        Add meals
+                    </Button>
+                    <Button
+                        size="sm"
+                        :disabled="!selectedDay.meals.length"
+                        @click="onCopyTo(selectedDay)"
+                    >
+                        <template #icon-left><Copy class="size-4" /></template>
+                        Copy day
+                    </Button>
+                    <Button
+                        size="sm"
+                        :disabled="!selectedDay.meals.length"
+                        @click="clear(selectedDay)"
+                    >
+                        <template #icon-left
+                            ><Eraser class="size-4"
+                        /></template>
+                        Clear day
+                    </Button>
+                </template>
+            </div>
+        </div>
         <div class="flex min-w-0 flex-col gap-6 lg:min-h-0 lg:flex-1 lg:flex-row">
             <aside
                 class="hidden w-60 shrink-0 flex-col rounded-card border border-line bg-surface p-3 lg:flex 2xl:w-72"
@@ -445,43 +513,6 @@ function onCopyTo(day: PlanDay) {
                 </template>
 
                 <template v-else-if="view === 'day'">
-                    <div class="flex flex-wrap gap-2">
-                        <Button
-                            size="sm"
-                            class="lg:hidden"
-                            @click="
-                                ((sheetOffset = selectedDay.offset),
-                                (sheetOpen = true))
-                            "
-                        >
-                            <template #icon-left
-                                ><Plus class="size-4"
-                            /></template>
-                            Add meals
-                        </Button>
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            :disabled="!selectedDay.meals.length"
-                            @click="onCopyTo(selectedDay)"
-                        >
-                            <template #icon-left
-                                ><Copy class="size-4"
-                            /></template>
-                            Copy to other days
-                        </Button>
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            :disabled="!selectedDay.meals.length"
-                            @click="clear(selectedDay)"
-                        >
-                            <template #icon-left
-                                ><Eraser class="size-4"
-                            /></template>
-                            Clear day
-                        </Button>
-                    </div>
                     <DayView
                         class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
                         :days="days"
@@ -532,14 +563,6 @@ function onCopyTo(day: PlanDay) {
                             />
                         </li>
                     </ol>
-                    <div>
-                        <Button size="sm" @click="copyWeeksOpen = true">
-                            <template #icon-left
-                                ><CalendarRange class="size-4"
-                            /></template>
-                            Copy weeks forward
-                        </Button>
-                    </div>
                 </template>
             </div>
         </div>
