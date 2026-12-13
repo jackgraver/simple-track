@@ -75,7 +75,7 @@ const barValue = (b: Bar) => projectionValue(b.p, b.unit);
                 <Skeleton v-for="n in 4" :key="n" shape="line" />
             </template>
         </div>
-        <div v-else class="flex flex-col gap-4">
+        <div v-else class="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-8">
             <div class="flex flex-col gap-2">
                 <div class="flex items-baseline justify-between gap-3">
                     <p class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">{{ overline }}</p>
@@ -106,7 +106,8 @@ const barValue = (b: Bar) => projectionValue(b.p, b.unit);
                 </p>
             </div>
 
-            <ul class="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-3 p-0">
+            <div class="flex flex-col gap-4">
+            <ul class="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-3 p-0 lg:grid-cols-3">
                 <li v-for="b in macroBars" :key="b.key" class="flex min-w-0 flex-col gap-1">
                     <div class="flex items-baseline justify-between gap-2 text-sm">
                         <span class="text-fg">{{ b.label }}</span>
@@ -119,7 +120,7 @@ const barValue = (b: Bar) => projectionValue(b.p, b.unit);
                     </div>
                     <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="barValue(b)" />
                 </li>
-                <li class="col-span-2 flex min-w-0 flex-col gap-1">
+                <li class="col-span-2 flex min-w-0 flex-col gap-1 lg:col-span-1">
                     <div class="flex items-baseline justify-between gap-2 text-sm">
                         <span class="text-fg">Water</span>
                         <span v-if="water.isError.value" class="text-xs text-danger">Couldn't load</span>
@@ -139,6 +140,7 @@ const barValue = (b: Bar) => projectionValue(b.p, b.unit);
                 @retry="water.refetch()"
             />
             <WaterQuickLog v-else :date-str="dateStr" :day-label="dayLabelLong" />
+            </div>
         </div>
     </Card>
 </template>

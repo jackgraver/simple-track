@@ -1,0 +1,55 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { CircleCheck } from "lucide-vue-next";
+import { Badge, Button, Card } from "~/shared/ui";
+import { macroLine, mealMacros } from "./dietDay";
+import type { ChecklistRow } from "./dietToday";
+import MealDayEditor from "./MealDayEditor.vue";
+
+const props = defineProps<{
+    row: ChecklistRow;
+    dateOffset: number;
+    dayId: number;
+    eatenKcal: number;
+    targetKcal: number;
+}>();
+
+const emit = defineEmits<{ toggle: []; more: []; delete: []; saveAsMeal: [] }>();
+
+const subtitle = computed(() => macroLine(mealMacros(props.row.meal)));
+const state = computed(() => {
+    if (props.row.kind === "quick") return "Quick log";
+    if (props.row.kind === "unplanned") return "Unplanned";
+    return props.row.logged ? "Eaten" : "Planned";
+});
+</script>
+
+<template>
+    <Card padding="none" class="lg:sticky lg:top-4">
+        <section :aria-label="`${row.meal.name} details`" class="flex flex-col gap-3 p-4">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex min-w-0 flex-col">
+                    <h3 class="m-0 truncate text-base font-semibold text-fg">{{ row.meal.name }}</h3>
+                    <p class="m-0 text-xs text-fg-muted tabular-nums">{{ subtitle }}</p>
+                </div>
+                <Badge :tone="row.logged && row.kind === 'planned' ? 'success' : 'neutral'">{{ state }}</Badge>
+            </div>
+            <Button v-if="row.kind === 'planned' && row.logged" size="sm" class="self-start" @click="emit('toggle')">
+                <template #icon-left><CircleCheck class="size-4 text-success" /></template>
+                Un-log
+            </Button>
+            <MealDayEditor
+                :key="row.key"
+                :row="row"
+                :date-offset="dateOffset"
+                :day-id="dayId"
+                :eaten-kcal="eatenKcal"
+                :target-kcal="targetKcal"
+                @log="emit('toggle')"
+                @more="emit('more')"
+                @delete="emit('delete')"
+                @save-as-meal="emit('saveAsMeal')"
+            />
+        </section>
+    </Card>
+</template>

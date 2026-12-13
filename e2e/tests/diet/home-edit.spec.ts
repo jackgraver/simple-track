@@ -12,7 +12,7 @@ const chickenGrams = (day: { day: { plannedMeals: { meal: { items: { food_id: nu
   day.day.plannedMeals.map((p) => Math.round(p.meal.items.find((i) => i.food_id === 1)!.amount * 100));
 
 test.describe('diet home: edit a meal on the day', { tag: ['@diet'] }, () => {
-  test('Change plan only changes that day only, not the saved meal or another day', async ({ page, api, db }) => {
+  test('Change plan only changes that day only, not the saved meal or another day', async ({ page, api, db, isMobile }) => {
     const today = await planMeal(api, BOWL);
     await api.addPlannedFromSaved(today.savedMealId, -1); // tomorrow
     await page.goto('/diet');
@@ -23,7 +23,9 @@ test.describe('diet home: edit a meal on the day', { tag: ['@diet'] }, () => {
     const saved = waitForApi(page, UPDATE_PLANNED);
     await page.getByRole('button', { name: 'Change plan only' }).click();
     await saved;
-    await expect(page.getByRole('button', { name: 'Change plan only' })).toHaveCount(0); // closed
+    // The phone closes the row; the desktop panel stays, with nothing left to save.
+    if (isMobile) await expect(page.getByRole('button', { name: 'Change plan only' })).toHaveCount(0);
+    else await expect(page.getByRole('button', { name: 'Change plan only' })).toBeDisabled();
     await expect(logButton(page, BOWL.name)).toBeVisible(); // still planned, not logged
 
     await page.reload();

@@ -10,7 +10,7 @@ const tile = (page: import('@playwright/test').Page, label: RegExp) =>
 test.describe('diet home: day navigation', { tag: ['@diet'] }, () => {
   test('quick log on yesterday lands on yesterday, not today', async ({ page, api }) => {
     await page.goto('/diet');
-    await expect(page.getByText('Nothing planned')).toBeVisible();
+    await expect(page.getByText('Nothing planned', { exact: true })).toBeVisible();
     await dayPicker(page, /^Wednesday, January 14/).click();
     await expect(page).toHaveURL(/offset=1/);
     await expect(page.getByText('Left on Wed, Jan 14')).toBeVisible();
@@ -29,7 +29,7 @@ test.describe('diet home: day navigation', { tag: ['@diet'] }, () => {
     await expect(loggedRow(page, 'Late snack')).toBeVisible();
     await dayPicker(page, /^Thursday, January 15/).click();
     await expect(page).not.toHaveURL(/offset=/);
-    await expect(page.getByText('Nothing planned')).toBeVisible();
+    await expect(page.getByText('Nothing planned', { exact: true })).toBeVisible();
     await expect(loggedRow(page, 'Late snack')).toHaveCount(0);
     expect((await api.dietDay(1)).day.loggedMeals).toHaveLength(1);
     expect((await api.dietDay(0)).day.loggedMeals).toHaveLength(0);
@@ -158,7 +158,7 @@ test.describe('diet home: load error', { tag: ['@diet'] }, () => {
 test.describe('diet home: empty states', { tag: ['@diet'] }, () => {
   test('nothing planned, nothing logged, no drink sizes', async ({ page }) => {
     await page.goto('/diet');
-    await expect(page.getByText('Nothing planned')).toBeVisible();
+    await expect(page.getByText('Nothing planned', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add drink sizes' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Log water' })).toBeVisible();
     await page.getByRole('button', { name: 'Add drink sizes' }).click();
@@ -170,7 +170,7 @@ test.describe('diet home: empty states', { tag: ['@diet'] }, () => {
     await api.logPlannedMeal(p.mealId, p.dayId);
     await page.goto('/diet');
     await expect(eatenButton(page, BOWL.name)).toBeVisible();
-    await expect(page.getByText('Nothing planned')).toHaveCount(0);
+    await expect(page.getByText('Nothing planned', { exact: true })).toHaveCount(0);
     await expect(mealsHeading(page)).toHaveText('Meals');
     await expect(page.getByRole('button', { name: /^Log next/ })).toHaveCount(0);
   });

@@ -23,7 +23,7 @@ const logged = (page: Page, name: string) => dayRow(page, name);
 test.describe('diet: quick log', { tag: ['@diet'] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/diet');
-    await expect(page.getByText('Nothing planned')).toBeVisible();
+    await expect(page.getByText('Nothing planned', { exact: true })).toBeVisible();
   });
 
   test('log a meal: shows at once and persists across a reload', { tag: '@smoke' }, async ({ page }) => {
@@ -33,7 +33,7 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
     await saved;
     await page.reload();
     await expect(logged(page, 'Takeout burger')).toBeVisible();
-    await expect(page.getByText('Nothing planned')).toBeHidden();
+    await expect(page.getByText('Nothing planned', { exact: true })).toBeHidden();
   });
 
   test('edit a logged meal: replaces it, no duplicate left behind', async ({ page, api }) => {

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Meal } from "~/api/diet/types";
 import {
     averageLogged,
+    lastPlannedDay,
+    planCoverage,
     dietWeek,
     formatInt,
     isMeaningfullyOver,
@@ -104,5 +106,25 @@ describe("averageLogged", () => {
     it("ignores empty and unknown days", () => {
         expect(averageLogged([774, 0, null, 1226])).toBe(1000);
         expect(averageLogged([0, null])).toBeNull();
+    });
+});
+
+describe("plan coverage", () => {
+    const now = new Date(2026, 11, 13, 10); // Sun Dec 13
+    const month = (days: number[], len = 31) => Array.from({ length: len }, (_, i) => (days.includes(i + 1) ? 1 : 0));
+
+    it("finds the last planned day from today on, across this month and next", () => {
+        expect(lastPlannedDay(month([2, 16]), month([]), now)).toEqual(new Date(2026, 11, 16));
+        expect(lastPlannedDay(month([16]), month([3]), now)).toEqual(new Date(2027, 0, 3));
+        expect(lastPlannedDay(month([2, 12]), month([]), now)).toBeNull(); // only past days
+        expect(lastPlannedDay(month([13]), month([]), now)).toEqual(new Date(2026, 11, 13));
+    });
+
+    it("speaks up only when the plan runs out within about a week", () => {
+        expect(planCoverage(null, now)).toEqual({ kind: "none" });
+        expect(planCoverage(new Date(2026, 11, 19), now)).toEqual({ kind: "nextWeekEmpty" }); // this Saturday
+        expect(planCoverage(new Date(2026, 11, 17), now)).toEqual({ kind: "lastDay", date: new Date(2026, 11, 17) });
+        expect(planCoverage(new Date(2026, 11, 24), now)).toEqual({ kind: "lastDay", date: new Date(2026, 11, 24) });
+        expect(planCoverage(new Date(2026, 11, 26), now)).toBeNull(); // planned through next week
     });
 });

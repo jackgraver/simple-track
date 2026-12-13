@@ -119,3 +119,31 @@ export function averageLogged(kcal: (number | null)[]): number | null {
     if (logged.length === 0) return null;
     return logged.reduce((s, k) => s + k, 0) / logged.length;
 }
+
+/**
+ * The last day from today on with a meal still planned, from this month's and next month's
+ * unlogged-planned counts (index = day of month - 1). Null when nothing is planned ahead.
+ */
+export function lastPlannedDay(thisMonth: number[], nextMonth: number[], now: Date = new Date()): Date | null {
+    const today = startOfDay(now);
+    for (let i = nextMonth.length - 1; i >= 0; i--) {
+        if (nextMonth[i]! > 0) return new Date(today.getFullYear(), today.getMonth() + 1, i + 1);
+    }
+    for (let i = thisMonth.length - 1; i >= today.getDate() - 1; i--) {
+        if (thisMonth[i]! > 0) return new Date(today.getFullYear(), today.getMonth(), i + 1);
+    }
+    return null;
+}
+
+export type PlanCoverage = { kind: "none" } | { kind: "nextWeekEmpty" } | { kind: "lastDay"; date: Date };
+
+/** What to say about how far ahead meals are planned, only when it runs out within about a week. */
+export function planCoverage(last: Date | null, now: Date = new Date()): PlanCoverage | null {
+    if (!last) return { kind: "none" };
+    const today = startOfDay(now);
+    const saturday = addDays(today, 6 - today.getDay());
+    const nextSaturday = addDays(saturday, 7);
+    if (last.getTime() === saturday.getTime()) return { kind: "nextWeekEmpty" };
+    if (last < nextSaturday) return { kind: "lastDay", date: last };
+    return null;
+}

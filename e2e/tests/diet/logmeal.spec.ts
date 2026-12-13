@@ -71,7 +71,7 @@ test.describe('diet: log meal', { tag: ['@diet'] }, () => {
     await page.reload();
     await expect(dayRow(page, 'Two days ago')).toBeVisible();
     await page.goto('/diet');
-    await expect(page.getByText('Nothing planned')).toBeVisible();
+    await expect(page.getByText('Nothing planned', { exact: true })).toBeVisible();
     await expect(dayRow(page, 'Two days ago')).toHaveCount(0);
   });
 
@@ -157,9 +157,10 @@ test.describe('diet: log meal', { tag: ['@diet'] }, () => {
     const row = loggedRegion(page).getByRole('button', { name: /^Bowl 329 kcal/ });
     await row.click();
     // The expanded meal lists the group by name, then every item with its amount.
-    await expect(loggedRegion(page).getByText('Protein and rice', { exact: true })).toBeVisible();
+    // Inline under the row on a phone, in the side panel on a desktop.
+    await expect(page.getByText('Protein and rice', { exact: true })).toBeVisible();
     for (const food of ['Chicken Breast', 'White Rice (cooked)', 'Broccoli']) {
-      await expect(loggedRegion(page).getByRole('spinbutton', { name: food })).toHaveValue('100');
+      await expect(page.getByRole('spinbutton', { name: food })).toHaveValue('100');
     }
 
     const items = (await api.dietDay()).day.loggedMeals[0].meal.items as {
