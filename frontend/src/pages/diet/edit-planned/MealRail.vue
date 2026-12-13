@@ -21,6 +21,7 @@ import {
 import { EMPTY_SELECTION, pick, pruneSelection, railSections, type RailTab, type Selection } from "./domain/mealRail";
 import MealPeekCard from "./MealPeekCard.vue";
 import { savedMealMacros } from "./domain/planWeek";
+import PlanDivider from "./PlanDivider.vue";
 
 const props = defineProps<{
     savedMeals: SavedMeal[];
@@ -131,11 +132,7 @@ const fitsNote = computed(() => {
             <p v-else-if="!groups.length" class="m-0 py-4 text-center text-sm text-fg-muted">No meals match “{{ query }}”.</p>
             <div v-else class="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
                 <template v-for="g in groups" :key="g.key">
-                    <h3 v-if="g.heading" class="m-0 flex items-center gap-2 px-1 text-xs font-semibold tracking-wide text-fg-muted uppercase">
-                        <span class="h-px flex-1 bg-line" aria-hidden="true"></span>
-                        {{ g.heading }}
-                        <span class="h-px flex-1 bg-line" aria-hidden="true"></span>
-                    </h3>
+                    <PlanDivider v-if="g.heading" as="h3" class="px-1 text-xs font-semibold tracking-wide text-fg-muted uppercase">{{ g.heading }}</PlanDivider>
                     <List plain>
                         <ListRow
                             v-for="r in g.rows"

@@ -6,12 +6,13 @@ import type { MacroBarNutrientType } from "~/pages/diet/components/macrobar/useM
 import { formatInt } from "~/pages/diet/home/dietDay";
 import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
 import { Button, Card, EmptyState, ReorderList } from "~/shared/ui";
+import PlanDivider from "./PlanDivider.vue";
 import {
     calorieSplit,
     kcalLine,
     longDayLabel,
     LOW_PROTEIN_MEAL,
-    runningKcal,
+    runningTotals,
     sameSequenceDays,
     shortDayLabel,
     weekdayShort,
@@ -37,7 +38,7 @@ const emit = defineEmits<{
 
 const TILES = ["calories", "protein", "carbs", "fat", "fiber"] as const satisfies readonly MacroBarNutrientType[];
 
-const running = computed(() => runningKcal(props.day.meals));
+const running = computed(() => runningTotals(props.day.meals));
 const split = computed(() => calorieSplit(props.day.planned));
 const proteinMax = computed(() => Math.max(LOW_PROTEIN_MEAL * 2, ...props.day.meals.map((m) => m.macros.protein)));
 const lowMeals = computed(() => props.day.meals.filter((m) => m.macros.protein < LOW_PROTEIN_MEAL).length);
@@ -51,15 +52,11 @@ const workout = computed(() => props.workouts.get(props.day.offset) ?? null);
 const same = computed(() => sameSequenceDays(props.days, props.day).map((d) => weekdayShort(d.date)).join(", "));
 
 const MACROS = [
-    { key: "protein", short: "P", cls: "text-macro-protein", align: "text-left" },
-    { key: "carbs", short: "C", cls: "text-macro-carbs", align: "text-center" },
-    { key: "fat", short: "F", cls: "text-macro-fat", align: "text-right" },
+    { key: "protein", short: "P", cls: "text-macro-protein" },
+    { key: "carbs", short: "C", cls: "text-macro-carbs" },
+    { key: "fat", short: "F", cls: "text-macro-fat" },
 ] as const;
-const runningFill = (i: number) => {
-    const target = props.day.target.calories || props.day.planned.calories;
-    return target > 0 ? Math.min(100, ((running.value[i] ?? 0) / target) * 100) : 0;
-};
-const runningOver = (i: number) => props.day.target.calories > 0 && (running.value[i] ?? 0) > props.day.target.calories;
+const overAfter = (i: number) => props.day.target.calories > 0 && (running.value[i]?.calories ?? 0) > props.day.target.calories;
 const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.name ?? "").filter(Boolean).join(", ");
 </script>
 
@@ -111,45 +108,42 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                         v-if="!day.meals.length"
                         :title="`Nothing planned for ${weekdayShort(day.date)}`"
                     />
-                    <ReorderList
-                        v-else
-                        :items="day.meals"
-                        :item-key="(m) => m.id"
-                        :item-label="(m) => m.name"
-                        :pending="(m) => busyMealIds.has(m.id)"
-                        class="-mx-4 lg:-mx-5"
-                        @reorder="(from, to) => emit('reorder', from, to)"
-                    >
+                    <template v-else>
+                        <PlanDivider as="h3" class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Meals</PlanDivider>
+                        <ReorderList
+                            :items="day.meals"
+                            :item-key="(m) => m.id"
+                            :item-label="(m) => m.name"
+                            :pending="(m) => busyMealIds.has(m.id)"
+                            class="-mx-4 -mt-3 lg:-mx-5"
+                            @reorder="(from, to) => emit('reorder', from, to)"
+                        >
                         <template #default="{ item }">
-                            <span class="flex min-w-0 flex-col gap-1">
+                            <span class="flex min-w-0 flex-col gap-0.5">
                                 <span class="truncate font-medium">{{ item.name }}</span>
                                 <span class="truncate text-xs text-fg-muted">{{ foods(item) }}</span>
                             </span>
                         </template>
                         <template #trailing="{ item }">
-                            <span class="flex flex-col items-end gap-1 text-xs tabular-nums sm:w-40 sm:items-stretch">
-                                <span class="text-fg sm:text-right">{{ formatInt(item.macros.calories) }} kcal</span>
-                                <span class="hidden grid-cols-3 gap-2 sm:grid">
-                                    <span v-for="m in MACROS" :key="m.key" :class="m.align"
+                            <span class="flex flex-col items-end gap-0.5 text-xs tabular-nums">
+                                <span class="text-fg">{{ formatInt(item.macros.calories) }} kcal</span>
+                                <span class="flex gap-2">
+                                    <span v-for="m in MACROS" :key="m.key"
                                         ><span :class="m.cls">{{ formatInt(item.macros[m.key]) }}</span><span class="text-fg-muted">{{ m.short }}</span></span
                                     >
                                 </span>
                             </span>
                         </template>
                         <template #seam="{ index }">
-                            <span class="flex items-center gap-3 py-1 text-2xs text-fg-muted tabular-nums">
-                                <span class="block h-0.5 flex-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
-                                    <span
-                                        class="block h-full rounded-full"
-                                        :class="runningOver(index) ? 'bg-warn' : 'bg-macro-calories'"
-                                        :style="{ width: `${runningFill(index)}%` }"
-                                    ></span>
-                                </span>
+                            <PlanDivider class="text-xs text-fg-muted tabular-nums">
                                 <span
-                                    >{{ formatInt(running[index] ?? 0) }}<template v-if="day.target.calories > 0"> / {{ formatInt(day.target.calories) }}</template>
-                                    kcal so far</span
+                                    ><span aria-hidden="true">→ </span><span class="sr-only">Day total after it: </span
+                                    ><span :class="overAfter(index) ? 'text-warn' : 'text-fg'">{{ formatInt(running[index]!.calories) }} kcal</span>
+                                    <template v-for="m in MACROS" :key="m.key">
+                                        · <span :class="m.cls">{{ formatInt(running[index]![m.key]) }}</span>{{ m.short }}</template
+                                    ></span
                                 >
-                            </span>
+                            </PlanDivider>
                         </template>
                         <template #panel="{ item }">
                             <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
@@ -162,7 +156,8 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                                 Remove
                             </Button>
                         </template>
-                    </ReorderList>
+                        </ReorderList>
+                    </template>
                 </div>
             </Card>
 

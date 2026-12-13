@@ -4,7 +4,7 @@ import { dietWeek } from "~/pages/diet/home/dietDay";
 import {
     buildPlanDay,
     calorieSplit,
-    runningKcal,
+    runningTotals,
     sameSequenceDays,
     formatWeekSummary,
     moveId,
@@ -110,9 +110,11 @@ describe("day view helpers", () => {
     const day = (i: number, ids: number[]) =>
         buildPlanDay(week[i]!, response(ids.map((id, order) => ({ id, order, kcal: 100 * id, protein: 10 }))));
 
-    it("runningKcal adds up in order", () => {
-        expect(runningKcal(day(1, [3, 1, 2]).meals)).toEqual([300, 400, 600]);
-        expect(runningKcal([])).toEqual([]);
+    it("runningTotals adds up in order", () => {
+        const totals = runningTotals(day(1, [3, 1, 2]).meals);
+        expect(totals.map((t) => t.calories)).toEqual([300, 400, 600]);
+        expect(totals.map((t) => t.protein)).toEqual([10, 20, 30]);
+        expect(runningTotals([])).toEqual([]);
     });
 
     it("calorieSplit uses 4/4/9 kcal per gram", () => {

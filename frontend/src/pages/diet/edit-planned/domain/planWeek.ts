@@ -188,9 +188,10 @@ export function moveId(ids: number[], index: number, dir: -1 | 1): number[] | nu
 }
 
 /** The day's kcal after each meal, in order. */
-export function runningKcal(meals: PlanMealRow[]): number[] {
-    let total = 0;
-    return meals.map((m) => (total += m.macros.calories));
+/** The day's totals after each meal, in order. */
+export function runningTotals(meals: PlanMealRow[]): Macros[] {
+    let total: Macros = { ...ZERO };
+    return meals.map((m) => (total = { calories: total.calories + m.macros.calories, protein: total.protein + m.macros.protein, carbs: total.carbs + m.macros.carbs, fat: total.fat + m.macros.fat, fiber: total.fiber + m.macros.fiber }));
 }
 
 export type CalorieSplit = { protein: number; carbs: number; fat: number };

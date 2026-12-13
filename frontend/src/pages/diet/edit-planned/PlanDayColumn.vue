@@ -3,8 +3,9 @@ import { Check, Plus } from "lucide-vue-next";
 import { computed } from "vue";
 import { formatInt } from "~/pages/diet/home/dietDay";
 import CountUp from "~/pages/diet/components/macrobar/CountUp.vue";
+import PlanDivider from "./PlanDivider.vue";
 import { Button, Sortable, SortableItem } from "~/shared/ui";
-import { shortDayLabel, weekdayShort, type DayWorkout, type PlanDay } from "./domain/planWeek";
+import { runningTotals, shortDayLabel, weekdayShort, type DayWorkout, type PlanDay } from "./domain/planWeek";
 
 const props = defineProps<{
     day: PlanDay;
@@ -43,6 +44,7 @@ const MACROS = [
     { key: "carbs", short: "C", cls: "text-macro-carbs", bar: "bg-macro-carbs", align: "items-center text-center" },
     { key: "fat", short: "F", cls: "text-macro-fat", bar: "bg-macro-fat", align: "items-end text-right" },
 ] as const;
+const running = computed(() => runningTotals(props.day.meals));
 const macros = computed(() =>
     MACROS.map((m) => ({ ...m, value: props.day.planned[m.key], fill: pct(props.day.planned[m.key], props.day.target[m.key]) })),
 );
@@ -93,7 +95,7 @@ const macros = computed(() =>
                         :class="m.align"
                     >
                         <span class="truncate text-2xs font-normal tabular-nums">
-                            <CountUp :value="m.value" class="font-medium" :class="m.cls" /><span class="text-fg-muted">{{ m.short }}</span>
+                            <CountUp :value="m.value" class="font-medium" :class="m.cls" /><span class="text-fg-muted lg:max-2xl:sr-only">{{ m.short }}</span>
                         </span>
                         <span class="block h-0.5 w-full overflow-hidden rounded-full bg-surface-3">
                             <span class="block h-full rounded-full" :class="m.bar" :style="{ width: `${m.fill}%` }"></span>
@@ -103,8 +105,9 @@ const macros = computed(() =>
             </Button>
         </h3>
 
+        <PlanDivider v-if="day.meals.length" as="h4" class="px-1 text-2xs font-semibold tracking-wide text-fg-muted uppercase">Meals</PlanDivider>
         <Sortable v-if="day.meals.length" @reorder="(from, to) => emit('reorder', from, to)">
-            <ol class="m-0 flex list-none flex-col gap-1.5 p-0 lg:min-h-0 lg:overflow-y-auto" :aria-label="`${label} meals`">
+            <ol class="m-0 flex list-none flex-col gap-0.5 p-0 lg:min-h-0 lg:overflow-y-auto" :aria-label="`${label} meals`">
                 <SortableItem
                     v-for="(meal, index) in day.meals"
                     :id="meal.id"
@@ -118,7 +121,7 @@ const macros = computed(() =>
                         data-peek-anchor
                         variant="ghost"
                         size="sm"
-                        class="w-full min-w-0 flex-col items-stretch gap-1 rounded-control border bg-surface-2 px-1.5 py-1.5 text-left transition-opacity duration-150 hover:border-line-strong"
+                        class="w-full min-w-0 flex-col items-stretch gap-0 rounded-control border bg-surface-2 px-1.5 py-1 text-left transition-opacity duration-150 hover:border-line-strong"
                         :class="[busyMealIds.has(meal.id) ? 'opacity-60' : '', peekId === meal.id ? 'border-line-strong' : 'border-line']"
                         :disabled="busyMealIds.has(meal.id)"
                         :aria-expanded="peekId === meal.id"
@@ -127,18 +130,22 @@ const macros = computed(() =>
                         @click="(e: MouseEvent) => emit('peek', meal.id, e.currentTarget as HTMLElement)"
                         @keydown.delete.prevent="emit('remove', meal.id)"
                     >
-                        <span class="flex min-w-0 items-baseline gap-1.5">
-                            <span class="line-clamp-2 flex-1 text-sm font-medium hyphens-auto break-words whitespace-normal text-fg lg:text-xs">{{
-                                meal.name
-                            }}</span>
-                            <span class="shrink-0 text-2xs font-normal text-fg-muted tabular-nums">{{ formatInt(meal.macros.calories) }}</span>
-                        </span>
+                        <span class="line-clamp-2 text-sm font-medium break-words whitespace-normal text-fg lg:text-xs">{{ meal.name }}</span>
+                        <span class="text-2xs font-normal text-fg-muted tabular-nums">{{ formatInt(meal.macros.calories) }} kcal</span>
                         <span class="grid grid-cols-3 gap-1.5 text-2xs font-normal tabular-nums">
                             <span v-for="m in MACROS" :key="m.key" class="min-w-0 truncate" :class="m.align"
                                 ><span :class="m.cls">{{ formatInt(meal.macros[m.key]) }}</span><span class="text-fg-muted">{{ m.short }}</span></span
                             >
                         </span>
                     </Button>
+                    <PlanDivider
+                        v-if="index < day.meals.length - 1"
+                        class="px-1 pt-0.5 text-2xs text-fg-muted tabular-nums"
+                        ><span
+                            ><span aria-hidden="true">→ </span><span class="sr-only">Day total after it: </span>{{ formatInt(running[index]!.calories)
+                            }}<span class="sr-only"> kcal</span></span
+                        ></PlanDivider
+                    >
                 </SortableItem>
             </ol>
         </Sortable>
