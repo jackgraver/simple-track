@@ -2,6 +2,7 @@
 import { Check, Plus, X } from "lucide-vue-next";
 import { computed } from "vue";
 import { formatInt } from "~/pages/diet/home/dietDay";
+import CountUp from "~/pages/diet/components/macrobar/CountUp.vue";
 import { Button, IconButton, Sortable, SortableItem } from "~/shared/ui";
 import { shortDayLabel, weekdayShort, type DayWorkout, type PlanDay } from "./domain/planWeek";
 
@@ -33,11 +34,6 @@ const emit = defineEmits<{
 }>();
 
 const label = computed(() => shortDayLabel(props.day.date));
-const kcalText = computed(() => {
-    const { calories } = props.day.planned;
-    const target = props.day.target.calories;
-    return target > 0 ? `${formatInt(calories)} / ${formatInt(target)}` : formatInt(calories);
-});
 /** A past day whose routine wasn't logged. */
 const missedWorkout = computed(() => !!props.workout?.names && props.day.isPast && !props.workout.trained);
 const canCopyPrevious = computed(() => !props.day.meals.length && (props.previous?.meals.length ?? 0) > 0);
@@ -46,9 +42,9 @@ const pct = (value: number, target: number) => (target > 0 ? Math.min(100, (valu
 const macros = computed(() =>
     (
         [
-            { key: "protein", short: "P", cls: "text-macro-protein", bar: "bg-macro-protein" },
-            { key: "carbs", short: "C", cls: "text-macro-carbs", bar: "bg-macro-carbs" },
-            { key: "fat", short: "F", cls: "text-macro-fat", bar: "bg-macro-fat" },
+            { key: "protein", short: "P", cls: "text-macro-protein", bar: "bg-macro-protein", align: "items-start text-left" },
+            { key: "carbs", short: "C", cls: "text-macro-carbs", bar: "bg-macro-carbs", align: "items-center text-center" },
+            { key: "fat", short: "F", cls: "text-macro-fat", bar: "bg-macro-fat", align: "items-end text-right" },
         ] as const
     ).map((m) => ({ ...m, value: props.day.planned[m.key], fill: pct(props.day.planned[m.key], props.day.target[m.key]) })),
 );
@@ -89,15 +85,21 @@ const macros = computed(() =>
                     ></span>
                 </span>
                 <span class="text-xs font-normal whitespace-normal text-fg-muted tabular-nums"
-                    >{{ kcalText }}<span class="lg:max-2xl:sr-only"> kcal</span></span
+                    ><CountUp :value="day.planned.calories" /><template v-if="day.target.calories > 0">
+                        / {{ formatInt(day.target.calories) }}</template
+                    ><span class="lg:max-2xl:sr-only"> kcal</span></span
                 >
-                <span class="grid grid-cols-1 gap-1 max-lg:grid-cols-3 2xl:grid-cols-3">
-                    <span v-for="m in macros" :key="m.key" class="flex min-w-0 items-center gap-1.5 max-lg:flex-col max-lg:items-stretch max-lg:gap-0.5 2xl:flex-col 2xl:items-stretch 2xl:gap-0.5">
-                        <span class="w-8 shrink-0 truncate text-2xs font-normal tabular-nums max-lg:w-auto 2xl:w-auto">
-                            <span class="font-medium" :class="m.cls">{{ formatInt(m.value) }}</span
-                            ><span class="text-fg-muted">{{ m.short }}</span>
+                <span class="grid grid-cols-3 gap-1.5">
+                    <span
+                        v-for="m in macros"
+                        :key="m.key"
+                        class="flex min-w-0 flex-col gap-0.5"
+                        :class="m.align"
+                    >
+                        <span class="truncate text-2xs font-normal tabular-nums">
+                            <CountUp :value="m.value" class="font-medium" :class="m.cls" /><span class="text-fg-muted">{{ m.short }}</span>
                         </span>
-                        <span class="block h-0.5 flex-1 overflow-hidden rounded-full bg-surface-3">
+                        <span class="block h-0.5 w-full overflow-hidden rounded-full bg-surface-3">
                             <span class="block h-full rounded-full" :class="m.bar" :style="{ width: `${m.fill}%` }"></span>
                         </span>
                     </span>
@@ -153,8 +155,6 @@ const macros = computed(() =>
                 </SortableItem>
             </ol>
         </Sortable>
-
-        <p v-else class="m-0 px-1.5 text-xs text-fg-subtle">{{ day.isPast ? "No plan" : "Nothing planned" }}</p>
 
         <Button v-if="canCopyPrevious" size="sm" variant="secondary" :loading="busy" @click="emit('copyFromPrevious')">
             <span class="truncate">Same as {{ weekdayShort(previous!.date) }}</span>

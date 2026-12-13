@@ -19,6 +19,9 @@ async function openPlan(page: Page, query = '') {
   await expect(page.getByRole('heading', { level: 3 }).first()).toBeVisible();
 }
 
+/** An empty day column has no meal list (its header reads 0 / target). */
+const expectEmpty = (page: Page, label: string) =>
+  expect(dayCard(page, label).getByRole('list', { name: `${label} meals` })).toHaveCount(0);
 const dayView = (page: Page, long: string) => page.getByRole('region', { name: long });
 /** The meal names from a column's list items, whose text starts with the item's number. */
 const names = (list: string[]) => list.map((t) => t.split('\n').map((l) => l.trim()).find((l) => l && !/^\d+$/.test(l)) ?? '');
@@ -27,14 +30,14 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
   test('add meals to a day: persists and shows on /diet for that day', async ({ page, api, isMobile }) => {
     await createSavedMeals(api);
     await openPlan(page);
-    await expect(dayCard(page, FRI).getByText('Nothing planned')).toBeVisible();
+    await expectEmpty(page, FRI);
 
     await addMeals(page, isMobile, FRI, ['Oats bowl']);
     await expect(plannedChip(page, FRI, 'Oats bowl')).toBeVisible();
     await page.reload();
     await expect(plannedChip(page, FRI, 'Oats bowl')).toBeVisible();
     await expect(dayCard(page, FRI).getByText('150 / 2,500 kcal')).toBeVisible();
-    await expect(dayCard(page, SAT).getByText('Nothing planned')).toBeVisible();
+    await expectEmpty(page, SAT);
 
     await page.goto('/diet?offset=-1');
     await expect(page.getByRole('button', { name: 'More actions for Oats bowl' })).toBeVisible();
@@ -138,19 +141,19 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     const undone = waitForApi(page, 'POST /diet/meals/planned/copy/undo');
     await page.getByRole('button', { name: 'Undo' }).click();
     await undone;
-    await expect(dayCard(page, SAT).getByText('Nothing planned')).toBeVisible();
+    await expectEmpty(page, SAT);
     expect(await api.plannedMeals(OFFSET.sat)).toEqual([]);
     expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Oats bowl', 'Chicken and rice']);
   });
 
-  test('week paging: Previous / Next week, Today, past empty days read "No plan"', async ({ page, api }) => {
+  test('week paging: Previous / Next week, Today, empty days have no meals', async ({ page, api }) => {
     const { banana } = await createSavedMeals(api);
     await api.addPlannedFromSaved(banana, OFFSET.fri);
     await openPlan(page);
     await expect(page.getByRole('button', { name: 'Today' })).toHaveCount(0);
     await expect(dayCard(page, 'Thu 15').getByText('Today')).toBeVisible();
-    for (const d of ['Sun 11', 'Mon 12', 'Tue 13', 'Wed 14']) await expect(dayCard(page, d).getByText('No plan')).toBeVisible();
-    await expect(dayCard(page, 'Thu 15').getByText('Nothing planned')).toBeVisible();
+    for (const d of ['Sun 11', 'Mon 12', 'Tue 13', 'Wed 14']) await expectEmpty(page, d);
+    await expectEmpty(page, 'Thu 15');
 
     await page.getByRole('button', { name: 'Previous week' }).click();
     await expect(page).toHaveURL(/offset=7/);
@@ -164,7 +167,6 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
 
     await page.getByRole('button', { name: 'Next week' }).click();
     await expect(page.getByRole('list', { name: 'Week of Jan 18 – 24' })).toBeVisible();
-    await expect(page.getByText('No plan')).toHaveCount(0); // all future
   });
 
   test('a past day can still be planned (no read-only guard)', async ({ page, api, isMobile }) => {
