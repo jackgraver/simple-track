@@ -52,7 +52,7 @@ import {
     useDelayedFlag,
     useIsDesktop,
 } from "~/shared/ui";
-import CopyDayOverlay from "./CopyDayOverlay.vue";
+import CopyDayDialog from "./CopyDayDialog.vue";
 import CopyWeeksDialog from "./CopyWeeksDialog.vue";
 import DayView from "./DayView.vue";
 import MealPeekCard from "./MealPeekCard.vue";
@@ -308,7 +308,6 @@ async function copy(from: PlanDay, to: number[]) {
             `Copied ${shortDayLabel(from.date)} to ${to.length} ${to.length === 1 ? "day" : "days"}`,
             "success",
         );
-        copyOpen.value = false;
     } catch {
         toast.push("Couldn't copy that day", "error");
     } finally {
@@ -601,11 +600,10 @@ function onCopyTo(day: PlanDay) {
             v-model:open="copyWeeksOpen"
             :sunday="week[0]!.offset"
         />
-        <CopyDayOverlay
+        <CopyDayDialog
             v-model:open="copyOpen"
             :source="copySource"
-            :pending="copyDay.isPending.value"
-            @copy="(to) => copySource && copy(copySource, to)"
+            :sunday="week[0]!.offset"
         />
     </Page>
 </template>

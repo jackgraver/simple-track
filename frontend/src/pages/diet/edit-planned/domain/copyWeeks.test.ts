@@ -1,76 +1,71 @@
 import { describe, expect, it } from "vitest";
-import { classify, previewSundays, targetDays, type CopyPlan } from "./copyWeeks";
+import { classify, dayTargets, nextWeeksDays, sourceDays, sundayOf, weekdayOf, weekTargets } from "./copyWeeks";
 
-const ALL = [true, true, true, true, true, true, true];
-const plan = (p: Partial<CopyPlan>): CopyPlan => ({ source: "this", weeks: 2, weekdays: ALL, mode: "skip", ...p });
+// The shown week: Sunday at offset 4 (Sun 11 when today is Thu 15), Saturday at -2.
+const SUN = 4;
 
-// The shown week's Sunday is 3 days ago (Wednesday today), so the week runs offsets 3..-3.
-const SUN = 3;
-
-describe("targetDays", () => {
-    it("this week copies day for day into the following weeks", () => {
-        const t = targetDays(plan({ weeks: 2 }), SUN);
-        expect(t).toHaveLength(14);
-        expect(t[0]).toEqual({ from: 3, to: -4, tag: null }); // Sun -> next Sun
-        expect(t[6]).toEqual({ from: -3, to: -10, tag: null }); // Sat -> next Sat
-        expect(t[7]).toEqual({ from: 3, to: -11, tag: null }); // the week after
+describe("weekdayOf / sundayOf", () => {
+    it("counts from any Sunday, past or future", () => {
+        expect(weekdayOf(4, SUN)).toBe(0);
+        expect(weekdayOf(-2, SUN)).toBe(6);
+        expect(weekdayOf(-3, SUN)).toBe(0);
+        expect(weekdayOf(10, SUN)).toBe(1);
+        expect(sundayOf(-8, SUN)).toBe(-3);
     });
+});
 
-    it("last week starts at the shown week", () => {
-        const t = targetDays(plan({ source: "last", weeks: 1 }), SUN);
-        expect(t.map((x) => [x.from, x.to])[0]).toEqual([10, 3]);
-    });
-
-    it("a rotation alternates A and B from the week after", () => {
-        const t = targetDays(plan({ source: "rotation", weeks: 3, weekdays: [false, true, false, false, false, false, false] }), SUN);
-        expect(t).toEqual([
-            { from: 9, to: -5, tag: "A" },
-            { from: 2, to: -12, tag: "B" },
-            { from: 9, to: -19, tag: "A" },
+describe("weekTargets", () => {
+    it("this week copies day for day", () => {
+        expect(weekTargets("this", SUN, [-8, -10])).toEqual([
+            { from: SUN - 5, to: -8, tag: null },
+            { from: SUN - 0, to: -10, tag: null },
         ]);
     });
-
-    it("skips weekdays that are off", () => {
-        const t = targetDays(plan({ weeks: 1, weekdays: [true, false, false, false, false, false, true] }), SUN);
-        expect(t.map((x) => x.to)).toEqual([-4, -10]);
+    it("last week copies from the week before", () => {
+        expect(weekTargets("last", SUN, [-1])).toEqual([{ from: SUN + 7 - 5, to: -1, tag: null }]);
+    });
+    it("a rotation alternates A and B from the week after the shown one", () => {
+        const t = weekTargets("rotation", SUN, [-3, -10, -17]);
+        expect(t.map((x) => x.tag)).toEqual(["A", "B", "A"]);
+        expect(t.map((x) => x.from)).toEqual([SUN + 7, SUN, SUN + 7]);
     });
 });
 
 describe("classify", () => {
+    const planned = new Set([SUN - 4, SUN - 5, -9]);
     it("fills empty days, keeps planned ones, leaves days whose source is empty", () => {
-        const planned = new Set([3, 2, 1, -5]); // Sun, Mon, Tue planned this week; next Mon planned
-        const r = classify(plan({ weeks: 1 }), SUN, planned);
-        expect(r.kinds.get(-4)?.kind).toBe("fill");
-        expect(r.kinds.get(-5)?.kind).toBe("keep");
-        expect(r.kinds.get(-7)?.kind).toBe("nothing"); // Wed's source is empty
-        expect(r.kinds.get(3)?.kind).toBe("source");
+        const r = classify(weekTargets("this", SUN, [-7, -8, -9, -4]), sourceDays("this", SUN), planned, "skip");
+        expect(r.kinds.get(-7)?.kind).toBe("fill");
+        expect(r.kinds.get(-8)?.kind).toBe("fill");
+        expect(r.kinds.get(-4)?.kind).toBe("nothing");
         expect(r.pairs).toEqual([
-            { from: 3, to: -4 },
-            { from: 1, to: -6 },
+            { from: SUN - 4, to: -7 },
+            { from: SUN - 5, to: -8 },
         ]);
-        expect([r.fill, r.keep, r.replace]).toEqual([2, 1, 0]);
+        expect([r.fill, r.keep, r.replace]).toEqual([2, 0, 0]);
     });
-
-    it("replace sends planned targets too", () => {
-        const r = classify(plan({ weeks: 1, mode: "replace" }), SUN, new Set([2, -5]));
-        expect(r.kinds.get(-5)?.kind).toBe("replace");
-        expect(r.pairs).toEqual([{ from: 2, to: -5 }]);
-        expect(r.replace).toBe(1);
+    it("replace sends planned targets too; keep counts them", () => {
+        const t = dayTargets(SUN - 4, [-9, -10]);
+        expect(classify(t, [SUN - 4], planned, "replace").pairs).toEqual([
+            { from: SUN - 4, to: -9 },
+            { from: SUN - 4, to: -10 },
+        ]);
+        expect(classify(t, [SUN - 4], planned, "skip").keep).toBe(1);
     });
-
-    it("never copies onto a past day", () => {
-        const r = classify(plan({ source: "last", weeks: 1 }), SUN, new Set([10, 9, 8, 7, 6, 5, 4]));
-        expect(r.kinds.get(3)?.kind).toBe("past");
-        expect(r.kinds.get(0)?.kind).toBe("fill"); // today
-        expect(r.past).toBe(3);
-        expect(r.pairs.every((p) => p.to <= 0)).toBe(true);
+    it("never copies onto a past day or a source", () => {
+        const r = classify(dayTargets(0, [1, 0, -1]), [0], new Set([0]), "skip");
+        expect(r.kinds.get(1)?.kind).toBe("past");
+        expect(r.kinds.get(0)?.kind).toBe("source");
+        expect(r.pairs).toEqual([{ from: 0, to: -1 }]);
     });
 });
 
-describe("previewSundays", () => {
-    it("runs from the earliest source week to the last target week", () => {
-        expect(previewSundays(plan({ weeks: 2 }), SUN)).toEqual([3, -4, -11]);
-        expect(previewSundays(plan({ source: "rotation", weeks: 1 }), SUN)).toEqual([10, 3, -4]);
-        expect(previewSundays(plan({ source: "last", weeks: 1 }), SUN)).toEqual([10, 3]);
+describe("nextWeeksDays", () => {
+    it("is the following weeks, not before today", () => {
+        const days = nextWeeksDays(SUN, 2);
+        expect(days[0]).toBe(-3);
+        expect(days[days.length - 1]).toBe(-16);
+        expect(days).toHaveLength(14);
+        expect(nextWeeksDays(SUN + 7, 1)).toEqual([0, -1, -2]);
     });
 });

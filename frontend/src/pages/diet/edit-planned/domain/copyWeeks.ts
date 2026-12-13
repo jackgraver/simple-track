@@ -1,97 +1,100 @@
 import type { CopyMode, CopyPair } from "~/api/diet/types";
 
 /**
- * Copy weeks forward. Offsets are diet day offsets (0 = today, positive = past); a week is Sunday
- * to Saturday, so day d of the week whose Sunday is at offset s sits at s - d.
+ * Copying plans onto days picked on a calendar. Offsets are diet day offsets (0 = today, positive =
+ * past); a week is Sunday to Saturday, so day d of the week whose Sunday is at offset s sits at s - d.
  *
- * - this: the shown week, into the weeks after it.
- * - last: the week before the shown one, into the shown week and on.
- * - rotation: those two weeks as A then B, alternating from the week after the shown one.
+ * Week sources, given the shown week's Sunday:
+ * - this: the shown week, day for day.
+ * - last: the week before the shown one.
+ * - rotation: those two weeks as A (last) and B (this), alternating from the week after the shown one.
  */
 export type CopySource = "this" | "last" | "rotation";
 
-export type CopyPlan = {
-    source: CopySource;
-    /** How many target weeks. */
-    weeks: number;
-    /** Sun..Sat: which weekdays get copied. */
-    weekdays: boolean[];
-    mode: CopyMode;
-};
+export const MAX_COPY_DAYS = 26 * 7;
 
-export const MAX_COPY_WEEKS = 26;
+/** 0 = Sunday. `sunday` is any Sunday's offset. */
+export function weekdayOf(offset: number, sunday: number): number {
+    return (((sunday - offset) % 7) + 7) % 7;
+}
 
-/** Source weeks' Sunday offsets, in rotation order. `sunday` is the shown week's Sunday. */
+export function sundayOf(offset: number, sunday: number): number {
+    return offset + weekdayOf(offset, sunday);
+}
+
+/** Source weeks' Sunday offsets, in rotation order. */
 export function sourceSundays(source: CopySource, sunday: number): number[] {
     if (source === "this") return [sunday];
     if (source === "last") return [sunday + 7];
     return [sunday + 7, sunday];
 }
 
-/** The first target week's Sunday: the week after the last source week. */
-export function firstTargetSunday(source: CopySource, sunday: number): number {
-    return source === "last" ? sunday : sunday - 7;
+/** The days a week source covers. */
+export function sourceDays(source: CopySource, sunday: number): number[] {
+    return sourceSundays(source, sunday).flatMap((s) => Array.from({ length: 7 }, (_, d) => s - d));
 }
 
-export type TargetDay = { from: number; to: number; tag: "A" | "B" | null };
+export type Target = { from: number; to: number; tag: "A" | "B" | null };
 
-/** Every day the plan would copy onto, past days included (the caller drops those). */
-export function targetDays(plan: CopyPlan, sunday: number): TargetDay[] {
-    const sources = sourceSundays(plan.source, sunday);
-    const start = firstTargetSunday(plan.source, sunday);
-    const out: TargetDay[] = [];
-    for (let w = 0; w < plan.weeks; w++) {
-        const k = w % sources.length;
-        for (let d = 0; d < 7; d++) {
-            if (!plan.weekdays[d]) continue;
-            out.push({ from: sources[k]! - d, to: start - 7 * w - d, tag: sources.length > 1 ? (k === 0 ? "A" : "B") : null });
-        }
-    }
-    return out;
+/**
+ * Where each picked day copies from. A rotation counts weeks from the week after the shown one:
+ * even weeks get A, odd weeks B (weeks before it alternate the same way).
+ */
+export function weekTargets(source: CopySource, sunday: number, picked: Iterable<number>): Target[] {
+    const sources = sourceSundays(source, sunday);
+    const start = sunday - 7;
+    return [...picked]
+        .sort((a, b) => b - a)
+        .map((to) => {
+            const d = weekdayOf(to, sunday);
+            const w = Math.round((start - sundayOf(to, sunday)) / 7);
+            const k = sources.length > 1 ? ((w % 2) + 2) % 2 : 0;
+            return { from: sources[k]! - d, to, tag: sources.length > 1 ? (k === 0 ? "A" : "B") : null };
+        });
+}
+
+export function dayTargets(from: number, picked: Iterable<number>): Target[] {
+    return [...picked].sort((a, b) => b - a).map((to) => ({ from, to, tag: null }));
 }
 
 export type DayKind = "source" | "fill" | "replace" | "keep" | "nothing" | "past" | "idle";
 
 /**
  * What happens to each day. `planned` holds the offsets that have planned meals (sources included).
- * A target whose source day is empty is left alone, as on the server.
+ * A target whose source day is empty is left alone, as on the server; so is a past day or a source.
  */
-export function classify(plan: CopyPlan, sunday: number, planned: ReadonlySet<number>) {
+export function classify(targets: Target[], sources: Iterable<number>, planned: ReadonlySet<number>, mode: CopyMode) {
     const kinds = new Map<number, { kind: DayKind; tag: "A" | "B" | null }>();
-    for (const [i, s] of sourceSundays(plan.source, sunday).entries()) {
-        for (let d = 0; d < 7; d++) kinds.set(s - d, { kind: "source", tag: plan.source === "rotation" ? (i === 0 ? "A" : "B") : null });
-    }
+    const isSource = new Set(sources);
+    for (const s of isSource) kinds.set(s, { kind: "source", tag: null });
     const pairs: CopyPair[] = [];
     let fill = 0;
     let replace = 0;
     let keep = 0;
-    let past = 0;
-    for (const t of targetDays(plan, sunday)) {
+    for (const t of targets) {
+        if (isSource.has(t.to)) continue;
         let kind: DayKind;
-        if (t.to > 0) {
-            kind = "past";
-            past++;
-        } else if (!planned.has(t.from)) {
-            kind = "nothing";
-        } else if (planned.has(t.to)) {
-            kind = plan.mode === "replace" ? "replace" : "keep";
-            if (kind === "replace") replace++;
-            else keep++;
-        } else {
-            kind = "fill";
-            fill++;
-        }
+        if (t.to > 0) kind = "past";
+        else if (!planned.has(t.from)) kind = "nothing";
+        else if (planned.has(t.to)) kind = mode === "replace" ? "replace" : "keep";
+        else kind = "fill";
+        if (kind === "fill") fill++;
+        if (kind === "replace") replace++;
+        if (kind === "keep") keep++;
         if (kind === "fill" || kind === "replace") pairs.push({ from: t.from, to: t.to });
         kinds.set(t.to, { kind, tag: t.tag });
     }
-    return { kinds, pairs, fill, replace, keep, past };
+    return { kinds, pairs, fill, replace, keep };
 }
 
-/** Sunday offsets of every week the preview shows: the sources through the last target week. */
-export function previewSundays(plan: CopyPlan, sunday: number): number[] {
-    const first = Math.max(...sourceSundays(plan.source, sunday));
-    const last = firstTargetSunday(plan.source, sunday) - 7 * (plan.weeks - 1);
-    const out: number[] = [];
-    for (let s = first; s >= last; s -= 7) out.push(s);
-    return out;
+/** The Sundays of `count` weeks starting at `first`, going forward. */
+export function weeksFrom(first: number, count: number): number[] {
+    return Array.from({ length: count }, (_, i) => first - 7 * i);
+}
+
+/** Every day of the next `weeks` weeks after `sunday`'s week, not before today. */
+export function nextWeeksDays(sunday: number, weeks: number): number[] {
+    return weeksFrom(sunday - 7, weeks)
+        .flatMap((s) => Array.from({ length: 7 }, (_, d) => s - d))
+        .filter((o) => o <= 0);
 }
