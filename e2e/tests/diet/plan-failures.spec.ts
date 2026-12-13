@@ -1,5 +1,5 @@
 import { expect, test, waitForApi } from '../../fixtures';
-import { createSavedMeals, dayCard, OFFSET, plannedChip, railMeal } from './plan-helpers';
+import { createSavedMeals, dayCard, expectEmpty, OFFSET, plannedChip, railMeal } from './plan-helpers';
 
 // /diet/edit-planned: a failed load shows Retry, a failed write rolls back (and Retry saves it).
 // Queries retry twice on 5xx (3 attempts, ~1s then ~2s backoff), the plan writes once (2 attempts), so
@@ -36,13 +36,13 @@ test.describe('diet plan: failures', { tag: ['@diet'] }, () => {
     await alert.getByRole('button', { name: 'Retry' }).click();
     await expect(alert).toHaveCount(0);
     await expect(plannedChip(page, 'Fri 16', 'Banana')).toBeVisible();
-    await expect(dayCard(page, 'Sat 17').getByText('Nothing planned')).toBeVisible();
+    await expectEmpty(page, 'Sat 17');
   });
 
   test('write failure: the chip rolls back with a Retry toast, and Retry saves it', async ({ page, api, e2e, isMobile }) => {
     await createSavedMeals(api);
     await page.goto('/diet/edit-planned');
-    await expect(dayCard(page, 'Fri 16').getByText('Nothing planned')).toBeVisible();
+    await expectEmpty(page, 'Fri 16');
 
     // Add-from-saved retries once by itself (client_id makes a replay safe), so two failures surface it.
     await e2e.fault({ table: 'planned_meals', op: 'create', times: 2 });
@@ -67,7 +67,7 @@ test.describe('diet plan: failures', { tag: ['@diet'] }, () => {
     const retry = page.getByRole('button', { name: 'Retry' });
     await expect(retry).toBeVisible();
     await expect(plannedChip(page, 'Fri 16', 'Banana')).toHaveCount(0); // rolled back
-    await expect(dayCard(page, 'Fri 16').getByText('Nothing planned')).toBeVisible();
+    await expectEmpty(page, 'Fri 16');
     expect(await api.plannedMeals(OFFSET.fri)).toEqual([]);
 
     const saved = waitForApi(page, 'POST /diet/meals/planned/from-saved');

@@ -26,6 +26,10 @@ export const dayCard = (page: Page, label: string) => page.getByRole('region', {
 export const plannedChip = (page: Page, label: string, meal: string) =>
   dayCard(page, label).getByRole('button', { name: new RegExp(`^\\d+\\. ${meal}, [\\d,]+ kcal\\. Options$`) });
 
+/** An empty day column has no meal list (its header reads 0 / target). */
+export const expectEmpty = (page: Page, label: string) =>
+  expect(dayCard(page, label).getByRole('list', { name: `${label} meals` })).toHaveCount(0);
+
 /** The meal list: the side rail (desktop) or the add sheet (mobile). */
 export const rail = (scope: Page | Locator) => scope.getByRole('region', { name: 'Meals' });
 /** A meal row in the rail ("Banana 105 kcal · …", or "Picked 1 Banana …" once picked). */

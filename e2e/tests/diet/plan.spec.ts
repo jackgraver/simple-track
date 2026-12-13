@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, waitForApi, waitForApiCount } from '../../fixtures';
-import { ADD, addMeals, createSavedMeals, dayCard, OFFSET, plannedChip, rail, railMeal } from './plan-helpers';
+import { ADD, addMeals, createSavedMeals, dayCard, expectEmpty, OFFSET, plannedChip, rail, railMeal } from './plan-helpers';
 
 // /diet/edit-planned ("Plan meals", simple-track-146): a Week view of day columns and a Day view, with
 // a meal rail (desktop) or an add sheet (mobile). Epoch is Thu 2026-01-15, so the default week is
@@ -19,9 +19,6 @@ async function openPlan(page: Page, query = '') {
   await expect(page.getByRole('heading', { level: 3 }).first()).toBeVisible();
 }
 
-/** An empty day column has no meal list (its header reads 0 / target). */
-const expectEmpty = (page: Page, label: string) =>
-  expect(dayCard(page, label).getByRole('list', { name: `${label} meals` })).toHaveCount(0);
 const dayView = (page: Page, long: string) => page.getByRole('region', { name: long });
 /** The meal names from a column's list items, whose text starts with the item's number. */
 const names = (list: string[]) => list.map((t) => t.split('\n').map((l) => l.trim()).find((l) => l && !/^\d+$/.test(l)) ?? '');
@@ -207,7 +204,7 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
     await expect(page).toHaveURL(/offset=-1/);
     const day = dayView(page, 'Friday, Jan 16');
     await expect(day.getByRole('heading', { name: 'Friday, Jan 16' })).toBeVisible();
-    await expect(day.getByText('255 / 2,500 kcal')).toBeVisible();
+    await expect(day.getByText(/^255 \/ 2,?500$/)).toBeVisible();
 
     const added = waitForApi(page, ADD);
     if (isMobile) {
@@ -220,7 +217,7 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
       await railMeal(page, 'Chicken and rice').click();
       await added;
     }
-    await expect(day.getByText('715 / 2,500 kcal')).toBeVisible();
+    await expect(day.getByText(/^715 \/ 2,?500$/)).toBeVisible();
     expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Oats bowl', 'Banana', 'Chicken and rice']);
 
     // Open a row: Move up is the keyboard path to reorder; Remove is in the same panel.
@@ -234,7 +231,7 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
     const removed = waitForApi(page, REMOVE);
     await day.getByRole('button', { name: 'Remove' }).click();
     await removed;
-    await expect(day.getByText('565 / 2,500 kcal')).toBeVisible();
+    await expect(day.getByText(/^565 \/ 2,?500$/)).toBeVisible();
 
     // The day strip: another day switches, the open day goes back to the week.
     await page.getByRole('button', { name: `Open ${SAT}` }).click();
@@ -252,13 +249,13 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
     await api.addPlannedFromSaved(banana, OFFSET.sat);
     await openPlan(page, '?offset=-1&view=day');
     const day = dayView(page, 'Friday, Jan 16');
-    await expect(day.getByText('255 / 2,500 kcal')).toBeVisible();
+    await expect(day.getByText(/^255 \/ 2,?500$/)).toBeVisible();
 
     await page.getByRole('button', { name: 'Clear day' }).click();
     const confirm = page.getByRole('dialog', { name: `Clear ${FRI}?` });
     await expect(confirm).toContainText('Removes 2 planned meals (255 kcal)');
     await confirm.getByRole('button', { name: 'Cancel' }).click();
-    await expect(day.getByText('255 / 2,500 kcal')).toBeVisible();
+    await expect(day.getByText(/^255 \/ 2,?500$/)).toBeVisible();
 
     await page.getByRole('button', { name: 'Clear day' }).click();
     const removed = waitForApiCount(page, REMOVE, 2);
