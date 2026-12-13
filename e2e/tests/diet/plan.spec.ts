@@ -8,7 +8,6 @@ import { ADD, addMeals, createSavedMeals, dayCard, OFFSET, plannedChip, rail, ra
 
 const REMOVE = 'DELETE /diet/meals/planned';
 const REORDER = 'POST /diet/meals/planned/reorder';
-const COPY = 'POST /diet/meals/planned/copy-day';
 const COPY_PAIRS = 'POST /diet/meals/planned/copy';
 
 const PLAN = '/diet/edit-planned';
@@ -120,7 +119,7 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Banana', 'Oats bowl']);
   });
 
-  test('"Same as Fri" on an empty day after a planned one copies it', async ({ page, api }) => {
+  test('"Same as Fri" on an empty day after a planned one copies it; Undo takes it back', async ({ page, api }) => {
     const { oats, chicken } = await createSavedMeals(api);
     for (const id of [oats, chicken]) await api.addPlannedFromSaved(id, OFFSET.fri);
     await openPlan(page);
@@ -129,12 +128,19 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     await expect(dayCard(page, 'Thu 15').getByRole('button', { name: /^Same as/ })).toHaveCount(0);
     await expect(dayCard(page, FRI).getByRole('button', { name: /^Same as/ })).toHaveCount(0);
 
-    const copied = waitForApi(page, COPY);
+    const copied = waitForApi(page, COPY_PAIRS);
     await dayCard(page, SAT).getByRole('button', { name: 'Same as Fri' }).click();
     await copied;
-    await expect(page.getByText('Copied Fri 16 to 1 day', { exact: true })).toBeVisible();
+    await expect(page.getByText('Copied Fri 16 to Sat 17', { exact: true })).toBeVisible();
     await expect(plannedChip(page, SAT, 'Chicken and rice')).toBeVisible();
     expect(await api.plannedMeals(OFFSET.sat)).toEqual(['Oats bowl', 'Chicken and rice']);
+
+    const undone = waitForApi(page, 'POST /diet/meals/planned/copy/undo');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await undone;
+    await expect(dayCard(page, SAT).getByText('Nothing planned')).toBeVisible();
+    expect(await api.plannedMeals(OFFSET.sat)).toEqual([]);
+    expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Oats bowl', 'Chicken and rice']);
   });
 
   test('week paging: Previous / Next week, Today, past empty days read "No plan"', async ({ page, api }) => {

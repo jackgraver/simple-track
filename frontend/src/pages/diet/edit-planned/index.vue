@@ -27,7 +27,6 @@ import {
 import {
     dayRef,
     useAddPlannedFromSavedAt,
-    useCopyPlannedDay,
     useDeletePlannedMealAt,
     useReorderPlannedMealsAt,
 } from "~/api/diet/mutations";
@@ -35,7 +34,6 @@ import { isTempId } from "~/api/diet/cache";
 import { newClientId } from "~/api/ids";
 import type { SavedMeal } from "~/api/diet/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { toast } from "~/composables/toast/useToast";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { dietWeek, formatInt } from "~/pages/diet/home/dietDay";
@@ -59,6 +57,7 @@ import DayView from "./DayView.vue";
 import MealPeekCard from "./MealPeekCard.vue";
 import MealRail from "./MealRail.vue";
 import PlanDayColumn from "./PlanDayColumn.vue";
+import { useCopySubmit } from "./useCopyPlan";
 import { EMPTY_SELECTION, type Selection } from "./domain/mealRail";
 import type { DayWorkout } from "./domain/planWeek";
 import {
@@ -103,6 +102,13 @@ const selectedDay = computed(
     () => days.value.find((d) => d.offset === offset.value) ?? days.value[0]!,
 );
 const summary = computed(() => formatWeekSummary(weekSummary(days.value)));
+// A non-breaking space keeps the line's height while loading or with nothing to say, so the title doesn't move.
+const summaryText = computed(() => (!loading.value && summary.value?.text) || "\u00a0");
+const summaryClass = computed(() => {
+    if (loading.value) return "";
+    const tone = summary.value?.tone;
+    return tone === "warn" ? "text-warn" : tone === "success" ? "text-success" : "";
+});
 const isCurrentWeek = computed(() => week.value.some((d) => d.isToday));
 const rangeLabel = computed(() =>
     weekRangeLabel(week.value[0]!.date, week.value[6]!.date),
@@ -195,7 +201,7 @@ watch(isDesktop, (d) => {
 const addMeal = useAddPlannedFromSavedAt();
 const removeMeal = useDeletePlannedMealAt();
 const reorder = useReorderPlannedMealsAt();
-const copyDay = useCopyPlannedDay();
+const copySubmit = useCopySubmit();
 const busyDays = reactive(new Set<number>());
 const busyMeals = reactive(new Set<number>());
 
@@ -300,19 +306,14 @@ async function clear(day: PlanDay) {
     for (const m of day.meals) remove(day, m.id);
 }
 
-async function copy(from: PlanDay, to: number[]) {
-    if (!to.length) return;
-    for (const o of to) busyDays.add(o);
+async function copyFromPrevious(from: PlanDay, to: PlanDay) {
+    busyDays.add(to.offset);
     try {
-        await copyDay.mutateAsync({ from: from.offset, to });
-        toast.push(
-            `Copied ${shortDayLabel(from.date)} to ${to.length} ${to.length === 1 ? "day" : "days"}`,
-            "success",
-        );
-    } catch {
-        toast.push("Couldn't copy that day", "error");
+        await copySubmit.submit([{ from: from.offset, to: to.offset }], "skip", "Couldn't copy that day", {
+            message: `Copied ${shortDayLabel(from.date)} to ${shortDayLabel(to.date)}`,
+        });
     } finally {
-        for (const o of to) busyDays.delete(o);
+        busyDays.delete(to.offset);
     }
 }
 
@@ -343,18 +344,7 @@ function onCopyTo(day: PlanDay) {
 <template>
     <Page title="Plan meals" class="pb-above-tabbar lg:min-h-0 lg:flex-1 lg:pb-6">
         <template #meta>
-            <template v-if="summary && !loading">
-                <span
-                    :class="
-                        summary.tone === 'warn'
-                            ? 'text-warn'
-                            : summary.tone === 'success'
-                              ? 'text-success'
-                              : ''
-                    "
-                    >{{ summary.text }}</span
-                >
-            </template>
+            <span :class="summaryClass">{{ summaryText }}</span>
         </template>
         <template #actions>
             <span class="hidden lg:contents">
@@ -498,17 +488,23 @@ function onCopyTo(day: PlanDay) {
                 <template v-else-if="loading">
                     <div
                         v-if="showSkeleton"
-                        class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex-1 lg:grid-cols-7 lg:grid-rows-1"
+                        class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-7 lg:grid-rows-1 lg:gap-1.5"
                         role="status"
                         aria-busy="true"
                     >
                         <span class="sr-only">Loading the week</span>
-                        <Skeleton
+                        <div
                             v-for="i in 7"
                             :key="i"
-                            shape="block"
-                            height="12rem"
-                        />
+                            class="flex min-h-48 flex-col gap-2 rounded-card border border-line bg-surface p-2 max-lg:p-3"
+                            aria-hidden="true"
+                        >
+                            <Skeleton shape="line" width="50%" />
+                            <Skeleton shape="block" height="0.25rem" />
+                            <Skeleton shape="line" width="70%" />
+                            <span class="flex-1"></span>
+                            <Skeleton shape="block" height="2rem" />
+                        </div>
                     </div>
                 </template>
 
@@ -555,7 +551,7 @@ function onCopyTo(day: PlanDay) {
                                 @add="onColumnAdd(day)"
                                 @copy-from-previous="
                                     days[i - 1] &&
-                                    copy(days[i - 1]!, [day.offset])
+                                    copyFromPrevious(days[i - 1]!, day)
                                 "
                                 :can-reorder="!day.meals.some((m) => isTempId(m.id))"
                                 @reorder="(from, to) => reorderTo(day, from, to)"

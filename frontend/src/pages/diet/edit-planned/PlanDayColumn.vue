@@ -36,8 +36,7 @@ const label = computed(() => shortDayLabel(props.day.date));
 const kcalText = computed(() => {
     const { calories } = props.day.planned;
     const target = props.day.target.calories;
-    if (props.day.meals.length) return target > 0 ? `${formatInt(calories)} / ${formatInt(target)}` : formatInt(calories);
-    return props.day.isPast ? "No plan" : "Nothing planned";
+    return target > 0 ? `${formatInt(calories)} / ${formatInt(target)}` : formatInt(calories);
 });
 /** A past day whose routine wasn't logged. */
 const missedWorkout = computed(() => !!props.workout?.names && props.day.isPast && !props.workout.trained);
@@ -90,9 +89,9 @@ const macros = computed(() =>
                     ></span>
                 </span>
                 <span class="text-xs font-normal whitespace-normal text-fg-muted tabular-nums"
-                    >{{ kcalText }}<span v-if="day.meals.length" class="lg:max-2xl:sr-only"> kcal</span></span
+                    >{{ kcalText }}<span class="lg:max-2xl:sr-only"> kcal</span></span
                 >
-                <span v-if="day.meals.length" class="grid grid-cols-1 gap-1 max-lg:grid-cols-3 2xl:grid-cols-3">
+                <span class="grid grid-cols-1 gap-1 max-lg:grid-cols-3 2xl:grid-cols-3">
                     <span v-for="m in macros" :key="m.key" class="flex min-w-0 items-center gap-1.5 max-lg:flex-col max-lg:items-stretch max-lg:gap-0.5 2xl:flex-col 2xl:items-stretch 2xl:gap-0.5">
                         <span class="w-8 shrink-0 truncate text-2xs font-normal tabular-nums max-lg:w-auto 2xl:w-auto">
                             <span class="font-medium" :class="m.cls">{{ formatInt(m.value) }}</span
@@ -154,6 +153,8 @@ const macros = computed(() =>
                 </SortableItem>
             </ol>
         </Sortable>
+
+        <p v-else class="m-0 px-1.5 text-xs text-fg-subtle">{{ day.isPast ? "No plan" : "Nothing planned" }}</p>
 
         <Button v-if="canCopyPrevious" size="sm" variant="secondary" :loading="busy" @click="emit('copyFromPrevious')">
             <span class="truncate">Same as {{ weekdayShort(previous!.date) }}</span>

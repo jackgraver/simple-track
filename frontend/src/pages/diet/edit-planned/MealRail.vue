@@ -120,11 +120,73 @@ const fitsNote = computed(() => {
             <template #prefix><Search class="size-4" aria-hidden="true" /></template>
         </Input>
         <SegmentedControl v-model="tab" :options="tabs" label="Sort meals" size="sm" />
-        <p v-if="selection.ids.length === 0 && fitsNote" class="m-0 text-xs text-fg-muted">{{ fitsNote }}</p>
-        <div v-else-if="selection.ids.length" class="flex items-center gap-2 rounded-control bg-accent-soft px-2 py-1.5 text-sm" role="status">
-            <span class="min-w-0 flex-1 truncate text-fg">
-                {{ picked.length }} picked
-            </span>
+        <p v-if="fitsNote" class="m-0 text-xs text-fg-muted">{{ fitsNote }}</p>
+
+        <div class="flex min-h-0 flex-1 flex-col">
+            <ErrorState v-if="error" compact title="Couldn't load your meals" :error="error" @retry="emit('retry')" />
+            <SkeletonList v-else-if="pending" :rows="showSkeleton ? 6 : 0" :leading="false" />
+            <EmptyState v-else-if="!savedMeals.length" title="No meals yet">
+                <template #action><Button @click="emit('create')">Create meal</Button></template>
+            </EmptyState>
+            <p v-else-if="!groups.length" class="m-0 py-4 text-center text-sm text-fg-muted">No meals match “{{ query }}”.</p>
+            <div v-else class="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+                <template v-for="g in groups" :key="g.key">
+                    <h3 v-if="g.heading" class="m-0 flex items-center gap-2 px-1 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+                        <span class="h-px flex-1 bg-line" aria-hidden="true"></span>
+                        {{ g.heading }}
+                        <span class="h-px flex-1 bg-line" aria-hidden="true"></span>
+                    </h3>
+                    <List plain>
+                        <ListRow
+                            v-for="r in g.rows"
+                            :key="r.sm.ID"
+                            flush
+                            :selected="r.order !== null"
+                            :aria-pressed="mode === 'select' ? r.order !== null : undefined"
+                            @click="(e: MouseEvent) => onRow(r.sm, e)"
+                        >
+                            <template #leading>
+                                <span
+                                    v-if="r.order !== null"
+                                    class="flex size-5 items-center justify-center rounded-full bg-accent text-2xs font-semibold text-on-solid tabular-nums"
+                                    :aria-label="`Picked ${r.order}`"
+                                    >{{ r.order }}</span
+                                >
+                                <Plus v-else class="size-4" aria-hidden="true" />
+                            </template>
+                            {{ r.sm.name }}
+                            <template #subtitle>
+                                {{ formatInt(r.macros.calories) }} kcal ·
+                                <span class="text-macro-protein">{{ formatInt(r.macros.protein) }}</span>P<template v-if="r.sm.planned_count">
+                                    · ×{{ r.sm.planned_count }}</template
+                                >
+                            </template>
+                            <template v-if="mode === 'add' && r.after !== null" #trailing>
+                                <span :aria-label="`${target?.label} would be ${formatInt(r.after)} kcal`">→ {{ formatInt(r.after) }}</span>
+                            </template>
+                            <template #end>
+                                <IconButton
+                                    data-peek-anchor
+                                    :label="`Show what's in ${r.sm.name}`"
+                                    size="sm"
+                                    :aria-expanded="peeked?.id === r.sm.ID"
+                                    @click="(e: MouseEvent) => onPeek(r.sm.ID, e)"
+                                >
+                                    <Eye class="size-4" />
+                                </IconButton>
+                            </template>
+                        </ListRow>
+                    </List>
+                </template>
+            </div>
+        </div>
+        <!-- Picks take the Create meal slot: same height, so the list above never moves. -->
+        <div
+            v-if="selection.ids.length"
+            class="flex min-h-touch shrink-0 items-center gap-2 rounded-control bg-accent-soft pl-3 pr-1 text-sm lg:min-h-row"
+            role="status"
+        >
+            <span class="min-w-0 flex-1 truncate text-fg">{{ picked.length }} picked</span>
             <Button v-if="mode === 'add' && target" size="sm" variant="primary" @click="addPicked">
                 Add to {{ target.label }}
             </Button>
@@ -132,64 +194,7 @@ const fitsNote = computed(() => {
                 <X class="size-4" />
             </IconButton>
         </div>
-
-        <ErrorState v-if="error" compact title="Couldn't load your meals" :error="error" @retry="emit('retry')" />
-        <SkeletonList v-else-if="pending" :rows="showSkeleton ? 6 : 0" :leading="false" />
-        <EmptyState v-else-if="!savedMeals.length" title="No meals yet">
-            <template #action><Button @click="emit('create')">Create meal</Button></template>
-        </EmptyState>
-        <p v-else-if="!groups.length" class="m-0 py-4 text-center text-sm text-fg-muted">No meals match “{{ query }}”.</p>
-        <div v-else class="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-            <template v-for="g in groups" :key="g.key">
-                <h3 v-if="g.heading" class="m-0 flex items-center gap-2 px-1 text-xs font-semibold tracking-wide text-fg-muted uppercase">
-                    <span class="h-px flex-1 bg-line" aria-hidden="true"></span>
-                    {{ g.heading }}
-                    <span class="h-px flex-1 bg-line" aria-hidden="true"></span>
-                </h3>
-                <List plain>
-                    <ListRow
-                        v-for="r in g.rows"
-                        :key="r.sm.ID"
-                        flush
-                        :selected="r.order !== null"
-                        :aria-pressed="mode === 'select' ? r.order !== null : undefined"
-                        @click="(e: MouseEvent) => onRow(r.sm, e)"
-                    >
-                        <template #leading>
-                            <span
-                                v-if="r.order !== null"
-                                class="flex size-5 items-center justify-center rounded-full bg-accent text-2xs font-semibold text-on-solid tabular-nums"
-                                :aria-label="`Picked ${r.order}`"
-                                >{{ r.order }}</span
-                            >
-                            <Plus v-else class="size-4" aria-hidden="true" />
-                        </template>
-                        {{ r.sm.name }}
-                        <template #subtitle>
-                            {{ formatInt(r.macros.calories) }} kcal ·
-                            <span class="text-macro-protein">{{ formatInt(r.macros.protein) }}</span>P<template v-if="r.sm.planned_count">
-                                · ×{{ r.sm.planned_count }}</template
-                            >
-                        </template>
-                        <template v-if="mode === 'add' && r.after !== null" #trailing>
-                            <span :aria-label="`${target?.label} would be ${formatInt(r.after)} kcal`">→ {{ formatInt(r.after) }}</span>
-                        </template>
-                        <template #end>
-                            <IconButton
-                                data-peek-anchor
-                                :label="`Show what's in ${r.sm.name}`"
-                                size="sm"
-                                :aria-expanded="peeked?.id === r.sm.ID"
-                                @click="(e: MouseEvent) => onPeek(r.sm.ID, e)"
-                            >
-                                <Eye class="size-4" />
-                            </IconButton>
-                        </template>
-                    </ListRow>
-                </List>
-            </template>
-        </div>
-        <Button variant="ghost" block class="shrink-0" @click="emit('create')">
+        <Button v-else variant="ghost" block class="shrink-0" @click="emit('create')">
             <template #icon-left><Plus class="size-4" /></template>
             Create meal
         </Button>
