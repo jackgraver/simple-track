@@ -3,7 +3,7 @@ import { Eye, Pencil, Plus, Search, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import type { SavedMeal } from "~/api/diet/types";
 import { formatInt } from "~/pages/diet/home/dietDay";
-import { CREATE_TYPE, EDIT_SAVED_TYPE } from "~/pages/diet/logmeal/logmealMode";
+import { EDIT_SAVED_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import {
     Button,
@@ -35,7 +35,7 @@ const props = defineProps<{
     /** The day `add` mode adds to and Fits measures against. */
     target: { label: string; plannedKcal: number; targetKcal: number } | null;
 }>();
-const emit = defineEmits<{ add: [meals: SavedMeal[]]; retry: [] }>();
+const emit = defineEmits<{ add: [meals: SavedMeal[]]; retry: []; create: [] }>();
 const selection = defineModel<Selection>("selection", { required: true });
 
 const showSkeleton = useDelayedFlag(() => props.pending);
@@ -104,7 +104,6 @@ const peekMeal = computed(() => (peeked.value ? byId.value.get(peeked.value.id) 
 function onPeek(id: number, e: MouseEvent) {
     peeked.value = peeked.value?.id === id ? null : { id, el: e.currentTarget as HTMLElement };
 }
-const createTo = computed(() => ({ name: "diet-log", query: withDietDayOffsetQuery(0, { type: CREATE_TYPE }) }));
 const editTo = (sm: SavedMeal) => ({
     name: "diet-log",
     query: withDietDayOffsetQuery(0, { type: EDIT_SAVED_TYPE, id: String(sm.ID) }),
@@ -141,7 +140,7 @@ const fitsNote = computed(() => {
         <ErrorState v-if="error" compact title="Couldn't load your meals" :error="error" @retry="emit('retry')" />
         <SkeletonList v-else-if="pending" :rows="showSkeleton ? 6 : 0" :leading="false" />
         <EmptyState v-else-if="!savedMeals.length" title="No meals yet">
-            <template #action><Button :to="createTo">Create meal</Button></template>
+            <template #action><Button @click="emit('create')">Create meal</Button></template>
         </EmptyState>
         <p v-else-if="!groups.length" class="m-0 py-4 text-center text-sm text-fg-muted">No meals match “{{ query }}”.</p>
         <div v-else class="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
@@ -192,7 +191,7 @@ const fitsNote = computed(() => {
                 </List>
             </template>
         </div>
-        <Button :to="createTo" variant="ghost" block class="shrink-0">
+        <Button variant="ghost" block class="shrink-0" @click="emit('create')">
             <template #icon-left><Plus class="size-4" /></template>
             Create meal
         </Button>

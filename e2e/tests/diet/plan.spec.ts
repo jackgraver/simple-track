@@ -333,13 +333,44 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('no saved meals: an empty state that links to making one', async ({ page, isMobile }) => {
+  test('no saved meals: an empty state that offers to create one', async ({ page, isMobile }) => {
     await openPlan(page);
     const scope = isMobile ? page.getByRole('dialog', { name: `Add to ${FRI}` }) : page;
     if (isMobile) await dayCard(page, FRI).getByRole('button', { name: `Add meals to ${FRI}` }).click();
     await expect(rail(scope).getByText('No meals yet')).toBeVisible();
-    await rail(scope).getByRole('link', { name: 'Create meal' }).first().click();
-    await expect(page).toHaveURL(/\/diet\/log\?.*type=create/);
+    await rail(scope).getByRole('button', { name: 'Create meal' }).first().click();
+    await expect(page.getByRole('dialog', { name: 'Create meal' })).toBeVisible();
+  });
+
+  test('Create meal from a day: search foods, set amounts, save and add it to the day', async ({ page, api, isMobile }) => {
+    await openPlan(page, '?offset=-1&view=day');
+    if (isMobile) {
+      await page.getByRole('button', { name: 'Add meals' }).click();
+      await rail(page.getByRole('dialog', { name: `Add to ${FRI}` })).getByRole('button', { name: 'Create meal' }).first().click();
+    } else {
+      await rail(page).getByRole('button', { name: 'Create meal' }).first().click();
+    }
+    const dialog = page.getByRole('dialog', { name: 'Create meal' });
+    await dialog.getByRole('button', { name: 'Save and add to Fri 16' }).click();
+    await expect(dialog.getByText('Give it a name')).toBeVisible();
+
+    await dialog.getByLabel('Name').fill('Egg toast');
+    await dialog.getByRole('textbox', { name: 'Search' }).fill('Egg');
+    await dialog.getByRole('button', { name: /^Egg\b/ }).first().click();
+    const amount = dialog.getByRole('spinbutton', { name: 'Egg servings' });
+    await amount.fill('3');
+    await amount.blur();
+    await expect(dialog.getByRole('region', { name: 'In this meal' })).toContainText('216 kcal');
+
+    const saved = waitForApi(page, 'POST /diet/meals/saved-meal/new');
+    const added = waitForApi(page, ADD);
+    await dialog.getByRole('button', { name: 'Save and add to Fri 16' }).click();
+    await saved;
+    await added;
+    await expect(dialog).toBeHidden();
+    expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Egg toast']);
+    const meals = (await api.savedMeals()).saved_meals;
+    expect(meals.find((m) => m.name === 'Egg toast')?.items.map((i) => i.amount)).toEqual([3]);
   });
 });
 

@@ -54,6 +54,7 @@ import {
 } from "~/shared/ui";
 import CopyDayDialog from "./CopyDayDialog.vue";
 import CopyWeeksDialog from "./CopyWeeksDialog.vue";
+import CreateMealDialog from "./CreateMealDialog.vue";
 import DayView from "./DayView.vue";
 import MealPeekCard from "./MealPeekCard.vue";
 import MealRail from "./MealRail.vue";
@@ -318,6 +319,21 @@ async function copy(from: PlanDay, to: number[]) {
 const copyWeeksOpen = ref(false);
 const copyOpen = ref(false);
 const copySource = ref<PlanDay | null>(null);
+// Create meal: from Day view (or the mobile sheet) it can go straight onto that day; from the
+// week it comes back picked, ready for a day's add button.
+const createOpen = ref(false);
+const createDay = computed<PlanDay | null>(() => {
+    if (sheetOpen.value && sheetDay.value) return sheetDay.value;
+    return view.value === "day" ? selectedDay.value : null;
+});
+const createTarget = computed(() =>
+    createDay.value ? { label: shortDayLabel(createDay.value.date) } : null,
+);
+function onCreated(meal: SavedMeal, addToTarget: boolean) {
+    if (addToTarget && createDay.value) addMeals(createDay.value, [meal]);
+    else selection.value = { ids: [meal.ID], anchor: meal.ID };
+}
+
 function onCopyTo(day: PlanDay) {
     copySource.value = day;
     copyOpen.value = true;
@@ -400,6 +416,7 @@ function onCopyTo(day: PlanDay) {
                     :target="railTarget(view === 'day' ? selectedDay : null)"
                     @add="(meals) => addMeals(selectedDay, meals)"
                     @retry="refetchSaved()"
+                    @create="createOpen = true"
                 />
             </aside>
 
@@ -545,6 +562,7 @@ function onCopyTo(day: PlanDay) {
                 :target="railTarget(sheetDay)"
                 @add="(meals) => sheetDay && addMeals(sheetDay, meals)"
                 @retry="refetchSaved()"
+                @create="createOpen = true"
             />
             <template #footer>
                 <Button variant="primary" @click="sheetOpen = false"
@@ -596,6 +614,11 @@ function onCopyTo(day: PlanDay) {
                 </Button>
             </MealPeekCard>
         </Popover>
+        <CreateMealDialog
+            v-model:open="createOpen"
+            :target="createTarget"
+            @created="onCreated"
+        />
         <CopyWeeksDialog
             v-model:open="copyWeeksOpen"
             :sunday="week[0]!.offset"
