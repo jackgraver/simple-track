@@ -21,7 +21,7 @@ onMounted(() => preloadRouteChunks(router, navGroups.value.flatMap((g) => g.item
 
 <template>
     <SlidingHighlight as="nav" aria-label="Main">
-        <section v-for="group in navGroups" :key="group.key" class="mb-4">
+        <section v-for="group in navGroups" :key="group.key" class="mb-2">
             <!-- The header links to the group's home (its first item). -->
             <NavLink
                 :to="itemLocation(group.items[0]!, route)"
