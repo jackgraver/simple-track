@@ -1417,3 +1417,39 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 	})
 	return n, err
 }
+
+var ErrPlannedMealLogged = errors.New("this planned meal is already logged")
+
+// UpdatePlannedMealItems gives one day's planned meal new items (and a new name when given) by
+// pointing it at a fresh Meal row, so nothing else that shares the old row changes. The saved meal
+// it came from is never touched. Refused with ErrPlannedMealLogged once it is logged.
+func UpdatePlannedMealItems(ctx context.Context, plannedMealID uint, name string, items []MealItem) (*PlannedMeal, error) {
+	var pm PlannedMeal
+	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := ownedTx(ctx, tx).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Preload("Meal", database.Owned(ctx)).
+			First(&pm, plannedMealID).Error; err != nil {
+			return err
+		}
+		if pm.Logged {
+			return ErrPlannedMealLogged
+		}
+		if name == "" {
+			name = pm.Meal.Name
+		}
+		oldMealID := pm.MealID
+		meal := Meal{Name: name, Items: items}
+		if err := createMealTx(ctx, tx, &meal); err != nil {
+			return err
+		}
+		if err := database.Affected(ownedTx(ctx, tx).Model(&PlannedMeal{}).Where("id = ?", pm.ID).Update("meal_id", meal.ID)); err != nil {
+			return err
+		}
+		pm.MealID, pm.Meal = meal.ID, meal
+		return deleteMealIfUnusedTx(ctx, tx, oldMealID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pm, nil
+}

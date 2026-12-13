@@ -130,7 +130,7 @@ func respondErr(c *gin.Context, err error) {
 		apierr.BadRequest(c, "unknown food or recipe in the request")
 	case errors.Is(err, ErrForbidden):
 		apierr.Forbidden(c, "only the person who added this, or an admin, can do that")
-	case errors.Is(err, ErrFoodNameTaken), errors.Is(err, ErrCompositeNameTaken):
+	case errors.Is(err, ErrFoodNameTaken), errors.Is(err, ErrCompositeNameTaken), errors.Is(err, ErrPlannedMealLogged):
 		apierr.Conflict(c, err.Error())
 	case errors.Is(err, ErrInvalidRequest):
 		apierr.BadRequest(c, err.Error())
@@ -974,6 +974,41 @@ func deletePlannedMeal(c *gin.Context) {
 		return
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
+	if err != nil {
+		respondErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
+}
+
+type UpdatePlannedMealRequest struct {
+	Name  string         `json:"name"`
+	Items []mealItemBody `json:"items"`
+}
+
+// putPlannedMeal changes what one day's planned meal holds, for that day only.
+func putPlannedMeal(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	if err != nil {
+		apierr.BadRequest(c, "Invalid ID")
+		return
+	}
+	var req UpdatePlannedMealRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	if len(req.Items) == 0 {
+		apierr.BadRequest(c, "a planned meal needs at least one item")
+		return
+	}
+	meal := mealBody{Name: strings.TrimSpace(req.Name), Items: req.Items}.toModel("")
+	pm, err := UpdatePlannedMealItems(c.Request.Context(), uint(id), meal.Name, meal.Items)
+	if err != nil {
+		respondErr(c, err)
+		return
+	}
+	result, err := DayWithTotalsByID(c.Request.Context(), int(pm.DayID))
 	if err != nil {
 		respondErr(c, err)
 		return

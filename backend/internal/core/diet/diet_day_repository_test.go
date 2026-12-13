@@ -491,3 +491,84 @@ func TestAddPlannedMealFromSavedMeal_replayAfterDelete(t *testing.T) {
 		t.Fatalf("replay after delete created a new planned meal: %d rows", n)
 	}
 }
+
+func TestUpdatePlannedMealItems(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	other := testutil.SeedDay(t, db, testutil.Today().AddDate(0, 0, 1), plan.ID)
+	rice := testutil.SeedFood(t, db, "Rice", testutil.DefaultMacros())
+	egg := testutil.SeedFood(t, db, "Egg", testutil.DefaultMacros())
+	saved := testutil.SeedSavedMeal(t, db, "Lunch", rice.ID)
+	meal := testutil.SeedMeal(t, db, "Lunch", rice.ID, 1)
+	pm := testutil.SeedPlannedFromSaved(t, db, day.ID, meal.ID, saved.ID)
+	otherMeal := testutil.SeedMeal(t, db, "Lunch", rice.ID, 1)
+	otherPM := testutil.SeedPlannedFromSaved(t, db, other.ID, otherMeal.ID, saved.ID)
+
+	got, err := diet.UpdatePlannedMealItems(ctx, pm.ID, "", []diet.MealItem{
+		{FoodID: rice.ID, Amount: 2}, {FoodID: egg.ID, Amount: 3},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MealID == meal.ID {
+		t.Fatal("planned meal should point at a new meal row")
+	}
+	updated, err := diet.MealByID(ctx, got.MealID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Name != "Lunch" || len(updated.Items) != 2 || updated.Items[0].Amount != 2 {
+		t.Fatalf("updated meal %+v", updated)
+	}
+	var live int64
+	db.Model(&diet.Meal{}).Where("id = ?", meal.ID).Count(&live)
+	if live != 0 {
+		t.Fatal("the old meal row should be gone")
+	}
+
+	var o diet.PlannedMeal
+	db.First(&o, otherPM.ID)
+	if o.MealID != otherMeal.ID {
+		t.Fatal("another day's planned meal changed")
+	}
+	sm, err := diet.SavedMealByID(ctx, saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sm.Items) != 1 {
+		t.Fatalf("saved meal changed: %+v", sm.Items)
+	}
+
+	if _, err := diet.UpdatePlannedMealItems(ctx, pm.ID, "Big lunch", []diet.MealItem{{FoodID: rice.ID, Amount: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	var again diet.PlannedMeal
+	db.First(&again, pm.ID)
+	renamed, _ := diet.MealByID(ctx, again.MealID)
+	if renamed.Name != "Big lunch" {
+		t.Fatalf("name %q", renamed.Name)
+	}
+}
+
+func TestUpdatePlannedMealItems_refused(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	rice := testutil.SeedFood(t, db, "Rice", testutil.DefaultMacros())
+	meal := testutil.SeedMeal(t, db, "Lunch", rice.ID, 1)
+	logged := testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, true)
+	items := []diet.MealItem{{FoodID: rice.ID, Amount: 2}}
+
+	if _, err := diet.UpdatePlannedMealItems(ctx, logged.ID, "", items); !errors.Is(err, diet.ErrPlannedMealLogged) {
+		t.Fatalf("logged: want ErrPlannedMealLogged, got %v", err)
+	}
+	if _, err := diet.UpdatePlannedMealItems(ctx, logged.ID+999, "", items); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("missing: want ErrRecordNotFound, got %v", err)
+	}
+	if _, err := diet.UpdatePlannedMealItems(ctx, logged.ID, "", []diet.MealItem{{FoodID: 999999, Amount: 1}}); err == nil {
+		t.Fatal("unknown food should fail")
+	}
+}
