@@ -455,6 +455,46 @@ func TestDiet_savedMealsAndPlannedMeals(t *testing.T) {
 		t.Fatalf("Bob copied %d of Alice's planned meals", copy.N)
 	}
 	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/reorder", map[string]any{"planned_meal_ids": ids}, http.StatusOK)
+
+	// Changing one day's planned meal: Bob gets the missing-ID 404; Alice's own works until it is logged.
+	plannedPath := fmt.Sprintf("/diet/meals/planned/%d", ids[1])
+	edit := map[string]any{"items": []map[string]any{{"food_id": rice, "amount": 5}}}
+	missingPlanned := do(t, api, h.Bob, http.MethodPut, "/diet/meals/planned/999999", edit, http.StatusNotFound)
+	if res := do(t, api, h.Bob, http.MethodPut, plannedPath, edit, http.StatusNotFound); string(res.Body) != string(missingPlanned.Body) {
+		t.Errorf("PUT %s: %s, want the missing-ID answer %s", plannedPath, res.Body, missingPlanned.Body)
+	}
+	var edited struct {
+		Day struct {
+			Planned []struct {
+				ID     uint `json:"ID"`
+				MealID uint `json:"meal_id"`
+			} `json:"plannedMeals"`
+		} `json:"day"`
+	}
+	do(t, api, h.Alice, http.MethodPut, plannedPath, edit, http.StatusOK).JSON(t, &edited)
+	var amount float32
+	for _, p := range edited.Day.Planned {
+		if p.ID == ids[1] {
+			h.Owner.Raw("SELECT amount FROM meal_items WHERE meal_id = ? AND deleted_at IS NULL", p.MealID).Scan(&amount)
+		}
+	}
+	if amount != 5 {
+		t.Fatalf("planned meal amount %v, want 5", amount)
+	}
+	var savedAmount float32
+	h.Owner.Raw("SELECT amount FROM saved_meal_items WHERE saved_meal_id = ?", saved).Scan(&savedAmount)
+	if savedAmount != 2 {
+		t.Fatalf("saved meal amount %v, want 2 (planned edits are for the day only)", savedAmount)
+	}
+	var mealID uint
+	for _, p := range edited.Day.Planned {
+		if p.ID == ids[1] {
+			mealID = p.MealID
+		}
+	}
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/meal/log-planned", map[string]any{"meal_id": mealID}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPut, plannedPath, edit, http.StatusConflict)
+
 	do(t, api, h.Alice, http.MethodDelete, "/diet/meals/planned", map[string]any{"planned_meal_id": ids[0]}, http.StatusOK)
 
 	// Alice can still replace and delete her own.
