@@ -74,6 +74,8 @@ export function applyLogPlanned(old: DietLogsTodayResponse, mealId: number): Die
         day_id: old.day.ID,
         meal_id: mealId,
         meal: planned.meal,
+        planned_meal_id: planned.ID,
+        CreatedAt: new Date().toISOString(),
     };
     return shift(
         withDay(old, { loggedMeals: [...logged, row], plannedMeals: plannedList.filter((p) => p !== planned) }),

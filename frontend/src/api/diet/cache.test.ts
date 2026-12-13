@@ -53,6 +53,7 @@ describe("log planned", () => {
         const next = applyLogPlanned(day(), 12);
         expect(next.day.loggedMeals.map((l) => l.meal_id)).toEqual([11, 12]);
         expect(isTempId(next.day.loggedMeals[1].ID)).toBe(true);
+        expect(next.day.loggedMeals[1].planned_meal_id).toBe(day().day.plannedMeals.find((p) => p.meal_id === 12)?.ID);
         expect(next.totalCalories).toBe(800);
         expect(next.totalProtein).toBe(50);
         expect(applyLogPlanned(next, 12)).toBe(next);

@@ -956,25 +956,30 @@ func DayLogExists(ctx context.Context, dayID uint, mealID uint) (bool, error) {
 	return count > 0, nil
 }
 
-func SetPlannedMealLogged(ctx context.Context, dayID uint, mealID uint) error {
-	var pm PlannedMeal
-	if err := owned(ctx).Where("day_id = ? AND meal_id = ?", dayID, mealID).First(&pm).Error; err != nil {
-		return err
-	}
-	return database.Affected(owned(ctx).Model(&pm).Update("logged", true))
-}
-
 // DeleteLoggedMeal removes a logged meal from a day. It is idempotent: a log that is already
-// gone is success, so a repeated (or retried) unlog does not fail. A planned meal logged as is
-// (same meal row) goes back to planned. One that was edited before logging points at another
-// meal row, so it stays logged.
+// gone is success, so a repeated (or retried) unlog does not fail. The planned meal it was logged
+// from, as is or with changes, goes back to planned.
 func DeleteLoggedMeal(ctx context.Context, dayID uint, mealID uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		var logs []DayLog
+		if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, mealID).Find(&logs).Error; err != nil {
+			return err
+		}
+		if len(logs) == 0 {
+			return nil
+		}
 		if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, mealID).Delete(&DayLog{}).Error; err != nil {
 			return err
 		}
+		plannedIDs := []uint{}
+		for _, l := range logs {
+			if l.PlannedMealID != nil {
+				plannedIDs = append(plannedIDs, *l.PlannedMealID)
+			}
+		}
 		return ownedTx(ctx, tx).Model(&PlannedMeal{}).
-			Where("day_id = ? AND meal_id = ? AND logged = ?", dayID, mealID, true).
+			Where("day_id = ? AND logged = ?", dayID, true).
+			Where("meal_id = ? OR id IN ?", mealID, append(plannedIDs, 0)).
 			Update("logged", false).Error
 	})
 }
@@ -1006,7 +1011,24 @@ func LogPlannedMeal(ctx context.Context, dayID uint, mealID uint) error {
 		if count > 0 {
 			return nil
 		}
-		return tx.Omit(clause.Associations).Create(&DayLog{DayID: dayID, MealID: mealID}).Error
+		return tx.Omit(clause.Associations).Create(&DayLog{DayID: dayID, MealID: mealID, PlannedMealID: &pm.ID}).Error
+	})
+}
+
+// LogEditedPlannedMeal logs a changed copy (loggedMealID) of the day's planned meal whose meal is
+// plannedMealID, and marks that planned meal logged. Returns gorm.ErrRecordNotFound when the day
+// has no such planned meal.
+func LogEditedPlannedMeal(ctx context.Context, dayID, plannedMealID, loggedMealID uint) error {
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		var pm PlannedMeal
+		if err := ownedTx(ctx, tx).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("day_id = ? AND meal_id = ?", dayID, plannedMealID).First(&pm).Error; err != nil {
+			return err
+		}
+		if err := tx.Omit(clause.Associations).Create(&DayLog{DayID: dayID, MealID: loggedMealID, PlannedMealID: &pm.ID}).Error; err != nil {
+			return err
+		}
+		return ownedTx(ctx, tx).Model(&pm).Update("logged", true).Error
 	})
 }
 

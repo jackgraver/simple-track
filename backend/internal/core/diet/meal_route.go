@@ -712,18 +712,14 @@ func postLogEdited(c *gin.Context) {
 		apierr.NotFound(c, "Day not found")
 		return
 	}
-	if err := CreateDayMeal(c.Request.Context(), &DayLog{
-		DayID:  day.ID,
-		MealID: newMealID,
-	}); err != nil {
+	if req.PlannedSourceMealID != 0 {
+		err = LogEditedPlannedMeal(c.Request.Context(), day.ID, req.PlannedSourceMealID, newMealID)
+	} else {
+		err = CreateDayMeal(c.Request.Context(), &DayLog{DayID: day.ID, MealID: newMealID})
+	}
+	if err != nil {
 		respondErr(c, err)
 		return
-	}
-	if req.PlannedSourceMealID != 0 {
-		if err := SetPlannedMealLogged(c.Request.Context(), day.ID, req.PlannedSourceMealID); err != nil {
-			respondErr(c, err)
-			return
-		}
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
 	if err != nil {

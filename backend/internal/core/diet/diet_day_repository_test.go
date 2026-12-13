@@ -168,7 +168,48 @@ func TestDeleteLoggedMeal_andUpdateDayLogMeal(t *testing.T) {
 	}
 }
 
-func TestSetPlannedMealLogged(t *testing.T) {
+func TestLogEditedPlannedMeal_linksAndUnlogRestores(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
+	food := testutil.SeedFood(t, db, "Pasta", testutil.DefaultMacros())
+	meal := testutil.SeedMeal(t, db, "Dinner", food.ID, 1)
+	edited := testutil.SeedMeal(t, db, "Dinner", food.ID, 2)
+	pm := testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
+
+	if err := diet.LogEditedPlannedMeal(ctx, day.ID, meal.ID, edited.ID); err != nil {
+		t.Fatal(err)
+	}
+	var reloaded diet.PlannedMeal
+	if err := db.First(&reloaded, pm.ID).Error; err != nil || !reloaded.Logged {
+		t.Fatalf("planned meal should be logged: %+v", reloaded)
+	}
+	var log diet.DayLog
+	db.Where("day_id = ? AND meal_id = ?", day.ID, edited.ID).First(&log)
+	if log.PlannedMealID == nil || *log.PlannedMealID != pm.ID {
+		t.Fatalf("log should point at planned meal %d: %+v", pm.ID, log.PlannedMealID)
+	}
+
+	if err := diet.DeleteLoggedMeal(ctx, day.ID, edited.ID); err != nil {
+		t.Fatal(err)
+	}
+	var back diet.PlannedMeal
+	db.First(&back, pm.ID)
+	if back.Logged {
+		t.Fatal("un-logging a changed copy should put the planned meal back")
+	}
+
+	if err := diet.LogEditedPlannedMeal(ctx, day.ID, meal.ID+999, edited.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("want ErrRecordNotFound, got %v", err)
+	}
+	ok, _ := diet.DayLogExists(ctx, day.ID, edited.ID)
+	if ok {
+		t.Fatal("a refused log must not leave a day log")
+	}
+}
+
+func TestLogPlannedMeal_linksLog(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
@@ -176,12 +217,15 @@ func TestSetPlannedMealLogged(t *testing.T) {
 	food := testutil.SeedFood(t, db, "Pasta", testutil.DefaultMacros())
 	meal := testutil.SeedMeal(t, db, "Dinner", food.ID, 1)
 	pm := testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
-	if err := diet.SetPlannedMealLogged(ctx, day.ID, meal.ID); err != nil {
+	if err := diet.LogPlannedMeal(ctx, day.ID, meal.ID); err != nil {
 		t.Fatal(err)
 	}
-	var reloaded diet.PlannedMeal
-	if err := db.First(&reloaded, pm.ID).Error; err != nil || !reloaded.Logged {
-		t.Fatalf("reloaded %+v", reloaded)
+	d, err := diet.DayByID(ctx, int(day.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Logs) != 1 || d.Logs[0].PlannedMealID == nil || *d.Logs[0].PlannedMealID != pm.ID {
+		t.Fatalf("day logs %+v", d.Logs)
 	}
 }
 
