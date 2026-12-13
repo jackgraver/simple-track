@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
+import { dayRow } from './logmeal-helpers';
 
 // Diet golden paths through Quick log (a single typed-in meal row): log, edit, delete, each verified
 // after a reload. Quick log is optimistic (row appears before the request), so every write awaits its
@@ -17,7 +18,7 @@ async function quickLog(page: Page, name: string, calories: number, protein = 0)
   await dialog.getByRole('button', { name: 'Log meal' }).click();
 }
 
-const logged = (page: Page, name: string) => page.getByRole('button', { name: `More actions for ${name}` });
+const logged = (page: Page, name: string) => dayRow(page, name);
 
 test.describe('diet: quick log', { tag: ['@diet'] }, () => {
   test.beforeEach(async ({ page }) => {
@@ -42,7 +43,7 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
     await page.reload();
 
     await logged(page, 'Burger').click();
-    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name').fill('Salad');
     await dialog.getByLabel('Calories').fill('300');
@@ -68,7 +69,7 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
 
     const deleted = waitForApi(page, DELETE);
     await logged(page, 'Burger').click();
-    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByRole('dialog', { name: 'Remove quick log' }).getByRole('button', { name: 'Confirm' }).click();
     await expect(logged(page, 'Burger')).toHaveCount(0);
     await deleted;

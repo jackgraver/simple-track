@@ -50,7 +50,12 @@ export async function planMeal(
   return { savedMealId, mealId: planned.meal_id, plannedId: planned.ID, dayId: day.day.ID };
 }
 
-export const loggedRow = (page: Page, name: string) => page.getByRole('button', { name: `More actions for ${name}` });
+/** A meal row on the /diet day view, by meal name (its button reads "Name 295 kcal · P …"). Clicking it opens its actions. */
+export const loggedRow = (page: Page, name: string) =>
+  page
+    .getByRole('region', { name: /^Meals/ })
+    .getByRole('button', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} [\\d,]+ kcal`) });
+
 /** The circle of a planned meal not logged yet (tap = log). */
 export const logButton = (page: Page, name: string) => page.getByRole('button', { name: `${name} eaten`, pressed: false });
 /** The ticked circle of a logged planned meal (tap = un-log). */

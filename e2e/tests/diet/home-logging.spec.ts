@@ -34,8 +34,8 @@ async function logCount(db: import('pg').Client, name?: string) {
 
 /** Meal names in list order. */
 const rowNames = (page: Page) =>
-  page.getByRole('region', { name: /^Meals/ }).getByRole('button', { name: /^More actions for / }).evaluateAll((els) =>
-    els.map((e) => (e.getAttribute('aria-label') ?? '').replace('More actions for ', '')),
+  page.getByRole('region', { name: /^Meals/ }).locator('button[aria-pressed]').evaluateAll((els) =>
+    els.map((e) => (e.getAttribute('aria-label') ?? '').replace(/ eaten$/, '')),
   );
 
 test.describe('diet home: log a planned meal', { tag: ['@diet'] }, () => {
@@ -161,7 +161,7 @@ test.describe('diet home: log a planned meal', { tag: ['@diet'] }, () => {
 test.describe('diet home: delete a logged meal', { tag: ['@diet'] }, () => {
   async function remove(page: Page, name: string) {
     await loggedRow(page, name).click();
-    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByRole('dialog', { name: 'Delete Logged Meal' }).getByRole('button', { name: 'Confirm' }).click();
   }
 

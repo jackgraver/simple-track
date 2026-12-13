@@ -156,13 +156,11 @@ test.describe('diet: log meal', { tag: ['@diet'] }, () => {
     await page.reload();
     const row = loggedRegion(page).getByRole('button', { name: /^Bowl 329 kcal/ });
     await row.click();
-    // The expanded meal lists the group (collapsible header with its name) and its two items.
-    const group = loggedRegion(page).getByRole('button', { name: /^Protein and rice/ });
-    await expect(group).toBeVisible();
-    await expect(group).toHaveAttribute('aria-expanded', 'true');
-    await expect(loggedRegion(page).getByText('100g Chicken Breast')).toBeVisible();
-    await expect(loggedRegion(page).getByText('100g White Rice (cooked)')).toBeVisible();
-    await expect(loggedRegion(page).getByText('100g Broccoli')).toBeVisible();
+    // The expanded meal lists the group by name, then every item with its amount.
+    await expect(loggedRegion(page).getByText('Protein and rice', { exact: true })).toBeVisible();
+    for (const food of ['Chicken Breast', 'White Rice (cooked)', 'Broccoli']) {
+      await expect(loggedRegion(page).getByRole('spinbutton', { name: food })).toHaveValue('100');
+    }
 
     const items = (await api.dietDay()).day.loggedMeals[0].meal.items as {
       food_id: number;

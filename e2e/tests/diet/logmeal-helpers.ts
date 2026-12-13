@@ -76,8 +76,11 @@ export const loggedRegion = (page: Page): Locator => page.getByRole('region', { 
 export const toast = (page: Page, text: string | RegExp): Locator =>
   page.getByText(text, { exact: typeof text === 'string' });
 
-/** A logged or planned meal row's "More actions" button on the /diet day view. */
-export const dayRow = (page: Page, name: string) => page.getByRole('button', { name: `More actions for ${name}` });
+/** A meal row on the /diet day view, by meal name (its button reads "Name 295 kcal · P …"). Clicking it opens its actions. */
+export const dayRow = (page: Page, name: string) =>
+  page
+    .getByRole('region', { name: /^Meals/ })
+    .getByRole('button', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} [\\d,]+ kcal`) });
 
 function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

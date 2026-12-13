@@ -1,42 +1,30 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
-import { BookmarkPlus, Circle, CircleCheck, Dot, MoreVertical, SquarePen, Trash2 } from "lucide-vue-next";
+import { computed, useId } from "vue";
+import { ChevronDown, ChevronRight, Circle, CircleCheck, Dot } from "lucide-vue-next";
 import { isTempId } from "~/api/diet/cache";
-import { Badge, IconButton, ListRow, Menu, type MenuItem } from "~/shared/ui";
+import { Badge, IconButton, ListRow } from "~/shared/ui";
 import { macroLine, mealMacros } from "./dietDay";
 import type { ChecklistRow } from "./dietToday";
-import MealItemsList from "./MealItemsList.vue";
+import MealDayEditor from "./MealDayEditor.vue";
 
 const props = defineProps<{
     row: ChecklistRow;
     isNext: boolean;
     /** What logging it would leave of the kcal target (planned, not logged). */
     after: string | null;
+    dateOffset: number;
+    dayId: number;
+    eatenKcal: number;
+    targetKcal: number;
 }>();
 
-const emit = defineEmits<{ toggle: []; edit: []; delete: []; saveAsMeal: [] }>();
+const emit = defineEmits<{ toggle: []; more: []; delete: []; saveAsMeal: [] }>();
 
-const open = ref(false);
+const open = defineModel<boolean>("open", { default: false });
 const panelId = useId();
 const subtitle = computed(() => macroLine(mealMacros(props.row.meal)));
 const pending = computed(() => props.row.logged && isTempId(props.row.log.ID));
 const tag = computed(() => (props.row.kind === "quick" ? "Quick log" : props.row.kind === "unplanned" ? "Unplanned" : null));
-
-const menuItems = computed<MenuItem[]>(() =>
-    props.row.logged
-        ? [
-              { key: "edit", label: "Edit", icon: SquarePen },
-              ...(props.row.kind === "quick" ? [] : [{ key: "save", label: "Save as meal", icon: BookmarkPlus }]),
-              { key: "delete", label: "Delete", icon: Trash2, tone: "danger" as const },
-          ]
-        : [{ key: "edit", label: "Edit and log", icon: SquarePen }],
-);
-
-function onMenu(key: string) {
-    if (key === "edit") emit("edit");
-    if (key === "save") emit("saveAsMeal");
-    if (key === "delete") emit("delete");
-}
 </script>
 
 <template>
@@ -66,14 +54,24 @@ function onMenu(key: string) {
         <template #trailing>
             <Badge v-if="tag">{{ tag }}</Badge>
             <span v-else-if="!row.logged && after" :class="isNext ? 'text-fg' : ''">{{ after }}</span>
+            <ChevronDown v-if="open" class="size-4" aria-hidden="true" />
+            <ChevronRight v-else class="size-4" aria-hidden="true" />
         </template>
-        <template #end>
-            <Menu :items="menuItems" @select="onMenu">
-                <IconButton :label="`More actions for ${row.meal.name}`"><MoreVertical /></IconButton>
-            </Menu>
+        <template v-if="open" #below>
+            <div :id="panelId">
+                <MealDayEditor
+                    :row="row"
+                    :date-offset="dateOffset"
+                    :day-id="dayId"
+                    :eaten-kcal="eatenKcal"
+                    :target-kcal="targetKcal"
+                    @done="open = false"
+                    @log="emit('toggle')"
+                    @more="emit('more')"
+                    @delete="emit('delete')"
+                    @save-as-meal="emit('saveAsMeal')"
+                />
+            </div>
         </template>
     </ListRow>
-    <li v-if="open" :id="panelId" class="bg-surface-2">
-        <MealItemsList :meal="row.meal" />
-    </li>
 </template>

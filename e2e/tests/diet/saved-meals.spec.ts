@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
+import { dayRow } from './logmeal-helpers';
 import { createSavedMeals, FOOD, OFFSET } from './plan-helpers';
 
 // /diet/saved-meals (the saved meal library) and "Save as meal" on a logged meal's menu on /diet.
@@ -99,15 +100,15 @@ test.describe('diet saved meals: Save as meal', { tag: ['@diet'] }, () => {
     await api.logCatalogueMeal('Breakfast', [{ food_id: FOOD.egg, amount: 2 }]);
     await page.goto('/diet');
 
-    await menu(page, 'Lunch').click();
-    await page.getByRole('menuitem', { name: 'Save as meal' }).click();
+    await dayRow(page, 'Lunch').click();
+    await page.getByRole('button', { name: 'Save as meal' }).click();
     let dialog = page.getByRole('dialog', { name: 'Save as meal' });
     await expect(dialog.getByRole('status')).toContainText('Already saved as Rice bowl');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
 
-    await menu(page, 'Breakfast').click();
-    await page.getByRole('menuitem', { name: 'Save as meal' }).click();
+    await dayRow(page, 'Breakfast').click();
+    await page.getByRole('button', { name: 'Save as meal' }).click();
     dialog = page.getByRole('dialog', { name: 'Save as meal' });
     await expect(dialog.getByRole('status')).toBeHidden();
     await dialog.getByRole('textbox', { name: 'Name' }).fill('Two eggs');
@@ -123,8 +124,8 @@ test.describe('diet saved meals: Save as meal', { tag: ['@diet'] }, () => {
   test('a quick log has no Save as meal', async ({ page, api }) => {
     await api.quickLog({ name: 'Takeout', calories: 800 });
     await page.goto('/diet');
-    await menu(page, 'Takeout').click();
-    await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: 'Save as meal' })).toBeHidden();
+    await dayRow(page, 'Takeout').click();
+    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save as meal' })).toBeHidden();
   });
 });

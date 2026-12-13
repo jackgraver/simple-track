@@ -23,6 +23,7 @@ import {
     quickLog,
     reorderPlannedMeals,
     updateLoggedMeal,
+    updatePlannedMeal,
     updatePlanMacros,
     updateSavedMeal,
 } from "./endpoints";
@@ -48,7 +49,7 @@ import {
 import { CALLER_TOASTS } from "~/api/queryClient";
 import { dietKeys } from "./keys";
 import { newClientId } from "~/api/ids";
-import { type CachePatch, type ReconcileHelpers, useOptimisticMutation } from "~/api/optimistic";
+import { type CachePatch, type ReconcileHelpers, useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import { toast } from "~/composables/toast/useToast";
 import { searchListKeys } from "~/api/search/keys";
 import { parseDietDayOffsetQuery, withDietDayOffsetQuery, ymdForDayOffset } from "~/utils/dateUtil";
@@ -478,5 +479,42 @@ export function useCreateFood() {
             void queryClient.invalidateQueries({ queryKey: searchListKeys.all });
             toast.push("Food Created Successfully!", "success");
         },
+    });
+}
+
+// Editing a meal on the /diet day itself: the server answers with the whole day, which replaces the
+// cache. Not optimistic (the macros of a changed meal come from the server); the buttons show pending.
+
+type OnDayVars = DayVars & { dayId: number; meal: Meal };
+
+export function useLogEditedOnDay() {
+    return useServerMutation({
+        mutationKey: dietKeys.mutations.logEditedOnDay(),
+        mutationFn: (v: OnDayVars & { plannedSourceMealId: number }) =>
+            logEditedMeal({ ...v.meal, ID: 0 }, { plannedSourceMealId: v.plannedSourceMealId, dayId: v.dayId }),
+        reconcile: reconcileDay,
+        invalidate: monthSummaries,
+        scope: dayScope,
+        errorMessage: () => "Couldn’t log that meal",
+    });
+}
+
+export function useUpdateLoggedOnDay() {
+    return useServerMutation({
+        mutationKey: dietKeys.mutations.updateLoggedOnDay(),
+        mutationFn: (v: OnDayVars) => updateLoggedMeal({ ...v.meal, ID: 0 }, v.meal.ID, { dayId: v.dayId }),
+        reconcile: reconcileDay,
+        scope: dayScope,
+        errorMessage: () => "Couldn’t save that meal",
+    });
+}
+
+export function useUpdatePlannedMealAt() {
+    return useServerMutation({
+        mutationKey: dietKeys.mutations.updatePlanned(),
+        mutationFn: (v: OnDayVars & { plannedMealId: number }) => updatePlannedMeal(v.plannedMealId, v.meal),
+        reconcile: reconcileDay,
+        scope: dayScope,
+        errorMessage: () => "Couldn’t change the plan",
     });
 }

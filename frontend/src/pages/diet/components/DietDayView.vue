@@ -61,6 +61,7 @@ function openQuickLog() {
             </div>
             <DayChecklist
                 :date-offset="dateOffset"
+                :day-id="data?.day.ID ?? 0"
                 :rows="rows"
                 :next-key="next?.key ?? null"
                 :eaten-kcal="eaten.calories"
