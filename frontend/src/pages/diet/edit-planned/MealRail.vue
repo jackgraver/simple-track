@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { Eye, Pencil, Plus, Search, X } from "lucide-vue-next";
+import { Copy, Eye, Pencil, Plus, Search, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import type { SavedMeal } from "~/api/diet/types";
 import { formatInt } from "~/pages/diet/home/dietDay";
-import { EDIT_SAVED_TYPE } from "~/pages/diet/logmeal/logmealMode";
-import { withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { editSavedMealTo, useSavedMealActions } from "~/pages/diet/saved-meals/useSavedMealActions";
 import {
     Button,
     EmptyState,
@@ -104,10 +103,7 @@ const peekMeal = computed(() => (peeked.value ? byId.value.get(peeked.value.id) 
 function onPeek(id: number, e: MouseEvent) {
     peeked.value = peeked.value?.id === id ? null : { id, el: e.currentTarget as HTMLElement };
 }
-const editTo = (sm: SavedMeal) => ({
-    name: "diet-log",
-    query: withDietDayOffsetQuery(0, { type: EDIT_SAVED_TYPE, id: String(sm.ID) }),
-});
+const { busy, duplicate } = useSavedMealActions();
 
 const fitsNote = computed(() => {
     if (tab.value !== "fits" || !props.target) return "";
@@ -206,9 +202,13 @@ const fitsNote = computed(() => {
             align="start"
         >
             <MealPeekCard v-if="peekMeal" :meal="peekMeal" :macros="savedMealMacros(peekMeal)">
-                <Button size="sm" :to="editTo(peekMeal)">
+                <Button size="sm" :to="editSavedMealTo(peekMeal)">
                     <template #icon-left><Pencil class="size-4" /></template>
                     Edit meal
+                </Button>
+                <Button size="sm" :loading="busy.has(peekMeal.ID)" @click="duplicate(peekMeal, savedMeals)">
+                    <template #icon-left><Copy class="size-4" /></template>
+                    Duplicate
                 </Button>
             </MealPeekCard>
         </Popover>

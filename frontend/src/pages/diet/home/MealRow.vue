@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
-import { Check, ChevronDown, ChevronRight, Circle, MoreVertical, SquarePen, Trash2 } from "lucide-vue-next";
+import { BookmarkPlus, Check, ChevronDown, ChevronRight, Circle, MoreVertical, SquarePen, Trash2 } from "lucide-vue-next";
 import type { Meal } from "~/api/diet/types";
 import { Badge, Button, IconButton, ListRow, Menu, type MenuItem } from "~/shared/ui";
 import { macroLine, mealMacros } from "./dietDay";
@@ -14,6 +14,8 @@ const props = defineProps<{
     onLog?: (meal: Meal) => void | Promise<void>;
     onEdit: (meal: Meal) => void;
     onDelete?: (meal: Meal) => void | Promise<void>;
+    /** Logged only: offered when set. */
+    onSaveAsMeal?: (meal: Meal) => void;
     /** Logged only: not saved yet (subtle tint; still deletable). */
     pending?: boolean;
 }>();
@@ -39,12 +41,14 @@ const menuItems = computed<MenuItem[]>(() =>
         ? [{ key: "edit", label: "Edit and log", icon: SquarePen }]
         : [
               { key: "edit", label: "Edit", icon: SquarePen },
-              { key: "delete", label: "Delete", icon: Trash2, tone: "danger" },
+              ...(props.onSaveAsMeal ? [{ key: "save", label: "Save as meal", icon: BookmarkPlus }] : []),
+              { key: "delete", label: "Delete", icon: Trash2, tone: "danger" as const },
           ],
 );
 
 function onMenu(key: string) {
     if (key === "edit") props.onEdit(props.meal);
+    if (key === "save") props.onSaveAsMeal?.(props.meal);
     if (key === "delete") void run(props.onDelete);
 }
 </script>

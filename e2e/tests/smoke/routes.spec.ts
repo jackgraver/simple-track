@@ -17,6 +17,7 @@ const routes = [
   '/diet',
   '/diet/log',
   '/diet/edit-planned',
+  '/diet/saved-meals',
   '/diet/targets',
   '/diet/water-presets',
   '/grocery',

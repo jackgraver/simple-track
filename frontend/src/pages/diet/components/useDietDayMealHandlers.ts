@@ -9,6 +9,7 @@ import { LOG_TYPE, EDIT_TYPE, EDIT_LOGGED_TYPE } from "~/pages/diet/logmeal/logm
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { mealHasQuickEntryFood } from "~/utils/dietMealQuickLog";
 import QuickLogDialog from "~/pages/diet/components/dialog/QuickLogDialog.vue";
+import SaveAsMealDialog from "~/pages/diet/components/dialog/SaveAsMealDialog.vue";
 
 export function useDietDayMealHandlers(getOffset: () => number) {
     const router = useRouter();
@@ -101,10 +102,19 @@ export function useDietDayMealHandlers(getOffset: () => number) {
         });
     };
 
+    const saveAsMeal = async (meal: Meal) => {
+        await dialogManager.custom<boolean>({
+            title: "Save as meal",
+            component: SaveAsMealDialog,
+            componentProps: { meal },
+        });
+    };
+
     return {
         data,
         logPlannedMeal,
         logMeal,
         deleteLoggedMeal,
+        saveAsMeal,
     };
 }

@@ -95,6 +95,12 @@ export const appRoutes: RouteRecordRaw[] = [
                 meta: { breadcrumb: "Plan meals", fill: true },
             },
             {
+                path: "saved-meals",
+                name: "diet-saved-meals",
+                component: () => import("~/pages/diet/saved-meals/index.vue"),
+                meta: { breadcrumb: "Saved meals" },
+            },
+            {
                 path: "targets",
                 name: "diet-targets",
                 component: () => import("~/pages/diet/targets/index.vue"),

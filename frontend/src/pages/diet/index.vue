@@ -2,8 +2,6 @@
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import DietDayView from "./components/DietDayView.vue";
-import { CREATE_TYPE } from "~/pages/diet/logmeal/logmealMode";
-import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { dietDayOptions, useAdjacentDayPrefetch } from "~/api/prefetchDays";
 import { Page, type PageLink } from "~/shared/ui";
@@ -18,10 +16,7 @@ useAdjacentDayPrefetch(dateOffset, dietDayOptions, isDietHome);
 const dietNavLinks = computed<PageLink[]>(() => [
     { name: "Plan meals", to: { name: "diet-edit-planned", query: { offset: String(dateOffset.value) } } },
     { name: "Targets", to: { name: "diet-targets" } },
-    {
-        name: "New saved meal",
-        to: { name: "diet-log", query: withDietDayOffsetQuery(dateOffset.value, { type: CREATE_TYPE }) },
-    },
+    { name: "Saved meals", to: { name: "diet-saved-meals" } },
 ]);
 </script>
 

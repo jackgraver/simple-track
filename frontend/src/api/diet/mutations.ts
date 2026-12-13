@@ -18,6 +18,7 @@ import {
     deleteLoggedMeal,
     deletePlannedMeal,
     deleteSavedMeal,
+    previewSavedMealDelete,
     logEditedMeal,
     logPlannedMeal,
     quickLog,
@@ -349,6 +350,13 @@ export function useDeleteSavedMeal() {
         onSuccess: () => {
             invalidateDietQueries(queryClient);
         },
+    });
+}
+
+/** How many unlogged planned meals a delete would take with it. Deletes nothing. */
+export function usePreviewSavedMealDelete() {
+    return useMutation({
+        mutationFn: (savedMealId: number) => previewSavedMealDelete(savedMealId),
     });
 }
 
