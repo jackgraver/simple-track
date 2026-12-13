@@ -130,8 +130,12 @@ const macros = computed(() =>
                         @click="(e: MouseEvent) => emit('peek', meal.id, e.currentTarget as HTMLElement)"
                         @keydown.delete.prevent="emit('remove', meal.id)"
                     >
-                        <span class="line-clamp-2 text-sm font-medium break-words whitespace-normal text-fg lg:text-xs">{{ meal.name }}</span>
-                        <span class="text-2xs font-normal text-fg-muted tabular-nums">{{ formatInt(meal.macros.calories) }} kcal</span>
+                        <span class="flex flex-wrap items-baseline justify-between gap-x-1.5">
+                            <span class="line-clamp-2 text-sm font-medium break-words whitespace-normal text-fg lg:text-xs">{{ meal.name }}</span>
+                            <span class="text-2xs font-normal text-fg-muted tabular-nums"
+                                >{{ formatInt(meal.macros.calories) }}<span class="lg:max-2xl:sr-only"> kcal</span></span
+                            >
+                        </span>
                         <span class="grid grid-cols-3 gap-1.5 text-2xs font-normal tabular-nums">
                             <span v-for="m in MACROS" :key="m.key" class="min-w-0 truncate" :class="m.align"
                                 ><span :class="m.cls">{{ formatInt(meal.macros[m.key]) }}</span><span class="text-fg-muted">{{ m.short }}</span></span
