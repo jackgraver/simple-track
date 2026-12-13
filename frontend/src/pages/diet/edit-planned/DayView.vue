@@ -9,7 +9,6 @@ import { Button, Card, EmptyState, ReorderList } from "~/shared/ui";
 import PlanDivider from "./PlanDivider.vue";
 import {
     calorieSplit,
-    kcalLine,
     longDayLabel,
     LOW_PROTEIN_MEAL,
     runningTotals,
@@ -85,7 +84,6 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                 <div class="flex flex-col gap-4">
                     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <h2 class="m-0 text-lg font-semibold">{{ longDayLabel(day.date) }}</h2>
-                        <span class="text-sm text-fg-muted tabular-nums">{{ kcalLine(day.planned.calories, day.target.calories) }}</span>
                         <span
                             v-if="workout?.names"
                             class="ml-auto text-sm font-medium"

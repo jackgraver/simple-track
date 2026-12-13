@@ -157,11 +157,6 @@ export function weekRangeLabel(first: Date, last: Date): string {
         : `${m(first)} ${first.getDate()} – ${m(last)} ${last.getDate()}`;
 }
 
-/** "1,010 / 2,500 kcal" or "1,010 kcal" without a target. */
-export function kcalLine(planned: number, target: number): string {
-    return target > 0 ? `${formatInt(planned)} / ${formatInt(target)} kcal` : `${formatInt(planned)} kcal`;
-}
-
 /** Short status for screen readers and badges. */
 export function statusText(day: PlanDay): string {
     switch (day.status) {
