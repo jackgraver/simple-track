@@ -15,6 +15,7 @@ import {
     sameSequenceDays,
     shortDayLabel,
     weekdayShort,
+    type DayWorkout,
     type PlanDay,
     type PlanMealRow,
 } from "./domain/planWeek";
@@ -25,6 +26,7 @@ const props = defineProps<{
     /** Logged kcal on the same weekday a week earlier; null while loading or with nothing logged. */
     lastWeekKcal: number | null;
     busyMealIds: Set<number>;
+    workouts: Map<number, DayWorkout>;
 }>();
 const emit = defineEmits<{
     pick: [offset: number];
@@ -45,6 +47,7 @@ const proteinNote = computed(() => {
     if (lowMeals.value) parts.push(`${lowMeals.value} ${lowMeals.value === 1 ? "meal is" : "meals are"} under ${LOW_PROTEIN_MEAL} g.`);
     return parts.join(" ");
 });
+const workout = computed(() => props.workouts.get(props.day.offset) ?? null);
 const same = computed(() => sameSequenceDays(props.days, props.day).map((d) => weekdayShort(d.date)).join(", "));
 
 function mealSplit(m: PlanMealRow) {
@@ -84,6 +87,9 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <h2 class="m-0 text-lg font-semibold">{{ longDayLabel(day.date) }}</h2>
                         <span class="text-sm text-fg-muted tabular-nums">{{ kcalLine(day.planned.calories, day.target.calories) }}</span>
+                        <span v-if="workout" class="text-sm" :class="workout.names ? 'text-fg' : 'text-fg-subtle'"
+                            >· {{ workout.names || "Rest day" }}<template v-if="workout.trained"> (trained)</template></span
+                        >
                     </div>
                     <div class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
                         <MacroBar

@@ -19,7 +19,7 @@ import {
     useDelayedFlag,
     useIsDesktop,
 } from "~/shared/ui";
-import { EMPTY_SELECTION, pick, pruneSelection, railMeals, type RailTab, type Selection } from "./domain/mealRail";
+import { EMPTY_SELECTION, pick, pruneSelection, railSections, type RailTab, type Selection } from "./domain/mealRail";
 import MealPeekCard from "./MealPeekCard.vue";
 import { savedMealMacros } from "./domain/planWeek";
 
@@ -49,8 +49,8 @@ const tabs: { label: string; value: RailTab }[] = [
 const left = computed(() =>
     props.target && props.target.targetKcal > 0 ? props.target.targetKcal - props.target.plannedKcal : null,
 );
-const list = computed(() => railMeals(props.savedMeals, tab.value, query.value, left.value));
-const order = computed(() => list.value.map((m) => m.ID));
+const sections = computed(() => railSections(props.savedMeals, tab.value, query.value, left.value));
+const order = computed(() => [...sections.value.top, ...sections.value.others].map((m) => m.ID));
 const byId = computed(() => new Map(props.savedMeals.map((m) => [m.ID, m])));
 const picked = computed(() => selection.value.ids.map((id) => byId.value.get(id)).filter((m): m is SavedMeal => !!m));
 
@@ -59,8 +59,8 @@ watch(
     (ids) => (selection.value = pruneSelection(selection.value, ids)),
 );
 
-const rows = computed(() =>
-    list.value.map((sm) => {
+const toRows = (list: SavedMeal[]) =>
+    list.map((sm) => {
         const macros = savedMealMacros(sm);
         const at = selection.value.ids.indexOf(sm.ID);
         return {
@@ -69,7 +69,12 @@ const rows = computed(() =>
             order: at >= 0 ? at + 1 : null,
             after: props.target ? props.target.plannedKcal + macros.calories : null,
         };
-    }),
+    });
+const groups = computed(() =>
+    [
+        { key: "top", heading: null, rows: toRows(sections.value.top) },
+        { key: "others", heading: sections.value.top.length ? "Others" : null, rows: toRows(sections.value.others) },
+    ].filter((g) => g.rows.length),
 );
 
 function onRow(sm: SavedMeal, e: MouseEvent) {
@@ -87,7 +92,18 @@ function addPicked() {
 }
 
 const isDesktop = useIsDesktop();
-const peeked = ref<number | null>(null);
+// One peek popover for the list: it moves between meals instead of reopening.
+const peeked = ref<{ id: number; el: HTMLElement } | null>(null);
+const peekOpen = computed({
+    get: () => peeked.value !== null,
+    set: (v) => {
+        if (!v) peeked.value = null;
+    },
+});
+const peekMeal = computed(() => (peeked.value ? byId.value.get(peeked.value.id) ?? null : null));
+function onPeek(id: number, e: MouseEvent) {
+    peeked.value = peeked.value?.id === id ? null : { id, el: e.currentTarget as HTMLElement };
+}
 const createTo = computed(() => ({ name: "diet-log", query: withDietDayOffsetQuery(0, { type: CREATE_TYPE }) }));
 const editTo = (sm: SavedMeal) => ({
     name: "diet-log",
@@ -104,7 +120,7 @@ const fitsNote = computed(() => {
 </script>
 
 <template>
-    <section aria-label="Meals" class="flex min-h-0 flex-col gap-3">
+    <section aria-label="Meals" class="flex min-h-0 flex-1 flex-col gap-3">
         <Input v-model="query" type="search" placeholder="Search meals" aria-label="Search meals" enterkeyhint="search">
             <template #prefix><Search class="size-4" aria-hidden="true" /></template>
         </Input>
@@ -127,67 +143,73 @@ const fitsNote = computed(() => {
         <EmptyState v-else-if="!savedMeals.length" title="No meals yet">
             <template #action><Button :to="createTo">Create meal</Button></template>
         </EmptyState>
-        <p v-else-if="!rows.length" class="m-0 py-4 text-center text-sm text-fg-muted">No meals match “{{ query }}”.</p>
-        <List v-else class="-mx-1 min-h-0 overflow-y-auto">
-            <ListRow
-                v-for="r in rows"
-                :key="r.sm.ID"
-                flush
-                :selected="r.order !== null"
-                :aria-pressed="mode === 'select' ? r.order !== null : undefined"
-                @click="(e: MouseEvent) => onRow(r.sm, e)"
-            >
-                <template #leading>
-                    <span
-                        v-if="r.order !== null"
-                        class="flex size-5 items-center justify-center rounded-full bg-accent text-2xs font-semibold text-on-solid tabular-nums"
-                        :aria-label="`Picked ${r.order}`"
-                        >{{ r.order }}</span
+        <p v-else-if="!groups.length" class="m-0 py-4 text-center text-sm text-fg-muted">No meals match “{{ query }}”.</p>
+        <div v-else class="-mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+            <template v-for="g in groups" :key="g.key">
+                <h3 v-if="g.heading" class="m-0 border-t border-line px-1 pt-2 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+                    {{ g.heading }}
+                </h3>
+                <List>
+                    <ListRow
+                        v-for="r in g.rows"
+                        :key="r.sm.ID"
+                        flush
+                        :selected="r.order !== null"
+                        :aria-pressed="mode === 'select' ? r.order !== null : undefined"
+                        @click="(e: MouseEvent) => onRow(r.sm, e)"
                     >
-                    <Plus v-else class="size-4" aria-hidden="true" />
-                </template>
-                {{ r.sm.name }}
-                <template #subtitle>
-                    {{ formatInt(r.macros.calories) }} kcal · P {{ formatInt(r.macros.protein) }}<template
-                        v-if="r.sm.planned_count"
-                    >
-                        · ×{{ r.sm.planned_count }}</template
-                    >
-                </template>
-                <template v-if="mode === 'add' && r.after !== null" #trailing>
-                    <span :aria-label="`${target?.label} would be ${formatInt(r.after)} kcal`">→ {{ formatInt(r.after) }}</span>
-                </template>
-                <template #end>
-                    <Popover
-                        :open="peeked === r.sm.ID"
-                        :label="r.sm.name"
-                        :side="isDesktop ? 'right' : 'bottom'"
-                        align="start"
-                        @update:open="(v: boolean) => (peeked = v ? r.sm.ID : null)"
-                    >
-                        <template #anchor>
+                        <template #leading>
+                            <span
+                                v-if="r.order !== null"
+                                class="flex size-5 items-center justify-center rounded-full bg-accent text-2xs font-semibold text-on-solid tabular-nums"
+                                :aria-label="`Picked ${r.order}`"
+                                >{{ r.order }}</span
+                            >
+                            <Plus v-else class="size-4" aria-hidden="true" />
+                        </template>
+                        {{ r.sm.name }}
+                        <template #subtitle>
+                            {{ formatInt(r.macros.calories) }} kcal ·
+                            <span class="text-macro-protein">{{ formatInt(r.macros.protein) }}</span>P<template v-if="r.sm.planned_count">
+                                · ×{{ r.sm.planned_count }}</template
+                            >
+                        </template>
+                        <template v-if="mode === 'add' && r.after !== null" #trailing>
+                            <span :aria-label="`${target?.label} would be ${formatInt(r.after)} kcal`">→ {{ formatInt(r.after) }}</span>
+                        </template>
+                        <template #end>
                             <IconButton
+                                data-peek-anchor
                                 :label="`Show what's in ${r.sm.name}`"
                                 size="sm"
-                                :aria-expanded="peeked === r.sm.ID"
-                                @click="peeked = peeked === r.sm.ID ? null : r.sm.ID"
+                                :aria-expanded="peeked?.id === r.sm.ID"
+                                @click="(e: MouseEvent) => onPeek(r.sm.ID, e)"
                             >
                                 <Eye class="size-4" />
                             </IconButton>
                         </template>
-                        <MealPeekCard :meal="r.sm" :macros="r.macros">
-                            <Button size="sm" :to="editTo(r.sm)">
-                                <template #icon-left><Pencil class="size-4" /></template>
-                                Edit meal
-                            </Button>
-                        </MealPeekCard>
-                    </Popover>
-                </template>
-            </ListRow>
-        </List>
-        <Button :to="createTo" variant="ghost" block>
+                    </ListRow>
+                </List>
+            </template>
+        </div>
+        <Button :to="createTo" variant="ghost" block class="shrink-0">
             <template #icon-left><Plus class="size-4" /></template>
             Create meal
         </Button>
+        <Popover
+            v-model:open="peekOpen"
+            :reference="peeked?.el ?? null"
+            keep-open-on="[data-peek-anchor]"
+            :label="peekMeal?.name"
+            :side="isDesktop ? 'right' : 'bottom'"
+            align="start"
+        >
+            <MealPeekCard v-if="peekMeal" :meal="peekMeal" :macros="savedMealMacros(peekMeal)">
+                <Button size="sm" :to="editTo(peekMeal)">
+                    <template #icon-left><Pencil class="size-4" /></template>
+                    Edit meal
+                </Button>
+            </MealPeekCard>
+        </Popover>
     </section>
 </template>

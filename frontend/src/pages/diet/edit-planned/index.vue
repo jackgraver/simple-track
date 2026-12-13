@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import {
+    ArrowDown,
+    ArrowUp,
     CalendarRange,
     ChevronLeft,
     ChevronRight,
     Copy,
     Eraser,
     Plus,
+    Trash2,
 } from "lucide-vue-next";
 import {
     computed,
@@ -36,12 +39,14 @@ import { toast } from "~/composables/toast/useToast";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { dietWeek, formatInt } from "~/pages/diet/home/dietDay";
+import { useGymWeek } from "~/pages/gym/home/useGymWeek";
 import {
     Button,
     ErrorState,
     IconButton,
     Overlay,
     Page,
+    Popover,
     SegmentedControl,
     Skeleton,
     useDelayedFlag,
@@ -50,9 +55,11 @@ import {
 import CopyDayOverlay from "./CopyDayOverlay.vue";
 import CopyWeeksDialog from "./CopyWeeksDialog.vue";
 import DayView from "./DayView.vue";
+import MealPeekCard from "./MealPeekCard.vue";
 import MealRail from "./MealRail.vue";
 import PlanDayColumn from "./PlanDayColumn.vue";
 import { EMPTY_SELECTION, type Selection } from "./domain/mealRail";
+import type { DayWorkout } from "./domain/planWeek";
 import {
     buildPlanDay,
     formatWeekSummary,
@@ -104,6 +111,16 @@ const lastWeek = useDietLogsToday(() => offset.value + 7);
 const lastWeekKcal = computed(() => {
     const kcal = lastWeek.data.value?.totalCalories;
     return kcal ? kcal : null;
+});
+
+// What the active gym program has on each day (what was logged, for past days).
+const gym = useGymWeek(offset);
+const workouts = computed(() => {
+    const map = new Map<number, DayWorkout>();
+    if (!gym.activeProgram.value) return map;
+    for (const d of gym.days.value)
+        map.set(d.offset, { names: d.routines.join(" + "), trained: d.trained });
+    return map;
 });
 
 function shiftWeek(delta: number) {
@@ -181,6 +198,16 @@ const copyDay = useCopyPlannedDay();
 const busyDays = reactive(new Set<number>());
 const busyMeals = reactive(new Set<number>());
 
+const justAdded = reactive(new Map<number, ReturnType<typeof setTimeout>>());
+function flashAdded(offset: number) {
+    clearTimeout(justAdded.get(offset));
+    justAdded.set(
+        offset,
+        setTimeout(() => justAdded.delete(offset), 1200),
+    );
+}
+onBeforeUnmount(() => justAdded.forEach((t) => clearTimeout(t)));
+
 function addMeals(day: PlanDay, meals: SavedMeal[]) {
     for (const sm of meals)
         addMeal.mutate({
@@ -188,6 +215,42 @@ function addMeals(day: PlanDay, meals: SavedMeal[]) {
             ...dayRef(day.offset),
             client_id: newClientId(),
         });
+    if (meals.length) flashAdded(day.offset);
+}
+
+// One peek popover for every meal in the week: it moves between meals instead of reopening.
+const peek = ref<{ offset: number; mealId: number; el: HTMLElement } | null>(
+    null,
+);
+const peekOpen = computed({
+    get: () => peek.value !== null,
+    set: (v) => {
+        if (!v) peek.value = null;
+    },
+});
+const peekTarget = computed(() => {
+    if (!peek.value) return null;
+    const day = days.value.find((d) => d.offset === peek.value!.offset);
+    const index = day?.meals.findIndex((m) => m.id === peek.value!.mealId) ?? -1;
+    return day && index >= 0 ? { day, index, meal: day.meals[index]! } : null;
+});
+watch(peekTarget, (t) => {
+    if (!t) peek.value = null;
+});
+watch(view, () => (peek.value = null));
+function onPeek(day: PlanDay, mealId: number, el: HTMLElement) {
+    const same = peek.value?.offset === day.offset && peek.value.mealId === mealId;
+    peek.value = same ? null : { offset: day.offset, mealId, el };
+}
+function peekMove(dir: -1 | 1) {
+    const t = peekTarget.value;
+    peek.value = null;
+    if (t) reorderTo(t.day, t.index, t.index + dir);
+}
+function peekRemove() {
+    const t = peekTarget.value;
+    peek.value = null;
+    if (t) remove(t.day, t.meal.id);
 }
 
 function onColumnAdd(day: PlanDay) {
@@ -408,6 +471,7 @@ function onCopyTo(day: PlanDay) {
                         :days="days"
                         :day="selectedDay"
                         :last-week-kcal="lastWeekKcal"
+                        :workouts="workouts"
                         :busy-meal-ids="busyMeals"
                         @pick="(o) => (offset = o)"
                         @week="view = 'week'"
@@ -436,6 +500,10 @@ function onCopyTo(day: PlanDay) {
                                 :add-text="addText"
                                 :busy="busyDays.has(day.offset)"
                                 :busy-meal-ids="busyMeals"
+                                :peek-id="peek?.offset === day.offset ? peek.mealId : null"
+                                :added="justAdded.has(day.offset)"
+                                :workout="workouts.get(day.offset) ?? null"
+                                @peek="(id, el) => onPeek(day, id, el)"
                                 @open="openDay(day)"
                                 @add="onColumnAdd(day)"
                                 @copy-from-previous="
@@ -485,6 +553,50 @@ function onCopyTo(day: PlanDay) {
                 >
             </template>
         </Overlay>
+        <Popover
+            v-model:open="peekOpen"
+            :reference="peek?.el ?? null"
+            keep-open-on="[data-peek-anchor]"
+            :label="peekTarget?.meal.name"
+            :side="isDesktop ? 'right' : 'bottom'"
+            align="start"
+        >
+            <MealPeekCard
+                v-if="peekTarget"
+                :meal="{
+                    name: peekTarget.meal.name,
+                    items: peekTarget.meal.meal?.items,
+                }"
+                :macros="peekTarget.meal.macros"
+            >
+                <Button
+                    size="sm"
+                    :disabled="peekTarget.index === 0"
+                    @click="peekMove(-1)"
+                >
+                    <template #icon-left><ArrowUp class="size-4" /></template>
+                    Earlier
+                </Button>
+                <Button
+                    size="sm"
+                    :disabled="
+                        peekTarget.index === peekTarget.day.meals.length - 1
+                    "
+                    @click="peekMove(1)"
+                >
+                    <template #icon-left><ArrowDown class="size-4" /></template>
+                    Later
+                </Button>
+                <Button
+                    size="sm"
+                    variant="danger"
+                    @click="peekRemove()"
+                >
+                    <template #icon-left><Trash2 class="size-4" /></template>
+                    Remove
+                </Button>
+            </MealPeekCard>
+        </Popover>
         <CopyWeeksDialog
             v-model:open="copyWeeksOpen"
             :sunday="week[0]!.offset"

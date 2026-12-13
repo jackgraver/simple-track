@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, CopyPlus, Plus, Trash2, X } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { Check, Dumbbell, Plus, X } from "lucide-vue-next";
+import { computed } from "vue";
 import { formatInt } from "~/pages/diet/home/dietDay";
-import { Button, IconButton, Popover, Sortable, SortableItem, useIsDesktop } from "~/shared/ui";
-import MealPeekCard from "./MealPeekCard.vue";
-import { shortDayLabel, weekdayShort, type PlanDay } from "./domain/planWeek";
+import { Button, IconButton, Sortable, SortableItem } from "~/shared/ui";
+import { shortDayLabel, weekdayShort, type DayWorkout, type PlanDay } from "./domain/planWeek";
 
 const props = defineProps<{
     day: PlanDay;
@@ -16,6 +15,12 @@ const props = defineProps<{
     busyMealIds: Set<number>;
     /** Temp (unsaved) meals can't be reordered yet. */
     canReorder: boolean;
+    /** The meal whose peek is open, if it's on this day. */
+    peekId: number | null;
+    /** Just added to: the add button confirms it for a moment. */
+    added: boolean;
+    /** Null without an active gym program. */
+    workout: DayWorkout | null;
 }>();
 
 const emit = defineEmits<{
@@ -24,6 +29,7 @@ const emit = defineEmits<{
     copyFromPrevious: [];
     reorder: [from: number, to: number];
     remove: [mealId: number];
+    peek: [mealId: number, el: HTMLElement];
 }>();
 
 const label = computed(() => shortDayLabel(props.day.date));
@@ -46,12 +52,6 @@ const macros = computed(() =>
     ).map((m) => ({ ...m, value: props.day.planned[m.key], fill: pct(props.day.planned[m.key], props.day.target[m.key]) })),
 );
 
-const isDesktop = useIsDesktop();
-const peekId = ref<number | null>(null);
-function peekAction(fn: () => void) {
-    peekId.value = null;
-    fn();
-}
 </script>
 
 <template>
@@ -72,6 +72,11 @@ function peekAction(fn: () => void) {
                 <span class="flex flex-wrap items-baseline justify-between gap-x-1 whitespace-normal">
                     <span :class="day.isPast ? 'text-fg-muted' : 'text-fg'">{{ label }}</span>
                     <span v-if="day.isToday" class="text-xs font-medium text-accent">Today</span>
+                </span>
+                <span v-if="workout" class="flex min-w-0 items-center gap-1 text-2xs font-normal" :class="workout.names ? 'text-fg' : 'text-fg-subtle'">
+                    <Dumbbell v-if="workout.names" class="size-3 shrink-0 text-fg-muted" aria-hidden="true" />
+                    <span class="truncate">{{ workout.names || "Rest day" }}</span>
+                    <Check v-if="workout.trained" class="size-3 shrink-0 text-success" aria-label="Trained" />
                 </span>
                 <span class="block h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                     <span
@@ -108,73 +113,45 @@ function peekAction(fn: () => void) {
                     tag="li"
                     class="min-w-0"
                 >
-                    <Popover
-                        :open="peekId === meal.id"
-                        :label="meal.name"
-                        :side="isDesktop ? 'right' : 'bottom'"
-                        align="start"
-                        @update:open="(v: boolean) => (peekId = v ? meal.id : null)"
+                    <div
+                        data-peek-anchor
+                        class="group relative flex min-w-0 rounded-control border bg-surface-2 transition-opacity duration-150 hover:border-line-strong"
+                        :class="[busyMealIds.has(meal.id) ? 'opacity-60' : '', peekId === meal.id ? 'border-line-strong' : 'border-line']"
                     >
-                        <template #anchor>
-                            <div
-                                class="group relative flex min-w-0 rounded-control border border-line bg-surface-2 transition-opacity duration-150 hover:border-line-strong"
-                                :class="busyMealIds.has(meal.id) ? 'opacity-60' : ''"
-                            >
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    class="min-w-0 flex-1 items-start justify-start px-1.5 py-1 text-left"
-                                    :disabled="busyMealIds.has(meal.id)"
-                                    :aria-expanded="peekId === meal.id"
-                                    :aria-label="`${index + 1}. ${meal.name}, ${formatInt(meal.macros.calories)} kcal. Options`"
-                                    @click="peekId = peekId === meal.id ? null : meal.id"
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            class="min-w-0 flex-1 items-start justify-start px-1.5 py-1 text-left"
+                            :disabled="busyMealIds.has(meal.id)"
+                            :aria-expanded="peekId === meal.id"
+                            :aria-label="`${index + 1}. ${meal.name}, ${formatInt(meal.macros.calories)} kcal. Options`"
+                            @click="(e: MouseEvent) => emit('peek', meal.id, e.currentTarget as HTMLElement)"
+                        >
+                            <span class="flex min-w-0 flex-col">
+                                <span class="line-clamp-2 text-sm font-medium hyphens-auto break-words whitespace-normal text-fg lg:text-xs">{{ meal.name }}</span>
+                                <span class="text-2xs font-normal whitespace-normal text-fg-muted tabular-nums"
+                                    >{{ formatInt(meal.macros.calories) }} kcal ·
+                                    <span class="text-macro-protein">{{ formatInt(meal.macros.protein) }}</span>P</span
                                 >
-                                    <span class="flex min-w-0 flex-col">
-                                        <span class="line-clamp-2 text-sm font-medium hyphens-auto break-words whitespace-normal text-fg lg:text-xs">{{ meal.name }}</span>
-                                        <span class="text-2xs font-normal whitespace-normal text-fg-muted tabular-nums"
-                                            >{{ formatInt(meal.macros.calories) }} kcal ·
-                                            <span class="text-macro-protein">{{ formatInt(meal.macros.protein) }}</span>P</span
-                                        >
-                                    </span>
-                                </Button>
-                                <!-- Desktop: over the chip's right end on hover or focus (the peek has Remove too). Touch: always, beside it. -->
-                                <IconButton
-                                    class="lg:absolute lg:inset-y-0 lg:right-0 lg:my-auto lg:bg-surface-2 lg:opacity-0 lg:shadow-raised lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
-                                    :label="`Remove ${meal.name} from ${label}`"
-                                    variant="danger"
-                                    size="sm"
-                                    :disabled="busyMealIds.has(meal.id)"
-                                    @click="emit('remove', meal.id)"
-                                >
-                                    <X class="size-4" />
-                                </IconButton>
-                            </div>
-                        </template>
-                        <MealPeekCard :meal="{ name: meal.name, items: meal.meal?.items }" :macros="meal.macros">
-                            <Button size="sm" :disabled="index === 0 || !canReorder" @click="peekAction(() => emit('reorder', index, index - 1))">
-                                <template #icon-left><ArrowUp class="size-4" /></template>
-                                Earlier
-                            </Button>
-                            <Button
-                                size="sm"
-                                :disabled="index === day.meals.length - 1 || !canReorder"
-                                @click="peekAction(() => emit('reorder', index, index + 1))"
-                            >
-                                <template #icon-left><ArrowDown class="size-4" /></template>
-                                Later
-                            </Button>
-                            <Button size="sm" variant="danger" @click="peekAction(() => emit('remove', meal.id))">
-                                <template #icon-left><Trash2 class="size-4" /></template>
-                                Remove
-                            </Button>
-                        </MealPeekCard>
-                    </Popover>
+                            </span>
+                        </Button>
+                        <!-- Desktop: over the chip's right end on hover or focus (the peek has Remove too). Touch: always, beside it. -->
+                        <IconButton
+                            class="lg:absolute lg:inset-y-0 lg:right-0 lg:my-auto lg:bg-surface-2 lg:opacity-0 lg:shadow-raised lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
+                            :label="`Remove ${meal.name} from ${label}`"
+                            variant="danger"
+                            size="sm"
+                            :disabled="busyMealIds.has(meal.id)"
+                            @click="emit('remove', meal.id)"
+                        >
+                            <X class="size-4" />
+                        </IconButton>
+                    </div>
                 </SortableItem>
             </ol>
         </Sortable>
 
-        <Button v-if="canCopyPrevious" size="sm" variant="secondary" @click="emit('copyFromPrevious')">
-            <template #icon-left><CopyPlus class="size-4 shrink-0 lg:max-2xl:hidden" /></template>
+        <Button v-if="canCopyPrevious" size="sm" variant="secondary" :loading="busy" @click="emit('copyFromPrevious')">
             <span class="truncate">Same as {{ weekdayShort(previous!.date) }}</span>
         </Button>
 
@@ -183,10 +160,14 @@ function peekAction(fn: () => void) {
             size="sm"
             :variant="addLabel ? 'primary' : 'secondary'"
             :aria-label="addLabel ? `Add ${addLabel} to ${label}` : `Add meals to ${label}`"
+            :loading="busy && !!addLabel"
             @click="emit('add')"
         >
-            <template #icon-left><Plus class="size-4 shrink-0" /></template>
-            <span class="truncate">{{ addText ?? "Add" }}</span>
+            <template #icon-left>
+                <Check v-if="added" class="size-4 shrink-0 text-success" />
+                <Plus v-else class="size-4 shrink-0" />
+            </template>
+            <span class="truncate">{{ added ? "Added" : (addText ?? "Add") }}</span>
         </Button>
     </section>
 </template>

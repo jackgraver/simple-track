@@ -225,6 +225,11 @@
  * rounds only where it meets the card's edge (the held item stays in the list beside the hole, so it
  * doesn't count). The others keep dnd-kit's hidden placeholder.
  */
+/* A shared popover (Popover's `reference`) sliding from one element to the next while open. */
+[data-reka-popper-content-wrapper]:has(> [data-slide]) {
+    transition: transform 200ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
 [data-dnd-dragging] {
     scale: 1.03;
     z-index: 10;

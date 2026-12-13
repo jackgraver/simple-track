@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SavedMeal } from "~/api/diet/types";
-import { EMPTY_SELECTION, matchesQuery, pick, pruneSelection, railMeals } from "./mealRail";
+import { EMPTY_SELECTION, matchesQuery, pick, pruneSelection, railMeals, railSections } from "./mealRail";
 
 const order = [1, 2, 3, 4, 5];
 const plain = { shift: false, toggle: false };
@@ -99,5 +99,31 @@ describe("railMeals", () => {
     it("filters by the search and doesn't change the input", () => {
         expect(names(railMeals(meals, "most", "o", null))).toEqual(["Bowl", "Oats"]);
         expect(names(meals)).toEqual(["Oats", "Bowl", "Shake", "Wrap"]);
+    });
+});
+
+describe("railSections", () => {
+    const now = Date.parse("2026-12-12T12:00:00Z");
+    const meals = [
+        meal(1, "Oats", 600, 1, "2026-12-01T08:00:00Z"),
+        meal(2, "Bowl", 800, 3, "2026-11-01T08:00:00Z"),
+        meal(3, "Shake", 160, 2, "2026-12-10T08:00:00Z"),
+        meal(4, "Wrap", 500),
+        meal(5, "Apple", 90),
+    ];
+    const names = (s: { top: SavedMeal[]; others: SavedMeal[] }) => [s.top.map((m) => m.name), s.others.map((m) => m.name)];
+
+    it("frequent: planned twice or more on top, the rest by name", () => {
+        expect(names(railSections(meals, "most", "", null, now))).toEqual([["Bowl", "Shake"], ["Apple", "Oats", "Wrap"]]);
+    });
+    it("recent: the last two weeks on top", () => {
+        expect(names(railSections(meals, "recent", "", null, now))).toEqual([["Shake", "Oats"], ["Apple", "Bowl", "Wrap"]]);
+    });
+    it("fits: the closest few on top; no target, none", () => {
+        expect(railSections(meals, "fits", "", 550, now).top.map((m) => m.name)).toEqual(["Oats", "Wrap", "Bowl", "Shake", "Apple"]);
+        expect(railSections(meals, "fits", "", null, now).top).toEqual([]);
+    });
+    it("a search is one list", () => {
+        expect(names(railSections(meals, "most", "a", null, now))).toEqual([["Shake", "Oats", "Apple", "Wrap"], []]);
     });
 });

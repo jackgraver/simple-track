@@ -22,6 +22,9 @@ export type PlanMealRow = {
     meal: Meal;
 };
 
+/** The gym routine(s) on a day: scheduled, or what was logged on a past day. Empty names: rest day. */
+export type DayWorkout = { names: string; trained: boolean };
+
 export type PlanDay = DietWeekDay & {
     isPast: boolean;
     meals: PlanMealRow[];

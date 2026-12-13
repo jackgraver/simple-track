@@ -297,6 +297,34 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
     await expect(peek).toHaveCount(0);
   });
 
+  test('Frequent lists the often-planned meals first, then Others by name', async ({ page, api, isMobile }) => {
+    test.skip(isMobile, 'the rail is desktop only (lg breakpoint)');
+    const { chicken } = await createSavedMeals(api);
+    for (const off of [OFFSET.mon, OFFSET.tue]) await api.addPlannedFromSaved(chicken, off);
+    await openPlan(page);
+    await expect(rail(page).getByRole('heading', { name: 'Others' })).toBeVisible();
+    const lists = rail(page).getByRole('list');
+    await expect(lists.first().getByRole('listitem')).toHaveCount(1);
+    await expect(lists.first()).toContainText('Chicken and rice');
+    await expect.poll(async () => (await lists.nth(1).getByRole('listitem').allInnerTexts()).map((t) => t.split('\n')[0])).toEqual([
+      'Banana',
+      'Oats bowl',
+    ]);
+  });
+
+  test('the peek moves between meals without closing', async ({ page, api, isMobile }) => {
+    test.skip(isMobile, 'the rail is desktop only (lg breakpoint)');
+    await createSavedMeals(api);
+    await openPlan(page);
+    await rail(page).getByRole('button', { name: "Show what's in Chicken and rice" }).click();
+    await expect(page.getByRole('dialog', { name: 'Chicken and rice' })).toBeVisible();
+    await rail(page).getByRole('button', { name: "Show what's in Banana" }).click();
+    await expect(page.getByRole('dialog', { name: 'Banana' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await rail(page).getByRole('button', { name: "Show what's in Banana" }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('no saved meals: an empty state that links to making one', async ({ page, isMobile }) => {
     await openPlan(page);
     const scope = isMobile ? page.getByRole('dialog', { name: `Add to ${FRI}` }) : page;

@@ -70,3 +70,34 @@ export function railMeals(meals: readonly SavedMeal[], tab: RailTab, query: stri
         (a, b) => (b.planned_count ?? 0) - (a.planned_count ?? 0) || lastPlanned(b) - lastPlanned(a) || byName(a, b),
     );
 }
+
+export const RAIL_TOP_MAX = 8;
+export const FITS_TOP = 5;
+export const RECENT_DAYS = 14;
+const DAY_MS = 86_400_000;
+
+export type RailSections = { top: SavedMeal[]; others: SavedMeal[] };
+
+/**
+ * The tab's best matches on top and every other meal, by name, under them. Frequent: planned at
+ * least twice (in the usage window); Recent: planned in the last two weeks; Fits: the closest few.
+ * A search shows one list.
+ */
+export function railSections(
+    meals: readonly SavedMeal[],
+    tab: RailTab,
+    query: string,
+    left: number | null,
+    now = Date.now(),
+): RailSections {
+    const sorted = railMeals(meals, tab, query, left);
+    if (query.trim()) return { top: sorted, others: [] };
+    const qualifies = (m: SavedMeal, i: number) => {
+        if (tab === "fits") return left !== null && i < FITS_TOP;
+        if (tab === "recent") return lastPlanned(m) > 0 && now - lastPlanned(m) <= RECENT_DAYS * DAY_MS;
+        return (m.planned_count ?? 0) >= 2;
+    };
+    const top = sorted.filter(qualifies).slice(0, RAIL_TOP_MAX);
+    const inTop = new Set(top.map((m) => m.ID));
+    return { top, others: sorted.filter((m) => !inTop.has(m.ID)).sort(byName) };
+}
