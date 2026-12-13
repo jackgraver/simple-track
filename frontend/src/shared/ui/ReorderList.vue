@@ -68,7 +68,7 @@ watch(
     <List :plain="!!$slots.seam">
         <Sortable @reorder="(from, to) => emit('reorder', from, to)" @pickup="onPickup">
             <SortableItem v-for="(item, index) in items" :id="itemKey(item)" :key="itemKey(item)" :index as-child variant="row">
-                <ListRow :pending="pending?.(item)" :aria-expanded="open === itemKey(item)" @click="toggle(item)">
+                <ListRow :pending="pending?.(item)" :inset="!!$slots.seam" :aria-expanded="open === itemKey(item)" @click="toggle(item)">
                     <template #leading>
                         <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />
                         <span v-if="numbered" class="w-5 text-right text-sm text-fg-muted tabular-nums">{{ index + 1 }}</span>

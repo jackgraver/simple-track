@@ -11,11 +11,13 @@ const props = defineProps<{
     pending?: boolean;
     disabled?: boolean;
     error?: boolean;
+    /** Hover and selection draw a rounded block inset from the list's edges, not a full-width band. */
+    inset?: boolean;
 }>();
 const attrs = useAttrs();
 const slots = useSlots();
 // With content under the row, hover and selection mark only the row itself.
-const hasUnder = computed(() => !!slots.below || !!slots.seam);
+const hasUnder = computed(() => props.inset || !!slots.below || !!slots.seam);
 
 // Optimistic rows are `pending` until the server confirms. Only show that once it has been slow
 // (a fast save would just flicker), and confirm a visibly slow save with a brief green fade.
@@ -48,11 +50,11 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             :aria-current="selected ? 'true' : undefined"
             class="flex min-h-touch min-w-0 flex-1 items-center gap-3 py-2 text-left text-base text-fg no-underline lg:min-h-row lg:text-sm"
             :class="[
-                flush ? 'px-2' : 'px-3 lg:px-4',
+                inset ? 'mx-3 my-0.5 rounded-control px-2 lg:mx-4' : flush ? 'px-2' : 'px-3 lg:px-4',
                 interactive
                     ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
                     : '',
-                hasUnder ? 'group-first:rounded-t-card' : '',
+                hasUnder && !inset ? 'group-first:rounded-t-card' : '',
                 hasUnder && selected ? 'bg-surface-2' : '',
                 hasUnder && interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
                 disabled ? 'cursor-not-allowed' : '',
