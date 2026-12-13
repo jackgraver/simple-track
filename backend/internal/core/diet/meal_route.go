@@ -870,6 +870,45 @@ func postPlannedCopyDay(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"copied_meals": n, "days": len(req.ToOffsets)})
 }
 
+type CopyPlannedRequest struct {
+	Pairs []CopyPair `json:"pairs"`
+	Mode  CopyMode   `json:"mode"`
+}
+
+// postPlannedCopy copies planned days onto other days (week and rotation copies are built by the
+// client as day pairs). The response's ids are what /planned/copy/undo takes back.
+func postPlannedCopy(c *gin.Context) {
+	var req CopyPlannedRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	res, err := CopyPlannedPairs(c.Request.Context(), req.Pairs, req.Mode)
+	if err != nil {
+		respondErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+type UndoPlannedCopyRequest struct {
+	CreatedIDs  []uint `json:"created_ids"`
+	ReplacedIDs []uint `json:"replaced_ids"`
+}
+
+func postPlannedCopyUndo(c *gin.Context) {
+	var req UndoPlannedCopyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	if err := UndoPlannedCopy(c.Request.Context(), req.CreatedIDs, req.ReplacedIDs); err != nil {
+		respondErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 type ReorderPlannedMealsRequest struct {
 	Offset         int    `json:"offset"`
 	PlannedMealIDs []uint `json:"planned_meal_ids"`

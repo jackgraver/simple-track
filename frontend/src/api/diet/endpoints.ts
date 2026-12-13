@@ -1,5 +1,8 @@
 import { api } from "~/api/client";
 import type {
+    CopyMode,
+    CopyPair,
+    CopyResult,
     Food,
     Meal,
     Plan,
@@ -119,18 +122,6 @@ export async function addPlannedMealFromSaved(
             offset,
             ...(clientId && { client_id: clientId }),
         },
-    );
-    return response.data;
-}
-
-/** Appends every planned meal of `fromOffset` to each day in `toOffsets` (after what's there). */
-export async function copyPlannedDay(
-    fromOffset: number,
-    toOffsets: number[],
-): Promise<{ copied_meals: number; days: number }> {
-    const response = await api.post<{ copied_meals: number; days: number }>(
-        "/diet/meals/planned/copy-day",
-        { from_offset: fromOffset, to_offsets: toOffsets },
     );
     return response.data;
 }
@@ -321,4 +312,13 @@ export async function createFood(
     }
     const response = await api.post<CreateFoodResponse>("/diet/foods", body);
     return response.data;
+}
+
+export async function copyPlannedPairs(pairs: CopyPair[], mode: CopyMode): Promise<CopyResult> {
+    const response = await api.post<CopyResult>("/diet/meals/planned/copy", { pairs, mode });
+    return response.data;
+}
+
+export async function undoPlannedCopy(createdIds: number[], replacedIds: number[]): Promise<void> {
+    await api.post("/diet/meals/planned/copy/undo", { created_ids: createdIds, replaced_ids: replacedIds });
 }

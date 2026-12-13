@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { SavedMeal } from "~/api/diet/types";
+import type { Food } from "~/api/diet/types";
 import MacroValues from "./MacroValues.vue";
 import { itemLabel } from "../logmealItemFormat";
 import { formatKcal, itemMacros } from "../domain/mealCard";
 
-defineProps<{ item: SavedMeal }>();
+defineProps<{ item: { items?: { amount: number; food?: Food }[] } }>();
 </script>
 
 <template>

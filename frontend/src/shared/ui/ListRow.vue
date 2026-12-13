@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useAttrs } from "vue";
+import { computed, useAttrs, useSlots } from "vue";
 import { RouterLink } from "vue-router";
 import { usePendingSaveState } from "./usePendingSaveState";
 
@@ -11,8 +11,12 @@ const props = defineProps<{
     pending?: boolean;
     disabled?: boolean;
     error?: boolean;
+    /** Hover and selection draw a rounded block inset from the list's edges, not a full-width band. */
+    inset?: boolean;
 }>();
 const attrs = useAttrs();
+const slots = useSlots();
+const highlightRowOnly = computed(() => props.inset || !!slots.below || !!slots.seam);
 
 // Optimistic rows are `pending` until the server confirms. Only show that once it has been slow
 // (a fast save would just flicker), and confirm a visibly slow save with a brief green fade.
@@ -33,8 +37,8 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             disabled ? 'opacity-50' : '',
             error ? 'ring-1 ring-inset ring-danger' : '',
             'first:rounded-t-card last:rounded-b-card',
-            selected && !$slots.below ? 'bg-surface-2' : '',
-            interactive && !$slots.below ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
+            selected && !highlightRowOnly ? 'bg-surface-2' : '',
+            interactive && !highlightRowOnly ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
         ]"
         :aria-busy="pending || undefined"
         :aria-disabled="disabled || undefined"
@@ -45,13 +49,13 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             :aria-current="selected ? 'true' : undefined"
             class="flex min-h-touch min-w-0 flex-1 items-center gap-3 py-2 text-left text-base text-fg no-underline lg:min-h-row lg:text-sm"
             :class="[
-                flush ? 'px-2' : 'px-3 lg:px-4',
+                inset ? 'mx-3 my-0.5 rounded-control px-2 lg:mx-4' : flush ? 'px-2' : 'px-3 lg:px-4',
                 interactive
                     ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
                     : '',
-                $slots.below ? 'group-first:rounded-t-card' : '',
-                $slots.below && selected ? 'bg-surface-2' : '',
-                $slots.below && interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
+                highlightRowOnly && !inset ? 'group-first:rounded-t-card' : '',
+                highlightRowOnly && selected ? 'bg-surface-2' : '',
+                highlightRowOnly && interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
                 disabled ? 'cursor-not-allowed' : '',
             ]"
         >
@@ -76,6 +80,8 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
         <!-- Full-width detail under the row (e.g. an expanded peek). While it shows, hover and selection
              mark only the row itself, not the detail. -->
         <div v-if="$slots.below" class="w-full basis-full px-2 pb-2"><slot name="below" /></div>
+        <!-- Full-width line under the row (and its detail), for a list that separates rows with its own content. -->
+        <div v-if="$slots.seam" class="w-full basis-full px-3 lg:px-4"><slot name="seam" /></div>
         <!-- Desktop only; on mobile the trailing slot holds an IconButton that opens a sheet or menu. -->
         <div
             v-if="$slots.actions"

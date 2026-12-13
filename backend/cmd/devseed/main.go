@@ -318,6 +318,16 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 		{"Olive Oil", "tbsp", 1, 119, 0, 0, 0, 13.5},
 		{"Salmon", "g", 100, 208, 20, 0, 0, 13},
 		{"Whey Protein", "scoop", 1, 120, 24, 0, 3, 1.5},
+		{"Whole Wheat Toast", "slice", 1, 80, 4, 2, 14, 1},
+		{"Peanut Butter", "tbsp", 1, 95, 3.5, 1, 3.5, 8},
+		{"Pasta (cooked)", "g", 100, 158, 5.8, 1.8, 31, 0.9},
+		{"Ground Beef 90%", "g", 100, 176, 20, 0, 0, 10},
+		{"Flour Tortilla", "each", 1, 140, 4, 1, 24, 3.5},
+		{"Cheddar", "g", 28, 113, 7, 0, 0.4, 9.3},
+		{"Apple", "each", 1, 95, 0.5, 4.4, 25, 0.3},
+		{"Milk 2%", "cup", 1, 122, 8, 0, 12, 4.8},
+		{"Black Beans", "g", 100, 132, 8.9, 8.7, 24, 0.5},
+		{"Mixed Greens", "g", 85, 20, 1.5, 2, 3.5, 0.2},
 	}
 	// Item Amount below is a number of servings (ServingAmount units each), not grams.
 	foods := make([]dietm.Food, len(defs))
@@ -335,12 +345,65 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 		return err
 	}
 
-	saved := []dietm.SavedMeal{
-		{Owner: own, Name: "Chicken & Rice", Items: []dietm.SavedMealItem{{Owner: own, FoodID: foods[0].ID, Amount: 2}, {Owner: own, FoodID: foods[1].ID, Amount: 2.5}, {Owner: own, FoodID: foods[6].ID, Amount: 1}}},
-		{Owner: own, Name: "Breakfast", Items: []dietm.SavedMealItem{{Owner: own, FoodID: foods[2].ID, Amount: 3}, {Owner: own, FoodID: foods[4].ID, Amount: 1}}},
+	type part struct {
+		food int
+		amt  float64
+	}
+	savedDefs := []struct {
+		name  string
+		parts []part
+	}{
+		{"Chicken & Rice", []part{{0, 2}, {1, 2.5}, {6, 1}}},
+		{"Breakfast", []part{{2, 3}, {4, 1}}},
+		{"Protein Oats", []part{{3, 2}, {9, 1}, {4, 1}}},
+		{"Yogurt Bowl", []part{{5, 1}, {4, 1}, {3, 0.5}}},
+		{"Eggs on Toast", []part{{2, 3}, {10, 2}}},
+		{"PB Toast", []part{{10, 2}, {11, 2}}},
+		{"Shake", []part{{9, 2}, {17, 1.5}, {4, 1}}},
+		{"Salmon & Greens", []part{{8, 1.5}, {19, 1}, {7, 1}, {1, 1.5}}},
+		{"Beef Pasta", []part{{13, 2}, {12, 2.5}, {6, 1}}},
+		{"Burrito", []part{{14, 2}, {13, 1.2}, {18, 1}, {15, 1}}},
+		{"Chicken Salad", []part{{0, 1.5}, {19, 1.5}, {7, 1}}},
+		{"Apple & PB", []part{{16, 1}, {11, 2}}},
+		{"Greek Yogurt", []part{{5, 1}}},
+		{"Rice & Beans", []part{{1, 2}, {18, 1.5}, {6, 1}}},
+	}
+	saved := make([]dietm.SavedMeal, len(savedDefs))
+	for i, d := range savedDefs {
+		items := make([]dietm.SavedMealItem, len(d.parts))
+		for j, pt := range d.parts {
+			items[j] = dietm.SavedMealItem{Owner: own, FoodID: foods[pt.food].ID, Amount: pt.amt}
+		}
+		saved[i] = dietm.SavedMeal{Owner: own, Name: d.name, Items: items}
 	}
 	if err := tx.Create(&saved).Error; err != nil {
 		return err
+	}
+	planSaved := func(dayID uint, order int, sm dietm.SavedMeal, logged bool) error {
+		items := make([]dietm.MealItem, len(sm.Items))
+		for j, it := range sm.Items {
+			items[j] = dietm.MealItem{Owner: own, FoodID: it.FoodID, Amount: float32(it.Amount)}
+		}
+		meal := dietm.Meal{Owner: own, Name: sm.Name, Items: items}
+		if err := tx.Create(&meal).Error; err != nil {
+			return err
+		}
+		id := sm.ID
+		if err := tx.Create(&dietm.PlannedMeal{Owner: own, DayID: dayID, MealID: meal.ID, SavedMealID: &id, Logged: logged, DisplayOrder: order}).Error; err != nil {
+			return err
+		}
+		if !logged {
+			return nil
+		}
+		return tx.Create(&dietm.DayLog{Owner: own, DayID: dayID, MealID: meal.ID}).Error
+	}
+	// A few weekly patterns (indexes into saved), so the planner's Frequent/Recent tabs have history
+	// and the coming week is partly planned.
+	rotations := [][]int{
+		{2, 0, 6, 7},
+		{4, 10, 11, 8},
+		{3, 9, 6, 13},
+		{1, 0, 12, 7},
 	}
 
 	from := today().AddDate(0, 0, -30)
@@ -349,14 +412,15 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 		return err
 	}
 
-	// Days from two weeks ago through tomorrow, each with a logged meal; today and
-	// tomorrow also get a planned (unlogged) meal.
-	for i := -14; i <= 1; i++ {
+	// Two weeks ago through four days ahead. The older week logs ad-hoc meals; last week was
+	// planned from saved meals and logged; today logs lunch and plans dinner, tomorrow plans
+	// dinner, and the days after are planned from saved meals.
+	for i := -14; i <= 4; i++ {
 		day := dietm.DietDay{Owner: own, Date: today().AddDate(0, 0, i), PlanID: plan.ID}
 		if err := tx.Create(&day).Error; err != nil {
 			return err
 		}
-		if i <= 0 {
+		if i < -7 || i == 0 {
 			meal := dietm.Meal{Owner: own, Name: "Lunch", Items: []dietm.MealItem{
 				{Owner: own, FoodID: foods[0].ID, Amount: 2}, {Owner: own, FoodID: foods[1].ID, Amount: 2.5}, {Owner: own, FoodID: foods[7].ID, Amount: 1},
 			}}
@@ -378,7 +442,14 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 				}
 			}
 		}
-		if i >= 0 {
+		if i >= -7 && i < 0 || i >= 2 {
+			for order, idx := range rotations[(i%len(rotations)+len(rotations))%len(rotations)] {
+				if err := planSaved(day.ID, order, saved[idx], i < 0); err != nil {
+					return err
+				}
+			}
+		}
+		if i >= 0 && i <= 1 {
 			meal := dietm.Meal{Owner: own, Name: "Dinner", Items: []dietm.MealItem{{Owner: own, FoodID: foods[8].ID, Amount: 1.8}, {Owner: own, FoodID: foods[6].ID, Amount: 1.5}}}
 			if err := tx.Create(&meal).Error; err != nil {
 				return err

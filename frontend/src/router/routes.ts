@@ -28,6 +28,12 @@ declare module "vue-router" {
         /** Multi-column workspace: wider desktop content column (`spacing-content-wide`). */
         wide?: boolean;
         /**
+         * Full-screen workspace on desktop: the window's height and the width beside the side nav,
+         * centred in that space. The page's root takes the leftover height (`lg:flex-1 lg:min-h-0`)
+         * and scrolls its own panels.
+         */
+        fill?: boolean;
+        /**
          * Primary queries of this route (`queryOptions` objects built from the target location).
          * Prefetched on nav intent (NavLink) and awaited briefly in `beforeResolve`. Only the matched
          * leaf record's own value is used: child routes do not inherit it.
@@ -52,7 +58,7 @@ export const appRoutes: RouteRecordRaw[] = [
             path: "/home",
             name: "home",
             component: () => import("~/pages/home/index.vue"),
-            meta: { breadcrumb: "Home", wide: true },
+            meta: { breadcrumb: "Home", fill: true },
         },
         {
             path: "/progress/setup",
@@ -86,7 +92,13 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "edit-planned",
                 name: "diet-edit-planned",
                 component: () => import("~/pages/diet/edit-planned/index.vue"),
-                meta: { breadcrumb: "Plan meals", wide: true },
+                meta: { breadcrumb: "Plan meals", fill: true },
+            },
+            {
+                path: "saved-meals",
+                name: "diet-saved-meals",
+                component: () => import("~/pages/diet/saved-meals/index.vue"),
+                meta: { breadcrumb: "Saved meals" },
             },
             {
                 path: "targets",

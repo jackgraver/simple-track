@@ -536,9 +536,17 @@ func SavedMealsSearch(ctx context.Context, q search.Query) ([]SavedMeal, error) 
 		return nil, err
 	}
 	meals = search.InOrder(meals, ids, func(m SavedMeal) uint { return m.ID })
+	usage, err := savedMealUsage(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	scores := res.Scores()
 	for i := range meals {
 		meals[i].Score = scores[meals[i].ID]
+		if u, ok := usage[meals[i].ID]; ok {
+			meals[i].PlannedCount = u.Count
+			meals[i].LastPlannedAt = u.Last
+		}
 		if meals[i].Items != nil {
 			enrichSavedMealFoodVariants(ctx, &meals[i])
 		}
@@ -957,12 +965,18 @@ func SetPlannedMealLogged(ctx context.Context, dayID uint, mealID uint) error {
 }
 
 // DeleteLoggedMeal removes a logged meal from a day. It is idempotent: a log that is already
-// gone is success, so a repeated (or retried) unlog does not fail.
-//
-// It does not reset planned_meals.logged: whether an unlogged planned meal returns to
-// "planned" is undecided.
+// gone is success, so a repeated (or retried) unlog does not fail. A planned meal logged as is
+// (same meal row) goes back to planned. One that was edited before logging points at another
+// meal row, so it stays logged.
 func DeleteLoggedMeal(ctx context.Context, dayID uint, mealID uint) error {
-	return owned(ctx).Where("day_id = ? AND meal_id = ?", dayID, mealID).Delete(&DayLog{}).Error
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, mealID).Delete(&DayLog{}).Error; err != nil {
+			return err
+		}
+		return ownedTx(ctx, tx).Model(&PlannedMeal{}).
+			Where("day_id = ? AND meal_id = ? AND logged = ?", dayID, mealID, true).
+			Update("logged", false).Error
+	})
 }
 
 // LogPlannedMeal marks the day's planned meal as logged and ensures exactly one day log exists
@@ -1384,16 +1398,7 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 				return err
 			}
 			for i, p := range planned {
-				meal := Meal{Name: p.Meal.Name}
-				for _, it := range p.Meal.Items {
-					meal.Items = append(meal.Items, MealItem{
-						FoodID:          it.FoodID,
-						Amount:          it.Amount,
-						GroupID:         it.GroupID,
-						GroupLabel:      it.GroupLabel,
-						CompositeFoodID: it.CompositeFoodID,
-					})
-				}
+				meal := copyMeal(p.Meal)
 				if err := createMealTx(ctx, tx, &meal); err != nil {
 					return err
 				}
