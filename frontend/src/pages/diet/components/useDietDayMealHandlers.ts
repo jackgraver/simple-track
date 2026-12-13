@@ -3,7 +3,7 @@ import { toast } from "~/composables/toast/useToast";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useRouter } from "vue-router";
 import { useDietLogsToday } from "~/api/diet/queries";
-import { dayRef, useDeleteLoggedMeal, useLogPlannedMeal } from "~/api/diet/mutations";
+import { dayRef, useDeleteLoggedMeal } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { LOG_TYPE, EDIT_TYPE, EDIT_LOGGED_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
@@ -15,20 +15,7 @@ export function useDietDayMealHandlers(getOffset: () => number) {
     const router = useRouter();
     const { data } = useDietLogsToday(getOffset);
 
-    const logPlannedMealMutation = useLogPlannedMeal();
     const deleteLoggedMealMutation = useDeleteLoggedMeal();
-
-    // Optimistic: the meal moves to the logged list (pending) and the totals move on tap. A failure
-    // rolls back with a Retry toast.
-    const logPlannedMeal = (meal: Meal) => {
-        const dayId = data.value?.day.ID;
-        if (!dayId || isTempId(meal.ID)) return;
-        logPlannedMealMutation.mutate({
-            mealId: meal.ID,
-            dayId,
-            ...dayRef(getOffset()),
-        });
-    };
 
     const logMeal = async (
         meal: Meal | null,
@@ -112,7 +99,6 @@ export function useDietDayMealHandlers(getOffset: () => number) {
 
     return {
         data,
-        logPlannedMeal,
         logMeal,
         deleteLoggedMeal,
         saveAsMeal,

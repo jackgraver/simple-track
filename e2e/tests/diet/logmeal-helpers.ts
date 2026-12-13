@@ -65,8 +65,8 @@ export async function setQty(page: Page, food: string, value: number) {
 /** The "This meal" summary in the builder's header (kcal and macros; assert with toContainText). */
 export const mealKcal = (page: Page): Locator => page.getByRole('region', { name: 'This meal' });
 
-/** The "Logged · n" list on the /diet day view. */
-export const loggedRegion = (page: Page): Locator => page.getByRole('region', { name: /^Logged/ });
+/** The day's meal list ("Meals · n to go") on the /diet day view: planned and logged together. */
+export const loggedRegion = (page: Page): Locator => page.getByRole('region', { name: /^Meals/ });
 
 /**
  * A toast by its message. Reka also mirrors each toast into a hidden live region whose text starts with

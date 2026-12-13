@@ -6,7 +6,6 @@ import { useDrinkSizePresets } from "~/api/tracking/queries";
 import { useSaveWater } from "~/api/tracking/mutations";
 import type { DrinkSizePreset } from "~/api/tracking/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { toast } from "~/composables/toast/useToast";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { Button, IconButton, Skeleton, useDelayedFlag } from "~/shared/ui";
 import LogWaterDialog from "../components/dialog/LogWaterDialog.vue";
@@ -27,7 +26,6 @@ const save = useSaveWater();
 /** Optimistic: the entry is in the cache before the request returns; a failure rolls back with a Retry toast. */
 function logPreset(p: DrinkSizePreset) {
     save.mutate({ client_id: newClientId(), date: props.dateStr, amountOz: p.amount_oz, presetId: p.ID, preset: p });
-    toast.push(`Logged ${vol(p.amount_oz)} water`, "success");
 }
 
 function openCustom() {

@@ -195,6 +195,15 @@
     );
 }
 
+/* Over a fill colour: marks the part of a bar that is planned, not done yet. */
+@utility bg-stripes {
+    background-image: repeating-linear-gradient(
+        -45deg,
+        transparent 0 3px,
+        color-mix(in oklab, var(--color-surface) 55%, transparent) 3px 6px
+    );
+}
+
 @utility h-safe-top { height: env(safe-area-inset-top); }
 
 @layer base {

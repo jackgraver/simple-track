@@ -43,6 +43,8 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
         :aria-busy="pending || undefined"
         :aria-disabled="disabled || undefined"
     >
+        <!-- Before the main element, at every width: a control (a tick, a checkbox) that must not nest in a clickable row. -->
+        <div v-if="$slots.start" class="flex shrink-0 items-center pl-1 lg:pl-2"><slot name="start" /></div>
         <component
             :is="main"
             v-bind="{ ...attrs, ...(main === RouterLink ? { to } : {}), ...(main === 'button' ? { type: 'button', disabled } : {}) }"

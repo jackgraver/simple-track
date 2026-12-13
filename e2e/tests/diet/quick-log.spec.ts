@@ -9,7 +9,7 @@ const LOG = 'POST /diet/meals/quick-log';
 const DELETE = 'DELETE /diet/meals/meal/logged';
 
 async function quickLog(page: Page, name: string, calories: number, protein = 0) {
-  await page.getByRole('button', { name: 'Quick log' }).click();
+  await page.getByRole('button', { name: 'Quick log', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill(name);
   await dialog.getByLabel('Calories').fill(String(calories));
@@ -22,7 +22,7 @@ const logged = (page: Page, name: string) => page.getByRole('button', { name: `M
 test.describe('diet: quick log', { tag: ['@diet'] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/diet');
-    await expect(page.getByText('Nothing logged yet')).toBeVisible();
+    await expect(page.getByText('Nothing planned')).toBeVisible();
   });
 
   test('log a meal: shows at once and persists across a reload', { tag: '@smoke' }, async ({ page }) => {
@@ -32,7 +32,7 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
     await saved;
     await page.reload();
     await expect(logged(page, 'Takeout burger')).toBeVisible();
-    await expect(page.getByText('Nothing logged yet')).toBeHidden();
+    await expect(page.getByText('Nothing planned')).toBeHidden();
   });
 
   test('edit a logged meal: replaces it, no duplicate left behind', async ({ page, api }) => {

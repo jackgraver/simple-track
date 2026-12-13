@@ -51,12 +51,21 @@ export async function planMeal(
 }
 
 export const loggedRow = (page: Page, name: string) => page.getByRole('button', { name: `More actions for ${name}` });
-export const logButton = (page: Page, name: string) => page.getByRole('button', { name: `Log ${name}`, exact: true });
-export const plannedHeading = (page: Page) => page.getByRole('heading', { name: /^Planned/ });
-export const loggedHeading = (page: Page) => page.getByRole('heading', { name: /^Logged/ });
+/** The circle of a planned meal not logged yet (tap = log). */
+export const logButton = (page: Page, name: string) => page.getByRole('button', { name: `${name} eaten`, pressed: false });
+/** The ticked circle of a logged planned meal (tap = un-log). */
+export const eatenButton = (page: Page, name: string) => page.getByRole('button', { name: `${name} eaten`, pressed: true });
+export const mealsHeading = (page: Page) => page.getByRole('heading', { name: /^Meals/ });
+export const logNext = (page: Page) => page.getByRole('button', { name: /^Log next/ });
 
 /** "2,205 kcal left" lives in one paragraph: the number and the unit are separate spans. */
 export const kcalLeft = (page: Page) => page.locator('p').filter({ hasText: /kcal (left|over|eaten)/ }).first();
-/** A macro row of the summary card, e.g. macro(page, 'Protein') reads "Protein · 146 g left". */
-export const macro = (page: Page, label: 'Protein' | 'Carbs' | 'Fat') =>
-  page.getByText(new RegExp(`^${label}\\s*·`));
+/** A macro bar of the totals card; its aria-valuetext reads "eaten → with what's planned / target". */
+export const macro = (page: Page, label: 'Protein' | 'Carbs' | 'Fat') => page.getByRole('progressbar', { name: label, exact: true });
+
+/** A day in the week strip (desktop) or the day switcher (phone), by its long name. */
+export const dayPicker = (page: Page, name: RegExp) =>
+  page
+    .getByRole('list', { name: 'Days this week' })
+    .getByRole('link', { name })
+    .or(page.locator('label', { has: page.getByRole('radio', { name }) }));

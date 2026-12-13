@@ -71,7 +71,7 @@ test.describe('diet: log meal', { tag: ['@diet'] }, () => {
     await page.reload();
     await expect(dayRow(page, 'Two days ago')).toBeVisible();
     await page.goto('/diet');
-    await expect(page.getByText('Nothing logged yet')).toBeVisible();
+    await expect(page.getByText('Nothing planned')).toBeVisible();
     await expect(dayRow(page, 'Two days ago')).toHaveCount(0);
   });
 

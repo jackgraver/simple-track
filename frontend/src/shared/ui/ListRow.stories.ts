@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
-import { ChevronRight, Dumbbell, MoreVertical, Pencil, Trash2 } from "lucide-vue-next";
+import { ChevronRight, Circle, CircleCheck, Dumbbell, MoreVertical, Pencil, Trash2 } from "lucide-vue-next";
 import Badge from "./Badge.vue";
 import Menu from "./Menu.vue";
 import Card from "./Card.vue";
@@ -94,6 +94,26 @@ export const ClickableWithEnd: Story = {
                 <template #end>
                     <Menu :items="items"><IconButton label="More actions"><MoreVertical /></IconButton></Menu>
                 </template>
+            </ListRow>
+        </List></Card></div>`,
+    }),
+};
+
+export const ClickableWithStart: Story = {
+    render: () => ({
+        components: { ...components, Circle, CircleCheck },
+        setup: () => ({ ping: () => {} }),
+        template: `
+        <div class="max-w-xl"><Card padding="none"><List>
+            <ListRow @click="ping">
+                <template #start><IconButton label="Log Chicken rice bowl"><Circle /></IconButton></template>
+                Chicken rice bowl
+                <template #subtitle>680 kcal · P 55</template>
+            </ListRow>
+            <ListRow @click="ping">
+                <template #start><IconButton label="Un-log Oats"><CircleCheck class="text-success" /></IconButton></template>
+                Oats
+                <template #subtitle>520 kcal · P 42</template>
             </ListRow>
         </List></Card></div>`,
     }),

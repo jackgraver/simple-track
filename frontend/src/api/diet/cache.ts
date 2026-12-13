@@ -107,7 +107,16 @@ export function applyUnlog(old: DietLogsTodayResponse, mealId: number): DietLogs
     const logged = old.day.loggedMeals ?? [];
     const row = logged.find((l) => mealIdOf(l) === mealId);
     if (!row) return old;
-    return shift(withDay(old, { loggedMeals: logged.filter((l) => l !== row) }), macrosOf(row.meal), -1);
+    const planned = old.day.plannedMeals ?? [];
+    const backToPlanned =
+        row.planned_meal_id != null && !planned.some((p) => p.ID === row.planned_meal_id)
+            ? [...planned, { ID: row.planned_meal_id, day_id: old.day.ID, meal_id: row.meal_id, meal: row.meal }]
+            : planned;
+    return shift(
+        withDay(old, { loggedMeals: logged.filter((l) => l !== row), plannedMeals: backToPlanned }),
+        macrosOf(row.meal),
+        -1,
+    );
 }
 
 /** Put the removed row back (from the snapshot) at its original index. */
@@ -124,7 +133,9 @@ export function revertUnlog(
     if (logged.some((l) => l.ID === row.ID)) return cur;
     const next = [...logged];
     next.splice(Math.min(idx, next.length), 0, row);
-    return shift(withDay(cur, { loggedMeals: next }), macrosOf(row.meal), 1);
+    const wasPlanned = (snapshot.day.plannedMeals ?? []).some((p) => p.ID === row.planned_meal_id);
+    const planned = (cur.day.plannedMeals ?? []).filter((p) => wasPlanned || p.ID !== row.planned_meal_id);
+    return shift(withDay(cur, { loggedMeals: next, plannedMeals: planned }), macrosOf(row.meal), 1);
 }
 
 export type QuickLogEntry = {

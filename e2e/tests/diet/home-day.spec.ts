@@ -1,7 +1,7 @@
 import { expect, test, waitForApi } from '../../fixtures';
-import { BREAKFAST, BOWL, logButton, loggedRow, plannedHeading, planMeal } from './home-helpers';
+import { BREAKFAST, BOWL, dayPicker, eatenButton, logButton, loggedRow, mealsHeading, planMeal } from './home-helpers';
 
-// /diet day view: day navigation, the week strip, water, empty states and load errors.
+// /diet day view: day navigation, the week strip (desktop), water, empty states and load errors.
 // Epoch: Thursday 2026-01-15 (week Sun Jan 11 - Sat Jan 17). `?offset=N` is N days in the past.
 
 const tile = (page: import('@playwright/test').Page, label: RegExp) =>
@@ -10,12 +10,12 @@ const tile = (page: import('@playwright/test').Page, label: RegExp) =>
 test.describe('diet home: day navigation', { tag: ['@diet'] }, () => {
   test('quick log on yesterday lands on yesterday, not today', async ({ page, api }) => {
     await page.goto('/diet');
-    await expect(page.getByText('Nothing logged yet')).toBeVisible();
-    await tile(page, /^Wednesday, January 14/).click();
+    await expect(page.getByText('Nothing planned')).toBeVisible();
+    await dayPicker(page, /^Wednesday, January 14/).click();
     await expect(page).toHaveURL(/offset=1/);
     await expect(page.getByText('Left on Wed, Jan 14')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Quick log' }).click();
+    await page.getByRole('button', { name: 'Quick log', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name').fill('Late snack');
     await dialog.getByLabel('Calories').fill('300');
@@ -27,29 +27,30 @@ test.describe('diet home: day navigation', { tag: ['@diet'] }, () => {
     await page.reload();
     await expect(page).toHaveURL(/offset=1/);
     await expect(loggedRow(page, 'Late snack')).toBeVisible();
-    await tile(page, /^Thursday, January 15/).click();
+    await dayPicker(page, /^Thursday, January 15/).click();
     await expect(page).not.toHaveURL(/offset=/);
-    await expect(page.getByText('Nothing logged yet')).toBeVisible();
+    await expect(page.getByText('Nothing planned')).toBeVisible();
     await expect(loggedRow(page, 'Late snack')).toHaveCount(0);
     expect((await api.dietDay(1)).day.loggedMeals).toHaveLength(1);
     expect((await api.dietDay(0)).day.loggedMeals).toHaveLength(0);
   });
 
-  test('the planned Log button logs on a past day too', async ({ page, api }) => {
+  test('the planned circle logs on a past day too', async ({ page, api }) => {
     await planMeal(api, BREAKFAST, 1);
     await page.goto('/diet?offset=1');
-    await expect(plannedHeading(page)).toHaveText('Planned · 1 to go');
+    await expect(mealsHeading(page)).toHaveText('Meals · 1 to go');
 
     const saved = waitForApi(page, 'POST /diet/meals/meal/log-planned');
     await logButton(page, BREAKFAST.name).click(); // simple-track-64
     await saved;
-    await expect(page.getByRole('heading', { name: 'Logged · 1' })).toBeVisible();
+    await expect(eatenButton(page, BREAKFAST.name)).toBeVisible();
     expect((await api.dietDay(1)).day.loggedMeals.map((l) => l.meal.name)).toEqual([BREAKFAST.name]);
     expect((await api.dietDay(0)).day.loggedMeals).toHaveLength(0);
   });
 });
 
 test.describe('diet home: week strip', { tag: ['@diet'] }, () => {
+  test.skip(({ isMobile }) => isMobile, 'the week strip is desktop only; phones get the day switcher');
   test('tiles show their kcal, the summary counts logged days, and paging works', async ({ page, api }) => {
     await api.quickLog({ name: 'Today meal', calories: 500, offset: 0 });
     await api.quickLog({ name: 'Yesterday meal', calories: 700, offset: 1 });
@@ -124,6 +125,7 @@ const DAYS = 5;
 const ATTEMPTS = 3;
 
 test.describe('diet home: load error', { tag: ['@diet'] }, () => {
+  test.skip(({ isMobile }) => isMobile, 'counts the week strip\'s requests, which phones do not make');
   test('"Couldn\'t load this day" recovers with Retry', async ({ page, api, e2e }) => {
     await api.quickLog({ name: 'Lunch', calories: 600 });
     await e2e.fault({ table: 'days', op: 'query', times: DAYS * ATTEMPTS });
@@ -157,19 +159,19 @@ test.describe('diet home: empty states', { tag: ['@diet'] }, () => {
   test('nothing planned, nothing logged, no drink sizes', async ({ page }) => {
     await page.goto('/diet');
     await expect(page.getByText('Nothing planned')).toBeVisible();
-    await expect(page.getByText('Nothing logged yet')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add drink sizes' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Log water' })).toBeVisible();
     await page.getByRole('button', { name: 'Add drink sizes' }).click();
     await expect(page).toHaveURL(/\/diet\/water-presets/);
   });
 
-  test('everything logged: "Nothing left to log"', async ({ page, api }) => {
+  test('everything logged: ticked, nothing to go, Log meal instead of Log next', async ({ page, api }) => {
     const p = await planMeal(api, BOWL);
     await api.logPlannedMeal(p.mealId, p.dayId);
     await page.goto('/diet');
-    await expect(page.getByText('Nothing left to log')).toBeVisible();
+    await expect(eatenButton(page, BOWL.name)).toBeVisible();
     await expect(page.getByText('Nothing planned')).toHaveCount(0);
-    await expect(plannedHeading(page)).toHaveText('Planned');
+    await expect(mealsHeading(page)).toHaveText('Meals');
+    await expect(page.getByRole('button', { name: /^Log next/ })).toHaveCount(0);
   });
 });

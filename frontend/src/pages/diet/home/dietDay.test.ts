@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DayLog, Meal, PlannedMeal } from "~/api/diet/types";
+import type { Meal } from "~/api/diet/types";
 import {
     averageLogged,
     dietWeek,
@@ -7,7 +7,6 @@ import {
     isMeaningfullyOver,
     macroLine,
     mealMacros,
-    plannedRows,
     remaining,
 } from "./dietDay";
 
@@ -27,14 +26,6 @@ function meal(id: number, items: [number, number, number, number, number, number
             food: { ...base, ID: i, name: "f", serving_type: "g", serving_amount: 1, calories, protein, carbs, fat, fiber },
         })),
     };
-}
-
-function planned(id: number, mealId: number, order?: number): PlannedMeal {
-    return { ...base, ID: id, day_id: 1, meal_id: mealId, meal: meal(mealId, []), display_order: order };
-}
-
-function log(mealId: number): DayLog {
-    return { ...base, ID: mealId * 10, day_id: 1, meal_id: mealId, meal: meal(mealId, []) };
 }
 
 describe("mealMacros", () => {
@@ -69,17 +60,6 @@ describe("isMeaningfullyOver", () => {
         expect(isMeaningfullyOver(2600, 2500)).toBe(false);
         expect(isMeaningfullyOver(2700, 2500)).toBe(true);
         expect(isMeaningfullyOver(100, 0)).toBe(false);
-    });
-});
-
-describe("plannedRows", () => {
-    it("sorts by display order then id and marks logged by meal id", () => {
-        const rows = plannedRows([planned(3, 30, 1), planned(1, 10, 0), planned(2, 20, 0)], [log(20)]);
-        expect(rows.map((r) => [r.planned.ID, r.logged])).toEqual([
-            [1, false],
-            [2, true],
-            [3, false],
-        ]);
     });
 });
 

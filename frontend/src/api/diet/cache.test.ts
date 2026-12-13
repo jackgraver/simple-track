@@ -93,6 +93,13 @@ describe("unlog", () => {
         expect(back.totalCalories).toBe(800);
         expect(revertUnlog(back, 11, d)).toBe(back);
     });
+    it("puts a logged planned meal back to planned at once, and revert takes it out again", () => {
+        const d = day();
+        const fromPlan = { ...d, day: { ...d.day, plannedMeals: [], loggedMeals: [{ ...d.day.loggedMeals[0]!, planned_meal_id: 101 }] } };
+        const next = applyUnlog(fromPlan, 11);
+        expect(next.day.plannedMeals.map((p) => [p.ID, p.meal_id])).toEqual([[101, 11]]);
+        expect(revertUnlog(next, 11, fromPlan).day.plannedMeals).toEqual([]);
+    });
 });
 
 describe("quick log", () => {

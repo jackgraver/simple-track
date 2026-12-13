@@ -1,4 +1,4 @@
-import type { DayLog, Meal, PlannedMeal } from "~/api/diet/types";
+import type { Meal } from "~/api/diet/types";
 
 export type Macros = {
     calories: number;
@@ -52,23 +52,6 @@ const OVER_TOLERANCE = 0.05;
 
 export function isMeaningfullyOver(eaten: number, target: number): boolean {
     return target > 0 && eaten > target * (1 + OVER_TOLERANCE);
-}
-
-export type PlannedRow = {
-    planned: PlannedMeal;
-    logged: boolean;
-};
-
-/**
- * Planned meals in display order, each marked logged when a day log points at the same meal.
- * Logging a planned meal creates a DayLog with the planned `meal_id`, so the match is exact.
- * (The `logged` flag on PlannedMeal stays set after a log of an edited copy is deleted, so it isn't used.)
- */
-export function plannedRows(planned: PlannedMeal[], logged: DayLog[]): PlannedRow[] {
-    const loggedIds = new Set(logged.map((l) => l.meal_id));
-    return [...planned]
-        .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.ID - b.ID)
-        .map((p) => ({ planned: p, logged: loggedIds.has(p.meal_id) }));
 }
 
 const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
