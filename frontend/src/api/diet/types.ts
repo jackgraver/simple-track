@@ -120,6 +120,12 @@ export type DietLogsTodayResponse = {
     totalFat: number;
 };
 
+/** Planned meals per day of a month, index 0 = the 1st: the unlogged ones, and all of them. */
+export type MonthPlannedSummary = {
+    unlogged: number[];
+    all: number[];
+};
+
 export type MealResponse = {
     meal: Meal;
 };

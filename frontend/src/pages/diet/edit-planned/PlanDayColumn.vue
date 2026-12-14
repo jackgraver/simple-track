@@ -10,6 +10,8 @@ import { runningTotals, shortDayLabel, weekdayShort, type DayWorkout, type PlanD
 const props = defineProps<{
     day: PlanDay;
     previous?: PlanDay;
+    /** The previous day has planned meals, logged ones included (they're copied too). */
+    previousHasMeals: boolean;
     /** The picked meals, for the add button: their summary for its label, and the short text it shows. */
     addLabel: string | null;
     addText: string | null;
@@ -36,7 +38,9 @@ const emit = defineEmits<{
 const label = computed(() => shortDayLabel(props.day.date));
 /** A past day whose routine wasn't logged. */
 const missedWorkout = computed(() => !!props.workout?.names && props.day.isPast && !props.workout.trained);
-const canCopyPrevious = computed(() => !props.day.meals.length && (props.previous?.meals.length ?? 0) > 0);
+const canCopyPrevious = computed(
+    () => !props.day.meals.length && !!props.previous && (props.previous.meals.length > 0 || props.previousHasMeals),
+);
 
 const pct = (value: number, target: number) => (target > 0 ? Math.min(100, (value / target) * 100) : 0);
 const MACROS = [

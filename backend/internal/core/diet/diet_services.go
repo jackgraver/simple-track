@@ -46,23 +46,25 @@ func MealPlanMonth(ctx context.Context, offset int) (days []DietDay, startOfMont
 	return days, startOfMonth, endOfMonth, target.Month(), nil
 }
 
-func MonthPlannedSummary(ctx context.Context, monthOffset int) ([]int, error) {
+// MonthPlannedSummary counts each day's planned meals for a month: the unlogged ones, and all of them.
+func MonthPlannedSummary(ctx context.Context, monthOffset int) (unlogged, all []int, err error) {
 	today := clock.Now()
 	target := today.AddDate(0, monthOffset, 0)
 	loc := target.Location()
 	startOfMonth := time.Date(target.Year(), target.Month(), 1, 0, 0, 0, 0, loc)
 	endOfMonth := startOfMonth.AddDate(0, 1, -1)
 	dim := endOfMonth.Day()
-	byDate, err := CountUnloggedPlannedMealsPerCalendarDay(ctx, startOfMonth, endOfMonth)
+	unloggedByDate, allByDate, err := CountPlannedMealsPerCalendarDay(ctx, startOfMonth, endOfMonth)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make([]int, dim)
+	unlogged, all = make([]int, dim), make([]int, dim)
 	for day := 1; day <= dim; day++ {
-		d := time.Date(target.Year(), target.Month(), day, 0, 0, 0, 0, loc)
-		out[day-1] = byDate[d.Format("2006-01-02")]
+		k := time.Date(target.Year(), target.Month(), day, 0, 0, 0, 0, loc).Format("2006-01-02")
+		unlogged[day-1] = unloggedByDate[k]
+		all[day-1] = allByDate[k]
 	}
-	return out, nil
+	return unlogged, all, nil
 }
 
 func MealPlanDay(ctx context.Context, id uint) (DietDay, MealDayTotals, error) {

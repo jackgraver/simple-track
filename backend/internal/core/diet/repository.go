@@ -814,31 +814,34 @@ func DayMealPlanToday(ctx context.Context, offset int) (DietDay, error) {
 	return loadDietDayWithPreloads(ctx, d.ID)
 }
 
-// CountUnloggedPlannedMealsPerCalendarDay returns YYYY-MM-DD (loc) → count for that calendar day.
-func CountUnloggedPlannedMealsPerCalendarDay(ctx context.Context, start, end time.Time) (map[string]int, error) {
-	out := make(map[string]int)
+// CountPlannedMealsPerCalendarDay returns YYYY-MM-DD (loc) → count for each calendar day: of the
+// unlogged planned meals, and of every planned meal, logged or not.
+func CountPlannedMealsPerCalendarDay(ctx context.Context, start, end time.Time) (unlogged, all map[string]int, err error) {
+	unlogged, all = map[string]int{}, map[string]int{}
 	rows, err := owned(ctx).Model(&PlannedMeal{}).
 		Joins("JOIN days ON days.id = planned_meals.day_id AND days.user_id = planned_meals.user_id").
-		Where("planned_meals.logged = ?", false).
 		Where("days.date >= ? AND days.date <= ?", start, end).
 		Where("planned_meals.deleted_at IS NULL").
 		Where("days.deleted_at IS NULL").
-		Select("days.date").
+		Select("days.date, planned_meals.logged").
 		Rows()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var d time.Time
-		if err := rows.Scan(&d); err != nil {
-			return nil, err
+		var logged bool
+		if err := rows.Scan(&d, &logged); err != nil {
+			return nil, nil, err
 		}
-		loc := d.Location()
-		k := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc).Format("2006-01-02")
-		out[k]++
+		k := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, d.Location()).Format("2006-01-02")
+		all[k]++
+		if !logged {
+			unlogged[k]++
+		}
 	}
-	return out, rows.Err()
+	return unlogged, all, rows.Err()
 }
 
 func DayByID(ctx context.Context, id int) (*DietDay, error) {
@@ -1383,8 +1386,8 @@ func deleteMealIfUnusedTx(ctx context.Context, tx *gorm.DB, mealID uint) error {
 	return ownedTx(ctx, tx).Delete(&Meal{}, mealID).Error
 }
 
-// CopyPlannedMeals appends a copy of every unlogged planned meal on the source day (in its order) to
-// each target day, after whatever that day already has. Each copy gets its own Meal row, so editing
+// CopyPlannedMeals appends a copy of every planned meal on the source day, logged or not (in its
+// order), to each target day, after whatever that day already has. Each copy gets its own Meal row, so editing
 // or logging one day never touches another. Targets equal to the source are skipped. Returns how many
 // meals the source day had.
 func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int, error) {
@@ -1394,12 +1397,8 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 		if err != nil {
 			return err
 		}
-		var planned []PlannedMeal
-		if err := ownedTx(ctx, tx).Where("day_id = ? AND logged = ?", src.ID, false).
-			Order("display_order ASC, id ASC").
-			Preload("Meal", database.Owned(ctx)).
-			Preload("Meal.Items", database.Owned(ctx)).
-			Find(&planned).Error; err != nil {
+		planned, err := plannedToCopy(ctx, tx, src.ID)
+		if err != nil {
 			return err
 		}
 		n = len(planned)

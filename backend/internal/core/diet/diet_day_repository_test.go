@@ -94,7 +94,7 @@ func TestDaysByDateRange_andDayByIDGeneric(t *testing.T) {
 	}
 }
 
-func TestCountUnloggedPlannedMealsPerCalendarDay(t *testing.T) {
+func TestCountPlannedMealsPerCalendarDay(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
@@ -107,12 +107,13 @@ func TestCountUnloggedPlannedMealsPerCalendarDay(t *testing.T) {
 	testutil.SeedPlannedMeal(t, db, day.ID, m2.ID, 1, true)
 	start := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, today.Location())
 	end := start
-	counts, err := diet.CountUnloggedPlannedMealsPerCalendarDay(ctx, start, end)
+	unlogged, all, err := diet.CountPlannedMealsPerCalendarDay(ctx, start, end)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if counts[start.Format("2006-01-02")] != 1 {
-		t.Fatalf("counts %+v", counts)
+	k := start.Format("2006-01-02")
+	if unlogged[k] != 1 || all[k] != 2 {
+		t.Fatalf("unlogged %+v all %+v", unlogged, all)
 	}
 }
 
@@ -417,7 +418,7 @@ func TestCopyPlannedMeals_appendsInOrderWithOwnMeals(t *testing.T) {
 	testutil.SeedPlannedMeal(t, db, dst.ID, existing.ID, 0, false)
 
 	n, err := diet.CopyPlannedMeals(ctx, 0, []int{-1, 0, -1})
-	if err != nil || n != 2 {
+	if err != nil || n != 3 {
 		t.Fatalf("n %d err %v", n, err)
 	}
 	var got []diet.PlannedMeal
@@ -429,11 +430,14 @@ func TestCopyPlannedMeals_appendsInOrderWithOwnMeals(t *testing.T) {
 			t.Fatalf("copy shares the source meal row")
 		}
 	}
-	if strings.Join(names, ",") != "Existing,A,B" {
+	if strings.Join(names, ",") != "Existing,A,B,Eaten" {
 		t.Fatalf("got %v", names)
 	}
 	if got[2].Meal.Items[0].Amount != 2 {
 		t.Fatalf("items not copied: %+v", got[2].Meal.Items)
+	}
+	if got[3].Logged || got[3].MealID == logged.ID {
+		t.Fatalf("logged meal copied as logged or sharing its row: %+v", got[3])
 	}
 	var srcCount int64
 	db.Model(&diet.PlannedMeal{}).Where("day_id = ?", src.ID).Count(&srcCount)

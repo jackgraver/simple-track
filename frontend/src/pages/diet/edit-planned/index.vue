@@ -59,6 +59,7 @@ import DayView from "./DayView.vue";
 import MealPeekCard from "./MealPeekCard.vue";
 import MealRail from "./MealRail.vue";
 import PlanDayColumn from "./PlanDayColumn.vue";
+import { usePlannedDays } from "./useCopyPlan";
 import { toast } from "~/composables/toast/useToast";
 import { EMPTY_SELECTION, type Selection } from "./domain/mealRail";
 import type { DayWorkout } from "./domain/planWeek";
@@ -96,6 +97,8 @@ const queries = useDietDays(() => week.value.map((d) => d.offset));
 const loading = computed(() => queries.value.some((q) => q.isPending));
 const failed = computed(() => queries.value.find((q) => q.isError));
 const showSkeleton = useDelayedFlag(loading);
+
+const { hasMeals: weekHasMeals } = usePlannedDays(() => week.value.map((d) => d.offset));
 
 const days = computed<PlanDay[]>(() =>
     week.value.map((d, i) => buildPlanDay(d, queries.value[i]?.data)),
@@ -551,6 +554,7 @@ function onCopyTo(day: PlanDay) {
                                 class="flex-1"
                                 :day="day"
                                 :previous="days[i - 1]"
+                                :previous-has-meals="!!days[i - 1] && weekHasMeals.has(days[i - 1]!.offset)"
                                 :add-label="addLabel"
                                 :add-text="addText"
                                 :busy-meal-ids="busyMeals"
