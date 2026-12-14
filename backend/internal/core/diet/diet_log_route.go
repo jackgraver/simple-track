@@ -48,13 +48,14 @@ func getMonthPlannedSummary(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	counts, err := MonthPlannedSummary(c.Request.Context(), offset)
+	unlogged, all, err := MonthPlannedSummary(c.Request.Context(), offset)
 	if err != nil {
 		respondErr(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"planned_counts": counts,
+		"planned_counts": unlogged,
+		"meal_counts":    all,
 		"month_offset":   offset,
 	})
 }

@@ -109,6 +109,70 @@ func TestCopyPlannedPairs_replaceAndUndo(t *testing.T) {
 	}
 }
 
+func (f copyFixture) logged(t *testing.T, d diet.DietDay, name string, i int) diet.PlannedMeal {
+	t.Helper()
+	m := testutil.SeedMeal(t, f.db, name, f.food.ID, 1)
+	return testutil.SeedPlannedMeal(t, f.db, d.ID, m.ID, i, true)
+}
+
+func TestCopyPlannedPairs_copiesLoggedMealsUnlogged(t *testing.T) {
+	f := newCopyFixture(t)
+	ctx := testutil.Ctx(f.db)
+	src := f.day(t, 7, "B")
+	f.logged(t, src, "A", -1)
+	f.logged(t, src, "C", 1)
+	eatenOnly := testutil.SeedDay(t, f.db, clock.ZerodTime(6), f.plan.ID)
+	f.logged(t, eatenOnly, "D", 0)
+
+	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{{From: 7, To: 0}, {From: 6, To: -1}}, diet.CopySkip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.names(t, f.dayAt(t, 0).ID); got != "A,B,C" {
+		t.Fatalf("target = %q", got)
+	}
+	if got := f.names(t, f.dayAt(t, -1).ID); got != "D" {
+		t.Fatalf("fully logged source copied %q", got)
+	}
+	if res.FilledDays != 2 || len(res.CreatedIDs) != 4 {
+		t.Fatalf("result %+v", res)
+	}
+	var srcLogged int64
+	f.db.Model(&diet.PlannedMeal{}).Where("day_id = ? AND logged = ?", src.ID, true).Count(&srcLogged)
+	if srcLogged != 2 {
+		t.Fatalf("source logged rows = %d, want 2", srcLogged)
+	}
+}
+
+func TestCopyPlannedPairs_targetLoggedMealsStay(t *testing.T) {
+	f := newCopyFixture(t)
+	ctx := testutil.Ctx(f.db)
+	f.day(t, 7, "A")
+	onlyEaten := testutil.SeedDay(t, f.db, clock.ZerodTime(0), f.plan.ID)
+	f.logged(t, onlyEaten, "Eaten", 0)
+	mixed := f.day(t, -1, "Old")
+	f.logged(t, mixed, "Lunch", 1)
+
+	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{{From: 7, To: 0}, {From: 7, To: -1}}, diet.CopyReplace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.names(t, onlyEaten.ID); got != "A" {
+		t.Fatalf("day with only logged meals = %q", got)
+	}
+	if got := f.names(t, mixed.ID); got != "A" {
+		t.Fatalf("replaced day = %q", got)
+	}
+	if len(res.ReplacedIDs) != 1 {
+		t.Fatalf("replaced %v, want only the unlogged Old", res.ReplacedIDs)
+	}
+	var loggedLeft int64
+	f.db.Model(&diet.PlannedMeal{}).Where("day_id IN ? AND logged = ?", []uint{onlyEaten.ID, mixed.ID}, true).Count(&loggedLeft)
+	if loggedLeft != 2 {
+		t.Fatalf("logged planned meals left = %d, want 2", loggedLeft)
+	}
+}
+
 func TestCopyPlannedPairs_readsSourcesBeforeWriting(t *testing.T) {
 	f := newCopyFixture(t)
 	ctx := testutil.Ctx(f.db)

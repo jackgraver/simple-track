@@ -15,26 +15,36 @@ const props = defineProps<{
     onCancel?: () => void;
 }>();
 
-const meal = ref<Food>({
-    ID: 0,
-    name: props.foodName ?? "",
-    calories: 0,
-    protein: 0,
-    fiber: 0,
-    carbs: 0,
-    fat: 0,
-    serving_type: "",
-    serving_amount: 0,
+type NumInput = number | string;
+
+const name = ref(props.foodName ?? "");
+const macros = ref<Record<"calories" | "protein" | "carbs" | "fat" | "fiber", NumInput>>({
+    calories: "",
+    protein: "",
+    carbs: "",
+    fat: "",
+    fiber: "",
 });
+const servingKind = ref<"Grams" | "Unit">("Grams");
+const servingSize = ref<NumInput>(100);
+const piecesPerServing = ref<NumInput>(1);
+const sizeError = ref("");
 
 const relatedOpen = ref(false);
 const relatedFood = ref<Food | null>(null);
 
 const createFoodMutation = useCreateFood();
 const servingOptions = [
-    { label: "Unit", value: "Unit" },
     { label: "Grams", value: "Grams" },
+    { label: "Unit", value: "Unit" },
 ];
+const macroFields = [
+    { key: "calories", label: "Calories" },
+    { key: "protein", label: "Protein (g)" },
+    { key: "carbs", label: "Carbs (g)" },
+    { key: "fat", label: "Fat (g)" },
+    { key: "fiber", label: "Fiber (g)" },
+] as const;
 
 function clearRelated() {
     relatedFood.value = null;
@@ -50,13 +60,44 @@ async function onPickRelated(
     return true;
 }
 
+/** A typed number, or null when blank or not a finite number. */
+function parseNum(v: NumInput): number | null {
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+    const t = v.trim().replace(",", ".");
+    if (t === "") return null;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
+}
+
+function positiveOrNull(v: NumInput): number | null {
+    const n = parseNum(v);
+    return n != null && n > 0 ? n : null;
+}
+
 const createFood = async () => {
-    if (meal.value.serving_type === "Grams") meal.value.serving_type = "g";
-    if (meal.value.serving_type === "Unit") meal.value.serving_type = "";
+    const grams = servingKind.value === "Grams";
+    const amount = positiveOrNull(grams ? servingSize.value : piecesPerServing.value);
+    if (grams && amount == null) {
+        sizeError.value = "Enter the serving size in grams";
+        return;
+    }
+    sizeError.value = "";
+    const m = macros.value;
+    const food: Food = {
+        ID: 0,
+        name: name.value.trim(),
+        serving_type: grams ? "g" : "",
+        serving_amount: amount ?? 1,
+        calories: Math.max(0, parseNum(m.calories) ?? 0),
+        protein: Math.max(0, parseNum(m.protein) ?? 0),
+        carbs: Math.max(0, parseNum(m.carbs) ?? 0),
+        fat: Math.max(0, parseNum(m.fat) ?? 0),
+        fiber: Math.max(0, parseNum(m.fiber) ?? 0),
+    };
 
     try {
         const response = await createFoodMutation.mutateAsync({
-            food: meal.value,
+            food,
             relatedFoodId: relatedFood.value?.ID,
         });
         if (response?.food) {
@@ -71,38 +112,26 @@ const createFood = async () => {
 <template>
     <form class="flex flex-col gap-4 text-left" @submit.prevent="createFood">
         <Field label="Food name" required>
-            <Input v-model="meal.name" required autocomplete="off" />
+            <Input v-model="name" required autocomplete="off" />
         </Field>
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
-            <Field label="Calories">
-                <Input v-model="meal.calories" type="number" inputmode="decimal" />
+        <div class="grid grid-cols-2 gap-4">
+            <Field label="Serving type">
+                <Select v-model="servingKind" :options="servingOptions" />
             </Field>
-            <Field label="Protein">
-                <Input v-model="meal.protein" type="number" inputmode="decimal" />
+            <Field v-if="servingKind === 'Grams'" label="Serving amount" required :error="sizeError">
+                <Input v-model="servingSize" type="number" inputmode="decimal" min="0" required>
+                    <template #suffix>g</template>
+                </Input>
             </Field>
-            <Field label="Carbs">
-                <Input v-model="meal.carbs" type="number" inputmode="decimal" />
-            </Field>
-            <Field label="Fat">
-                <Input v-model="meal.fat" type="number" inputmode="decimal" />
-            </Field>
-            <Field label="Fiber">
-                <Input v-model="meal.fiber" type="number" inputmode="decimal" />
+            <Field v-else label="Serving amount">
+                <Input v-model="piecesPerServing" type="number" inputmode="decimal" min="0" placeholder="1" />
             </Field>
         </div>
-        <Field label="Serving type">
-            <Select
-                v-model="meal.serving_type"
-                :options="servingOptions"
-                placeholder="Select serving type"
-            />
-        </Field>
-        <Field
-            v-if="meal.serving_type === 'Unit' || meal.serving_type === 'Grams'"
-            label="Serving amount"
-        >
-            <Input v-model="meal.serving_amount" type="number" inputmode="decimal" />
-        </Field>
+        <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <Field v-for="f in macroFields" :key="f.key" :label="f.label">
+                <Input v-model="macros[f.key]" type="number" inputmode="decimal" min="0" placeholder="0" />
+            </Field>
+        </div>
         <div class="flex flex-col gap-2">
             <div class="flex items-center justify-between gap-2">
                 <span class="min-w-0 flex-1 text-sm font-medium text-fg-muted"

@@ -30,9 +30,12 @@ watch(open, (o) => {
     if (o) pick.value = setDays([], selectable);
 });
 
-const { planned, loading, failed, showSkeleton, retry } = usePlannedDays(offsets);
-const sourcePlanned = computed(() => new Set([...planned.value, ...(props.source?.meals.length ? [from.value] : [])]));
-const result = computed(() => classify(dayTargets(from.value, pick.value.days), [from.value], sourcePlanned.value, mode.value));
+const { planned, hasMeals, mealCount, loading, failed, showSkeleton, retry } = usePlannedDays(offsets);
+const sourceMeals = computed(() => Math.max(mealCount(from.value), props.source?.meals.length ?? 0));
+const withSource = computed(() => new Set([...hasMeals.value, ...(sourceMeals.value ? [from.value] : [])]));
+const result = computed(() =>
+    classify(dayTargets(from.value, pick.value.days), [from.value], { hasMeals: withSource.value, planned: planned.value }, mode.value),
+);
 const changed = computed(() => result.value.pairs.length);
 const summary = computed(() => (loading.value ? "" : copySummary(result.value, pick.value.days.size)));
 
@@ -40,8 +43,10 @@ const title = computed(() => (props.source ? `Copy ${shortDayLabel(props.source.
 const description = computed(() => {
     const s = props.source;
     if (!s) return undefined;
-    const n = s.meals.length;
-    return `${n} ${n === 1 ? "meal" : "meals"} · ${formatInt(s.planned.calories)} kcal`;
+    const n = sourceMeals.value;
+    const meals = `${n} ${n === 1 ? "meal" : "meals"}`;
+    // The day's kcal covers only its unlogged meals, so it shows only when that is all of them.
+    return n === s.meals.length ? `${meals} · ${formatInt(s.planned.calories)} kcal` : meals;
 });
 
 const { submit, pending } = useCopySubmit();
@@ -66,7 +71,7 @@ async function onCopy() {
                     v-model:pick="pick"
                     :sundays="sundays"
                     :kinds="result.kinds"
-                    :planned="planned"
+                    :planned="withSource"
                     :selectable="selectable"
                     :can-show-more="weeksAhead < MAX_WEEKS"
                     @more="weeksAhead = Math.min(MAX_WEEKS, weeksAhead + 4)"

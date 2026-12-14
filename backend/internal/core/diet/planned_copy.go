@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// CopyPair copies the unlogged planned meals of day From onto day To (day offsets, 0 = today,
+// CopyPair copies the planned meals of day From, logged or not, onto day To (day offsets, 0 = today,
 // positive = past).
 type CopyPair struct {
 	From int `json:"from"`
@@ -69,7 +69,7 @@ func CopyPlannedPairs(ctx context.Context, pairs []CopyPair, mode CopyMode) (Cop
 			if _, ok := sources[p.From]; ok {
 				continue
 			}
-			planned, err := unloggedPlannedForOffset(ctx, tx, p.From)
+			planned, err := plannedForOffset(ctx, tx, p.From)
 			if err != nil {
 				return err
 			}
@@ -125,13 +125,19 @@ func CopyPlannedPairs(ctx context.Context, pairs []CopyPair, mode CopyMode) (Cop
 	return res, err
 }
 
-func unloggedPlannedForOffset(ctx context.Context, tx *gorm.DB, offset int) ([]PlannedMeal, error) {
+func plannedForOffset(ctx context.Context, tx *gorm.DB, offset int) ([]PlannedMeal, error) {
 	day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, clock.ZerodTime(offset))
 	if err != nil {
 		return nil, err
 	}
+	return plannedToCopy(ctx, tx, day.ID)
+}
+
+// plannedToCopy includes logged meals: a day that went to plan is the one worth copying. A copy
+// takes the plan, not what a meal logged with changes became.
+func plannedToCopy(ctx context.Context, tx *gorm.DB, dayID uint) ([]PlannedMeal, error) {
 	var planned []PlannedMeal
-	err = ownedTx(ctx, tx).Where("day_id = ? AND logged = ?", day.ID, false).
+	err := ownedTx(ctx, tx).Where("day_id = ?", dayID).
 		Order("display_order ASC, id ASC").
 		Preload("Meal", database.Owned(ctx)).
 		Preload("Meal.Items", database.Owned(ctx)).

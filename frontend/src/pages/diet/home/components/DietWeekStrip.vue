@@ -87,7 +87,7 @@ const months = useMonthPlannedSummaries([0, 1]);
 const coverage = computed(() => {
     const [cur, next] = months.value;
     if (!cur?.data || !next?.data) return null;
-    const c = planCoverage(lastPlannedDay(cur.data, next.data));
+    const c = planCoverage(lastPlannedDay(cur.data.unlogged, next.data.unlogged));
     if (!c) return null;
     if (c.kind === "none") return "Nothing planned ahead";
     if (c.kind === "nextWeekEmpty") return "Nothing planned next week";

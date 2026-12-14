@@ -14,6 +14,7 @@ import type {
     DietLogsTodayResponse,
     LogMealResponse,
     MealResponse,
+    MonthPlannedSummary,
     QuickLogPayload,
     SavedMealDeleteDependentsInfo,
     SavedMealItemPayload,
@@ -58,12 +59,12 @@ export async function getDietLogsToday(
 
 export async function getMonthPlannedSummary(
     monthOffset: number,
-): Promise<number[]> {
-    const response = await api.get<{ planned_counts: number[] }>(
+): Promise<MonthPlannedSummary> {
+    const response = await api.get<{ planned_counts: number[]; meal_counts: number[] }>(
         "/diet/logs/month-planned-summary",
         { params: { monthoffset: monthOffset } },
     );
-    return response.data.planned_counts;
+    return { unlogged: response.data.planned_counts, all: response.data.meal_counts };
 }
 
 /** `dayId` is the diet day row id (`day.ID`); 0 or omitted means today. */

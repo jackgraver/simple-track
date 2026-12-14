@@ -52,19 +52,15 @@ func TestMonthPlannedSummary(t *testing.T) {
 	food := testutil.SeedFood(t, db, "Carrot", testutil.DefaultMacros())
 	meal := testutil.SeedMeal(t, db, "Side", food.ID, 1)
 	testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
-	counts, err := diet.MonthPlannedSummary(ctx, 0)
-	if err != nil || len(counts) == 0 {
-		t.Fatalf("counts %+v err %v", counts, err)
+	eaten := testutil.SeedMeal(t, db, "Eaten", food.ID, 1)
+	testutil.SeedPlannedMeal(t, db, day.ID, eaten.ID, 1, true)
+	unlogged, all, err := diet.MonthPlannedSummary(ctx, 0)
+	if err != nil || len(unlogged) == 0 || len(all) != len(unlogged) {
+		t.Fatalf("unlogged %+v all %+v err %v", unlogged, all, err)
 	}
-	found := false
-	for _, c := range counts {
-		if c > 0 {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("expected planned count in month summary")
+	i := testutil.Today().Day() - 1
+	if unlogged[i] != 1 || all[i] != 2 {
+		t.Fatalf("today: unlogged %d all %d, want 1 and 2", unlogged[i], all[i])
 	}
 }
 
@@ -79,12 +75,12 @@ func TestMonthPlannedSummary_nextMonthFromJan31(t *testing.T) {
 	meal := testutil.SeedMeal(t, db, "Side", food.ID, 1)
 	testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
 
-	counts, err := diet.MonthPlannedSummary(ctx, 1)
+	unlogged, all, err := diet.MonthPlannedSummary(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(counts) != 28 || counts[4] != 1 {
-		t.Fatalf("want February (28 days, 1 planned on the 5th), got %v", counts)
+	if len(unlogged) != 28 || unlogged[4] != 1 || len(all) != 28 || all[4] != 1 {
+		t.Fatalf("want February (28 days, 1 planned on the 5th), got unlogged %v all %v", unlogged, all)
 	}
 
 	_, start, end, month, err := diet.MealPlanMonth(ctx, 1)
