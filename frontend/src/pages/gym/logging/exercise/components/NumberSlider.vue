@@ -28,8 +28,13 @@ const props = withDefaults(
 
 const model = defineModel<number>({ required: true });
 
+const rootEl = ref<HTMLElement | null>(null);
+const bandEl = ref<HTMLElement | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
 const padPx = ref(0);
+// The scroller reaches past the tick band to the component's top and bottom edges, so a swipe that
+// starts on the value or a marker label still moves the slider.
+const reach = ref({ top: 0, bottom: 0 });
 const scrollLeft = ref(0);
 const syncingScroll = ref(false);
 const scrollDrivenUpdate = ref(false);
@@ -162,20 +167,25 @@ const onScrollEnd = () => {
     if (syncTarget !== null) endSync();
 };
 
-const updatePad = () => {
+const updateLayout = () => {
     const el = scrollEl.value;
     if (!el) return;
     padPx.value = Math.max(0, el.clientWidth / 2 - TICK_WIDTH_PX / 2);
+    const root = rootEl.value;
+    const band = bandEl.value;
+    if (!root || !band) return;
+    const top = band.offsetTop;
+    const bottom = Math.max(0, root.clientHeight - top - band.offsetHeight);
+    if (top !== reach.value.top || bottom !== reach.value.bottom) reach.value = { top, bottom };
 };
 
 let resizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
-    updatePad();
-    const el = scrollEl.value;
-    if (el && typeof ResizeObserver !== "undefined") {
-        resizeObserver = new ResizeObserver(updatePad);
-        resizeObserver.observe(el);
+    updateLayout();
+    if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(updateLayout);
+        for (const el of [scrollEl.value, rootEl.value]) if (el) resizeObserver.observe(el);
     }
     nextTick(() => {
         scrollToIndex(valueToIndex(model.value || 0));
@@ -268,7 +278,7 @@ const onTickClick = (index: number) => {
 </script>
 
 <template>
-    <div class="flex flex-col gap-3" data-no-drawer-swipe>
+    <div ref="rootEl" class="relative flex flex-col gap-3" data-no-drawer-swipe>
         <label
             v-if="label.trim()"
             class="text-sm font-medium text-fg-muted"
@@ -287,7 +297,7 @@ const onTickClick = (index: number) => {
                 hasBottomMarkerLabel ? 'pb-4' : '',
             ]"
         >
-            <div class="relative h-13">
+            <div ref="bandEl" class="relative h-13">
                 <div
                     v-for="marker in visibleMarkers"
                     :key="`${marker.index}-${marker.label}-${marker.labelPosition}`"
@@ -341,8 +351,14 @@ const onTickClick = (index: number) => {
                 />
                 <div
                     ref="scrollEl"
-                    class="absolute inset-x-0 -top-5 -bottom-4 flex touch-pan-x pt-5 pb-4 overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    class="absolute inset-x-0 flex touch-pan-x touch-pan-y overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     style="scroll-snap-type: x mandatory; overflow-anchor: none"
+                    :style="{
+                        top: `${-reach.top}px`,
+                        bottom: `${-reach.bottom}px`,
+                        paddingTop: `${reach.top}px`,
+                        paddingBottom: `${reach.bottom}px`,
+                    }"
                     @scroll.passive="onScroll"
                     @scrollend="onScrollEnd"
                     @pointerdown="onUserScrollStart"
