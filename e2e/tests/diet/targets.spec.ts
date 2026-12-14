@@ -170,10 +170,10 @@ test.describe('diet targets: edit and save', { tag: ['@diet'] }, () => {
 test.describe('diet targets: load error', { tag: ['@diet'] }, () => {
   test('a failed load shows the error; Retry brings the page back', async ({ page, e2e }) => {
     // Queries retry twice on 5xx (3 attempts), so a failing load needs 3 faults per request. The page also
-    // fetches the last 7 days (the same endpoint, offsets 1-7) for its intake line, so all 8 requests x
-    // 3 attempts = 24 statements fail, whichever request each one lands on. That drains the fault, so the
+    // fetches the last 7 days (one `/diet/logs/days` request) for its intake line, so 2 requests x 3
+    // attempts = 6 statements fail, whichever request each one lands on. That drains the fault, so the
     // Retry below reaches a healthy database. Skip the backoff after each round of failures.
-    const FAILING = 24;
+    const FAILING = 6;
     await e2e.fault({ table: 'days', op: 'query', times: FAILING });
     let failures = 0; // the target request only: offset=0
     page.on('response', (r) => {
