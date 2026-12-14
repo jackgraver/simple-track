@@ -32,6 +32,7 @@ outside the domain sets (`macro-*`, `chart-*`). Themes swap values, never class 
 | `thumb` | selected segment of a SegmentedControl |
 | `accent` | focus ring, selection, active, links, progress |
 | `success`, `warn`, `danger`, `info` | done or +progress, stale or over target, destructive or error, neutral notice |
+| `warn-fill` | over-target part of a bar; light mode's `warn` is dark enough for text and reads brown as a fill |
 | `*-soft` | tinted background for badges and banners; text on it uses the solid token (`bg-success-soft text-success`) |
 | `rest-wait` / `rest-near` | gym rest clock before 2:00; after it uses `success` |
 | `macro-*`, `chart-1..5`, `chart-grid`, `chart-text` | macros and chart series (via `shared/chart/theme.ts`) |

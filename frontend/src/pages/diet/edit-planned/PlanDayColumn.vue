@@ -78,7 +78,7 @@ const macros = computed(() =>
                 <span class="block h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                     <span
                         class="block h-full rounded-full"
-                        :class="day.status === 'over' ? 'bg-warn' : 'bg-macro-calories'"
+                        :class="day.status === 'over' ? 'bg-warn-fill' : 'bg-macro-calories'"
                         :style="{ width: `${pct(day.planned.calories, day.target.calories || day.planned.calories)}%` }"
                     ></span>
                 </span>

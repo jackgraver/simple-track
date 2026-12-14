@@ -45,10 +45,9 @@ async function logWithChanges() {
     if (props.row.logged) return;
     if (!changed.value) {
         emit("log");
-        emit("done");
         return;
     }
-    await logEdited.mutateAsync({ ...day(), plannedSourceMealId: props.row.planned.meal_id }).then(() => emit("done"), () => {});
+    await logEdited.mutateAsync({ ...day(), plannedSourceMealId: props.row.planned.meal_id }).catch(() => {});
 }
 
 async function changePlanOnly() {
@@ -87,29 +86,32 @@ async function save() {
         </p>
         <div class="flex flex-wrap items-center gap-2">
             <template v-if="!row.logged">
-                <Button size="sm" :loading="logEdited.isPending.value" :disabled="busy || empty" @click="logWithChanges">
+                <Button size="sm" class="min-w-24" :loading="logEdited.isPending.value" :disabled="busy || empty" @click="logWithChanges">
                     {{ changed ? "Log with changes" : "Log" }}
                 </Button>
                 <Button
+                    v-if="changed"
                     size="sm"
                     :loading="updatePlanned.isPending.value"
-                    :disabled="busy || !changed || empty"
+                    :disabled="busy || empty"
                     @click="changePlanOnly"
                 >
                     Change plan only
                 </Button>
             </template>
             <template v-else-if="row.kind !== 'quick'">
-                <Button size="sm" :loading="updateLogged.isPending.value" :disabled="busy || saving || !changed || empty" @click="save">
+                <Button size="sm" class="min-w-24" :loading="updateLogged.isPending.value" :disabled="busy || saving || !changed || empty" @click="save">
                     Save
                 </Button>
-                <Button size="sm" variant="ghost" :disabled="busy || saving" @click="emit('saveAsMeal')">Save as meal</Button>
+                <Button v-if="row.kind === 'unplanned'" size="sm" variant="ghost" :disabled="busy || saving" @click="emit('saveAsMeal')">
+                    Save as meal
+                </Button>
             </template>
             <Button size="sm" variant="ghost" :disabled="busy" @click="emit('more')">
-                {{ row.kind === "quick" ? "Edit" : "More…" }}
+                Edit
             </Button>
             <Button v-if="row.logged" size="sm" variant="danger" class="ml-auto" :disabled="busy" @click="emit('delete')">
-                Delete
+                Unlog
             </Button>
         </div>
     </div>

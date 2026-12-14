@@ -12,7 +12,7 @@ const chickenGrams = (day: { day: { plannedMeals: { meal: { items: { food_id: nu
   day.day.plannedMeals.map((p) => Math.round(p.meal.items.find((i) => i.food_id === 1)!.amount * 100));
 
 test.describe('diet home: edit a meal on the day', { tag: ['@diet'] }, () => {
-  test('Change plan only changes that day only, not the saved meal or another day', async ({ page, api, db, isMobile }) => {
+  test('Change plan only changes that day only, not the saved meal or another day', async ({ page, api, db }) => {
     const today = await planMeal(api, BOWL);
     await api.addPlannedFromSaved(today.savedMealId, -1); // tomorrow
     await page.goto('/diet');
@@ -23,9 +23,8 @@ test.describe('diet home: edit a meal on the day', { tag: ['@diet'] }, () => {
     const saved = waitForApi(page, UPDATE_PLANNED);
     await page.getByRole('button', { name: 'Change plan only' }).click();
     await saved;
-    // The phone closes the row; the desktop panel stays, with nothing left to save.
-    if (isMobile) await expect(page.getByRole('button', { name: 'Change plan only' })).toHaveCount(0);
-    else await expect(page.getByRole('button', { name: 'Change plan only' })).toBeDisabled();
+    // Saved: the amounts match the plan again, so Change plan only is gone.
+    await expect(page.getByRole('button', { name: 'Change plan only' })).toHaveCount(0);
     await expect(logButton(page, BOWL.name)).toBeVisible(); // still planned, not logged
 
     await page.reload();
@@ -46,6 +45,7 @@ test.describe('diet home: edit a meal on the day', { tag: ['@diet'] }, () => {
     await page.getByRole('button', { name: 'Log with changes' }).click();
     await logged;
     await expect(eatenButton(page, BOWL.name)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Unlog', exact: true })).toBeVisible(); // the row stays open, now logged
     await expect(loggedRow(page, BOWL.name)).toHaveAccessibleName(/^Chicken bowl 279 kcal/); // 148.5 + 130
     const day = await api.dietDay(0);
     expect(day.day.loggedMeals.map((l) => l.meal.items.find((i) => i.food_id === 1)!.amount)).toEqual([0.9]);
@@ -75,17 +75,17 @@ test.describe('diet home: edit a meal on the day', { tag: ['@diet'] }, () => {
     await expect(loggedRow(page, BOWL.name)).toHaveAccessibleName(/^Chicken bowl 308 kcal/); // 165 + 143
   });
 
-  test('More… opens the full meal page: editlogged for a planned meal, edit for a logged one', async ({ page, api }) => {
+  test('Edit opens the full meal page: editlogged for a planned meal, edit for a logged one', async ({ page, api }) => {
     const p = await planMeal(api, BOWL);
     await page.goto('/diet');
     await loggedRow(page, BOWL.name).click();
-    await page.getByRole('button', { name: 'More…' }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page).toHaveURL(/\/diet\/log\?.*type=editlogged/);
 
     await api.logPlannedMeal(p.mealId, p.dayId);
     await page.goto('/diet');
     await loggedRow(page, BOWL.name).click();
-    await page.getByRole('button', { name: 'More…' }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page).toHaveURL(/\/diet\/log\?.*type=edit(&|$)/);
   });
 });

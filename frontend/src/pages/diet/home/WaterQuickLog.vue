@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from "vue-router";
-import { List as ListIcon, Plus } from "lucide-vue-next";
+import { List as ListIcon, Pencil, Plus } from "lucide-vue-next";
 import { newClientId } from "~/api/ids";
 import { useDrinkSizePresets } from "~/api/tracking/queries";
 import { useSaveWater } from "~/api/tracking/mutations";
@@ -11,7 +11,8 @@ import { Button, IconButton, Skeleton, useDelayedFlag } from "~/shared/ui";
 import LogWaterDialog from "../components/dialog/LogWaterDialog.vue";
 import WaterLogsDialog from "../components/dialog/WaterLogsDialog.vue";
 
-const props = defineProps<{ dateStr: string; dayLabel: string }>();
+/** compact: two presets and icon buttons for Other and the entries (the desktop water tile). */
+const props = defineProps<{ dateStr: string; dayLabel: string; compact?: boolean }>();
 
 const router = useRouter();
 const { formatVolumeFromOz } = useWaterPrefs();
@@ -46,7 +47,29 @@ function openEntries() {
 </script>
 
 <template>
-    <div class="flex flex-wrap items-center gap-2">
+    <div v-if="compact" class="flex flex-wrap items-center gap-1">
+        <template v-if="isPending">
+            <Skeleton v-for="n in showSkeleton ? 2 : 0" :key="n" shape="block" width="3rem" height="2rem" />
+        </template>
+        <template v-else-if="!isError && (presets ?? []).length">
+            <Button
+                v-for="p in (presets ?? []).slice(0, 2)"
+                :key="p.ID"
+                variant="secondary"
+                size="sm"
+                :aria-label="`Log ${p.name}, ${vol(p.amount_oz)} of water`"
+                @click="logPreset(p)"
+            >
+                +{{ formatVolumeFromOz(p.amount_oz).value }}
+            </Button>
+        </template>
+        <Button v-else-if="!isError" variant="ghost" size="sm" @click="router.push({ name: 'diet-water-presets' })">
+            Add drink sizes
+        </Button>
+        <IconButton size="sm" :label="(presets ?? []).length ? 'Other amount' : 'Log water'" @click="openCustom"><Pencil /></IconButton>
+        <IconButton size="sm" :label="`Water entries for ${dayLabel}`" @click="openEntries"><ListIcon /></IconButton>
+    </div>
+    <div v-else class="flex flex-wrap items-center gap-2">
         <template v-if="isPending">
             <Skeleton v-for="n in showSkeleton ? 3 : 0" :key="n" shape="block" width="5rem" height="2.75rem" />
         </template>

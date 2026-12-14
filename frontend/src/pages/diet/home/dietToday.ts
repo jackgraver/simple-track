@@ -125,3 +125,10 @@ export function kcalAfter(eatenKcal: number, targetKcal: number, meal: Meal): st
     const left = targetKcal - eatenKcal - mealMacros(meal).calories;
     return left >= 0 ? `→ ${formatInt(left)}` : `→ ${formatInt(-left)} over`;
 }
+
+/** What's left of a target, or how far over it; with no target, what's been eaten. */
+export function leftOf(p: Projection): { value: number; word: "left" | "over" | "eaten" } {
+    if (p.noTarget) return { value: p.eaten, word: "eaten" };
+    if (Math.round(p.eaten - p.target) > 0) return { value: p.eaten - p.target, word: "over" };
+    return { value: p.target - p.eaten, word: "left" };
+}

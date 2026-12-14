@@ -118,3 +118,16 @@ export const ClickableWithStart: Story = {
         </List></Card></div>`,
     }),
 };
+
+/** `square`: under a card header the rows don't touch the card's top corners, so they stay square. */
+export const SquareUnderHeader: Story = {
+    render: () => ({
+        components,
+        setup: () => ({ ping: () => {} }),
+        template: `
+        <div class="max-w-xl"><Card padding="none" class="overflow-hidden"><template #header><h2 class="m-0 text-sm font-semibold">Meals</h2></template><List>
+            <ListRow square selected @click="ping">Chicken rice bowl</ListRow>
+            <ListRow square @click="ping">Oats</ListRow>
+        </List></Card></div>`,
+    }),
+};

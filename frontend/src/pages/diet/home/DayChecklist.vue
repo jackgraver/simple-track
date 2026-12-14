@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import { Pencil } from "lucide-vue-next";
-import { Button, Card, EmptyState, List, Section, SkeletonList, useDelayedFlag, useIsDesktop } from "~/shared/ui";
+import { Button, Card, EmptyState, List, SkeletonList, useDelayedFlag, useIsDesktop } from "~/shared/ui";
 import { EDIT_LOGGED_TYPE, EDIT_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { useDietDayMealHandlers } from "../components/useDietDayMealHandlers";
 import type { ChecklistRow as Row } from "./dietToday";
@@ -43,7 +43,7 @@ const selected = computed(
 );
 
 const toGo = computed(() => props.rows.filter((r) => !r.logged).length);
-const title = computed(() => (toGo.value ? `Meals · ${toGo.value} to go` : "Meals"));
+const headingId = useId();
 
 function more(row: Row) {
     void logMeal(row.meal, row.logged ? EDIT_TYPE : EDIT_LOGGED_TYPE);
@@ -77,51 +77,52 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start">
-        <Section :title="title">
-            <template #actions>
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-4">
+        <Card as="section" padding="none" class="overflow-hidden" :aria-labelledby="headingId">
+            <template #header>
+                <h2 :id="headingId" class="m-0 text-base font-semibold text-fg lg:text-sm">
+                    Meals<span v-if="toGo" class="font-normal text-fg-muted"> · {{ toGo }} to go</span>
+                </h2>
                 <Button variant="ghost" size="sm" :to="editPlanRoute">
                     <template #icon-left><Pencil class="size-4" /></template>
                     Edit plan
                 </Button>
             </template>
-            <Card padding="none">
-                <SkeletonList v-if="isPending" :rows="showSkeleton ? 4 : 0" :leading="true" />
-                <EmptyState
-                    v-else-if="rows.length === 0"
-                    title="Nothing planned"
-                    description="Plan meals for this day and tick them off here as you eat."
-                >
-                    <template #action>
-                        <Button variant="secondary" size="sm" :to="editPlanRoute">Plan meals</Button>
-                    </template>
-                </EmptyState>
-                <div v-else ref="listEl" @keydown="onKeydown">
-                    <List>
-                        <ChecklistRow
-                            v-for="r in rows"
-                            :key="r.key"
-                            :row="r"
-                            :open="openKey === r.key"
-                            :is-next="r.key === nextKey"
-                            :after="r.logged ? null : kcalAfter(eatenKcal, targetKcal, r.meal)"
-                            :date-offset="dateOffset"
-                            :day-id="dayId"
-                            :eaten-kcal="eatenKcal"
-                            :target-kcal="targetKcal"
-                            :selectable="isDesktop"
-                            :selected="selected?.key === r.key"
-                            @update:open="openKey = $event ? r.key : null"
-                            @select="select(r)"
-                            @toggle="emit('toggle', r)"
-                            @more="more(r)"
-                            @delete="r.logged && deleteLoggedMeal(r.meal)"
-                            @save-as-meal="saveAsMeal(r.meal)"
-                        />
-                    </List>
-                </div>
-            </Card>
-        </Section>
+            <SkeletonList v-if="isPending" :rows="showSkeleton ? 4 : 0" :leading="true" />
+            <EmptyState
+                v-else-if="rows.length === 0"
+                title="Nothing planned"
+                description="Plan meals for this day and tick them off here as you eat."
+            >
+                <template #action>
+                    <Button variant="secondary" size="sm" :to="editPlanRoute">Plan meals</Button>
+                </template>
+            </EmptyState>
+            <div v-else ref="listEl" @keydown="onKeydown">
+                <List>
+                    <ChecklistRow
+                        v-for="r in rows"
+                        :key="r.key"
+                        :row="r"
+                        :open="openKey === r.key"
+                        :is-next="r.key === nextKey"
+                        :after="r.logged ? null : kcalAfter(eatenKcal, targetKcal, r.meal)"
+                        :date-offset="dateOffset"
+                        :day-id="dayId"
+                        :eaten-kcal="eatenKcal"
+                        :target-kcal="targetKcal"
+                        :selectable="isDesktop"
+                        :selected="selected?.key === r.key"
+                        @update:open="openKey = $event ? r.key : null"
+                        @select="select(r)"
+                        @toggle="emit('toggle', r)"
+                        @more="more(r)"
+                        @delete="r.logged && deleteLoggedMeal(r.meal)"
+                        @save-as-meal="saveAsMeal(r.meal)"
+                    />
+                </List>
+            </div>
+        </Card>
         <MealDetailPanel
             v-if="isDesktop && selected && !isPending"
             :row="selected"

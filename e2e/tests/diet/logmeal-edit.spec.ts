@@ -24,7 +24,7 @@ const DINNER = [
 async function openEdit(page: Page, name: string) {
   await page.goto('/diet');
   await dayRow(page, name).click();
-  await page.getByRole('button', { name: 'More…' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('article').getByRole('heading', { name: 'Edit Logged Meal' })).toBeVisible();
   await expect(qty(page, FOODS.chicken.name)).toHaveValue('100');
 }
@@ -114,7 +114,7 @@ test.describe('diet: edit and log a planned meal', { tag: ['@diet'] }, () => {
     await page.goto('/diet');
     await expect(loggedRegion(page)).toContainText('Plan A');
     await dayRow(page, 'Plan A').click();
-    await page.getByRole('button', { name: 'More…' }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('article').getByRole('heading', { name: 'Log Meal' })).toBeVisible();
     await expect(qty(page, FOODS.chicken.name)).toHaveValue('100');
 

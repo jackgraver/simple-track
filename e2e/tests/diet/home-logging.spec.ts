@@ -169,11 +169,10 @@ test.describe('diet home: log a planned meal', { tag: ['@diet'] }, () => {
   });
 });
 
-test.describe('diet home: delete a logged meal', { tag: ['@diet'] }, () => {
+test.describe('diet home: unlog a meal', { tag: ['@diet'] }, () => {
   async function remove(page: Page, name: string) {
     await loggedRow(page, name).click();
-    await page.getByRole('button', { name: 'Delete', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Delete Logged Meal' }).getByRole('button', { name: 'Confirm' }).click();
+    await page.getByRole('button', { name: 'Unlog', exact: true }).click();
   }
 
   test('a logged planned meal: back to planned; its foods and saved meal survive', async ({ page, api, db }) => {

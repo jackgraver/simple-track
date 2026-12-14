@@ -13,7 +13,7 @@ test.describe('diet home: day navigation', { tag: ['@diet'] }, () => {
     await expect(page.getByText('Nothing planned', { exact: true })).toBeVisible();
     await dayPicker(page, /^Wednesday, January 14/).click();
     await expect(page).toHaveURL(/offset=1/);
-    await expect(page.getByText('Left on Wed, Jan 14')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^Wed(nesday)?,? (Jan(uary)? 14|14 Jan(uary)?)$/ })).toBeVisible();
 
     await page.getByRole('button', { name: 'Quick log', exact: true }).click();
     const dialog = page.getByRole('dialog');

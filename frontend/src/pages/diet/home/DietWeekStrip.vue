@@ -165,12 +165,12 @@ const tileClass = (t: Tile) => [
                         <span class="flex h-1 w-3/4 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                             <span
                                 class="block h-full shrink-0"
-                                :class="t.over ? 'bg-warn' : 'bg-macro-calories'"
+                                :class="t.over ? 'bg-warn-fill' : 'bg-macro-calories'"
                                 :style="{ width: `${t.bar?.eatenWidth ?? 0}%` }"
                             />
                             <span
                                 class="block h-full shrink-0 bg-stripes opacity-70"
-                                :class="t.bar?.projectedOver ? 'bg-warn' : 'bg-macro-calories'"
+                                :class="t.bar?.projectedOver ? 'bg-warn-fill' : 'bg-macro-calories'"
                                 :style="{ width: `${t.bar?.plannedWidth ?? 0}%` }"
                             />
                         </span>

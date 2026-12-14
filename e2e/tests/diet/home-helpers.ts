@@ -69,8 +69,4 @@ export const kcalLeft = (page: Page) => page.locator('p').filter({ hasText: /kca
 export const macro = (page: Page, label: 'Protein' | 'Carbs' | 'Fat') => page.getByRole('progressbar', { name: label, exact: true });
 
 /** A day in the week strip (desktop) or the day switcher (phone), by its long name. */
-export const dayPicker = (page: Page, name: RegExp) =>
-  page
-    .getByRole('list', { name: 'Days this week' })
-    .getByRole('link', { name })
-    .or(page.locator('label', { has: page.getByRole('radio', { name }) }));
+export const dayPicker = (page: Page, name: RegExp) => page.getByRole('list', { name: 'Days this week' }).getByRole('link', { name });

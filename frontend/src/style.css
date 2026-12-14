@@ -39,6 +39,7 @@
     --color-success-soft: color-mix(in oklab, var(--color-success) 16%, transparent);
     --color-warn: hsl(38 92% 55%);
     --color-warn-soft: color-mix(in oklab, var(--color-warn) 16%, transparent);
+    --color-warn-fill: var(--color-warn);
     /* Gym rest clock: danger (red) <1:00, rest-wait (orange) <1:30, rest-near (yellow) <2:00, success after. */
     --color-rest-wait: hsl(24 92% 60%);
     --color-rest-near: hsl(50 95% 55%);
@@ -135,6 +136,7 @@
     --color-success-soft: color-mix(in oklab, var(--color-success) 12%, transparent);
     --color-warn: hsl(28 94% 29%);
     --color-warn-soft: color-mix(in oklab, var(--color-warn) 12%, transparent);
+    --color-warn-fill: hsl(38 92% 50%);
     --color-rest-wait: hsl(22 92% 48%);
     --color-rest-near: hsl(44 96% 40%);
     --color-danger: hsl(0 74% 40%);
@@ -178,6 +180,8 @@
 
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+/* Clears a fixed bottom bar (LogNextBar) when scrolling something into view above it. */
+@utility scroll-mb-bar { scroll-margin-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
 @utility px-safe {
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);

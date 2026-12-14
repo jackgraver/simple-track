@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, useId } from "vue";
+import { computed, nextTick, useId, useTemplateRef, watch } from "vue";
 import { ChevronDown, ChevronRight, Circle, CircleCheck, Dot } from "lucide-vue-next";
 import { isTempId } from "~/api/diet/cache";
 import { Badge, IconButton, ListRow } from "~/shared/ui";
-import { macroLine, mealMacros } from "./dietDay";
+import { formatInt, macroLine, mealMacros } from "./dietDay";
 import type { ChecklistRow } from "./dietToday";
 import MealDayEditor from "./MealDayEditor.vue";
 
@@ -25,18 +25,34 @@ const emit = defineEmits<{ toggle: []; more: []; delete: []; saveAsMeal: []; sel
 
 const open = defineModel<boolean>("open", { default: false });
 const panelId = useId();
-const subtitle = computed(() => macroLine(mealMacros(props.row.meal)));
+const panel = useTemplateRef<HTMLElement>("panel");
+watch(open, async (isOpen) => {
+    if (!isOpen) return;
+    await nextTick();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    panel.value?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+});
+const macros = computed(() => mealMacros(props.row.meal));
+// A fresh editor once the row is logged (or saved): its items are the logged meal's, not the plan's.
+const editorKey = computed(() => `${props.row.key}:${props.row.meal.ID}`);
+const subtitle = computed(() => macroLine(macros.value));
+const pcf = computed(() => `P ${formatInt(macros.value.protein)} · C ${formatInt(macros.value.carbs)} · F ${formatInt(macros.value.fat)}`);
 const pending = computed(() => props.row.logged && isTempId(props.row.log.ID));
 const tag = computed(() => (props.row.kind === "quick" ? "Quick log" : props.row.kind === "unplanned" ? "Unplanned" : null));
+const rowLabel = computed(() =>
+    [`${props.row.meal.name} ${subtitle.value}`, tag.value, props.row.logged ? null : props.after].filter(Boolean).join(", "),
+);
 </script>
 
 <template>
     <ListRow
+        square
         :selected="selectable ? selected : isNext"
         :pending="pending"
         :aria-expanded="selectable ? undefined : open"
         :aria-controls="selectable ? undefined : panelId"
         :data-row-key="row.key"
+        :aria-label="selectable ? rowLabel : undefined"
         @click="selectable ? emit('select') : (open = !open)"
     >
         <template #start>
@@ -54,18 +70,25 @@ const tag = computed(() => (props.row.kind === "quick" ? "Quick log" : props.row
             </span>
         </template>
         <span :class="row.logged ? 'text-fg-muted' : isNext ? 'font-semibold' : 'font-medium'">{{ row.meal.name }}</span>
-        <template #subtitle>{{ subtitle }}</template>
+        <span v-if="selectable && tag" class="ml-2 text-xs text-fg-muted">{{ tag }}</span>
+        <template v-if="!selectable" #subtitle>{{ subtitle }}</template>
         <template #trailing>
-            <Badge v-if="tag">{{ tag }}</Badge>
-            <span v-else-if="!row.logged && after" :class="isNext ? 'text-fg' : ''">{{ after }}</span>
+            <Badge v-if="tag && !selectable">{{ tag }}</Badge>
+            <template v-if="selectable">
+                <span class="w-36 text-xs">{{ pcf }}</span>
+                <span class="w-12 text-right" :class="row.logged ? '' : 'text-fg'">{{ formatInt(macros.calories) }}</span>
+                <span class="w-20 text-right text-xs" :class="isNext ? 'text-fg' : ''">{{ row.logged ? "" : after }}</span>
+            </template>
+            <span v-else-if="!tag && !row.logged && after" :class="isNext ? 'text-fg' : ''">{{ after }}</span>
             <template v-if="!selectable">
                 <ChevronDown v-if="open" class="size-4" aria-hidden="true" />
                 <ChevronRight v-else class="size-4" aria-hidden="true" />
             </template>
         </template>
         <template v-if="open && !selectable" #below>
-            <div :id="panelId">
+            <div :id="panelId" ref="panel" class="scroll-mb-bar">
                 <MealDayEditor
+                    :key="editorKey"
                     :row="row"
                     :date-offset="dateOffset"
                     :day-id="dayId"

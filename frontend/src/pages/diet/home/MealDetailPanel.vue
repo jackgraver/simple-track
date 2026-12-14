@@ -16,6 +16,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ toggle: []; more: []; delete: []; saveAsMeal: [] }>();
 
+// A fresh editor once the row is logged (or saved): its items are the logged meal's, not the plan's.
+const editorKey = computed(() => `${props.row.key}:${props.row.meal.ID}`);
 const subtitle = computed(() => macroLine(mealMacros(props.row.meal)));
 const state = computed(() => {
     if (props.row.kind === "quick") return "Quick log";
@@ -25,7 +27,7 @@ const state = computed(() => {
 </script>
 
 <template>
-    <Card padding="none" class="lg:sticky lg:top-4">
+    <Card padding="none">
         <section :aria-label="`${row.meal.name} details`" class="flex flex-col gap-3 p-4">
             <div class="flex items-start justify-between gap-3">
                 <div class="flex min-w-0 flex-col">
@@ -39,7 +41,7 @@ const state = computed(() => {
                 Un-log
             </Button>
             <MealDayEditor
-                :key="row.key"
+                :key="editorKey"
                 :row="row"
                 :date-offset="dateOffset"
                 :day-id="dayId"

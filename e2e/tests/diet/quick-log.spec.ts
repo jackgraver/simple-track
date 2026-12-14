@@ -69,8 +69,7 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
 
     const deleted = waitForApi(page, DELETE);
     await logged(page, 'Burger').click();
-    await page.getByRole('button', { name: 'Delete', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Remove quick log' }).getByRole('button', { name: 'Confirm' }).click();
+    await page.getByRole('button', { name: 'Unlog', exact: true }).click();
     await expect(logged(page, 'Burger')).toHaveCount(0);
     await deleted;
 

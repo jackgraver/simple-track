@@ -63,18 +63,7 @@ export function useDietDayMealHandlers(getOffset: () => number) {
         });
     };
 
-    const deleteLoggedMeal = async (meal: Meal) => {
-        const name = meal.name.trim();
-        const quick = mealHasQuickEntryFood(meal);
-        const confirmed = await dialogManager.confirm({
-            title: quick ? "Remove quick log" : "Delete Logged Meal",
-            tone: "danger",
-            message: quick
-                ? `Remove “${name}” from today's log? This one-off entry will be discarded.`
-                : `Are you sure you want to delete “${name}”?`,
-        });
-        if (!confirmed) return;
-
+    const deleteLoggedMeal = (meal: Meal) => {
         if (!data.value?.day.ID) {
             toast.push("Cannot delete: day ID not found", "error");
             return;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DayLog, Meal, PlannedMeal } from "~/api/diet/types";
-import { checklistRows, inVisitOrder, kcalAfter, nextPlanned, plannedLeft, projection, projectionValue } from "./dietToday";
+import { checklistRows, inVisitOrder, kcalAfter, leftOf, nextPlanned, plannedLeft, projection, projectionValue } from "./dietToday";
 
 function meal(id: number, kcal = 100, opts: { quick?: boolean; clientId?: string } = {}): Meal {
     return {
@@ -119,5 +119,20 @@ describe("kcalAfter", () => {
         expect(kcalAfter(1000, 2300, meal(1, 290))).toBe("→ 1,010");
         expect(kcalAfter(2200, 2300, meal(1, 220))).toBe("→ 120 over");
         expect(kcalAfter(100, 0, meal(1))).toBeNull();
+    });
+});
+
+describe("leftOf", () => {
+    it("is what's left under the target", () => {
+        expect(leftOf(projection(91, 99, 180))).toEqual({ value: 89, word: "left" });
+    });
+    it("is how far over once eaten passes the target", () => {
+        expect(leftOf(projection(200, 0, 180))).toEqual({ value: 20, word: "over" });
+    });
+    it("rounds a sliver over to 0 left, not 0 over", () => {
+        expect(leftOf(projection(35.2, 0, 35)).word).toBe("left");
+    });
+    it("is what's eaten without a target", () => {
+        expect(leftOf(projection(40, 10, 0))).toEqual({ value: 40, word: "eaten" });
     });
 });
