@@ -71,7 +71,7 @@ services:
             retries: 5
             start_period: 10s
 
-    # j-cicd's pre_swap runs `/app/migrate up` here, in backend's new image (agent config:
+    # j-cicd's pre_swap runs `/app/migrate up` here, in backend's new image (deploy/agent.yaml:
     # service: migrate, image_from: backend), so backend never holds the owner's credentials.
     # It connects as the owner and sets simpletrack_app's password from DATABASE_URL_PRODUCTION.
     migrate:
