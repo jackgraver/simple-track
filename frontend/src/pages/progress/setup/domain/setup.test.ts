@@ -14,10 +14,9 @@ import {
     movedGoalIds,
     PLAN_PRESETS,
     planLabel,
-    phasePreview,
+    phaseStats,
     phaseSpan,
     rateLabel,
-    strengthOutlook,
     suggestTimezone,
     todayIn,
     validateGoal,
@@ -69,22 +68,27 @@ describe('goal-first phase', () => {
         expect(weeksToTarget(null, 175, -1)).toBeNull();
     });
     it('previews the phase', () => {
-        expect(phasePreview('cut', -1, 185, 175)).toEqual(['About 500 kcal/day below maintenance', 'About 10 weeks to 175 lb at this pace']);
-        expect(phasePreview('gain', 0.25, null, null)).toEqual(['About 130 kcal/day above maintenance']);
-        expect(phasePreview('maintain', 0, 180, null)).toEqual(['Hold your current weight']);
-        expect(phasePreview('cut', null, 185, 175)).toEqual([]);
+        const cut = phaseStats({ kind: 'cut', rate: -1, strength: 'hold', trend: 185, target: 175, today: '2026-12-13' });
+        expect(cut.map((x) => [x.id, x.icon, x.value, x.unit ?? null, x.label])).toEqual([
+            ['kcal', 'down', '500', 'kcal/day', 'below maintenance · 1 lb a week'],
+            ['weight', 'target', '185 → 175', 'lb', '10 lb to lose · around Feb 21'],
+            ['strength', 'strength', 'Hold', null, 'if lifts hold, the loss is mostly fat'],
+        ]);
+        const gain = phaseStats({ kind: 'gain', rate: 0.25, strength: 'progress', trend: null, target: null, today: '2026-12-13' });
+        expect(gain[0]).toMatchObject({ icon: 'up', value: '130', label: 'above maintenance · 0.25 lb a week' });
+        expect(gain[1]).toMatchObject({ value: 'No target', label: 'open-ended' });
+        const maintain = phaseStats({ kind: 'maintain', rate: 0, strength: 'hold', trend: 180, target: null, today: '2026-12-13' });
+        expect(maintain.map((x) => x.value)).toEqual(['Maintenance', '180', 'Hold']);
+        expect(phaseStats({ kind: 'cut', rate: null, strength: 'hold', trend: 185, target: 175, today: '2026-12-13' }).map((x) => x.id)).toEqual(['weight', 'strength']);
+    });
+    it('prefers the engine finish estimate for a running phase', () => {
+        const [, weight] = phaseStats({ kind: 'cut', rate: -1, strength: 'hold', trend: 180, target: 175, today: '2026-12-13', finishOn: '2027-01-10' });
+        expect(weight!.label).toBe('5 lb to lose · around Jan 10');
     });
     it('defaults the strength goal by kind', () => {
         expect(defaultStrengthFor('cut')).toBe('hold');
         expect(defaultStrengthFor('gain')).toBe('progress');
         expect(defaultStrengthFor('maintain')).toBe('progress');
-    });
-    it('sets strength expectations', () => {
-        expect(strengthOutlook('cut', 'hold', 2)).toMatch(/your 2 goal lifts to hold until the cut ends/);
-        expect(strengthOutlook('cut', 'accept_loss', 1)).toMatch(/your goal lift to roughly hold/);
-        expect(strengthOutlook('cut', 'progress', 2)).toMatch(/climb slowly at best/);
-        expect(strengthOutlook('gain', 'progress', 2)).toBe('Expect your 2 goal lifts to keep climbing.');
-        expect(strengthOutlook('cut', 'hold', 0)).toBeNull();
     });
 });
 

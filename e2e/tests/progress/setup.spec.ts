@@ -159,11 +159,14 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await target.fill('170');
     await page.getByRole('button', { name: 'Next' }).click();
 
-    await expect(page.getByText('170 lb · 10 lb to lose')).toBeVisible();
+    await expect(page.getByText('Cut plan', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^180 → 170\s*lb$/)).toBeVisible();
+    await expect(page.getByText(/^10 lb to lose/)).toBeVisible();
     await page.getByText('Aggressive', { exact: true }).click();
     await expect(page.getByRole('radio', { name: /^Aggressive/ })).toBeChecked();
-    await expect(page.getByText('About 1,000 kcal/day below maintenance')).toBeVisible();
-    await expect(page.getByText('About 5 weeks to 170 lb at this pace')).toBeVisible();
+    await expect(page.getByText(/^1,000\s*kcal\/day$/)).toBeVisible();
+    await expect(page.getByText('below maintenance · 2 lb a week', { exact: true })).toBeVisible();
+    await expect(page.getByText('Some loss is OK', { exact: true })).toBeVisible();
     const started = waitForApi(page, 'POST /progress/phases');
     await page.getByRole('button', { name: 'Start aggressive cut' }).click();
     await started;

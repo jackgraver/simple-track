@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { activePhase, usePhases } from "~/api/progress/queries";
+import { activePhase, usePhases, useProgressWeek } from "~/api/progress/queries";
 import { useEndPhase, useStartPhase } from "~/api/progress/mutations";
 import type { Phase, PhaseInput } from "~/api/progress/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
-    Badge,
     Button,
     Card,
     EmptyState,
@@ -18,7 +17,19 @@ import {
     useDelayedFlag,
 } from "~/shared/ui";
 import PhaseForm from "./PhaseForm.vue";
-import { defaultStrengthFor, kindLabel, phaseSpan, planLabel, rateLabel, strengthLabel } from "./domain/setup";
+import PhaseStats from "./PhaseStats.vue";
+import {
+    browserTimezone,
+    daysBetween,
+    defaultStrengthFor,
+    kindLabel,
+    phaseSpan,
+    phaseStats,
+    planLabel,
+    rateLabel,
+    strengthLabel,
+    todayIn,
+} from "./domain/setup";
 
 const emit = defineEmits<{ started: [Phase] }>();
 
@@ -34,14 +45,29 @@ const showForm = computed(() => !active.value || formOpen.value);
 
 const nameOf = (p: Phase) => planLabel(p) ?? kindLabel(p.kind);
 const strengthOf = (p: Phase) => strengthLabel(p.strength_goal ?? defaultStrengthFor(p.kind));
-const facts = computed(() => {
+const week = useProgressWeek("current");
+const today = computed(() => todayIn(browserTimezone() ?? "UTC"));
+const activeName = computed(() => (active.value ? nameOf(active.value).toLowerCase() : ""));
+const article = computed(() => (/^[aeiou]/.test(activeName.value) ? "an" : "a"));
+const activeSince = computed(() => {
+    const p = active.value;
+    if (!p) return "";
+    const n = Math.floor(daysBetween(p.started_on, today.value) / 7) + 1;
+    return `${phaseSpan(p)} · week ${n}`;
+});
+const activeStats = computed(() => {
     const p = active.value;
     if (!p) return [];
-    return [
-        { label: "Pace", value: rateLabel(p.target_rate_lbs) },
-        { label: "Target", value: p.target_weight_lbs != null ? `${p.target_weight_lbs} lb` : "None" },
-        { label: "Strength", value: strengthOf(p) },
-    ];
+    const w = week.data.value?.summary.weight;
+    return phaseStats({
+        kind: p.kind,
+        rate: p.target_rate_lbs,
+        strength: p.strength_goal ?? defaultStrengthFor(p.kind),
+        trend: w?.trend_lbs != null ? Math.round(w.trend_lbs * 10) / 10 : null,
+        target: p.target_weight_lbs,
+        today: today.value,
+        finishOn: w?.finish_estimate,
+    });
 });
 
 function pastTitle(p: Phase): string {
@@ -83,22 +109,20 @@ async function endActive() {
         <template v-else>
             <Card v-if="active">
                 <div class="flex flex-col gap-4">
-                    <div class="flex items-center justify-between gap-3">
-                        <div class="flex min-w-0 flex-wrap items-center gap-2">
-                            <Badge tone="accent">{{ nameOf(active) }}</Badge>
-                            <span class="text-sm text-fg-muted">{{ phaseSpan(active) }}</span>
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex min-w-0 flex-col gap-1">
+                            <p class="m-0 text-lg font-semibold text-fg">
+                                Currently on {{ article }}
+                                <span class="rounded-control bg-accent-soft px-2 py-0.5 text-accent">{{ activeName }}</span>
+                            </p>
+                            <span class="text-sm text-fg-muted">{{ activeSince }}</span>
                         </div>
                         <div v-if="!formOpen" class="hidden shrink-0 gap-2 lg:flex">
                             <Button variant="ghost" :loading="end.isPending.value" @click="endActive">End phase</Button>
                             <Button variant="secondary" @click="formOpen = true">Start new phase</Button>
                         </div>
                     </div>
-                    <dl class="m-0 grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-6 gap-y-3 lg:grid-cols-3">
-                        <div v-for="f in facts" :key="f.label" class="flex min-w-0 flex-col gap-0.5">
-                            <dt class="text-xs text-fg-muted">{{ f.label }}</dt>
-                            <dd class="m-0 text-base font-semibold text-fg tabular-nums">{{ f.value }}</dd>
-                        </div>
-                    </dl>
+                    <PhaseStats :stats="activeStats" />
                     <div v-if="!formOpen" class="grid grid-cols-2 gap-2 lg:hidden">
                         <Button variant="ghost" :loading="end.isPending.value" @click="endActive">End phase</Button>
                         <Button variant="secondary" @click="formOpen = true">Start new phase</Button>
@@ -109,15 +133,7 @@ async function endActive() {
                 <EmptyState title="No active phase" />
             </Card>
             <Card v-if="showForm">
-                <div class="flex flex-col gap-4">
-                    <div class="flex flex-col gap-1">
-                        <h3 class="m-0 text-base font-semibold text-fg">{{ active ? "New phase" : "Start a phase" }}</h3>
-                        <p class="m-0 text-sm text-fg-muted">
-                            {{ active ? `Starting one today ends the current ${kindLabel(active.kind).toLowerCase()}.` : "Start from where you want your weight to be." }}
-                        </p>
-                    </div>
-                    <PhaseForm :pending="start.isPending.value" :cancellable="!!active" @submit="submit" @cancel="formOpen = false" />
-                </div>
+                <PhaseForm :pending="start.isPending.value" :cancellable="!!active" @submit="submit" @cancel="formOpen = false" />
             </Card>
             <template v-if="past.length">
                 <h3 class="m-0 mt-2 text-xs font-semibold tracking-wide text-fg-muted uppercase">Past phases</h3>

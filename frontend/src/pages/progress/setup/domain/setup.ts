@@ -44,15 +44,75 @@ export function weeksToTarget(trend: number | null, target: number | null, rate:
     return weeks > 0 ? Math.ceil(weeks) : null;
 }
 
-/** "about 500 kcal/day below maintenance · about 8 weeks to 175 lb" */
-export function phasePreview(kind: PhaseKind, rate: number | null, trend: number | null, target: number | null): string[] {
-    if (kind === 'maintain') return target != null ? [`Hold around ${target} lb`] : ['Hold your current weight'];
-    if (rate == null || rate === 0) return [];
-    const kcal = Math.abs(dailyKcalFor(rate));
-    const lines = [`About ${kcal.toLocaleString('en-US')} kcal/day ${rate < 0 ? 'below' : 'above'} maintenance`];
-    const weeks = weeksToTarget(trend, target, rate);
-    if (weeks != null) lines.push(`About ${weeks} ${weeks === 1 ? 'week' : 'weeks'} to ${target} lb at this pace`);
-    return lines;
+export type StatTone = 'accent' | 'success' | 'info' | 'warn' | 'neutral';
+
+/** One tile of a phase's outlook: an icon, a big value and a line under it. */
+export type PhaseStat = {
+    id: 'kcal' | 'weight' | 'strength';
+    icon: 'down' | 'up' | 'flat' | 'target' | 'strength';
+    tone: StatTone;
+    value: string;
+    unit?: string;
+    label: string;
+};
+
+function addDays(day: Day, n: number): Day {
+    return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+const lb = (n: number) => `${Math.round(n * 10) / 10}`;
+
+export type StatsInput = {
+    kind: PhaseKind;
+    rate: number | null;
+    strength: StrengthGoal;
+    trend: number | null;
+    target: number | null;
+    today: Day;
+    /** The engine's estimate from the actual trend; preferred over the plan's pace when given. */
+    finishOn?: Day | null;
+};
+
+/** The calorie, weight and strength tiles for a phase, planned or running. */
+export function phaseStats(i: StatsInput): PhaseStat[] {
+    const stats: PhaseStat[] = [];
+    if (i.kind === 'maintain') {
+        stats.push({ id: 'kcal', icon: 'flat', tone: 'accent', value: 'Maintenance', label: 'calories stay level' });
+    } else if (i.rate != null && i.rate !== 0) {
+        const kcal = Math.abs(dailyKcalFor(i.rate)).toLocaleString('en-US');
+        const pace = `${Math.round(Math.abs(i.rate) * 100) / 100} lb a week`;
+        stats.push({ id: 'kcal', icon: i.rate < 0 ? 'down' : 'up', tone: 'accent', value: kcal, unit: 'kcal/day', label: `${i.rate < 0 ? 'below' : 'above'} maintenance · ${pace}` });
+    }
+    stats.push(weightStat(i));
+    const g = STRENGTH_GOALS.find((x) => x.value === i.strength);
+    stats.push({ id: 'strength', icon: 'strength', tone: STRENGTH_TONE[i.strength], value: g?.label ?? i.strength, label: strengthNote(i.kind, i.strength) });
+    return stats;
+}
+
+function weightStat(i: StatsInput): PhaseStat {
+    const base = { id: 'weight', icon: 'target', tone: 'neutral', unit: 'lb' } as const;
+    if (i.target == null) {
+        return i.trend != null
+            ? { ...base, value: lb(i.trend), label: i.kind === 'maintain' ? 'hold around here' : 'no target weight' }
+            : { ...base, value: 'No target', unit: undefined, label: 'open-ended' };
+    }
+    if (i.trend == null) return { ...base, value: lb(i.target), label: 'target' };
+    const gap = Math.abs(i.target - i.trend);
+    if (gap < 0.1) return { ...base, value: lb(i.target), label: 'hold around here' };
+    const value = `${lb(i.trend)} → ${lb(i.target)}`;
+    if (i.kind === 'maintain') return { ...base, value, label: 'hold around the target' };
+    const weeks = weeksToTarget(i.trend, i.target, i.rate);
+    const finish = i.finishOn ?? (weeks != null ? addDays(i.today, weeks * 7) : null);
+    const when = finish ? ` · around ${formatDay(finish).replace(/, \d{4}$/, '')}` : '';
+    return { ...base, value, label: `${lb(gap)} lb to ${i.target < i.trend ? 'lose' : 'gain'}${when}` };
+}
+
+const STRENGTH_TONE: Record<StrengthGoal, StatTone> = { progress: 'success', hold: 'info', accept_loss: 'warn' };
+
+function strengthNote(kind: PhaseKind, goal: StrengthGoal): string {
+    if (goal === 'progress') return kind === 'cut' ? 'lifts climb slowly at best' : 'goal lifts keep climbing';
+    if (goal === 'hold') return kind === 'cut' ? 'if lifts hold, the loss is mostly fat' : 'stalls are fine, drops get flagged';
+    return 'lifts can slip about 10%';
 }
 
 export const STRENGTH_GOALS: { value: StrengthGoal; label: string; short: string; hint: string }[] = [
@@ -100,17 +160,6 @@ export function defaultStrengthFor(kind: PhaseKind): StrengthGoal {
 
 export function strengthLabel(goal: StrengthGoal): string {
     return STRENGTH_GOALS.find((g) => g.value === goal)?.label ?? goal;
-}
-
-/** What the strength goal means for the user's goal lifts, or null when there are none. */
-export function strengthOutlook(kind: PhaseKind, goal: StrengthGoal, goalCount: number): string | null {
-    if (goalCount === 0) return null;
-    const lifts = goalCount === 1 ? 'your goal lift' : `your ${goalCount} goal lifts`;
-    if (goal === 'progress') {
-        return kind === 'cut' ? `Expect ${lifts} to climb slowly at best while cutting.` : `Expect ${lifts} to keep climbing.`;
-    }
-    const held = goal === 'hold' ? 'hold' : 'roughly hold';
-    return kind === 'cut' ? `Expect ${lifts} to ${held} until the cut ends. Strength held on a cut means the weight lost is mostly fat.` : `Expect ${lifts} to ${held}.`;
 }
 
 export type PhaseDraft = { kind: PhaseKind; rate: number | null; targetWeight: number | null };
