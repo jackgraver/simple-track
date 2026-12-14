@@ -13,7 +13,8 @@ import {
   setReps,
   setRow,
   setsList,
-  tapRuler,
+  tapSlider,
+  wheelRuler,
 } from './logger';
 
 // Seed: "Legs" is today's plan (the epoch is a Thursday), Back Squat is exercise 9. Weight starts
@@ -38,11 +39,42 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
   test('ruler: tapping a tick beside the centre line sets reps, and Log saves it', async ({ page }) => {
     await open(page);
     await setReps(page, 5);
-    await tapRuler(repsSlider(page), 3);
+    await tapSlider(repsSlider(page), 3);
     await expectReps(page, 8);
     await scrollSettled(page);
     await logButton(page, 1).click();
     await expect(setRow(page, 1)).toContainText('× 8');
+  });
+
+  test('ruler: a tap beside the big number leaves reps alone', async ({ page }) => {
+    await open(page);
+    await setReps(page, 5);
+    await tapSlider(repsSlider(page), -3, 'top');
+    await tapSlider(repsSlider(page), 3, 'top');
+    await scrollSettled(page);
+    await expectReps(page, 5);
+  });
+
+  test('ruler: scrolling it commits the tick it snaps to, and Log saves it', async ({ page }) => {
+    await open(page);
+    await setReps(page, 5);
+    await wheelRuler(repsSlider(page), 4);
+    await scrollSettled(page);
+    await expectReps(page, 9);
+    await logButton(page, 1).click();
+    await expect(setRow(page, 1)).toContainText('× 9');
+  });
+
+  test('ruler: the pill for an off-screen marker jumps to it', async ({ page }) => {
+    await open(page);
+    await setReps(page, 40); // the seeded squat's rollover is 12, far off to the left
+    const pill = repsSlider(page).getByText('‹ Rollover 12');
+    const box = await pill.boundingBox();
+    if (!box) throw new Error('marker pill not visible');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expectReps(page, 12);
+    await scrollSettled(page);
+    await expect(pill).toBeHidden();
   });
 
   test('edit: changing a saved set persists', async ({ page, api }) => {

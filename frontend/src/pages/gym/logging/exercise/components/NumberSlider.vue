@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-const TICK_WIDTH_PX = 32;
+import { computed, onMounted, onUnmounted, ref, useId, watch } from "vue";
+import NumberSliderRuler, { TICK_WIDTH_PX, type RulerTick } from "./NumberSliderRuler.vue";
 const SYNC_FALLBACK_MS = 1000;
 const COMMIT_AFTER_IDLE_MS = 150;
 const DRAG_THRESHOLD_PX = 4;
+const TAP_SLOP_PX = 12;
 
 export type NumberSliderMarker = {
     value: number;
@@ -31,7 +32,7 @@ const model = defineModel<number>({ required: true });
 const rootEl = ref<HTMLElement | null>(null);
 const bandEl = ref<HTMLElement | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
-const sidePadPx = ref(0);
+const viewWidth = ref(0);
 const reach = ref({ top: 0, bottom: 0 });
 const dragging = ref(false);
 
@@ -64,14 +65,6 @@ const displayValue = computed(() => {
     return formatValue(valueToIndex(value) === liveIndex.value ? value : liveValue.value);
 });
 
-const tickClass = (value: number, index: number) => {
-    const marker = markerAt.value.get(index);
-    if (marker) return [marker.textClass, marker.tickClass, "font-medium before:bottom-6.25 before:h-5 before:w-1"];
-    return isMajorTick(value, index)
-        ? "text-fg-subtle before:bottom-4.5 before:h-6 before:w-px before:bg-line-strong"
-        : "before:bottom-4.5 before:h-4 before:w-px before:bg-line-strong";
-};
-
 const isMajorTick = (value: number, index: number) => {
     if (props.integerOnly) return index % 5 === 0;
     if (step.value >= 2.5) return value % 10 === 0;
@@ -96,33 +89,40 @@ const placedMarkers = computed(() =>
         }),
 );
 
-// The first marker on a tick colours it.
-const markerAt = computed(() => {
-    const byIndex = new Map<number, PlacedMarker>();
-    for (const m of placedMarkers.value) if (!byIndex.has(m.index)) byIndex.set(m.index, m);
-    return byIndex;
+const rulerTicks = computed((): RulerTick[] => {
+    const markerAt = new Map<number, PlacedMarker>();
+    // The first marker on a tick colours it.
+    for (const m of placedMarkers.value) if (!markerAt.has(m.index)) markerAt.set(m.index, m);
+    return tickValues.value.map((value, index) => {
+        const marker = markerAt.get(index);
+        if (marker) {
+            return {
+                text: formatValue(value),
+                class: [marker.textClass, marker.tickClass, "font-medium before:bottom-6.25 before:h-5 before:w-1"],
+            };
+        }
+        return isMajorTick(value, index)
+            ? { text: formatValue(value), class: "text-fg-subtle before:bottom-4.5 before:h-6 before:w-px before:bg-line-strong" }
+            : { text: "", class: "before:bottom-4.5 before:h-4 before:w-px before:bg-line-strong" };
+    });
 });
 
 const labelledMarkers = computed(() => placedMarkers.value.filter((m) => m.label));
 const markersDescription = computed(() => labelledMarkers.value.map((m) => `${m.label} ${m.value}`).join(", "));
-const descriptionId = `number-slider-markers-${Math.random().toString(36).slice(2)}`;
+const descriptionId = useId();
 
 // A labelled marker scrolled out of view gets a pill at that edge. Follows liveIndex, which only changes
 // per tick crossed, so this costs nothing per scroll frame.
 const offscreenMarkers = computed(() => {
-    const halfViewTicks = (sidePadPx.value + TICK_WIDTH_PX / 2) / TICK_WIDTH_PX;
+    const halfViewTicks = viewWidth.value / 2 / TICK_WIDTH_PX;
     return {
         left: labelledMarkers.value.filter((m) => m.index < liveIndex.value - halfViewTicks),
         right: labelledMarkers.value.filter((m) => m.index > liveIndex.value + halfViewTicks),
     };
 });
-const edgePillEls = new Map<PlacedMarker, HTMLElement>();
-const setEdgePill = (m: PlacedMarker) => (el: unknown) => {
-    if (el instanceof HTMLElement) edgePillEls.set(m, el);
-    else edgePillEls.delete(m);
-};
 
 let commitPending = false;
+let fingerDown = false;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 const commit = () => {
@@ -132,10 +132,14 @@ const commit = () => {
     if (liveValue.value !== model.value) model.value = liveValue.value;
 };
 
+// iOS may not fire `scrollend`, so a pause in scroll events commits; a finger that rests on the strip
+// mid-swipe is not a pause.
 const commitWhenIdle = () => {
     commitPending = true;
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(commit, COMMIT_AFTER_IDLE_MS);
+    idleTimer = setTimeout(() => {
+        if (!fingerDown) commit();
+    }, COMMIT_AFTER_IDLE_MS);
 };
 
 // While we scroll the strip ourselves, scroll events must not move the value: a smooth scroll passes
@@ -149,12 +153,25 @@ const endSync = () => {
     clearTimeout(syncTimer);
 };
 
+const onTouchStart = () => {
+    fingerDown = true;
+    endSync();
+};
+
+const onTouchEnd = (e: TouchEvent) => {
+    fingerDown = e.touches.length > 0;
+    if (!fingerDown && commitPending) commitWhenIdle();
+};
+
+// The centre line sits over tick i at scrollLeft i * TICK_WIDTH_PX, whatever the strip's width.
+const scrollLeftFor = (el: HTMLElement, index: number) =>
+    Math.min(index * TICK_WIDTH_PX, Math.max(0, el.scrollWidth - el.clientWidth));
 const indexAtScroll = (el: HTMLElement) => clampIndex(Math.round(el.scrollLeft / TICK_WIDTH_PX));
 
 const scrollToIndex = (index: number, smooth = false) => {
     const el = scrollEl.value;
     if (!el) return;
-    const target = Math.min(index * TICK_WIDTH_PX, Math.max(0, el.scrollWidth - el.clientWidth));
+    const target = scrollLeftFor(el, index);
     if (Math.abs(el.scrollLeft - target) < 1) return;
     clearTimeout(syncTimer);
     syncTarget = target;
@@ -169,11 +186,10 @@ const scrollToIndex = (index: number, smooth = false) => {
 const onPointerDownAnywhere = (e: PointerEvent) => {
     const el = scrollEl.value;
     if (!commitPending || !el || el.contains(e.target as Node)) return;
-    const target = Math.min(liveIndex.value * TICK_WIDTH_PX, Math.max(0, el.scrollWidth - el.clientWidth));
     clearTimeout(syncTimer);
-    syncTarget = target;
+    syncTarget = scrollLeftFor(el, liveIndex.value);
     el.style.overflowX = "hidden";
-    el.scrollLeft = target;
+    el.scrollLeft = syncTarget;
     requestAnimationFrame(() => {
         el.style.overflowX = "";
         endSync();
@@ -203,7 +219,7 @@ const onScroll = () => {
 
 const onScrollEnd = () => {
     endSync();
-    if (!dragging.value) commit();
+    if (!dragging.value && !fingerDown) commit();
 };
 
 const onRangeInput = (e: Event) => {
@@ -244,31 +260,35 @@ const onPointerUp = () => {
     selectIndex(indexAtScroll(el));
 };
 
+const withinSlop = (r: DOMRect, x: number, y: number) =>
+    x >= r.left - TAP_SLOP_PX && x <= r.right + TAP_SLOP_PX && y >= r.top - TAP_SLOP_PX && y <= r.bottom + TAP_SLOP_PX;
+
+// The strip covers the whole slider so a swipe can start anywhere on it, but only a tap on the ruler
+// or an edge pill (which sit under the strip) picks a value.
 const onStripClick = (e: MouseEvent) => {
     if (swallowClick) {
         swallowClick = false;
         return;
     }
     const el = scrollEl.value;
-    if (!el) return;
-    // The edge pills sit under the scroller (pointer-events-none) so a swipe that starts on one still
-    // moves the ruler; a tap on one jumps to its marker.
-    const hit = [...edgePillEls].find(([, pill]) => {
-        const r = pill.getBoundingClientRect();
-        return e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8;
-    })?.[0];
-    if (hit) return selectIndex(hit.index);
-    const contentX = e.clientX - el.getBoundingClientRect().left + el.scrollLeft;
-    selectIndex(clampIndex(Math.round((contentX - sidePadPx.value - TICK_WIDTH_PX / 2) / TICK_WIDTH_PX)));
+    const band = bandEl.value;
+    if (!el || !band) return;
+    const pill = [...band.querySelectorAll<HTMLElement>("[data-marker-index]")].find((p) =>
+        withinSlop(p.getBoundingClientRect(), e.clientX, e.clientY),
+    );
+    if (pill) return selectIndex(Number(pill.dataset.markerIndex));
+    if (!withinSlop(band.getBoundingClientRect(), e.clientX, e.clientY)) return;
+    const centreOffset = e.clientX - el.getBoundingClientRect().left - el.clientWidth / 2;
+    selectIndex(clampIndex(Math.round((el.scrollLeft + centreOffset) / TICK_WIDTH_PX)));
 };
 
 // The scroller reaches past the tick band to the component's top and bottom edges, so a swipe that
-// starts on the value or a marker label still moves the slider.
+// starts on the value or the hint still moves the slider.
 const updateLayout = () => {
     const root = rootEl.value;
     const band = bandEl.value;
     if (!root || !band) return;
-    sidePadPx.value = Math.max(0, root.clientWidth / 2 - TICK_WIDTH_PX / 2);
+    viewWidth.value = band.clientWidth;
     const top = band.offsetTop;
     const bottom = Math.max(0, root.clientHeight - top - band.offsetHeight);
     if (top !== reach.value.top || bottom !== reach.value.bottom) reach.value = { top, bottom };
@@ -288,7 +308,7 @@ onMounted(() => {
         resizeObserver.observe(rootEl.value);
     }
     document.addEventListener("pointerdown", onPointerDownAnywhere, true);
-    nextTick(showModelValue);
+    showModelValue();
 });
 
 onUnmounted(() => {
@@ -299,15 +319,17 @@ onUnmounted(() => {
     clearTimeout(idleTimer);
 });
 
-// A new side pad or range leaves the strip on a different tick than the model: re-pin it. The strip has
-// `overflow-anchor: none` and the pads `transition-none`, or the browser shifts scrollLeft as the pad
-// grows (the reduced-motion rule's 1ms transition did this on load) and snapping lands on a wrong tick.
-watch([sidePadPx, () => props.min, () => props.max, () => props.step], () => nextTick(showModelValue));
+// A new range puts the model on a different tick index: re-pin the strip (after the ruler re-renders).
+watch([() => props.min, () => props.max, step], showModelValue, { flush: "post" });
 
-watch(model, (value) => {
-    if (commitPending || dragging.value || valueToIndex(value || 0) === liveIndex.value) return;
-    nextTick(showModelValue);
-});
+watch(
+    model,
+    (value) => {
+        if (commitPending || dragging.value || valueToIndex(value || 0) === liveIndex.value) return;
+        showModelValue();
+    },
+    { flush: "post" },
+);
 </script>
 
 <template>
@@ -349,7 +371,7 @@ watch(model, (value) => {
                     <span
                         v-for="m in offscreenMarkers[side]"
                         :key="m.index + m.label"
-                        :ref="setEdgePill(m)"
+                        :data-marker-index="m.index"
                         class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs leading-none font-medium whitespace-nowrap tabular-nums"
                         :class="m.textClass"
                         >{{ side === "left" ? `‹ ${m.label} ${m.value}` : `${m.label} ${m.value} ›` }}</span
@@ -357,10 +379,10 @@ watch(model, (value) => {
                 </div>
                 <div
                     ref="scrollEl"
-                    class="absolute inset-x-0 cursor-pointer touch-pan-x touch-pan-y overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none select-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    tabindex="-1"
+                    class="absolute inset-x-0 cursor-pointer touch-pan-x touch-pan-y overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none select-none [overflow-anchor:none] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     :class="dragging ? 'cursor-grabbing snap-none' : 'snap-x snap-mandatory'"
                     :style="{
-                        overflowAnchor: 'none',
                         top: `${-reach.top}px`,
                         bottom: `${-reach.bottom}px`,
                         paddingTop: `${reach.top}px`,
@@ -369,26 +391,16 @@ watch(model, (value) => {
                     @scroll.passive="onScroll"
                     @scrollend="onScrollEnd"
                     @wheel.passive="endSync"
-                    @touchstart.passive="endSync"
+                    @touchstart.passive="onTouchStart"
+                    @touchend.passive="onTouchEnd"
+                    @touchcancel.passive="onTouchEnd"
                     @pointerdown="onPointerDown"
                     @pointermove="onPointerMove"
                     @pointerup="onPointerUp"
                     @pointercancel="onPointerUp"
                     @click="onStripClick"
                 >
-                    <!-- v-memo: the ticks never depend on the value, so scrolling re-renders only the number. -->
-                    <div v-memo="[tickValues, markerAt, sidePadPx]" class="flex h-full w-max">
-                        <div class="shrink-0 transition-none" :style="{ width: `${sidePadPx}px` }" />
-                        <span
-                            v-for="(tick, index) in tickValues"
-                            :key="index"
-                            class="relative flex shrink-0 snap-center items-end justify-center text-2xs leading-3.5 tabular-nums before:absolute before:left-1/2 before:-translate-x-1/2 before:rounded-full"
-                            :class="tickClass(tick, index)"
-                            :style="{ width: `${TICK_WIDTH_PX}px` }"
-                            >{{ markerAt.has(index) || isMajorTick(tick, index) ? formatValue(tick) : "" }}</span
-                        >
-                        <div class="shrink-0 transition-none" :style="{ width: `${sidePadPx}px` }" />
-                    </div>
+                    <NumberSliderRuler :ticks="rulerTicks" />
                 </div>
             </div>
         </div>

@@ -57,14 +57,29 @@ export async function pickSliderValue(page: Page, scope: Locator, value: number 
   await expect(slider).toHaveValue(String(value));
 }
 
-/**
- * Tap the drawn ruler `ticks` ticks right of the centre line (left if negative), as a finger would: on
- * the tick numbers along its bottom edge, clear of the marker pills at the top corners.
- */
-export async function tapRuler(scope: Locator, ticks: number) {
+const sliderBox = async (scope: Locator) => {
   const box = await scope.locator('[data-no-drawer-swipe]').boundingBox();
   if (!box) throw new Error('slider not visible');
-  await scope.page().mouse.click(box.x + box.width / 2 + ticks * 32, box.y + box.height - 8);
+  return box;
+};
+
+/**
+ * Tap the slider `ticks` ticks right of the centre line (left if negative), as a finger would. `ruler`
+ * taps the tick numbers along its bottom edge, clear of the marker pills at the top corners; `top`
+ * taps the value row, which moves the ruler on a swipe but must not pick a tick on a tap.
+ */
+export async function tapSlider(scope: Locator, ticks: number, at: 'ruler' | 'top' = 'ruler') {
+  const box = await sliderBox(scope);
+  const y = at === 'ruler' ? box.y + box.height - 8 : box.y + 8;
+  await scope.page().mouse.click(box.x + box.width / 2 + ticks * 32, y);
+}
+
+/** Scroll the ruler `ticks` ticks with a horizontal wheel, the native scroll path a swipe takes. */
+export async function wheelRuler(scope: Locator, ticks: number) {
+  const box = await sliderBox(scope);
+  const mouse = scope.page().mouse;
+  await mouse.move(box.x + box.width / 2, box.y + box.height - 8);
+  await mouse.wheel(ticks * 32, 0);
 }
 
 export const repsSlider = (page: Page) => page.getByRole('region', { name: 'Reps' });
