@@ -116,6 +116,20 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await expect(log).toBeInViewport({ ratio: 1 });
   });
 
+  test('header: history shows last session set by set, Back returns to the workout', async ({ page, api }) => {
+    await api.logSet({ exerciseId: SQUAT, reps: 8, weight: 100, date: LAST_WEEK });
+    await api.logSet({ exerciseId: SQUAT, reps: 6, weight: 105, date: LAST_WEEK });
+    await open(page);
+    await page.getByRole('button', { name: 'Exercise history' }).click();
+    const lastTime = page.getByRole('dialog').getByRole('region', { name: 'Last time' });
+    await expect(lastTime.getByRole('listitem')).toHaveText(['Set 1100 × 8', 'Set 2105 × 6']);
+    await page.getByRole('dialog').getByRole('button', { name: 'Show progression' }).click();
+    await expect(page.getByRole('dialog').getByRole('group', { name: 'Range' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(/\/gym\/logging(\?|$)/);
+  });
+
   test('dropped response: the retry does not duplicate the set', async ({ page, e2e, db }) => {
     await open(page);
     await setReps(page, 8);
