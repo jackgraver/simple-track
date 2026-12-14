@@ -45,8 +45,8 @@ const description = computed(() => {
     if (!s) return undefined;
     const n = sourceMeals.value;
     const meals = `${n} ${n === 1 ? "meal" : "meals"}`;
-    // The day's kcal covers only its unlogged meals, so it shows only when that is all of them.
-    return n === s.meals.length ? `${meals} · ${formatInt(s.planned.calories)} kcal` : meals;
+    // The day's kcal also counts meals logged without a plan, which a copy leaves out.
+    return n === s.meals.length + s.logged.length ? `${meals} · ${formatInt(s.planned.calories)} kcal` : meals;
 });
 
 const { submit, pending } = useCopySubmit();
