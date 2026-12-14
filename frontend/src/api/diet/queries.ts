@@ -167,8 +167,10 @@ export function useSavedMeal(id: MaybeRefOrGetter<number | null>) {
 
 
 /** Month planned summaries for several months (e.g. the span a copy would cover). */
-export function useMonthPlannedSummaries(monthOffsets: MaybeRefOrGetter<number[]>) {
+export function useMonthPlannedSummaries(monthOffsets: MaybeRefOrGetter<number[]>, enabled: MaybeRefOrGetter<boolean> = true) {
     return useQueries({
-        queries: computed(() => toValue(monthOffsets).map((m) => dietQueries.monthPlannedSummary(m))),
+        queries: computed(() =>
+            toValue(monthOffsets).map((m) => ({ ...dietQueries.monthPlannedSummary(m), enabled: toValue(enabled) })),
+        ),
     });
 }

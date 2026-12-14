@@ -39,6 +39,8 @@ export type PlanDay = DietWeekDay & {
     status: PlanStatus;
     /** Planned kcal as a share of the target, 0–100 for the bar. */
     fill: number;
+    /** Has meals a copy takes: still planned, or logged from the plan (quick logs aren't copied). */
+    copyable: boolean;
 };
 
 const ZERO: Macros = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
@@ -117,6 +119,7 @@ export function buildPlanDay(day: DietWeekDay, data: DietLogsTodayResponse | und
         loggedKcal: data?.totalCalories ?? 0,
         status: planStatus(planned.calories, target.calories, count),
         fill: target.calories > 0 ? Math.min(100, (planned.calories / target.calories) * 100) : count ? 100 : 0,
+        copyable: meals.length > 0 || (data?.day.loggedMeals ?? []).some((l) => l.planned_meal_id != null),
     };
 }
 
