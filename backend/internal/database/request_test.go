@@ -1,15 +1,18 @@
 package database
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -327,5 +330,32 @@ func TestMiddleware_failedCommitAnswers500(t *testing.T) {
 	}
 	if countNotes(t, db) != 0 {
 		t.Fatal("note kept although the commit failed")
+	}
+}
+
+// A client that disconnects mid-query cancels the request context; database/sql then rolls the
+// transaction back by itself, so the middleware's own rollback fails and must not be logged.
+func TestMiddleware_clientGoneIsNotARollbackError(t *testing.T) {
+	db := pgDB(t)
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(Middleware(db))
+	var queryErr error
+	r.GET("/x", func(c *gin.Context) {
+		queryErr = From(c).Exec("SELECT pg_sleep(5)").Error
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "x"})
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(200*time.Millisecond, cancel)
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil).WithContext(ctx))
+	if !errors.Is(queryErr, context.Canceled) {
+		t.Fatalf("query err %v, want context.Canceled", queryErr)
+	}
+	if strings.Contains(buf.String(), "rollback_failed") {
+		t.Fatalf("logged a rollback failure for a client that went away: %s", buf.String())
 	}
 }

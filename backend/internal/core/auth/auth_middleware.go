@@ -194,11 +194,15 @@ func setRequestUser(c *gin.Context, user models.User) bool {
 }
 
 func rejectSession(c *gin.Context, reason error) {
-	if errors.Is(reason, ErrInvalidToken) {
+	switch {
+	case logx.ClientGone(c.Request.Context()):
+		logx.From(c).Info("client gone", "event", "http.client_gone", "route", routePattern(c), "err", reason)
+		c.Status(logx.StatusClientClosed)
+	case errors.Is(reason, ErrInvalidToken):
 		logx.EventFrom(c).Step("auth.session_rejected")
 		logx.From(c).Warn("session rejected", "event", "auth.session_rejected", "route", routePattern(c), "err", reason)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired session"})
-	} else {
+	default:
 		// A database or config error is not the client's fault and must not sign them out.
 		logx.EventFrom(c).Step("auth.session_unverifiable")
 		logx.From(c).Error("could not verify session", "event", "auth.session_unverifiable", "route", routePattern(c), "err", reason)
