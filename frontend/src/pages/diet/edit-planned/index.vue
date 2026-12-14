@@ -67,6 +67,7 @@ import {
     buildPlanDay,
     formatWeekSummary,
     shortDayLabel,
+    sumMacros,
     weekRangeLabel,
     weekSummary,
     type PlanDay,
@@ -301,7 +302,7 @@ async function clear(day: PlanDay) {
     const n = day.meals.length;
     const ok = await dialogManager.confirm({
         title: `Clear ${shortDayLabel(day.date)}?`,
-        message: `Removes ${n} planned ${n === 1 ? "meal" : "meals"} (${formatInt(day.planned.calories)} kcal). Logged meals stay.`,
+        message: `Removes ${n} planned ${n === 1 ? "meal" : "meals"} (${formatInt(sumMacros(day.meals.map((m) => m.macros)).calories)} kcal). Logged meals stay.`,
         confirmText: "Clear day",
         cancelText: "Cancel",
         tone: "danger",
@@ -376,7 +377,7 @@ function onCopyTo(day: PlanDay) {
                 <template v-else>
                     <Button
                         size="sm"
-                        :disabled="!selectedDay.meals.length"
+                        :disabled="!selectedDay.meals.length && !weekHasMeals.has(selectedDay.offset)"
                         @click="onCopyTo(selectedDay)"
                     >
                         <template #icon-left><Copy class="size-4" /></template>
@@ -457,7 +458,7 @@ function onCopyTo(day: PlanDay) {
                     </Button>
                     <Button
                         size="sm"
-                        :disabled="!selectedDay.meals.length"
+                        :disabled="!selectedDay.meals.length && !weekHasMeals.has(selectedDay.offset)"
                         @click="onCopyTo(selectedDay)"
                     >
                         <template #icon-left><Copy class="size-4" /></template>

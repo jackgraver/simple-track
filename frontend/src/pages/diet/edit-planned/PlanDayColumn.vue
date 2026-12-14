@@ -5,7 +5,7 @@ import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import CountUp from "~/pages/diet/components/macrobar/CountUp.vue";
 import PlanDivider from "./PlanDivider.vue";
 import { Button, Sortable, SortableItem } from "~/shared/ui";
-import { runningTotals, shortDayLabel, weekdayShort, type DayWorkout, type PlanDay } from "./domain/planWeek";
+import { runningTotals, shortDayLabel, sumMacros, weekdayShort, type DayWorkout, type PlanDay } from "./domain/planWeek";
 
 const props = defineProps<{
     day: PlanDay;
@@ -39,7 +39,11 @@ const label = computed(() => shortDayLabel(props.day.date));
 /** A past day whose routine wasn't logged. */
 const missedWorkout = computed(() => !!props.workout?.names && props.day.isPast && !props.workout.trained);
 const canCopyPrevious = computed(
-    () => !props.day.meals.length && !!props.previous && (props.previous.meals.length > 0 || props.previousHasMeals),
+    () =>
+        !props.day.meals.length &&
+        !props.day.logged.length &&
+        !!props.previous &&
+        (props.previous.meals.length > 0 || props.previousHasMeals),
 );
 
 const pct = (value: number, target: number) => (target > 0 ? Math.min(100, (value / target) * 100) : 0);
@@ -48,7 +52,7 @@ const MACROS = [
     { key: "carbs", short: "C", cls: "text-macro-carbs", bar: "bg-macro-carbs", align: "items-center text-center" },
     { key: "fat", short: "F", cls: "text-macro-fat", bar: "bg-macro-fat", align: "items-end text-right" },
 ] as const;
-const running = computed(() => runningTotals(props.day.meals));
+const running = computed(() => runningTotals(props.day.meals, sumMacros(props.day.logged.map((m) => m.macros))));
 const macros = computed(() =>
     MACROS.map((m) => ({ ...m, value: props.day.planned[m.key], fill: pct(props.day.planned[m.key], props.day.target[m.key]) })),
 );
@@ -109,7 +113,27 @@ const macros = computed(() =>
             </Button>
         </h3>
 
-        <PlanDivider v-if="day.meals.length" as="h4" class="px-1 text-2xs font-semibold tracking-wide text-fg-muted uppercase">Meals</PlanDivider>
+        <template v-if="day.logged.length">
+            <PlanDivider as="h4" class="px-1 text-2xs font-semibold tracking-wide text-fg-muted uppercase">Logged</PlanDivider>
+            <ul class="m-0 flex list-none flex-col gap-0.5 p-0" :aria-label="`${label} logged meals`">
+                <li
+                    v-for="meal in day.logged"
+                    :key="meal.id"
+                    class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-1.5 rounded-control px-1.5 py-1"
+                >
+                    <span class="flex min-w-0 items-baseline gap-1 text-sm break-words text-fg-muted lg:text-xs"
+                        ><Check class="size-3 shrink-0 self-center text-success" aria-hidden="true" /><span class="line-clamp-2">{{ meal.name }}</span></span
+                    >
+                    <span class="text-2xs text-fg-muted tabular-nums"
+                        >{{ formatInt(meal.macros.calories) }}<span class="lg:max-2xl:sr-only"> kcal</span></span
+                    >
+                </li>
+            </ul>
+        </template>
+
+        <PlanDivider v-if="day.meals.length" as="h4" class="px-1 text-2xs font-semibold tracking-wide text-fg-muted uppercase">{{
+            day.logged.length ? "Still planned" : "Meals"
+        }}</PlanDivider>
         <Sortable v-if="day.meals.length" @reorder="(from, to) => emit('reorder', from, to)">
             <ol class="m-0 flex list-none flex-col gap-0.5 p-0 lg:min-h-0 lg:overflow-y-auto" :aria-label="`${label} meals`">
                 <SortableItem

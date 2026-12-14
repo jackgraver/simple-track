@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Trash2 } from "lucide-vue-next";
+import { Check, Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
 import MacroBar from "~/pages/diet/components/macrobar/MacroBar.vue";
 import type { MacroBarNutrientType } from "~/pages/diet/components/macrobar/useMacroBarStyling";
@@ -14,6 +14,7 @@ import {
     runningTotals,
     sameSequenceDays,
     shortDayLabel,
+    sumMacros,
     weekdayShort,
     type DayWorkout,
     type PlanDay,
@@ -37,10 +38,11 @@ const emit = defineEmits<{
 
 const TILES = ["calories", "protein", "carbs", "fat", "fiber"] as const satisfies readonly MacroBarNutrientType[];
 
-const running = computed(() => runningTotals(props.day.meals));
+const all = computed(() => [...props.day.logged, ...props.day.meals]);
+const running = computed(() => runningTotals(props.day.meals, sumMacros(props.day.logged.map((m) => m.macros))));
 const split = computed(() => calorieSplit(props.day.planned));
-const proteinMax = computed(() => Math.max(LOW_PROTEIN_MEAL * 2, ...props.day.meals.map((m) => m.macros.protein)));
-const lowMeals = computed(() => props.day.meals.filter((m) => m.macros.protein < LOW_PROTEIN_MEAL).length);
+const proteinMax = computed(() => Math.max(LOW_PROTEIN_MEAL * 2, ...all.value.map((m) => m.macros.protein)));
+const lowMeals = computed(() => all.value.filter((m) => m.macros.protein < LOW_PROTEIN_MEAL).length);
 const proteinNote = computed(() => {
     const short = props.day.target.protein - props.day.planned.protein;
     const parts = [short > 0 ? `${formatInt(short)} g short of the target.` : "Target met."];
@@ -103,11 +105,28 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                     </div>
 
                     <EmptyState
-                        v-if="!day.meals.length"
+                        v-if="!all.length"
                         :title="`Nothing planned for ${weekdayShort(day.date)}`"
                     />
-                    <template v-else>
-                        <PlanDivider as="h3" class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Meals</PlanDivider>
+                    <template v-if="day.logged.length">
+                        <PlanDivider as="h3" class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Logged</PlanDivider>
+                        <ul class="m-0 -mt-1 flex list-none flex-col gap-2 p-0" :aria-label="`${weekdayShort(day.date)} logged meals`">
+                            <li v-for="item in day.logged" :key="item.id" class="flex items-center justify-between gap-3">
+                                <span class="flex min-w-0 items-center gap-2">
+                                    <Check class="size-4 shrink-0 text-success" aria-hidden="true" />
+                                    <span class="flex min-w-0 flex-col gap-0.5">
+                                        <span class="truncate font-medium text-fg-muted">{{ item.name }}</span>
+                                        <span class="truncate text-xs text-fg-muted">{{ foods(item) }}</span>
+                                    </span>
+                                </span>
+                                <span class="shrink-0 text-xs text-fg-muted tabular-nums">{{ formatInt(item.macros.calories) }} kcal</span>
+                            </li>
+                        </ul>
+                    </template>
+                    <template v-if="day.meals.length">
+                        <PlanDivider as="h3" class="text-xs font-semibold tracking-wide text-fg-muted uppercase">{{
+                            day.logged.length ? "Still planned" : "Meals"
+                        }}</PlanDivider>
                         <ReorderList
                             :items="day.meals"
                             :item-key="(m) => m.id"
@@ -163,8 +182,8 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                 <Card as="section" padding="sm" aria-labelledby="dv-protein">
                     <div class="flex flex-col gap-2">
                         <h3 id="dv-protein" class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Protein by meal</h3>
-                        <p v-if="!day.meals.length" class="m-0 text-sm text-fg-muted">No meals yet.</p>
-                        <div v-for="m in day.meals" :key="m.id" class="flex items-center gap-2 text-xs tabular-nums">
+                        <p v-if="!all.length" class="m-0 text-sm text-fg-muted">No meals yet.</p>
+                        <div v-for="m in all" :key="m.id" class="flex items-center gap-2 text-xs tabular-nums">
                             <span class="w-20 truncate text-fg-muted">{{ m.name }}</span>
                             <span class="block h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                                 <span
@@ -175,7 +194,7 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                             </span>
                             <span class="w-10 text-right">{{ formatInt(m.macros.protein) }} g</span>
                         </div>
-                        <p v-if="day.meals.length" class="m-0 text-xs text-fg-muted">{{ proteinNote }}</p>
+                        <p v-if="all.length" class="m-0 text-xs text-fg-muted">{{ proteinNote }}</p>
                     </div>
                 </Card>
                 <Card as="section" padding="sm" aria-labelledby="dv-split">

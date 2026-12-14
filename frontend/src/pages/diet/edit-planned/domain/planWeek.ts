@@ -1,4 +1,4 @@
-import type { DietLogsTodayResponse, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
+import type { DayLog, DietLogsTodayResponse, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
 import { formatInt, mealMacros, type DietWeekDay, type Macros } from "~/pages/diet/home/domain/dietDay";
 
 /**
@@ -27,7 +27,11 @@ export type DayWorkout = { names: string; trained: boolean };
 
 export type PlanDay = DietWeekDay & {
     isPast: boolean;
+    /** Still to eat: the editable plan. */
     meals: PlanMealRow[];
+    /** Already logged, planned or not. Read-only here. */
+    logged: PlanMealRow[];
+    /** Logged and still-planned meals together. */
     planned: Macros;
     target: Macros;
     /** Logged kcal (only meaningful for today and past days). */
@@ -81,14 +85,20 @@ export function plannedKcal(planned: PlannedMeal[]): number {
     return planned.reduce((s, p) => s + mealMacros(p.meal).calories, 0);
 }
 
+const toRow = (p: PlannedMeal | DayLog): PlanMealRow => ({
+    id: p.ID,
+    name: p.meal?.name ?? "Meal",
+    macros: mealMacros(p.meal),
+    meal: p.meal,
+});
+
 export function buildPlanDay(day: DietWeekDay, data: DietLogsTodayResponse | undefined): PlanDay {
-    const meals = sortPlanned(data?.day.plannedMeals ?? []).map((p) => ({
-        id: p.ID,
-        name: p.meal?.name ?? "Meal",
-        macros: mealMacros(p.meal),
-        meal: p.meal,
-    }));
-    const planned = sumMacros(meals.map((m) => m.macros));
+    const meals = sortPlanned(data?.day.plannedMeals ?? []).map(toRow);
+    const logged = [...(data?.day.loggedMeals ?? [])]
+        .sort((a, b) => (a.CreatedAt ?? "").localeCompare(b.CreatedAt ?? "") || a.ID - b.ID)
+        .map(toRow);
+    const count = meals.length + logged.length;
+    const planned = sumMacros([...logged, ...meals].map((m) => m.macros));
     const plan = data?.day.plan;
     const target: Macros = {
         calories: plan?.calories ?? 0,
@@ -101,11 +111,12 @@ export function buildPlanDay(day: DietWeekDay, data: DietLogsTodayResponse | und
         ...day,
         isPast: day.offset > 0,
         meals,
+        logged,
         planned,
         target,
         loggedKcal: data?.totalCalories ?? 0,
-        status: planStatus(planned.calories, target.calories, meals.length),
-        fill: target.calories > 0 ? Math.min(100, (planned.calories / target.calories) * 100) : meals.length ? 100 : 0,
+        status: planStatus(planned.calories, target.calories, count),
+        fill: target.calories > 0 ? Math.min(100, (planned.calories / target.calories) * 100) : count ? 100 : 0,
     };
 }
 
@@ -182,9 +193,9 @@ export function moveId(ids: number[], index: number, dir: -1 | 1): number[] | nu
     return next;
 }
 
-/** The day's totals after each meal, in order. */
-export function runningTotals(meals: PlanMealRow[]): Macros[] {
-    let total: Macros = { ...ZERO };
+/** The day's totals after each meal, in order, counting on from `start`. */
+export function runningTotals(meals: PlanMealRow[], start: Macros = ZERO): Macros[] {
+    let total: Macros = { ...start };
     return meals.map((m) => (total = { calories: total.calories + m.macros.calories, protein: total.protein + m.macros.protein, carbs: total.carbs + m.macros.carbs, fat: total.fat + m.macros.fat, fiber: total.fiber + m.macros.fiber }));
 }
 
