@@ -109,7 +109,6 @@ func TestCopyPlannedPairs_replaceAndUndo(t *testing.T) {
 	}
 }
 
-// logged seeds a logged planned meal on day d at display order i.
 func (f copyFixture) logged(t *testing.T, d diet.DietDay, name string, i int) diet.PlannedMeal {
 	t.Helper()
 	m := testutil.SeedMeal(t, f.db, name, f.food.ID, 1)

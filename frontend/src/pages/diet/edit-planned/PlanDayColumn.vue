@@ -10,7 +10,7 @@ import { runningTotals, shortDayLabel, weekdayShort, type DayWorkout, type PlanD
 const props = defineProps<{
     day: PlanDay;
     previous?: PlanDay;
-    /** The previous day has planned meals, logged ones included (they're copied too). */
+    /** Counts logged meals, which `previous.meals` leaves out but a copy includes. */
     previousHasMeals: boolean;
     /** The picked meals, for the add button: their summary for its label, and the short text it shows. */
     addLabel: string | null;

@@ -133,9 +133,8 @@ func plannedForOffset(ctx context.Context, tx *gorm.DB, offset int) ([]PlannedMe
 	return plannedToCopy(ctx, tx, day.ID)
 }
 
-// plannedToCopy is every planned meal on a day in display order, logged ones included: a day that
-// went to plan is the one worth copying. A copy is of the plan, not of what a logged-with-changes
-// meal became, and starts unlogged.
+// plannedToCopy includes logged meals: a day that went to plan is the one worth copying. A copy
+// takes the plan, not what a meal logged with changes became.
 func plannedToCopy(ctx context.Context, tx *gorm.DB, dayID uint) ([]PlannedMeal, error) {
 	var planned []PlannedMeal
 	err := ownedTx(ctx, tx).Where("day_id = ?", dayID).

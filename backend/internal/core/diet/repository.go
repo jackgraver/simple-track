@@ -814,8 +814,7 @@ func DayMealPlanToday(ctx context.Context, offset int) (DietDay, error) {
 	return loadDietDayWithPreloads(ctx, d.ID)
 }
 
-// CountPlannedMealsPerCalendarDay returns YYYY-MM-DD (loc) → count for each calendar day: of the
-// unlogged planned meals, and of every planned meal, logged or not.
+// CountPlannedMealsPerCalendarDay maps YYYY-MM-DD (loc) to that day's planned meal count.
 func CountPlannedMealsPerCalendarDay(ctx context.Context, start, end time.Time) (unlogged, all map[string]int, err error) {
 	unlogged, all = map[string]int{}, map[string]int{}
 	rows, err := owned(ctx).Model(&PlannedMeal{}).
@@ -1387,8 +1386,8 @@ func deleteMealIfUnusedTx(ctx context.Context, tx *gorm.DB, mealID uint) error {
 }
 
 // CopyPlannedMeals appends a copy of every planned meal on the source day, logged or not (in its
-// order), to each target day, after whatever that day already has. Each copy gets its own Meal row, so editing
-// or logging one day never touches another. Targets equal to the source are skipped. Returns how many
+// order), to each target day, after whatever that day already has. Each copy gets its own Meal row,
+// so editing or logging one day never touches another. Targets equal to the source are skipped. Returns how many
 // meals the source day had.
 func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int, error) {
 	var n int

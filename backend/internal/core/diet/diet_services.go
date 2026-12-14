@@ -46,7 +46,6 @@ func MealPlanMonth(ctx context.Context, offset int) (days []DietDay, startOfMont
 	return days, startOfMonth, endOfMonth, target.Month(), nil
 }
 
-// MonthPlannedSummary counts each day's planned meals for a month: the unlogged ones, and all of them.
 func MonthPlannedSummary(ctx context.Context, monthOffset int) (unlogged, all []int, err error) {
 	today := clock.Now()
 	target := today.AddDate(0, monthOffset, 0)

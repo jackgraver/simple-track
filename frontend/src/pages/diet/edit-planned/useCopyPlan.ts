@@ -7,8 +7,8 @@ import { dateAtDietDayOffset } from "~/utils/dateUtil";
 import { useDelayedFlag } from "~/shared/ui";
 
 /**
- * Which of `offsets` have planned meals, from one summary per month they span: `hasMeals` counts logged
- * ones too (what a copy from that day takes), `planned` only the unlogged (what keep/replace look at).
+ * Which of `offsets` have planned meals, from one summary per month they span. `hasMeals` counts logged
+ * ones (a copy takes them); `planned` doesn't (keep/replace ignore them).
  */
 export function usePlannedDays(offsets: MaybeRefOrGetter<number[]>) {
     const now = new Date();
@@ -28,7 +28,7 @@ export function usePlannedDays(offsets: MaybeRefOrGetter<number[]>) {
     return {
         planned: days((s) => s.unlogged),
         hasMeals: days((s) => s.all),
-        /** Every planned meal on the day at `offset`, logged or not. */
+        /** Logged meals included. */
         mealCount: (offset: number) => countAt(offset, (s) => s.all),
         loading,
         failed,
