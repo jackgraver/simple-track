@@ -2,8 +2,10 @@ package diet_test
 
 import (
 	"testing"
+	"time"
 
 	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/testutil"
 	"be-simpletracker/internal/search"
@@ -59,6 +61,31 @@ func TestMonthPlannedSummary(t *testing.T) {
 	i := testutil.Today().Day() - 1
 	if unlogged[i] != 1 || all[i] != 2 {
 		t.Fatalf("today: unlogged %d all %d, want 1 and 2", unlogged[i], all[i])
+	}
+}
+
+func TestMonthPlannedSummary_nextMonthFromJan31(t *testing.T) {
+	t.Cleanup(clock.Reset)
+	clock.Set(time.Date(2026, 1, 31, 12, 0, 0, 0, time.Local))
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, time.Date(2026, 2, 5, 0, 0, 0, 0, time.Local), plan.ID)
+	food := testutil.SeedFood(t, db, "Carrot", testutil.DefaultMacros())
+	meal := testutil.SeedMeal(t, db, "Side", food.ID, 1)
+	testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
+
+	unlogged, all, err := diet.MonthPlannedSummary(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unlogged) != 28 || unlogged[4] != 1 || len(all) != 28 || all[4] != 1 {
+		t.Fatalf("want February (28 days, 1 planned on the 5th), got unlogged %v all %v", unlogged, all)
+	}
+
+	_, start, end, month, err := diet.MealPlanMonth(ctx, 1)
+	if err != nil || month != time.February || start.Day() != 1 || end.Day() != 28 {
+		t.Fatalf("month=%v start=%v end=%v err=%v", month, start, end, err)
 	}
 }
 

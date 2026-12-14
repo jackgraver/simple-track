@@ -3,6 +3,7 @@ import { chartTheme } from "~/shared/chart/theme";
 import type { ChartData, ChartOptions } from "chart.js";
 import type { ProgressionEntry } from "~/api/workout/types";
 import { setsForProgression } from "../logging/exercise/domain/unilateral";
+import { ymdMonthsAgo } from "~/utils/dateUtil";
 
 export type ProgressionRange = "1m" | "3m" | "6m" | "1y" | "all";
 
@@ -54,16 +55,9 @@ export function progressionRangeCutoffKey(
     range: ProgressionRange,
 ): string | null {
     if (range === "all") return null;
-    const now = new Date();
-    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const months =
         range === "1m" ? 1 : range === "3m" ? 3 : range === "6m" ? 6 : 12;
-    const start = new Date(end);
-    start.setMonth(start.getMonth() - months);
-    const y = start.getFullYear();
-    const mo = String(start.getMonth() + 1).padStart(2, "0");
-    const da = String(start.getDate()).padStart(2, "0");
-    return `${y}-${mo}-${da}`;
+    return ymdMonthsAgo(months);
 }
 
 type NormalizedSet = {
