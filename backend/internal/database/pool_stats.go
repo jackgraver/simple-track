@@ -12,8 +12,9 @@ import (
 )
 
 // LogPoolStats logs the pool's state every interval until ctx is done ("db.pool"). Counters are
-// deltas since the previous tick. The line is info when the pool opened or closed connections or
-// an acquire found no idle connection in the interval, and debug otherwise.
+// deltas since the previous tick. The line is info when a burst outgrew the warm connections (an
+// acquire found no idle one, or extras were closed as idle), and debug otherwise, so lifetime
+// recycling of the warm ones stays quiet.
 func LogPoolStats(ctx context.Context, db *gorm.DB, interval time.Duration) {
 	pool := pgxPoolOf(db)
 	if pool == nil || interval <= 0 {
@@ -74,7 +75,7 @@ func logPoolDelta(ctx context.Context, s *pgxpool.Stat, prev, cur poolCounts) {
 		slog.Int64("lifetime_closed_delta", d.lifetimeClosed),
 	}
 	l := logx.From(ctx)
-	if d.emptyAcquires > 0 || d.opened > 0 || d.idleClosed > 0 || d.lifetimeClosed > 0 {
+	if d.emptyAcquires > 0 || d.idleClosed > 0 {
 		l.Info("database pool", attrs...)
 		return
 	}

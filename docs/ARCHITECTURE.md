@@ -155,8 +155,8 @@ PR as the code; the copies in the VPS agent config only apply to releases from b
   Postgres connections at once (fork + SCRAM auth each) queued on the VPS CPU for 200-350 ms
   (simple-track-154). The dev/ops tools on the owner DSN keep none warm. Override with
   `DB_MIN_CONNS`, `DB_MAX_OPEN_CONNS`, `DB_CONN_MAX_LIFETIME`, `DB_CONN_MAX_IDLE_TIME`.
-  `db.pool` logs the pool every minute: at info when it opened or closed connections or a
-  request found no idle one.
+  `db.pool` logs the pool every minute: at info when a burst outgrew the warm connections (a
+  request found no idle one, or extras closed as idle).
 
 ## Logging
 
