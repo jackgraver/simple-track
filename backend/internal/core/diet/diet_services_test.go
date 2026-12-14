@@ -2,8 +2,10 @@ package diet_test
 
 import (
 	"testing"
+	"time"
 
 	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/testutil"
 	"be-simpletracker/internal/search"
@@ -63,6 +65,31 @@ func TestMonthPlannedSummary(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected planned count in month summary")
+	}
+}
+
+func TestMonthPlannedSummary_nextMonthFromJan31(t *testing.T) {
+	t.Cleanup(clock.Reset)
+	clock.Set(time.Date(2026, 1, 31, 12, 0, 0, 0, time.Local))
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	day := testutil.SeedDay(t, db, time.Date(2026, 2, 5, 0, 0, 0, 0, time.Local), plan.ID)
+	food := testutil.SeedFood(t, db, "Carrot", testutil.DefaultMacros())
+	meal := testutil.SeedMeal(t, db, "Side", food.ID, 1)
+	testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
+
+	counts, err := diet.MonthPlannedSummary(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(counts) != 28 || counts[4] != 1 {
+		t.Fatalf("want February (28 days, 1 planned on the 5th), got %v", counts)
+	}
+
+	_, start, end, month, err := diet.MealPlanMonth(ctx, 1)
+	if err != nil || month != time.February || start.Day() != 1 || end.Day() != 28 {
+		t.Fatalf("month=%v start=%v end=%v err=%v", month, start, end, err)
 	}
 }
 

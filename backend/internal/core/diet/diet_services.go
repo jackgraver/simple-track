@@ -35,22 +35,17 @@ func MealPlanWeek(ctx context.Context) ([]DietDay, error) {
 }
 
 func MealPlanMonth(ctx context.Context, offset int) (days []DietDay, startOfMonth, endOfMonth time.Time, month time.Month, err error) {
-	today := clock.Now()
-	target := today.AddDate(0, offset, 0)
-	startOfMonth = time.Date(target.Year(), target.Month(), 1, 0, 0, 0, 0, target.Location())
+	startOfMonth = clock.MonthStart(offset)
 	endOfMonth = startOfMonth.AddDate(0, 1, -1)
 	days, err = DaysByDateRange(ctx, startOfMonth, endOfMonth)
 	if err != nil {
 		return nil, startOfMonth, endOfMonth, 0, err
 	}
-	return days, startOfMonth, endOfMonth, target.Month(), nil
+	return days, startOfMonth, endOfMonth, startOfMonth.Month(), nil
 }
 
 func MonthPlannedSummary(ctx context.Context, monthOffset int) ([]int, error) {
-	today := clock.Now()
-	target := today.AddDate(0, monthOffset, 0)
-	loc := target.Location()
-	startOfMonth := time.Date(target.Year(), target.Month(), 1, 0, 0, 0, 0, loc)
+	startOfMonth := clock.MonthStart(monthOffset)
 	endOfMonth := startOfMonth.AddDate(0, 1, -1)
 	dim := endOfMonth.Day()
 	byDate, err := CountUnloggedPlannedMealsPerCalendarDay(ctx, startOfMonth, endOfMonth)
@@ -59,8 +54,7 @@ func MonthPlannedSummary(ctx context.Context, monthOffset int) ([]int, error) {
 	}
 	out := make([]int, dim)
 	for day := 1; day <= dim; day++ {
-		d := time.Date(target.Year(), target.Month(), day, 0, 0, 0, 0, loc)
-		out[day-1] = byDate[d.Format("2006-01-02")]
+		out[day-1] = byDate[startOfMonth.AddDate(0, 0, day-1).Format("2006-01-02")]
 	}
 	return out, nil
 }
