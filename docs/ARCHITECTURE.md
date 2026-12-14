@@ -147,9 +147,16 @@ PR as the code; the copies in the VPS agent config only apply to releases from b
   production: `APP_ORIGIN`). There's no default: unset means same-origin only, and requests with
   any other `Origin` get 403. The SPA always calls the API on its own origin (Caddy in prod, the
   Vite proxy in dev and for `dev phone`).
-- **Connection pool** (`internal/database/pool.go`): max 20 open, 10 idle, 30 min lifetime,
-  5 min idle time. Override with `DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`,
-  `DB_CONN_MAX_LIFETIME`, `DB_CONN_MAX_IDLE_TIME`.
+- **Connection pool** (`internal/database/pool.go`, `Open` in `database.go`): a pgxpool, handed to
+  gorm as a `*sql.DB` that keeps no idle connections of its own. The server keeps 10 connections
+  open and warm (opened at startup), grows on demand to 20, and closes connections above 10 one
+  by one after 5 min idle; every connection is recycled after 30 min plus up to 5 min jitter.
+  The warm floor exists because a page load sends ~15 parallel requests, and opening that many
+  Postgres connections at once (fork + SCRAM auth each) queued on the VPS CPU for 200-350 ms
+  (simple-track-154). The dev/ops tools on the owner DSN keep none warm. Override with
+  `DB_MIN_CONNS`, `DB_MAX_OPEN_CONNS`, `DB_CONN_MAX_LIFETIME`, `DB_CONN_MAX_IDLE_TIME`.
+  `db.pool` logs the pool every minute: at info when a burst outgrew the warm connections (a
+  request found no idle one, or extras closed as idle).
 
 ## Logging
 

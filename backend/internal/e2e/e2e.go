@@ -48,7 +48,7 @@ func Install(router *gin.Engine, db *gorm.DB) {
 	if err != nil {
 		log.Fatalf("e2e: owner database: %v", err)
 	}
-	if s.seedDB, err = database.Open(owner, database.Pool{MaxOpen: 2, MaxIdle: 1, MaxLifetime: time.Hour, MaxIdleTime: time.Hour}); err != nil {
+	if s.seedDB, err = database.Open(owner, database.Pool{MinConns: 1, MaxConns: 2, MaxLifetime: time.Hour, MaxIdleTime: time.Hour}); err != nil {
 		log.Fatalf("e2e: owner database: %v", err)
 	}
 	var user string

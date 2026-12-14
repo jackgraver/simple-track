@@ -7,7 +7,7 @@ import (
 )
 
 func TestPoolFromEnvDefaults(t *testing.T) {
-	for _, k := range []string{"DB_MAX_OPEN_CONNS", "DB_MAX_IDLE_CONNS", "DB_CONN_MAX_LIFETIME", "DB_CONN_MAX_IDLE_TIME"} {
+	for _, k := range []string{"DB_MIN_CONNS", "DB_MAX_OPEN_CONNS", "DB_CONN_MAX_LIFETIME", "DB_CONN_MAX_IDLE_TIME"} {
 		t.Setenv(k, "")
 	}
 	p, err := PoolFromEnv()
@@ -20,36 +20,36 @@ func TestPoolFromEnvDefaults(t *testing.T) {
 }
 
 func TestPoolFromEnvOverrides(t *testing.T) {
+	t.Setenv("DB_MIN_CONNS", "0")
 	t.Setenv("DB_MAX_OPEN_CONNS", "8")
-	t.Setenv("DB_MAX_IDLE_CONNS", "0")
 	t.Setenv("DB_CONN_MAX_LIFETIME", "1h")
 	t.Setenv("DB_CONN_MAX_IDLE_TIME", "90s")
 	p, err := PoolFromEnv()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Pool{MaxOpen: 8, MaxIdle: 0, MaxLifetime: time.Hour, MaxIdleTime: 90 * time.Second}
+	want := Pool{MinConns: 0, MaxConns: 8, MaxLifetime: time.Hour, MaxIdleTime: 90 * time.Second}
 	if p != want {
 		t.Fatalf("got %+v want %+v", p, want)
 	}
 }
 
-func TestPoolFromEnvCapsIdleAtOpen(t *testing.T) {
+func TestPoolFromEnvCapsMinAtMax(t *testing.T) {
+	t.Setenv("DB_MIN_CONNS", "10")
 	t.Setenv("DB_MAX_OPEN_CONNS", "4")
-	t.Setenv("DB_MAX_IDLE_CONNS", "10")
 	p, err := PoolFromEnv()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.MaxIdle != 4 {
-		t.Fatalf("max idle %d, want 4", p.MaxIdle)
+	if p.MinConns != 4 {
+		t.Fatalf("min conns %d, want 4", p.MinConns)
 	}
 }
 
 func TestPoolFromEnvRejectsInvalid(t *testing.T) {
 	cases := map[string]string{
 		"DB_MAX_OPEN_CONNS":     "0",
-		"DB_MAX_IDLE_CONNS":     "-1",
+		"DB_MIN_CONNS":          "-1",
 		"DB_CONN_MAX_LIFETIME":  "30", // no unit
 		"DB_CONN_MAX_IDLE_TIME": "-5m",
 	}
