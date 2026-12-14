@@ -57,6 +57,16 @@ export async function getDietLogsToday(
     return response.data;
 }
 
+export type DietDaysEntry = DietLogsTodayResponse & { offset: number };
+
+/** Several days in one request; entries come back in the order of `offsets`. */
+export async function getDietDays(offsets: number[]): Promise<DietDaysEntry[]> {
+    const params = new URLSearchParams();
+    for (const o of offsets) params.append("offset", String(o));
+    const response = await api.get<{ days: DietDaysEntry[] }>("/diet/logs/days", { params });
+    return response.data.days;
+}
+
 export async function getMonthPlannedSummary(
     monthOffset: number,
 ): Promise<MonthPlannedSummary> {

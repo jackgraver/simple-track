@@ -76,8 +76,8 @@ test.describe('diet home: week strip', { tag: ['@diet'] }, () => {
     await expect(page).not.toHaveURL(/offset=/);
   });
 
-  // `GET /diet/logs/today` creates the day row with the plan in force now, so the strip must not read
-  // future days (simple-track-43).
+  // Reading a day (`/diet/logs/today` or `/diet/logs/days`) creates its row with the plan in force now,
+  // so the strip must not read future days (simple-track-43).
   test('viewing the week creates no rows for future days', async ({ page, db }) => {
     await page.goto('/diet');
     await expect(tile(page, /^Saturday, January 17/)).toBeVisible(); // the strip has loaded all 7 days
@@ -117,25 +117,27 @@ test.describe('diet home: water', { tag: ['@diet'] }, () => {
   });
 });
 
-// The day view and the week strip load the same `GET /diet/logs/today?offset=N` (Sun to Thu: the strip
-// skips future days, and the selected day's query is shared). Queries retry twice on 5xx (3 attempts,
-// ~1s then ~2s backoff), and each day read is one `days` SELECT, so a fault with `times: 5 * 3` fails
-// every attempt of every day and is used up exactly; which request takes which hit does not matter.
-const DAYS = 5;
+// The day view loads `GET /diet/logs/today` and the week strip one `GET /diet/logs/days` (Sun to Thu: it
+// skips future days). Queries retry twice on 5xx (3 attempts, ~1s then ~2s backoff), and a failing request
+// stops at its first `days` SELECT, so a fault with `times: 2 * 3` fails every attempt of both requests and
+// is used up exactly; which request takes which hit does not matter.
+const REQUESTS = 2;
 const ATTEMPTS = 3;
+const dayRead = (r: import('@playwright/test').Response) =>
+  r.request().method() === 'GET' && /\/api\/diet\/logs\/(today|days)$/.test(new URL(r.url()).pathname);
 
 test.describe('diet home: load error', { tag: ['@diet'] }, () => {
   test.skip(({ isMobile }) => isMobile, 'counts the week strip\'s requests, which phones do not make');
   test('"Couldn\'t load this day" recovers with Retry', async ({ page, api, e2e }) => {
     await api.quickLog({ name: 'Lunch', calories: 600 });
-    await e2e.fault({ table: 'days', op: 'query', times: DAYS * ATTEMPTS });
+    await e2e.fault({ table: 'days', op: 'query', times: REQUESTS * ATTEMPTS });
     let failures = 0;
     page.on('response', (r) => {
-      if (r.request().method() === 'GET' && r.url().includes('/api/diet/logs/today') && r.status() === 500) failures++;
+      if (dayRead(r) && r.status() === 500) failures++;
     });
     await page.goto('/diet');
     for (let round = 1; round <= ATTEMPTS; round++) {
-      await expect.poll(() => failures).toBe(round * DAYS);
+      await expect.poll(() => failures).toBe(round * REQUESTS);
       if (round < ATTEMPTS) await page.clock.runFor(5_000);
     }
 

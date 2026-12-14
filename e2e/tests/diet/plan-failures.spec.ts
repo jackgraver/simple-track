@@ -6,29 +6,27 @@ import { createSavedMeals, dayCard, expectEmpty, OFFSET, plannedChip, railMeal }
 // a fault must fail every attempt to surface; page.clock.runFor skips the backoff after a failed response.
 
 const ATTEMPTS = 3;
-const WEEK_DAYS = 7; // one /diet/logs/today query per day of the week
-
 const dayLoad = (r: import('@playwright/test').Response) =>
-  r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/diet/logs/today';
+  r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/diet/logs/days';
 
 test.describe('diet plan: failures', { tag: ['@diet'] }, () => {
   test('week load error: "Couldn\'t load this week" with Retry, and Retry loads it', async ({ page, api, e2e }) => {
     const { banana } = await createSavedMeals(api);
     await api.addPlannedFromSaved(banana, OFFSET.fri);
-    // The days query is a gorm First on `days`. All seven day queries run, each with its own 3 attempts.
-    await e2e.fault({ table: 'days', op: 'query', times: ATTEMPTS * WEEK_DAYS });
+    // The week is one request, which stops at its first query on `days`: one hit per attempt.
+    await e2e.fault({ table: 'days', op: 'query', times: ATTEMPTS });
     let failures = 0;
     page.on('response', (r) => {
       if (dayLoad(r) && r.status() === 500) failures++;
     });
     await page.goto('/diet/edit-planned');
-    // Each day's query backs off on its own timer: keep skipping backoff until all 21 attempts failed.
+    // Keep skipping the backoff until all 3 attempts failed.
     await expect
       .poll(async () => {
         await page.clock.runFor(5_000);
         return failures;
       })
-      .toBe(ATTEMPTS * WEEK_DAYS);
+      .toBe(ATTEMPTS);
 
     const alert = page.getByRole('alert').filter({ hasText: "Couldn't load this week" });
     await expect(alert).toBeVisible();

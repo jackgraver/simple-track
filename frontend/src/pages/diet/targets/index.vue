@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useDietLogsToday, usePlans, useRecentDietDays } from "~/api/diet/queries";
+import { useDietDays, useDietLogsToday, usePlans } from "~/api/diet/queries";
 import { useSavePlanMacros } from "~/api/diet/mutations";
 import { latestWeightLbs, useProfile, useWeightLogs } from "~/api/tracking/queries";
 import { useSaveProfile } from "~/api/tracking/mutations";
@@ -41,7 +41,7 @@ const isDesktop = useIsDesktop();
 const { data: dayData, isPending: dayPending, error: loadError, refetch: refetchDay } = useDietLogsToday(0);
 const { data: profile, isPending: profilePending } = useProfile();
 const { data: weightLogs, isPending: weightPending } = useWeightLogs();
-const recentDays = useRecentDietDays(7);
+const recentDays = useDietDays(() => [1, 2, 3, 4, 5, 6, 7]);
 const plansQuery = usePlans();
 
 const plan = computed(() => dayData.value?.day.plan ?? null);
@@ -108,14 +108,14 @@ const { bmr, tdee } = useTDEE({
     activity: () => activity.value,
 });
 
-const intakeError = computed(() => recentDays.value.some((q) => q.isError));
+const intakeError = computed(() => !!recentDays.error.value);
 const intake = computed(() => {
-    const qs = recentDays.value;
-    if (qs.some((q) => !q.data)) return null;
-    return intakeSummary(qs.map((q) => q.data!));
+    const days = recentDays.days.value;
+    if (days.some((d) => !d)) return null;
+    return intakeSummary(days.map((d) => d!));
 });
 function retryIntake() {
-    for (const q of recentDays.value) if (q.isError) void q.refetch();
+    void recentDays.refetch();
 }
 const trend = computed(() => weightTrendLbPerWeek(weightLogs.value));
 const observed = computed(() => (intake.value ? observedMaintenance(intake.value, trend.value) : null));

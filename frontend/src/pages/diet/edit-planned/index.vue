@@ -21,7 +21,6 @@ import {
 import { useRoute, useRouter } from "vue-router";
 import {
     useDietDays,
-    useDietLogsToday,
     useSavedMeals,
 } from "~/api/diet/queries";
 import {
@@ -59,7 +58,6 @@ import DayView from "./DayView.vue";
 import MealPeekCard from "./MealPeekCard.vue";
 import MealRail from "./MealRail.vue";
 import PlanDayColumn from "./PlanDayColumn.vue";
-import { usePlannedDays } from "./useCopyPlan";
 import { toast } from "~/composables/toast/useToast";
 import { EMPTY_SELECTION, type Selection } from "./domain/mealRail";
 import type { DayWorkout } from "./domain/planWeek";
@@ -94,15 +92,14 @@ const viewOptions: { label: string; value: View }[] = [
 ];
 
 const week = computed(() => dietWeek(offset.value));
-const queries = useDietDays(() => week.value.map((d) => d.offset));
-const loading = computed(() => queries.value.some((q) => q.isPending));
-const failed = computed(() => queries.value.find((q) => q.isError));
+// The week, then the same weekday a week earlier for the "last week" comparison.
+const dietDays = useDietDays(() => [...week.value.map((d) => d.offset), offset.value + 7]);
+const loading = dietDays.isPending;
+const failed = dietDays.error;
 const showSkeleton = useDelayedFlag(loading);
 
-const { hasMeals: weekHasMeals } = usePlannedDays(() => week.value.map((d) => d.offset));
-
 const days = computed<PlanDay[]>(() =>
-    week.value.map((d, i) => buildPlanDay(d, queries.value[i]?.data)),
+    week.value.map((d, i) => buildPlanDay(d, dietDays.days.value[i])),
 );
 const selectedDay = computed(
     () => days.value.find((d) => d.offset === offset.value) ?? days.value[0]!,
@@ -120,9 +117,8 @@ const rangeLabel = computed(() =>
     weekRangeLabel(week.value[0]!.date, week.value[6]!.date),
 );
 
-const lastWeek = useDietLogsToday(() => offset.value + 7);
 const lastWeekKcal = computed(() => {
-    const kcal = lastWeek.data.value?.totalCalories;
+    const kcal = dietDays.days.value[week.value.length]?.totalCalories;
     return kcal ? kcal : null;
 });
 
@@ -377,7 +373,7 @@ function onCopyTo(day: PlanDay) {
                 <template v-else>
                     <Button
                         size="sm"
-                        :disabled="!selectedDay.meals.length && !weekHasMeals.has(selectedDay.offset)"
+                        :disabled="!selectedDay.copyable"
                         @click="onCopyTo(selectedDay)"
                     >
                         <template #icon-left><Copy class="size-4" /></template>
@@ -458,7 +454,7 @@ function onCopyTo(day: PlanDay) {
                     </Button>
                     <Button
                         size="sm"
-                        :disabled="!selectedDay.meals.length && !weekHasMeals.has(selectedDay.offset)"
+                        :disabled="!selectedDay.copyable"
                         @click="onCopyTo(selectedDay)"
                     >
                         <template #icon-left><Copy class="size-4" /></template>
@@ -498,8 +494,8 @@ function onCopyTo(day: PlanDay) {
                 <ErrorState
                     v-if="failed"
                     title="Couldn't load this week"
-                    :error="failed.error"
-                    @retry="queries.forEach((q) => q.isError && q.refetch())"
+                    :error="failed"
+                    @retry="dietDays.refetch()"
                 />
                 <template v-else-if="loading">
                     <div
@@ -555,7 +551,7 @@ function onCopyTo(day: PlanDay) {
                                 class="flex-1"
                                 :day="day"
                                 :previous="days[i - 1]"
-                                :previous-has-meals="!!days[i - 1] && weekHasMeals.has(days[i - 1]!.offset)"
+                                :previous-has-meals="!!days[i - 1]?.copyable"
                                 :add-label="addLabel"
                                 :add-text="addText"
                                 :busy-meal-ids="busyMeals"

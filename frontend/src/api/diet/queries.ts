@@ -1,7 +1,9 @@
-import { queryOptions, useQueries, useQuery } from "@tanstack/vue-query";
-import { computed, type MaybeRefOrGetter, toValue } from "vue";
-import { getAllPlans, getDietLogsToday, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals } from "./endpoints";
+import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { computed, type MaybeRefOrGetter, onScopeDispose, toValue, watch } from "vue";
+import { type DietDaysEntry, getAllPlans, getDietDays, getDietLogsToday, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals } from "./endpoints";
 import { dietKeys } from "./keys";
+import type { DietLogsTodayResponse } from "./types";
+import { siblingCount } from "~/api/optimistic";
 import { dateToOffset } from "~/api/workout/dates";
 import { ymdForDayOffset } from "~/utils/dateUtil";
 
@@ -17,14 +19,13 @@ export const apiOffset = (date: string) => dateToOffset(date);
  * PWA resumed) still fetches the day under that key rather than the new "today".
  */
 export const dietQueries = {
-    day: (offset: number) => {
-        const date = ymdForDayOffset(offset);
-        return queryOptions({
+    day: (offset: number) => dietQueries.dayByDate(ymdForDayOffset(offset)),
+    dayByDate: (date: string) =>
+        queryOptions({
             queryKey: dietKeys.days.day(date),
             queryFn: () => getDietLogsToday(apiOffset(date)),
             staleTime: DAY_STALE_MS,
-        });
-    },
+        }),
     /** Planned meals (unlogged, and all) per day of a month; `monthOffset` 0 = this month, 1 = next. */
     monthPlannedSummary: (monthOffset: number) =>
         queryOptions({
@@ -53,18 +54,81 @@ export function useDietLogsToday(offset: MaybeRefOrGetter<number>) {
     return useQuery(computed(() => dietQueries.day(toValue(offset))));
 }
 
-/** The `n` days before today (offset 1..n), sharing cache entries with `useDietLogsToday`. */
-export function useRecentDietDays(n: number) {
-    return useQueries({
-        queries: Array.from({ length: n }, (_, i) => dietQueries.day(i + 1)),
+/**
+ * Several days by offset (e.g. a week) in one request. The response is copied into each day's own
+ * entry (`dietQueries.day`), which is what the page reads, so optimistic day patches show here and
+ * single-day pages get cache hits. A day that a mutation is writing, or that changed after the
+ * request was sent, keeps its entry.
+ */
+export function useDietDays(offsets: MaybeRefOrGetter<number[]>) {
+    const qc = useQueryClient();
+    const dates = computed(() => toValue(offsets).map(ymdForDayOffset));
+
+    const range = useQuery(
+        computed(() => {
+            const ds = dates.value;
+            return queryOptions({
+                queryKey: dietKeys.days.range(ds),
+                queryFn: async () => {
+                    const sentAt = Date.now();
+                    const days = await getDietDays(ds.map(apiOffset));
+                    ds.forEach((date, i) => {
+                        const key = dietKeys.days.day(date);
+                        const updatedAt = qc.getQueryState(key)?.dataUpdatedAt ?? 0;
+                        if (updatedAt <= sentAt && siblingCount(qc, key) === 0) qc.setQueryData(key, toDay(days[i]!));
+                    });
+                    return days;
+                },
+                staleTime: DAY_STALE_MS,
+            });
+        }),
+    );
+
+    // Read-only observers: they keep the day entries alive and reactive without fetching one by one.
+    const dayQueries = useQueries({
+        queries: computed(() => dates.value.map((date) => ({ ...dietQueries.dayByDate(date), enabled: false }))),
     });
+
+    // The range response outlives a day entry that was garbage-collected: put it back.
+    watch(
+        () => range.data.value,
+        (days) => {
+            if (!days || days.length !== dates.value.length) return;
+            dates.value.forEach((date, i) => {
+                const key = dietKeys.days.day(date);
+                if (qc.getQueryData(key) === undefined)
+                    qc.setQueryData(key, toDay(days[i]!), { updatedAt: range.dataUpdatedAt.value });
+            });
+        },
+        { immediate: true },
+    );
+
+    // Day entries aren't fetched on their own here, so invalidating one refetches the range, unless the
+    // same call invalidated the range too (a `dietKeys.days.all` prefix): it refetches the range itself.
+    const unsubscribe = qc.getQueryCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "invalidate") return;
+        const key = event.query.queryKey;
+        if (key[2] !== "day" || !dates.value.includes(key[3] as string)) return;
+        queueMicrotask(() => {
+            const rangeState = qc.getQueryState(dietKeys.days.range(dates.value));
+            if (!event.query.state.isInvalidated || rangeState?.isInvalidated) return;
+            void range.refetch({ cancelRefetch: false });
+        });
+    });
+    onScopeDispose(unsubscribe);
+
+    const days = computed(() => dayQueries.value.map((q) => q.data));
+    const missing = computed(() => days.value.some((d) => d === undefined));
+    return {
+        days,
+        isPending: computed(() => missing.value && range.isPending.value),
+        error: computed(() => range.error.value),
+        refetch: () => range.refetch(),
+    };
 }
 
-/** Several days by offset (e.g. a week), sharing cache entries with `useDietLogsToday`. */
-export function useDietDays(offsets: MaybeRefOrGetter<number[]>) {
-    return useQueries({
-        queries: computed(() => toValue(offsets).map((o) => dietQueries.day(o))),
-    });
+function toDay({ offset: _, ...day }: DietDaysEntry): DietLogsTodayResponse {
+    return day;
 }
 
 export function usePlans() {
@@ -103,8 +167,10 @@ export function useSavedMeal(id: MaybeRefOrGetter<number | null>) {
 
 
 /** Month planned summaries for several months (e.g. the span a copy would cover). */
-export function useMonthPlannedSummaries(monthOffsets: MaybeRefOrGetter<number[]>) {
+export function useMonthPlannedSummaries(monthOffsets: MaybeRefOrGetter<number[]>, enabled: MaybeRefOrGetter<boolean> = true) {
     return useQueries({
-        queries: computed(() => toValue(monthOffsets).map((m) => dietQueries.monthPlannedSummary(m))),
+        queries: computed(() =>
+            toValue(monthOffsets).map((m) => ({ ...dietQueries.monthPlannedSummary(m), enabled: toValue(enabled) })),
+        ),
     });
 }

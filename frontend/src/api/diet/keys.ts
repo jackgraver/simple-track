@@ -5,6 +5,8 @@ export const dietKeys = {
         all: ['diet', 'days'] as const,
         /** Keyed by absolute local date (`YYYY-MM-DD`), never a relative offset. */
         day: (date: string) => ['diet', 'days', 'day', date] as const,
+        /** One request for several days; its response is copied into each `day` entry. */
+        range: (dates: string[]) => ['diet', 'days', 'range', ...dates] as const,
         monthPlannedSummaryAll: ['diet', 'days', 'month-planned-summary'] as const,
         monthPlannedSummary: (monthOffset: number) =>
             ['diet', 'days', 'month-planned-summary', monthOffset] as const,
