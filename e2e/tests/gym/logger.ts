@@ -45,24 +45,49 @@ export function scrollSettled(page: Page) {
 }
 
 /**
- * Pick a value on a scroll-driven NumberSlider (reps, cardio minutes) inside `scope`. A tick click
- * smooth-scrolls the strip and the selected tick gets aria-current. Wait for the scroll to settle and
- * check again: a late scroll event could still move the value (simple-track-42: reps slider race).
+ * Set a NumberSlider (reps, cardio minutes, weight) inside `scope` through its range input. The ruler
+ * smooth-scrolls to the value; wait for it to settle and check again, since a late scroll event could
+ * still move the value (simple-track-42: reps slider race).
  */
-export async function pickSliderValue(page: Page, scope: Locator, value: number) {
-  const tick = scope.getByRole('button', { name: String(value), exact: true });
-  await tick.click();
-  await expect(tick).toHaveAttribute('aria-current', 'true');
+export async function pickSliderValue(page: Page, scope: Locator, value: number | string) {
+  const slider = scope.getByRole('slider');
+  await slider.fill(String(value));
+  await expect(slider).toHaveValue(String(value));
   await scrollSettled(page);
-  await expect(tick).toHaveAttribute('aria-current', 'true');
+  await expect(slider).toHaveValue(String(value));
 }
 
-const repsSlider = (page: Page) => page.getByRole('region', { name: 'Reps' });
+const sliderBox = async (scope: Locator) => {
+  const box = await scope.locator('[data-no-drawer-swipe]').boundingBox();
+  if (!box) throw new Error('slider not visible');
+  return box;
+};
+
+/**
+ * Tap the slider `ticks` ticks right of the centre line (left if negative), as a finger would. `ruler`
+ * taps the tick numbers along its bottom edge, clear of the marker pills at the top corners; `top`
+ * taps the value row, which moves the ruler on a swipe but must not pick a tick on a tap.
+ */
+export async function tapSlider(scope: Locator, ticks: number, at: 'ruler' | 'top' = 'ruler') {
+  const box = await sliderBox(scope);
+  const y = at === 'ruler' ? box.y + box.height - 8 : box.y + 8;
+  await scope.page().mouse.click(box.x + box.width / 2 + ticks * 32, y);
+}
+
+/** Scroll the ruler `ticks` ticks with a horizontal wheel, the native scroll path a swipe takes. */
+export async function wheelRuler(scope: Locator, ticks: number) {
+  const box = await sliderBox(scope);
+  const mouse = scope.page().mouse;
+  await mouse.move(box.x + box.width / 2, box.y + box.height - 8);
+  await mouse.wheel(ticks * 32, 0);
+}
+
+export const repsSlider = (page: Page) => page.getByRole('region', { name: 'Reps' });
 
 /** Set the logger's reps slider. */
 export const setReps = (page: Page, reps: number) => pickSliderValue(page, repsSlider(page), reps);
 
 /** Assert the reps slider's current value without touching it. */
 export async function expectReps(page: Page, reps: number) {
-  await expect(repsSlider(page).getByRole('button', { name: String(reps), exact: true })).toHaveAttribute('aria-current', 'true');
+  await expect(repsSlider(page).getByRole('slider')).toHaveValue(String(reps));
 }
