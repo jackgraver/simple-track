@@ -1,8 +1,23 @@
 import { expect, test, waitForApi } from '../../fixtures';
-import { LAST_WEEK, LEGS, SETS, TODAY, expectReps, logButton, openExercise, saveButton, setReps, setRow, setsList } from './logger';
+import {
+  LAST_WEEK,
+  LEGS,
+  SETS,
+  TODAY,
+  expectReps,
+  logButton,
+  openExercise,
+  repsSlider,
+  saveButton,
+  scrollSettled,
+  setReps,
+  setRow,
+  setsList,
+  tapRuler,
+} from './logger';
 
 // Seed: "Legs" is today's plan (the epoch is a Thursday), Back Squat is exercise 9. Weight starts
-// at 0 and the slider's reps tick buttons are the only way to set reps (helpers in ./logger).
+// at 0 and the reps slider is the only way to set reps (helpers in ./logger).
 const SQUAT = LEGS.squat.id;
 const open = (page: import('@playwright/test').Page) => openExercise(page, LEGS.squat);
 
@@ -18,6 +33,16 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await expect(setRow(page, 1)).toContainText('× 8');
     const { rows } = await db.query(`SELECT count(*)::int AS n FROM logged_sets WHERE reps = 8`);
     expect(rows[0].n).toBe(1);
+  });
+
+  test('ruler: tapping a tick beside the centre line sets reps, and Log saves it', async ({ page }) => {
+    await open(page);
+    await setReps(page, 5);
+    await tapRuler(repsSlider(page), 3);
+    await expectReps(page, 8);
+    await scrollSettled(page);
+    await logButton(page, 1).click();
+    await expect(setRow(page, 1)).toContainText('× 8');
   });
 
   test('edit: changing a saved set persists', async ({ page, api }) => {

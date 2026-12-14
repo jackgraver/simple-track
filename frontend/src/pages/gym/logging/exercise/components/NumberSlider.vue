@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-
 const TICK_WIDTH_PX = 44;
 const SYNC_FALLBACK_MS = 1000;
+const SETTLE_MS = 150;
+const DRAG_THRESHOLD_PX = 4;
 
 export type NumberSliderMarker = {
     value: number;
@@ -13,7 +14,8 @@ export type NumberSliderMarker = {
 
 const props = withDefaults(
     defineProps<{
-        label?: string;
+        label: string;
+        hideLabel?: boolean;
         hint?: string;
         error?: string;
         step?: number;
@@ -22,7 +24,7 @@ const props = withDefaults(
         integerOnly?: boolean;
         markers?: NumberSliderMarker[];
     }>(),
-    { label: "", step: 1, min: 0, max: 100, integerOnly: false, markers: () => [] },
+    { hideLabel: false, step: 1, min: 0, max: 100, integerOnly: false, markers: () => [] },
 );
 
 const model = defineModel<number>({ required: true });
@@ -32,6 +34,7 @@ const bandEl = ref<HTMLElement | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
 const sidePadPx = ref(0);
 const reach = ref({ top: 0, bottom: 0 });
+const dragging = ref(false);
 
 const step = computed(() => (props.step > 0 ? props.step : 1));
 
@@ -45,7 +48,11 @@ const tickValues = computed(() => {
 
 const clampIndex = (index: number) => Math.min(Math.max(index, 0), tickValues.value.length - 1);
 const valueToIndex = (value: number) => clampIndex(Math.round((value - props.min) / step.value));
-const currentIndex = computed(() => valueToIndex(model.value || 0));
+
+// The tick under the centre line. It runs ahead of the model while the strip scrolls; the model
+// catches up once the scroll settles, or on a tap elsewhere (see onPointerDownAnywhere).
+const liveIndex = ref(valueToIndex(model.value || 0));
+const liveValue = computed(() => tickValues.value[liveIndex.value] ?? props.min);
 
 const formatValue = (n: number) => {
     if (props.integerOnly || Number.isInteger(n)) return String(Math.round(n));
@@ -53,16 +60,16 @@ const formatValue = (n: number) => {
     return s.endsWith(".0") ? s.slice(0, -2) : s;
 };
 
+const displayValue = computed(() => {
+    const value = model.value || 0;
+    return formatValue(valueToIndex(value) === liveIndex.value ? value : liveValue.value);
+});
+
 const isMajorTick = (value: number, index: number) => {
     if (props.integerOnly) return index % 5 === 0;
     if (step.value >= 2.5) return value % 10 === 0;
     if (step.value < 1) return Number.isInteger(value);
     return index % 5 === 0;
-};
-
-const tickLineClass = (value: number, index: number) => {
-    if (index === currentIndex.value) return "h-8 bg-accent";
-    return isMajorTick(value, index) ? "h-5 bg-line-strong" : "h-3 bg-line-strong";
 };
 
 type PlacedMarker = { label: string; top: boolean; lineClass: string; textClass: string };
@@ -88,7 +95,23 @@ const placedMarkers = computed(() => [...markersByIndex.value.values()].flat());
 const hasTopMarkerLabel = computed(() => placedMarkers.value.some((m) => m.label && m.top));
 const hasBottomMarkerLabel = computed(() => placedMarkers.value.some((m) => m.label && !m.top));
 
-// While we scroll the strip ourselves, scroll events must not write the value: a smooth scroll passes
+let commitPending = false;
+let settleTimer: ReturnType<typeof setTimeout> | undefined;
+
+const commit = () => {
+    if (!commitPending) return;
+    commitPending = false;
+    clearTimeout(settleTimer);
+    if (liveValue.value !== model.value) model.value = liveValue.value;
+};
+
+const commitWhenSettled = () => {
+    commitPending = true;
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(commit, SETTLE_MS);
+};
+
+// While we scroll the strip ourselves, scroll events must not move the value: a smooth scroll passes
 // through other ticks. The sync ends when the strip reaches its target, on `scrollend`, when the user
 // grabs the strip, or after a fallback timeout.
 let syncTarget: number | null = null;
@@ -113,41 +136,96 @@ const scrollToIndex = (index: number, smooth = false) => {
     else requestAnimationFrame(endSync);
 };
 
-const showModelValue = () => scrollToIndex(currentIndex.value);
+// A tap elsewhere (Log) while the strip still glides would save the shown tick while the strip went on
+// to snap to another. Stop it on the shown tick first. iOS ignores a scrollLeft write during momentum
+// unless scrolling is briefly switched off.
+const onPointerDownAnywhere = (e: PointerEvent) => {
+    const el = scrollEl.value;
+    if (!commitPending || !el || el.contains(e.target as Node)) return;
+    const target = Math.min(liveIndex.value * TICK_WIDTH_PX, Math.max(0, el.scrollWidth - el.clientWidth));
+    clearTimeout(syncTimer);
+    syncTarget = target;
+    el.style.overflowX = "hidden";
+    el.scrollLeft = target;
+    requestAnimationFrame(() => {
+        el.style.overflowX = "";
+        endSync();
+    });
+    commit();
+};
 
-const commitIndex = (index: number) => {
-    const next = tickValues.value[index] ?? props.min;
-    if (next !== model.value) model.value = next;
+const selectIndex = (index: number) => {
+    liveIndex.value = index;
+    commitPending = true;
+    commit();
+    scrollToIndex(index, true);
 };
 
 const onScroll = () => {
     const el = scrollEl.value;
     if (!el) return;
-    if (syncTarget === null) commitIndex(indexAtScroll(el));
-    else if (Math.abs(el.scrollLeft - syncTarget) < 1) endSync();
+    if (syncTarget !== null) {
+        if (Math.abs(el.scrollLeft - syncTarget) < 1) endSync();
+        return;
+    }
+    if (dragging.value) return;
+    const index = indexAtScroll(el);
+    if (index !== liveIndex.value) liveIndex.value = index;
+    commitWhenSettled();
 };
 
-const selectIndex = (index: number) => {
-    scrollToIndex(index, true);
-    commitIndex(index);
+const onScrollEnd = () => {
+    endSync();
+    if (!dragging.value) commit();
 };
 
-const KEY_STEPS: Record<string, (index: number) => number> = {
-    ArrowLeft: (i) => i - 1,
-    ArrowRight: (i) => i + 1,
-    PageDown: (i) => i - 5,
-    PageUp: (i) => i + 5,
-    Home: () => 0,
-    End: () => tickValues.value.length - 1,
+const onRangeInput = (e: Event) => {
+    selectIndex(valueToIndex(Number((e.target as HTMLInputElement).value)));
 };
 
-const onKeydown = (e: KeyboardEvent) => {
-    const move = KEY_STEPS[e.key];
-    if (!move) return;
-    e.preventDefault();
-    const index = clampIndex(move(currentIndex.value));
-    selectIndex(index);
-    nextTick(() => scrollEl.value?.querySelectorAll("button")[index]?.focus({ preventScroll: true }));
+// Mouse only: touch and trackpads scroll the strip natively. Snapping is off while dragging, or every
+// scrollLeft write would snap back to the nearest tick.
+let drag: { startX: number; startLeft: number; moved: boolean } | null = null;
+let swallowClick = false;
+
+const onPointerDown = (e: PointerEvent) => {
+    endSync();
+    const el = scrollEl.value;
+    if (!el || e.pointerType !== "mouse" || e.button !== 0) return;
+    drag = { startX: e.clientX, startLeft: el.scrollLeft, moved: false };
+    el.setPointerCapture(e.pointerId);
+};
+
+const onPointerMove = (e: PointerEvent) => {
+    const el = scrollEl.value;
+    if (!el || !drag) return;
+    const dx = e.clientX - drag.startX;
+    if (!drag.moved && Math.abs(dx) < DRAG_THRESHOLD_PX) return;
+    drag.moved = true;
+    dragging.value = true;
+    el.scrollLeft = drag.startLeft - dx;
+    liveIndex.value = indexAtScroll(el);
+};
+
+const onPointerUp = () => {
+    const el = scrollEl.value;
+    const moved = drag?.moved ?? false;
+    drag = null;
+    if (!el || !moved) return;
+    swallowClick = true;
+    dragging.value = false;
+    selectIndex(indexAtScroll(el));
+};
+
+const onStripClick = (e: MouseEvent) => {
+    if (swallowClick) {
+        swallowClick = false;
+        return;
+    }
+    const el = scrollEl.value;
+    if (!el) return;
+    const contentX = e.clientX - el.getBoundingClientRect().left + el.scrollLeft;
+    selectIndex(clampIndex(Math.round((contentX - sidePadPx.value - TICK_WIDTH_PX / 2) / TICK_WIDTH_PX)));
 };
 
 // The scroller reaches past the tick band to the component's top and bottom edges, so a swipe that
@@ -162,6 +240,11 @@ const updateLayout = () => {
     if (top !== reach.value.top || bottom !== reach.value.bottom) reach.value = { top, bottom };
 };
 
+const showModelValue = () => {
+    liveIndex.value = valueToIndex(model.value || 0);
+    scrollToIndex(liveIndex.value);
+};
+
 let resizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
@@ -170,51 +253,64 @@ onMounted(() => {
         resizeObserver = new ResizeObserver(updateLayout);
         resizeObserver.observe(rootEl.value);
     }
+    document.addEventListener("pointerdown", onPointerDownAnywhere, true);
     nextTick(showModelValue);
 });
 
 onUnmounted(() => {
+    commit();
+    document.removeEventListener("pointerdown", onPointerDownAnywhere, true);
     resizeObserver?.disconnect();
     clearTimeout(syncTimer);
+    clearTimeout(settleTimer);
 });
 
 // A new side pad or range leaves the strip on a different tick than the model: re-pin it. The strip has
 // `overflow-anchor: none` and the pads `transition-none`, or the browser shifts scrollLeft as the pad
-// grows (the reduced-motion rule's 1ms transition did this on load) and snapping writes a wrong value.
+// grows (the reduced-motion rule's 1ms transition did this on load) and snapping lands on a wrong tick.
 watch([sidePadPx, () => props.min, () => props.max, () => props.step], () => nextTick(showModelValue));
 
-watch(model, () => {
-    if (syncTarget !== null) return;
-    nextTick(() => {
-        const el = scrollEl.value;
-        if (el && indexAtScroll(el) !== currentIndex.value) showModelValue();
-    });
+watch(model, (value) => {
+    if (commitPending || dragging.value || valueToIndex(value || 0) === liveIndex.value) return;
+    nextTick(showModelValue);
 });
 </script>
 
 <template>
-    <div
-        ref="rootEl"
-        class="relative flex flex-col gap-3"
-        role="group"
-        :aria-label="label || undefined"
-        data-no-drawer-swipe
-    >
-        <p v-if="label.trim()" class="m-0 text-sm font-medium text-fg-muted">{{ label }}</p>
-        <p class="m-0 flex h-8 items-center justify-center text-display font-medium leading-none text-fg tabular-nums">
-            <span class="inline-block min-w-[5ch] text-center">{{ formatValue(model || 0) }}</span>
+    <div ref="rootEl" class="relative flex flex-col gap-3" data-no-drawer-swipe>
+        <p v-if="!hideLabel" class="m-0 text-sm font-medium text-fg-muted" aria-hidden="true">{{ label }}</p>
+        <p
+            class="m-0 flex h-8 items-center justify-center text-display font-medium leading-none text-fg tabular-nums"
+            aria-hidden="true"
+        >
+            <span class="inline-block min-w-[5ch] text-center">{{ displayValue }}</span>
         </p>
-        <div :class="[hasTopMarkerLabel ? 'pt-4' : '', hasBottomMarkerLabel ? 'pb-4' : '']">
+        <!-- eslint-disable-next-line vue/no-restricted-html-elements -- the slider's accessible control under the drawn ruler -->
+        <input
+            type="range"
+            class="peer sr-only"
+            :aria-label="label"
+            :aria-valuetext="displayValue"
+            :min="tickValues[0]"
+            :max="tickValues[tickValues.length - 1]"
+            :step="step"
+            :value="liveValue"
+            @input="onRangeInput"
+        />
+        <div
+            class="rounded-control peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
+            :class="[hasTopMarkerLabel ? 'pt-4' : '', hasBottomMarkerLabel ? 'pb-4' : '']"
+            aria-hidden="true"
+        >
             <div ref="bandEl" class="relative h-13">
                 <div
                     class="pointer-events-none absolute inset-y-0 left-1/2 z-raised w-0.5 -translate-x-1/2 rounded-full bg-accent"
-                    aria-hidden="true"
                 />
                 <div
                     ref="scrollEl"
-                    class="absolute inset-x-0 flex touch-pan-x touch-pan-y overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    class="absolute inset-x-0 cursor-pointer touch-pan-x touch-pan-y overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none select-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    :class="dragging ? 'cursor-grabbing snap-none' : 'snap-x snap-mandatory'"
                     :style="{
-                        scrollSnapType: 'x mandatory',
                         overflowAnchor: 'none',
                         top: `${-reach.top}px`,
                         bottom: `${-reach.bottom}px`,
@@ -222,51 +318,36 @@ watch(model, () => {
                         paddingBottom: `${reach.bottom}px`,
                     }"
                     @scroll.passive="onScroll"
-                    @scrollend="endSync"
-                    @pointerdown="endSync"
+                    @scrollend="onScrollEnd"
                     @wheel.passive="endSync"
                     @touchstart.passive="endSync"
-                    @keydown="onKeydown"
+                    @pointerdown="onPointerDown"
+                    @pointermove="onPointerMove"
+                    @pointerup="onPointerUp"
+                    @pointercancel="onPointerUp"
+                    @click="onStripClick"
                 >
-                    <div class="shrink-0 transition-none" :style="{ width: `${sidePadPx}px` }" aria-hidden="true" />
-                    <!-- eslint-disable-next-line vue/no-restricted-html-elements -- slider tick, part of the drawn scale -->
-                    <button
-                        v-for="(tick, index) in tickValues"
-                        :key="index"
-                        type="button"
-                        class="relative flex h-full shrink-0 snap-center flex-col items-center justify-end gap-1 text-inherit focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-                        :style="{ width: `${TICK_WIDTH_PX}px` }"
-                        :tabindex="index === currentIndex ? 0 : -1"
-                        :aria-label="formatValue(tick)"
-                        :aria-current="index === currentIndex ? 'true' : undefined"
-                        @click="selectIndex(index)"
-                    >
-                        <span class="relative flex h-8 items-end justify-center" aria-hidden="true">
-                            <span class="block w-px rounded-full" :class="tickLineClass(tick, index)" />
-                            <template v-for="(marker, i) in markersByIndex.get(index)" :key="i">
-                                <span class="absolute bottom-0 h-8 w-px rounded-full" :class="marker.lineClass" />
-                                <span
-                                    v-if="marker.label && marker.top"
-                                    class="absolute bottom-full mb-1 text-2xs font-medium leading-none whitespace-nowrap"
-                                    :class="marker.textClass"
+                    <!-- v-memo: the ticks never depend on the value, so scrolling re-renders only the number. -->
+                    <div v-memo="[tickValues, markersByIndex, sidePadPx]" class="flex h-full w-max">
+                        <div class="shrink-0 transition-none" :style="{ width: `${sidePadPx}px` }" />
+                        <span
+                            v-for="(tick, index) in tickValues"
+                            :key="index"
+                            class="relative flex shrink-0 snap-center items-end justify-center text-2xs leading-3.5 text-fg-subtle tabular-nums before:absolute before:bottom-4.5 before:left-1/2 before:w-px before:rounded-full before:bg-line-strong"
+                            :class="isMajorTick(tick, index) ? 'before:h-5' : 'before:h-3'"
+                            :style="{ width: `${TICK_WIDTH_PX}px` }"
+                            >{{ isMajorTick(tick, index) ? formatValue(tick) : ""
+                            }}<template v-for="(marker, i) in markersByIndex.get(index)" :key="i"
+                                ><span class="absolute bottom-4.5 left-1/2 h-8 w-px rounded-full" :class="marker.lineClass" /><span
+                                    v-if="marker.label"
+                                    class="absolute left-1/2 -translate-x-1/2 font-medium leading-none whitespace-nowrap"
+                                    :class="[marker.textClass, marker.top ? 'bottom-13.5' : 'top-full mt-1']"
                                     >{{ marker.label }}</span
-                                >
-                            </template>
-                        </span>
-                        <span class="h-3.5 text-2xs leading-none text-fg-subtle tabular-nums" aria-hidden="true">{{
-                            isMajorTick(tick, index) ? formatValue(tick) : " "
-                        }}</span>
-                        <template v-for="(marker, i) in markersByIndex.get(index)" :key="i">
-                            <span
-                                v-if="marker.label && !marker.top"
-                                class="absolute top-full mt-1 text-2xs font-medium leading-none whitespace-nowrap"
-                                :class="marker.textClass"
-                                aria-hidden="true"
-                                >{{ marker.label }}</span
-                            >
-                        </template>
-                    </button>
-                    <div class="shrink-0 transition-none" :style="{ width: `${sidePadPx}px` }" aria-hidden="true" />
+                                ></template
+                            ></span
+                        >
+                        <div class="shrink-0 transition-none" :style="{ width: `${sidePadPx}px` }" />
+                    </div>
                 </div>
             </div>
         </div>

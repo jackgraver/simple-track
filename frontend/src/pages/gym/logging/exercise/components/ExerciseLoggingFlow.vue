@@ -30,7 +30,6 @@ import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedS
 import { countUnsavedSets, unsavedSets, unsavedSetsTitle } from "../domain/failedSets";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider from "./NumberSlider.vue";
-import NumberSliderNew from "./NumberSliderNew.vue";
 import RestClock from "./RestClock.vue";
 import SetupPanel from "./SetupPanel.vue";
 import TodayVsLastList from "./TodayVsLastList.vue";
@@ -362,16 +361,6 @@ const openProgression = () => {
                 {{ editing ? `Editing set ${session.currentSetNumber}${sideSuffix}` : "Reps" }}
             </p>
             <NumberSlider
-                :model-value="session.currentReps"
-                :markers="sliderMarkers"
-                integer-only
-                :max="50"
-                @update:model-value="session.commitRepsFromInput"
-            />
-        </section>
-        <section v-if="showSlider" class="flex flex-col gap-2" aria-label="Reps (new slider)">
-            <p class="m-0 text-xs font-semibold tracking-wide text-accent uppercase">New slider</p>
-            <NumberSliderNew
                 label="Reps"
                 hide-label
                 :model-value="session.currentReps"
