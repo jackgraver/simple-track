@@ -201,6 +201,17 @@ test.describe('diet: log meal', { tag: ['@diet'] }, () => {
     await expect(mealKcal(page)).toContainText(/83\s*kcal/);
   });
 
+  test('a typed quantity is kept as typed: fractions and grams off the step', async ({ page }) => {
+    await openLog(page);
+    await addFood(page, FOODS.egg.name);
+    await addFood(page, FOODS.chicken.name);
+
+    await setQty(page, FOODS.egg.name, 1.5);
+    await expect(qty(page, FOODS.egg.name)).toHaveValue('1.5');
+    await setQty(page, FOODS.chicken.name, 125);
+    await expect(qty(page, FOODS.chicken.name)).toHaveValue('125');
+  });
+
   test('the draft survives a reload and is cleared after a log', async ({ page }) => {
     await openLog(page);
     await mealName(page).fill('Draft lunch');
