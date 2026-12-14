@@ -11,6 +11,7 @@ import {
     ErrorState,
     List,
     ListRow,
+    Reveal,
     Section,
     SkeletonList,
     useDelayedFlag,
@@ -120,16 +121,10 @@ async function endActive() {
                             <Button variant="secondary" @click="formOpen = true">Start new phase</Button>
                         </div>
                     </div>
-                    <Transition
-                        mode="out-in"
-                        enter-active-class="transition duration-150 ease-out motion-reduce:transition-none"
-                        enter-from-class="-translate-y-1 opacity-0"
-                        leave-active-class="transition-opacity duration-100 ease-out motion-reduce:transition-none"
-                        leave-to-class="opacity-0"
-                    >
+                    <Reveal swap>
                         <PhaseForm v-if="formOpen" :pending="start.isPending.value" cancellable @submit="submit" @cancel="formOpen = false" />
                         <PhaseStats v-else :stats="activeStats" />
-                    </Transition>
+                    </Reveal>
                     <div v-if="!formOpen" class="grid grid-cols-2 gap-2 lg:hidden">
                         <Button variant="ghost" :loading="end.isPending.value" @click="endActive">End phase</Button>
                         <Button variant="secondary" @click="formOpen = true">Start new phase</Button>

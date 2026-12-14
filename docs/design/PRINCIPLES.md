@@ -52,6 +52,10 @@ closest existing screen to the target on mobile. No desktop screen is there yet.
 - Ease-out both ways, never ease-in: a user-triggered exit has to answer at once, not wind up.
 - Animate opacity and transform only. Never animate layout on data load.
 - Respect `prefers-reduced-motion`: transitions drop to ~0 and nothing slides (panels fade).
+- **Follow-ups appear in place.** A next step grows the same card below what the user just
+  answered, which stays put and editable; it doesn't replace the screen. Editing something shown
+  in a card swaps that card's content for the form rather than opening a second card that repeats
+  it. Both fade up 4px (`Reveal`, `Reveal swap`); nothing above the user's focus moves.
 
 ## 5. Mobile vs desktop
 The breakpoint is **`lg` (64rem)**, the same one the nav uses (tab bar below it, sidebar

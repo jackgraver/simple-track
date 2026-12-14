@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useProgressWeek } from "~/api/progress/queries";
 import type { PhaseInput, PhaseKind, StrengthGoal } from "~/api/progress/types";
-import { Button, Field, NumberField, SegmentedControl } from "~/shared/ui";
+import { Button, Field, NumberField, Reveal, SegmentedControl } from "~/shared/ui";
 import PhaseStats from "./PhaseStats.vue";
 import {
     MAX_RATE,
@@ -118,7 +118,7 @@ function submit() {
         <Field label="Where do you want your weight to be?" :hint="targetHint" :error="tried ? errors.targetWeight : undefined">
             <NumberField :model-value="targetWeight" label="target weight" :step="1" :min="0" :max="1500" :decimals="1" unit="lb" @update:model-value="editTarget" />
         </Field>
-        <Transition enter-active-class="transition duration-250 ease-out motion-reduce:transition-none" enter-from-class="-translate-y-1 opacity-0">
+        <Reveal>
             <div v-if="step === 'plan'" class="flex flex-col gap-5">
                 <SegmentedControl v-if="!derivedKind" v-model="pickedKind" label="Phase kind" :options="PHASE_KINDS" />
                 <fieldset class="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
@@ -148,7 +148,7 @@ function submit() {
                 </template>
                 <PhaseStats :stats="stats" />
             </div>
-        </Transition>
+        </Reveal>
         <div class="flex flex-col gap-2 lg:flex-row lg:justify-end">
             <Button v-if="cancellable" variant="ghost" class="max-lg:order-last" size="lg" @click="emit('cancel')">Cancel</Button>
             <Button type="submit" variant="primary" class="max-lg:w-full" size="lg" :loading="step === 'plan' && pending">
