@@ -268,7 +268,7 @@ const onTickClick = (index: number) => {
 </script>
 
 <template>
-    <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-3" data-no-drawer-swipe>
         <label
             v-if="label.trim()"
             class="text-sm font-medium text-fg-muted"
@@ -341,7 +341,7 @@ const onTickClick = (index: number) => {
                 />
                 <div
                     ref="scrollEl"
-                    class="relative flex h-full touch-pan-x overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    class="absolute inset-x-0 -top-5 -bottom-4 flex touch-pan-x pt-5 pb-4 overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     style="scroll-snap-type: x mandatory; overflow-anchor: none"
                     @scroll.passive="onScroll"
                     @scrollend="onScrollEnd"
