@@ -45,7 +45,7 @@ const clampIndex = (index: number) => Math.min(Math.max(index, 0), tickValues.va
 const valueToIndex = (value: number) => clampIndex(Math.round((value - props.min) / step.value));
 
 // The tick under the centre line. It runs ahead of the model while the strip scrolls; the model
-// catches up once the scroll settles (or on the next tap anywhere, so Log never saves a stale value).
+// catches up once the scroll settles, or on a tap elsewhere (see onPointerDownAnywhere).
 const liveIndex = ref(valueToIndex(model.value || 0));
 const liveValue = computed(() => tickValues.value[liveIndex.value] ?? props.min);
 
@@ -129,6 +129,24 @@ const scrollToIndex = (index: number, smooth = false) => {
     el.scrollTo({ left: target, behavior: smooth ? "smooth" : "instant" });
     if (smooth) syncTimer = setTimeout(endSync, SYNC_FALLBACK_MS);
     else requestAnimationFrame(endSync);
+};
+
+// A tap elsewhere (Log) while the strip still glides would save the shown tick while the strip went on
+// to snap to another. Stop it on the shown tick first. iOS ignores a scrollLeft write during momentum
+// unless scrolling is briefly switched off.
+const onPointerDownAnywhere = (e: PointerEvent) => {
+    const el = scrollEl.value;
+    if (!commitPending || !el || el.contains(e.target as Node)) return;
+    const target = Math.min(liveIndex.value * TICK_WIDTH_PX, Math.max(0, el.scrollWidth - el.clientWidth));
+    clearTimeout(syncTimer);
+    syncTarget = target;
+    el.style.overflowX = "hidden";
+    el.scrollLeft = target;
+    requestAnimationFrame(() => {
+        el.style.overflowX = "";
+        endSync();
+    });
+    commit();
 };
 
 const selectIndex = (index: number) => {
@@ -230,13 +248,13 @@ onMounted(() => {
         resizeObserver = new ResizeObserver(updateLayout);
         resizeObserver.observe(rootEl.value);
     }
-    document.addEventListener("pointerdown", commit, true);
+    document.addEventListener("pointerdown", onPointerDownAnywhere, true);
     nextTick(showModelValue);
 });
 
 onUnmounted(() => {
     commit();
-    document.removeEventListener("pointerdown", commit, true);
+    document.removeEventListener("pointerdown", onPointerDownAnywhere, true);
     resizeObserver?.disconnect();
     clearTimeout(syncTimer);
     clearTimeout(settleTimer);
