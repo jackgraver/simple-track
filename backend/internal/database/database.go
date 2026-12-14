@@ -1,15 +1,21 @@
 package database
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"log/slog"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/env"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -29,16 +35,16 @@ import (
 
 // ConnectApp opens the server's pool on the app DSN.
 func ConnectApp() (*gorm.DB, error) {
-	return connect(AppDSN)
+	return connect(AppDSN, true)
 }
 
 // ConnectOwner opens a pool on the owner DSN. For
-// migrations, seeds and the other dev/ops tools, never the server.
+// migrations, seeds and the other dev/ops tools, never the server. It keeps no warm connections.
 func ConnectOwner() (*gorm.DB, error) {
-	return connect(OwnerDSN)
+	return connect(OwnerDSN, false)
 }
 
-func connect(dsnFn func() (string, error)) (*gorm.DB, error) {
+func connect(dsnFn func() (string, error), warm bool) (*gorm.DB, error) {
 	if err := env.Load(); err != nil {
 		return nil, err
 	}
@@ -50,28 +56,28 @@ func connect(dsnFn func() (string, error)) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !warm {
+		pool.MinConns = 0
+	}
 	return Open(dsn, pool)
 }
 
-// Open connects to dsn (retrying briefly while Postgres starts) and applies pool.
+// Open connects to dsn (retrying briefly while Postgres starts) through a pgxpool configured by
+// pool. gorm gets a *sql.DB on top of it that keeps no idle connections of its own, so pgxpool
+// alone decides which connections stay open; closing that *sql.DB closes the pgxpool too.
 func Open(dsn string, pool Pool) (*gorm.DB, error) {
 	const maxAttempts = 3
 	const retryDelay = time.Second * 3
 
-	var err error
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	pool.apply(cfg)
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		var db *gorm.DB
-		db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
-			Logger: logger.Default.LogMode(logger.Silent),
-			// created_at/updated_at follow the server clock (moved only by the e2e suite).
-			NowFunc: func() time.Time { return clock.Now().Local() },
-		})
+		db, err = openOnce(cfg)
 		if err == nil {
-			sqlDB, derr := db.DB()
-			if derr != nil {
-				return nil, derr
-			}
-			pool.apply(sqlDB)
 			if err := Instrument(db); err != nil {
 				return nil, err
 			}
@@ -85,6 +91,54 @@ func Open(dsn string, pool Pool) (*gorm.DB, error) {
 		}
 	}
 	return nil, err
+}
+
+func openOnce(cfg *pgxpool.Config) (*gorm.DB, error) {
+	pp, err := pgxpool.NewWithConfig(context.Background(), cfg.Copy())
+	if err != nil {
+		return nil, err
+	}
+	conn := &poolConnector{Connector: stdlib.GetPoolConnector(pp), pool: pp}
+	sqlDB := sql.OpenDB(conn)
+	sqlDB.SetMaxIdleConns(0)
+	conn.db = sqlDB
+	pools.Store(sqlDB, pp)
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+		// created_at/updated_at follow the server clock (moved only by the e2e suite).
+		NowFunc: func() time.Time { return clock.Now().Local() },
+	})
+	if err != nil {
+		sqlDB.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// pools maps each *sql.DB that Open made to its pgxpool, for LogPoolStats.
+var pools sync.Map
+
+// poolConnector closes its pgxpool when the *sql.DB on top of it is closed.
+type poolConnector struct {
+	driver.Connector
+	pool *pgxpool.Pool
+	db   *sql.DB
+}
+
+func (c *poolConnector) Close() error {
+	pools.Delete(c.db)
+	c.pool.Close()
+	return nil
+}
+
+func pgxPoolOf(db *gorm.DB) *pgxpool.Pool {
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil
+	}
+	p, _ := pools.Load(sqlDB)
+	pp, _ := p.(*pgxpool.Pool)
+	return pp
 }
 
 // AppDSN is the server's connection string: DATABASE_URL, else DATABASE_URL_PRODUCTION

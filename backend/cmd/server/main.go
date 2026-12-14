@@ -98,7 +98,7 @@ func main() {
 	addr := env.StringOr("LISTEN_ADDR", "0.0.0.0:8080")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	// Pool pressure (connection waits) shows up here; quiet at debug level unless requests blocked.
+	// Pool churn (connections opened or closed, requests that found no idle one) logs at info.
 	go database.LogPoolStats(ctx, db, time.Minute)
 	go progress.RunCloser(ctx, db, time.Duration(max(1, env.IntOr("PROGRESS_CLOSE_INTERVAL_MINUTES", int(progress.DefaultCloseInterval/time.Minute))))*time.Minute)
 	go progress.RunCloser(ctx, db, time.Duration(max(1, env.IntOr("PROGRESS_CLOSE_INTERVAL_MINUTES", int(progress.DefaultCloseInterval/time.Minute))))*time.Minute)
