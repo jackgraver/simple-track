@@ -50,7 +50,7 @@ export const WithLinks: Story = {
     },
 };
 
-/** A heading with controls beside it (a day with ‹ › arrows); the links stay in the ⋯ menu. */
+/** A heading with controls beside it (a day with ‹ › arrows); the first link stays out, the rest go in the ⋯ menu. */
 export const HeadingSlotLinksMenu: Story = {
     args: {
         title: "Today",

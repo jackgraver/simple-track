@@ -19,7 +19,7 @@ const loggedAt = (l: DayLog) => (l.CreatedAt ? Date.parse(l.CreatedAt) : Number.
 /**
  * Every meal of the day as one list: planned meals not logged yet (in plan order), then everything
  * logged (in the order it was logged). A day log points at its planned meal through
- * `planned_meal_id`; older logs only match by meal row, and the server still lists those as planned.
+ * `planned_meal_id`; older logs have none, so they match a listed planned meal by meal row.
  */
 export function checklistRows(planned: PlannedMeal[], logged: DayLog[]): ChecklistRow[] {
     const plannedByMeal = new Map(planned.map((p) => [p.meal_id, p]));

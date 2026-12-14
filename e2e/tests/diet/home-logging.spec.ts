@@ -15,7 +15,7 @@ import {
   planMeal,
 } from './home-helpers';
 
-// /diet day view: ticking a planned meal off (and back), Log next, and deleting a logged meal. All
+// /diet day view: ticking a planned meal off (and back), Log next, and unlogging a meal. All
 // optimistic (the row changes before the request), so every persistence check waits for the response
 // (or holds it) before reloading.
 // Seed: Maintenance plan 2500 kcal / P180 / C280 / F70; no meals until a test plans them.
