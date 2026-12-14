@@ -96,19 +96,19 @@ const hasTopMarkerLabel = computed(() => placedMarkers.value.some((m) => m.label
 const hasBottomMarkerLabel = computed(() => placedMarkers.value.some((m) => m.label && !m.top));
 
 let commitPending = false;
-let settleTimer: ReturnType<typeof setTimeout> | undefined;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 const commit = () => {
     if (!commitPending) return;
     commitPending = false;
-    clearTimeout(settleTimer);
+    clearTimeout(idleTimer);
     if (liveValue.value !== model.value) model.value = liveValue.value;
 };
 
 const commitWhenIdle = () => {
     commitPending = true;
-    clearTimeout(settleTimer);
-    settleTimer = setTimeout(commit, COMMIT_AFTER_IDLE_MS);
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(commit, COMMIT_AFTER_IDLE_MS);
 };
 
 // While we scroll the strip ourselves, scroll events must not move the value: a smooth scroll passes
@@ -262,7 +262,7 @@ onUnmounted(() => {
     document.removeEventListener("pointerdown", onPointerDownAnywhere, true);
     resizeObserver?.disconnect();
     clearTimeout(syncTimer);
-    clearTimeout(settleTimer);
+    clearTimeout(idleTimer);
 });
 
 // A new side pad or range leaves the strip on a different tick than the model: re-pin it. The strip has
