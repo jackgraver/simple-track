@@ -39,6 +39,7 @@
     --color-success-soft: color-mix(in oklab, var(--color-success) 16%, transparent);
     --color-warn: hsl(38 92% 55%);
     --color-warn-soft: color-mix(in oklab, var(--color-warn) 16%, transparent);
+    --color-warn-fill: var(--color-warn);
     /* Gym rest clock: danger (red) <1:00, rest-wait (orange) <1:30, rest-near (yellow) <2:00, success after. */
     --color-rest-wait: hsl(24 92% 60%);
     --color-rest-near: hsl(50 95% 55%);
@@ -80,6 +81,7 @@
     --spacing-sidenav: 14rem;
     --spacing-content: 56rem;
     --spacing-content-wide: 80rem;
+    --spacing-content-fill: 120rem;
 
     --radius-control: 0.375rem;
     --radius-control-inner: 0.25rem;
@@ -134,6 +136,7 @@
     --color-success-soft: color-mix(in oklab, var(--color-success) 12%, transparent);
     --color-warn: hsl(28 94% 29%);
     --color-warn-soft: color-mix(in oklab, var(--color-warn) 12%, transparent);
+    --color-warn-fill: hsl(38 92% 50%);
     --color-rest-wait: hsl(22 92% 48%);
     --color-rest-near: hsl(44 96% 40%);
     --color-danger: hsl(0 74% 40%);
@@ -177,6 +180,8 @@
 
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+/* Clears a fixed bottom bar (LogNextBar) when scrolling something into view above it. */
+@utility scroll-mb-bar { scroll-margin-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
 @utility px-safe {
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
@@ -191,6 +196,15 @@
         -45deg,
         var(--color-surface-3) 0 3px,
         var(--color-line-strong) 3px 6px
+    );
+}
+
+/* Over a fill colour: marks the part of a bar that is planned, not done yet. */
+@utility bg-stripes {
+    background-image: repeating-linear-gradient(
+        -45deg,
+        transparent 0 3px,
+        color-mix(in oklab, var(--color-surface) 55%, transparent) 3px 6px
     );
 }
 
@@ -224,6 +238,11 @@
  * rounds only where it meets the card's edge (the held item stays in the list beside the hole, so it
  * doesn't count). The others keep dnd-kit's hidden placeholder.
  */
+/* A shared popover (Popover's `reference`) sliding from one element to the next while open. */
+[data-reka-popper-content-wrapper]:has(> [data-slide]) {
+    transition: transform 200ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
 [data-dnd-dragging] {
     scale: 1.03;
     z-index: 10;
@@ -276,6 +295,18 @@
 }
 /* Pair with app-content for multi-column workspaces (route meta `wide`, e.g. diet/log). */
 @utility app-content-wide { --content-max: var(--spacing-content-wide); }
+/*
+ * Full-screen workspace (route meta `fill`, e.g. diet/edit-planned): the window's height and the
+ * width beside the sidebar, up to `content-fill`, centred in that space rather than on the window.
+ */
+@utility app-content-fill {
+    --nav-w: var(--spacing-sidenav);
+    --nav-gap: 2rem;
+    --room: calc(100vw - var(--nav-w) - 2 * var(--nav-gap));
+    width: min(var(--spacing-content-fill), var(--room));
+    margin-left: calc(var(--nav-w) + var(--nav-gap) + max(0px, var(--room) - var(--spacing-content-fill)) / 2);
+    height: 100dvh;
+}
 
 /* Grayscale smoothing thins dark text on a light background: only use it in dark mode. */
 :root:not([data-theme="light"]) body {

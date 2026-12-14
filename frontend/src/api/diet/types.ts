@@ -32,6 +32,9 @@ export interface DayLog {
     day_id: number;
     meal_id: number;
     meal: Meal;
+    /** The planned meal this was logged from (as is or with changes). */
+    planned_meal_id?: number | null;
+    CreatedAt?: string;
 }
 
 export interface Meal {
@@ -71,6 +74,9 @@ export interface SavedMeal {
     ID: number;
     name: string;
     items: SavedMealItem[];
+    /** Times planned on a day in the last 90 days (logged or not). */
+    planned_count?: number;
+    last_planned_at?: string | null;
 }
 
 export interface SavedMealItem {
@@ -112,6 +118,12 @@ export type DietLogsTodayResponse = {
     totalFiber: number;
     totalCarbs: number;
     totalFat: number;
+};
+
+/** Per-day counts for a month; index 0 is the 1st. */
+export type MonthPlannedSummary = {
+    unlogged: number[];
+    all: number[];
 };
 
 export type MealResponse = {
@@ -175,3 +187,19 @@ export type SavedMealDeleteDependentsInfo = {
 export type CreateFoodResponse = {
     food: Food;
 };
+
+/** Copy the planned meals of day `from` onto day `to` (day offsets). */
+export interface CopyPair {
+    from: number;
+    to: number;
+}
+
+/** skip: leave a day that already has planned meals; replace: swap them for the copy. */
+export type CopyMode = "skip" | "replace";
+
+export interface CopyResult {
+    created_ids: number[];
+    replaced_ids: number[];
+    filled_days: number;
+    skipped_days: number;
+}

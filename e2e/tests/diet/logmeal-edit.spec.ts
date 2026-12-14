@@ -24,7 +24,7 @@ const DINNER = [
 async function openEdit(page: Page, name: string) {
   await page.goto('/diet');
   await dayRow(page, name).click();
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('article').getByRole('heading', { name: 'Edit Logged Meal' })).toBeVisible();
   await expect(qty(page, FOODS.chicken.name)).toHaveValue('100');
 }
@@ -112,9 +112,9 @@ test.describe('diet: edit and log a planned meal', { tag: ['@diet'] }, () => {
     const savedId = await api.createSavedMeal('Plan A', DINNER);
     await api.addPlannedFromSaved(savedId, 0);
     await page.goto('/diet');
-    await expect(page.getByRole('region', { name: 'Planned' })).toContainText('Plan A');
+    await expect(loggedRegion(page)).toContainText('Plan A');
     await dayRow(page, 'Plan A').click();
-    await page.getByRole('menuitem', { name: 'Edit and log' }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('article').getByRole('heading', { name: 'Log Meal' })).toBeVisible();
     await expect(qty(page, FOODS.chicken.name)).toHaveValue('100');
 
@@ -125,9 +125,9 @@ test.describe('diet: edit and log a planned meal', { tag: ['@diet'] }, () => {
     await expect(page).toHaveURL(/\/diet$/);
 
     await page.reload();
-    // Logged with the edited amounts; the planned list has nothing left to log.
+    // Logged with the edited amounts, and ticked as the planned meal it came from.
     await expect(loggedRegion(page).getByRole('button', { name: /^Plan A 460 kcal/ })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Planned' })).toContainText('Nothing left to log');
+    await expect(page.getByRole('button', { name: 'Plan A eaten', pressed: true })).toBeVisible();
     expect(amounts(await api.dietDay())).toEqual([
       [
         [FOODS.chicken.id, 2],

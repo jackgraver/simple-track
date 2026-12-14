@@ -82,6 +82,9 @@ deploy:
   # Sent with every deploy and kept with its release, so compose changes ship through main and a
   # rollback restores the compose file that went with the images.
   compose_file: docker-compose.vps.yml
+  # services: and pre_swap for the agent, shipped and rolled back the same way, so a change to
+  # them lands in the same PR as the code that needs it instead of a hand edit on the VPS.
+  agent_spec: deploy/agent.yaml
   # Confirms the live site serves this build (frontend/nginx.conf sends
   # no-store for this path; no CDN in front, Caddy proxies it unauthenticated).
   verify:

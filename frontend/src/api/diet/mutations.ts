@@ -8,7 +8,8 @@ import type {
 } from "./types";
 import {
     addPlannedMealFromSaved,
-    copyPlannedDay,
+    copyPlannedPairs,
+    undoPlannedCopy,
     createCompositeFood,
     createFood,
     createMeal,
@@ -16,16 +17,19 @@ import {
     deleteLoggedMeal,
     deletePlannedMeal,
     deleteSavedMeal,
+    previewSavedMealDelete,
     logEditedMeal,
     logPlannedMeal,
     quickLog,
     reorderPlannedMeals,
     updateLoggedMeal,
+    updatePlannedMeal,
     updatePlanMacros,
     updateSavedMeal,
 } from "./endpoints";
 import {
     applyAddPlanned,
+    applyCopyPlanned,
     applyDeletePlanned,
     applyLogPlanned,
     applyQuickLog,
@@ -35,6 +39,7 @@ import {
     type QuickLogEntry,
     resolveLoggedMealId,
     revertAddPlanned,
+    revertCopyPlanned,
     revertDeletePlanned,
     revertLogPlanned,
     revertQuickLog,
@@ -44,16 +49,12 @@ import {
 import { CALLER_TOASTS } from "~/api/queryClient";
 import { dietKeys } from "./keys";
 import { newClientId } from "~/api/ids";
-import { type CachePatch, type ReconcileHelpers, useOptimisticMutation } from "~/api/optimistic";
+import { type CachePatch, type ReconcileHelpers, useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import { toast } from "~/composables/toast/useToast";
 import { searchListKeys } from "~/api/search/keys";
 import { parseDietDayOffsetQuery, withDietDayOffsetQuery, ymdForDayOffset } from "~/utils/dateUtil";
-import type { Food, Meal, SavedMeal } from "~/api/diet/types";
+import type { CopyMode, CopyPair, CopyResult, Food, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
 import { apiOffset } from "./queries";
-
-function invalidateMonthPlannedSummaries(queryClient: QueryClient) {
-    queryClient.invalidateQueries({ queryKey: dietKeys.days.monthPlannedSummaryAll });
-}
 
 /**
  * The day a mutation targets, resolved when the caller builds the variables (not at settle, and not
@@ -209,19 +210,49 @@ export function useReorderPlannedMealsAt() {
     });
 }
 
-export function useCopyPlannedDay() {
+type CopyDayVars = DayVars & { from: number; rows: Pick<PlannedMeal, "meal" | "saved_meal_id">[]; client_id: string };
+
+/** One day's meals onto an empty day, shown at once. The server answers with ids (for Undo), so the day refetches. */
+export function useCopyPlannedDayAt() {
+    return useOptimisticMutation({
+        mutationKey: dietKeys.mutations.copyPlannedDay(),
+        mutationFn: (v: CopyDayVars) => copyPlannedPairs([{ from: v.from, to: v.offset }], "skip"),
+        optimistic: (v: CopyDayVars): DayPatch<CopyDayVars>[] => [
+            {
+                queryKey: dayKey(v),
+                apply: (old) => applyCopyPlanned(old, v.rows, v.client_id),
+                revert: (cur) => revertCopyPlanned(cur, v.client_id),
+            },
+        ],
+        invalidate: (v) => [dayKey(v), dietKeys.days.monthPlannedSummaryAll, dietKeys.savedMeals.all],
+        scope: dayScope,
+        errorMessage: () => "Couldn’t copy that day",
+    });
+}
+
+/** Copy planned days in bulk (copy weeks forward). Every day and the meal usage counts refetch. */
+export function useCopyPlannedPairs() {
     const queryClient = useQueryClient();
     return useMutation({
-        meta: CALLER_TOASTS, // the page toasts the error
-        mutationFn: ({ from, to }: { from: number; to: number[] }) => copyPlannedDay(from, to),
-        onMutate: ({ to }) => ({ dates: to.map(ymdForDayOffset) }),
-        onSuccess: (_d, _vars, ctx) => {
-            for (const date of ctx.dates) {
-                queryClient.invalidateQueries({ queryKey: dietKeys.days.day(date) });
-            }
-            invalidateMonthPlannedSummaries(queryClient);
-        },
+        meta: CALLER_TOASTS, // the dialog toasts the error
+        mutationFn: ({ pairs, mode }: { pairs: CopyPair[]; mode: CopyMode }) => copyPlannedPairs(pairs, mode),
+        onSuccess: () => invalidateAfterCopy(queryClient),
     });
+}
+
+/** Take back a bulk copy with the ids it returned. */
+export function useUndoPlannedCopy() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS,
+        mutationFn: (r: Pick<CopyResult, "created_ids" | "replaced_ids">) => undoPlannedCopy(r.created_ids, r.replaced_ids),
+        onSuccess: () => invalidateAfterCopy(queryClient),
+    });
+}
+
+function invalidateAfterCopy(queryClient: QueryClient) {
+    queryClient.invalidateQueries({ queryKey: dietKeys.days.all });
+    queryClient.invalidateQueries({ queryKey: dietKeys.savedMeals.all });
 }
 
 export function useSavePlanMacros() {
@@ -322,6 +353,13 @@ export function useDeleteSavedMeal() {
         onSuccess: () => {
             invalidateDietQueries(queryClient);
         },
+    });
+}
+
+/** How many unlogged planned meals a delete would take with it. Deletes nothing. */
+export function usePreviewSavedMealDelete() {
+    return useMutation({
+        mutationFn: (savedMealId: number) => previewSavedMealDelete(savedMealId),
     });
 }
 
@@ -441,5 +479,42 @@ export function useCreateFood() {
             void queryClient.invalidateQueries({ queryKey: searchListKeys.all });
             toast.push("Food Created Successfully!", "success");
         },
+    });
+}
+
+// Editing a meal on the /diet day itself: the server answers with the whole day, which replaces the
+// cache. Not optimistic (the macros of a changed meal come from the server); the buttons show pending.
+
+type OnDayVars = DayVars & { dayId: number; meal: Meal };
+
+export function useLogEditedOnDay() {
+    return useServerMutation({
+        mutationKey: dietKeys.mutations.logEditedOnDay(),
+        mutationFn: (v: OnDayVars & { plannedSourceMealId: number }) =>
+            logEditedMeal({ ...v.meal, ID: 0 }, { plannedSourceMealId: v.plannedSourceMealId, dayId: v.dayId }),
+        reconcile: reconcileDay,
+        invalidate: monthSummaries,
+        scope: dayScope,
+        errorMessage: () => "Couldn’t log that meal",
+    });
+}
+
+export function useUpdateLoggedOnDay() {
+    return useServerMutation({
+        mutationKey: dietKeys.mutations.updateLoggedOnDay(),
+        mutationFn: (v: OnDayVars) => updateLoggedMeal({ ...v.meal, ID: 0 }, v.meal.ID, { dayId: v.dayId }),
+        reconcile: reconcileDay,
+        scope: dayScope,
+        errorMessage: () => "Couldn’t save that meal",
+    });
+}
+
+export function useUpdatePlannedMealAt() {
+    return useServerMutation({
+        mutationKey: dietKeys.mutations.updatePlanned(),
+        mutationFn: (v: OnDayVars & { plannedMealId: number }) => updatePlannedMeal(v.plannedMealId, v.meal),
+        reconcile: reconcileDay,
+        scope: dayScope,
+        errorMessage: () => "Couldn’t change the plan",
     });
 }

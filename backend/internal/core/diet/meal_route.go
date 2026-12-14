@@ -130,7 +130,7 @@ func respondErr(c *gin.Context, err error) {
 		apierr.BadRequest(c, "unknown food or recipe in the request")
 	case errors.Is(err, ErrForbidden):
 		apierr.Forbidden(c, "only the person who added this, or an admin, can do that")
-	case errors.Is(err, ErrFoodNameTaken), errors.Is(err, ErrCompositeNameTaken):
+	case errors.Is(err, ErrFoodNameTaken), errors.Is(err, ErrCompositeNameTaken), errors.Is(err, ErrPlannedMealLogged):
 		apierr.Conflict(c, err.Error())
 	case errors.Is(err, ErrInvalidRequest):
 		apierr.BadRequest(c, err.Error())
@@ -712,18 +712,14 @@ func postLogEdited(c *gin.Context) {
 		apierr.NotFound(c, "Day not found")
 		return
 	}
-	if err := CreateDayMeal(c.Request.Context(), &DayLog{
-		DayID:  day.ID,
-		MealID: newMealID,
-	}); err != nil {
+	if req.PlannedSourceMealID != 0 {
+		err = LogEditedPlannedMeal(c.Request.Context(), day.ID, req.PlannedSourceMealID, newMealID)
+	} else {
+		err = CreateDayMeal(c.Request.Context(), &DayLog{DayID: day.ID, MealID: newMealID})
+	}
+	if err != nil {
 		respondErr(c, err)
 		return
-	}
-	if req.PlannedSourceMealID != 0 {
-		if err := SetPlannedMealLogged(c.Request.Context(), day.ID, req.PlannedSourceMealID); err != nil {
-			respondErr(c, err)
-			return
-		}
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
 	if err != nil {
@@ -870,6 +866,45 @@ func postPlannedCopyDay(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"copied_meals": n, "days": len(req.ToOffsets)})
 }
 
+type CopyPlannedRequest struct {
+	Pairs []CopyPair `json:"pairs"`
+	Mode  CopyMode   `json:"mode"`
+}
+
+// postPlannedCopy copies planned days onto other days (week and rotation copies are built by the
+// client as day pairs). The response's ids are what /planned/copy/undo takes back.
+func postPlannedCopy(c *gin.Context) {
+	var req CopyPlannedRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	res, err := CopyPlannedPairs(c.Request.Context(), req.Pairs, req.Mode)
+	if err != nil {
+		respondErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+type UndoPlannedCopyRequest struct {
+	CreatedIDs  []uint `json:"created_ids"`
+	ReplacedIDs []uint `json:"replaced_ids"`
+}
+
+func postPlannedCopyUndo(c *gin.Context) {
+	var req UndoPlannedCopyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	if err := UndoPlannedCopy(c.Request.Context(), req.CreatedIDs, req.ReplacedIDs); err != nil {
+		respondErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 type ReorderPlannedMealsRequest struct {
 	Offset         int    `json:"offset"`
 	PlannedMealIDs []uint `json:"planned_meal_ids"`
@@ -935,6 +970,41 @@ func deletePlannedMeal(c *gin.Context) {
 		return
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
+	if err != nil {
+		respondErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
+}
+
+type UpdatePlannedMealRequest struct {
+	Name  string         `json:"name"`
+	Items []mealItemBody `json:"items"`
+}
+
+// putPlannedMeal changes what one day's planned meal holds, for that day only.
+func putPlannedMeal(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	if err != nil {
+		apierr.BadRequest(c, "Invalid ID")
+		return
+	}
+	var req UpdatePlannedMealRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	if len(req.Items) == 0 {
+		apierr.BadRequest(c, "a planned meal needs at least one item")
+		return
+	}
+	meal := mealBody{Name: strings.TrimSpace(req.Name), Items: req.Items}.toModel("")
+	pm, err := UpdatePlannedMealItems(c.Request.Context(), uint(id), meal.Name, meal.Items)
+	if err != nil {
+		respondErr(c, err)
+		return
+	}
+	result, err := DayWithTotalsByID(c.Request.Context(), int(pm.DayID))
 	if err != nil {
 		respondErr(c, err)
 		return

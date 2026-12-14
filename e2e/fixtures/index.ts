@@ -239,6 +239,36 @@ export function waitForApi(page: Page, route: string) {
   );
 }
 
+/** Like waitForApi, for `n` successful responses (several writes fired by one click). */
+export function waitForApiCount(page: Page, route: string, n: number): Promise<void> {
+  const [method, path] = route.trim().split(/\s+/);
+  const re = new RegExp(`/api${path.replace(/:[^/]+/g, '[^/]+')}(\\?|$)`);
+  return new Promise((resolve) => {
+    let seen = 0;
+    const onResponse = (r: import('@playwright/test').Response) => {
+      if (r.request().method() !== method.toUpperCase() || !re.test(new URL(r.url()).pathname + '?') || !r.ok()) return;
+      if (++seen < n) return;
+      page.off('response', onResponse);
+      resolve();
+    };
+    page.on('response', onResponse);
+  });
+}
+
+/**
+ * Restart a page whose writes a `page.route(routeUrl, ...)` holds unanswered (a killed PWA), with
+ * that route lifted, and resolve with `expectReplay`, started before the restarted page loads.
+ * `page.unroute` alone releases the held requests from the old page, which then race the reload.
+ */
+export async function restartReachable<T>(page: Page, routeUrl: string, expectReplay: () => Promise<T>): Promise<T> {
+  const url = page.url();
+  await page.goto('about:blank');
+  await page.unroute(routeUrl);
+  const replayed = expectReplay();
+  await page.goto(url);
+  return replayed;
+}
+
 /** Source-mapped stack with app frames (frontend/src) kept and library frames cut to a couple. */
 function readableStack(problem: string): string {
   const [head, ...frames] = mapStack(problem).split('\n');

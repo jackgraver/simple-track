@@ -22,6 +22,10 @@ export const dietKeys = {
         addPlanned: () => ['diet', 'mutations', 'add-planned'] as const,
         deletePlanned: () => ['diet', 'mutations', 'delete-planned'] as const,
         reorderPlanned: () => ['diet', 'mutations', 'reorder-planned'] as const,
+        copyPlannedDay: () => ['diet', 'mutations', 'copy-planned-day'] as const,
+        logEditedOnDay: () => ['diet', 'mutations', 'log-edited-on-day'] as const,
+        updateLoggedOnDay: () => ['diet', 'mutations', 'update-logged-on-day'] as const,
+        updatePlanned: () => ['diet', 'mutations', 'update-planned'] as const,
     },
     savedMeals: {
         all: ['diet', 'saved-meals'] as const,

@@ -4,6 +4,7 @@ import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from "~/api/diet/type
 import type { DietLogsTodayResponse } from "./types";
 import {
     applyAddPlanned,
+    applyCopyPlanned,
     applyDeletePlanned,
     applyLogPlanned,
     applyQuickLog,
@@ -12,6 +13,7 @@ import {
     isTempId,
     resolveLoggedMealId,
     revertAddPlanned,
+    revertCopyPlanned,
     revertDeletePlanned,
     revertLogPlanned,
     revertQuickLog,
@@ -51,6 +53,7 @@ describe("log planned", () => {
         const next = applyLogPlanned(day(), 12);
         expect(next.day.loggedMeals.map((l) => l.meal_id)).toEqual([11, 12]);
         expect(isTempId(next.day.loggedMeals[1].ID)).toBe(true);
+        expect(next.day.loggedMeals[1].planned_meal_id).toBe(day().day.plannedMeals.find((p) => p.meal_id === 12)?.ID);
         expect(next.totalCalories).toBe(800);
         expect(next.totalProtein).toBe(50);
         expect(applyLogPlanned(next, 12)).toBe(next);
@@ -89,6 +92,13 @@ describe("unlog", () => {
         expect(back.day.loggedMeals.map((l) => l.meal_id).sort()).toEqual([11, 12]);
         expect(back.totalCalories).toBe(800);
         expect(revertUnlog(back, 11, d)).toBe(back);
+    });
+    it("puts a logged planned meal back to planned at once, and revert takes it out again", () => {
+        const d = day();
+        const fromPlan = { ...d, day: { ...d.day, plannedMeals: [], loggedMeals: [{ ...d.day.loggedMeals[0]!, planned_meal_id: 101 }] } };
+        const next = applyUnlog(fromPlan, 11);
+        expect(next.day.plannedMeals.map((p) => [p.ID, p.meal_id])).toEqual([[101, 11]]);
+        expect(revertUnlog(next, 11, fromPlan).day.plannedMeals).toEqual([]);
     });
 });
 
@@ -147,6 +157,18 @@ describe("planned meals", () => {
             [...r.day.plannedMeals].sort((a, b) => a.display_order! - b.display_order!).map((p) => p.ID);
         expect(order(next)).toEqual([102, 101]);
         expect(order(revertReorder(next, d))).toEqual([101, 102]);
+    });
+    it("copy appends fresh copies after the day's meals, once; revert takes them all back", () => {
+        const src = day().day.plannedMeals;
+        const next = applyCopyPlanned(day(), src, "k1");
+        const copies = next.day.plannedMeals.slice(2);
+        expect(copies.map((p) => [p.client_id, p.display_order, p.meal.name])).toEqual([
+            ["k1#0", 3, "m11"],
+            ["k1#1", 4, "m12"],
+        ]);
+        expect(copies.every((p) => isTempId(p.ID) && isTempId(p.meal.ID) && p.meal.items.every((it) => it.meal_id === p.meal.ID))).toBe(true);
+        expect(applyCopyPlanned(next, src, "k1")).toBe(next);
+        expect(revertCopyPlanned(next, "k1")).toEqual(day());
     });
     it("reorder keeps rows it does not name after the named ones", () => {
         const next = applyReorder(day(), [102]);

@@ -279,7 +279,7 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
 
     test('unplanned day: "Nothing planned", Add first block, then an exercise opens its logger; it persists', async ({ page, db }) => {
       await page.goto('/gym/logging');
-      await expect(page.getByText('Nothing planned')).toBeVisible();
+      await expect(page.getByText('Nothing planned', { exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Set up plan' })).toHaveCount(0);
 
       const added = waitForApi(page, 'POST /workout/logs/blocks');

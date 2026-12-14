@@ -536,9 +536,17 @@ func SavedMealsSearch(ctx context.Context, q search.Query) ([]SavedMeal, error) 
 		return nil, err
 	}
 	meals = search.InOrder(meals, ids, func(m SavedMeal) uint { return m.ID })
+	usage, err := savedMealUsage(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	scores := res.Scores()
 	for i := range meals {
 		meals[i].Score = scores[meals[i].ID]
+		if u, ok := usage[meals[i].ID]; ok {
+			meals[i].PlannedCount = u.Count
+			meals[i].LastPlannedAt = u.Last
+		}
 		if meals[i].Items != nil {
 			enrichSavedMealFoodVariants(ctx, &meals[i])
 		}
@@ -806,31 +814,33 @@ func DayMealPlanToday(ctx context.Context, offset int) (DietDay, error) {
 	return loadDietDayWithPreloads(ctx, d.ID)
 }
 
-// CountUnloggedPlannedMealsPerCalendarDay returns YYYY-MM-DD (loc) → count for that calendar day.
-func CountUnloggedPlannedMealsPerCalendarDay(ctx context.Context, start, end time.Time) (map[string]int, error) {
-	out := make(map[string]int)
+// CountPlannedMealsPerCalendarDay maps YYYY-MM-DD (loc) to that day's planned meal count.
+func CountPlannedMealsPerCalendarDay(ctx context.Context, start, end time.Time) (unlogged, all map[string]int, err error) {
+	unlogged, all = map[string]int{}, map[string]int{}
 	rows, err := owned(ctx).Model(&PlannedMeal{}).
 		Joins("JOIN days ON days.id = planned_meals.day_id AND days.user_id = planned_meals.user_id").
-		Where("planned_meals.logged = ?", false).
 		Where("days.date >= ? AND days.date <= ?", start, end).
 		Where("planned_meals.deleted_at IS NULL").
 		Where("days.deleted_at IS NULL").
-		Select("days.date").
+		Select("days.date, planned_meals.logged").
 		Rows()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var d time.Time
-		if err := rows.Scan(&d); err != nil {
-			return nil, err
+		var logged bool
+		if err := rows.Scan(&d, &logged); err != nil {
+			return nil, nil, err
 		}
-		loc := d.Location()
-		k := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc).Format("2006-01-02")
-		out[k]++
+		k := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, d.Location()).Format("2006-01-02")
+		all[k]++
+		if !logged {
+			unlogged[k]++
+		}
 	}
-	return out, rows.Err()
+	return unlogged, all, rows.Err()
 }
 
 func DayByID(ctx context.Context, id int) (*DietDay, error) {
@@ -948,21 +958,36 @@ func DayLogExists(ctx context.Context, dayID uint, mealID uint) (bool, error) {
 	return count > 0, nil
 }
 
-func SetPlannedMealLogged(ctx context.Context, dayID uint, mealID uint) error {
-	var pm PlannedMeal
-	if err := owned(ctx).Where("day_id = ? AND meal_id = ?", dayID, mealID).First(&pm).Error; err != nil {
-		return err
-	}
-	return database.Affected(owned(ctx).Model(&pm).Update("logged", true))
-}
-
 // DeleteLoggedMeal removes a logged meal from a day. It is idempotent: a log that is already
-// gone is success, so a repeated (or retried) unlog does not fail.
-//
-// It does not reset planned_meals.logged: whether an unlogged planned meal returns to
-// "planned" is undecided.
+// gone is success, so a repeated (or retried) unlog does not fail. The planned meal it was logged
+// from, as is or with changes, goes back to planned.
 func DeleteLoggedMeal(ctx context.Context, dayID uint, mealID uint) error {
-	return owned(ctx).Where("day_id = ? AND meal_id = ?", dayID, mealID).Delete(&DayLog{}).Error
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		var logs []DayLog
+		if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, mealID).Find(&logs).Error; err != nil {
+			return err
+		}
+		if len(logs) == 0 {
+			return nil
+		}
+		if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, mealID).Delete(&DayLog{}).Error; err != nil {
+			return err
+		}
+		plannedIDs := []uint{}
+		for _, l := range logs {
+			if l.PlannedMealID != nil {
+				plannedIDs = append(plannedIDs, *l.PlannedMealID)
+			}
+		}
+		match := tx.Where("meal_id = ?", mealID)
+		if len(plannedIDs) > 0 {
+			match = match.Or("id IN ?", plannedIDs)
+		}
+		return ownedTx(ctx, tx).Model(&PlannedMeal{}).
+			Where("day_id = ? AND logged = ?", dayID, true).
+			Where(match).
+			Update("logged", false).Error
+	})
 }
 
 // LogPlannedMeal marks the day's planned meal as logged and ensures exactly one day log exists
@@ -992,7 +1017,24 @@ func LogPlannedMeal(ctx context.Context, dayID uint, mealID uint) error {
 		if count > 0 {
 			return nil
 		}
-		return tx.Omit(clause.Associations).Create(&DayLog{DayID: dayID, MealID: mealID}).Error
+		return tx.Omit(clause.Associations).Create(&DayLog{DayID: dayID, MealID: mealID, PlannedMealID: &pm.ID}).Error
+	})
+}
+
+// LogEditedPlannedMeal logs a changed copy (loggedMealID) of the day's planned meal whose meal is
+// plannedMealID, and marks that planned meal logged. Returns gorm.ErrRecordNotFound when the day
+// has no such planned meal.
+func LogEditedPlannedMeal(ctx context.Context, dayID, plannedMealID, loggedMealID uint) error {
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		var pm PlannedMeal
+		if err := ownedTx(ctx, tx).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("day_id = ? AND meal_id = ?", dayID, plannedMealID).First(&pm).Error; err != nil {
+			return err
+		}
+		if err := tx.Omit(clause.Associations).Create(&DayLog{DayID: dayID, MealID: loggedMealID, PlannedMealID: &pm.ID}).Error; err != nil {
+			return err
+		}
+		return ownedTx(ctx, tx).Model(&pm).Update("logged", true).Error
 	})
 }
 
@@ -1343,9 +1385,9 @@ func deleteMealIfUnusedTx(ctx context.Context, tx *gorm.DB, mealID uint) error {
 	return ownedTx(ctx, tx).Delete(&Meal{}, mealID).Error
 }
 
-// CopyPlannedMeals appends a copy of every unlogged planned meal on the source day (in its order) to
-// each target day, after whatever that day already has. Each copy gets its own Meal row, so editing
-// or logging one day never touches another. Targets equal to the source are skipped. Returns how many
+// CopyPlannedMeals appends a copy of every planned meal on the source day, logged or not (in its
+// order), to each target day, after whatever that day already has. Each copy gets its own Meal row,
+// so editing or logging one day never touches another. Targets equal to the source are skipped. Returns how many
 // meals the source day had.
 func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int, error) {
 	var n int
@@ -1354,12 +1396,8 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 		if err != nil {
 			return err
 		}
-		var planned []PlannedMeal
-		if err := ownedTx(ctx, tx).Where("day_id = ? AND logged = ?", src.ID, false).
-			Order("display_order ASC, id ASC").
-			Preload("Meal", database.Owned(ctx)).
-			Preload("Meal.Items", database.Owned(ctx)).
-			Find(&planned).Error; err != nil {
+		planned, err := plannedToCopy(ctx, tx, src.ID)
+		if err != nil {
 			return err
 		}
 		n = len(planned)
@@ -1384,16 +1422,7 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 				return err
 			}
 			for i, p := range planned {
-				meal := Meal{Name: p.Meal.Name}
-				for _, it := range p.Meal.Items {
-					meal.Items = append(meal.Items, MealItem{
-						FoodID:          it.FoodID,
-						Amount:          it.Amount,
-						GroupID:         it.GroupID,
-						GroupLabel:      it.GroupLabel,
-						CompositeFoodID: it.CompositeFoodID,
-					})
-				}
+				meal := copyMeal(p.Meal)
 				if err := createMealTx(ctx, tx, &meal); err != nil {
 					return err
 				}
@@ -1411,4 +1440,40 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 		return nil
 	})
 	return n, err
+}
+
+var ErrPlannedMealLogged = errors.New("this planned meal is already logged")
+
+// UpdatePlannedMealItems gives one day's planned meal new items (and a new name when given) by
+// pointing it at a fresh Meal row, so nothing else that shares the old row changes. The saved meal
+// it came from is never touched. Refused with ErrPlannedMealLogged once it is logged.
+func UpdatePlannedMealItems(ctx context.Context, plannedMealID uint, name string, items []MealItem) (*PlannedMeal, error) {
+	var pm PlannedMeal
+	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := ownedTx(ctx, tx).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Preload("Meal", database.Owned(ctx)).
+			First(&pm, plannedMealID).Error; err != nil {
+			return err
+		}
+		if pm.Logged {
+			return ErrPlannedMealLogged
+		}
+		if name == "" {
+			name = pm.Meal.Name
+		}
+		oldMealID := pm.MealID
+		meal := Meal{Name: name, Items: items}
+		if err := createMealTx(ctx, tx, &meal); err != nil {
+			return err
+		}
+		if err := database.Affected(ownedTx(ctx, tx).Model(&PlannedMeal{}).Where("id = ?", pm.ID).Update("meal_id", meal.ID)); err != nil {
+			return err
+		}
+		pm.MealID, pm.Meal = meal.ID, meal
+		return deleteMealIfUnusedTx(ctx, tx, oldMealID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pm, nil
 }

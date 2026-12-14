@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
 import Button from "./Button.vue";
 import Card from "./Card.vue";
+import IconButton from "./IconButton.vue";
 import PageHeader from "./PageHeader.vue";
 import Section from "./Section.vue";
 
@@ -47,4 +48,23 @@ export const WithLinks: Story = {
             { name: "New saved meal", onClick: () => {} },
         ],
     },
+};
+
+/** A heading with controls beside it (a day with ‹ › arrows); the first link stays out, the rest go in the ⋯ menu. */
+export const HeadingSlotLinksMenu: Story = {
+    args: {
+        title: "Today",
+        linksMenu: true,
+        pinnedLinks: 1,
+        links: [
+            { name: "Plan meals", onClick: () => {} },
+            { name: "Targets", onClick: () => {} },
+            { name: "Saved meals", onClick: () => {} },
+        ],
+    },
+    render: (args) => ({
+        components: { PageHeader, IconButton },
+        setup: () => ({ args }),
+        template: `<PageHeader v-bind="args"><template #heading="{ titleClass }"><IconButton label="Previous day">‹</IconButton><h1 :class="titleClass">Today <span class="font-medium text-fg-muted">· Sunday, December 13</span></h1><IconButton label="Next day">›</IconButton></template></PageHeader>`,
+    }),
 };

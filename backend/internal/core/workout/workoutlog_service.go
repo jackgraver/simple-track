@@ -125,8 +125,7 @@ func filterCheckedToItems(items []string, checked []string) []string {
 
 func GetMonthWorkoutLogs(ctx context.Context, monthOffset int) (MonthWorkoutLogsResponse, error) {
 	today := clock.Now()
-	target := today.AddDate(0, monthOffset, 0)
-	startOfMonth := time.Date(target.Year(), target.Month(), 1, 0, 0, 0, 0, target.Location())
+	startOfMonth := clock.MonthStart(monthOffset)
 	endOfMonth := startOfMonth.AddDate(0, 1, -1)
 	start := startOfMonth.AddDate(0, 0, -int(startOfMonth.Weekday()))
 	end := endOfMonth.AddDate(0, 0, 7-int(endOfMonth.Weekday()))
@@ -138,7 +137,7 @@ func GetMonthWorkoutLogs(ctx context.Context, monthOffset int) (MonthWorkoutLogs
 		Days:   data,
 		Today:  today,
 		Range:  MonthRange{Start: start, End: end},
-		Month:  target.Month(),
+		Month:  startOfMonth.Month(),
 		Offset: monthOffset,
 	}, nil
 }

@@ -3,31 +3,19 @@ import { toast } from "~/composables/toast/useToast";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useRouter } from "vue-router";
 import { useDietLogsToday } from "~/api/diet/queries";
-import { dayRef, useDeleteLoggedMeal, useLogPlannedMeal } from "~/api/diet/mutations";
+import { dayRef, useDeleteLoggedMeal } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { LOG_TYPE, EDIT_TYPE, EDIT_LOGGED_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { mealHasQuickEntryFood } from "~/utils/dietMealQuickLog";
 import QuickLogDialog from "~/pages/diet/components/dialog/QuickLogDialog.vue";
+import SaveAsMealDialog from "~/pages/diet/components/dialog/SaveAsMealDialog.vue";
 
 export function useDietDayMealHandlers(getOffset: () => number) {
     const router = useRouter();
     const { data } = useDietLogsToday(getOffset);
 
-    const logPlannedMealMutation = useLogPlannedMeal();
     const deleteLoggedMealMutation = useDeleteLoggedMeal();
-
-    // Optimistic: the meal moves to the logged list (pending) and the totals move on tap. A failure
-    // rolls back with a Retry toast.
-    const logPlannedMeal = (meal: Meal) => {
-        const dayId = data.value?.day.ID;
-        if (!dayId || isTempId(meal.ID)) return;
-        logPlannedMealMutation.mutate({
-            mealId: meal.ID,
-            dayId,
-            ...dayRef(getOffset()),
-        });
-    };
 
     const logMeal = async (
         meal: Meal | null,
@@ -75,18 +63,7 @@ export function useDietDayMealHandlers(getOffset: () => number) {
         });
     };
 
-    const deleteLoggedMeal = async (meal: Meal) => {
-        const name = meal.name.trim();
-        const quick = mealHasQuickEntryFood(meal);
-        const confirmed = await dialogManager.confirm({
-            title: quick ? "Remove quick log" : "Delete Logged Meal",
-            tone: "danger",
-            message: quick
-                ? `Remove “${name}” from today's log? This one-off entry will be discarded.`
-                : `Are you sure you want to delete “${name}”?`,
-        });
-        if (!confirmed) return;
-
+    const deleteLoggedMeal = (meal: Meal) => {
         if (!data.value?.day.ID) {
             toast.push("Cannot delete: day ID not found", "error");
             return;
@@ -101,10 +78,18 @@ export function useDietDayMealHandlers(getOffset: () => number) {
         });
     };
 
+    const saveAsMeal = async (meal: Meal) => {
+        await dialogManager.custom<boolean>({
+            title: "Save as meal",
+            component: SaveAsMealDialog,
+            componentProps: { meal },
+        });
+    };
+
     return {
         data,
-        logPlannedMeal,
         logMeal,
         deleteLoggedMeal,
+        saveAsMeal,
     };
 }

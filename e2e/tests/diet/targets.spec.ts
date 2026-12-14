@@ -108,14 +108,14 @@ test.describe('diet targets: edit and save', { tag: ['@diet'] }, () => {
 
     await page.goto('/diet');
     await expect(page.getByText('0 / 2,200')).toBeVisible();
-    await expect(page.getByText('0 / 200 g')).toBeVisible(); // protein
-    await expect(page.getByText('0 / 60 g')).toBeVisible(); // fat
+    await expect(page.getByText('0 / 200', { exact: true })).toBeVisible(); // protein
+    await expect(page.getByText('0 / 60', { exact: true })).toBeVisible(); // fat
 
     for (const offset of [3, 5]) {
       await page.goto(`/diet?offset=${offset}`);
       await expect(page.getByText('0 / 2,500')).toBeVisible();
       await expect(page.getByText('0 / 2,200')).toBeHidden();
-      await expect(page.getByText('0 / 180 g')).toBeVisible();
+      await expect(page.getByText('0 / 180', { exact: true })).toBeVisible();
     }
     const past = (await api.dietDay(3)).day.plan;
     expect(past.ID).toBe(seedPlanId);

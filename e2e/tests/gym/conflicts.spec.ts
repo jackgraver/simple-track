@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, restartReachable, test, waitForApi } from '../../fixtures';
 import { LEGS, SETS, TODAY, logButton, openExercise, saveButton, setReps, setRow } from './logger';
 
 // The other device is the `api` fixture writing mid-test. A write "queued on a killed phone" is a
-// request that never answers, then a reload: the outbox replays it on the next start.
+// request that never answers, then a restart: the outbox replays it on the next start.
 
 const GONE = 'That set was deleted elsewhere, so the edit wasn’t saved';
 const SET_URL = '**/api/workout/sets*';
@@ -69,10 +69,7 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
     await api.logSet({ exerciseId: LEGS.squat.id, reps: 5, weight: 100, date: TODAY });
 
     await expect.poll(() => outboxSize(page)).toBe(1);
-    await page.unroute(SET_URL);
-    const replayed = waitForApi(page, SETS);
-    await page.reload();
-    await replayed;
+    await restartReachable(page, SET_URL, () => waitForApi(page, SETS));
     await page.reload();
     await expect(setRow(page, 2)).toBeVisible();
     await expect(setRow(page, 3)).toHaveCount(0);
@@ -90,10 +87,7 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
     await api.patch(`/workout/sets/${set.ID}`, { reps: 12 });
 
     await expect.poll(() => outboxSize(page)).toBe(1);
-    await page.unroute(SET_ID_URL);
-    const replayed = waitForApi(page, 'DELETE /workout/sets/:id');
-    await page.reload();
-    await replayed;
+    await restartReachable(page, SET_ID_URL, () => waitForApi(page, 'DELETE /workout/sets/:id'));
     await page.reload();
     await expect(logButton(page, 1)).toBeVisible();
     await expect(setRow(page, 1)).toHaveCount(0);
@@ -131,10 +125,7 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
       await api.delete(`/workout/sets/${set.ID}`);
 
       await expect.poll(() => outboxSize(page)).toBe(1);
-      await page.unroute(SET_ID_URL);
-      const refused = waitForStatus(page, 'PATCH', 404);
-      await page.reload();
-      await refused;
+      await restartReachable(page, SET_ID_URL, () => waitForStatus(page, 'PATCH', 404));
       await expect(setRow(page, 1)).toHaveCount(0);
       await expect(page.getByText(GONE, { exact: true })).toBeVisible();
       expect(await liveSets(db)).toEqual([]);

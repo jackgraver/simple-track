@@ -87,6 +87,11 @@ export const navGroups: NavGroup[] = [
                 alsoActiveOn: ["diet-log", "diet-edit-planned"],
             },
             {
+                label: "Saved meals",
+                description: "Saved Meals",
+                to: "diet-saved-meals",
+            },
+            {
                 label: "Targets",
                 description: "Daily Targets",
                 to: "diet-targets",

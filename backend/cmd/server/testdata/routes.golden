@@ -111,7 +111,9 @@ POST    /diet/meals/meal/editlogged                                  diet
 POST    /diet/meals/meal/log-planned                                 diet
 POST    /diet/meals/meal/logedited                                   diet
 POST    /diet/meals/meal/new                                         diet
+POST    /diet/meals/planned/copy                                     diet
 POST    /diet/meals/planned/copy-day                                 diet
+POST    /diet/meals/planned/copy/undo                                diet
 POST    /diet/meals/planned/from-saved                               diet
 POST    /diet/meals/planned/reorder                                  diet
 POST    /diet/meals/quick-log                                        diet
@@ -151,6 +153,7 @@ POST    /workout/programs/:id/plans                                  core
 POST    /workout/sets                                                core
 PUT     /admin/users/:id/features/:feature                           admin
 PUT     /diet/foods/:id                                              diet
+PUT     /diet/meals/planned/:id                                      diet
 PUT     /diet/meals/saved-meal/:id                                   diet
 PUT     /diet/plans/plan/:id                                         diet
 PUT     /media/planned/order                                         media

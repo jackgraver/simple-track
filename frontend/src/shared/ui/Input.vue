@@ -9,6 +9,9 @@ const props = withDefaults(
         type?: string;
         inputmode?: "text" | "decimal" | "numeric" | "email" | "tel" | "search" | "url";
         placeholder?: string;
+        min?: number | string;
+        /** Number inputs: defaults to "any" with a decimal inputmode, so the browser accepts fractions. */
+        step?: number | string;
         size?: "md" | "sm";
         // `plain`: no box or fill, just the text (an inline add row). Focus shows as an underline.
         variant?: "field" | "plain";
@@ -33,6 +36,8 @@ const isNumeric = () => props.type === "number" || props.inputmode === "decimal"
 function onFocus(e: FocusEvent) {
     if (isNumeric()) (e.target as HTMLInputElement).select();
 }
+
+const stepAttr = computed(() => props.step ?? (props.type === "number" && props.inputmode === "decimal" ? "any" : undefined));
 
 const hasGhost = computed(() => props.ghost !== undefined);
 
@@ -62,6 +67,8 @@ const control = computed(() =>
                 v-model="model"
                 :type="type"
                 :inputmode="inputmode"
+                :min="min"
+                :step="stepAttr"
                 :placeholder="placeholder"
                 :disabled="disabled"
                 :readonly="readonly"
@@ -101,6 +108,8 @@ const control = computed(() =>
                 v-model="model"
                 :type="type"
                 :inputmode="inputmode"
+                :min="min"
+                :step="stepAttr"
                 :placeholder="placeholder"
                 :disabled="disabled"
                 :readonly="readonly"
