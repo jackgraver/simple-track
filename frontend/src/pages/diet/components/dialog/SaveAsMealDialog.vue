@@ -6,7 +6,7 @@ import { useSavedMeals } from "~/api/diet/queries";
 import type { Meal } from "~/api/diet/types";
 import { getApiErrorMessage } from "~/api/httpError";
 import { toast } from "~/composables/toast/useToast";
-import { macroLine, mealMacros } from "~/pages/diet/home/dietDay";
+import { macroLine, mealMacros } from "~/pages/diet/home/domain/dietDay";
 import { itemsPayload, sameFoodsAs } from "~/pages/diet/saved-meals/domain/savedMeals";
 import { Button, Field, Input } from "~/shared/ui";
 

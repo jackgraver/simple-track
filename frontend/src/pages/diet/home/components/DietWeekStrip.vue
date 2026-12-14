@@ -6,8 +6,8 @@ import { weekLandingOffset, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { Button, Card, ErrorState, IconButton, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
 import { useDietDays } from "~/api/diet/queries";
 import { useMonthPlannedSummaries } from "~/api/diet/queries";
-import { averageLogged, dietWeek, formatInt, lastPlannedDay, mealMacros, planCoverage, type DietWeekDay } from "./dietDay";
-import { projection, type Projection } from "./dietToday";
+import { averageLogged, dietWeek, formatInt, lastPlannedDay, mealMacros, planCoverage, type DietWeekDay } from "../domain/dietDay";
+import { projection, type Projection } from "../domain/dietToday";
 
 const props = defineProps<{ offset: number }>();
 

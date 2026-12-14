@@ -2,7 +2,7 @@ import { computed, type MaybeRefOrGetter, ref, toValue, watch } from "vue";
 import { useDietLogsToday } from "~/api/diet/queries";
 import { dayRef, useDeleteLoggedMeal, useLogPlannedMeal } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
-import { type MacroKey } from "./dietDay";
+import { type MacroKey } from "../domain/dietDay";
 import {
     type ChecklistRow,
     checklistRows,
@@ -12,7 +12,7 @@ import {
     plannedLeft,
     type Projection,
     projection,
-} from "./dietToday";
+} from "../domain/dietToday";
 
 /** The selected day's meals as one checklist, its totals and projections, and tick / un-tick. */
 export function useDietToday(offset: MaybeRefOrGetter<number>) {

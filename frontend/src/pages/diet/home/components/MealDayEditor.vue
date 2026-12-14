@@ -5,9 +5,9 @@ import { dayRef, useLogEditedOnDay, useUpdateLoggedOnDay, useUpdatePlannedMealAt
 import { isTempId } from "~/api/diet/cache";
 import { Button, NumberField } from "~/shared/ui";
 import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
-import { macroLine, mealMacros } from "./dietDay";
-import { type ChecklistRow, kcalAfter } from "./dietToday";
-import { displayQty, displayStep, draftMeal, isChanged, withDisplayQty } from "./mealDraft";
+import { macroLine, mealMacros } from "../domain/dietDay";
+import { type ChecklistRow, kcalAfter } from "../domain/dietToday";
+import { displayQty, displayStep, draftMeal, isChanged, withDisplayQty } from "../domain/mealDraft";
 
 const props = defineProps<{
     row: ChecklistRow;

@@ -38,7 +38,7 @@ import type { SavedMeal } from "~/api/diet/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
-import { dietWeek, formatInt } from "~/pages/diet/home/dietDay";
+import { dietWeek, formatInt } from "~/pages/diet/home/domain/dietDay";
 import { useGymWeek } from "~/pages/gym/home/useGymWeek";
 import {
     Button,

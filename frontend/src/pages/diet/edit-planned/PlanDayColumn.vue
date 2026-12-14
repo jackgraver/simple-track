@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Check, Plus } from "lucide-vue-next";
 import { computed } from "vue";
-import { formatInt } from "~/pages/diet/home/dietDay";
+import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import CountUp from "~/pages/diet/components/macrobar/CountUp.vue";
 import PlanDivider from "./PlanDivider.vue";
 import { Button, Sortable, SortableItem } from "~/shared/ui";

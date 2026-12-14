@@ -2,8 +2,8 @@
 import { computed } from "vue";
 import { CircleCheck } from "lucide-vue-next";
 import { Badge, Button, Card } from "~/shared/ui";
-import { macroLine, mealMacros } from "./dietDay";
-import type { ChecklistRow } from "./dietToday";
+import { macroLine, mealMacros } from "../domain/dietDay";
+import type { ChecklistRow } from "../domain/dietToday";
 import MealDayEditor from "./MealDayEditor.vue";
 
 const props = defineProps<{

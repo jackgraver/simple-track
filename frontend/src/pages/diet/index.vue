@@ -2,8 +2,8 @@
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { ChevronLeft, ChevronRight, Plus, Zap } from "lucide-vue-next";
-import DietDayView from "./components/DietDayView.vue";
-import { useDietLogActions } from "./home/useDietLogActions";
+import DietDayView from "./home/components/DietDayView.vue";
+import { useDietLogActions } from "./home/composables/useDietLogActions";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { dietDayOptions, useAdjacentDayPrefetch } from "~/api/prefetchDays";
 import { ymdForDayOffset } from "~/utils/dateUtil";

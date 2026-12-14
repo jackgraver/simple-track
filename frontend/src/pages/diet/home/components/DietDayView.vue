@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { ErrorState, useIsDesktop } from "~/shared/ui";
-import DayChecklist from "../home/DayChecklist.vue";
-import DayTotalsCard from "../home/DayTotalsCard.vue";
-import DietDaySwitcher from "../home/DietDaySwitcher.vue";
-import DietWeekStrip from "../home/DietWeekStrip.vue";
-import LogNextBar from "../home/LogNextBar.vue";
-import { useDietLogActions } from "../home/useDietLogActions";
-import { useDietToday } from "../home/useDietToday";
+import DayChecklist from "./DayChecklist.vue";
+import DayTotalsCard from "./DayTotalsCard.vue";
+import DietDaySwitcher from "./DietDaySwitcher.vue";
+import DietWeekStrip from "./DietWeekStrip.vue";
+import LogNextBar from "./LogNextBar.vue";
+import { useDietLogActions } from "../composables/useDietLogActions";
+import { useDietToday } from "../composables/useDietToday";
 
 const props = defineProps<{
     dateOffset: number;

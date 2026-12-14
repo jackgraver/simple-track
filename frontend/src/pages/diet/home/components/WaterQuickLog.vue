@@ -8,8 +8,8 @@ import type { DrinkSizePreset } from "~/api/tracking/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { Button, IconButton, Skeleton, useDelayedFlag } from "~/shared/ui";
-import LogWaterDialog from "../components/dialog/LogWaterDialog.vue";
-import WaterLogsDialog from "../components/dialog/WaterLogsDialog.vue";
+import LogWaterDialog from "../../components/dialog/LogWaterDialog.vue";
+import WaterLogsDialog from "../../components/dialog/WaterLogsDialog.vue";
 
 /** compact: two presets and icon buttons for Other and the entries (the desktop water tile). */
 const props = defineProps<{ dateStr: string; dayLabel: string; compact?: boolean }>();

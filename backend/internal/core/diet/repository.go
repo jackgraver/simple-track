@@ -977,9 +977,13 @@ func DeleteLoggedMeal(ctx context.Context, dayID uint, mealID uint) error {
 				plannedIDs = append(plannedIDs, *l.PlannedMealID)
 			}
 		}
+		match := tx.Where("meal_id = ?", mealID)
+		if len(plannedIDs) > 0 {
+			match = match.Or("id IN ?", plannedIDs)
+		}
 		return ownedTx(ctx, tx).Model(&PlannedMeal{}).
 			Where("day_id = ? AND logged = ?", dayID, true).
-			Where("meal_id = ? OR id IN ?", mealID, append(plannedIDs, 0)).
+			Where(match).
 			Update("logged", false).Error
 	})
 }

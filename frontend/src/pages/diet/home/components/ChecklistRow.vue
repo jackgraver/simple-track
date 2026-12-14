@@ -3,8 +3,8 @@ import { computed, nextTick, useId, useTemplateRef, watch } from "vue";
 import { ChevronDown, ChevronRight, Circle, CircleCheck, Dot } from "lucide-vue-next";
 import { isTempId } from "~/api/diet/cache";
 import { Badge, IconButton, ListRow } from "~/shared/ui";
-import { formatInt, macroLine, mealMacros } from "./dietDay";
-import type { ChecklistRow } from "./dietToday";
+import { formatInt, macroLine, mealMacros } from "../domain/dietDay";
+import type { ChecklistRow } from "../domain/dietToday";
 import MealDayEditor from "./MealDayEditor.vue";
 
 const props = defineProps<{

@@ -5,9 +5,9 @@ import { useWaterLogs } from "~/api/tracking/queries";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { formatDateLong, ymdForDayOffset } from "~/utils/dateUtil";
 import { Button, Card, ErrorState, Skeleton, useDelayedFlag, useIsDesktop } from "~/shared/ui";
-import CountUp from "../components/macrobar/CountUp.vue";
-import type { MacroKey } from "./dietDay";
-import { type Projection, leftOf, projection, projectionValue } from "./dietToday";
+import CountUp from "../../components/macrobar/CountUp.vue";
+import type { MacroKey } from "../domain/dietDay";
+import { type Projection, leftOf, projection, projectionValue } from "../domain/dietToday";
 import ProjectionBar, { type BarColour } from "./ProjectionBar.vue";
 import WaterQuickLog from "./WaterQuickLog.vue";
 

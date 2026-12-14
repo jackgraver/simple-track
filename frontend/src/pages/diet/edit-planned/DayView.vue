@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
 import MacroBar from "~/pages/diet/components/macrobar/MacroBar.vue";
 import type { MacroBarNutrientType } from "~/pages/diet/components/macrobar/useMacroBarStyling";
-import { formatInt } from "~/pages/diet/home/dietDay";
+import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
 import { Button, Card, EmptyState, ReorderList } from "~/shared/ui";
 import PlanDivider from "./PlanDivider.vue";

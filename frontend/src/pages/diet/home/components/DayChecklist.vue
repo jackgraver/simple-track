@@ -3,9 +3,9 @@ import { computed, nextTick, ref, useId, watch } from "vue";
 import { Pencil } from "lucide-vue-next";
 import { Button, Card, EmptyState, List, SkeletonList, useDelayedFlag, useIsDesktop } from "~/shared/ui";
 import { EDIT_LOGGED_TYPE, EDIT_TYPE } from "~/pages/diet/logmeal/logmealMode";
-import { useDietDayMealHandlers } from "../components/useDietDayMealHandlers";
-import type { ChecklistRow as Row } from "./dietToday";
-import { kcalAfter } from "./dietToday";
+import { useDietDayMealHandlers } from "../composables/useDietDayMealHandlers";
+import type { ChecklistRow as Row } from "../domain/dietToday";
+import { kcalAfter } from "../domain/dietToday";
 import ChecklistRow from "./ChecklistRow.vue";
 import MealDetailPanel from "./MealDetailPanel.vue";
 

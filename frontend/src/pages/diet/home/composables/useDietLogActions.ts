@@ -2,7 +2,7 @@ import { computed } from "vue";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { LOG_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
-import QuickLogDialog from "../components/dialog/QuickLogDialog.vue";
+import QuickLogDialog from "../../components/dialog/QuickLogDialog.vue";
 
 export function useDietLogActions(dateOffset: () => number) {
     const logMealTo = computed(() => ({

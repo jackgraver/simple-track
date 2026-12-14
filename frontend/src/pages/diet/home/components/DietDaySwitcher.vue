@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-vue-next";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { weekLandingOffset, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { IconButton, WeekCarousel } from "~/shared/ui";
-import { dietWeek, type DietWeekDay } from "./dietDay";
+import { dietWeek, type DietWeekDay } from "../domain/dietDay";
 
 const offset = useDayOffset();
 

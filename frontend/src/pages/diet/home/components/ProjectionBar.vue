@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { useMacroBarAnimation } from "../components/macrobar/useMacroBarAnimation";
-import type { Projection } from "./dietToday";
+import { useMacroBarAnimation } from "../../components/macrobar/useMacroBarAnimation";
+import type { Projection } from "../domain/dietToday";
 
 export type BarColour = "calories" | "protein" | "carbs" | "fat" | "fiber" | "water";
 

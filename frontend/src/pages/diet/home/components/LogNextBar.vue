@@ -3,8 +3,8 @@ import { computed } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { Plus, Zap } from "lucide-vue-next";
 import { Button } from "~/shared/ui";
-import { formatInt, mealMacros } from "./dietDay";
-import type { ChecklistRow } from "./dietToday";
+import { formatInt, mealMacros } from "../domain/dietDay";
+import type { ChecklistRow } from "../domain/dietToday";
 
 const props = defineProps<{ next: ChecklistRow | null; logMealTo: RouteLocationRaw }>();
 const emit = defineEmits<{ logNext: []; quickLog: [] }>();

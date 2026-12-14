@@ -5,8 +5,8 @@
  * rounding or missing food data in these patches is only ever visible for one round trip.
  *
  * Logging a planned meal moves it to `loggedMeals` (the server only returns planned meals not yet
- * logged). Unlogging removes the `DayLog`; the server also re-plans a planned meal logged as is, and
- * it shows up under Planned when the server's day answer lands.
+ * logged). Unlogging removes the `DayLog` and puts the planned meal it came from (`planned_meal_id`)
+ * back under Planned, whether it was logged as is or with changes.
  */
 import type { DietLogsTodayResponse } from './types';
 import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from '~/api/diet/types';
@@ -107,16 +107,18 @@ export function applyUnlog(old: DietLogsTodayResponse, mealId: number): DietLogs
     const logged = old.day.loggedMeals ?? [];
     const row = logged.find((l) => mealIdOf(l) === mealId);
     if (!row) return old;
-    const planned = old.day.plannedMeals ?? [];
-    const backToPlanned =
-        row.planned_meal_id != null && !planned.some((p) => p.ID === row.planned_meal_id)
-            ? [...planned, { ID: row.planned_meal_id, day_id: old.day.ID, meal_id: row.meal_id, meal: row.meal }]
-            : planned;
-    return shift(
-        withDay(old, { loggedMeals: logged.filter((l) => l !== row), plannedMeals: backToPlanned }),
-        macrosOf(row.meal),
-        -1,
-    );
+    const plannedMeals = withPlannedBack(old.day.plannedMeals ?? [], row, old.day.ID);
+    return shift(withDay(old, { loggedMeals: logged.filter((l) => l !== row), plannedMeals }), macrosOf(row.meal), -1);
+}
+
+/**
+ * The day's planned meals with the one `row` was logged from shown again. Until the server's answer
+ * lands it carries the logged meal (with any changes), not the plan's own.
+ */
+function withPlannedBack(planned: PlannedMeal[], row: DayLog, dayId: number): PlannedMeal[] {
+    const id = row.planned_meal_id;
+    if (id == null || planned.some((p) => p.ID === id)) return planned;
+    return [...planned, { ID: id, day_id: dayId, meal_id: row.meal_id, meal: row.meal }];
 }
 
 /** Put the removed row back (from the snapshot) at its original index. */
