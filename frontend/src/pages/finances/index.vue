@@ -5,6 +5,7 @@ import { AlertTriangle, ChevronRight, Landmark, Plus, RefreshCw } from "lucide-v
 import { useAccounts, useContributionTypes, useNetWorthHistory } from "~/api/money/queries";
 import type { Account, AccountKind } from "~/api/money/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
+import { ymdMonthsAgo } from "~/utils/dateUtil";
 import AccountFormDialog from "./components/AccountFormDialog.vue";
 import UpdateBalancesDialog from "./components/UpdateBalancesDialog.vue";
 import RoomCard from "./components/RoomCard.vue";
@@ -60,9 +61,7 @@ const rangeOptions: { value: Range; label: string }[] = [
 
 function cutoffFor(value: Range) {
     if (value === "all") return "";
-    const d = new Date();
-    d.setMonth(d.getMonth() - (value === "3m" ? 3 : 12));
-    return d.toISOString().slice(0, 10);
+    return ymdMonthsAgo(value === "3m" ? 3 : 12);
 }
 
 const history = computed(() => historyQuery.data.value ?? []);
