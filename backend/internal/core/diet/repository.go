@@ -94,10 +94,6 @@ func enrichSavedMealFoodVariants(ctx context.Context, sm *SavedMeal) {
 	}
 }
 
-func enrichDietDayFoodVariants(ctx context.Context, d *DietDay) {
-	enrichDietDaysFoodVariants(ctx, []*DietDay{d})
-}
-
 func FoodsAll(ctx context.Context, excludeIDs []uint) ([]Food, error) {
 	var foods []Food
 	query := database.From(ctx).Model(&Food{}).Where("quick_entry = ? OR quick_entry IS NULL", false).Order("name ASC")
