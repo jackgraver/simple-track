@@ -25,7 +25,7 @@ export const dietQueries = {
             staleTime: DAY_STALE_MS,
         });
     },
-    /** Unlogged planned meals per day of a month; `monthOffset` 0 = this month, 1 = next. */
+    /** Planned meals (unlogged, and all) per day of a month; `monthOffset` 0 = this month, 1 = next. */
     monthPlannedSummary: (monthOffset: number) =>
         queryOptions({
             queryKey: dietKeys.days.monthPlannedSummary(monthOffset),

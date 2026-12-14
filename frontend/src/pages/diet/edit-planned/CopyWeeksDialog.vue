@@ -40,8 +40,10 @@ watch([open, source], ([o]) => {
     if (o) pickWeeks(4);
 });
 
-const { planned, loading, failed, showSkeleton, retry } = usePlannedDays(offsets);
-const result = computed(() => classify(weekTargets(source.value, props.sunday, pick.value.days), sources.value, planned.value, mode.value));
+const { planned, hasMeals, loading, failed, showSkeleton, retry } = usePlannedDays(offsets);
+const result = computed(() =>
+    classify(weekTargets(source.value, props.sunday, pick.value.days), sources.value, { hasMeals: hasMeals.value, planned: planned.value }, mode.value),
+);
 const changed = computed(() => result.value.pairs.length);
 const tooMany = computed(() => changed.value > MAX_COPY_DAYS);
 const summary = computed(() => (loading.value ? "" : copySummary(result.value, pick.value.days.size)));
@@ -89,7 +91,7 @@ async function onCopy() {
                         v-model:pick="pick"
                         :sundays="sundays"
                         :kinds="result.kinds"
-                        :planned="planned"
+                        :planned="hasMeals"
                         :selectable="selectable"
                         :can-show-more="weeksAhead < MAX_WEEKS"
                         @more="weeksAhead = Math.min(MAX_WEEKS, weeksAhead + 4)"

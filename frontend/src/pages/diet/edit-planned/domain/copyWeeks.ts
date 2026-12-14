@@ -60,10 +60,17 @@ export function dayTargets(from: number, picked: Iterable<number>): Target[] {
 export type DayKind = "source" | "fill" | "replace" | "keep" | "nothing" | "past" | "idle";
 
 /**
- * What happens to each day. `planned` holds the offsets that have planned meals (sources included).
+ * What happens to each day. `days.hasMeals` holds the offsets with any planned meal, logged or not (a
+ * source copies all of them); `days.planned` those with unlogged ones (what a target keeps or replaces).
  * A target whose source day is empty is left alone, as on the server; so is a past day or a source.
  */
-export function classify(targets: Target[], sources: Iterable<number>, planned: ReadonlySet<number>, mode: CopyMode) {
+export function classify(
+    targets: Target[],
+    sources: Iterable<number>,
+    days: { hasMeals: ReadonlySet<number>; planned: ReadonlySet<number> },
+    mode: CopyMode,
+) {
+    const { hasMeals, planned } = days;
     const kinds = new Map<number, { kind: DayKind; tag: "A" | "B" | null }>();
     const isSource = new Set(sources);
     for (const s of isSource) kinds.set(s, { kind: "source", tag: null });
@@ -75,7 +82,7 @@ export function classify(targets: Target[], sources: Iterable<number>, planned: 
         if (isSource.has(t.to)) continue;
         let kind: DayKind;
         if (t.to > 0) kind = "past";
-        else if (!planned.has(t.from)) kind = "nothing";
+        else if (!hasMeals.has(t.from)) kind = "nothing";
         else if (planned.has(t.to)) kind = mode === "replace" ? "replace" : "keep";
         else kind = "fill";
         if (kind === "fill") fill++;

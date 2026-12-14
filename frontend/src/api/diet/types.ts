@@ -120,6 +120,12 @@ export type DietLogsTodayResponse = {
     totalFat: number;
 };
 
+/** Per-day counts for a month; index 0 is the 1st. */
+export type MonthPlannedSummary = {
+    unlogged: number[];
+    all: number[];
+};
+
 export type MealResponse = {
     meal: Meal;
 };

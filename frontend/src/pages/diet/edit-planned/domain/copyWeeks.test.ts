@@ -33,8 +33,9 @@ describe("weekTargets", () => {
 
 describe("classify", () => {
     const planned = new Set([SUN - 4, SUN - 5, -9]);
+    const days = { hasMeals: planned, planned };
     it("fills empty days, keeps planned ones, leaves days whose source is empty", () => {
-        const r = classify(weekTargets("this", SUN, [-7, -8, -9, -4]), sourceDays("this", SUN), planned, "skip");
+        const r = classify(weekTargets("this", SUN, [-7, -8, -9, -4]), sourceDays("this", SUN), days, "skip");
         expect(r.kinds.get(-7)?.kind).toBe("fill");
         expect(r.kinds.get(-8)?.kind).toBe("fill");
         expect(r.kinds.get(-4)?.kind).toBe("nothing");
@@ -46,14 +47,20 @@ describe("classify", () => {
     });
     it("replace sends planned targets too; keep counts them", () => {
         const t = dayTargets(SUN - 4, [-9, -10]);
-        expect(classify(t, [SUN - 4], planned, "replace").pairs).toEqual([
+        expect(classify(t, [SUN - 4], days, "replace").pairs).toEqual([
             { from: SUN - 4, to: -9 },
             { from: SUN - 4, to: -10 },
         ]);
-        expect(classify(t, [SUN - 4], planned, "skip").keep).toBe(1);
+        expect(classify(t, [SUN - 4], days, "skip").keep).toBe(1);
+    });
+    it("copies from a day whose meals were all logged; a target's logged meals don't keep it", () => {
+        const eaten = { hasMeals: new Set([SUN - 4, -9]), planned: new Set<number>() };
+        const r = classify(dayTargets(SUN - 4, [-9]), [SUN - 4], eaten, "skip");
+        expect(r.kinds.get(-9)?.kind).toBe("fill");
+        expect(r.pairs).toEqual([{ from: SUN - 4, to: -9 }]);
     });
     it("never copies onto a past day or a source", () => {
-        const r = classify(dayTargets(0, [1, 0, -1]), [0], new Set([0]), "skip");
+        const r = classify(dayTargets(0, [1, 0, -1]), [0], { hasMeals: new Set([0]), planned: new Set([0]) }, "skip");
         expect(r.kinds.get(1)?.kind).toBe("past");
         expect(r.kinds.get(0)?.kind).toBe("source");
         expect(r.pairs).toEqual([{ from: 0, to: -1 }]);

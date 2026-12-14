@@ -1,12 +1,15 @@
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
 import { useCopyPlannedPairs, useUndoPlannedCopy } from "~/api/diet/mutations";
 import { useMonthPlannedSummaries } from "~/api/diet/queries";
-import type { CopyMode, CopyPair } from "~/api/diet/types";
+import type { CopyMode, CopyPair, MonthPlannedSummary } from "~/api/diet/types";
 import { toast } from "~/composables/toast/useToast";
 import { dateAtDietDayOffset } from "~/utils/dateUtil";
 import { useDelayedFlag } from "~/shared/ui";
 
-/** Which of `offsets` have planned meals, from one summary per month they span. */
+/**
+ * Which of `offsets` have planned meals, from one summary per month they span. `hasMeals` counts logged
+ * ones (a copy takes them); `planned` doesn't (keep/replace ignore them).
+ */
 export function usePlannedDays(offsets: MaybeRefOrGetter<number[]>) {
     const now = new Date();
     const monthOf = (d: Date) => (d.getFullYear() - now.getFullYear()) * 12 + d.getMonth() - now.getMonth();
@@ -14,17 +17,19 @@ export function usePlannedDays(offsets: MaybeRefOrGetter<number[]>) {
     const summaries = useMonthPlannedSummaries(months);
     const loading = computed(() => summaries.value.some((q) => q.isPending));
     const failed = computed(() => summaries.value.find((q) => q.isError));
-    const planned = computed(() => {
-        const byMonth = new Map(months.value.map((m, i) => [m, summaries.value[i]?.data ?? []]));
-        const out = new Set<number>();
-        for (const o of toValue(offsets)) {
-            const d = dateAtDietDayOffset(o);
-            if ((byMonth.get(monthOf(d))?.[d.getDate() - 1] ?? 0) > 0) out.add(o);
-        }
-        return out;
-    });
+    const byMonth = computed(() => new Map(months.value.map((m, i) => [m, summaries.value[i]?.data])));
+    const countAt = (o: number, pick: (s: MonthPlannedSummary) => number[]) => {
+        const d = dateAtDietDayOffset(o);
+        const s = byMonth.value.get(monthOf(d));
+        return s ? (pick(s)[d.getDate() - 1] ?? 0) : 0;
+    };
+    const days = (pick: (s: MonthPlannedSummary) => number[]) =>
+        computed(() => new Set(toValue(offsets).filter((o) => countAt(o, pick) > 0)));
     return {
-        planned,
+        planned: days((s) => s.unlogged),
+        hasMeals: days((s) => s.all),
+        /** Logged meals included. */
+        mealCount: (offset: number) => countAt(offset, (s) => s.all),
         loading,
         failed,
         showSkeleton: useDelayedFlag(loading),

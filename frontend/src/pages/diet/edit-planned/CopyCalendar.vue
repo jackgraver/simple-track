@@ -10,7 +10,7 @@ const props = defineProps<{
     /** Sunday offsets of the weeks shown, earliest first. */
     sundays: number[];
     kinds: Map<number, { kind: DayKind; tag: "A" | "B" | null }>;
-    /** Days that already have planned meals. */
+    /** Days that have planned meals, logged or not. */
     planned: ReadonlySet<number>;
     selectable: (offset: number) => boolean;
     canShowMore: boolean;
