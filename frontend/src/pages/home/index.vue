@@ -14,7 +14,7 @@ import GoalLifts from "./GoalLifts.vue";
 import Scorecard from "./Scorecard.vue";
 import WeekHeader from "./WeekHeader.vue";
 import WeightCard from "./WeightCard.vue";
-import { canAct, dateSpan, parseWeekParam, scorecard, stepWeek } from "./domain/home";
+import { canAct, compositionText, dateSpan, parseWeekParam, scorecard, stepWeek } from "./domain/home";
 
 const setup = useSetupNeeded();
 const showSetupSkeleton = useDelayedFlag(setup.isPending);
@@ -99,7 +99,7 @@ function act(action: SignalAction) {
             <div class="flex flex-col gap-6 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-8">
                 <div class="flex flex-col gap-6 max-lg:contents lg:relative lg:-m-1 lg:min-h-0 lg:overflow-y-auto lg:p-1">
                     <Section title="Goal lifts" class="order-3 min-w-0">
-                        <GoalLifts :lifts="lifts" :week-start="week.start" :changes="changes.data.value" />
+                        <GoalLifts :lifts="lifts" :week-start="week.start" :strength-goal="summary?.phase?.strength_goal ?? null" :changes="changes.data.value" />
                     </Section>
                     <Section title="Diet" class="order-5 min-w-0">
                         <DietCard :week="week" />
@@ -113,7 +113,7 @@ function act(action: SignalAction) {
                         <Attention :signals="signals" :actions-enabled="actionsEnabled" @act="act" />
                     </Section>
                     <Section title="Body weight" class="order-4 min-w-0">
-                        <WeightCard :weight="summary!.weight" :phase="summary!.phase" :changes="changes.data.value" />
+                        <WeightCard :weight="summary!.weight" :phase="summary!.phase" :composition="compositionText(summary!)" :changes="changes.data.value" />
                     </Section>
                 </div>
             </div>

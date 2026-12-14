@@ -75,6 +75,9 @@ Checked by tests: every component is exported and rendered by a story
   beside a title. `tone="success"` once the target is met.
 - **Disclosure:** secondary detail a reader rarely needs (an explainer, a list behind a chart).
   Never for content someone needs to act.
+- **Reveal:** wrap a `v-if` follow-up step (the next fields after Next) so it fades up in place.
+  `swap` for `v-if`/`v-else` children that replace each other in one card (summary ↔ form); give
+  each child a `key`. Not for data loading (that's `Skeleton`) or overlays.
 - **Drawer:** one `createSlideOver` per drawer, usually at module level. The edge swipe is in
   `shared/nav/mobile/useDrawerGesture.ts`.
 
