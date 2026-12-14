@@ -8,7 +8,6 @@ import { toast } from "~/composables/toast/useToast";
 import {
     Button,
     Card,
-    EmptyState,
     ErrorState,
     List,
     ListRow,
@@ -41,7 +40,6 @@ const end = useEndPhase();
 const active = computed(() => activePhase(phases.data.value));
 const past = computed(() => (phases.data.value ?? []).filter((p) => p.ended_on != null));
 const formOpen = ref(false);
-const showForm = computed(() => !active.value || formOpen.value);
 
 const nameOf = (p: Phase) => planLabel(p) ?? kindLabel(p.kind);
 const strengthOf = (p: Phase) => strengthLabel(p.strength_goal ?? defaultStrengthFor(p.kind));
@@ -122,18 +120,24 @@ async function endActive() {
                             <Button variant="secondary" @click="formOpen = true">Start new phase</Button>
                         </div>
                     </div>
-                    <PhaseStats :stats="activeStats" />
+                    <Transition
+                        mode="out-in"
+                        enter-active-class="transition duration-150 ease-out motion-reduce:transition-none"
+                        enter-from-class="-translate-y-1 opacity-0"
+                        leave-active-class="transition-opacity duration-100 ease-out motion-reduce:transition-none"
+                        leave-to-class="opacity-0"
+                    >
+                        <PhaseForm v-if="formOpen" :pending="start.isPending.value" cancellable @submit="submit" @cancel="formOpen = false" />
+                        <PhaseStats v-else :stats="activeStats" />
+                    </Transition>
                     <div v-if="!formOpen" class="grid grid-cols-2 gap-2 lg:hidden">
                         <Button variant="ghost" :loading="end.isPending.value" @click="endActive">End phase</Button>
                         <Button variant="secondary" @click="formOpen = true">Start new phase</Button>
                     </div>
                 </div>
             </Card>
-            <Card v-else-if="!showForm">
-                <EmptyState title="No active phase" />
-            </Card>
-            <Card v-if="showForm">
-                <PhaseForm :pending="start.isPending.value" :cancellable="!!active" @submit="submit" @cancel="formOpen = false" />
+            <Card v-else>
+                <PhaseForm :pending="start.isPending.value" @submit="submit" />
             </Card>
             <template v-if="past.length">
                 <h3 class="m-0 mt-2 text-xs font-semibold tracking-wide text-fg-muted uppercase">Past phases</h3>
