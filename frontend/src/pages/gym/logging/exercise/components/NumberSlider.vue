@@ -102,11 +102,6 @@ const markerAt = computed(() => {
     for (const m of placedMarkers.value) if (!byIndex.has(m.index)) byIndex.set(m.index, m);
     return byIndex;
 });
-// True from the first scroll event until the strip comes to rest (idle commit, scrollend or the end of
-// our own scroll). Flips twice per gesture, so it costs nothing per frame.
-const moving = ref(false);
-// The centre line only breaks around a marker at rest: once the strip moves, the marker slides away.
-const onMarker = computed(() => !moving.value && !dragging.value && markerAt.value.has(liveIndex.value));
 
 const labelledMarkers = computed(() => placedMarkers.value.filter((m) => m.label));
 const markersDescription = computed(() => labelledMarkers.value.map((m) => `${m.label} ${m.value}`).join(", "));
@@ -131,7 +126,6 @@ let commitPending = false;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 const commit = () => {
-    moving.value = false;
     if (!commitPending) return;
     commitPending = false;
     clearTimeout(idleTimer);
@@ -151,7 +145,6 @@ let syncTarget: number | null = null;
 let syncTimer: ReturnType<typeof setTimeout> | undefined;
 
 const endSync = () => {
-    moving.value = false;
     syncTarget = null;
     clearTimeout(syncTimer);
 };
@@ -198,7 +191,6 @@ const selectIndex = (index: number) => {
 const onScroll = () => {
     const el = scrollEl.value;
     if (!el) return;
-    moving.value = true;
     if (syncTarget !== null) {
         if (Math.abs(el.scrollLeft - syncTarget) < 1) endSync();
         return;
@@ -345,13 +337,7 @@ watch(model, (value) => {
             aria-hidden="true"
         >
             <div ref="bandEl" class="relative h-13">
-                <!-- On a marker the line breaks around it (the marker is centred on the line, with a 2px gap each side). -->
-                <template v-if="onMarker">
-                    <div class="pointer-events-none absolute top-0 left-1/2 z-raised h-1.25 w-0.5 -translate-x-1/2 rounded-full bg-accent" />
-                    <div class="pointer-events-none absolute bottom-4.5 left-1/2 z-raised h-1.25 w-0.5 -translate-x-1/2 rounded-full bg-accent" />
-                </template>
                 <div
-                    v-else
                     class="pointer-events-none absolute top-0 bottom-4.5 left-1/2 z-raised w-0.5 -translate-x-1/2 rounded-full bg-accent"
                 />
                 <div
