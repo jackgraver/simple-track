@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-const TICK_WIDTH_PX = 36;
+const TICK_WIDTH_PX = 32;
 const SYNC_FALLBACK_MS = 1000;
 const COMMIT_AFTER_IDLE_MS = 150;
 const DRAG_THRESHOLD_PX = 4;
@@ -68,8 +68,8 @@ const tickClass = (value: number, index: number) => {
     const marker = markerAt.value.get(index);
     if (marker) return [marker.textClass, marker.tickClass, "font-medium before:bottom-6.25 before:h-5 before:w-1"];
     return isMajorTick(value, index)
-        ? "text-fg-subtle before:bottom-4.5 before:h-5.5 before:w-px before:bg-line-strong"
-        : "before:bottom-4.5 before:h-3.5 before:w-px before:bg-line-strong";
+        ? "text-fg-subtle before:bottom-4.5 before:h-6 before:w-px before:bg-line-strong"
+        : "before:bottom-4.5 before:h-4 before:w-px before:bg-line-strong";
 };
 
 const isMajorTick = (value: number, index: number) => {
