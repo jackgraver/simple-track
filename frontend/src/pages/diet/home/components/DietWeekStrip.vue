@@ -12,10 +12,10 @@ import { projection, type Projection } from "../domain/dietToday";
 const props = defineProps<{ offset: number }>();
 
 const week = computed(() => dietWeek(props.offset));
-const queries = useDietDays(() => week.value.filter((d) => !d.isFuture).map((d) => d.offset));
+const dietDays = useDietDays(() => week.value.filter((d) => !d.isFuture).map((d) => d.offset));
 
-const isPending = computed(() => queries.value.some((q) => q.isPending));
-const failed = computed(() => queries.value.find((q) => q.isError));
+const isPending = dietDays.isPending;
+const failed = dietDays.error;
 // Only the first load shows a skeleton. After that a new week slides in right away and each day's
 // numbers fill in as they arrive, so the strip never unmounts mid-slide.
 const loadedOnce = ref(false);
@@ -27,7 +27,7 @@ type Tile = DietWeekDay & { kcal: number | null; protein: number | null; target:
 
 const tiles = computed<Tile[]>(() =>
     week.value.map((d, i) => {
-        const data = queries.value[i]?.data;
+        const data = dietDays.days.value[i];
         const kcal = data ? data.totalCalories : null;
         const target = data?.day.plan?.calories ?? 0;
         // Still planned, not eaten: the server lists only planned meals not logged yet.
@@ -131,9 +131,9 @@ const tileClass = (t: Tile) => [
             <ErrorState
                 v-if="failed"
                 compact
-                :error="failed.error"
+                :error="failed"
                 title="Couldn't load this week"
-                @retry="queries.forEach((q) => q.isError && q.refetch())"
+                @retry="dietDays.refetch()"
             />
             <template v-else-if="firstLoad">
                 <Skeleton v-if="showSkeleton" shape="block" height="4.5rem" />
