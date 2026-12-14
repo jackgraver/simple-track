@@ -91,6 +91,20 @@ describe("buildPlanDay", () => {
         expect(runningTotals(buildPlanDay(week[5]!, response([{ id: 1, order: 0, kcal: 100, protein: 10 }])).meals, { calories: 50, protein: 5, carbs: 0, fat: 0, fiber: 0 })[0]!.calories).toBe(150);
     });
 
+    it("is copyable with planned meals, or logged ones that came from the plan, but not quick logs alone", () => {
+        expect(buildPlanDay(week[5]!, response([{ id: 1, order: 0, kcal: 100, protein: 10 }])).copyable).toBe(true);
+        const logged = (planned_meal_id: number | null) => {
+            const data = response([]);
+            data.day.loggedMeals = [
+                { ID: 1, planned_meal_id, meal: { name: "Lunch", items: [{ amount: 1, food: food(500, 30) }] } },
+            ] as unknown as DietLogsTodayResponse["day"]["loggedMeals"];
+            return buildPlanDay(week[5]!, data).copyable;
+        };
+        expect(logged(7)).toBe(true);
+        expect(logged(null)).toBe(false);
+        expect(buildPlanDay(week[5]!, undefined).copyable).toBe(false);
+    });
+
     it("treats missing data as an empty day", () => {
         const d = buildPlanDay(week[0]!, undefined);
         expect(d.status).toBe("empty");

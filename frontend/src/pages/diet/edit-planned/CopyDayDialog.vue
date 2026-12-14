@@ -30,7 +30,7 @@ watch(open, (o) => {
     if (o) pick.value = setDays([], selectable);
 });
 
-const { planned, hasMeals, mealCount, loading, failed, showSkeleton, retry } = usePlannedDays(offsets);
+const { planned, hasMeals, mealCount, loading, failed, showSkeleton, retry } = usePlannedDays(offsets, open);
 const sourceMeals = computed(() => Math.max(mealCount(from.value), props.source?.meals.length ?? 0));
 const withSource = computed(() => new Set([...hasMeals.value, ...(sourceMeals.value ? [from.value] : [])]));
 const result = computed(() =>

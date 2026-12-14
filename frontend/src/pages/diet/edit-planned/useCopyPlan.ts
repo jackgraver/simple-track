@@ -8,14 +8,14 @@ import { useDelayedFlag } from "~/shared/ui";
 
 /**
  * Which of `offsets` have planned meals, from one summary per month they span. `hasMeals` counts logged
- * ones (a copy takes them); `planned` doesn't (keep/replace ignore them).
+ * ones (a copy takes them); `planned` doesn't (keep/replace ignore them). Fetches only while `enabled`.
  */
-export function usePlannedDays(offsets: MaybeRefOrGetter<number[]>) {
+export function usePlannedDays(offsets: MaybeRefOrGetter<number[]>, enabled: MaybeRefOrGetter<boolean> = true) {
     const now = new Date();
     const monthOf = (d: Date) => (d.getFullYear() - now.getFullYear()) * 12 + d.getMonth() - now.getMonth();
     const months = computed(() => [...new Set(toValue(offsets).map((o) => monthOf(dateAtDietDayOffset(o))))]);
-    const summaries = useMonthPlannedSummaries(months);
-    const loading = computed(() => summaries.value.some((q) => q.isPending));
+    const summaries = useMonthPlannedSummaries(months, enabled);
+    const loading = computed(() => toValue(enabled) && summaries.value.some((q) => q.isPending));
     const failed = computed(() => summaries.value.find((q) => q.isError));
     const byMonth = computed(() => new Map(months.value.map((m, i) => [m, summaries.value[i]?.data])));
     const countAt = (o: number, pick: (s: MonthPlannedSummary) => number[]) => {

@@ -40,7 +40,7 @@ watch([open, source], ([o]) => {
     if (o) pickWeeks(4);
 });
 
-const { planned, hasMeals, loading, failed, showSkeleton, retry } = usePlannedDays(offsets);
+const { planned, hasMeals, loading, failed, showSkeleton, retry } = usePlannedDays(offsets, open);
 const result = computed(() =>
     classify(weekTargets(source.value, props.sunday, pick.value.days), sources.value, { hasMeals: hasMeals.value, planned: planned.value }, mode.value),
 );
