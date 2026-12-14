@@ -88,7 +88,7 @@ test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
     await dialog.getByLabel('Calories').fill('200');
     await dialog.getByLabel('Protein').fill('20');
     await dialog.getByLabel('Carbs').fill('15');
-    await dialog.getByLabel('Fat').fill('7');
+    await dialog.getByLabel('Fat').fill('7.5');
     await dialog.getByLabel('Fiber').fill('3');
     await dialog.getByLabel('Serving type').selectOption('Grams');
     await dialog.getByLabel('Serving amount').fill('50');
@@ -105,10 +105,10 @@ test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
 
     await page.reload();
     await foodPicker(page).getByRole('textbox', { name: 'Search' }).fill('Protein');
-    await expect(foodPicker(page).getByRole('button', { name: /^Protein Bar 200C 20P 15C 7F 3Fi/ })).toBeVisible();
+    await expect(foodPicker(page).getByRole('button', { name: /^Protein Bar 200C 20P 15C 7.5F 3Fi/ })).toBeVisible();
     const bars = (await api.allFoods()).foods.filter((f) => f.name === 'Protein Bar');
     expect(bars).toHaveLength(1);
-    expect(bars[0]).toMatchObject({ calories: 200 });
+    expect(bars[0]).toMatchObject({ calories: 200, fat: 7.5 });
   });
 
   // PostFood maps the unique-index violation to 409. The browser logs every 4xx as a console error,

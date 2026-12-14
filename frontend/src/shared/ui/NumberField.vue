@@ -13,6 +13,8 @@ const props = withDefaults(
         /** The input's accessible name when there is no surrounding Field, and the noun in "Decrease <label>". */
         label?: string;
         step?: number;
+        /** Snap typed values to the step grid. Off for amounts where any value is valid (125 g with a 10 g step). */
+        stepSnapping?: boolean;
         min?: number;
         max?: number;
         /** Max fraction digits shown. Default 2. */
@@ -24,7 +26,7 @@ const props = withDefaults(
         invalid?: boolean;
         disabled?: boolean;
     }>(),
-    { step: 1, decimals: 2, size: "md" },
+    { step: 1, stepSnapping: true, decimals: 2, size: "md" },
 );
 
 const field = useField();
@@ -40,6 +42,7 @@ const stepper =
         :id="field?.id"
         v-model="model"
         :step="step"
+        :step-snapping="stepSnapping"
         :min="min"
         :max="max"
         :format-options="formatOptions"
