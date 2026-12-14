@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 const TICK_WIDTH_PX = 44;
 const SYNC_FALLBACK_MS = 1000;
-const SETTLE_MS = 150;
+const COMMIT_AFTER_IDLE_MS = 150;
 const DRAG_THRESHOLD_PX = 4;
 
 export type NumberSliderMarker = {
@@ -105,10 +105,10 @@ const commit = () => {
     if (liveValue.value !== model.value) model.value = liveValue.value;
 };
 
-const commitWhenSettled = () => {
+const commitWhenIdle = () => {
     commitPending = true;
     clearTimeout(settleTimer);
-    settleTimer = setTimeout(commit, SETTLE_MS);
+    settleTimer = setTimeout(commit, COMMIT_AFTER_IDLE_MS);
 };
 
 // While we scroll the strip ourselves, scroll events must not move the value: a smooth scroll passes
@@ -171,7 +171,7 @@ const onScroll = () => {
     if (dragging.value) return;
     const index = indexAtScroll(el);
     if (index !== liveIndex.value) liveIndex.value = index;
-    commitWhenSettled();
+    commitWhenIdle();
 };
 
 const onScrollEnd = () => {
