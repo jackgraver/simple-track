@@ -361,7 +361,6 @@ const openProgression = () => {
                 {{ editing ? `Editing set ${session.currentSetNumber}${sideSuffix}` : "Reps" }}
             </p>
             <NumberSlider
-                label=""
                 :model-value="session.currentReps"
                 :markers="sliderMarkers"
                 integer-only
