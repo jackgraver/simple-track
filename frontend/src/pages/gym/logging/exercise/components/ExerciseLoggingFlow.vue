@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
-import { ChartLine } from "lucide-vue-next";
-import { Button, IconButton, SegmentedControl, Skeleton } from "~/shared/ui";
+import { History } from "lucide-vue-next";
+import { Button, IconButton, SegmentedControl } from "~/shared/ui";
+import { offsetToDate } from "~/api/workout/dates";
 import type { SetSide } from "~/api/workout/types";
 import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";
@@ -34,13 +35,8 @@ import RestClock from "./RestClock.vue";
 import SetupPanel from "./SetupPanel.vue";
 import TodayVsLastList from "./TodayVsLastList.vue";
 
-// The chart (and chart.js, ~60KB compressed) only matters once the sheet opens: load it then.
-// Same skeleton the panel shows while its data loads, after the same short delay.
-const ExerciseProgressionChartPanel = defineAsyncComponent({
-    loader: () => import("~/pages/gym/progression/ExerciseProgressionChartPanel.vue"),
-    loadingComponent: () => h(Skeleton, { shape: "block", height: "16rem" }),
-    delay: 150,
-});
+// Loaded when the sheet first opens; the chart inside it (chart.js) only once it's shown.
+const ExerciseInfoSheet = defineAsyncComponent(() => import("../dialog/ExerciseInfoSheet.vue"));
 
 // One screen for the whole lift → log → rest loop.
 // Top to bottom: rest clock, weight + setup, the set just logged, reps slider, one primary action.
@@ -298,13 +294,13 @@ const openWeightSheet = async () => {
     else session.commitWeightFromInput(result.weight);
 };
 
-const openProgression = () => {
+const openInfo = () => {
     const id = exerciseId.value;
     if (id == null) return;
     void dialogManager.custom<void>({
-        title: `${exerciseName.value} Progression`,
-        component: ExerciseProgressionChartPanel,
-        componentProps: { exerciseId: id, lastTimeSets: previousForProgression.value, initialRange: "6m" },
+        title: exerciseName.value,
+        component: ExerciseInfoSheet,
+        componentProps: { exerciseId: id, day: offsetToDate(offset.value), lastTimeSets: previousForProgression.value },
         wide: true,
     });
 };
@@ -326,7 +322,7 @@ const openProgression = () => {
             @back="goBackToLogging"
         >
             <template #right>
-                <IconButton label="Progression chart" @click="openProgression"><ChartLine /></IconButton>
+                <IconButton label="Exercise history" @click="openInfo"><History /></IconButton>
             </template>
         </LoggingHeader>
 
@@ -409,15 +405,6 @@ const openProgression = () => {
                 }}
             </Button>
         </div>
-        <!-- Phone, before the first set: the header only has the menu, so offer the way out of a wrong pick. Outside the pinned bar so it doesn't push the bar over the reps slider. -->
-        <Button
-            v-if="setupExpanded && !editing"
-            variant="ghost"
-            class="-mt-5 self-center lg:hidden"
-            @click="goBackToLogging"
-        >
-            Pick a different exercise
-        </Button>
         <div class="flex flex-col gap-7">
             <TodayVsLastList
                 :sets="session.loggedSets"

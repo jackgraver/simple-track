@@ -78,6 +78,12 @@ Checked by tests: every component is exported and rendered by a story
 - **Reveal:** wrap a `v-if` follow-up step (the next fields after Next) so it fades up in place.
   `swap` for `v-if`/`v-else` children that replace each other in one card (summary ↔ form); give
   each child a `key`. Not for data loading (that's `Skeleton`) or overlays.
+- **Collapse:** `:open` content behind a toggle that is big enough to shove what's below it (a
+  chart under "Show progression"). The height eases open over 250ms (the `grid-rows-[0fr]` →
+  `[1fr]` trick, works in iOS Safari) instead of jumping, and the content mounts on first open.
+  `follow` scrolls along while it grows, so opening and bringing it into view are one motion (never a
+  scroll after it). Content inside shouldn't animate in on its own (a chart: no Chart.js intro).
+  Small follow-ups use `Reveal`.
 - **Drawer:** one `createSlideOver` per drawer, usually at module level. The edge swipe is in
   `shared/nav/mobile/useDrawerGesture.ts`.
 
