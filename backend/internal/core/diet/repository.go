@@ -55,43 +55,79 @@ func EnrichFoodVariants(ctx context.Context, f *Food) {
 	if f == nil {
 		return
 	}
-	NormalizeQuickLogFoodNameForResponse(f)
-	if f.VariantGroupID == nil {
+	enrichFoodsVariants(ctx, []*Food{f})
+}
+
+// enrichFoodsVariants cleans up quick-log names and sets each food's variant siblings, with one
+// sibling query for all of them. Best effort: a failed lookup leaves the foods without variants.
+func enrichFoodsVariants(ctx context.Context, foods []*Food) {
+	groupSet := map[uint]struct{}{}
+	for _, f := range foods {
+		NormalizeQuickLogFoodNameForResponse(f)
+		if f.VariantGroupID != nil {
+			groupSet[*f.VariantGroupID] = struct{}{}
+		}
+	}
+	if len(groupSet) == 0 {
 		return
 	}
-	var sibs []Food
-	// Best effort: a failed lookup leaves the food without variants.
+	groups := make([]uint, 0, len(groupSet))
+	for g := range groupSet {
+		groups = append(groups, g)
+	}
+	var members []Food
 	if err := database.Optional(ctx, func() error {
-		return database.From(ctx).Where("variant_group_id = ? AND id != ?", *f.VariantGroupID, f.ID).Order("name ASC").Find(&sibs).Error
+		return database.From(ctx).Where("variant_group_id IN ?", groups).Order("name ASC, id ASC").Find(&members).Error
 	}); err != nil {
 		return
 	}
-	for i := range sibs {
-		NormalizeQuickLogFoodNameForResponse(&sibs[i])
+	byGroup := map[uint][]Food{}
+	for _, m := range members {
+		NormalizeQuickLogFoodNameForResponse(&m)
+		byGroup[*m.VariantGroupID] = append(byGroup[*m.VariantGroupID], m)
 	}
-	f.Variants = sibs
+	for _, f := range foods {
+		if f.VariantGroupID == nil {
+			continue
+		}
+		sibs := []Food{}
+		for _, m := range byGroup[*f.VariantGroupID] {
+			if m.ID != f.ID {
+				sibs = append(sibs, m)
+			}
+		}
+		f.Variants = sibs
+	}
+}
+
+func mealFoods(m *Meal) []*Food {
+	if m == nil || m.ID == 0 {
+		return nil
+	}
+	var foods []*Food
+	for i := range m.Items {
+		if m.Items[i].Food.ID != 0 {
+			foods = append(foods, &m.Items[i].Food)
+		}
+	}
+	return foods
 }
 
 func enrichMealFoodVariants(ctx context.Context, m *Meal) {
-	if m == nil {
-		return
-	}
-	for i := range m.Items {
-		if m.Items[i].Food.ID != 0 {
-			EnrichFoodVariants(ctx, &m.Items[i].Food)
-		}
-	}
+	enrichFoodsVariants(ctx, mealFoods(m))
 }
 
 func enrichSavedMealFoodVariants(ctx context.Context, sm *SavedMeal) {
 	if sm == nil {
 		return
 	}
+	var foods []*Food
 	for i := range sm.Items {
 		if sm.Items[i].Food.ID != 0 {
-			EnrichFoodVariants(ctx, &sm.Items[i].Food)
+			foods = append(foods, &sm.Items[i].Food)
 		}
 	}
+	enrichFoodsVariants(ctx, foods)
 }
 
 func FoodsAll(ctx context.Context, excludeIDs []uint) ([]Food, error) {

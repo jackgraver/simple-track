@@ -112,70 +112,17 @@ func loadDietDaysWithPreloads(ctx context.Context, ids []uint) ([]DietDay, error
 	return days, nil
 }
 
-// enrichDietDaysFoodVariants does what EnrichFoodVariants does for every food on the days, with one
-// sibling query for all of them.
 func enrichDietDaysFoodVariants(ctx context.Context, days []*DietDay) {
 	var foods []*Food
-	addMeal := func(m *Meal) {
-		if m.ID == 0 {
-			return
-		}
-		for i := range m.Items {
-			if m.Items[i].Food.ID != 0 {
-				foods = append(foods, &m.Items[i].Food)
-			}
-		}
-	}
 	for _, d := range days {
-		if d == nil {
-			continue
-		}
 		for i := range d.PlannedMeals {
-			addMeal(&d.PlannedMeals[i].Meal)
+			foods = append(foods, mealFoods(&d.PlannedMeals[i].Meal)...)
 		}
 		for i := range d.Logs {
-			addMeal(&d.Logs[i].Meal)
+			foods = append(foods, mealFoods(&d.Logs[i].Meal)...)
 		}
 	}
-
-	groupSet := map[uint]struct{}{}
-	for _, f := range foods {
-		NormalizeQuickLogFoodNameForResponse(f)
-		if f.VariantGroupID != nil {
-			groupSet[*f.VariantGroupID] = struct{}{}
-		}
-	}
-	if len(groupSet) == 0 {
-		return
-	}
-	groups := make([]uint, 0, len(groupSet))
-	for g := range groupSet {
-		groups = append(groups, g)
-	}
-	var members []Food
-	// Best effort, as in EnrichFoodVariants: a failed lookup leaves the foods without variants.
-	if err := database.Optional(ctx, func() error {
-		return database.From(ctx).Where("variant_group_id IN ?", groups).Order("name ASC, id ASC").Find(&members).Error
-	}); err != nil {
-		return
-	}
-	byGroup := map[uint][]Food{}
-	for _, m := range members {
-		NormalizeQuickLogFoodNameForResponse(&m)
-		byGroup[*m.VariantGroupID] = append(byGroup[*m.VariantGroupID], m)
-	}
-	for _, f := range foods {
-		if f.VariantGroupID == nil {
-			continue
-		}
-		sibs := []Food{}
-		for _, m := range byGroup[*f.VariantGroupID] {
-			if m.ID != f.ID {
-				sibs = append(sibs, m)
-			}
-		}
-		f.Variants = sibs
-	}
+	enrichFoodsVariants(ctx, foods)
 }
 
 // calculateTotalsForDays sums the logged macros of each day. Best effort: on error every day's totals are zero.
