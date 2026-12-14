@@ -350,14 +350,14 @@ watch(model, (value) => {
                 <div
                     v-for="side in ['left', 'right'] as const"
                     :key="side"
-                    class="pointer-events-none absolute top-0 z-raised flex flex-col gap-1"
-                    :class="side === 'left' ? 'left-0 items-start' : 'right-0 items-end'"
+                    class="pointer-events-none absolute -top-1.5 z-raised flex -translate-y-1/2 gap-1"
+                    :class="side === 'left' ? 'left-0' : 'right-0'"
                 >
                     <span
                         v-for="m in offscreenMarkers[side]"
                         :key="m.index + m.label"
                         :ref="setEdgePill(m)"
-                        class="rounded-full border border-line bg-surface-2 px-2 py-1 text-2xs leading-none font-medium whitespace-nowrap tabular-nums"
+                        class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs leading-none font-medium whitespace-nowrap tabular-nums"
                         :class="m.textClass"
                         >{{ side === "left" ? `‹ ${m.label} ${m.value}` : `${m.label} ${m.value} ›` }}</span
                     >
