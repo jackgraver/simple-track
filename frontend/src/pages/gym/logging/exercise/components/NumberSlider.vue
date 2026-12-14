@@ -102,7 +102,11 @@ const markerAt = computed(() => {
     for (const m of placedMarkers.value) if (!byIndex.has(m.index)) byIndex.set(m.index, m);
     return byIndex;
 });
-const onMarker = computed(() => markerAt.value.has(liveIndex.value));
+// True from the first scroll event until the strip comes to rest (idle commit, scrollend or the end of
+// our own scroll). Flips twice per gesture, so it costs nothing per frame.
+const moving = ref(false);
+// The centre line only breaks around a marker at rest: once the strip moves, the marker slides away.
+const onMarker = computed(() => !moving.value && !dragging.value && markerAt.value.has(liveIndex.value));
 
 const labelledMarkers = computed(() => placedMarkers.value.filter((m) => m.label));
 const markersDescription = computed(() => labelledMarkers.value.map((m) => `${m.label} ${m.value}`).join(", "));
@@ -127,6 +131,7 @@ let commitPending = false;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 const commit = () => {
+    moving.value = false;
     if (!commitPending) return;
     commitPending = false;
     clearTimeout(idleTimer);
@@ -146,6 +151,7 @@ let syncTarget: number | null = null;
 let syncTimer: ReturnType<typeof setTimeout> | undefined;
 
 const endSync = () => {
+    moving.value = false;
     syncTarget = null;
     clearTimeout(syncTimer);
 };
@@ -192,6 +198,7 @@ const selectIndex = (index: number) => {
 const onScroll = () => {
     const el = scrollEl.value;
     if (!el) return;
+    moving.value = true;
     if (syncTarget !== null) {
         if (Math.abs(el.scrollLeft - syncTarget) < 1) endSync();
         return;
