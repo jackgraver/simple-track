@@ -95,19 +95,7 @@ func enrichSavedMealFoodVariants(ctx context.Context, sm *SavedMeal) {
 }
 
 func enrichDietDayFoodVariants(ctx context.Context, d *DietDay) {
-	if d == nil {
-		return
-	}
-	for i := range d.PlannedMeals {
-		if d.PlannedMeals[i].Meal.ID != 0 {
-			enrichMealFoodVariants(ctx, &d.PlannedMeals[i].Meal)
-		}
-	}
-	for i := range d.Logs {
-		if d.Logs[i].Meal.ID != 0 {
-			enrichMealFoodVariants(ctx, &d.Logs[i].Meal)
-		}
-	}
+	enrichDietDaysFoodVariants(ctx, []*DietDay{d})
 }
 
 func FoodsAll(ctx context.Context, excludeIDs []uint) ([]Food, error) {
@@ -790,20 +778,14 @@ func isUniqueConstraintError(err error) bool {
 }
 
 func loadDietDayWithPreloads(ctx context.Context, id uint) (DietDay, error) {
-	var day DietDay
-	if err := owned(ctx).
-		Preload("PlannedMeals", func(db *gorm.DB) *gorm.DB {
-			return database.Owned(ctx)(db).Where("logged = ?", false).Order("display_order ASC, id ASC")
-		}).
-		Scopes(preloadMeal(ctx, "PlannedMeals.Meal")).
-		Preload("Plan", database.Owned(ctx)).
-		Preload("Logs", database.Owned(ctx)).
-		Scopes(preloadMeal(ctx, "Logs.Meal")).
-		First(&day, id).Error; err != nil {
+	days, err := loadDietDaysWithPreloads(ctx, []uint{id})
+	if err != nil {
 		return DietDay{}, err
 	}
-	enrichDietDayFoodVariants(ctx, &day)
-	return day, nil
+	if len(days) == 0 {
+		return DietDay{}, gorm.ErrRecordNotFound
+	}
+	return days[0], nil
 }
 
 func DayMealPlanToday(ctx context.Context, offset int) (DietDay, error) {
@@ -887,32 +869,7 @@ type MealDayTotals struct {
 }
 
 func CalculateTotals(ctx context.Context, dayID uint) MealDayTotals {
-	var totals MealDayTotals
-	who, ok := database.CurrentIdentity(ctx)
-	if !ok {
-		return totals
-	}
-	// Best effort, as before: on error the totals stay zero.
-	_ = database.Optional(ctx, func() error {
-		return database.From(ctx).Raw(`
-        SELECT
-            SUM(f.calories * mi.amount) AS calories,
-            SUM(f.protein  * mi.amount) AS protein,
-            SUM(f.fiber    * mi.amount) AS fiber,
-            SUM(f.carbs    * mi.amount) AS carbs,
-            SUM(COALESCE(f.fat, 0) * mi.amount) AS fat
-        FROM day_logs dl
-        JOIN meals m       ON dl.meal_id = m.id
-        JOIN meal_items mi ON mi.meal_id = m.id
-        JOIN foods f       ON f.id = mi.food_id
-        WHERE dl.day_id = ?
-        AND dl.user_id = ?
-        AND m.user_id = dl.user_id
-        AND mi.user_id = dl.user_id
-        AND dl.deleted_at IS NULL
-    `, dayID, who.UserID).Scan(&totals).Error
-	})
-	return totals
+	return calculateTotalsForDays(ctx, []uint{dayID})[dayID]
 }
 
 func AllMealDays(ctx context.Context) ([]DietDay, error) {

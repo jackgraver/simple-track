@@ -19,12 +19,11 @@ type DayWithTotals struct {
 }
 
 func MealPlanToday(ctx context.Context, offset int) (DietDay, MealDayTotals, error) {
-	day, err := DayMealPlanToday(ctx, offset)
+	days, err := DaysForOffsets(ctx, []int{offset})
 	if err != nil {
 		return DietDay{}, MealDayTotals{}, err
 	}
-	tot := CalculateTotals(ctx, day.ID)
-	return day, tot, nil
+	return *days[0].Day, days[0].Totals, nil
 }
 
 func MealPlanWeek(ctx context.Context) ([]DietDay, error) {
