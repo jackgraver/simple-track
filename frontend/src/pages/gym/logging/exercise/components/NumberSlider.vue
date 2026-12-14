@@ -66,10 +66,10 @@ const displayValue = computed(() => {
 
 const tickClass = (value: number, index: number) => {
     const marker = markerAt.value.get(index);
-    if (marker) return [marker.textClass, marker.tickClass, "font-medium before:h-6 before:w-[3px]"];
+    if (marker) return [marker.textClass, marker.tickClass, "font-medium before:bottom-6.25 before:h-5 before:w-1"];
     return isMajorTick(value, index)
-        ? "text-fg-subtle before:h-5 before:w-px before:bg-line-strong"
-        : "before:h-3 before:w-px before:bg-line-strong";
+        ? "text-fg-subtle before:bottom-4.5 before:h-5.5 before:w-px before:bg-line-strong"
+        : "before:bottom-4.5 before:h-3.5 before:w-px before:bg-line-strong";
 };
 
 const isMajorTick = (value: number, index: number) => {
@@ -102,6 +102,7 @@ const markerAt = computed(() => {
     for (const m of placedMarkers.value) if (!byIndex.has(m.index)) byIndex.set(m.index, m);
     return byIndex;
 });
+const onMarker = computed(() => markerAt.value.has(liveIndex.value));
 
 const labelledMarkers = computed(() => placedMarkers.value.filter((m) => m.label));
 const markersDescription = computed(() => labelledMarkers.value.map((m) => `${m.label} ${m.value}`).join(", "));
@@ -337,7 +338,13 @@ watch(model, (value) => {
             aria-hidden="true"
         >
             <div ref="bandEl" class="relative h-13">
+                <!-- On a marker the line breaks around it (the marker is centred on the line, with a 2px gap each side). -->
+                <template v-if="onMarker">
+                    <div class="pointer-events-none absolute top-0 left-1/2 z-raised h-1.25 w-0.5 -translate-x-1/2 rounded-full bg-accent" />
+                    <div class="pointer-events-none absolute bottom-4.5 left-1/2 z-raised h-1.25 w-0.5 -translate-x-1/2 rounded-full bg-accent" />
+                </template>
                 <div
+                    v-else
                     class="pointer-events-none absolute top-0 bottom-4.5 left-1/2 z-raised w-0.5 -translate-x-1/2 rounded-full bg-accent"
                 />
                 <div
@@ -382,7 +389,7 @@ watch(model, (value) => {
                         <span
                             v-for="(tick, index) in tickValues"
                             :key="index"
-                            class="relative flex shrink-0 snap-center items-end justify-center text-2xs leading-3.5 tabular-nums before:absolute before:bottom-4.5 before:left-1/2 before:-translate-x-1/2 before:rounded-full"
+                            class="relative flex shrink-0 snap-center items-end justify-center text-2xs leading-3.5 tabular-nums before:absolute before:left-1/2 before:-translate-x-1/2 before:rounded-full"
                             :class="tickClass(tick, index)"
                             :style="{ width: `${TICK_WIDTH_PX}px` }"
                             >{{ markerAt.has(index) || isMajorTick(tick, index) ? formatValue(tick) : "" }}</span
