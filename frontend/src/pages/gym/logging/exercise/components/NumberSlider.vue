@@ -66,8 +66,10 @@ const displayValue = computed(() => {
 
 const tickClass = (value: number, index: number) => {
     const marker = markerAt.value.get(index);
-    if (marker) return [marker.textClass, "font-medium before:h-5", marker.dotClass.replace("bg-", "before:bg-")];
-    return isMajorTick(value, index) ? "text-fg-subtle before:h-5 before:bg-line-strong" : "before:h-3 before:bg-line-strong";
+    if (marker) return [marker.textClass, marker.tickClass, "font-medium before:h-6 before:w-[3px]"];
+    return isMajorTick(value, index)
+        ? "text-fg-subtle before:h-5 before:w-px before:bg-line-strong"
+        : "before:h-3 before:w-px before:bg-line-strong";
 };
 
 const isMajorTick = (value: number, index: number) => {
@@ -77,7 +79,7 @@ const isMajorTick = (value: number, index: number) => {
     return index % 5 === 0;
 };
 
-type PlacedMarker = { index: number; label: string; value: string; dotClass: string; textClass: string };
+type PlacedMarker = { index: number; label: string; value: string; tickClass: string; textClass: string };
 
 const placedMarkers = computed(() =>
     props.markers
@@ -88,22 +90,37 @@ const placedMarkers = computed(() =>
                 index: valueToIndex(m.value),
                 label: m.label?.trim() ?? "",
                 value: formatValue(m.value),
-                dotClass: orange ? "bg-warn" : "bg-success",
+                tickClass: orange ? "before:bg-warn" : "before:bg-success",
                 textClass: orange ? "text-warn" : "text-success",
             };
         }),
 );
 
-// The first marker on a tick colours it; the legend lists them all.
+// The first marker on a tick colours it.
 const markerAt = computed(() => {
     const byIndex = new Map<number, PlacedMarker>();
     for (const m of placedMarkers.value) if (!byIndex.has(m.index)) byIndex.set(m.index, m);
     return byIndex;
 });
 
-const legend = computed(() => placedMarkers.value.filter((m) => m.label));
-const legendEls = ref<HTMLElement[]>([]);
-const legendId = `number-slider-legend-${Math.random().toString(36).slice(2)}`;
+const labelledMarkers = computed(() => placedMarkers.value.filter((m) => m.label));
+const markersDescription = computed(() => labelledMarkers.value.map((m) => `${m.label} ${m.value}`).join(", "));
+const descriptionId = `number-slider-markers-${Math.random().toString(36).slice(2)}`;
+
+// A labelled marker scrolled out of view gets a pill at that edge. Follows liveIndex, which only changes
+// per tick crossed, so this costs nothing per scroll frame.
+const offscreenMarkers = computed(() => {
+    const halfViewTicks = (sidePadPx.value + TICK_WIDTH_PX / 2) / TICK_WIDTH_PX;
+    return {
+        left: labelledMarkers.value.filter((m) => m.index < liveIndex.value - halfViewTicks),
+        right: labelledMarkers.value.filter((m) => m.index > liveIndex.value + halfViewTicks),
+    };
+});
+const edgePillEls = new Map<PlacedMarker, HTMLElement>();
+const setEdgePill = (m: PlacedMarker) => (el: unknown) => {
+    if (el instanceof HTMLElement) edgePillEls.set(m, el);
+    else edgePillEls.delete(m);
+};
 
 let commitPending = false;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -234,12 +251,12 @@ const onStripClick = (e: MouseEvent) => {
     }
     const el = scrollEl.value;
     if (!el) return;
-    // The legend sits under the scroller (pointer-events-none) so a swipe that starts on it still moves the
-    // ruler; a tap on an entry jumps to its value.
-    const hit = legend.value.find((_, i) => {
-        const r = legendEls.value[i]?.getBoundingClientRect();
-        return r && e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 12;
-    });
+    // The edge pills sit under the scroller (pointer-events-none) so a swipe that starts on one still
+    // moves the ruler; a tap on one jumps to its marker.
+    const hit = [...edgePillEls].find(([, pill]) => {
+        const r = pill.getBoundingClientRect();
+        return e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8;
+    })?.[0];
     if (hit) return selectIndex(hit.index);
     const contentX = e.clientX - el.getBoundingClientRect().left + el.scrollLeft;
     selectIndex(clampIndex(Math.round((contentX - sidePadPx.value - TICK_WIDTH_PX / 2) / TICK_WIDTH_PX)));
@@ -308,7 +325,7 @@ watch(model, (value) => {
             class="peer sr-only"
             :aria-label="label"
             :aria-valuetext="displayValue"
-            :aria-describedby="legend.length ? legendId : undefined"
+            :aria-describedby="markersDescription ? descriptionId : undefined"
             :min="tickValues[0]"
             :max="tickValues[tickValues.length - 1]"
             :step="step"
@@ -323,6 +340,21 @@ watch(model, (value) => {
                 <div
                     class="pointer-events-none absolute top-0 bottom-4.5 left-1/2 z-raised w-0.5 -translate-x-1/2 rounded-full bg-accent"
                 />
+                <div
+                    v-for="side in ['left', 'right'] as const"
+                    :key="side"
+                    class="pointer-events-none absolute top-0 z-raised flex flex-col gap-1"
+                    :class="side === 'left' ? 'left-0 items-start' : 'right-0 items-end'"
+                >
+                    <span
+                        v-for="m in offscreenMarkers[side]"
+                        :key="m.index + m.label"
+                        :ref="setEdgePill(m)"
+                        class="rounded-full border border-line bg-surface-2 px-2 py-1 text-2xs leading-none font-medium whitespace-nowrap tabular-nums"
+                        :class="m.textClass"
+                        >{{ side === "left" ? `‹ ${m.label} ${m.value}` : `${m.label} ${m.value} ›` }}</span
+                    >
+                </div>
                 <div
                     ref="scrollEl"
                     class="absolute inset-x-0 cursor-pointer touch-pan-x touch-pan-y overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none select-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -350,31 +382,17 @@ watch(model, (value) => {
                         <span
                             v-for="(tick, index) in tickValues"
                             :key="index"
-                            class="relative flex shrink-0 snap-center items-end justify-center text-2xs leading-3.5 tabular-nums before:absolute before:bottom-4.5 before:left-1/2 before:w-px before:rounded-full"
+                            class="relative flex shrink-0 snap-center items-end justify-center text-2xs leading-3.5 tabular-nums before:absolute before:bottom-4.5 before:left-1/2 before:-translate-x-1/2 before:rounded-full"
                             :class="tickClass(tick, index)"
                             :style="{ width: `${TICK_WIDTH_PX}px` }"
-                            >{{ markerAt.has(index) || isMajorTick(tick, index) ? formatValue(tick) : ""
-                            }}<span
-                                v-if="markerAt.has(index)"
-                                class="absolute bottom-10.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full"
-                                :class="markerAt.get(index)!.dotClass"
-                            /></span>
+                            >{{ markerAt.has(index) || isMajorTick(tick, index) ? formatValue(tick) : "" }}</span
+                        >
                         <div class="shrink-0 transition-none" :style="{ width: `${sidePadPx}px` }" />
                     </div>
                 </div>
             </div>
         </div>
-        <p v-if="legend.length" :id="legendId" class="m-0 flex justify-center gap-4 text-xs text-fg-muted">
-            <span
-                v-for="(m, i) in legend"
-                :key="i"
-                :ref="(el) => (legendEls[i] = el as HTMLElement)"
-                class="inline-flex items-center gap-1.5"
-            >
-                <span class="size-1.5 rounded-full" :class="m.dotClass" aria-hidden="true" />{{ m.label }}
-                <span class="font-medium tabular-nums" :class="m.textClass">{{ m.value }}</span>
-            </span>
-        </p>
+        <span v-if="markersDescription" :id="descriptionId" class="sr-only">{{ markersDescription }}</span>
         <p
             v-if="hint !== undefined"
             class="m-0 -mt-1 min-h-5 text-xs leading-tight text-warn"
