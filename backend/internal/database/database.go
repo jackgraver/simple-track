@@ -35,36 +35,39 @@ import (
 
 // ConnectApp opens the server's pool on the app DSN.
 func ConnectApp() (*gorm.DB, error) {
-	return connect(AppDSN, true)
-}
-
-// ConnectOwner opens a pool on the owner DSN. For
-// migrations, seeds and the other dev/ops tools, never the server. It keeps no warm connections.
-func ConnectOwner() (*gorm.DB, error) {
-	return connect(OwnerDSN, false)
-}
-
-func connect(dsnFn func() (string, error), warm bool) (*gorm.DB, error) {
-	if err := env.Load(); err != nil {
-		return nil, err
-	}
-	dsn, err := dsnFn()
+	dsn, pool, err := config(AppDSN)
 	if err != nil {
 		return nil, err
-	}
-	pool, err := PoolFromEnv()
-	if err != nil {
-		return nil, err
-	}
-	if !warm {
-		pool.MinConns = 0
 	}
 	return Open(dsn, pool)
 }
 
-// Open connects to dsn (retrying briefly while Postgres starts) through a pgxpool configured by
-// pool. gorm gets a *sql.DB on top of it that keeps no idle connections of its own, so pgxpool
-// alone decides which connections stay open; closing that *sql.DB closes the pgxpool too.
+// ConnectOwner opens a pool on the owner DSN. For
+// migrations, seeds and the other dev/ops tools, never the server.
+func ConnectOwner() (*gorm.DB, error) {
+	dsn, pool, err := config(OwnerDSN)
+	if err != nil {
+		return nil, err
+	}
+	pool.MinConns = 0
+	return Open(dsn, pool)
+}
+
+func config(dsnFn func() (string, error)) (string, Pool, error) {
+	if err := env.Load(); err != nil {
+		return "", Pool{}, err
+	}
+	dsn, err := dsnFn()
+	if err != nil {
+		return "", Pool{}, err
+	}
+	pool, err := PoolFromEnv()
+	return dsn, pool, err
+}
+
+// Open connects to dsn (retrying briefly while Postgres starts) through a pgxpool. gorm's *sql.DB
+// keeps no idle connections, so pgxpool alone decides which stay open; closing the *sql.DB
+// closes the pgxpool.
 func Open(dsn string, pool Pool) (*gorm.DB, error) {
 	const maxAttempts = 3
 	const retryDelay = time.Second * 3
@@ -118,7 +121,8 @@ func openOnce(cfg *pgxpool.Config) (*gorm.DB, error) {
 // pools maps each *sql.DB that Open made to its pgxpool, for LogPoolStats.
 var pools sync.Map
 
-// poolConnector closes its pgxpool when the *sql.DB on top of it is closed.
+// database/sql calls Close on its connector when the *sql.DB closes; the stdlib one doesn't
+// close the pgxpool.
 type poolConnector struct {
 	driver.Connector
 	pool *pgxpool.Pool

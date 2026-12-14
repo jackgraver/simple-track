@@ -16,9 +16,8 @@ import (
 // A request holds its connection for the whole request transaction, so MaxConns is also the
 // number of concurrent DB-touching requests; more queue rather than overload Postgres.
 //
-// MinConns stay open even when idle: opening a connection costs a backend fork and SCRAM
-// auth, which queue on the VPS CPU when a page load fans out (simple-track-154). Connections
-// above MinConns close one by one once idle for MaxIdleTime.
+// MinConns stay open even when idle: opening a connection costs a backend fork and SCRAM auth,
+// which queue on the VPS CPU when a page load fans out into ~15 parallel requests.
 type Pool struct {
 	MinConns    int           // DB_MIN_CONNS: kept open and warm, opened at startup
 	MaxConns    int           // DB_MAX_OPEN_CONNS: hard cap; requests beyond it wait for a free connection
