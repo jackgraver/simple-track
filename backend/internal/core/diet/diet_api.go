@@ -17,6 +17,7 @@ func Register(group *gin.RouterGroup) {
 		logs := group.Group("/logs")
 		{
 			logs.GET("/today", dayOffsetMiddleware, getMealPlanToday)
+			logs.GET("/days", getMealPlanDays)
 			logs.GET("/week", getMealPlanWeek)
 			logs.GET("/month-planned-summary", getMonthPlannedSummary)
 			logs.GET("/month", getMealPlanMonth)

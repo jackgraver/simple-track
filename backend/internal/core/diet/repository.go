@@ -55,59 +55,79 @@ func EnrichFoodVariants(ctx context.Context, f *Food) {
 	if f == nil {
 		return
 	}
-	NormalizeQuickLogFoodNameForResponse(f)
-	if f.VariantGroupID == nil {
+	enrichFoodsVariants(ctx, []*Food{f})
+}
+
+// enrichFoodsVariants cleans up quick-log names and sets each food's variant siblings, with one
+// sibling query for all of them. Best effort: a failed lookup leaves the foods without variants.
+func enrichFoodsVariants(ctx context.Context, foods []*Food) {
+	groupSet := map[uint]struct{}{}
+	for _, f := range foods {
+		NormalizeQuickLogFoodNameForResponse(f)
+		if f.VariantGroupID != nil {
+			groupSet[*f.VariantGroupID] = struct{}{}
+		}
+	}
+	if len(groupSet) == 0 {
 		return
 	}
-	var sibs []Food
-	// Best effort: a failed lookup leaves the food without variants.
+	groups := make([]uint, 0, len(groupSet))
+	for g := range groupSet {
+		groups = append(groups, g)
+	}
+	var members []Food
 	if err := database.Optional(ctx, func() error {
-		return database.From(ctx).Where("variant_group_id = ? AND id != ?", *f.VariantGroupID, f.ID).Order("name ASC").Find(&sibs).Error
+		return database.From(ctx).Where("variant_group_id IN ?", groups).Order("name ASC, id ASC").Find(&members).Error
 	}); err != nil {
 		return
 	}
-	for i := range sibs {
-		NormalizeQuickLogFoodNameForResponse(&sibs[i])
+	byGroup := map[uint][]Food{}
+	for _, m := range members {
+		NormalizeQuickLogFoodNameForResponse(&m)
+		byGroup[*m.VariantGroupID] = append(byGroup[*m.VariantGroupID], m)
 	}
-	f.Variants = sibs
+	for _, f := range foods {
+		if f.VariantGroupID == nil {
+			continue
+		}
+		sibs := []Food{}
+		for _, m := range byGroup[*f.VariantGroupID] {
+			if m.ID != f.ID {
+				sibs = append(sibs, m)
+			}
+		}
+		f.Variants = sibs
+	}
+}
+
+func mealFoods(m *Meal) []*Food {
+	if m == nil || m.ID == 0 {
+		return nil
+	}
+	var foods []*Food
+	for i := range m.Items {
+		if m.Items[i].Food.ID != 0 {
+			foods = append(foods, &m.Items[i].Food)
+		}
+	}
+	return foods
 }
 
 func enrichMealFoodVariants(ctx context.Context, m *Meal) {
-	if m == nil {
-		return
-	}
-	for i := range m.Items {
-		if m.Items[i].Food.ID != 0 {
-			EnrichFoodVariants(ctx, &m.Items[i].Food)
-		}
-	}
+	enrichFoodsVariants(ctx, mealFoods(m))
 }
 
 func enrichSavedMealFoodVariants(ctx context.Context, sm *SavedMeal) {
 	if sm == nil {
 		return
 	}
+	var foods []*Food
 	for i := range sm.Items {
 		if sm.Items[i].Food.ID != 0 {
-			EnrichFoodVariants(ctx, &sm.Items[i].Food)
+			foods = append(foods, &sm.Items[i].Food)
 		}
 	}
-}
-
-func enrichDietDayFoodVariants(ctx context.Context, d *DietDay) {
-	if d == nil {
-		return
-	}
-	for i := range d.PlannedMeals {
-		if d.PlannedMeals[i].Meal.ID != 0 {
-			enrichMealFoodVariants(ctx, &d.PlannedMeals[i].Meal)
-		}
-	}
-	for i := range d.Logs {
-		if d.Logs[i].Meal.ID != 0 {
-			enrichMealFoodVariants(ctx, &d.Logs[i].Meal)
-		}
-	}
+	enrichFoodsVariants(ctx, foods)
 }
 
 func FoodsAll(ctx context.Context, excludeIDs []uint) ([]Food, error) {
@@ -790,20 +810,14 @@ func isUniqueConstraintError(err error) bool {
 }
 
 func loadDietDayWithPreloads(ctx context.Context, id uint) (DietDay, error) {
-	var day DietDay
-	if err := owned(ctx).
-		Preload("PlannedMeals", func(db *gorm.DB) *gorm.DB {
-			return database.Owned(ctx)(db).Where("logged = ?", false).Order("display_order ASC, id ASC")
-		}).
-		Scopes(preloadMeal(ctx, "PlannedMeals.Meal")).
-		Preload("Plan", database.Owned(ctx)).
-		Preload("Logs", database.Owned(ctx)).
-		Scopes(preloadMeal(ctx, "Logs.Meal")).
-		First(&day, id).Error; err != nil {
+	days, err := loadDietDaysWithPreloads(ctx, []uint{id})
+	if err != nil {
 		return DietDay{}, err
 	}
-	enrichDietDayFoodVariants(ctx, &day)
-	return day, nil
+	if len(days) == 0 {
+		return DietDay{}, gorm.ErrRecordNotFound
+	}
+	return days[0], nil
 }
 
 func DayMealPlanToday(ctx context.Context, offset int) (DietDay, error) {
@@ -887,32 +901,7 @@ type MealDayTotals struct {
 }
 
 func CalculateTotals(ctx context.Context, dayID uint) MealDayTotals {
-	var totals MealDayTotals
-	who, ok := database.CurrentIdentity(ctx)
-	if !ok {
-		return totals
-	}
-	// Best effort, as before: on error the totals stay zero.
-	_ = database.Optional(ctx, func() error {
-		return database.From(ctx).Raw(`
-        SELECT
-            SUM(f.calories * mi.amount) AS calories,
-            SUM(f.protein  * mi.amount) AS protein,
-            SUM(f.fiber    * mi.amount) AS fiber,
-            SUM(f.carbs    * mi.amount) AS carbs,
-            SUM(COALESCE(f.fat, 0) * mi.amount) AS fat
-        FROM day_logs dl
-        JOIN meals m       ON dl.meal_id = m.id
-        JOIN meal_items mi ON mi.meal_id = m.id
-        JOIN foods f       ON f.id = mi.food_id
-        WHERE dl.day_id = ?
-        AND dl.user_id = ?
-        AND m.user_id = dl.user_id
-        AND mi.user_id = dl.user_id
-        AND dl.deleted_at IS NULL
-    `, dayID, who.UserID).Scan(&totals).Error
-	})
-	return totals
+	return calculateTotalsForDays(ctx, []uint{dayID})[dayID]
 }
 
 func AllMealDays(ctx context.Context) ([]DietDay, error) {

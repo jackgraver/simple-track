@@ -30,6 +30,7 @@ GET     /admin/auth-events                                           admin
 GET     /admin/users                                                 admin
 GET     /auth/me                                                     core
 GET     /diet/logs/day/:id                                           diet
+GET     /diet/logs/days                                              diet
 GET     /diet/logs/goals/today                                       diet
 GET     /diet/logs/month                                             diet
 GET     /diet/logs/month-planned-summary                             diet

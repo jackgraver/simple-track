@@ -1,8 +1,10 @@
 package diet
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/days"
@@ -27,6 +29,38 @@ func getMealPlanToday(c *gin.Context) {
 		"totalCarbs":    tot.Carbs,
 		"totalFat":      tot.Fat,
 		"today":         clock.Now(),
+	})
+}
+
+func getMealPlanDays(c *gin.Context) {
+	raw := c.QueryArray("offset")
+	if len(raw) == 0 || len(raw) > MaxDaysPerRequest {
+		apierr.BadRequest(c, fmt.Sprintf("offset must be given 1 to %d times", MaxDaysPerRequest))
+		return
+	}
+	offsets := make([]int, len(raw))
+	for i, s := range raw {
+		n, err := strconv.Atoi(strings.TrimSpace(s))
+		if err != nil {
+			apierr.BadRequest(c, "offset must be an integer")
+			return
+		}
+		offsets[i] = n
+	}
+	days, err := DaysForOffsets(c.Request.Context(), offsets)
+	if err != nil {
+		respondErr(c, err)
+		return
+	}
+	out := make([]gin.H, len(days))
+	for i, d := range days {
+		h := dayWithTotalsResponse(d)
+		h["offset"] = offsets[i]
+		out[i] = h
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"days":  out,
+		"today": clock.Now(),
 	})
 }
 
