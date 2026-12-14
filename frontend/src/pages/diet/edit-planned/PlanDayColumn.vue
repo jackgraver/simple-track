@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Check, Plus } from "lucide-vue-next";
 import { computed } from "vue";
-import { formatInt } from "~/pages/diet/home/dietDay";
+import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import CountUp from "~/pages/diet/components/macrobar/CountUp.vue";
 import PlanDivider from "./PlanDivider.vue";
 import { Button, Sortable, SortableItem } from "~/shared/ui";
@@ -78,7 +78,7 @@ const macros = computed(() =>
                 <span class="block h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                     <span
                         class="block h-full rounded-full"
-                        :class="day.status === 'over' ? 'bg-warn' : 'bg-macro-calories'"
+                        :class="day.status === 'over' ? 'bg-warn-fill' : 'bg-macro-calories'"
                         :style="{ width: `${pct(day.planned.calories, day.target.calories || day.planned.calories)}%` }"
                     ></span>
                 </span>

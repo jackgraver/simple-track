@@ -322,3 +322,21 @@ export async function copyPlannedPairs(pairs: CopyPair[], mode: CopyMode): Promi
 export async function undoPlannedCopy(createdIds: number[], replacedIds: number[]): Promise<void> {
     await api.post("/diet/meals/planned/copy/undo", { created_ids: createdIds, replaced_ids: replacedIds });
 }
+
+/** Change one day's planned meal (that day only; the saved meal is untouched). Returns the day. */
+export async function updatePlannedMeal(
+    plannedMealId: number,
+    meal: Pick<Meal, "name" | "items">,
+): Promise<DietLogsTodayResponse> {
+    const response = await api.put<DietLogsTodayResponse>(`/diet/meals/planned/${plannedMealId}`, {
+        name: meal.name,
+        items: meal.items.map((i) => ({
+            food_id: i.food_id,
+            amount: i.amount,
+            group_id: i.group_id ?? "",
+            group_label: i.group_label ?? "",
+            composite_food_id: i.composite_food_id ?? null,
+        })),
+    });
+    return response.data;
+}

@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-vue-next";
 import { computed } from "vue";
 import MacroBar from "~/pages/diet/components/macrobar/MacroBar.vue";
 import type { MacroBarNutrientType } from "~/pages/diet/components/macrobar/useMacroBarStyling";
-import { formatInt } from "~/pages/diet/home/dietDay";
+import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
 import { Button, Card, EmptyState, ReorderList } from "~/shared/ui";
 import PlanDivider from "./PlanDivider.vue";
@@ -74,7 +74,7 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
             >
                 <span class="text-xs" :class="d.isToday ? 'text-accent' : ''">{{ shortDayLabel(d.date) }}</span>
                 <span class="block h-1 w-full overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
-                    <span class="block h-full rounded-full" :class="d.status === 'over' ? 'bg-warn' : 'bg-macro-calories'" :style="{ width: `${d.fill}%` }"></span>
+                    <span class="block h-full rounded-full" :class="d.status === 'over' ? 'bg-warn-fill' : 'bg-macro-calories'" :style="{ width: `${d.fill}%` }"></span>
                 </span>
             </Button>
         </nav>
@@ -169,7 +169,7 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                             <span class="block h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                                 <span
                                     class="block h-full rounded-full"
-                                    :class="m.macros.protein < LOW_PROTEIN_MEAL ? 'bg-warn' : 'bg-macro-protein'"
+                                    :class="m.macros.protein < LOW_PROTEIN_MEAL ? 'bg-warn-fill' : 'bg-macro-protein'"
                                     :style="{ width: `${(m.macros.protein / proteinMax) * 100}%` }"
                                 ></span>
                             </span>

@@ -28,6 +28,8 @@ type DayLog struct {
 	DayID  uint `json:"day_id" gorm:"not null"`
 	MealID uint `json:"meal_id" gorm:"not null"`
 	Meal   Meal `json:"meal"`
+	// PlannedMealID is the planned meal this was logged from, if any.
+	PlannedMealID *uint `json:"planned_meal_id,omitempty"`
 }
 
 func (d DayLog) TableName() string { return "day_logs" }

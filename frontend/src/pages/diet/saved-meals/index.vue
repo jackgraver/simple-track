@@ -4,7 +4,7 @@ import { computed, ref, useId } from "vue";
 import { useRouter } from "vue-router";
 import { useSavedMeals } from "~/api/diet/queries";
 import type { SavedMeal } from "~/api/diet/types";
-import { macroLine } from "~/pages/diet/home/dietDay";
+import { macroLine } from "~/pages/diet/home/domain/dietDay";
 import CreateMealDialog from "~/pages/diet/edit-planned/CreateMealDialog.vue";
 import SavedMealPeek from "~/pages/diet/logmeal/components/SavedMealPeek.vue";
 import {

@@ -2,10 +2,12 @@
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ChevronLeft, ChevronRight } from "lucide-vue-next";
-import { useDietDays } from "~/api/diet/queries";
 import { weekLandingOffset, withDietDayOffsetQuery } from "~/utils/dateUtil";
-import { Card, ErrorState, IconButton, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
-import { averageLogged, dietWeek, formatInt, isMeaningfullyOver, remaining, type DietWeekDay } from "./dietDay";
+import { Button, Card, ErrorState, IconButton, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
+import { useDietDays } from "~/api/diet/queries";
+import { useMonthPlannedSummaries } from "~/api/diet/queries";
+import { averageLogged, dietWeek, formatInt, lastPlannedDay, mealMacros, planCoverage, type DietWeekDay } from "../domain/dietDay";
+import { projection, type Projection } from "../domain/dietToday";
 
 const props = defineProps<{ offset: number }>();
 
@@ -21,19 +23,23 @@ watch(isPending, (p) => (loadedOnce.value ||= !p), { immediate: true });
 const firstLoad = computed(() => isPending.value && !loadedOnce.value);
 const showSkeleton = useDelayedFlag(firstLoad);
 
-type Tile = DietWeekDay & { kcal: number | null; target: number; fill: number; over: boolean };
+type Tile = DietWeekDay & { kcal: number | null; protein: number | null; target: number; bar: Projection | null; over: boolean };
 
 const tiles = computed<Tile[]>(() =>
     week.value.map((d, i) => {
         const data = queries.value[i]?.data;
         const kcal = data ? data.totalCalories : null;
         const target = data?.day.plan?.calories ?? 0;
+        // Still planned, not eaten: the server lists only planned meals not logged yet.
+        const planned = (data?.day.plannedMeals ?? []).reduce((s, p) => s + mealMacros(p.meal).calories, 0);
+        const bar = kcal == null ? null : projection(kcal, planned, target);
         return {
             ...d,
             kcal,
+            protein: data ? data.totalProtein : null,
             target,
-            fill: kcal == null ? 0 : remaining(kcal, target).fill,
-            over: kcal != null && isMeaningfullyOver(kcal, target),
+            bar,
+            over: !!bar?.over,
         };
     }),
 );
@@ -41,7 +47,7 @@ const tiles = computed<Tile[]>(() =>
 // The weeks either side, for the carousel to show while swiping and sliding: dates only (no
 // fetch, and future diet days must not be fetched early); numbers fill in once a week is shown.
 const emptyTiles = (offset: number): Tile[] =>
-    dietWeek(offset).map((d) => ({ ...d, isSelected: false, kcal: null, target: 0, fill: 0, over: false }));
+    dietWeek(offset).map((d) => ({ ...d, isSelected: false, kcal: null, protein: null, target: 0, bar: null, over: false }));
 const prevTiles = computed(() => emptyTiles(props.offset + 7));
 const nextTiles = computed(() => emptyTiles(props.offset - 7));
 
@@ -76,6 +82,19 @@ const dayLabel = (t: Tile) => {
     return `${date}, ${formatInt(t.kcal)}${vs} kcal${t.over ? ", over target" : ""}`;
 };
 
+// How far ahead meals are planned, from this and next month's unlogged-planned counts.
+const months = useMonthPlannedSummaries([0, 1]);
+const coverage = computed(() => {
+    const [cur, next] = months.value;
+    if (!cur?.data || !next?.data) return null;
+    const c = planCoverage(lastPlannedDay(cur.data, next.data));
+    if (!c) return null;
+    if (c.kind === "none") return "Nothing planned ahead";
+    if (c.kind === "nextWeekEmpty") return "Nothing planned next week";
+    return `Last planned day: ${c.date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}`;
+});
+const planRoute = { name: "diet-edit-planned" };
+
 const tileClass = (t: Tile) => [
     // Selection is drawn by WeekCarousel's sliding outline.
     t.isSelected ? "" : "hover:bg-surface-3",
@@ -97,6 +116,10 @@ const tileClass = (t: Tile) => [
                         <template v-else-if="!isPending">Nothing logged this week</template>
                     </p>
                 </div>
+                <p v-if="coverage" class="m-0 flex items-center gap-1 text-xs text-fg-muted">
+                    {{ coverage }}
+                    <Button variant="ghost" size="sm" :to="planRoute">Plan meals</Button>
+                </p>
                 <IconButton label="Previous week" size="sm" @click="goToWeek(-1)">
                     <ChevronLeft />
                 </IconButton>
@@ -139,15 +162,23 @@ const tileClass = (t: Tile) => [
                             {{ t.isToday ? "Today" : t.date.toLocaleDateString(undefined, { weekday: "short" }) }}
                         </span>
                         <span class="text-base font-semibold tabular-nums">{{ t.date.getDate() }}</span>
-                        <span class="h-1 w-3/4 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+                        <span class="flex h-1 w-3/4 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                             <span
-                                class="block h-full rounded-full transition-[width] duration-250 ease-out"
-                                :class="t.over ? 'bg-warn' : 'bg-macro-calories'"
-                                :style="{ width: `${t.fill}%` }"
+                                class="block h-full shrink-0"
+                                :class="t.over ? 'bg-warn-fill' : 'bg-macro-calories'"
+                                :style="{ width: `${t.bar?.eatenWidth ?? 0}%` }"
+                            />
+                            <span
+                                class="block h-full shrink-0 bg-stripes opacity-70"
+                                :class="t.bar?.projectedOver ? 'bg-warn-fill' : 'bg-macro-calories'"
+                                :style="{ width: `${t.bar?.plannedWidth ?? 0}%` }"
                             />
                         </span>
                         <span class="text-2xs tabular-nums" :class="t.over ? 'text-warn' : 'text-fg-muted'" aria-hidden="true">
                             {{ t.isFuture || !t.kcal ? "–" : formatInt(t.kcal) }}
+                        </span>
+                        <span v-if="!t.isFuture && t.protein" class="text-2xs text-fg-muted tabular-nums" aria-hidden="true">
+                            P {{ formatInt(t.protein) }}
                         </span>
                     </router-link>
                 </template>

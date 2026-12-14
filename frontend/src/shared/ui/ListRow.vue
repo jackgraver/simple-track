@@ -13,6 +13,8 @@ const props = defineProps<{
     error?: boolean;
     /** Hover and selection draw a rounded block inset from the list's edges, not a full-width band. */
     inset?: boolean;
+    /** No rounded top/bottom corners: the list doesn't start or end at a card edge (a card header sits above it). */
+    square?: boolean;
 }>();
 const attrs = useAttrs();
 const slots = useSlots();
@@ -36,13 +38,15 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
             saving ? 'opacity-60' : '',
             disabled ? 'opacity-50' : '',
             error ? 'ring-1 ring-inset ring-danger' : '',
-            'first:rounded-t-card last:rounded-b-card',
+            square ? '' : 'first:rounded-t-card last:rounded-b-card',
             selected && !highlightRowOnly ? 'bg-surface-2' : '',
             interactive && !highlightRowOnly ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
         ]"
         :aria-busy="pending || undefined"
         :aria-disabled="disabled || undefined"
     >
+        <!-- Before the main element, at every width: a control (a tick, a checkbox) that must not nest in a clickable row. -->
+        <div v-if="$slots.start" class="flex shrink-0 items-center pl-1 lg:pl-2"><slot name="start" /></div>
         <component
             :is="main"
             v-bind="{ ...attrs, ...(main === RouterLink ? { to } : {}), ...(main === 'button' ? { type: 'button', disabled } : {}) }"
@@ -53,7 +57,7 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
                 interactive
                     ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
                     : '',
-                highlightRowOnly && !inset ? 'group-first:rounded-t-card' : '',
+                highlightRowOnly && !inset && !square ? 'group-first:rounded-t-card' : '',
                 highlightRowOnly && selected ? 'bg-surface-2' : '',
                 highlightRowOnly && interactive ? 'transition-colors duration-100 hover:bg-surface-3 active:bg-surface-3' : '',
                 disabled ? 'cursor-not-allowed' : '',

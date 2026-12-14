@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { Food } from "~/api/diet/types";
-import { formatInt } from "~/pages/diet/home/dietDay";
+import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import MacroValues from "~/pages/diet/logmeal/components/MacroValues.vue";
 import SavedMealPeek from "~/pages/diet/logmeal/components/SavedMealPeek.vue";
-import type { Macros } from "~/pages/diet/home/dietDay";
+import type { Macros } from "~/pages/diet/home/domain/dietDay";
 
 defineProps<{ meal: { name: string; items?: { amount: number; food?: Food }[] }; macros: Macros }>();
 </script>

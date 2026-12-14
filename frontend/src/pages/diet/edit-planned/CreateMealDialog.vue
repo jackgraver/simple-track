@@ -5,7 +5,7 @@ import { useCreateSavedMeal } from "~/api/diet/mutations";
 import type { SavedMeal } from "~/api/diet/types";
 import { getApiErrorMessage } from "~/api/httpError";
 import { toast } from "~/composables/toast/useToast";
-import { formatInt } from "~/pages/diet/home/dietDay";
+import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import FoodDisplay from "~/pages/diet/logmeal/components/FoodDisplay.vue";
 import MacroValues from "~/pages/diet/logmeal/components/MacroValues.vue";
 import { itemMacros } from "~/pages/diet/logmeal/domain/mealCard";

@@ -1,5 +1,5 @@
 import type { DietLogsTodayResponse, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
-import { formatInt, mealMacros, type DietWeekDay, type Macros } from "~/pages/diet/home/dietDay";
+import { formatInt, mealMacros, type DietWeekDay, type Macros } from "~/pages/diet/home/domain/dietDay";
 
 /**
  * How a day's plan sits against its kcal target.

@@ -32,6 +32,9 @@ export interface DayLog {
     day_id: number;
     meal_id: number;
     meal: Meal;
+    /** The planned meal this was logged from (as is or with changes). */
+    planned_meal_id?: number | null;
+    CreatedAt?: string;
 }
 
 export interface Meal {

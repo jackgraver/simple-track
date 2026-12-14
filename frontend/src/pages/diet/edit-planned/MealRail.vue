@@ -2,7 +2,7 @@
 import { Copy, Eye, Pencil, Plus, Search, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import type { SavedMeal } from "~/api/diet/types";
-import { formatInt } from "~/pages/diet/home/dietDay";
+import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import { editSavedMealTo, useSavedMealActions } from "~/pages/diet/saved-meals/useSavedMealActions";
 import {
     Button,

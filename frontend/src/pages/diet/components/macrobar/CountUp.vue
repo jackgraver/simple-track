@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatInt } from "~/pages/diet/home/dietDay";
+import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import { useMacroBarAnimation } from "./useMacroBarAnimation";
 
 const props = defineProps<{ value: number }>();

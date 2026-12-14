@@ -1,4 +1,4 @@
-import type { DayLog, Meal, PlannedMeal } from "~/api/diet/types";
+import type { Meal } from "~/api/diet/types";
 
 export type Macros = {
     calories: number;
@@ -52,23 +52,6 @@ const OVER_TOLERANCE = 0.05;
 
 export function isMeaningfullyOver(eaten: number, target: number): boolean {
     return target > 0 && eaten > target * (1 + OVER_TOLERANCE);
-}
-
-export type PlannedRow = {
-    planned: PlannedMeal;
-    logged: boolean;
-};
-
-/**
- * Planned meals in display order, each marked logged when a day log points at the same meal.
- * Logging a planned meal creates a DayLog with the planned `meal_id`, so the match is exact.
- * (The `logged` flag on PlannedMeal stays set after a log of an edited copy is deleted, so it isn't used.)
- */
-export function plannedRows(planned: PlannedMeal[], logged: DayLog[]): PlannedRow[] {
-    const loggedIds = new Set(logged.map((l) => l.meal_id));
-    return [...planned]
-        .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.ID - b.ID)
-        .map((p) => ({ planned: p, logged: loggedIds.has(p.meal_id) }));
 }
 
 const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -135,4 +118,32 @@ export function averageLogged(kcal: (number | null)[]): number | null {
     const logged = kcal.filter((k): k is number => k != null && k > 0);
     if (logged.length === 0) return null;
     return logged.reduce((s, k) => s + k, 0) / logged.length;
+}
+
+/**
+ * The last day from today on with a meal still planned, from this month's and next month's
+ * unlogged-planned counts (index = day of month - 1). Null when nothing is planned ahead.
+ */
+export function lastPlannedDay(thisMonth: number[], nextMonth: number[], now: Date = new Date()): Date | null {
+    const today = startOfDay(now);
+    for (let i = nextMonth.length - 1; i >= 0; i--) {
+        if (nextMonth[i]! > 0) return new Date(today.getFullYear(), today.getMonth() + 1, i + 1);
+    }
+    for (let i = thisMonth.length - 1; i >= today.getDate() - 1; i--) {
+        if (thisMonth[i]! > 0) return new Date(today.getFullYear(), today.getMonth(), i + 1);
+    }
+    return null;
+}
+
+export type PlanCoverage = { kind: "none" } | { kind: "nextWeekEmpty" } | { kind: "lastDay"; date: Date };
+
+/** What to say about how far ahead meals are planned, only when it runs out within about a week. */
+export function planCoverage(last: Date | null, now: Date = new Date()): PlanCoverage | null {
+    if (!last) return { kind: "none" };
+    const today = startOfDay(now);
+    const saturday = addDays(today, 6 - today.getDay());
+    const nextSaturday = addDays(saturday, 7);
+    if (last.getTime() === saturday.getTime()) return { kind: "nextWeekEmpty" };
+    if (last < nextSaturday) return { kind: "lastDay", date: last };
+    return null;
 }

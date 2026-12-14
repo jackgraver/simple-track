@@ -53,6 +53,7 @@ describe("log planned", () => {
         const next = applyLogPlanned(day(), 12);
         expect(next.day.loggedMeals.map((l) => l.meal_id)).toEqual([11, 12]);
         expect(isTempId(next.day.loggedMeals[1].ID)).toBe(true);
+        expect(next.day.loggedMeals[1].planned_meal_id).toBe(day().day.plannedMeals.find((p) => p.meal_id === 12)?.ID);
         expect(next.totalCalories).toBe(800);
         expect(next.totalProtein).toBe(50);
         expect(applyLogPlanned(next, 12)).toBe(next);
@@ -91,6 +92,13 @@ describe("unlog", () => {
         expect(back.day.loggedMeals.map((l) => l.meal_id).sort()).toEqual([11, 12]);
         expect(back.totalCalories).toBe(800);
         expect(revertUnlog(back, 11, d)).toBe(back);
+    });
+    it("puts a logged planned meal back to planned at once, and revert takes it out again", () => {
+        const d = day();
+        const fromPlan = { ...d, day: { ...d.day, plannedMeals: [], loggedMeals: [{ ...d.day.loggedMeals[0]!, planned_meal_id: 101 }] } };
+        const next = applyUnlog(fromPlan, 11);
+        expect(next.day.plannedMeals.map((p) => [p.ID, p.meal_id])).toEqual([[101, 11]]);
+        expect(revertUnlog(next, 11, fromPlan).day.plannedMeals).toEqual([]);
     });
 });
 

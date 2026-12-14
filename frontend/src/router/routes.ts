@@ -79,6 +79,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/diet/index.vue"),
         meta: {
             breadcrumb: "Diet",
+            fill: true,
             queries: (to) => [dietQueries.day(parseDietDayOffsetQuery(to.query.offset))],
         },
         children: [
@@ -86,7 +87,7 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "log",
                 name: "diet-log",
                 component: () => import("~/pages/diet/logmeal/logmeal.vue"),
-                meta: { breadcrumb: "Log meal", wide: true, topBar: true },
+                meta: { breadcrumb: "Log meal", wide: true, fill: false, topBar: true },
             },
             {
                 path: "edit-planned",
@@ -98,19 +99,19 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "saved-meals",
                 name: "diet-saved-meals",
                 component: () => import("~/pages/diet/saved-meals/index.vue"),
-                meta: { breadcrumb: "Saved meals" },
+                meta: { breadcrumb: "Saved meals", wide: false, fill: false },
             },
             {
                 path: "targets",
                 name: "diet-targets",
                 component: () => import("~/pages/diet/targets/index.vue"),
-                meta: { breadcrumb: "Targets" },
+                meta: { breadcrumb: "Targets", wide: false, fill: false },
             },
             {
                 path: "water-presets",
                 name: "diet-water-presets",
                 component: () => import("~/pages/diet/water-presets/index.vue"),
-                meta: { breadcrumb: "Water presets" },
+                meta: { breadcrumb: "Water presets", wide: false, fill: false },
             },
         ],
     },

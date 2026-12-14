@@ -37,7 +37,7 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     await expectEmpty(page, SAT);
 
     await page.goto('/diet?offset=-1');
-    await expect(page.getByRole('button', { name: 'More actions for Oats bowl' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Oats bowl eaten', pressed: false })).toBeVisible();
   });
 
   test('pick several meals, then + on several days adds them in pick order', async ({ page, api, isMobile }) => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { CopyMode } from "~/api/diet/types";
-import { formatInt } from "~/pages/diet/home/dietDay";
+import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import { Button, ErrorState, Overlay, SegmentedControl, Skeleton } from "~/shared/ui";
 import CopyCalendar from "./CopyCalendar.vue";
 import { setDays, type CalendarPick } from "./domain/calendarPick";

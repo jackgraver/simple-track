@@ -282,20 +282,24 @@ func TestPlannedMealServices(t *testing.T) {
 	}
 }
 
-func TestSetPlannedMealLogged_andDeleteLoggedMeal(t *testing.T) {
+func TestLogPlannedMeal_andDeleteLoggedMeal(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
 	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
 	food := testutil.SeedFood(t, db, "Cottage Cheese", testutil.DefaultMacros())
 	meal := testutil.SeedMeal(t, db, "Snack", food.ID, 1)
-	testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
-	testutil.SeedDayLog(t, db, day.ID, meal.ID)
-	if err := diet.SetPlannedMealLogged(ctx, day.ID, meal.ID); err != nil {
+	pm := testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
+	if err := diet.LogPlannedMeal(ctx, day.ID, meal.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := diet.DeleteLoggedMeal(ctx, day.ID, meal.ID); err != nil {
 		t.Fatal(err)
+	}
+	var back diet.PlannedMeal
+	db.First(&back, pm.ID)
+	if back.Logged {
+		t.Fatal("planned meal should be back to planned")
 	}
 }
 

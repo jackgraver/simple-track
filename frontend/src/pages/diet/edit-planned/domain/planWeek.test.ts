@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DietLogsTodayResponse } from "~/api/diet/types";
-import { dietWeek } from "~/pages/diet/home/dietDay";
+import { dietWeek } from "~/pages/diet/home/domain/dietDay";
 import {
     buildPlanDay,
     calorieSplit,
