@@ -61,7 +61,7 @@ export async function pickSliderValue(page: Page, scope: Locator, value: number 
 export async function tapRuler(scope: Locator, ticks: number) {
   const box = await scope.locator('[data-no-drawer-swipe]').boundingBox();
   if (!box) throw new Error('slider not visible');
-  await scope.page().mouse.click(box.x + box.width / 2 + ticks * 44, box.y + box.height / 2);
+  await scope.page().mouse.click(box.x + box.width / 2 + ticks * 36, box.y + box.height / 2);
 }
 
 export const repsSlider = (page: Page) => page.getByRole('region', { name: 'Reps' });

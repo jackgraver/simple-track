@@ -29,7 +29,7 @@ import FirstSideDialog from "../dialog/FirstSideDialog.vue";
 import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedSetsDialog.vue";
 import { countUnsavedSets, unsavedSets, unsavedSetsTitle } from "../domain/failedSets";
 import LoggingHeader from "./LoggingHeader.vue";
-import NumberSlider from "./NumberSlider.vue";
+import NumberSlider, { type NumberSliderMarker } from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
 import SetupPanel from "./SetupPanel.vue";
 import TodayVsLastList from "./TodayVsLastList.vue";
@@ -128,9 +128,9 @@ const sideSuffix = computed(() => (session.currentSide ? ` · ${sideLabel(sessio
 // Only to fix a logged set's side: new sides just alternate.
 const showSidePicker = computed(() => editing.value && session.currentSide != null);
 const sliderMarkers = computed(() => {
-    const markers: { value: number; label: string; color?: "orange"; labelPosition?: "bottom" }[] = [];
+    const markers: NumberSliderMarker[] = [];
     if (previousRep.value != null) {
-        markers.push({ value: previousRep.value, label: "Last time", color: "orange", labelPosition: "bottom" });
+        markers.push({ value: previousRep.value, label: "Last time", color: "orange" });
     }
     if (repRollover.value != null) markers.push({ value: repRollover.value, label: "Rollover" });
     return markers;

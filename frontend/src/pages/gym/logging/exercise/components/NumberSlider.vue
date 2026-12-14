@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-const TICK_WIDTH_PX = 44;
+const TICK_WIDTH_PX = 36;
 const SYNC_FALLBACK_MS = 1000;
 const SETTLE_MS = 150;
 const DRAG_THRESHOLD_PX = 4;
@@ -9,7 +9,6 @@ export type NumberSliderMarker = {
     value: number;
     label?: string;
     color?: "green" | "orange";
-    labelPosition?: "top" | "bottom";
 };
 
 const props = withDefaults(
@@ -65,6 +64,12 @@ const displayValue = computed(() => {
     return formatValue(valueToIndex(value) === liveIndex.value ? value : liveValue.value);
 });
 
+const tickClass = (value: number, index: number) => {
+    const marker = markerAt.value.get(index);
+    if (marker) return [marker.textClass, "font-medium before:h-5", marker.dotClass.replace("bg-", "before:bg-")];
+    return isMajorTick(value, index) ? "text-fg-subtle before:h-5 before:bg-line-strong" : "before:h-3 before:bg-line-strong";
+};
+
 const isMajorTick = (value: number, index: number) => {
     if (props.integerOnly) return index % 5 === 0;
     if (step.value >= 2.5) return value % 10 === 0;
@@ -72,28 +77,33 @@ const isMajorTick = (value: number, index: number) => {
     return index % 5 === 0;
 };
 
-type PlacedMarker = { label: string; top: boolean; lineClass: string; textClass: string };
+type PlacedMarker = { index: number; label: string; value: string; dotClass: string; textClass: string };
 
-const markersByIndex = computed(() => {
-    const byIndex = new Map<number, PlacedMarker[]>();
-    for (const marker of props.markers) {
-        if (!Number.isFinite(marker.value) || marker.value < props.min || marker.value > props.max) continue;
-        const orange = marker.color === "orange";
-        const index = valueToIndex(marker.value);
-        const placed: PlacedMarker = {
-            label: marker.label?.trim() ?? "",
-            top: (marker.labelPosition ?? "top") === "top",
-            lineClass: orange ? "bg-warn" : "bg-success",
-            textClass: orange ? "text-warn" : "text-success",
-        };
-        byIndex.set(index, [...(byIndex.get(index) ?? []), placed]);
-    }
+const placedMarkers = computed(() =>
+    props.markers
+        .filter((m) => Number.isFinite(m.value) && m.value >= props.min && m.value <= props.max)
+        .map((m): PlacedMarker => {
+            const orange = m.color === "orange";
+            return {
+                index: valueToIndex(m.value),
+                label: m.label?.trim() ?? "",
+                value: formatValue(m.value),
+                dotClass: orange ? "bg-warn" : "bg-success",
+                textClass: orange ? "text-warn" : "text-success",
+            };
+        }),
+);
+
+// The first marker on a tick colours it; the legend lists them all.
+const markerAt = computed(() => {
+    const byIndex = new Map<number, PlacedMarker>();
+    for (const m of placedMarkers.value) if (!byIndex.has(m.index)) byIndex.set(m.index, m);
     return byIndex;
 });
 
-const placedMarkers = computed(() => [...markersByIndex.value.values()].flat());
-const hasTopMarkerLabel = computed(() => placedMarkers.value.some((m) => m.label && m.top));
-const hasBottomMarkerLabel = computed(() => placedMarkers.value.some((m) => m.label && !m.top));
+const legend = computed(() => placedMarkers.value.filter((m) => m.label));
+const legendEls = ref<HTMLElement[]>([]);
+const legendId = `number-slider-legend-${Math.random().toString(36).slice(2)}`;
 
 let commitPending = false;
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -224,6 +234,13 @@ const onStripClick = (e: MouseEvent) => {
     }
     const el = scrollEl.value;
     if (!el) return;
+    // The legend sits under the scroller (pointer-events-none) so a swipe that starts on it still moves the
+    // ruler; a tap on an entry jumps to its value.
+    const hit = legend.value.find((_, i) => {
+        const r = legendEls.value[i]?.getBoundingClientRect();
+        return r && e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 12 && e.clientY <= r.bottom + 12;
+    });
+    if (hit) return selectIndex(hit.index);
     const contentX = e.clientX - el.getBoundingClientRect().left + el.scrollLeft;
     selectIndex(clampIndex(Math.round((contentX - sidePadPx.value - TICK_WIDTH_PX / 2) / TICK_WIDTH_PX)));
 };
@@ -291,6 +308,7 @@ watch(model, (value) => {
             class="peer sr-only"
             :aria-label="label"
             :aria-valuetext="displayValue"
+            :aria-describedby="legend.length ? legendId : undefined"
             :min="tickValues[0]"
             :max="tickValues[tickValues.length - 1]"
             :step="step"
@@ -299,12 +317,11 @@ watch(model, (value) => {
         />
         <div
             class="rounded-control peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
-            :class="[hasTopMarkerLabel ? 'pt-4' : '', hasBottomMarkerLabel ? 'pb-4' : '']"
             aria-hidden="true"
         >
             <div ref="bandEl" class="relative h-13">
                 <div
-                    class="pointer-events-none absolute inset-y-0 left-1/2 z-raised w-0.5 -translate-x-1/2 rounded-full bg-accent"
+                    class="pointer-events-none absolute top-0 bottom-4.5 left-1/2 z-raised w-0.5 -translate-x-1/2 rounded-full bg-accent"
                 />
                 <div
                     ref="scrollEl"
@@ -328,29 +345,36 @@ watch(model, (value) => {
                     @click="onStripClick"
                 >
                     <!-- v-memo: the ticks never depend on the value, so scrolling re-renders only the number. -->
-                    <div v-memo="[tickValues, markersByIndex, sidePadPx]" class="flex h-full w-max">
+                    <div v-memo="[tickValues, markerAt, sidePadPx]" class="flex h-full w-max">
                         <div class="shrink-0 transition-none" :style="{ width: `${sidePadPx}px` }" />
                         <span
                             v-for="(tick, index) in tickValues"
                             :key="index"
-                            class="relative flex shrink-0 snap-center items-end justify-center text-2xs leading-3.5 text-fg-subtle tabular-nums before:absolute before:bottom-4.5 before:left-1/2 before:w-px before:rounded-full before:bg-line-strong"
-                            :class="isMajorTick(tick, index) ? 'before:h-5' : 'before:h-3'"
+                            class="relative flex shrink-0 snap-center items-end justify-center text-2xs leading-3.5 tabular-nums before:absolute before:bottom-4.5 before:left-1/2 before:w-px before:rounded-full"
+                            :class="tickClass(tick, index)"
                             :style="{ width: `${TICK_WIDTH_PX}px` }"
-                            >{{ isMajorTick(tick, index) ? formatValue(tick) : ""
-                            }}<template v-for="(marker, i) in markersByIndex.get(index)" :key="i"
-                                ><span class="absolute bottom-4.5 left-1/2 h-8 w-px rounded-full" :class="marker.lineClass" /><span
-                                    v-if="marker.label"
-                                    class="absolute left-1/2 -translate-x-1/2 font-medium leading-none whitespace-nowrap"
-                                    :class="[marker.textClass, marker.top ? 'bottom-13.5' : 'top-full mt-1']"
-                                    >{{ marker.label }}</span
-                                ></template
-                            ></span
-                        >
+                            >{{ markerAt.has(index) || isMajorTick(tick, index) ? formatValue(tick) : ""
+                            }}<span
+                                v-if="markerAt.has(index)"
+                                class="absolute bottom-10.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full"
+                                :class="markerAt.get(index)!.dotClass"
+                            /></span>
                         <div class="shrink-0 transition-none" :style="{ width: `${sidePadPx}px` }" />
                     </div>
                 </div>
             </div>
         </div>
+        <p v-if="legend.length" :id="legendId" class="m-0 flex justify-center gap-4 text-xs text-fg-muted">
+            <span
+                v-for="(m, i) in legend"
+                :key="i"
+                :ref="(el) => (legendEls[i] = el as HTMLElement)"
+                class="inline-flex items-center gap-1.5"
+            >
+                <span class="size-1.5 rounded-full" :class="m.dotClass" aria-hidden="true" />{{ m.label }}
+                <span class="font-medium tabular-nums" :class="m.textClass">{{ m.value }}</span>
+            </span>
+        </p>
         <p
             v-if="hint !== undefined"
             class="m-0 -mt-1 min-h-5 text-xs leading-tight text-warn"

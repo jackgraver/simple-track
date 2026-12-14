@@ -21,7 +21,7 @@ export const HiddenLabel: Story = { args: { hideLabel: true } };
 export const WithMarkers: Story = {
     args: {
         markers: [
-            { value: 10, label: "Last time", color: "orange", labelPosition: "bottom" },
+            { value: 10, label: "Last time", color: "orange" },
             { value: 12, label: "Rollover" },
         ],
     },
