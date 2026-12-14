@@ -8,6 +8,7 @@ import {
   loggedRegion,
   primary,
   qty,
+  savedPicker,
   setQty,
   toast,
 } from './logmeal-helpers';
@@ -61,6 +62,26 @@ test.describe('diet: edit a logged meal', { tag: ['@diet'] }, () => {
     const logs = await db.query('select count(*)::int as n from day_logs where deleted_at is null');
     expect(logs.rows[0].n).toBe(1);
     expect((await db.query(liveMeals)).rows[0].n).toBe(mealsBefore);
+  });
+
+  // simple-track-156: applying a saved meal used to reset the edited meal's ID to 0, so Update 404'd.
+  test('applying a saved meal, then Update, replaces the logged meal with its items', async ({ page, api }) => {
+    await api.createSavedMeal('Chicken only', [{ food_id: FOODS.chicken.id, amount: 3 }]);
+    await api.logCatalogueMeal('Dinner', DINNER);
+    await openEdit(page, 'Dinner');
+
+    await savedPicker(page).getByRole('button', { name: /^Chicken only/ }).click();
+    await expect(qty(page, FOODS.chicken.name)).toHaveValue('300');
+    const saved = waitForApi(page, MEAL_EDIT_LOGGED);
+    await primary(page, 'Update').click();
+    await saved;
+    await expect(page).toHaveURL(/\/diet$/);
+
+    await page.reload();
+    // "Dinner" is a time-of-day default name, so the saved meal's name replaces it.
+    await expect(dayRow(page, 'Chicken only')).toHaveCount(1);
+    await expect(dayRow(page, 'Dinner')).toHaveCount(0);
+    expect(amounts(await api.dietDay())).toEqual([[[FOODS.chicken.id, 3]]]);
   });
 
   // The old "create, then delete" edit is now one transaction. Whichever statement fails, the user

@@ -327,6 +327,8 @@ export function useEditableMeal() {
         const current = meal.value.name.trim();
         meal.value = {
             ...loaded,
+            ID: meal.value.ID,
+            client_id: meal.value.client_id,
             name: isDefaultMealName(current) ? loaded.name || current : current,
         };
         return true;
