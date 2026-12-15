@@ -151,6 +151,80 @@ export const highlightSpring = (): Transition => spring(highlight.duration, 0);
 export const pressTransition = (): Transition =>
     reduceMotion() ? { duration: 0 } : { duration: highlight.pressDuration, ease: "easeOut" };
 
+/** Toggle: the thumb squashes while pressed, then springs across on release and jiggles back to round. */
+export const toggle = tunable("Toggle", {
+    squashX: {
+        value: 1.25, min: 0.6, max: 1.6, step: 0.01,
+        hint: "Thumb width while held down, as a multiple of its normal size (1.25 = 25% wider).",
+    },
+    squashY: {
+        value: 0.75, min: 0.4, max: 1.2, step: 0.01,
+        hint: "Thumb height while held down, as a multiple of its normal size (0.75 = 25% flatter).",
+    },
+    stretch: {
+        value: 0, min: 0, max: 14, step: 1,
+        hint: "Extra px the thumb grows toward the middle while held (the first version did 6). Works on top of the squash.",
+    },
+    squeezeDuration: {
+        value: 0.12, min: 0.03, max: 0.4, step: 0.01,
+        hint: "How long the squash on press takes, in seconds.",
+    },
+    duration: {
+        value: 0.25, min: 0.1, max: 1, step: 0.01,
+        hint: "Roughly how long the thumb takes to slide across after release, in seconds.",
+    },
+    bounce: {
+        value: 0.25, min: 0, max: 0.9, step: 0.01,
+        hint: "How much the slide overshoots and swings back when it lands. 0 stops dead on target.",
+    },
+    jiggleDuration: {
+        value: 0.1, min: 0.05, max: 1.5, step: 0.01,
+        hint: "How long the thumb takes to wobble back to round after release, in seconds.",
+    },
+    jiggleBounce: {
+        value: 0.1, min: 0, max: 0.9, step: 0.01,
+        hint: "How jelly-like the wobble back to round is. 0 just un-squashes; high values wobble several times.",
+    },
+});
+export const squeezeTransition = (): Transition =>
+    reduceMotion() ? { duration: 0 } : { duration: toggle.squeezeDuration, ease: "easeOut" };
+export const toggleReleaseTransition = (): Transition => {
+    if (reduceMotion()) return { duration: 0 };
+    const slide = spring(toggle.duration, toggle.bounce);
+    const jiggle = spring(toggle.jiggleDuration, toggle.jiggleBounce);
+    return { ...slide, scaleX: jiggle, scaleY: jiggle };
+};
+
+/** Icon swap (IconSwap): the old icon shrinks away, then the new one pops in with a spring. */
+export const iconSwap = tunable("Icon swap", {
+    shrinkDuration: {
+        value: 0.08, min: 0.03, max: 0.4, step: 0.01,
+        hint: "How long the old icon takes to shrink away, in seconds.",
+    },
+    overlap: {
+        value: 0, min: 0, max: 1, step: 0.05,
+        hint: "How much the new icon's pop overlaps the old one's shrink. 0 waits for the shrink to finish, 1 starts both together.",
+    },
+    popDuration: {
+        value: 0.18, min: 0.1, max: 1, step: 0.01,
+        hint: "Roughly how long the new icon takes to pop in, in seconds.",
+    },
+    popBounce: {
+        value: 0.3, min: 0, max: 0.9, step: 0.01,
+        hint: "How much the new icon overshoots past full size before settling. 0 grows in without a bump.",
+    },
+    rotate: {
+        value: 0, min: -180, max: 180, step: 5,
+        hint: "Degrees the icons turn as they swap: the old one turns this way as it shrinks, the new one turns in from the other side.",
+    },
+});
+export const iconSwapOut = (): Transition =>
+    reduceMotion() ? { duration: 0 } : { duration: iconSwap.shrinkDuration, ease: "easeOut" };
+export const iconSwapIn = (): Transition =>
+    reduceMotion()
+        ? { duration: 0 }
+        : { ...spring(iconSwap.popDuration, iconSwap.popBounce), delay: iconSwap.shrinkDuration * (1 - iconSwap.overlap) };
+
 // Respect the OS reduced-motion setting for JS animations too (the CSS rule in style.css
 // only clamps CSS transitions). Mounted once in App.vue.
 export { MotionConfig } from "motion-v";

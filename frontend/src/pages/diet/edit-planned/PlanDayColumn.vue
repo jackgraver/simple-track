@@ -4,7 +4,7 @@ import { computed } from "vue";
 import { formatInt } from "~/pages/diet/home/domain/dietDay";
 import CountUp from "~/pages/diet/components/macrobar/CountUp.vue";
 import PlanDivider from "./PlanDivider.vue";
-import { Button, Sortable, SortableItem } from "~/shared/ui";
+import { Button, IconSwap, Sortable, SortableItem } from "~/shared/ui";
 import { runningTotals, shortDayLabel, sumMacros, weekdayShort, type DayWorkout, type PlanDay } from "./domain/planWeek";
 
 const props = defineProps<{
@@ -194,10 +194,12 @@ const macros = computed(() =>
             @click="emit('add')"
         >
             <template #icon-left>
-                <Check v-if="added" class="size-4 shrink-0 text-success" />
-                <Plus v-else class="size-4 shrink-0" />
+                <IconSwap :icon="added ? Check : Plus" class="size-4" :class="added ? 'text-success' : ''" />
             </template>
-            <span class="truncate">{{ added ? "Added" : (addText ?? "Add") }}</span>
+            <span class="grid min-w-0">
+                <span class="col-start-1 row-start-1 truncate text-center">{{ added ? "Added" : (addText ?? "Add") }}</span>
+                <span class="invisible col-start-1 row-start-1 truncate" aria-hidden="true">Added</span>
+            </span>
         </Button>
     </section>
 </template>
