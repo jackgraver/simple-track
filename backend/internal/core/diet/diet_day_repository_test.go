@@ -117,6 +117,61 @@ func TestCountPlannedMealsPerCalendarDay(t *testing.T) {
 	}
 }
 
+func TestSetPlannedMealSkipped(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	today := testutil.Today()
+	day := testutil.SeedDay(t, db, today, plan.ID)
+	food := testutil.SeedFood(t, db, "Apple", testutil.DefaultMacros())
+	lunch := testutil.SeedPlannedMeal(t, db, day.ID, testutil.SeedMeal(t, db, "Lunch", food.ID, 1).ID, 0, false)
+	testutil.SeedPlannedMeal(t, db, day.ID, testutil.SeedMeal(t, db, "Snack", food.ID, 1).ID, 1, false)
+
+	if err := diet.SetPlannedMealSkipped(ctx, 0, lunch.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	got, err := diet.DayMealPlanToday(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.PlannedMeals) != 2 || !got.PlannedMeals[0].Skipped || got.PlannedMeals[1].Skipped {
+		t.Fatalf("planned %+v", got.PlannedMeals)
+	}
+	start := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, today.Location())
+	unlogged, all, err := diet.CountPlannedMealsPerCalendarDay(ctx, start, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := start.Format("2006-01-02"); unlogged[k] != 1 || all[k] != 2 {
+		t.Fatalf("unlogged %+v all %+v", unlogged, all)
+	}
+
+	if err := diet.SetPlannedMealSkipped(ctx, 0, lunch.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	got, err = diet.DayMealPlanToday(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PlannedMeals[0].Skipped {
+		t.Fatal("still skipped after unskip")
+	}
+
+	if err := diet.SetPlannedMealSkipped(ctx, 0, lunch.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := diet.LogPlannedMeal(ctx, day.ID, lunch.MealID); err != nil {
+		t.Fatal(err)
+	}
+	var after diet.PlannedMeal
+	if err := db.First(&after, lunch.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !after.Logged || after.Skipped {
+		t.Fatalf("logging a skipped meal should clear skipped: %+v", after)
+	}
+}
+
 func TestAllMealDays(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)

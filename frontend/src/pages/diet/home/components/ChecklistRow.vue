@@ -21,7 +21,7 @@ const props = defineProps<{
     selected?: boolean;
 }>();
 
-const emit = defineEmits<{ toggle: []; more: []; delete: []; saveAsMeal: []; select: [] }>();
+const emit = defineEmits<{ toggle: []; skip: []; more: []; delete: []; saveAsMeal: []; select: [] }>();
 
 const open = defineModel<boolean>("open", { default: false });
 const panelId = useId();
@@ -38,7 +38,15 @@ const editorKey = computed(() => `${props.row.key}:${props.row.meal.ID}`);
 const subtitle = computed(() => macroLine(macros.value));
 const pcf = computed(() => `P ${formatInt(macros.value.protein)} · C ${formatInt(macros.value.carbs)} · F ${formatInt(macros.value.fat)}`);
 const pending = computed(() => props.row.logged && isTempId(props.row.log.ID));
-const tag = computed(() => (props.row.kind === "quick" ? "Quick log" : props.row.kind === "unplanned" ? "Unplanned" : null));
+const skipped = computed(() => !props.row.logged && props.row.skipped);
+const tag = computed(() => {
+    if (props.row.kind === "quick") return "Quick log";
+    if (props.row.kind === "unplanned") return "Unplanned";
+    return skipped.value ? "Skipped" : null;
+});
+const nameClass = computed(() =>
+    props.row.logged || skipped.value ? "text-fg-muted" : props.isNext ? "font-semibold" : "font-medium",
+);
 const rowLabel = computed(() =>
     [`${props.row.meal.name} ${subtitle.value}`, tag.value, props.row.logged ? null : props.after].filter(Boolean).join(", "),
 );
@@ -69,14 +77,14 @@ const rowLabel = computed(() =>
                 <Dot class="size-6" />
             </span>
         </template>
-        <span :class="row.logged ? 'text-fg-muted' : isNext ? 'font-semibold' : 'font-medium'">{{ row.meal.name }}</span>
+        <span :class="nameClass">{{ row.meal.name }}</span>
         <span v-if="selectable && tag" class="ml-2 text-xs text-fg-muted">{{ tag }}</span>
         <template v-if="!selectable" #subtitle>{{ subtitle }}</template>
         <template #trailing>
             <Badge v-if="tag && !selectable">{{ tag }}</Badge>
             <template v-if="selectable">
                 <span class="w-36 text-xs">{{ pcf }}</span>
-                <span class="w-12 text-right" :class="row.logged ? '' : 'text-fg'">{{ formatInt(macros.calories) }}</span>
+                <span class="w-12 text-right" :class="row.logged || skipped ? '' : 'text-fg'">{{ formatInt(macros.calories) }}</span>
                 <span class="w-20 text-right text-xs" :class="isNext ? 'text-fg' : ''">{{ row.logged ? "" : after }}</span>
             </template>
             <span v-else-if="!tag && !row.logged && after" :class="isNext ? 'text-fg' : ''">{{ after }}</span>
@@ -96,6 +104,7 @@ const rowLabel = computed(() =>
                     :target-kcal="targetKcal"
                     @done="open = false"
                     @log="emit('toggle')"
+                    @skip="emit('skip')"
                     @more="emit('more')"
                     @delete="emit('delete')"
                     @save-as-meal="emit('saveAsMeal')"

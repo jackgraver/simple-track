@@ -651,6 +651,14 @@ func PlannedMealDelete(ctx context.Context, plannedMealID uint, dayID uint) erro
 	return database.Affected(owned(ctx).Delete(&pm))
 }
 
+func PlannedMealSetSkipped(ctx context.Context, plannedMealID uint, dayID uint, skipped bool) error {
+	var pm PlannedMeal
+	if err := owned(ctx).Where("id = ? AND day_id = ?", plannedMealID, dayID).First(&pm).Error; err != nil {
+		return err
+	}
+	return owned(ctx).Model(&pm).Update("skipped", skipped).Error
+}
+
 func NextPlannedMealDisplayOrder(ctx context.Context, dayID uint) (int, error) {
 	var next int
 	err := owned(ctx).Model(&PlannedMeal{}).
@@ -836,7 +844,7 @@ func CountPlannedMealsPerCalendarDay(ctx context.Context, start, end time.Time) 
 		Where("days.date >= ? AND days.date <= ?", start, end).
 		Where("planned_meals.deleted_at IS NULL").
 		Where("days.deleted_at IS NULL").
-		Select("days.date, planned_meals.logged").
+		Select("days.date, planned_meals.logged, planned_meals.skipped").
 		Rows()
 	if err != nil {
 		return nil, nil, err
@@ -844,13 +852,13 @@ func CountPlannedMealsPerCalendarDay(ctx context.Context, start, end time.Time) 
 	defer rows.Close()
 	for rows.Next() {
 		var d time.Time
-		var logged bool
-		if err := rows.Scan(&d, &logged); err != nil {
+		var logged, skipped bool
+		if err := rows.Scan(&d, &logged, &skipped); err != nil {
 			return nil, nil, err
 		}
 		k := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, d.Location()).Format("2006-01-02")
 		all[k]++
-		if !logged {
+		if !logged && !skipped {
 			unlogged[k]++
 		}
 	}
@@ -993,8 +1001,8 @@ func LogPlannedMeal(ctx context.Context, dayID uint, mealID uint) error {
 			Where("day_id = ? AND meal_id = ?", dayID, mealID).First(&pm).Error; err != nil {
 			return err
 		}
-		if !pm.Logged {
-			if err := ownedTx(ctx, tx).Model(&pm).Update("logged", true).Error; err != nil {
+		if !pm.Logged || pm.Skipped {
+			if err := ownedTx(ctx, tx).Model(&pm).Updates(map[string]any{"logged": true, "skipped": false}).Error; err != nil {
 				return err
 			}
 		}
@@ -1023,7 +1031,7 @@ func LogEditedPlannedMeal(ctx context.Context, dayID, plannedMealID, loggedMealI
 		if err := tx.Omit(clause.Associations).Create(&DayLog{DayID: dayID, MealID: loggedMealID, PlannedMealID: &pm.ID}).Error; err != nil {
 			return err
 		}
-		return ownedTx(ctx, tx).Model(&pm).Update("logged", true).Error
+		return ownedTx(ctx, tx).Model(&pm).Updates(map[string]any{"logged": true, "skipped": false}).Error
 	})
 }
 

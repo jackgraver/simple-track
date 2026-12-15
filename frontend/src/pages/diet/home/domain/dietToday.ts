@@ -3,7 +3,7 @@ import { mealHasQuickEntryFood } from "~/utils/dietMealQuickLog";
 import { formatInt, isMeaningfullyOver, type MacroKey, type Macros, mealMacros } from "./dietDay";
 
 export type ChecklistRow =
-    | { key: string; kind: "planned"; logged: false; meal: Meal; planned: PlannedMeal }
+    | { key: string; kind: "planned"; logged: false; skipped: boolean; meal: Meal; planned: PlannedMeal }
     | { key: string; kind: "planned"; logged: true; meal: Meal; log: DayLog; plannedMealId: number }
     | { key: string; kind: "unplanned" | "quick"; logged: true; meal: Meal; log: DayLog };
 
@@ -18,7 +18,7 @@ const loggedAt = (l: DayLog) => (l.CreatedAt ? Date.parse(l.CreatedAt) : Number.
 
 /**
  * Every meal of the day as one list: planned meals not logged yet (in plan order), then everything
- * logged (in the order it was logged). A day log points at its planned meal through
+ * logged (in the order it was logged), then skipped planned meals. A day log points at its planned meal through
  * `planned_meal_id`; older logs have none, so they match a listed planned meal by meal row.
  */
 export function checklistRows(planned: PlannedMeal[], logged: DayLog[]): ChecklistRow[] {
@@ -35,32 +35,46 @@ export function checklistRows(planned: PlannedMeal[], logged: DayLog[]): Checkli
             loggedRows.push({ key: logKey(l), kind, logged: true, meal: l.meal, log: l });
         }
     }
-    const todo: ChecklistRow[] = [...planned]
-        .filter((p) => !takenPlanned.has(p.ID))
-        .sort(byPlanOrder)
-        .map((p) => ({ key: plannedKey(p.ID), kind: "planned", logged: false, meal: p.meal, planned: p }));
-    return [...todo, ...loggedRows];
+    const notLogged = [...planned].filter((p) => !takenPlanned.has(p.ID)).sort(byPlanOrder);
+    const row = (p: PlannedMeal): ChecklistRow => ({
+        key: plannedKey(p.ID),
+        kind: "planned",
+        logged: false,
+        skipped: !!p.skipped,
+        meal: p.meal,
+        planned: p,
+    });
+    const todo = notLogged.filter((p) => !p.skipped).map(row);
+    const skipped = notLogged.filter((p) => p.skipped).map(row);
+    return [...todo, ...loggedRows, ...skipped];
 }
 
 /**
  * Rows in the order the visit started with, so ticking a meal doesn't move it. Rows that appeared
- * since (a quick log, a meal logged elsewhere) go at the end; rows that are gone drop out.
+ * since (a quick log, a meal logged elsewhere) go after them, skipped meals always last; rows that
+ * are gone drop out.
  */
 export function inVisitOrder(rows: ChecklistRow[], order: string[]): ChecklistRow[] {
     const at = new Map(order.map((k, i) => [k, i]));
-    const known = rows.filter((r) => at.has(r.key)).sort((a, b) => at.get(a.key)! - at.get(b.key)!);
-    return [...known, ...rows.filter((r) => !at.has(r.key))];
+    const active = rows.filter((r) => !isSkipped(r));
+    const known = active.filter((r) => at.has(r.key)).sort((a, b) => at.get(a.key)! - at.get(b.key)!);
+    return [...known, ...active.filter((r) => !at.has(r.key)), ...rows.filter(isSkipped)];
+}
+
+export const isSkipped = (r: ChecklistRow) => !r.logged && r.skipped;
+
+/** Planned meals still to eat: not logged and not skipped. */
+export function toEat(rows: ChecklistRow[]): Extract<ChecklistRow, { logged: false }>[] {
+    return rows.filter((r): r is Extract<ChecklistRow, { logged: false }> => !r.logged && !r.skipped);
 }
 
 export function nextPlanned(rows: ChecklistRow[]): Extract<ChecklistRow, { logged: false }> | null {
-    for (const r of rows) if (!r.logged) return r;
-    return null;
+    return toEat(rows)[0] ?? null;
 }
 
 export function plannedLeft(rows: ChecklistRow[]): Macros {
     const sum: Macros = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
-    for (const r of rows) {
-        if (r.logged) continue;
+    for (const r of toEat(rows)) {
         const m = mealMacros(r.meal);
         for (const k of Object.keys(sum) as MacroKey[]) sum[k] += m[k];
     }
@@ -95,8 +109,10 @@ export function projection(eaten: number, planned: number, target: number): Proj
     const e = Math.max(0, eaten || 0);
     const p = Math.max(0, planned || 0);
     const t = Math.max(0, target || 0);
-    // Without a target the bar is scaled to the day's own total, so it still shows the split.
-    const scale = t > 0 ? Math.max(t, e + p) : e + p;
+    // Scaled to the target (or to eaten once that's over), never to what's planned: skipping or
+    // adding a planned meal must not move the eaten fill. Without a target the bar is scaled to the
+    // day's own total, so it still shows the split.
+    const scale = t > 0 ? Math.max(t, e) : e + p;
     const width = (n: number) => (scale > 0 ? (n / scale) * 100 : 0);
     const eatenWidth = Math.min(100, width(e));
     return {

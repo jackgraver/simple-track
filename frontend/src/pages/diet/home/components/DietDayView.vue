@@ -13,7 +13,7 @@ const props = defineProps<{
     dateOffset: number;
 }>();
 
-const { query, rows, next, eaten, projections, toggle, logNext } = useDietToday(() => props.dateOffset);
+const { query, rows, next, eaten, projections, toggle, toggleSkip, logNext } = useDietToday(() => props.dateOffset);
 const { data, error, isPending, refetch } = query;
 
 const isDesktop = useIsDesktop();
@@ -42,6 +42,7 @@ const showBar = computed(() => !error.value && !isPending.value);
                 :target-kcal="data?.day.plan?.calories ?? 0"
                 :is-pending="isPending"
                 @toggle="toggle"
+                @skip="toggleSkip"
             />
         </template>
         <DietWeekStrip v-if="isDesktop" :offset="dateOffset" />

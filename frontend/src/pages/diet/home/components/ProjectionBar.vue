@@ -34,10 +34,15 @@ const { displayTotal: plannedWidth } = useMacroBarAnimation(() => props.projecti
         :aria-valuemax="Math.round(projection.target)"
         :aria-valuenow="Math.round(projection.eaten)"
         :aria-valuetext="valueText"
-        class="flex w-full overflow-hidden rounded-full bg-surface-3"
+        class="relative w-full overflow-hidden rounded-full bg-surface-3"
         :class="size === 'md' ? 'h-2' : 'h-1.5'"
     >
-        <div class="h-full shrink-0" :class="eatenFill" :style="{ width: `${eatenWidth}%` }"></div>
-        <div class="h-full shrink-0 bg-stripes opacity-70" :class="plannedFill" :style="{ width: `${plannedWidth}%` }"></div>
+        <!-- Starts at the track's left edge so the stripes stay put while the eaten fill grows over them. -->
+        <div
+            class="absolute inset-y-0 left-0 bg-stripes opacity-70"
+            :class="plannedFill"
+            :style="{ width: `${eatenWidth + plannedWidth}%` }"
+        ></div>
+        <div class="absolute inset-y-0 left-0" :class="eatenFill" :style="{ width: `${eatenWidth}%` }"></div>
     </div>
 </template>

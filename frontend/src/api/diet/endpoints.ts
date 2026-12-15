@@ -121,6 +121,19 @@ export async function deletePlannedMeal(
     return response.data;
 }
 
+export async function setPlannedMealSkipped(
+    plannedMealId: number,
+    skipped: boolean,
+    offset = 0,
+): Promise<DietLogsTodayResponse> {
+    const response = await api.post<DietLogsTodayResponse>("/diet/meals/planned/skip", {
+        planned_meal_id: plannedMealId,
+        skipped,
+        offset,
+    });
+    return response.data;
+}
+
 export async function addPlannedMealFromSaved(
     savedMealId: number,
     offset = 0,

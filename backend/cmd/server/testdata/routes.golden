@@ -117,6 +117,7 @@ POST    /diet/meals/planned/copy-day                                 diet
 POST    /diet/meals/planned/copy/undo                                diet
 POST    /diet/meals/planned/from-saved                               diet
 POST    /diet/meals/planned/reorder                                  diet
+POST    /diet/meals/planned/skip                                     diet
 POST    /diet/meals/quick-log                                        diet
 POST    /diet/meals/saved-meal/new                                   diet
 POST    /media                                                       media

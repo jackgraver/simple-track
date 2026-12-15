@@ -196,6 +196,14 @@ func DeletePlannedMeal(ctx context.Context, offset int, plannedMealID uint) erro
 	return PlannedMealDelete(ctx, plannedMealID, day.ID)
 }
 
+func SetPlannedMealSkipped(ctx context.Context, offset int, plannedMealID uint, skipped bool) error {
+	day, err := FindDayByDate(ctx, clock.ZerodTime(offset))
+	if err != nil {
+		return err
+	}
+	return PlannedMealSetSkipped(ctx, plannedMealID, day.ID, skipped)
+}
+
 func QuickLogDay(ctx context.Context, params QuickLogParams) (DayWithTotals, error) {
 	dayID, err := QuickLogMeal(ctx, params)
 	if err != nil {

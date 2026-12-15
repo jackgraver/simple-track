@@ -23,6 +23,7 @@ export interface PlannedMeal {
     meal_id: number;
     meal: Meal;
     display_order?: number;
+    skipped?: boolean;
     saved_meal_id?: number | null;
     client_id?: string | null;
 }
