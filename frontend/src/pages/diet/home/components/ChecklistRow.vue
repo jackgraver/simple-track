@@ -24,6 +24,11 @@ const props = defineProps<{
 const emit = defineEmits<{ toggle: []; skip: []; more: []; delete: []; saveAsMeal: []; select: [] }>();
 
 const open = defineModel<boolean>("open", { default: false });
+
+function skip() {
+    open.value = false;
+    emit("skip");
+}
 const panelId = useId();
 const panel = useTemplateRef<HTMLElement>("panel");
 watch(open, async (isOpen) => {
@@ -42,6 +47,7 @@ const skipped = computed(() => !props.row.logged && props.row.skipped);
 const tag = computed(() => {
     if (props.row.kind === "quick") return "Quick log";
     if (props.row.kind === "unplanned") return "Unplanned";
+    if (props.row.kind === "planned" && props.row.logged && props.row.edited) return "Edited";
     return skipped.value ? "Skipped" : null;
 });
 const nameClass = computed(() =>
@@ -104,7 +110,7 @@ const rowLabel = computed(() =>
                     :target-kcal="targetKcal"
                     @done="open = false"
                     @log="emit('toggle')"
-                    @skip="emit('skip')"
+                    @skip="skip"
                     @more="emit('more')"
                     @delete="emit('delete')"
                     @save-as-meal="emit('saveAsMeal')"

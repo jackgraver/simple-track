@@ -4,7 +4,7 @@ import { formatInt, isMeaningfullyOver, type MacroKey, type Macros, mealMacros }
 
 export type ChecklistRow =
     | { key: string; kind: "planned"; logged: false; skipped: boolean; meal: Meal; planned: PlannedMeal }
-    | { key: string; kind: "planned"; logged: true; meal: Meal; log: DayLog; plannedMealId: number }
+    | { key: string; kind: "planned"; logged: true; edited: boolean; meal: Meal; log: DayLog; plannedMealId: number }
     | { key: string; kind: "unplanned" | "quick"; logged: true; meal: Meal; log: DayLog };
 
 const plannedKey = (plannedMealId: number) => `p${plannedMealId}`;
@@ -29,7 +29,7 @@ export function checklistRows(planned: PlannedMeal[], logged: DayLog[]): Checkli
         const plannedMealId = l.planned_meal_id ?? plannedByMeal.get(l.meal_id)?.ID;
         if (plannedMealId != null) {
             takenPlanned.add(plannedMealId);
-            loggedRows.push({ key: plannedKey(plannedMealId), kind: "planned", logged: true, meal: l.meal, log: l, plannedMealId });
+            loggedRows.push({ key: plannedKey(plannedMealId), kind: "planned", logged: true, edited: !!l.edited, meal: l.meal, log: l, plannedMealId });
         } else {
             const kind = mealHasQuickEntryFood(l.meal) ? "quick" : "unplanned";
             loggedRows.push({ key: logKey(l), kind, logged: true, meal: l.meal, log: l });

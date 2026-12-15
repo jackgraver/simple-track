@@ -35,6 +35,8 @@ export interface DayLog {
     meal: Meal;
     /** The planned meal this was logged from (as is or with changes). */
     planned_meal_id?: number | null;
+    /** The logged items differ from the planned meal's (set by the server). */
+    edited?: boolean;
     CreatedAt?: string;
 }
 
