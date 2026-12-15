@@ -22,7 +22,7 @@ const subtitle = computed(() => macroLine(mealMacros(props.row.meal)));
 const state = computed(() => {
     if (props.row.kind === "quick") return "Quick log";
     if (props.row.kind === "unplanned") return "Unplanned";
-    if (props.row.logged) return "Eaten";
+    if (props.row.logged) return props.row.kind === "planned" && props.row.edited ? "Eaten · edited" : "Eaten";
     return props.row.skipped ? "Skipped" : "Planned";
 });
 </script>

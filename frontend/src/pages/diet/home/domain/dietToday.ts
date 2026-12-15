@@ -4,13 +4,22 @@ import { formatInt, isMeaningfullyOver, type MacroKey, type Macros, mealMacros }
 
 export type ChecklistRow =
     | { key: string; kind: "planned"; logged: false; skipped: boolean; meal: Meal; planned: PlannedMeal }
-    | { key: string; kind: "planned"; logged: true; meal: Meal; log: DayLog; plannedMealId: number }
+    | { key: string; kind: "planned"; logged: true; edited: boolean; meal: Meal; log: DayLog; plannedMealId: number }
     | { key: string; kind: "unplanned" | "quick"; logged: true; meal: Meal; log: DayLog };
 
 const plannedKey = (plannedMealId: number) => `p${plannedMealId}`;
 
 // A quick log keeps its client_id from the optimistic row to the saved one, while its ID changes.
 const logKey = (l: DayLog) => `l${l.meal?.client_id ?? l.ID}`;
+
+/** The logged meal no longer matches what was planned: another food or amount, or a food added or dropped. */
+function differsFromPlan(plan: Meal | undefined, logged: Meal): boolean {
+    if (!plan) return false;
+    const key = (i: Meal["items"][number]) => `${i.food_id}:${Math.round((Number(i.amount) || 0) * 1e6)}`;
+    const a = plan.items.map(key).sort();
+    const b = logged.items.map(key).sort();
+    return a.length !== b.length || a.some((k, i) => k !== b[i]);
+}
 
 const byPlanOrder = (a: PlannedMeal, b: PlannedMeal) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.ID - b.ID;
 
@@ -23,13 +32,15 @@ const loggedAt = (l: DayLog) => (l.CreatedAt ? Date.parse(l.CreatedAt) : Number.
  */
 export function checklistRows(planned: PlannedMeal[], logged: DayLog[]): ChecklistRow[] {
     const plannedByMeal = new Map(planned.map((p) => [p.meal_id, p]));
+    const plannedById = new Map(planned.map((p) => [p.ID, p]));
     const loggedRows: ChecklistRow[] = [];
     const takenPlanned = new Set<number>();
     for (const l of [...logged].sort((a, b) => loggedAt(a) - loggedAt(b) || a.ID - b.ID)) {
         const plannedMealId = l.planned_meal_id ?? plannedByMeal.get(l.meal_id)?.ID;
         if (plannedMealId != null) {
             takenPlanned.add(plannedMealId);
-            loggedRows.push({ key: plannedKey(plannedMealId), kind: "planned", logged: true, meal: l.meal, log: l, plannedMealId });
+            const edited = differsFromPlan(plannedById.get(plannedMealId)?.meal, l.meal);
+            loggedRows.push({ key: plannedKey(plannedMealId), kind: "planned", logged: true, edited, meal: l.meal, log: l, plannedMealId });
         } else {
             const kind = mealHasQuickEntryFood(l.meal) ? "quick" : "unplanned";
             loggedRows.push({ key: logKey(l), kind, logged: true, meal: l.meal, log: l });

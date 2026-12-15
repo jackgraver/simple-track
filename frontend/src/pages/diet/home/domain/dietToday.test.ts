@@ -32,6 +32,15 @@ const log = (id: number, m: Meal, at: string, plannedMealId?: number): DayLog =>
 });
 
 describe("checklistRows", () => {
+    it("flags a logged planned meal whose items differ from the plan as edited", () => {
+        const plan = [planned(1, 10, 0)];
+        const same = checklistRows(plan, [log(1, meal(10), "08:00", 1)]);
+        expect(same[0]).toMatchObject({ logged: true, edited: false });
+        const changed = meal(10);
+        changed.items[0]!.amount = 1.5;
+        expect(checklistRows(plan, [log(1, changed, "08:00", 1)])[0]).toMatchObject({ edited: true });
+    });
+
     it("lists planned meals to go in plan order, then everything logged in time order", () => {
         const rows = checklistRows(
             [planned(3, 30, 2), planned(2, 20, 1)],

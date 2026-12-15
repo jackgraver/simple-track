@@ -72,6 +72,7 @@ async function save() {
                     :model-value="qty(i)"
                     :label="it.food?.name ?? 'amount'"
                     :step="displayStep(it)"
+                    :step-snapping="false"
                     :min="0"
                     :unit="it.food?.serving_type"
                     :disabled="busy"
