@@ -2,6 +2,8 @@ package diet
 
 import (
 	"context"
+	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -109,7 +111,66 @@ func loadDietDaysWithPreloads(ctx context.Context, ids []uint) ([]DietDay, error
 		ptrs[i] = &days[i]
 	}
 	enrichDietDaysFoodVariants(ctx, ptrs)
+	markEditedLogs(ctx, days)
 	return days, nil
+}
+
+// markEditedLogs sets Edited on logs whose items differ from the planned meal they came from.
+// Planned meals that are logged are not part of the day's PlannedMeals, so they are read here.
+// Best effort: a failed read leaves the logs unmarked.
+func markEditedLogs(ctx context.Context, days []DietDay) {
+	var plannedIDs []uint
+	for _, d := range days {
+		for _, l := range d.Logs {
+			if l.PlannedMealID != nil {
+				plannedIDs = append(plannedIDs, *l.PlannedMealID)
+			}
+		}
+	}
+	if len(plannedIDs) == 0 {
+		return
+	}
+	var planned []PlannedMeal
+	if err := owned(ctx).Where("id IN ?", plannedIDs).Preload("Meal", database.Owned(ctx)).
+		Preload("Meal.Items", database.Owned(ctx)).Find(&planned).Error; err != nil {
+		return
+	}
+	byID := make(map[uint]*Meal, len(planned))
+	for i := range planned {
+		byID[planned[i].ID] = &planned[i].Meal
+	}
+	for di := range days {
+		for li := range days[di].Logs {
+			l := &days[di].Logs[li]
+			if l.PlannedMealID == nil {
+				continue
+			}
+			if plan := byID[*l.PlannedMealID]; plan != nil {
+				l.Edited = mealItemsDiffer(plan.Items, l.Meal.Items)
+			}
+		}
+	}
+}
+
+func mealItemsDiffer(a, b []MealItem) bool {
+	if len(a) != len(b) {
+		return true
+	}
+	key := func(items []MealItem) []string {
+		out := make([]string, len(items))
+		for i, it := range items {
+			out[i] = fmt.Sprintf("%d:%.4f", it.FoodID, it.Amount)
+		}
+		sort.Strings(out)
+		return out
+	}
+	ka, kb := key(a), key(b)
+	for i := range ka {
+		if ka[i] != kb[i] {
+			return true
+		}
+	}
+	return false
 }
 
 func enrichDietDaysFoodVariants(ctx context.Context, days []*DietDay) {
