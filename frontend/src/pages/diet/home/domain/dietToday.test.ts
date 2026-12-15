@@ -84,6 +84,19 @@ describe("nextPlanned and plannedLeft", () => {
     it("is null when everything planned is logged", () => {
         expect(nextPlanned(checklistRows([], [log(1, meal(1), "08:00", 4)]))).toBeNull();
     });
+    it("skips skipped meals for next and the planned total, and lists them last", () => {
+        const skipped = { ...planned(1, 10, 0, 500), skipped: true };
+        const rows = checklistRows([skipped, planned(2, 20, 1, 250)], [log(9, meal(30, 900), "08:00", 3)]);
+        expect(rows.map((r) => r.key)).toEqual(["p2", "p3", "p1"]);
+        expect(nextPlanned(rows)?.key).toBe("p2");
+        expect(plannedLeft(rows)).toMatchObject({ calories: 250 });
+        expect(nextPlanned(checklistRows([skipped], []))).toBeNull();
+    });
+    it("moves a meal skipped during the visit to the bottom", () => {
+        const order = checklistRows([planned(1, 10, 0), planned(2, 20, 1)], [log(9, meal(30), "08:00")]).map((r) => r.key);
+        const rows = checklistRows([{ ...planned(1, 10, 0), skipped: true }, planned(2, 20, 1)], [log(9, meal(30), "08:00")]);
+        expect(inVisitOrder(rows, order).map((r) => r.key)).toEqual(["p2", "l9", "p1"]);
+    });
     it("sums only what is still planned", () => {
         const rows = checklistRows([planned(1, 10, 0, 500), planned(2, 20, 1, 250)], [log(9, meal(30, 900), "08:00", 3)]);
         expect(plannedLeft(rows)).toMatchObject({ calories: 750, protein: 75 });

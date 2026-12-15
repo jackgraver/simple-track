@@ -54,6 +54,7 @@ func Register(group *gin.RouterGroup) {
 			meals.POST("/planned/copy/undo", postPlannedCopyUndo)
 			meals.PUT("/planned/:id", putPlannedMeal)
 			meals.DELETE("/planned", deletePlannedMeal)
+			meals.POST("/planned/skip", postPlannedSkip)
 		}
 	}
 }

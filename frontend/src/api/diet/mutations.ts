@@ -16,6 +16,7 @@ import {
     createSavedMeal,
     deleteLoggedMeal,
     deletePlannedMeal,
+    setPlannedMealSkipped,
     deleteSavedMeal,
     previewSavedMealDelete,
     logEditedMeal,
@@ -34,6 +35,7 @@ import {
     applyLogPlanned,
     applyQuickLog,
     applyReorder,
+    applySkipPlanned,
     applyUnlog,
     isTempId,
     type QuickLogEntry,
@@ -44,6 +46,7 @@ import {
     revertLogPlanned,
     revertQuickLog,
     revertReorder,
+    revertSkipPlanned,
     revertUnlog,
 } from "./cache";
 import { CALLER_TOASTS } from "~/api/queryClient";
@@ -88,6 +91,8 @@ type LogVars = DayVars & { mealId: number; dayId: number };
 type AddPlannedVars = DayVars & { savedMeal: SavedMeal; client_id: string };
 
 type DeletePlannedVars = DayVars & { plannedMealId: number; client_id: string };
+
+type SkipPlannedVars = DayVars & { plannedMealId: number; skipped: boolean };
 
 type ReorderVars = DayVars & { ids: number[]; client_id: string };
 
@@ -189,6 +194,25 @@ export function useDeletePlannedMealAt() {
         invalidate: monthSummaries,
         scope: dayScope,
         errorMessage: () => "Couldn’t remove that meal",
+    });
+}
+
+export function useSkipPlannedMeal() {
+    return useOptimisticMutation({
+        mutationKey: dietKeys.mutations.skipPlanned(),
+        mutationFn: (v: SkipPlannedVars) => setPlannedMealSkipped(v.plannedMealId, v.skipped, apiOffset(v.date)),
+        optimistic: (v: SkipPlannedVars): DayPatch<SkipPlannedVars>[] => [
+            {
+                queryKey: dayKey(v),
+                apply: (old) => applySkipPlanned(old, v.plannedMealId, v.skipped),
+                revert: (cur, _v, snap) => revertSkipPlanned(cur, v.plannedMealId, snap),
+            },
+        ],
+        reconcile: reconcileDay,
+        invalidate: monthSummaries,
+        scope: dayScope,
+        retry: 1,
+        errorMessage: (_err, v: SkipPlannedVars) => (v.skipped ? "Couldn’t skip that meal" : "Couldn’t unskip that meal"),
     });
 }
 

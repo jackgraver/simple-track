@@ -977,6 +977,43 @@ func deletePlannedMeal(c *gin.Context) {
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
 }
 
+type SkipPlannedMealRequest struct {
+	PlannedMealID uint `json:"planned_meal_id"`
+	Skipped       bool `json:"skipped"`
+	Offset        int  `json:"offset"`
+}
+
+func postPlannedSkip(c *gin.Context) {
+	var req SkipPlannedMealRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	if req.PlannedMealID == 0 {
+		apierr.BadRequest(c, "planned_meal_id is required")
+		return
+	}
+	if err := SetPlannedMealSkipped(c.Request.Context(), req.Offset, req.PlannedMealID, req.Skipped); err != nil {
+		respondErr(c, err)
+		return
+	}
+	day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+	if err != nil {
+		respondErr(c, err)
+		return
+	}
+	if day == nil {
+		apierr.NotFound(c, "Day not found")
+		return
+	}
+	result, err := ReloadDayWithTotals(c.Request.Context(), day)
+	if err != nil {
+		respondErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
+}
+
 type UpdatePlannedMealRequest struct {
 	Name  string         `json:"name"`
 	Items []mealItemBody `json:"items"`

@@ -23,6 +23,7 @@ export const dietKeys = {
         quickLog: () => ['diet', 'mutations', 'quick-log'] as const,
         addPlanned: () => ['diet', 'mutations', 'add-planned'] as const,
         deletePlanned: () => ['diet', 'mutations', 'delete-planned'] as const,
+        skipPlanned: () => ['diet', 'mutations', 'skip-planned'] as const,
         reorderPlanned: () => ['diet', 'mutations', 'reorder-planned'] as const,
         copyPlannedDay: () => ['diet', 'mutations', 'copy-planned-day'] as const,
         logEditedOnDay: () => ['diet', 'mutations', 'log-edited-on-day'] as const,

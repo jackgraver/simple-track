@@ -1,6 +1,6 @@
 import { computed, type MaybeRefOrGetter, ref, toValue, watch } from "vue";
 import { useDietLogsToday } from "~/api/diet/queries";
-import { dayRef, useDeleteLoggedMeal, useLogPlannedMeal } from "~/api/diet/mutations";
+import { dayRef, useDeleteLoggedMeal, useLogPlannedMeal, useSkipPlannedMeal } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { type MacroKey } from "../domain/dietDay";
 import {
@@ -46,6 +46,7 @@ export function useDietToday(offset: MaybeRefOrGetter<number>) {
 
     const logMutation = useLogPlannedMeal();
     const unlogMutation = useDeleteLoggedMeal();
+    const skipMutation = useSkipPlannedMeal();
 
     // Optimistic both ways; a failure rolls back with the mutation's Retry toast.
     function toggle(row: ChecklistRow) {
@@ -64,5 +65,10 @@ export function useDietToday(offset: MaybeRefOrGetter<number>) {
         if (next.value) toggle(next.value);
     }
 
-    return { query, rows: ordered, next, eaten, projections, toggle, logNext };
+    function toggleSkip(row: ChecklistRow) {
+        if (row.logged || isTempId(row.planned.ID)) return;
+        skipMutation.mutate({ plannedMealId: row.planned.ID, skipped: !row.skipped, ...dayRef(toValue(offset)) });
+    }
+
+    return { query, rows: ordered, next, eaten, projections, toggle, toggleSkip, logNext };
 }

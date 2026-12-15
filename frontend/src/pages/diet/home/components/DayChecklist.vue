@@ -5,7 +5,7 @@ import { Button, Card, EmptyState, List, SkeletonList, useDelayedFlag, useIsDesk
 import { EDIT_LOGGED_TYPE, EDIT_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { useDietDayMealHandlers } from "../composables/useDietDayMealHandlers";
 import type { ChecklistRow as Row } from "../domain/dietToday";
-import { kcalAfter } from "../domain/dietToday";
+import { kcalAfter, toEat } from "../domain/dietToday";
 import ChecklistRow from "./ChecklistRow.vue";
 import MealDetailPanel from "./MealDetailPanel.vue";
 
@@ -19,7 +19,7 @@ const props = defineProps<{
     isPending: boolean;
 }>();
 
-const emit = defineEmits<{ toggle: [row: Row] }>();
+const emit = defineEmits<{ toggle: [row: Row]; skip: [row: Row] }>();
 
 const showSkeleton = useDelayedFlag(() => props.isPending);
 const isDesktop = useIsDesktop();
@@ -42,7 +42,7 @@ const selected = computed(
     () => props.rows.find((r) => r.key === pickedKey.value) ?? props.rows.find((r) => r.key === props.nextKey) ?? props.rows[0] ?? null,
 );
 
-const toGo = computed(() => props.rows.filter((r) => !r.logged).length);
+const toGo = computed(() => toEat(props.rows).length);
 const headingId = useId();
 
 function more(row: Row) {
@@ -106,7 +106,7 @@ function onKeydown(e: KeyboardEvent) {
                         :row="r"
                         :open="openKey === r.key"
                         :is-next="r.key === nextKey"
-                        :after="r.logged ? null : kcalAfter(eatenKcal, targetKcal, r.meal)"
+                        :after="r.logged || r.skipped ? null : kcalAfter(eatenKcal, targetKcal, r.meal)"
                         :date-offset="dateOffset"
                         :day-id="dayId"
                         :eaten-kcal="eatenKcal"
@@ -116,6 +116,7 @@ function onKeydown(e: KeyboardEvent) {
                         @update:open="openKey = $event ? r.key : null"
                         @select="select(r)"
                         @toggle="emit('toggle', r)"
+                        @skip="emit('skip', r)"
                         @more="more(r)"
                         @delete="r.logged && deleteLoggedMeal(r.meal)"
                         @save-as-meal="saveAsMeal(r.meal)"
@@ -131,6 +132,7 @@ function onKeydown(e: KeyboardEvent) {
             :eaten-kcal="eatenKcal"
             :target-kcal="targetKcal"
             @toggle="emit('toggle', selected)"
+            @skip="emit('skip', selected)"
             @more="more(selected)"
             @delete="selected.logged && deleteLoggedMeal(selected.meal)"
             @save-as-meal="saveAsMeal(selected.meal)"

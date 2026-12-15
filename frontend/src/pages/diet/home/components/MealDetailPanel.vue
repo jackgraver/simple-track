@@ -14,7 +14,7 @@ const props = defineProps<{
     targetKcal: number;
 }>();
 
-const emit = defineEmits<{ toggle: []; more: []; delete: []; saveAsMeal: [] }>();
+const emit = defineEmits<{ toggle: []; skip: []; more: []; delete: []; saveAsMeal: [] }>();
 
 // A fresh editor once the row is logged (or saved): its items are the logged meal's, not the plan's.
 const editorKey = computed(() => `${props.row.key}:${props.row.meal.ID}`);
@@ -22,7 +22,8 @@ const subtitle = computed(() => macroLine(mealMacros(props.row.meal)));
 const state = computed(() => {
     if (props.row.kind === "quick") return "Quick log";
     if (props.row.kind === "unplanned") return "Unplanned";
-    return props.row.logged ? "Eaten" : "Planned";
+    if (props.row.logged) return "Eaten";
+    return props.row.skipped ? "Skipped" : "Planned";
 });
 </script>
 
@@ -48,6 +49,7 @@ const state = computed(() => {
                 :eaten-kcal="eatenKcal"
                 :target-kcal="targetKcal"
                 @log="emit('toggle')"
+                @skip="emit('skip')"
                 @more="emit('more')"
                 @delete="emit('delete')"
                 @save-as-meal="emit('saveAsMeal')"

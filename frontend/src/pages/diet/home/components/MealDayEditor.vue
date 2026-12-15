@@ -17,7 +17,7 @@ const props = defineProps<{
     targetKcal: number;
 }>();
 
-const emit = defineEmits<{ done: []; more: []; delete: []; saveAsMeal: []; log: [] }>();
+const emit = defineEmits<{ done: []; more: []; delete: []; saveAsMeal: []; log: []; skip: [] }>();
 
 const items = ref(props.row.meal.items.map((i) => ({ ...i })));
 const draft = computed<Meal>(() => draftMeal(props.row.meal, items.value));
@@ -109,6 +109,9 @@ async function save() {
             </template>
             <Button size="sm" variant="ghost" :disabled="busy" @click="emit('more')">
                 Edit
+            </Button>
+            <Button v-if="!row.logged" size="sm" variant="ghost" class="ml-auto" :disabled="busy" @click="emit('skip')">
+                {{ row.skipped ? "Unskip" : "Skip" }}
             </Button>
             <Button v-if="row.logged" size="sm" variant="danger" class="ml-auto" :disabled="busy" @click="emit('delete')">
                 Unlog
