@@ -109,8 +109,10 @@ export function projection(eaten: number, planned: number, target: number): Proj
     const e = Math.max(0, eaten || 0);
     const p = Math.max(0, planned || 0);
     const t = Math.max(0, target || 0);
-    // Without a target the bar is scaled to the day's own total, so it still shows the split.
-    const scale = t > 0 ? Math.max(t, e + p) : e + p;
+    // Scaled to the target (or to eaten once that's over), never to what's planned: skipping or
+    // adding a planned meal must not move the eaten fill. Without a target the bar is scaled to the
+    // day's own total, so it still shows the split.
+    const scale = t > 0 ? Math.max(t, e) : e + p;
     const width = (n: number) => (scale > 0 ? (n / scale) * 100 : 0);
     const eatenWidth = Math.min(100, width(e));
     return {

@@ -109,12 +109,20 @@ describe("projection", () => {
         expect([p.eatenWidth, p.plannedWidth, p.over, p.projectedOver]).toEqual([25, 50, false, false]);
         expect(projectionValue(p, "kcal")).toBe("500 → 1,500 / 2,000 kcal");
     });
-    it("scales to the projected total when it goes over, and flags it", () => {
+    it("fills to the end when the plan goes over, and flags it", () => {
         const p = projection(91, 99, 180);
         expect(p.projectedOver).toBe(true);
         expect(p.over).toBe(false);
         expect(Math.round(p.eatenWidth + p.plannedWidth)).toBe(100);
         expect(projectionValue(p)).toBe("91 → 190 / 180");
+    });
+    it("keeps the eaten fill where it is when planned meals go away", () => {
+        expect(projection(1500, 900, 2000).eatenWidth).toBe(75);
+        expect(projection(1500, 0, 2000).eatenWidth).toBe(75);
+    });
+    it("scales to eaten once eaten itself is over", () => {
+        const p = projection(2500, 300, 2000);
+        expect([p.eatenWidth, p.plannedWidth, p.over]).toEqual([100, 0, true]);
     });
     it("stays on target within the tolerance", () => {
         expect(projection(100, 104, 200).projectedOver).toBe(false);
