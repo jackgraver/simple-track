@@ -78,13 +78,12 @@ export interface Food {
     can_edit?: boolean;
 }
 
-/** One page of GET /diet/foods: the foods the caller may edit. */
 export type MyFoodsPage = {
     foods: Food[];
     total: number;
 };
 
-/** The fields PUT /diet/foods/:id changes; `is_global` is admin-only. */
+/** `is_global` is admin-only. */
 export type FoodInput = Pick<Food, "name" | "serving_type" | "serving_amount" | "calories" | "protein" | "fiber" | "carbs" | "fat"> & {
     is_global?: boolean;
 };

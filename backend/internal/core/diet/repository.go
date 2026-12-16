@@ -46,7 +46,6 @@ func preloadMeal(ctx context.Context, path string) func(*gorm.DB) *gorm.DB {
 	}
 }
 
-// canEditFood: the admin edits global foods, a creator their own private ones.
 func canEditFood(ctx context.Context, f *Food) bool {
 	id, ok := database.CurrentIdentity(ctx)
 	if !ok {
@@ -179,9 +178,9 @@ type FoodFields struct {
 	Fat           float32
 }
 
-// FoodUpdate edits a food (canEditFood; ErrForbidden for anyone else who can see the row),
-// ErrNotFound if it doesn't exist or isn't visible to the caller. Only the admin moves a food
-// between global and private, and a global food another user has used stays global (ErrFoodInUse).
+// FoodUpdate edits a food the caller may edit (ErrForbidden otherwise; ErrNotFound if they can't
+// see it). Only the admin flips is_global, and a global food another user has used stays global
+// (ErrFoodInUse): their history would point at a food they can no longer see.
 func FoodUpdate(ctx context.Context, id uint, in FoodFields) (*Food, error) {
 	var food Food
 	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
@@ -234,9 +233,8 @@ func foodUsedByOthers(tx *gorm.DB, f *Food) (bool, error) {
 	return used, err
 }
 
-// FoodDelete soft-deletes a food: the admin a global one, a creator their own private one
-// (ErrForbidden for anyone else who can see the row). Meals that used the food keep it: their
-// history still loads it.
+// FoodDelete soft-deletes a food the caller may edit (ErrForbidden otherwise). Meals that used
+// the food keep it: their history still loads it.
 func FoodDelete(ctx context.Context, id uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		var food Food

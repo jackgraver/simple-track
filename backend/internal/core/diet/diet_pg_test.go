@@ -112,7 +112,6 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// foodRow is the food in a POST/PUT /diet/foods response.
 type foodRow struct {
 	ID        uint   `json:"ID"`
 	Name      string `json:"name"`

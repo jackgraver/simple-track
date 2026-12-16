@@ -503,16 +503,17 @@ export function useCreateFood() {
         mutationFn: (vars: { food: Food; relatedFoodId?: number }) =>
             createFood(vars.food, vars.relatedFoodId),
         onSuccess: () => {
-            invalidateFoods(queryClient);
+            void queryClient.invalidateQueries({ queryKey: searchListKeys.all });
+            void queryClient.invalidateQueries({ queryKey: dietKeys.foods.mine });
             toast.push("Food Created Successfully!", "success");
         },
     });
 }
 
-/** Food pickers and the "My foods" list. Days and meals keep their own copy of each food. */
+/** Logged and saved meals embed their foods, so an edited food's new macros reach them too. */
 function invalidateFoods(queryClient: QueryClient) {
     void queryClient.invalidateQueries({ queryKey: searchListKeys.all });
-    void queryClient.invalidateQueries({ queryKey: dietKeys.foods.mine });
+    void queryClient.invalidateQueries({ queryKey: dietKeys.all });
 }
 
 export function useUpdateFood() {
