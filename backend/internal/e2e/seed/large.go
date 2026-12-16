@@ -148,10 +148,10 @@ func largeDiet(tx *gorm.DB) error {
 	}
 	added := database.Creator{CreatedBy: owner.UserID}
 	odd := []dietm.Food{
-		{Creator: added, Name: "Crème fraîche 🥛", ServingType: "g", ServingAmount: 30, Calories: 101, Protein: 0.6, Fat: 10.8},
-		{Creator: added, Name: "Extra-long food name that keeps going to check wrapping and truncation in every list", ServingType: "each", ServingAmount: 1, Calories: 250, Protein: 12},
-		{Creator: added, Name: "Water (zero calories)", ServingType: "ml", ServingAmount: 250, Calories: 0},
-		{Creator: added, Name: "Bulk shake", ServingType: "scoop", ServingAmount: 1, Calories: 1850, Protein: 110, Carbs: 250, Fat: 40},
+		{Creator: added, IsGlobal: true, Name: "Crème fraîche 🥛", ServingType: "g", ServingAmount: 30, Calories: 101, Protein: 0.6, Fat: 10.8},
+		{Creator: added, IsGlobal: true, Name: "Extra-long food name that keeps going to check wrapping and truncation in every list", ServingType: "each", ServingAmount: 1, Calories: 250, Protein: 12},
+		{Creator: added, IsGlobal: true, Name: "Water (zero calories)", ServingType: "ml", ServingAmount: 250, Calories: 0},
+		{Creator: added, IsGlobal: true, Name: "Bulk shake", ServingType: "scoop", ServingAmount: 1, Calories: 1850, Protein: 110, Carbs: 250, Fat: 40},
 	}
 	if err := tx.Create(&odd).Error; err != nil {
 		return err

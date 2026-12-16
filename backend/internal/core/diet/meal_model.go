@@ -74,7 +74,7 @@ func (s SavedMealItem) TableName() string { return "saved_meal_items" }
 type Food struct {
 	gorm.Model
 	database.Creator
-	Name           string  `json:"name" gorm:"not null;uniqueIndex"`
+	Name           string  `json:"name" gorm:"not null"`
 	ServingType    string  `json:"serving_type" gorm:"not null"`
 	ServingAmount  float32 `json:"serving_amount" gorm:"not null"`
 	Calories       float32 `json:"calories" gorm:"not null"`
@@ -84,6 +84,8 @@ type Food struct {
 	Fat            float32 `json:"fat"`
 	VariantGroupID *uint   `json:"variant_group_id" gorm:"index"`
 	QuickEntry     bool    `json:"quick_entry" gorm:"default:false;index"`
+	IsGlobal       bool    `json:"is_global" gorm:"not null;default:false"`
+	CanEdit        bool    `json:"can_edit" gorm:"-"`
 	Variants       []Food  `json:"variants,omitempty" gorm:"-"`
 }
 
