@@ -1,5 +1,8 @@
 import { api } from "~/api/client";
+import { searchParams } from "~/composables/useServerSearch";
 import type {
+    FoodInput,
+    MyFoodsPage,
     CopyMode,
     CopyPair,
     CopyResult,
@@ -336,6 +339,23 @@ export async function createFood(
     }
     const response = await api.post<CreateFoodResponse>("/diet/foods", body);
     return response.data;
+}
+
+export async function searchMyFoods(
+    o: { q: string; limit?: number; offset?: number },
+    signal?: AbortSignal,
+): Promise<MyFoodsPage> {
+    const response = await api.get<MyFoodsPage>("/diet/foods", { params: searchParams(o), signal });
+    return response.data;
+}
+
+export async function updateFood(id: number, input: FoodInput): Promise<Food> {
+    const response = await api.put<CreateFoodResponse>(`/diet/foods/${id}`, input);
+    return response.data.food;
+}
+
+export async function deleteFood(id: number): Promise<void> {
+    await api.delete(`/diet/foods/${id}`);
 }
 
 export async function copyPlannedPairs(pairs: CopyPair[], mode: CopyMode): Promise<CopyResult> {

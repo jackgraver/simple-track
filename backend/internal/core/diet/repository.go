@@ -46,9 +46,26 @@ func preloadMeal(ctx context.Context, path string) func(*gorm.DB) *gorm.DB {
 	}
 }
 
-func canEditCatalog(ctx context.Context, createdBy uint) bool {
+func canEditFood(ctx context.Context, f *Food) bool {
 	id, ok := database.CurrentIdentity(ctx)
-	return ok && (id.IsAdmin || id.UserID == createdBy)
+	if !ok {
+		return false
+	}
+	if f.IsGlobal {
+		return id.IsAdmin
+	}
+	return f.CreatedBy == id.UserID
+}
+
+func isAdmin(ctx context.Context) bool {
+	id, ok := database.CurrentIdentity(ctx)
+	return ok && id.IsAdmin
+}
+
+func setCanEdit(ctx context.Context, foods []*Food) {
+	for _, f := range foods {
+		f.CanEdit = canEditFood(ctx, f)
+	}
 }
 
 func EnrichFoodVariants(ctx context.Context, f *Food) {
@@ -61,6 +78,7 @@ func EnrichFoodVariants(ctx context.Context, f *Food) {
 // enrichFoodsVariants cleans up quick-log names and sets each food's variant siblings, with one
 // sibling query for all of them. Best effort: a failed lookup leaves the foods without variants.
 func enrichFoodsVariants(ctx context.Context, foods []*Food) {
+	setCanEdit(ctx, foods)
 	groupSet := map[uint]struct{}{}
 	for _, f := range foods {
 		NormalizeQuickLogFoodNameForResponse(f)
@@ -146,9 +164,10 @@ func FoodCreate(ctx context.Context, food *Food) error {
 	return database.From(ctx).Omit(clause.Associations).Create(food).Error
 }
 
-// FoodFields are the columns a catalog edit may change (never created_by, the variant group or
-// quick_entry).
+// FoodFields are the columns a food edit may change (never created_by, the variant group or
+// quick_entry). IsGlobal, when set, is an admin-only change.
 type FoodFields struct {
+	IsGlobal      *bool
 	Name          string
 	ServingType   string
 	ServingAmount float32
@@ -159,20 +178,39 @@ type FoodFields struct {
 	Fat           float32
 }
 
-// FoodUpdate edits a catalog food: its creator or an admin (ErrForbidden for anyone else, who can
-// see the row), ErrNotFound if it doesn't exist or isn't visible to the caller.
+// FoodUpdate edits a food the caller may edit (ErrForbidden otherwise; ErrNotFound if they can't
+// see it). Only the admin flips is_global, and a global food another user has used stays global
+// (ErrFoodInUse): their history would point at a food they can no longer see.
 func FoodUpdate(ctx context.Context, id uint, in FoodFields) (*Food, error) {
 	var food Food
 	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.First(&food, id).Error; err != nil {
 			return err
 		}
-		if !canEditCatalog(ctx, food.CreatedBy) {
+		if !canEditFood(ctx, &food) {
 			return ErrForbidden
 		}
-		res := tx.Model(&food).Select("name", "serving_type", "serving_amount", "calories", "protein", "fiber", "carbs", "fat").
+		cols := []any{"serving_type", "serving_amount", "calories", "protein", "fiber", "carbs", "fat"}
+		isGlobal := food.IsGlobal
+		if in.IsGlobal != nil && *in.IsGlobal != food.IsGlobal {
+			if !isAdmin(ctx) {
+				return ErrForbidden
+			}
+			if food.IsGlobal {
+				used, err := foodUsedByOthers(tx, &food)
+				if err != nil {
+					return err
+				}
+				if used {
+					return ErrFoodInUse
+				}
+			}
+			isGlobal = *in.IsGlobal
+			cols = append(cols, "is_global")
+		}
+		res := tx.Model(&food).Select("name", cols...).
 			Updates(Food{Name: in.Name, ServingType: in.ServingType, ServingAmount: in.ServingAmount,
-				Calories: in.Calories, Protein: in.Protein, Fiber: in.Fiber, Carbs: in.Carbs, Fat: in.Fat})
+				Calories: in.Calories, Protein: in.Protein, Fiber: in.Fiber, Carbs: in.Carbs, Fat: in.Fat, IsGlobal: isGlobal})
 		if isUniqueConstraintError(res.Error) {
 			return ErrFoodNameTaken
 		}
@@ -184,15 +222,26 @@ func FoodUpdate(ctx context.Context, id uint, in FoodFields) (*Food, error) {
 	return &food, nil
 }
 
-// FoodDelete soft-deletes a catalog food. Only an admin may (ErrForbidden for anyone else, who can
-// see the row). Meals that used the food keep it: their history still loads it.
+// foodUsedByOthers: another user's meal, saved meal or recipe uses the food. The SQL function
+// sees past row-level security; SQLite (module tests) has no other users' rows to hide.
+func foodUsedByOthers(tx *gorm.DB, f *Food) (bool, error) {
+	if tx.Dialector.Name() != "postgres" {
+		return false, nil
+	}
+	var used bool
+	err := tx.Raw("SELECT public.food_used_by_others(?, ?)", f.ID, f.CreatedBy).Scan(&used).Error
+	return used, err
+}
+
+// FoodDelete soft-deletes a food the caller may edit (ErrForbidden otherwise). Meals that used
+// the food keep it: their history still loads it.
 func FoodDelete(ctx context.Context, id uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		var food Food
 		if err := tx.First(&food, id).Error; err != nil {
 			return err
 		}
-		if who, ok := database.CurrentIdentity(ctx); !ok || !who.IsAdmin {
+		if !canEditFood(ctx, &food) {
 			return ErrForbidden
 		}
 		return database.Affected(tx.Delete(&food))
@@ -200,9 +249,11 @@ func FoodDelete(ctx context.Context, id uint) error {
 }
 
 // FoodCreateWithOptionalRelated inserts a food and, if set, links it to a related food's variant group.
-// ErrFoodNameTaken is returned when a food with the same name already exists
-// (unique index idx_foods_name, which also covers soft-deleted foods).
+// ErrFoodNameTaken: another live food in the same scope (global, or the caller's private foods)
+// has the name.
 var ErrFoodNameTaken = errors.New("a food with this name already exists")
+
+var ErrFoodInUse = errors.New("other people use this food, so it stays global")
 
 func FoodCreateWithOptionalRelated(ctx context.Context, food *Food, relatedFoodID *uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
@@ -222,8 +273,8 @@ func FoodCreateWithOptionalRelated(ctx context.Context, food *Food, relatedFoodI
 
 // linkNewFoodToRelatedInTx puts a new food in the related food's variant group (a picker shortcut
 // between, say, ground beef fat levels). Nothing about existing meals changes. If the related
-// food has no group yet it gets one, which edits that catalog row, so only its creator or an
-// admin may start a group; joining an existing group touches only the new food.
+// food has no group yet it gets one, which edits that row, so only someone who may edit it
+// (canEditFood) starts a group; joining an existing group touches only the new food.
 func linkNewFoodToRelatedInTx(ctx context.Context, tx *gorm.DB, food *Food, relatedFoodID uint) error {
 	if food.ID == 0 {
 		return errors.New("food must be persisted before linking")
@@ -242,7 +293,7 @@ func linkNewFoodToRelatedInTx(ctx context.Context, tx *gorm.DB, food *Food, rela
 	if related.VariantGroupID != nil {
 		gid = *related.VariantGroupID
 	} else {
-		if !canEditCatalog(ctx, related.CreatedBy) {
+		if !canEditFood(ctx, &related) {
 			return ErrForbidden
 		}
 		var m uint
@@ -297,6 +348,41 @@ var foodSpec = search.Spec{
 	Browse: usageBrowse + "foods.name ASC, foods.id ASC",
 }
 
+var editableFoodSpec = search.Spec{
+	ID:     "foods.id",
+	Name:   "foods.name",
+	Fields: []search.Field{{Column: "foods.name"}},
+}
+
+// FoodsEditable is the "My foods" list: the foods the caller may edit (canEditFood), ranked for q
+// or by name, with the total for paging. Quick entries are left out.
+func FoodsEditable(ctx context.Context, q search.Query) ([]Food, int64, error) {
+	base := database.From(ctx).Model(&Food{}).Where("COALESCE(foods.quick_entry, false) = false")
+	if who, ok := database.CurrentIdentity(ctx); !ok {
+		return nil, 0, database.ErrNoIdentity
+	} else if who.IsAdmin {
+		base = base.Where("foods.is_global OR foods.created_by = ?", who.UserID)
+	} else {
+		base = base.Where("NOT foods.is_global AND foods.created_by = ?", who.UserID)
+	}
+	q.WithTotal = true
+	res, err := search.Run(ctx, base, editableFoodSpec, q)
+	if err != nil {
+		return nil, 0, err
+	}
+	foods := []Food{}
+	if ids := res.IDs(); len(ids) > 0 {
+		if err := database.From(ctx).Where("id IN ?", ids).Find(&foods).Error; err != nil {
+			return nil, 0, err
+		}
+		foods = search.InOrder(foods, ids, func(f Food) uint { return f.ID })
+	}
+	for i := range foods {
+		foods[i].CanEdit = true
+	}
+	return foods, res.Total, nil
+}
+
 // FoodsSearch is the food picker: catalog foods (no quick entries) ranked for q (internal/search),
 // or with an empty query the foods the caller logged most recently first, then by name. Each row
 // carries its variant siblings and, for a text query, its score.
@@ -324,6 +410,7 @@ func FoodsSearch(ctx context.Context, q search.Query) ([]FoodWithVariants, error
 	for _, f := range foods {
 		row := FoodWithVariants{Food: f, Score: scores[f.ID]}
 		NormalizeQuickLogFoodNameForResponse(&row.Food)
+		row.CanEdit = canEditFood(ctx, &row.Food)
 		if f.VariantGroupID != nil {
 			for _, s := range byGroup[*f.VariantGroupID] {
 				if s.ID != f.ID {
