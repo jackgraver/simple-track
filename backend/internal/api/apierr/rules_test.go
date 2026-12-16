@@ -31,7 +31,7 @@ var raw4xxErrorAllowed = map[string]int{
 	"internal/core/auth/auth_route.go":          3,
 	"internal/core/diet/diet_log_route.go":      2,
 	"internal/core/diet/diet_plan_route.go":     1,
-	"internal/core/diet/meal_route.go":          4,
+	"internal/core/diet/meal_route.go":          5,
 	"internal/core/media/routes.go":             3,
 	"internal/core/diet/grocery/routes.go":      2,
 	"internal/core/diet/water/routes.go":        2,

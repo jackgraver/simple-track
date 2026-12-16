@@ -29,6 +29,7 @@ DELETE  /workout/sets/:id                                            core
 GET     /admin/auth-events                                           admin
 GET     /admin/users                                                 admin
 GET     /auth/me                                                     core
+GET     /diet/foods                                                  diet
 GET     /diet/logs/day/:id                                           diet
 GET     /diet/logs/days                                              diet
 GET     /diet/logs/goals/today                                       diet
