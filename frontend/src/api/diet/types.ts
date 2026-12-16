@@ -71,7 +71,23 @@ export interface Food {
     variant_group_id?: number | null;
     variants?: Food[];
     quick_entry?: boolean;
+    created_by?: number;
+    /** In the catalog everyone sees (kept by the admin); otherwise private to its creator. */
+    is_global?: boolean;
+    /** The caller may edit or delete it: the admin for global foods, the creator for private ones. */
+    can_edit?: boolean;
 }
+
+/** One page of GET /diet/foods: the foods the caller may edit. */
+export type MyFoodsPage = {
+    foods: Food[];
+    total: number;
+};
+
+/** The fields PUT /diet/foods/:id changes; `is_global` is admin-only. */
+export type FoodInput = Pick<Food, "name" | "serving_type" | "serving_amount" | "calories" | "protein" | "fiber" | "carbs" | "fat"> & {
+    is_global?: boolean;
+};
 
 export interface SavedMeal {
     ID: number;

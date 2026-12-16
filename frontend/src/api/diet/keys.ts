@@ -30,6 +30,10 @@ export const dietKeys = {
         updateLoggedOnDay: () => ['diet', 'mutations', 'update-logged-on-day'] as const,
         updatePlanned: () => ['diet', 'mutations', 'update-planned'] as const,
     },
+    foods: {
+        /** Prefix of every "My foods" search; create, edit and delete invalidate it. */
+        mine: ['diet', 'foods', 'mine'] as const,
+    },
     savedMeals: {
         all: ['diet', 'saved-meals'] as const,
         list: () => ['diet', 'saved-meals', 'list'] as const,

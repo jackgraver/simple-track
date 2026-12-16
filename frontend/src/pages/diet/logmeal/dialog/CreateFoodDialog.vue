@@ -7,7 +7,9 @@ import { useCreateFood } from "~/api/diet/mutations";
 import { ChevronDown, ChevronUp } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
 import { toast } from "~/composables/toast/useToast";
-import { Badge, Button, Field, IconButton, Input, Select } from "~/shared/ui";
+import { Badge, Button, IconButton } from "~/shared/ui";
+import FoodFormFields from "~/pages/diet/foods/FoodFormFields.vue";
+import { useFoodForm } from "~/pages/diet/foods/useFoodForm";
 
 const props = defineProps<{
     foodName?: string;
@@ -15,36 +17,12 @@ const props = defineProps<{
     onCancel?: () => void;
 }>();
 
-type NumInput = number | string;
-
-const name = ref(props.foodName ?? "");
-const macros = ref<Record<"calories" | "protein" | "carbs" | "fat" | "fiber", NumInput>>({
-    calories: "",
-    protein: "",
-    carbs: "",
-    fat: "",
-    fiber: "",
-});
-const servingKind = ref<"Grams" | "Unit">("Grams");
-const servingSize = ref<NumInput>(100);
-const piecesPerServing = ref<NumInput>(1);
-const sizeError = ref("");
+const form = useFoodForm({ name: props.foodName ?? "" });
 
 const relatedOpen = ref(false);
 const relatedFood = ref<Food | null>(null);
 
 const createFoodMutation = useCreateFood();
-const servingOptions = [
-    { label: "Grams", value: "Grams" },
-    { label: "Unit", value: "Unit" },
-];
-const macroFields = [
-    { key: "calories", label: "Calories" },
-    { key: "protein", label: "Protein (g)" },
-    { key: "carbs", label: "Carbs (g)" },
-    { key: "fat", label: "Fat (g)" },
-    { key: "fiber", label: "Fiber (g)" },
-] as const;
 
 function clearRelated() {
     relatedFood.value = null;
@@ -60,40 +38,10 @@ async function onPickRelated(
     return true;
 }
 
-/** A typed number, or null when blank or not a finite number. */
-function parseNum(v: NumInput): number | null {
-    if (typeof v === "number") return Number.isFinite(v) ? v : null;
-    const t = v.trim().replace(",", ".");
-    if (t === "") return null;
-    const n = Number(t);
-    return Number.isFinite(n) ? n : null;
-}
-
-function positiveOrNull(v: NumInput): number | null {
-    const n = parseNum(v);
-    return n != null && n > 0 ? n : null;
-}
-
 const createFood = async () => {
-    const grams = servingKind.value === "Grams";
-    const amount = positiveOrNull(grams ? servingSize.value : piecesPerServing.value);
-    if (grams && amount == null) {
-        sizeError.value = "Enter the serving size in grams";
-        return;
-    }
-    sizeError.value = "";
-    const m = macros.value;
-    const food: Food = {
-        ID: 0,
-        name: name.value.trim(),
-        serving_type: grams ? "g" : "",
-        serving_amount: amount ?? 1,
-        calories: Math.max(0, parseNum(m.calories) ?? 0),
-        protein: Math.max(0, parseNum(m.protein) ?? 0),
-        carbs: Math.max(0, parseNum(m.carbs) ?? 0),
-        fat: Math.max(0, parseNum(m.fat) ?? 0),
-        fiber: Math.max(0, parseNum(m.fiber) ?? 0),
-    };
+    const input = form.build();
+    if (!input) return;
+    const food: Food = { ID: 0, ...input };
 
     try {
         const response = await createFoodMutation.mutateAsync({
@@ -111,27 +59,7 @@ const createFood = async () => {
 
 <template>
     <form class="flex flex-col gap-4 text-left" @submit.prevent="createFood">
-        <Field label="Food name" required>
-            <Input v-model="name" required autocomplete="off" />
-        </Field>
-        <div class="grid grid-cols-2 gap-4">
-            <Field label="Serving type">
-                <Select v-model="servingKind" :options="servingOptions" />
-            </Field>
-            <Field v-if="servingKind === 'Grams'" label="Serving amount" required :error="sizeError">
-                <Input v-model="servingSize" type="number" inputmode="decimal" min="0" required>
-                    <template #suffix>g</template>
-                </Input>
-            </Field>
-            <Field v-else label="Serving amount">
-                <Input v-model="piecesPerServing" type="number" inputmode="decimal" min="0" placeholder="1" />
-            </Field>
-        </div>
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
-            <Field v-for="f in macroFields" :key="f.key" :label="f.label">
-                <Input v-model="macros[f.key]" type="number" inputmode="decimal" min="0" placeholder="0" />
-            </Field>
-        </div>
+        <FoodFormFields :form="form" />
         <div class="flex flex-col gap-2">
             <div class="flex items-center justify-between gap-2">
                 <span class="min-w-0 flex-1 text-sm font-medium text-fg-muted"

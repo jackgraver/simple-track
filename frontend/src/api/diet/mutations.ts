@@ -2,6 +2,7 @@ import { type QueryClient, useMutation, useQueryClient } from "@tanstack/vue-que
 import { useRouter } from "vue-router";
 import type {
     DietLogsTodayResponse,
+    FoodInput,
     QuickLogPayload,
     SavedMealItemPayload,
     UpdatePlanMacrosPayload,
@@ -12,6 +13,8 @@ import {
     undoPlannedCopy,
     createCompositeFood,
     createFood,
+    deleteFood,
+    updateFood,
     createMeal,
     createSavedMeal,
     deleteLoggedMeal,
@@ -500,9 +503,33 @@ export function useCreateFood() {
         mutationFn: (vars: { food: Food; relatedFoodId?: number }) =>
             createFood(vars.food, vars.relatedFoodId),
         onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: searchListKeys.all });
+            invalidateFoods(queryClient);
             toast.push("Food Created Successfully!", "success");
         },
+    });
+}
+
+/** Food pickers and the "My foods" list. Days and meals keep their own copy of each food. */
+function invalidateFoods(queryClient: QueryClient) {
+    void queryClient.invalidateQueries({ queryKey: searchListKeys.all });
+    void queryClient.invalidateQueries({ queryKey: dietKeys.foods.mine });
+}
+
+export function useUpdateFood() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS,
+        mutationFn: (vars: { id: number; input: FoodInput }) => updateFood(vars.id, vars.input),
+        onSuccess: () => invalidateFoods(queryClient),
+    });
+}
+
+export function useDeleteFood() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS,
+        mutationFn: (id: number) => deleteFood(id),
+        onSuccess: () => invalidateFoods(queryClient),
     });
 }
 

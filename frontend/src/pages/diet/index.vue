@@ -32,6 +32,7 @@ const dietNavLinks = computed<PageLink[]>(() => [
     { name: "Plan meals", to: { name: "diet-edit-planned", query: { offset: String(dateOffset.value) } } },
     { name: "Targets", to: { name: "diet-targets" } },
     { name: "Saved meals", to: { name: "diet-saved-meals" } },
+    { name: "My foods", to: { name: "diet-foods" } },
 ]);
 </script>
 
