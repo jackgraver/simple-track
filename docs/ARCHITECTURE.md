@@ -24,7 +24,7 @@ Caddy is the only thing that routes. nginx does **not** sit in front of the back
 backend does not talk to nginx: Caddy sends `/api/*` to the backend and everything else to nginx.
 The frontend container never touches Postgres; only the backend does.
 
-All three services run in `docker-compose.vps.yml` on the `app-network` bridge. The backend and
+All three services run in `deploy/docker-compose.vps.yml` on the `app-network` bridge. The backend and
 frontend publish their ports on `127.0.0.1` only (for Caddy on the host); Postgres publishes
 nothing and is reachable only as `postgres:5432` from the backend container.
 
@@ -90,12 +90,9 @@ Fixed 2026-11-26: `TRUSTED_PROXIES=172.18.0.1` (the `simple-track_app-network` g
 `docker inspect simple-track-backend-1 | grep TRUSTED`; the backend logs a warning at startup if it
 is empty in production.
 
-Caveat: the gateway is assigned by Docker, not pinned. If the network is ever recreated
-(`docker compose down`, Docker upgrade) the subnet may change and the setting silently stops
-matching. Re-check with
+The subnet is pinned under `networks.app-network.ipam` in `deploy/docker-compose.vps.yml` (172.18.0.0/16, gateway
+172.18.0.1, matching `TRUSTED_PROXIES`), so change the two together. To check the live network:
 `docker network inspect simple-track_app-network --format '{{range .IPAM.Config}}{{.Gateway}}{{end}}'`.
-The subnet is now pinned under `networks.app-network.ipam` in `docker-compose.vps.yml` (172.18.0.0/16, gateway
-172.18.0.1, matching `TRUSTED_PROXIES`), so it can't drift once the multi-user deploy has recreated the network.
 
 ## nginx
 
@@ -124,7 +121,7 @@ Local dev uses neither: Vite serves the frontend on :3000 and proxies `/api` to 
 ## Backend
 
 Go (gin + gorm) in `backend/`, image `ghcr.io/jackgraver/st-backend`. Listens on `:8080`
-(`/health` for health checks). Config comes from env vars (see `docker-compose.vps.yml`);
+(`/health` for health checks). Config comes from env vars (see `deploy/docker-compose.vps.yml`);
 production refuses insecure settings (non-HTTPS CORS origins, dev auth bypass).
 The schema lives in `backend/migrations/` and the server refuses to start while any are pending.
 The image also ships `/app/migrate`, which j-cicd's VPS agent runs as the `pre_swap` step
@@ -217,9 +214,6 @@ Two roles, each with its own connection string in the backend container's enviro
 - Dev (`dev/env.sh`) and the e2e suite (`e2e/infra/postgres.ts`) use the same split, with fixed
   local passwords. The e2e build's `/__e2e/reset` uses its own owner connection, since
   `TRUNCATE ... RESTART IDENTITY` needs ownership.
-- The root `docker-compose.yml` `backend` service still connects as the `postgres` superuser.
-  It runs with `APP_ENV=development`, so it only gets the warning. A local production-mode copy
-  must use an app-role DSN.
 
 ## Multi-user data model
 
@@ -451,7 +445,7 @@ engine: cache plus optimistic mutations give most of the speed for a fraction of
 
 `j-cicd` (`.cicd.yaml`) builds clean from `main`, runs vet/tests/lint/e2e, pushes both images to
 GHCR, and has the VPS agent pull and restart the compose stack. `deploy.compose_file` sends the
-release's `docker-compose.vps.yml` with each deploy, so compose changes ship through `main` like code,
+release's `deploy/docker-compose.vps.yml` with each deploy, so compose changes ship through `main` like code,
 and a rollback restores the compose file that went with its images (the copy at the path in the agent's
 config only fixes the compose project directory). It then checks
 `https://st.jackgraver.ca/version.json` for the new commit.

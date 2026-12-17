@@ -159,7 +159,8 @@ selectors) and 9 (no `waitForTimeout`), plus a module tag on every test.
 `.cicd.yaml` runs `e2e/ci.sh` after the unit tests: the whole suite with `CI=1` (retries 1,
 `--fail-on-flaky-tests`, dot + JSON reporters). Each run appends a line to
 `~/.local/state/simple-track-e2e/ci-history.jsonl`, and a failed run's `test-results/` and
-`playwright-report/` are kept next to it in `runs/` (the pipeline's checkout is thrown away).
+`playwright-report/` are kept next to it in `runs/` (the pipeline's checkout is thrown away; only the
+last 10 failed runs are kept).
 
 The step is **blocking** (`E2E_BLOCKING=1` on it): a failed or flaky suite stops the deploy. It was
 promoted after 20 clean runs. `npm run ci:history` prints the record. If the step goes red without
