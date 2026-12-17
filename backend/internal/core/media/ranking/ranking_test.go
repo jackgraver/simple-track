@@ -43,8 +43,8 @@ func order(m Model) []int {
 func TestFitWithoutComparisonsKeepsThePrior(t *testing.T) {
 	m := Fit(3, nil)
 	for i := range 3 {
-		if want := priorSD * math.Sqrt(2.0/3); m.Mean[i] != 0 || math.Abs(m.SD(i)-want) > 1e-9 {
-			t.Fatalf("item %d: mean %v sd %v, want 0 and %v", i, m.Mean[i], m.SD(i), want)
+		if want := priorSD * math.Sqrt(2.0/3); m.Mean[i] != 0 || math.Abs(m.SDs()[i]-want) > 1e-9 {
+			t.Fatalf("item %d: mean %v sd %v, want 0 and %v", i, m.Mean[i], m.SDs()[i], want)
 		}
 	}
 	if math.Abs(m.Nu-0.5) > 1e-9 {
@@ -67,8 +67,8 @@ func TestFitRecoversStrengthsAndTieRate(t *testing.T) {
 		}
 	}
 	for i := range truth {
-		if m.SD(i) > 0.3 {
-			t.Errorf("item %d: sd %.2f after 60 rounds", i, m.SD(i))
+		if m.SDs()[i] > 0.3 {
+			t.Errorf("item %d: sd %.2f after 60 rounds", i, m.SDs()[i])
 		}
 	}
 	if math.Abs(m.Nu-1.2) > 0.3 {
@@ -84,8 +84,8 @@ func TestOneAnswerMovesBothItems(t *testing.T) {
 	if math.Abs(m.Mean[0]+m.Mean[1]) > 1e-9 {
 		t.Fatalf("means %v, want symmetric", m.Mean)
 	}
-	if none := Fit(3, nil); m.SD(0) >= none.SD(0) || math.Abs(m.SD(2)-none.SD(2)) > 0.05 {
-		t.Fatalf("sds %v %v: compared items should be surer than the prior", m.SD(0), m.SD(2))
+	if none := Fit(3, nil); m.SDs()[0] >= none.SDs()[0] || math.Abs(m.SDs()[2]-none.SDs()[2]) > 0.05 {
+		t.Fatalf("sds %v %v: compared items should be surer than the prior", m.SDs()[0], m.SDs()[2])
 	}
 	pi, pj, tie := m.Probs(0, 1)
 	if math.Abs(pi+pj+tie-1) > 1e-12 || pi <= pj {
@@ -157,12 +157,42 @@ func TestFitStaysFiniteWhenOneItemAlwaysWins(t *testing.T) {
 	}
 	m := Fit(2, cs)
 	for i := range 2 {
-		if math.IsNaN(m.Mean[i]) || math.IsInf(m.Mean[i], 0) || math.IsNaN(m.SD(i)) {
-			t.Fatalf("mean %v sd %v", m.Mean, m.SD(i))
+		if math.IsNaN(m.Mean[i]) || math.IsInf(m.Mean[i], 0) || math.IsNaN(m.SDs()[i]) {
+			t.Fatalf("mean %v sd %v", m.Mean, m.SDs()[i])
 		}
 	}
 	if m.Above(0, 1, 0) < 0.99 {
 		t.Fatalf("Above %v", m.Above(0, 1, 0))
+	}
+}
+
+func TestUncomparedItemsDontChangeTheFit(t *testing.T) {
+	cs := []Comparison{{0, 1, Left}, {1, 2, Tie}, {2, 0, Right}}
+	small, big := Fit(3, cs), Fit(6, cs)
+	for i := range 3 {
+		if math.Abs(small.Mean[i]-big.Mean[i]) > 1e-12 || math.Abs(small.Cov[i][0]-big.Cov[i][0]) > 1e-12 {
+			t.Fatalf("item %d: %v vs %v", i, small.Mean, big.Mean)
+		}
+	}
+	if big.Mean[4] != 0 || big.Cov[4][4] != priorSD*priorSD || big.Cov[4][0] != 0 {
+		t.Fatalf("uncompared item: mean %v cov %v", big.Mean[4], big.Cov[4])
+	}
+}
+
+// A large library where only some items are ranked: the fit covers the ranked ones.
+func BenchmarkFit1000With200Ranked(b *testing.B) {
+	r := rand.New(rand.NewPCG(7, 8))
+	var cs []Comparison
+	for range 1000 {
+		i, j := r.IntN(200), r.IntN(200)
+		if i != j {
+			cs = append(cs, Comparison{i, j, Left})
+		}
+	}
+	for b.Loop() {
+		m := Fit(1000, cs)
+		m.SDs()
+		m.Next(nil, nil, nil)
 	}
 }
 
@@ -203,15 +233,15 @@ func placeRun(truth []float64, items []int, base []Comparison, newItem int) ([]C
 	net := map[int]int{}
 	for answers := 0; ; answers++ {
 		p := Place(others, net, nil)
-		if p.Next < 0 {
+		if p.Opponent < 0 {
 			return cs, answers
 		}
 		o, d := Left, 1
-		if truth[p.Next] > truth[newItem] {
+		if truth[p.Opponent] > truth[newItem] {
 			o, d = Right, -1
 		}
-		net[p.Next] += d
-		cs = append(cs, Comparison{newItem, p.Next, o})
+		net[p.Opponent] += d
+		cs = append(cs, Comparison{newItem, p.Opponent, o})
 	}
 }
 
@@ -247,11 +277,11 @@ func TestPlacingOneByOneRecoversTheOrder(t *testing.T) {
 
 func TestPlaceTieSettlesNextToTheItem(t *testing.T) {
 	p := Place([]int{0, 1, 2, 3}, map[int]int{2: 0}, nil)
-	if p.Lo != 2 || p.Hi != 3 || p.Next != -1 {
+	if p.BestSlot != 2 || p.WorstSlot != 3 || p.Opponent != -1 {
 		t.Fatalf("placement %+v, want slot 2-3 and done", p)
 	}
 	p = Place([]int{0, 1, 2, 3}, map[int]int{2: 1, 0: -1}, nil)
-	if p.Lo != 1 || p.Hi != 2 || p.Next != 1 {
+	if p.BestSlot != 1 || p.WorstSlot != 2 || p.Opponent != 1 {
 		t.Fatalf("placement %+v, want slot 1-2 asking item 1", p)
 	}
 }

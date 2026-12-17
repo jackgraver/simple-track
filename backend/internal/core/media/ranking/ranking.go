@@ -42,57 +42,97 @@ const (
 )
 
 // Fit returns the posterior over n items given the comparisons. Items nobody compared keep the
-// prior: mean 0, sd priorSD.
-func Fit(n int, cs []Comparison) Model {
+// prior (mean 0, sd priorSD) and are independent of the rest, so only the compared ones are
+// fitted: the cost grows with the ranked items, not the whole library.
+func Fit(n int, comparisons []Comparison) Model {
+	model := Model{Mean: make([]float64, n), Cov: priorCov(n)}
+	fitIndex := make([]int, n)
+	for i := range fitIndex {
+		fitIndex[i] = -1
+	}
+	var compared []int
+	local := make([]Comparison, len(comparisons))
+	for k, c := range comparisons {
+		for _, i := range [2]int{c.A, c.B} {
+			if fitIndex[i] < 0 {
+				fitIndex[i] = len(compared)
+				compared = append(compared, i)
+			}
+		}
+		local[k] = Comparison{A: fitIndex[c.A], B: fitIndex[c.B], Outcome: c.Outcome}
+	}
+	fitted := fitAll(len(compared), local)
+	model.Nu = fitted.Nu
+	for a, i := range compared {
+		model.Mean[i] = fitted.Mean[a]
+		for b, j := range compared {
+			model.Cov[i][j] = fitted.Cov[a][b]
+		}
+	}
+	return model
+}
+
+func priorCov(n int) [][]float64 {
+	cov := make([][]float64, n)
+	for i := range cov {
+		cov[i] = make([]float64, n)
+		cov[i][i] = priorSD * priorSD
+	}
+	return cov
+}
+
+// fitAll is Fit with every item in at least one comparison: Newton steps on θ, halved until the
+// log-posterior doesn't drop, alternating with a fit of η = log ν.
+func fitAll(n int, comparisons []Comparison) Model {
 	theta := make([]float64, n)
 	eta := nuPrior
 	ties := 0
-	for _, c := range cs {
+	for _, c := range comparisons {
 		if c.Outcome == Tie {
 			ties++
 		}
 	}
-	var h [][]float64
+	next := make([]float64, n)
 	for range maxIter {
 		nu := math.Exp(eta)
-		var g []float64
-		g, h = gradHess(theta, nu, cs)
+		g, h := gradHess(theta, nu, comparisons)
 		step, ok := solve(h, g)
 		if !ok {
 			break
 		}
-		t := 1.0
-		base := logPost(theta, nu, cs)
-		next := make([]float64, n)
+		base := logPost(theta, nu, comparisons)
+		scale := 1.0
 		for {
 			for i := range theta {
-				next[i] = theta[i] + t*step[i]
+				next[i] = theta[i] + scale*step[i]
 			}
-			if logPost(next, nu, cs) >= base-1e-12 || t < 1e-6 {
+			if logPost(next, nu, comparisons) >= base-1e-12 {
 				break
 			}
-			t /= 2
+			if scale /= 2; scale < 1e-6 {
+				scale = 0
+				break
+			}
 		}
-		copy(theta, next)
-		newEta := fitEta(eta, theta, ties, cs)
-		moved := math.Abs(newEta - eta)
+		moved := 0.0
+		if scale > 0 {
+			copy(theta, next)
+			for _, s := range step {
+				moved = math.Max(moved, math.Abs(scale*s))
+			}
+		}
+		newEta := fitEta(eta, theta, ties, comparisons)
+		moved = math.Max(moved, math.Abs(newEta-eta))
 		eta = newEta
-		for _, s := range step {
-			moved = math.Max(moved, math.Abs(t*s))
-		}
 		if moved < tolerance {
 			break
 		}
 	}
 	nu := math.Exp(eta)
-	_, h = gradHess(theta, nu, cs)
+	_, h := gradHess(theta, nu, comparisons)
 	cov, ok := invert(h)
 	if !ok {
-		cov = make([][]float64, n)
-		for i := range cov {
-			cov[i] = make([]float64, n)
-			cov[i][i] = priorSD * priorSD
-		}
+		cov = priorCov(n)
 	}
 	return Model{Mean: theta, Cov: cov, Nu: nu}
 }
@@ -107,12 +147,12 @@ func outcomeSign(o Outcome) float64 {
 	return 0
 }
 
-func logPost(theta []float64, nu float64, cs []Comparison) float64 {
+func logPost(theta []float64, nu float64, comparisons []Comparison) float64 {
 	lp := 0.0
 	for _, x := range theta {
 		lp -= x * x / (2 * priorSD * priorSD)
 	}
-	for _, c := range cs {
+	for _, c := range comparisons {
 		s := (theta[c.A] - theta[c.B]) / 2
 		lp += outcomeSign(c.Outcome)*s - math.Log(2*math.Cosh(s)+nu)
 	}
@@ -121,7 +161,7 @@ func logPost(theta []float64, nu float64, cs []Comparison) float64 {
 
 // gradHess returns the gradient of the log-posterior in θ and its negated Hessian (positive
 // definite: the prior alone contributes I/σ²).
-func gradHess(theta []float64, nu float64, cs []Comparison) ([]float64, [][]float64) {
+func gradHess(theta []float64, nu float64, comparisons []Comparison) ([]float64, [][]float64) {
 	n := len(theta)
 	g := make([]float64, n)
 	h := make([][]float64, n)
@@ -130,7 +170,7 @@ func gradHess(theta []float64, nu float64, cs []Comparison) ([]float64, [][]floa
 		h[i][i] = 1 / (priorSD * priorSD)
 		g[i] = -theta[i] / (priorSD * priorSD)
 	}
-	for _, c := range cs {
+	for _, c := range comparisons {
 		s := (theta[c.A] - theta[c.B]) / 2
 		d := 2*math.Cosh(s) + nu
 		gd := (outcomeSign(c.Outcome) - 2*math.Sinh(s)/d) / 2
@@ -152,12 +192,12 @@ func info(s, nu float64) float64 {
 }
 
 // fitEta maximises the log-posterior in η = log ν with θ fixed (concave; a few Newton steps).
-func fitEta(eta float64, theta []float64, ties int, cs []Comparison) float64 {
+func fitEta(eta float64, theta []float64, ties int, comparisons []Comparison) float64 {
 	for range 20 {
 		nu := math.Exp(eta)
 		g := float64(ties) - (eta-nuPrior)/(nuPriorSD*nuPriorSD)
 		h := -1 / (nuPriorSD * nuPriorSD)
-		for _, c := range cs {
+		for _, c := range comparisons {
 			k := 2 * math.Cosh((theta[c.A]-theta[c.B])/2)
 			d := k + nu
 			g -= nu / d
@@ -179,19 +219,25 @@ func (m Model) Probs(i, j int) (pi, pj, tie float64) {
 	return math.Exp(s) / d, math.Exp(-s) / d, m.Nu / d
 }
 
-// SD is the posterior standard deviation of item i's log-strength relative to the average item.
+// SDs is each item's posterior standard deviation of log-strength relative to the average item.
 // The raw marginal would keep the prior's uncertainty about a shift shared by every item, which
 // no comparison can reduce.
-func (m Model) SD(i int) float64 {
-	n := float64(len(m.Mean))
-	row, all := 0.0, 0.0
-	for j := range m.Cov {
-		row += m.Cov[i][j]
-		for _, c := range m.Cov[j] {
-			all += c
+func (m Model) SDs() []float64 {
+	n := len(m.Mean)
+	rowSums := make([]float64, n)
+	total := 0.0
+	for i, row := range m.Cov {
+		for _, c := range row {
+			rowSums[i] += c
 		}
+		total += rowSums[i]
 	}
-	return math.Sqrt(math.Max(m.Cov[i][i]-2*row/n+all/(n*n), 0))
+	sds := make([]float64, n)
+	fn := float64(n)
+	for i := range sds {
+		sds[i] = math.Sqrt(math.Max(m.Cov[i][i]-2*rowSums[i]/fn+total/(fn*fn), 0))
+	}
+	return sds
 }
 
 // diffVar is the posterior variance of θi-θj.
@@ -240,38 +286,47 @@ type Pair struct{ A, B int }
 // filters candidates (nil allows every pair); rnd (in [0,1), nil for none) picks among pairs
 // within 5% of the best so the questions vary. ok is false when no pair is allowed.
 func (m Model) Next(asked map[Pair]int, allowed func(i, j int) bool, rnd func() float64) (Pair, bool) {
-	type scored struct {
-		p    Pair
-		gain float64
-	}
-	var all []scored
-	best := 0.0
 	n := len(m.Mean)
+	gain := func(i, j int) float64 {
+		v := m.diffVar(i, j)
+		w := info((m.Mean[i]-m.Mean[j])/2, m.Nu)
+		return w * v * v / (1 + w*v) / float64(1+asked[Pair{i, j}]+asked[Pair{j, i}])
+	}
+	best, found := 0.0, false
 	for i := range n {
 		for j := i + 1; j < n; j++ {
-			if allowed != nil && !allowed(i, j) {
-				continue
+			if allowed == nil || allowed(i, j) {
+				best, found = math.Max(best, gain(i, j)), true
 			}
-			v := m.diffVar(i, j)
-			w := info((m.Mean[i]-m.Mean[j])/2, m.Nu)
-			gain := w * v * v / (1 + w*v) / float64(1+asked[Pair{i, j}]+asked[Pair{j, i}])
-			all = append(all, scored{Pair{i, j}, gain})
-			best = math.Max(best, gain)
 		}
 	}
-	if len(all) == 0 {
+	if !found {
 		return Pair{}, false
 	}
-	var near []Pair
-	for _, s := range all {
-		if s.gain >= best*0.95 {
-			near = append(near, s.p)
+	isNear := func(i, j int) bool { return (allowed == nil || allowed(i, j)) && gain(i, j) >= best*0.95 }
+	count := 0
+	for i := range n {
+		for j := i + 1; j < n; j++ {
+			if isNear(i, j) {
+				count++
+			}
 		}
 	}
-	if rnd == nil {
-		return near[0], true
+	pick := 0
+	if rnd != nil {
+		pick = min(int(rnd()*float64(count)), count-1)
 	}
-	return near[min(int(rnd()*float64(len(near))), len(near)-1)], true
+	for i := range n {
+		for j := i + 1; j < n; j++ {
+			if isNear(i, j) {
+				if pick == 0 {
+					return Pair{i, j}, true
+				}
+				pick--
+			}
+		}
+	}
+	panic("unreachable")
 }
 
 // cholesky factors a symmetric positive definite a as L·Lᵀ.

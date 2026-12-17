@@ -52,25 +52,23 @@ func PlaceItem(ctx context.Context, id uint, skip []uint) (*Placement, error) {
 	if err != nil {
 		return nil, err
 	}
-	me := f.index[id]
+	item := f.index[id]
 
-	var without []ranking.Comparison
-	net := map[int]int{}
+	var withoutItem []ranking.Comparison
+	balance := map[int]int{}
 	for _, c := range f.cs {
-		switch me {
+		switch item {
 		case c.A:
-			net[c.B] += outcomeFor(c.Outcome, true)
+			balance[c.B] += preference(c.Outcome, true)
 		case c.B:
-			net[c.A] += outcomeFor(c.Outcome, false)
+			balance[c.A] += preference(c.Outcome, false)
 		default:
-			without = append(without, c)
+			withoutItem = append(withoutItem, c)
 		}
 	}
-	before := ranking.Fit(len(f.entries), without)
-	ranked := make([]bool, len(f.entries))
-	anyRanked := false
-	for _, c := range without {
-		ranked[c.A], ranked[c.B], anyRanked = true, true, true
+	isRanked := make([]bool, len(f.entries))
+	for _, c := range withoutItem {
+		isRanked[c.A], isRanked[c.B] = true, true
 	}
 	skipped := map[int]bool{}
 	for _, s := range skip {
@@ -78,73 +76,79 @@ func PlaceItem(ctx context.Context, id uint, skip []uint) (*Placement, error) {
 			skipped[k] = true
 		}
 	}
-	var others []int
-	if anyRanked {
-		for _, k := range before.Order(without) {
-			if k != me && ranked[k] {
-				others = append(others, k)
+	var ranked []int
+	if len(withoutItem) > 0 {
+		for _, k := range ranking.Fit(len(f.entries), withoutItem).Order(withoutItem) {
+			if k != item && isRanked[k] {
+				ranked = append(ranked, k)
 			}
 		}
-	} else if k, ok := f.starter(me, net, skipped); ok {
-		others = []int{k}
+	} else if k, ok := f.starter(item, balance, skipped); ok {
+		ranked = []int{k}
 	}
 
-	p := ranking.Place(others, net, skipped)
-	out := &Placement{Item: f.entries[me], Best: p.Lo + 1, Worst: p.Hi + 1, Of: len(others) + 1, Answers: f.counts()[me]}
-	if p.Next >= 0 {
-		out.Opponent = &f.entries[p.Next]
-		return out, nil
-	}
-	if out.Answers == 0 {
-		return out, nil
-	}
 	counts := f.counts()
+	placement := ranking.Place(ranked, balance, skipped)
+	result := &Placement{
+		Item:    f.entries[item],
+		Best:    placement.BestSlot + 1,
+		Worst:   placement.WorstSlot + 1,
+		Of:      len(ranked) + 1,
+		Answers: counts[item],
+	}
+	if placement.Opponent >= 0 {
+		result.Opponent = &f.entries[placement.Opponent]
+		return result, nil
+	}
+	if result.Answers == 0 {
+		return result, nil
+	}
 	var order []int
 	for _, k := range f.model.Order(f.cs) {
 		if counts[k] > 0 {
 			order = append(order, k)
 		}
 	}
-	for r, k := range order {
-		if k != me {
+	for rank, k := range order {
+		if k != item {
 			continue
 		}
-		out.Rank = r + 1
-		if r > 0 {
-			out.Above = &f.entries[order[r-1]]
+		result.Rank = rank + 1
+		if rank > 0 {
+			result.Above = &f.entries[order[rank-1]]
 		}
-		if r+1 < len(order) {
-			out.Below = &f.entries[order[r+1]]
+		if rank+1 < len(order) {
+			result.Below = &f.entries[order[rank+1]]
 		}
 	}
-	return out, nil
+	return result, nil
 }
 
-// outcomeFor is +1 when the save on side A (mine true) or B was preferred, -1 when the other
-// one was, 0 for a tie.
-func outcomeFor(o ranking.Outcome, mine bool) int {
-	d := 0
+// preference is +1 when the item was preferred, -1 when the other save was, 0 for a tie.
+func preference(o ranking.Outcome, itemOnLeft bool) int {
+	net := 0
 	switch o {
 	case ranking.Left:
-		d = 1
+		net = 1
 	case ranking.Right:
-		d = -1
+		net = -1
 	}
-	if !mine {
-		d = -d
+	if !itemOnLeft {
+		net = -net
 	}
-	return d
+	return net
 }
 
 // starter is who to ask about first when nothing of the type is ranked yet: the save already
-// answered against me if there is one, else the most recently finished other save not skipped.
-func (f *fitted) starter(me int, net map[int]int, skipped map[int]bool) (int, bool) {
-	for k := range net {
+// answered against the item if there is one, else the most recently finished other save not
+// skipped.
+func (f *fitted) starter(item int, balance map[int]int, skipped map[int]bool) (int, bool) {
+	for k := range balance {
 		return k, true
 	}
 	pick := -1
 	for k, e := range f.entries {
-		if k != me && !skipped[k] && (pick < 0 || recentFirst(e, f.entries[pick]) < 0) {
+		if k != item && !skipped[k] && (pick < 0 || recentFirst(e, f.entries[pick]) < 0) {
 			pick = k
 		}
 	}

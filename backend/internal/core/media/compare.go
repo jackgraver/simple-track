@@ -182,13 +182,14 @@ func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 	}
 	slices.SortStableFunc(unplaced, recentFirst)
 	tiers := f.model.Tiers(order)
+	sds := f.model.SDs()
 	items := make([]RankedEntry, len(order))
 	for k, i := range order {
 		items[k] = RankedEntry{
 			Entry:       f.entries[i],
 			Rank:        k + 1,
 			Score:       f.model.Mean[i],
-			SD:          f.model.SD(i),
+			SD:          sds[i],
 			Tier:        tiers[k],
 			Comparisons: counts[i],
 		}
