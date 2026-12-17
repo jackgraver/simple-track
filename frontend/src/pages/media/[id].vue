@@ -290,7 +290,7 @@ async function save() {
             }
             await updateMut.mutateAsync({ id: itemId.value, payload: personalPayload() });
             toast.push("Saved", "success");
-            await router.push({ name: "media" });
+            await leave();
         }
     } catch {
         // The mutation helper already toasted the error; the form keeps its inputs.
@@ -320,6 +320,13 @@ function quickStatus(status: MediaStatus) {
     );
 }
 
+/** Back to where the item was opened from (the dashboard or the Library), or the dashboard. */
+async function leave() {
+    const back: unknown = window.history.state?.back;
+    if (typeof back === "string" && back.startsWith("/media") && !back.startsWith("/media/new")) router.back();
+    else await router.push({ name: "media" });
+}
+
 async function remove() {
     const ok = await confirm({
         title: "Remove from your list?",
@@ -331,7 +338,7 @@ async function remove() {
     try {
         await deleteMut.mutateAsync(itemId.value);
         toast.push("Removed", "success");
-        await router.push({ name: "media" });
+        await leave();
     } catch {
         // Toasted by the mutation helper.
     }
@@ -500,7 +507,7 @@ async function remove() {
                     <Button v-if="!isNew" variant="danger" :loading="isDeleting" @click="remove">Remove from my list</Button>
                     <span v-else />
                     <div class="flex flex-col gap-2 lg:flex-row">
-                        <Button :to="{ name: 'media' }">Back</Button>
+                        <Button @click="leave">Back</Button>
                         <Button type="submit" variant="primary" :loading="isSaving" :disabled="!form.title.trim()">
                             {{ isNew ? "Add" : "Save" }}
                         </Button>
