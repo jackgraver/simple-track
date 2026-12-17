@@ -555,6 +555,10 @@ func seedMedia(tx *gorm.DB, owner uint) error {
 		{mediam.MediaItem{Type: mediatype.Movie, Title: "Dune: Part Two", CoverURL: cover("9780441172719"), Author: "Denis Villeneuve", ReleaseYear: year(2024), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned, Priority: rank(2)}},
 		{mediam.MediaItem{Type: mediatype.Book, Title: "The Left Hand of Darkness", CoverURL: cover("9780441478125"), Author: "Ursula K. Le Guin", ReleaseYear: year(1969), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned, Priority: rank(3)}},
 		{mediam.MediaItem{Type: mediatype.Game, Title: "Outer Wilds", CoverURL: cover("9780553418026"), Author: "Mobius Digital", ReleaseYear: year(2019), Genres: "Adventure"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned, Priority: rank(4)}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "Heat", Author: "Michael Mann", ReleaseYear: year(1995), Genres: "Crime"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(4.5)}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "Arrival", Author: "Denis Villeneuve", ReleaseYear: year(2016), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(4)}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "Mad Max: Fury Road", Author: "George Miller", ReleaseYear: year(2015), Genres: "Action"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(4.5)}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "The Thing", Author: "John Carpenter", ReleaseYear: year(1982), Genres: "Horror"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(3.5)}},
 		{mediam.MediaItem{Type: mediatype.Album, Title: "In Rainbows", CoverURL: cover("0000000000"), Author: "Radiohead", ReleaseYear: year(2007), Genres: "Rock"}, mediam.UserMedia{Status: mediam.MediaStatusDropped}},
 	}
 	for _, r := range rows {

@@ -4,6 +4,9 @@ import { STALE } from "~/api/queryClient";
 import type { MediaItem, MediaListParams, MediaType } from "./types";
 import {
     getMedia,
+    getMediaRanking,
+    getNextComparison,
+    listComparisons,
     getMediaStats,
     listMedia,
     lookupMedia,
@@ -25,6 +28,12 @@ export const mediaQueries = {
         queryOptions({
             queryKey: mediaKeys.stats,
             queryFn: getMediaStats,
+            staleTime: STALE.default,
+        }),
+    ranking: (type: MediaType) =>
+        queryOptions({
+            queryKey: mediaKeys.ranking(type),
+            queryFn: () => getMediaRanking(type),
             staleTime: STALE.default,
         }),
     lookup: (type: MediaType, q: string) =>
@@ -93,5 +102,33 @@ export function useCatalogSearch(q: MaybeRefOrGetter<string>, type: MaybeRefOrGe
         text: q,
         minLength: 2,
         fetch: (query, signal) => searchCatalog(query, toValue(type), signal),
+    });
+}
+
+export function useMediaRanking(type: MaybeRefOrGetter<MediaType>) {
+    return useQuery({
+        queryKey: computed(() => mediaKeys.ranking(toValue(type))),
+        queryFn: () => getMediaRanking(toValue(type)),
+        staleTime: STALE.default,
+        placeholderData: (previous) => previous,
+    });
+}
+
+/** Always fetched fresh: the pick depends on every answer so far. */
+export function useNextComparison(type: MaybeRefOrGetter<MediaType>, skip: MaybeRefOrGetter<[number, number][]>) {
+    return useQuery({
+        queryKey: computed(() => mediaKeys.nextPair(toValue(type), toValue(skip))),
+        queryFn: () => getNextComparison(toValue(type), toValue(skip)),
+        staleTime: 0,
+        gcTime: 0,
+    });
+}
+
+export function useMediaComparisons(type: MaybeRefOrGetter<MediaType>) {
+    return useQuery({
+        queryKey: computed(() => mediaKeys.comparisons(toValue(type))),
+        queryFn: () => listComparisons(toValue(type)),
+        staleTime: STALE.default,
+        placeholderData: (previous) => previous,
     });
 }

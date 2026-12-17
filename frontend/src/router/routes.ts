@@ -249,6 +249,12 @@ export const appRoutes: RouteRecordRaw[] = [
         meta: { breadcrumb: "Add media" },
     },
     {
+        path: "/media/rank",
+        name: "media-rank",
+        component: () => import("~/pages/media/rank/index.vue"),
+        meta: { breadcrumb: "Rank" },
+    },
+    {
         path: "/media/:id(\\d+)",
         name: "media-detail",
         component: () => import("~/pages/media/[id].vue"),

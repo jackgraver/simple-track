@@ -14,6 +14,11 @@ export const mediaKeys = {
     catalog: (type?: MediaType) => ["media", "catalog", type ?? ""] as const,
     lookup: (type: MediaType, q: string) => ["media", "lookup", type, q] as const,
     lookupDetails: (source: string, id: string) => ["media", "lookup-details", source, id] as const,
+    /** Prefix of everything derived from comparisons (rankings, next pairs, history). */
+    preferences: ["media", "preferences"] as const,
+    ranking: (type: MediaType) => ["media", "preferences", "ranking", type] as const,
+    nextPair: (type: MediaType, skip: [number, number][]) => ["media", "preferences", "next", type, skip] as const,
+    comparisons: (type: MediaType) => ["media", "preferences", "history", type] as const,
 };
 
 export const mediaMutationKeys = {
@@ -24,4 +29,7 @@ export const mediaMutationKeys = {
     reorderPlanned: ["media", "mutation", "reorder-planned"] as const,
     saveCatalog: ["media", "mutation", "save-catalog"] as const,
     updateCatalog: ["media", "mutation", "update-catalog"] as const,
+    compare: ["media", "mutation", "compare"] as const,
+    updateComparison: ["media", "mutation", "update-comparison"] as const,
+    deleteComparison: ["media", "mutation", "delete-comparison"] as const,
 };

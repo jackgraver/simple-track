@@ -132,3 +132,33 @@ export type LookupResult = {
     cover_url: string;
     length: number | null;
 };
+
+export type ComparisonOutcome = "left" | "right" | "tie";
+
+export type ComparisonSide = { id: number; title: string; cover_url: string; type: MediaType };
+
+export type MediaComparison = {
+    id: number;
+    created_at: string;
+    outcome: ComparisonOutcome;
+    left: ComparisonSide;
+    right: ComparisonSide;
+};
+
+export type ComparisonInput = { left_id: number; right_id: number; outcome: ComparisonOutcome };
+
+/** score is the fitted log-strength (0 = the average item), sd its uncertainty, tier 0 = top. */
+export type RankedMediaItem = MediaItem & {
+    rank: number;
+    score: number;
+    sd: number;
+    tier: number;
+    comparisons: number;
+};
+
+export type MediaRanking = {
+    type: MediaType;
+    items: RankedMediaItem[];
+    comparisons: number;
+    tie_rate: number;
+};

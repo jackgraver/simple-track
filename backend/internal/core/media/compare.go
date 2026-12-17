@@ -14,10 +14,6 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Pairwise preferences (simple-track-26). The answers in media_comparisons are the source of
-// truth; a ranking is fitted from them on every read (package ranking), never stored. Only
-// completed saves take part, and only against saves of the same type.
-
 type ComparisonOutcome string
 
 const (

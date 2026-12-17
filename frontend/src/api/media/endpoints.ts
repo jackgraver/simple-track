@@ -1,6 +1,10 @@
 import { api } from "~/api/client";
 import type {
     CatalogEntry,
+    ComparisonInput,
+    ComparisonOutcome,
+    MediaComparison,
+    MediaRanking,
     LookupResult,
     MediaCatalogInput,
     MediaInput,
@@ -83,4 +87,36 @@ export async function lookupMediaDetails(source: string, id: string) {
         { params: { source, id } },
     );
     return response.data.result;
+}
+
+export async function getMediaRanking(type: MediaType) {
+    const response = await api.get<{ ranking: MediaRanking }>("/media/ranking", { params: { type } });
+    return response.data.ranking;
+}
+
+/** The most informative pair to ask about next, or null. skip: save id pairs not to ask now. */
+export async function getNextComparison(type: MediaType, skip: [number, number][]) {
+    const response = await api.get<{ pair: [MediaItem, MediaItem] | null }>("/media/compare/next", {
+        params: { type, skip: skip.map(([a, b]) => `${a}-${b}`).join(",") || undefined },
+    });
+    return response.data.pair;
+}
+
+export async function listComparisons(type: MediaType) {
+    const response = await api.get<{ items: MediaComparison[] }>("/media/comparisons", { params: { type } });
+    return response.data.items;
+}
+
+export async function createComparison(payload: ComparisonInput) {
+    const response = await api.post<{ item: MediaComparison }>("/media/comparisons", payload);
+    return response.data.item;
+}
+
+export async function updateComparison(id: number, outcome: ComparisonOutcome) {
+    const response = await api.patch<{ item: MediaComparison }>(`/media/comparisons/${id}`, { outcome });
+    return response.data.item;
+}
+
+export async function deleteComparison(id: number) {
+    await api.delete(`/media/comparisons/${id}`);
 }

@@ -141,6 +141,7 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
             <template v-else>Things you've watched, read and played</template>
         </template>
         <template #actions>
+            <Button :to="{ name: 'media-rank' }">Rank</Button>
             <Button
                 variant="primary"
                 :to="{ name: 'media-new', query: status === 'planned' ? { status: 'planned' } : undefined }"
