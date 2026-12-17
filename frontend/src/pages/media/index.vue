@@ -21,6 +21,8 @@ import DetailPanel from "./DetailPanel.vue";
 import FavouritesCard from "./FavouritesCard.vue";
 import FindOrAdd from "./FindOrAdd.vue";
 import LibraryBar from "./LibraryBar.vue";
+import AddMediaOverlay from "./add/AddMediaOverlay.vue";
+import { addQuery } from "./add/addQuery";
 import MediaCard from "./MediaCard.vue";
 import NowCard from "./NowCard.vue";
 import YearCard from "./YearCard.vue";
@@ -87,7 +89,7 @@ const upNextHint = computed(() =>
         <template #meta>{{ meta }}</template>
         <template #actions>
             <FindOrAdd v-if="isDesktop" :link-to="linkTo" />
-            <Button variant="primary" :to="{ name: 'media-new' }">Add</Button>
+            <Button variant="primary" :to="{ name: 'media', query: addQuery() }">Add</Button>
         </template>
 
         <FindOrAdd v-if="!isDesktop" :link-to="linkTo" />
@@ -102,7 +104,7 @@ const upNextHint = computed(() =>
             </div>
         </template>
         <EmptyState v-else-if="isEmpty" title="Nothing here yet" description="Add something you've watched, read or played, or something you want to.">
-            <template #action><Button variant="primary" :to="{ name: 'media-new' }">Add something</Button></template>
+            <template #action><Button variant="primary" :to="{ name: 'media', query: addQuery() }">Add something</Button></template>
         </EmptyState>
         <div v-else class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-8">
             <div class="flex min-w-0 flex-col gap-8">
@@ -213,5 +215,6 @@ const upNextHint = computed(() =>
                 </template>
             </aside>
         </div>
+        <AddMediaOverlay />
     </Page>
 </template>

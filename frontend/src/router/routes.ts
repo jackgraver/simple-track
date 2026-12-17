@@ -7,6 +7,7 @@ import { trackingQueries } from "~/api/tracking/queries";
 import { ROLLING_YEAR_ACTIVITY, workoutQueries } from "~/api/workout/queries";
 import { offsetToDate } from "~/api/workout/dates";
 import { parseDietDayOffsetQuery } from "~/utils/dateUtil";
+import { addQuery } from "~/pages/media/add/addQuery";
 import type { RouteQueries } from "./prefetch";
 
 declare module "vue-router" {
@@ -257,8 +258,7 @@ export const appRoutes: RouteRecordRaw[] = [
     {
         path: "/media/new",
         name: "media-new",
-        component: () => import("~/pages/media/[id].vue"),
-        meta: { breadcrumb: "Add media" },
+        redirect: (to) => ({ name: "media", query: addQuery(to.query.status, to.query.type) }),
     },
     {
         path: "/media/:id(\\d+)",

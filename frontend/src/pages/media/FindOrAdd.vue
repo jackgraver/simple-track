@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
-import { useRouter, type RouteLocationRaw } from "vue-router";
+import { useRoute, useRouter, type RouteLocationRaw } from "vue-router";
 import type { MediaItem } from "~/api/media/types";
 import { useCatalogSearch, useMediaSearch } from "~/api/media/queries";
 import { useSaveCatalogItem } from "~/api/media/mutations";
 import { toast } from "~/composables/toast/useToast";
 import { Combobox, type ComboboxOption } from "~/shared/ui";
+import { addQuery } from "./add/addQuery";
 import { MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "./labels";
 
 const props = defineProps<{ linkTo: (item: MediaItem) => RouteLocationRaw }>();
 
+const route = useRoute();
 const router = useRouter();
 const saveCatalog = useSaveCatalogItem();
 const SHOWN = 5;
@@ -53,7 +55,7 @@ async function pick(option: ComboboxOption) {
             // Toasted by the mutation helper.
         }
     } else {
-        await router.push({ name: "media-new", query: { title: term.value.trim(), status: "planned" } });
+        await router.push({ query: { ...route.query, ...addQuery("planned", undefined, term.value) } });
     }
 }
 

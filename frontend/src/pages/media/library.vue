@@ -21,6 +21,8 @@ import {
     SortableItem,
     useDelayedFlag,
 } from "~/shared/ui";
+import AddMediaOverlay from "./add/AddMediaOverlay.vue";
+import { addQuery } from "./add/addQuery";
 import DetailPanel from "./DetailPanel.vue";
 import MediaCard from "./MediaCard.vue";
 import { archiveCount, PLANNED_QUEUE } from "./domain/dashboard";
@@ -112,7 +114,7 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
     <Page title="Library" class="pb-above-tabbar lg:pb-8">
         <template #meta><router-link :to="{ name: 'media' }">Back to Media</router-link></template>
         <template #actions>
-            <Button variant="primary" :to="{ name: 'media-new', query: view === 'planned' ? { status: 'planned' } : undefined }">Add</Button>
+            <Button variant="primary" :to="{ query: { ...route.query, ...addQuery(view === 'planned' ? 'planned' : undefined) } }">Add</Button>
         </template>
 
         <div class="flex flex-col gap-4 lg:grid lg:items-start lg:gap-8" :class="selectedId !== null ? 'lg:grid-cols-[11rem_minmax(0,1fr)_22.5rem]' : 'lg:grid-cols-[11rem_minmax(0,1fr)]'">
@@ -165,7 +167,7 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                     :description="params.q || type ? 'Try another search or clear the filters.' : 'Add something you\'ve watched, read or played.'"
                 >
                     <template v-if="!params.q && !type" #action>
-                        <Button variant="primary" :to="{ name: 'media-new' }">Add something</Button>
+                        <Button variant="primary" :to="{ query: { ...route.query, ...addQuery() } }">Add something</Button>
                     </template>
                 </EmptyState>
                 <Sortable v-else @reorder="onDragReorder">
@@ -209,5 +211,6 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                 <DetailPanel :id="selectedId" :key="selectedId" :planned="plannedQuery.data.value ?? []" @close="close" />
             </aside>
         </div>
+        <AddMediaOverlay />
     </Page>
 </template>

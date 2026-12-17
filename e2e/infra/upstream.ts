@@ -60,6 +60,10 @@ export class Upstream {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(body));
     };
+    // Searching every type at once also asks Open Library and iTunes: they have no catalogue here.
+    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    if (req.method === 'GET' && path === '/openlibrary/search.json') return json(200, { docs: [] });
+    if (req.method === 'GET' && path === '/itunes/search') return json(200, { results: [] });
     if (req.method !== 'POST' || req.url !== '/anilist') return json(404, { error: 'not faked' });
     const body = JSON.parse(raw);
     this.requests.push({ source: 'anilist', body });

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"be-simpletracker/internal/core/media/mediatype"
@@ -234,4 +235,51 @@ func TestRedact(t *testing.T) {
 	if strings.Contains(out, "abc") || strings.Contains(out, "t2") || !strings.Contains(out, "query=q") {
 		t.Errorf("bad redaction: %s", out)
 	}
+}
+
+func TestSearchAllTagsTypesAndReportsFailedSources(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		switch r.URL.Path {
+		case "/graphql":
+			io.WriteString(w, `{"data":{"Page":{"media":[{"id":1,"title":{"romaji":"Dune"}}]}}}`)
+		case "/search":
+			io.WriteString(w, `{"results":[{"collectionId":7,"collectionName":"Dune OST"}]}`)
+		default: // Open Library is down
+			http.Error(w, "boom", http.StatusInternalServerError)
+		}
+	}))
+	defer srv.Close()
+	s := testService("", srv.URL) // no TMDB key: movie and TV are skipped, not failed
+
+	results, failed := s.SearchAll(context.Background(), "dune")
+
+	var types []mediatype.Type
+	for _, r := range results {
+		types = append(types, r.Type)
+	}
+	want := []mediatype.Type{mediatype.Anime, mediatype.Comic, mediatype.Album, mediatype.Podcast}
+	if strings.Join(toStrings(types), ",") != strings.Join(toStrings(want), ",") {
+		t.Fatalf("result types = %v, want %v", types, want)
+	}
+	if len(failed) != 1 || failed[0].Type != mediatype.Book || !errors.Is(failed[0].Err, ErrUpstream) {
+		t.Fatalf("failed = %+v, want only book", failed)
+	}
+	for _, p := range paths {
+		if strings.HasPrefix(p, "/3/") {
+			t.Fatalf("TMDB was called without a key: %v", paths)
+		}
+	}
+}
+
+func toStrings(ts []mediatype.Type) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = string(t)
+	}
+	return out
 }

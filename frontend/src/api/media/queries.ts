@@ -1,11 +1,12 @@
 import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { STALE } from "~/api/queryClient";
-import type { MediaItem, MediaListParams, MediaType } from "./types";
+import type { LookupSearch, MediaItem, MediaListParams, MediaType } from "./types";
 import {
     getMedia,
     getMediaStats,
     listMedia,
+    lookupAllMedia,
     lookupMedia,
     lookupMediaDetails,
     searchCatalog,
@@ -104,5 +105,27 @@ export function useMediaSearch(q: MaybeRefOrGetter<string>, limit: number) {
         text: q,
         minLength: 2,
         fetch: (query, signal) => searchMedia(searchParams({ q: query, limit }), signal),
+    });
+}
+
+/** Online lookup (TMDB, Open Library, ...) as you type: slower and rate-limited upstream, so a longer debounce and 3 characters. */
+export function useLookupSearch(
+    q: MaybeRefOrGetter<string>,
+    type: MaybeRefOrGetter<MediaType | "all">,
+    enabled: MaybeRefOrGetter<boolean>,
+) {
+    return useServerSearch<LookupSearch>({
+        key: () => mediaKeys.lookupSearch(toValue(type)),
+        text: q,
+        enabled,
+        minLength: 3,
+        debounceMs: 350,
+        staleTime: STALE.default,
+        fetch: async (query, signal) => {
+            const t = toValue(type);
+            if (t === "all") return lookupAllMedia(query, signal);
+            const results = await lookupMedia(t, query, signal);
+            return { results: results.map((r) => ({ ...r, type: t })), failed: [] };
+        },
     });
 }

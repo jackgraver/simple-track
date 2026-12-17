@@ -127,6 +127,8 @@ export type MediaStats = {
 };
 
 export type LookupResult = {
+    /** Set on search results; details leave it out. */
+    type?: MediaType;
     source: string;
     external_id: string;
     title: string;
@@ -137,3 +139,6 @@ export type LookupResult = {
     cover_url: string;
     length: number | null;
 };
+
+/** An online search: the matches, and the types whose source failed (only when searching every type). */
+export type LookupSearch = { results: LookupResult[]; failed: MediaType[] };

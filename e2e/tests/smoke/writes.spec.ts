@@ -43,12 +43,14 @@ test('finances: add an account', { tag: ['@smoke', '@finances'] }, async ({ page
 });
 
 test('media: add an item', { tag: ['@smoke', '@media'] }, async ({ page }) => {
-  await page.goto('/media/new');
-  await page.getByLabel('Title').fill('Smoke Movie');
+  await page.goto('/media?add');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /Add by hand/ }).click();
+  await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill('Smoke Movie');
   const done = saved(page, 'POST', /\/media$/);
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add to Want to' }).click();
   await done;
-  await page.goto('/media');
+  await expect(dialog).toBeHidden();
   await expect(page.getByText('Smoke Movie').first()).toBeVisible();
 });
 
