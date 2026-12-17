@@ -5,6 +5,7 @@ export type MediaQuickFields = {
     status?: MediaStatus;
     favorite?: boolean;
     rating?: number | null;
+    progress?: number | null;
 };
 
 /** The item with `fields` applied. Only keys present in `fields` change. */
@@ -40,4 +41,16 @@ export function replaceInList(list: MediaItem[], item: MediaItem): MediaItem[] {
 
 function definedOnly(fields: MediaQuickFields): MediaQuickFields {
     return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+}
+
+/**
+ * `ids` in their new order, put back into the slots they held in `list`; every other row keeps its
+ * place. The server does the same with a subset reorder.
+ */
+export function reorderSlots(list: MediaItem[], ids: number[]): MediaItem[] {
+    const byId = new Map(list.map((it) => [it.ID, it]));
+    const moved = ids.map((id) => byId.get(id)).filter((it): it is MediaItem => it !== undefined);
+    const movedIds = new Set(moved.map((it) => it.ID));
+    let next = 0;
+    return list.map((it) => (movedIds.has(it.ID) ? moved[next++]! : it));
 }

@@ -13,7 +13,7 @@ import {
     type MediaStatus,
     type MediaType,
 } from "~/api/media/types";
-import { LOOKUP_SOURCE_LABELS, LOOKUP_TYPES, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "./labels";
+import { LENGTH_UNITS, LOOKUP_SOURCE_LABELS, LOOKUP_TYPES, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "./labels";
 import { mediaQueries, useCatalogSearch, useMediaItem } from "~/api/media/queries";
 import {
     useCreateMedia,
@@ -75,24 +75,12 @@ const isSaving = computed(() => createMut.isPending.value || updateMut.isPending
 const isDeleting = computed(() => deleteMut.isPending.value);
 const showSkeleton = useDelayedFlag(isLoading);
 
-const LENGTH_UNITS: Record<MediaType, string> = {
-    movie: "minutes",
-    tv: "episodes",
-    book: "pages",
-    game: "hours",
-    anime: "episodes",
-    comic: "issues",
-    album: "tracks",
-    podcast: "episodes",
-    other: "units",
-};
-
 // v-model on <input type="number"> stores a number once edited, "" when cleared.
 type NumberField = string | number;
 
 const form = reactive({
     type: "movie" as MediaType,
-    title: "",
+    title: typeof route.query.title === "string" ? route.query.title : "",
     creator: "",
     release_year: "" as NumberField,
     genres: "",

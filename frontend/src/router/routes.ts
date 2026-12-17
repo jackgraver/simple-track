@@ -238,9 +238,21 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/media/index.vue"),
         meta: {
             breadcrumb: "Media",
+            fill: true,
             // Same default filters as the page, so the keys match.
-            queries: () => [mediaQueries.list({ sort: "updated" }), mediaQueries.stats()],
+            queries: () => [
+                mediaQueries.stats(),
+                mediaQueries.list({ status: "in_progress", sort: "updated" }),
+                mediaQueries.list({ status: "planned", sort: "priority" }),
+                mediaQueries.list({ status: "completed", sort: "finished" }),
+            ],
         },
+    },
+    {
+        path: "/media/library",
+        name: "media-library",
+        component: () => import("~/pages/media/library.vue"),
+        meta: { breadcrumb: "Library", fill: true },
     },
     {
         path: "/media/new",
