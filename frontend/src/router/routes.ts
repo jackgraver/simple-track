@@ -249,7 +249,7 @@ export const appRoutes: RouteRecordRaw[] = [
         },
     },
     {
-        // The Library is /media's browse mode now; old links and bookmarks land on the same view.
+        // Old Library links and bookmarks land on the same view in /media's browse mode.
         path: "/media/library",
         redirect: (to) => ({ name: "media", query: { ...to.query, view: typeof to.query.view === "string" ? to.query.view : "all" } }),
     },
