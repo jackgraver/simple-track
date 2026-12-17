@@ -30,7 +30,7 @@ import NowCard from "./NowCard.vue";
 import YearCard from "./YearCard.vue";
 import { nextInType, PLANNED_QUEUE, shortDate, upNextChips, upNextQueue } from "./domain/dashboard";
 import { MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
-import { type BrowseState, browseQuery, libraryParams, loadUpNextType, readBrowse, saveUpNextType, sortForView } from "./listState";
+import { type BrowseState, browseCount, browseQuery, libraryParams, loadUpNextType, readBrowse, saveUpNextType, sortForView } from "./listState";
 import { useMediaActions } from "./useMediaActions";
 import { useMediaSelection } from "./useMediaSelection";
 import { useRankedReorder } from "./useRankedReorder";
@@ -114,6 +114,10 @@ const isEmpty = computed(() => stats.value?.total === 0);
 const firstLoad = computed(() => statsQuery.isPending.value || nowQuery.isPending.value || plannedQuery.isPending.value);
 const showSkeleton = useDelayedFlag(firstLoad);
 const meta = computed(() => {
+    if (browsing.value) {
+        const n = listQuery.data.value?.length;
+        return n === undefined ? "" : browseCount(n, browseView.value, searchQ.value !== "");
+    }
     const s = stats.value;
     if (!s) return "Things you've watched, read and played";
     return [`${s.completed_this_year} finished in ${now.getFullYear()}`, s.average_rating != null && `avg ★ ${s.average_rating.toFixed(1)}`]
@@ -129,7 +133,7 @@ const upNextHint = computed(() =>
 
 <template>
     <Page title="Media" class="pb-above-tabbar lg:flex-1 lg:pb-8">
-        <template #meta>{{ meta }}</template>
+        <template #meta><span aria-live="polite">{{ meta }}</span></template>
         <template #actions>
             <SearchBox v-if="isDesktop" v-model="search" />
             <Button variant="primary" :to="{ name: 'media', query: addQuery() }">Add</Button>
