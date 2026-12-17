@@ -65,7 +65,7 @@ const dates = computed(() => {
 </script>
 
 <template>
-    <Card as="section" aria-label="Selected item" class="flex flex-col gap-4 lg:min-h-full">
+    <Card as="section" aria-label="Selected item" class="flex flex-col gap-4">
         <div class="flex items-center justify-between gap-2">
             <p class="m-0 truncate text-xs font-semibold tracking-wide text-fg-muted uppercase">{{ overline }}</p>
             <div class="flex items-center gap-1">

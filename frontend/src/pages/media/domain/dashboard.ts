@@ -47,10 +47,10 @@ const STEPS: Partial<Record<MediaType, { amount: number; label: string }>> = {
     tv: { amount: 1, label: "+1 ep" },
     anime: { amount: 1, label: "+1 ep" },
     podcast: { amount: 1, label: "+1 ep" },
-    book: { amount: 10, label: "+10 pages" },
-    comic: { amount: 1, label: "+1 issue" },
+    book: { amount: 10, label: "+10 pg" },
+    comic: { amount: 1, label: "+1" },
     game: { amount: 1, label: "+1 h" },
-    album: { amount: 1, label: "+1 track" },
+    album: { amount: 1, label: "+1" },
     other: { amount: 1, label: "+1" },
 };
 

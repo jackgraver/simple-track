@@ -9,9 +9,10 @@ import {
     lookupMedia,
     lookupMediaDetails,
     searchCatalog,
+    searchMedia,
 } from "./endpoints";
 import { mediaKeys } from "./keys";
-import { useServerSearch } from "~/composables/useServerSearch";
+import { searchParams, useServerSearch } from "~/composables/useServerSearch";
 
 /** Single source for hooks and route prefetch. */
 export const mediaQueries = {
@@ -93,5 +94,15 @@ export function useCatalogSearch(q: MaybeRefOrGetter<string>, type: MaybeRefOrGe
         text: q,
         minLength: 2,
         fetch: (query, signal) => searchCatalog(query, toValue(type), signal),
+    });
+}
+
+/** Search your own saves (server-ranked, top `limit`). Off until 2 characters; debounced like every picker. */
+export function useMediaSearch(q: MaybeRefOrGetter<string>, limit: number) {
+    return useServerSearch({
+        key: () => mediaKeys.search,
+        text: q,
+        minLength: 2,
+        fetch: (query, signal) => searchMedia(searchParams({ q: query, limit }), signal),
     });
 }

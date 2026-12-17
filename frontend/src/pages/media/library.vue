@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, TransitionGroup, watch } from "vue";
+import { computed, ref, TransitionGroup, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Ellipsis, GripVertical, SlidersHorizontal } from "lucide-vue-next";
 import { MEDIA_TYPES, type MediaItem, type MediaType } from "~/api/media/types";
 import { useMediaList, useMediaStats } from "~/api/media/queries";
+import { useDebouncedSearchText } from "~/composables/useServerSearch";
 import {
     Button,
     EmptyState,
@@ -53,13 +54,8 @@ watch(view, (v) => {
     }
 });
 
-const debouncedSearch = ref(initial.search);
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-watch(search, (value) => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => (debouncedSearch.value = value), 250);
-});
-onBeforeUnmount(() => clearTimeout(searchTimer));
+// The server ranks the matches (search package); the client only debounces.
+const debouncedSearch = useDebouncedSearchText(search);
 
 const params = computed(() => libraryParams({ view: view.value, type: type.value, sort: sort.value }, debouncedSearch.value));
 const listQuery = useMediaList(params);
@@ -113,14 +109,14 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
 </script>
 
 <template>
-    <Page title="Library" class="pb-above-tabbar lg:min-h-0 lg:flex-1 lg:pb-0">
+    <Page title="Library" class="pb-above-tabbar lg:pb-8">
         <template #meta><router-link :to="{ name: 'media' }">Back to Media</router-link></template>
         <template #actions>
             <Button variant="primary" :to="{ name: 'media-new', query: view === 'planned' ? { status: 'planned' } : undefined }">Add</Button>
         </template>
 
-        <div class="flex flex-col gap-4 lg:grid lg:min-h-0 lg:flex-1 lg:gap-8" :class="selectedId !== null ? 'lg:grid-cols-[11rem_minmax(0,1fr)_22.5rem]' : 'lg:grid-cols-[11rem_minmax(0,1fr)]'">
-            <nav aria-label="Views" class="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
+        <div class="flex flex-col gap-4 lg:grid lg:items-start lg:gap-8" :class="selectedId !== null ? 'lg:grid-cols-[11rem_minmax(0,1fr)_22.5rem]' : 'lg:grid-cols-[11rem_minmax(0,1fr)]'">
+            <nav aria-label="Views" class="-mx-4 flex gap-1 overflow-x-auto px-4 lg:sticky lg:top-4 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
                 <Button
                     v-for="v in views"
                     :key="v.value"
@@ -134,7 +130,7 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                 </Button>
             </nav>
 
-            <div class="flex min-w-0 flex-col gap-4 lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 lg:pt-1 lg:pb-6">
+            <div class="flex min-w-0 flex-col gap-4">
                 <div class="flex gap-2">
                     <div class="min-w-0 flex-1">
                         <Input v-model="search" type="search" placeholder="Search title or creator" aria-label="Search title or creator" />
@@ -155,7 +151,7 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
 
                 <p class="sr-only" aria-live="polite">{{ announcement }}</p>
                 <ErrorState v-if="listQuery.isError.value && !listQuery.data.value" :error="listQuery.error.value" title="Couldn't load media" @retry="listQuery.refetch()" />
-                <div v-else-if="isLoading" class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))]">
+                <div v-else-if="isLoading" class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] lg:gap-5">
                     <template v-if="showSkeleton">
                         <div v-for="n in 10" :key="n" class="flex flex-col gap-2">
                             <div class="aspect-[2/3] w-full"><Skeleton shape="block" width="100%" height="100%" /></div>
@@ -177,7 +173,7 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                         :key="view"
                         tag="section"
                         :move-class="movingId !== null ? 'transition-transform duration-250 ease-out' : ''"
-                        class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(8rem,1fr))]"
+                        class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] lg:gap-5"
                         :class="listQuery.isPlaceholderData.value ? 'opacity-60' : ''"
                     >
                         <SortableItem v-for="(item, index) in items" v-slot="{ dragging }" :id="item.ID" :key="item.ID" :index :disabled="!ranking" variant="plain">
@@ -209,7 +205,7 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                 </Sortable>
             </div>
 
-            <aside v-if="selectedId !== null" class="lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 lg:pt-1 lg:pb-6" aria-label="Details">
+            <aside v-if="selectedId !== null" class="lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto" aria-label="Details">
                 <DetailPanel :id="selectedId" :key="selectedId" :planned="plannedQuery.data.value ?? []" @close="close" />
             </aside>
         </div>

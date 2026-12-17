@@ -14,7 +14,7 @@ const counts = computed(() =>
 <template>
     <router-link
         :to="{ name: 'media-library' }"
-        class="flex items-center gap-4 rounded-card border border-line bg-surface px-4 py-3 text-fg no-underline shadow-raised hover:bg-surface-2 lg:rounded-b-none lg:border-b-0 lg:shadow-none"
+        class="flex items-center gap-4 rounded-card border border-line bg-surface px-4 py-3 text-fg no-underline shadow-raised hover:bg-surface-2"
     >
         <span class="font-semibold">Library</span>
         <span class="min-w-0 flex-1 truncate text-sm text-fg-muted">{{ counts }}</span>

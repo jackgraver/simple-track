@@ -5,6 +5,8 @@ export const mediaKeys = {
     /** Prefix of every list query (any filter). */
     lists: ["media", "list"] as const,
     list: (params: MediaListParams) => ["media", "list", params] as const,
+    /** Base key of a search of your saves (under `lists`, so edits patch and refresh it); `useServerSearch` appends the query. */
+    search: ["media", "list", "search"] as const,
     details: ["media", "detail"] as const,
     detail: (id: number) => ["media", "detail", id] as const,
     stats: ["media", "stats"] as const,

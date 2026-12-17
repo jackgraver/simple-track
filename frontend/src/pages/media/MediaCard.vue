@@ -67,7 +67,8 @@ const progress = computed(() => (props.showProgress ? progressInfo(props.item) :
                 />
             </div>
         </router-link>
-        <!-- A sibling of the link, not inside it: no buttons inside a link. -->
+        <div v-if="$slots.footer" class="mt-2"><slot name="footer" /></div>
+        <!-- Siblings of the link, not inside it: no buttons inside a link. -->
         <div v-if="$slots.actions" class="pointer-events-none absolute inset-x-0 top-0 flex aspect-[2/3] items-end justify-end p-1.5">
             <div
                 class="pointer-events-auto transition-opacity duration-150"

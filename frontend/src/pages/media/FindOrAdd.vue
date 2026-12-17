@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
 import { useRouter, type RouteLocationRaw } from "vue-router";
 import type { MediaItem } from "~/api/media/types";
-import { useCatalogSearch, useMediaList } from "~/api/media/queries";
+import { useCatalogSearch, useMediaSearch } from "~/api/media/queries";
 import { useSaveCatalogItem } from "~/api/media/mutations";
 import { toast } from "~/composables/toast/useToast";
 import { Combobox, type ComboboxOption } from "~/shared/ui";
@@ -15,17 +15,10 @@ const saveCatalog = useSaveCatalogItem();
 const SHOWN = 5;
 
 const term = ref("");
-const ownTerm = ref("");
-let timer: ReturnType<typeof setTimeout> | undefined;
-watch(term, (q) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => (ownTerm.value = q.trim()), 200);
-});
-
-const own = useMediaList(() => ({ q: ownTerm.value || undefined, sort: "updated" }));
+const own = useMediaSearch(term, SHOWN);
 const catalog = useCatalogSearch(term, undefined);
 
-const ownMatches = computed(() => (ownTerm.value.length >= 2 ? (own.data.value ?? []).slice(0, SHOWN) : []));
+const ownMatches = computed(() => own.data.value ?? []);
 const catalogMatches = computed(() => (catalog.data.value ?? []).filter((e) => e.saved_id === null).slice(0, SHOWN));
 
 const options = computed<ComboboxOption[]>(() => {
@@ -41,7 +34,7 @@ const options = computed<ComboboxOption[]>(() => {
         { value: "new", label: `Add “${q}”…`, note: "Look it up online" },
     ];
 });
-const loading = computed(() => term.value.trim().length >= 2 && (catalog.isSearching.value || own.isFetching.value) && options.value.length <= 1);
+const loading = computed(() => term.value.trim().length >= 2 && (catalog.isSearching.value || own.isSearching.value) && options.value.length <= 1);
 
 async function pick(option: ComboboxOption) {
     const [kind, raw] = String(option.value).split(":");
@@ -73,10 +66,7 @@ function onSlash(e: KeyboardEvent) {
     root.value?.querySelector("input")?.focus();
 }
 onMounted(() => document.addEventListener("keydown", onSlash));
-onBeforeUnmount(() => {
-    document.removeEventListener("keydown", onSlash);
-    clearTimeout(timer);
-});
+onBeforeUnmount(() => document.removeEventListener("keydown", onSlash));
 </script>
 
 <template>
@@ -85,7 +75,7 @@ onBeforeUnmount(() => {
             :options
             :filter="false"
             :loading
-            :stale="catalog.isSlow.value"
+            :stale="catalog.isSlow.value || own.isSlow.value"
             placeholder="Find in your list, or add something new…"
             aria-label="Find or add media"
             empty-text="Type two letters or more"

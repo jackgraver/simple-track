@@ -58,7 +58,7 @@ describe("progress", () => {
             label: "6/9 episodes",
             step: { label: "+1 ep", next: 7 },
         });
-        expect(progressInfo({ type: "book", progress: 470, length: 476 }).step).toEqual({ label: "+10 pages", next: 476 });
+        expect(progressInfo({ type: "book", progress: 470, length: 476 }).step).toEqual({ label: "+10 pg", next: 476 });
         expect(progressInfo({ type: "book", progress: 476, length: 476 }).step).toBeNull();
     });
 
@@ -66,7 +66,7 @@ describe("progress", () => {
         expect(progressInfo({ type: "book", progress: 142, length: null })).toEqual({
             percent: null,
             label: "142 pages",
-            step: { label: "+10 pages", next: 152 },
+            step: { label: "+10 pg", next: 152 },
         });
         expect(progressInfo({ type: "anime", progress: null, length: 28 })).toMatchObject({ percent: 0, label: "0/28 episodes" });
         expect(progressInfo({ type: "game", progress: null, length: null }).label).toBe("");

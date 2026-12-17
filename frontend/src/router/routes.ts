@@ -30,9 +30,9 @@ declare module "vue-router" {
         /**
          * Full-screen workspace on desktop: the window's height and the width beside the side nav,
          * centred in that space. The page's root takes the leftover height (`lg:flex-1 lg:min-h-0`)
-         * and scrolls its own panels.
+         * and scrolls its own panels. `"width"`: the same width, but the window scrolls.
          */
-        fill?: boolean;
+        fill?: boolean | "width";
         /**
          * Primary queries of this route (`queryOptions` objects built from the target location).
          * Prefetched on nav intent (NavLink) and awaited briefly in `beforeResolve`. Only the matched
@@ -238,7 +238,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/media/index.vue"),
         meta: {
             breadcrumb: "Media",
-            fill: true,
+            fill: "width",
             // Same default filters as the page, so the keys match.
             queries: () => [
                 mediaQueries.stats(),
@@ -252,7 +252,7 @@ export const appRoutes: RouteRecordRaw[] = [
         path: "/media/library",
         name: "media-library",
         component: () => import("~/pages/media/library.vue"),
-        meta: { breadcrumb: "Library", fill: true },
+        meta: { breadcrumb: "Library", fill: "width" },
     },
     {
         path: "/media/new",

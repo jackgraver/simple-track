@@ -18,6 +18,12 @@ export async function listMedia(params: MediaListParams = {}) {
     return response.data.items;
 }
 
+/** Your saves ranked by the server's search (`q`, `limit`), for a picker. */
+export async function searchMedia(params: Record<string, string | number>, signal?: AbortSignal) {
+    const response = await api.get<{ items: MediaItem[] }>("/media", { params, signal });
+    return response.data.items;
+}
+
 export async function getMedia(id: number) {
     const response = await api.get<{ item: MediaItem }>(`/media/${id}`);
     return response.data.item;

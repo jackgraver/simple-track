@@ -32,6 +32,8 @@ import { useMediaSelection } from "./useMediaSelection";
 import { useRankedReorder } from "./useRankedReorder";
 
 const SHELF = 8;
+// Posters near the size the old grid had; a phone fits three a row.
+const POSTER_GRID = "grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] lg:gap-5";
 const now = new Date();
 const router = useRouter();
 const { selectedId, linkTo, close, isDesktop } = useMediaSelection();
@@ -81,7 +83,7 @@ const upNextHint = computed(() =>
 </script>
 
 <template>
-    <Page title="Media" class="pb-above-tabbar lg:min-h-0 lg:flex-1 lg:pb-0">
+    <Page title="Media" class="pb-above-tabbar lg:pb-8">
         <template #meta>{{ meta }}</template>
         <template #actions>
             <FindOrAdd v-if="isDesktop" :link-to="linkTo" />
@@ -102,13 +104,13 @@ const upNextHint = computed(() =>
         <EmptyState v-else-if="isEmpty" title="Nothing here yet" description="Add something you've watched, read or played, or something you want to.">
             <template #action><Button variant="primary" :to="{ name: 'media-new' }">Add something</Button></template>
         </EmptyState>
-        <div v-else class="flex flex-col gap-6 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:gap-8">
-            <div class="flex min-w-0 flex-col gap-8 lg:relative lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 lg:pt-1">
+        <div v-else class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-8">
+            <div class="flex min-w-0 flex-col gap-8">
                 <Section title="Now">
                     <template #actions><span class="text-sm text-fg-muted">{{ inProgress.length }} in progress</span></template>
                     <ErrorState v-if="nowQuery.isError.value && !nowQuery.data.value" compact title="Couldn't load what you're on" @retry="nowQuery.refetch()" />
                     <p v-else-if="!inProgress.length" class="m-0 text-sm text-fg-muted">Nothing in progress. Start something from Up next.</p>
-                    <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
+                    <div v-else :class="POSTER_GRID">
                         <NowCard
                             v-for="item in inProgress"
                             :key="item.ID"
@@ -148,7 +150,7 @@ const upNextHint = computed(() =>
                             :key="activeType"
                             tag="div"
                             :move-class="movingId !== null ? 'transition-transform duration-250 ease-out' : ''"
-                            class="grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))]"
+                            :class="POSTER_GRID"
                         >
                             <SortableItem v-for="(item, index) in shelf" v-slot="{ dragging }" :id="item.ID" :key="item.ID" :index variant="plain">
                                 <MediaCard
@@ -188,7 +190,7 @@ const upNextHint = computed(() =>
                     </template>
                     <ErrorState v-if="doneQuery.isError.value && !doneQuery.data.value" compact title="Couldn't load what you finished" @retry="doneQuery.refetch()" />
                     <p v-else-if="!finished.length" class="m-0 text-sm text-fg-muted">Nothing finished yet.</p>
-                    <div v-else class="grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))]">
+                    <div v-else :class="POSTER_GRID">
                         <MediaCard
                             v-for="item in finished"
                             :key="item.ID"
@@ -200,10 +202,10 @@ const upNextHint = computed(() =>
                     </div>
                 </Section>
 
-                <LibraryBar v-if="stats" :stats class="sticky bottom-above-tabbar z-10 mt-auto lg:bottom-0" />
+                <LibraryBar v-if="stats" :stats class="sticky bottom-above-tabbar z-10 lg:bottom-4" />
             </div>
 
-            <aside class="flex min-w-0 flex-col gap-4 lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 lg:pt-1 lg:pb-6" aria-label="Details">
+            <aside class="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto" aria-label="Details">
                 <DetailPanel v-if="selectedId !== null" :id="selectedId" :key="selectedId" :planned @close="close" />
                 <template v-else>
                     <FavouritesCard :link-to="linkTo" :by-type="stats?.by_type ?? {}" />
