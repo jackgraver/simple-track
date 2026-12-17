@@ -88,7 +88,7 @@ test('search filters the dashboard to your matches and offers to add the rest', 
   const search = page.getByRole('searchbox', { name: 'Search your list' });
   await search.fill('heat');
   const results = page.getByRole('region', { name: 'Library' });
-  await expect(results.getByText('1 match on your list')).toBeVisible();
+  await expect(page.getByText('1 match on your list')).toBeVisible();
   await expect(results.getByText('Heat', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Up next' })).toHaveCount(0);
   await expect(page).toHaveURL(/q=heat/);
@@ -110,7 +110,7 @@ test('the Library bar opens a view in place, and closing it returns to the dashb
   await page.getByRole('navigation', { name: 'Library' }).getByRole('link', { name: /Completed/ }).click();
   await expect(page).toHaveURL(/\/media\?view=completed$/);
   const library = page.getByRole('region', { name: 'Library' });
-  await expect(library.getByText('2 items')).toBeVisible();
+  await expect(page.getByText('2 items')).toBeVisible();
   await expect(library.getByRole('button', { name: /Completed/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('heading', { name: 'Up next' })).toHaveCount(0);
 
@@ -118,11 +118,11 @@ test('the Library bar opens a view in place, and closing it returns to the dashb
   await page.getByLabel('Type', { exact: true }).selectOption('book');
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/view=completed&type=book/);
-  await expect(library.getByText('1 item')).toBeVisible();
+  await expect(page.getByText('1 item', { exact: true })).toBeVisible();
   await expect(library.getByText('Hyperion', { exact: true })).toBeVisible();
 
   await library.getByRole('button', { name: /^All/ }).click();
-  await expect(library.getByText('2 items')).toBeVisible(); // the type filter carries across views
+  await expect(page.getByText('2 items')).toBeVisible(); // the type filter carries across views
 
   await library.getByRole('button', { name: 'Back to dashboard' }).click();
   await expect(page.getByRole('heading', { name: 'Up next' })).toBeVisible();

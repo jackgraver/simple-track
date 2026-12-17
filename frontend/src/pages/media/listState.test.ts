@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { browseQuery, libraryParams, loadUpNextType, readBrowse, saveUpNextType, sortForView } from "./listState";
+import { browseCount, browseQuery, libraryParams, loadUpNextType, readBrowse, saveUpNextType, sortForView } from "./listState";
 
 function memoryStorage(): Storage {
     const m = new Map<string, string>();
@@ -31,6 +31,15 @@ describe("browse state in the URL", () => {
         expect(browseQuery({ view: "planned", type: "", sort: "priority" })).toEqual({ view: "planned" });
         expect(browseQuery({ view: "all", type: "movie", sort: "rating" })).toEqual({ view: "all", type: "movie", sort: "rating" });
         for (const q of [{ view: "planned" }, { view: "completed", type: "anime", sort: "title" }] as Record<string, string>[]) expect(browseQuery(readBrowse(q))).toEqual(q);
+    });
+});
+
+describe("browse count", () => {
+    it("counts matches where you're searching, or items when not", () => {
+        expect(browseCount(3, "all", true)).toBe("3 matches on your list");
+        expect(browseCount(1, "completed", true)).toBe("1 match in Completed");
+        expect(browseCount(1, "planned", false)).toBe("1 item");
+        expect(browseCount(0, "archive", false)).toBe("0 items");
     });
 });
 

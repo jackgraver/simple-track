@@ -7,8 +7,8 @@ import { MEDIA_TYPES, type MediaItem, type MediaListParams, type MediaStats, typ
 import { Button, EmptyState, ErrorState, Field, IconButton, Menu, Popover, Select, Skeleton, Sortable, SortableItem, useDelayedFlag } from "~/shared/ui";
 import MediaCard from "./MediaCard.vue";
 import { archiveCount } from "./domain/dashboard";
-import { MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
-import { LIBRARY_VIEWS, type BrowseState, type LibrarySort, type LibraryView } from "./listState";
+import { MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
+import { LIBRARY_VIEWS, type BrowseState, type LibrarySort, type LibraryView, VIEW_LABELS, viewPlace } from "./listState";
 import { useRankedReorder } from "./useRankedReorder";
 
 const props = defineProps<{
@@ -28,14 +28,6 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ change: [next: Partial<BrowseState>]; exit: [] }>();
 
-const VIEW_LABELS: Record<LibraryView, string> = {
-    in_progress: MEDIA_STATUS_LABELS.in_progress,
-    planned: MEDIA_STATUS_LABELS.planned,
-    completed: MEDIA_STATUS_LABELS.completed,
-    favorites: "Favourites",
-    archive: "Archive",
-    all: "All",
-};
 const views = computed(() =>
     LIBRARY_VIEWS.map((v) => {
         const s = props.stats;
@@ -60,13 +52,7 @@ const sortModel = computed({ get: () => props.sort, set: (sort: LibrarySort) => 
 
 const items = computed(() => props.query.data.value ?? []);
 const showSkeleton = useDelayedFlag(() => props.query.data.value === undefined && !props.query.isError.value);
-const where = computed(() => (props.view === "all" ? "on your list" : `in ${VIEW_LABELS[props.view]}`));
-const countText = computed(() => {
-    if (props.query.data.value === undefined) return "";
-    const n = items.value.length;
-    if (props.term) return `${n === 1 ? "1 match" : `${n} matches`} ${where.value}`;
-    return n === 1 ? "1 item" : `${n} items`;
-});
+const where = computed(() => viewPlace(props.view));
 const emptyTitle = computed(() => {
     if (props.term) return `Nothing ${where.value} matches “${props.term}”`;
     if (props.type) return `No ${MEDIA_TYPE_PLURALS[props.type].toLowerCase()} ${where.value}`;
@@ -80,11 +66,21 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
 </script>
 
 <template>
-    <section aria-labelledby="media-library-title" class="flex flex-col gap-4">
-        <div class="flex items-center gap-3">
-            <h2 id="media-library-title" class="m-0 text-base font-semibold text-fg">Library</h2>
-            <span class="min-w-0 truncate text-sm text-fg-muted tabular-nums" aria-live="polite">{{ countText }}</span>
-            <div class="ml-auto flex shrink-0 items-center gap-1">
+    <section aria-label="Library" class="flex flex-col gap-4">
+        <div class="flex items-center gap-2">
+            <div role="group" aria-label="View" class="-ml-4 flex min-w-0 flex-1 gap-1 overflow-x-auto pl-4 lg:ml-0 lg:pl-0">
+                <Button
+                    v-for="v in views"
+                    :key="v.value"
+                    size="sm"
+                    :variant="view === v.value ? 'secondary' : 'ghost'"
+                    :aria-pressed="view === v.value"
+                    @click="emit('change', { view: v.value })"
+                >
+                    {{ v.label }} <span v-if="v.count != null" class="text-xs text-fg-subtle tabular-nums">{{ v.count }}</span>
+                </Button>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
                 <Popover trigger-label="Filters" align="end">
                     <template #trigger>
                         <span class="inline-flex min-h-touch items-center gap-2 rounded-control px-3 text-sm text-fg-muted hover:bg-surface-3 hover:text-fg lg:min-h-control-sm">
@@ -99,19 +95,6 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                 </Popover>
                 <IconButton label="Back to dashboard" size="sm" @click="emit('exit')"><X /></IconButton>
             </div>
-        </div>
-
-        <div role="group" aria-label="View" class="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0">
-            <Button
-                v-for="v in views"
-                :key="v.value"
-                size="sm"
-                :variant="view === v.value ? 'secondary' : 'ghost'"
-                :aria-pressed="view === v.value"
-                @click="emit('change', { view: v.value })"
-            >
-                {{ v.label }} <span v-if="v.count != null" class="text-xs text-fg-subtle tabular-nums">{{ v.count }}</span>
-            </Button>
         </div>
 
         <p class="sr-only" aria-live="polite">{{ announcement }}</p>

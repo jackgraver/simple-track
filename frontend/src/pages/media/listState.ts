@@ -1,9 +1,30 @@
 import type { LocationQuery } from "vue-router";
 import { MEDIA_TYPES, type MediaListParams, type MediaType } from "~/api/media/types";
 import { ARCHIVE_STATUSES } from "./domain/dashboard";
+import { MEDIA_STATUS_LABELS } from "./labels";
 
 export const LIBRARY_VIEWS = ["in_progress", "planned", "completed", "favorites", "archive", "all"] as const;
 export type LibraryView = (typeof LIBRARY_VIEWS)[number];
+
+export const VIEW_LABELS: Record<LibraryView, string> = {
+    in_progress: MEDIA_STATUS_LABELS.in_progress,
+    planned: MEDIA_STATUS_LABELS.planned,
+    completed: MEDIA_STATUS_LABELS.completed,
+    favorites: "Favourites",
+    archive: "Archive",
+    all: "All",
+};
+
+/** Where a view's items are, for sentences: "on your list", "in Completed". */
+export function viewPlace(view: LibraryView): string {
+    return view === "all" ? "on your list" : `in ${VIEW_LABELS[view]}`;
+}
+
+/** The browse count shown in the page header: "3 matches on your list", "1 match in Completed", "12 items". */
+export function browseCount(n: number, view: LibraryView, searching: boolean): string {
+    if (searching) return `${n === 1 ? "1 match" : `${n} matches`} ${viewPlace(view)}`;
+    return n === 1 ? "1 item" : `${n} items`;
+}
 
 export type LibrarySort = NonNullable<MediaListParams["sort"]>;
 
