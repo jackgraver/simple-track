@@ -25,7 +25,6 @@ const sortOptions = computed<{ label: string; value: LibrarySort }[]>(() => [
     { label: "Recently updated", value: "updated" },
     { label: "Recently added", value: "created" },
     { label: "Recently finished", value: "finished" },
-    { label: "Rating", value: "rating" },
     { label: "Title", value: "title" },
     { label: "Release year", value: "release" },
 ]);

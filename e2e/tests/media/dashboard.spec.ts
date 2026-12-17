@@ -49,7 +49,7 @@ test('Now: step progress and finish from the card', { tag: ['@media'] }, async (
   saved = waitForApi(page, 'PATCH /media/:id');
   await page.getByRole('button', { name: 'Finish Severance' }).click();
   await saved;
-  await expect(page.getByText('Finished Severance')).toBeVisible();
+  await expect(page.getByText('Finished Severance', { exact: true })).toBeVisible();
   await expect(page.getByText('Nothing in progress.')).toBeVisible();
   const { items } = await api.get<{ items: Item[] }>('/media?status=completed');
   expect(items).toMatchObject([{ title: 'Severance', progress: 9 }]);

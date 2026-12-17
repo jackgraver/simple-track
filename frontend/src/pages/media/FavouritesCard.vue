@@ -5,7 +5,6 @@ import { MEDIA_TYPES, type MediaItem, type MediaType } from "~/api/media/types";
 import { useMediaList } from "~/api/media/queries";
 import { Card, CoverImage, ErrorState, Select, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { MEDIA_TYPE_PLURALS } from "./labels";
-import StarRating from "./StarRating.vue";
 
 const props = defineProps<{ linkTo: (item: MediaItem) => RouteLocationRaw; byType: Partial<Record<MediaType, number>> }>();
 
@@ -15,7 +14,7 @@ const typeOptions = computed(() => [
     { label: "All types", value: "" as const },
     ...MEDIA_TYPES.filter((t) => (props.byType[t] ?? 0) > 0).map((t) => ({ label: MEDIA_TYPE_PLURALS[t], value: t })),
 ]);
-const query = useMediaList(() => ({ favorite: true, type: type.value || undefined, sort: "rating" }));
+const query = useMediaList(() => ({ favorite: true, type: type.value || undefined, sort: "finished" }));
 const items = computed(() => (query.data.value ?? []).slice(0, SHOWN));
 const showSkeleton = useDelayedFlag(() => query.isPending.value);
 </script>
@@ -35,7 +34,6 @@ const showSkeleton = useDelayedFlag(() => query.isPending.value);
                     <span class="w-5 text-right text-sm text-fg-subtle tabular-nums">{{ i + 1 }}</span>
                     <span class="block h-9 w-6 shrink-0 overflow-hidden rounded-sm bg-surface-3"><CoverImage :src="item.cover_url" /></span>
                     <span class="min-w-0 flex-1 truncate text-sm">{{ item.title }}</span>
-                    <StarRating v-if="item.rating != null" :model-value="item.rating" readonly size="sm" />
                 </router-link>
             </li>
         </ol>

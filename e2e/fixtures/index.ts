@@ -90,6 +90,8 @@ export const test = base.extend<Fixtures & Options, { stack: WorkerStack }>({
       const upstream = await startUpstream();
       const backend = await startBackend(`w${workerInfo.parallelIndex}`, appPgUrl(PG_PORT(), db), dbUrl, {
         LOOKUP_ANILIST_URL: `${upstream.url}/anilist`,
+        LOOKUP_OPENLIBRARY_URL: `${upstream.url}/openlibrary`,
+        LOOKUP_ITUNES_URL: `${upstream.url}/itunes`,
       });
       const sql = new Client({ connectionString: dbUrl });
       await sql.connect();

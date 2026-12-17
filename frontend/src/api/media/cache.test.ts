@@ -5,14 +5,14 @@ import { patchItem, patchList, reorderSlots, replaceInList, revertItem, revertLi
 
 describe("media cache patches", () => {
     it("patches only the given fields, ignoring undefined", () => {
-        const out = patchItem(item(1, { rating: 3 }), { status: "completed", favorite: undefined });
+        const out = patchItem(item(1, { progress: 3 }), { status: "completed", favorite: undefined });
         expect(out.status).toBe("completed");
-        expect(out.rating).toBe(3);
+        expect(out.progress).toBe(3);
         expect(out.favorite).toBe(false);
     });
 
-    it("can clear a rating with null", () => {
-        expect(patchItem(item(1, { rating: 4 }), { rating: null }).rating).toBeNull();
+    it("can clear progress with null", () => {
+        expect(patchItem(item(1, { progress: 4 }), { progress: null }).progress).toBeNull();
     });
 
     it("patchList changes one row and keeps others by identity", () => {
@@ -34,10 +34,10 @@ describe("media cache patches", () => {
     });
 
     it("revertList reverts the row from the snapshot list", () => {
-        const snapshot = [item(1, { rating: 2 }), item(2)];
-        const current = patchList(snapshot, 1, { rating: 5 });
-        expect(revertList(current, 1, { rating: 5 }, snapshot)[0].rating).toBe(2);
-        expect(revertList(current, 7, { rating: 5 }, snapshot)).toBe(current);
+        const snapshot = [item(1, { progress: 2 }), item(2)];
+        const current = patchList(snapshot, 1, { progress: 5 });
+        expect(revertList(current, 1, { progress: 5 }, snapshot)[0].progress).toBe(2);
+        expect(revertList(current, 7, { progress: 5 }, snapshot)).toBe(current);
     });
 
     it("replaceInList swaps in the server item", () => {

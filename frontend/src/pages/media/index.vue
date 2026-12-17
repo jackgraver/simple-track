@@ -21,6 +21,9 @@ import {
 import DetailPanel from "./DetailPanel.vue";
 import FavouritesCard from "./FavouritesCard.vue";
 import LibraryBar from "./LibraryBar.vue";
+import AddMediaOverlay from "./add/AddMediaOverlay.vue";
+import PlaceOverlay from "./place/PlaceOverlay.vue";
+import { addQuery } from "./add/addQuery";
 import BrowseBar from "./BrowseBar.vue";
 import LibraryGrid from "./LibraryGrid.vue";
 import MediaCard from "./MediaCard.vue";
@@ -75,10 +78,12 @@ function exitBrowse() {
     const { view: _v, type: _t, sort: _s, q: _q, ...rest } = route.query;
     void router.replace({ query: rest });
 }
-const addSearched = computed(() => ({ name: "media-new", query: { title: search.value.trim(), status: "planned" } }));
-const addTo = computed(() => (search.value.trim() ? addSearched.value : { name: "media-new", query: browseView.value === "planned" ? { status: "planned" } : {} }));
+const addSearched = computed(() => ({ query: { ...route.query, ...addQuery("planned", undefined, search.value) } }));
+const addTo = computed(() =>
+    search.value.trim() ? addSearched.value : { query: { ...route.query, ...addQuery(browseView.value === "planned" ? "planned" : undefined) } },
+);
 const { selectedId, linkTo, close, isDesktop } = useMediaSelection();
-const actions = useMediaActions((item) => void router.push(linkTo(item)));
+const actions = useMediaActions();
 
 const statsQuery = useMediaStats();
 const stats = computed(() => statsQuery.data.value ?? null);
@@ -116,9 +121,7 @@ const meta = computed(() => {
     }
     const s = stats.value;
     if (!s) return "Things you've watched, read and played";
-    return [`${s.completed_this_year} finished in ${now.getFullYear()}`, s.average_rating != null && `avg ★ ${s.average_rating.toFixed(1)}`]
-        .filter(Boolean)
-        .join(" · ");
+    return `${s.completed_this_year} finished in ${now.getFullYear()}`;
 });
 const upNextHint = computed(() =>
     activeType.value
@@ -132,7 +135,7 @@ const upNextHint = computed(() =>
         <template #meta><span aria-live="polite">{{ meta }}</span></template>
         <template #actions>
             <SearchBox v-if="isDesktop" v-model="search" />
-            <Button variant="primary" :to="{ name: 'media-new' }">Add</Button>
+            <Button variant="primary" :to="{ name: 'media', query: addQuery() }">Add</Button>
         </template>
 
         <SearchBox v-if="!isDesktop" v-model="search" />
@@ -147,7 +150,7 @@ const upNextHint = computed(() =>
             </div>
         </template>
         <EmptyState v-else-if="isEmpty" title="Nothing here yet" description="Add something you've watched, read or played, or something you want to.">
-            <template #action><Button variant="primary" :to="{ name: 'media-new' }">Add something</Button></template>
+            <template #action><Button variant="primary" :to="{ name: 'media', query: addQuery() }">Add something</Button></template>
         </EmptyState>
         <div v-else class="flex flex-col gap-6 lg:grid lg:flex-1 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-8">
             <div class="flex min-w-0 flex-col gap-4 lg:self-stretch">
@@ -283,5 +286,7 @@ const upNextHint = computed(() =>
                 </template>
             </aside>
         </div>
+        <AddMediaOverlay />
+        <PlaceOverlay ranking-link />
     </Page>
 </template>

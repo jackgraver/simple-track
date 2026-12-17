@@ -4,7 +4,6 @@ import type { MediaItem, MediaStatus } from "./types";
 export type MediaQuickFields = {
     status?: MediaStatus;
     favorite?: boolean;
-    rating?: number | null;
     progress?: number | null;
 };
 

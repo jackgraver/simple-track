@@ -3,6 +3,7 @@ package media
 import (
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"strings"
@@ -38,6 +39,13 @@ func registerRoutes(group *gin.RouterGroup, lookupService *lookup.Service) {
 	group.PATCH("/catalog/:id", h.catalogUpdate)
 	group.DELETE("/catalog/:id", h.catalogDelete)
 	group.PUT("/planned/order", h.reorderPlanned)
+	group.GET("/ranking", h.ranking)
+	group.GET("/compare/next", h.nextComparison)
+	group.GET("/compare/place", h.placeItem)
+	group.GET("/comparisons", h.listComparisons)
+	group.POST("/comparisons", h.createComparison)
+	group.PATCH("/comparisons/:id", h.updateComparison)
+	group.DELETE("/comparisons/:id", h.deleteComparison)
 	group.GET("/:id", h.get)
 	group.PATCH("/:id", h.update)
 	group.DELETE("/:id", h.delete)
@@ -276,8 +284,21 @@ func (h *handlers) safeCover(u string) string {
 	return ""
 }
 
-// lookupSearch returns candidate matches: ?type=movie&q=heat
+// lookupSearch returns candidate matches: ?type=movie&q=heat. Without a type it searches every
+// source and lists the types whose source failed in "failed", so the rest still show.
 func (h *handlers) lookupSearch(c *gin.Context) {
+	if c.Query("type") == "" {
+		results, failed := h.lookup.SearchAll(c.Request.Context(), c.Query("q"))
+		failedTypes := make([]mediatype.Type, 0, len(failed))
+		for _, f := range failed {
+			failedTypes = append(failedTypes, f.Type)
+			if c.Request.Context().Err() == nil {
+				logx.From(c).Warn("media lookup source failed", "event", "media.lookup_source_failed", "type", f.Type, "detail", lookup.Detail(f.Err))
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"results": results, "failed": failedTypes})
+		return
+	}
 	results, err := h.lookup.Search(c.Request.Context(), mediatype.Type(c.Query("type")), c.Query("q"))
 	if err != nil {
 		respondLookupError(c, err)
@@ -317,4 +338,147 @@ func respondLookupError(c *gin.Context, err error) {
 		logx.From(c).Error("media lookup failed", "event", "media.lookup_failed", "method", c.Request.Method, "route", route, "status", status, "detail", lookup.Detail(err))
 	}
 	c.JSON(status, gin.H{"error": msg})
+}
+
+// ranking: ?type= (required). The caller's completed saves of that type, ranked from their
+// comparisons.
+func (h *handlers) ranking(c *gin.Context) {
+	r, err := GetRanking(c.Request.Context(), c.Query("type"))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	for i := range r.Items {
+		r.Items[i].CoverURL = h.safeCover(r.Items[i].CoverURL)
+	}
+	c.JSON(http.StatusOK, gin.H{"ranking": r})
+}
+
+// nextComparison: ?type= (required) and skip=12-34,56-78 (save id pairs not to ask now).
+// {"pair": null} when there is nothing left to compare.
+func (h *handlers) nextComparison(c *gin.Context) {
+	var skip []SavePair
+	for _, raw := range strings.Split(c.Query("skip"), ",") {
+		if raw == "" {
+			continue
+		}
+		a, b, ok := strings.Cut(raw, "-")
+		left, errA := strconv.ParseUint(a, 10, 64)
+		right, errB := strconv.ParseUint(b, 10, 64)
+		if !ok || errA != nil || errB != nil {
+			apierr.BadRequest(c, "invalid skip")
+			return
+		}
+		skip = append(skip, SavePair{uint(left), uint(right)})
+	}
+	pair, err := NextComparison(c.Request.Context(), c.Query("type"), skip, rand.Float64)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	if pair != nil {
+		for i := range pair {
+			pair[i].CoverURL = h.safeCover(pair[i].CoverURL)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"pair": pair})
+}
+
+// placeItem: ?id= (a completed save) and skip=12,34 (saves not to ask about now). Where the save
+// belongs in its type's ranking so far, and who to compare it with next.
+func (h *handlers) placeItem(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Query("id"), 10, 64)
+	if err != nil {
+		apierr.BadRequest(c, "invalid id")
+		return
+	}
+	var skip []uint
+	for _, raw := range strings.Split(c.Query("skip"), ",") {
+		if raw == "" {
+			continue
+		}
+		s, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			apierr.BadRequest(c, "invalid skip")
+			return
+		}
+		skip = append(skip, uint(s))
+	}
+	p, err := PlaceItem(c.Request.Context(), uint(id), skip)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	for _, e := range []*Entry{&p.Item, p.Opponent, p.Above, p.Below} {
+		if e != nil {
+			e.CoverURL = h.safeCover(e.CoverURL)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"placement": p})
+}
+
+// listComparisons: ?type= (optional). The caller's answers, newest first.
+func (h *handlers) listComparisons(c *gin.Context) {
+	items, err := ListComparisons(c.Request.Context(), c.Query("type"))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	for i := range items {
+		h.safeSides(&items[i])
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (h *handlers) createComparison(c *gin.Context) {
+	var body ComparisonInput
+	if !bind.JSON(c, &body) {
+		return
+	}
+	item, err := CreateComparison(c.Request.Context(), body)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.safeSides(item)
+	c.JSON(http.StatusCreated, gin.H{"item": item})
+}
+
+type comparisonUpdateBody struct {
+	Outcome ComparisonOutcome `json:"outcome" binding:"required"`
+}
+
+func (h *handlers) updateComparison(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	var body comparisonUpdateBody
+	if !bind.JSON(c, &body) {
+		return
+	}
+	item, err := UpdateComparison(c.Request.Context(), id, body.Outcome)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.safeSides(item)
+	c.JSON(http.StatusOK, gin.H{"item": item})
+}
+
+func (h *handlers) deleteComparison(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	if err := DeleteComparison(c.Request.Context(), id); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *handlers) safeSides(e *ComparisonEntry) {
+	e.Left.CoverURL = h.safeCover(e.Left.CoverURL)
+	e.Right.CoverURL = h.safeCover(e.Right.CoverURL)
 }
