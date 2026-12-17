@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, TransitionGroup, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { Ellipsis, GripVertical } from "lucide-vue-next";
 import type { MediaType } from "~/api/media/types";
 import { useMediaList, useMediaStats } from "~/api/media/queries";
+import { useDebouncedSearchText } from "~/composables/useServerSearch";
 import {
     Button,
     EmptyState,
@@ -19,11 +20,12 @@ import {
 } from "~/shared/ui";
 import DetailPanel from "./DetailPanel.vue";
 import FavouritesCard from "./FavouritesCard.vue";
-import FindOrAdd from "./FindOrAdd.vue";
 import LibraryBar from "./LibraryBar.vue";
 import AddMediaOverlay from "./add/AddMediaOverlay.vue";
 import { addQuery } from "./add/addQuery";
 import MediaCard from "./MediaCard.vue";
+import SearchBox from "./SearchBox.vue";
+import SearchResults from "./SearchResults.vue";
 import NowCard from "./NowCard.vue";
 import YearCard from "./YearCard.vue";
 import { nextInType, PLANNED_QUEUE, shortDate, upNextChips, upNextQueue } from "./domain/dashboard";
@@ -37,7 +39,17 @@ const SHELF = 8;
 // Posters near the size the old grid had; a phone fits three a row.
 const POSTER_GRID = "grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] lg:gap-5";
 const now = new Date();
+const route = useRoute();
 const router = useRouter();
+
+// Typing filters the main column to your matches; `?q=` keeps them across an item page and back.
+const search = ref(typeof route.query.q === "string" ? route.query.q : "");
+const searchQ = useDebouncedSearchText(search);
+watch(searchQ, (q) => {
+    const { q: _q, ...rest } = route.query;
+    void router.replace({ query: q ? { ...rest, q } : rest });
+});
+const addSearched = computed(() => ({ query: { ...route.query, ...addQuery("planned", undefined, search.value) } }));
 const { selectedId, linkTo, close, isDesktop } = useMediaSelection();
 const actions = useMediaActions((item) => void router.push(linkTo(item)));
 
@@ -88,11 +100,11 @@ const upNextHint = computed(() =>
     <Page title="Media" class="pb-above-tabbar lg:pb-8">
         <template #meta>{{ meta }}</template>
         <template #actions>
-            <FindOrAdd v-if="isDesktop" :link-to="linkTo" />
+            <SearchBox v-if="isDesktop" v-model="search" />
             <Button variant="primary" :to="{ name: 'media', query: addQuery() }">Add</Button>
         </template>
 
-        <FindOrAdd v-if="!isDesktop" :link-to="linkTo" />
+        <SearchBox v-if="!isDesktop" v-model="search" />
 
         <ErrorState v-if="statsQuery.isError.value && !stats" title="Couldn't load media" :error="statsQuery.error.value" @retry="statsQuery.refetch()" />
         <template v-else-if="firstLoad">
@@ -108,101 +120,104 @@ const upNextHint = computed(() =>
         </EmptyState>
         <div v-else class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-8">
             <div class="flex min-w-0 flex-col gap-8">
-                <Section title="Now">
-                    <template #actions><span class="text-sm text-fg-muted">{{ inProgress.length }} in progress</span></template>
-                    <ErrorState v-if="nowQuery.isError.value && !nowQuery.data.value" compact title="Couldn't load what you're on" @retry="nowQuery.refetch()" />
-                    <p v-else-if="!inProgress.length" class="m-0 text-sm text-fg-muted">Nothing in progress. Start something from Up next.</p>
-                    <div v-else :class="POSTER_GRID">
-                        <NowCard
-                            v-for="item in inProgress"
-                            :key="item.ID"
-                            :item
-                            :to="linkTo(item)"
-                            :selected="selectedId === item.ID"
-                            :next="nextInType(planned, item.type)"
-                            @step="actions.setProgress(item, $event)"
-                            @finish="actions.finish(item)"
-                            @show-next="showNext"
-                        />
-                    </div>
-                </Section>
-
-                <section id="media-up-next" aria-labelledby="media-up-next-title" class="flex scroll-mt-4 flex-col gap-3">
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <h2 id="media-up-next-title" class="m-0 text-base font-semibold text-fg">Up next</h2>
-                        <div role="group" aria-label="Type" class="-mx-4 flex gap-1 overflow-x-auto px-4 max-lg:order-last max-lg:w-full lg:mx-0 lg:min-w-0 lg:flex-1 lg:px-0">
-                            <Button
-                                v-for="chip in chips"
-                                :key="chip.value"
-                                size="sm"
-                                :variant="activeType === chip.value ? 'secondary' : 'ghost'"
-                                :aria-pressed="activeType === chip.value"
-                                @click="upNextType = chip.value"
-                            >
-                                {{ chip.label }} <span class="text-xs text-fg-subtle tabular-nums">{{ chip.count }}</span>
-                            </Button>
+                <SearchResults v-if="searchQ" :q="searchQ" :term="search.trim()" :link-to :selected-id="selectedId" :add-to="addSearched" :grid-class="POSTER_GRID" />
+                <template v-else>
+                    <Section title="Now">
+                        <template #actions><span class="text-sm text-fg-muted">{{ inProgress.length }} in progress</span></template>
+                        <ErrorState v-if="nowQuery.isError.value && !nowQuery.data.value" compact title="Couldn't load what you're on" @retry="nowQuery.refetch()" />
+                        <p v-else-if="!inProgress.length" class="m-0 text-sm text-fg-muted">Nothing in progress. Start something from Up next.</p>
+                        <div v-else :class="POSTER_GRID">
+                            <NowCard
+                                v-for="item in inProgress"
+                                :key="item.ID"
+                                :item
+                                :to="linkTo(item)"
+                                :selected="selectedId === item.ID"
+                                :next="nextInType(planned, item.type)"
+                                @step="actions.setProgress(item, $event)"
+                                @finish="actions.finish(item)"
+                                @show-next="showNext"
+                            />
                         </div>
-                        <router-link :to="{ name: 'media-library', query: { view: 'planned' } }" class="ml-auto shrink-0 text-sm">All {{ queue.length }}</router-link>
-                    </div>
-                    <p class="sr-only" aria-live="polite">{{ announcement }}</p>
-                    <ErrorState v-if="plannedQuery.isError.value && !plannedQuery.data.value" compact title="Couldn't load your queue" @retry="plannedQuery.refetch()" />
-                    <p v-else-if="!shelf.length" class="m-0 text-sm text-fg-muted">Nothing planned. Find something above and add it to Want to.</p>
-                    <Sortable v-else @reorder="onDragReorder">
-                        <TransitionGroup
-                            :key="activeType"
-                            tag="div"
-                            :move-class="movingId !== null ? 'transition-transform duration-250 ease-out' : ''"
-                            :class="POSTER_GRID"
-                        >
-                            <SortableItem v-for="(item, index) in shelf" v-slot="{ dragging }" :id="item.ID" :key="item.ID" :index variant="plain">
-                                <MediaCard
-                                    :item
-                                    :to="linkTo(item)"
-                                    :rank="index + 1"
-                                    :subtitle="activeType ? item.creator || ' ' : MEDIA_TYPE_LABELS[item.type]"
-                                    :selected="selectedId === item.ID"
-                                    :lifted="dragging"
-                                    sortable
-                                    actions-on-hover
-                                    class="outline-offset-4 transition-[outline-color] duration-250"
-                                    :class="movingId === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent'"
-                                >
-                                    <template v-if="isDesktop" #actions>
-                                        <div class="flex items-center rounded-control border border-line bg-surface shadow-sm">
-                                            <span title="Drag to reorder" class="flex size-control-sm cursor-grab items-center justify-center text-fg-muted">
-                                                <GripVertical aria-hidden="true" class="size-4" />
-                                            </span>
-                                            <Menu :items="rankMenu(index)" align="end" @select="onRankMenu($event, index)">
-                                                <IconButton :label="`Reorder ${item.title}`" size="sm" variant="secondary"><Ellipsis /></IconButton>
-                                            </Menu>
-                                        </div>
-                                    </template>
-                                </MediaCard>
-                            </SortableItem>
-                        </TransitionGroup>
-                    </Sortable>
-                    <p v-if="shelf.length > 1" class="m-0 text-xs text-fg-subtle">{{ upNextHint }}</p>
-                </section>
+                    </Section>
 
-                <Section title="Recently finished">
-                    <template #actions>
-                        <router-link :to="{ name: 'media-library', query: { view: 'completed' } }" class="text-sm">
-                            All {{ stats?.by_status.completed ?? 0 }}
-                        </router-link>
-                    </template>
-                    <ErrorState v-if="doneQuery.isError.value && !doneQuery.data.value" compact title="Couldn't load what you finished" @retry="doneQuery.refetch()" />
-                    <p v-else-if="!finished.length" class="m-0 text-sm text-fg-muted">Nothing finished yet.</p>
-                    <div v-else :class="POSTER_GRID">
-                        <MediaCard
-                            v-for="item in finished"
-                            :key="item.ID"
-                            :item
-                            :to="linkTo(item)"
-                            :subtitle="shortDate(item.finished_at, now) || ' '"
-                            :selected="selectedId === item.ID"
-                        />
-                    </div>
-                </Section>
+                    <section id="media-up-next" aria-labelledby="media-up-next-title" class="flex scroll-mt-4 flex-col gap-3">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <h2 id="media-up-next-title" class="m-0 text-base font-semibold text-fg">Up next</h2>
+                            <div role="group" aria-label="Type" class="-mx-4 flex gap-1 overflow-x-auto px-4 max-lg:order-last max-lg:w-full lg:mx-0 lg:min-w-0 lg:flex-1 lg:px-0">
+                                <Button
+                                    v-for="chip in chips"
+                                    :key="chip.value"
+                                    size="sm"
+                                    :variant="activeType === chip.value ? 'secondary' : 'ghost'"
+                                    :aria-pressed="activeType === chip.value"
+                                    @click="upNextType = chip.value"
+                                >
+                                    {{ chip.label }} <span class="text-xs text-fg-subtle tabular-nums">{{ chip.count }}</span>
+                                </Button>
+                            </div>
+                            <router-link :to="{ name: 'media-library', query: { view: 'planned' } }" class="ml-auto shrink-0 text-sm">All {{ queue.length }}</router-link>
+                        </div>
+                        <p class="sr-only" aria-live="polite">{{ announcement }}</p>
+                        <ErrorState v-if="plannedQuery.isError.value && !plannedQuery.data.value" compact title="Couldn't load your queue" @retry="plannedQuery.refetch()" />
+                        <p v-else-if="!shelf.length" class="m-0 text-sm text-fg-muted">Nothing planned. Find something above and add it to Want to.</p>
+                        <Sortable v-else @reorder="onDragReorder">
+                            <TransitionGroup
+                                :key="activeType"
+                                tag="div"
+                                :move-class="movingId !== null ? 'transition-transform duration-250 ease-out' : ''"
+                                :class="POSTER_GRID"
+                            >
+                                <SortableItem v-for="(item, index) in shelf" v-slot="{ dragging }" :id="item.ID" :key="item.ID" :index variant="plain">
+                                    <MediaCard
+                                        :item
+                                        :to="linkTo(item)"
+                                        :rank="index + 1"
+                                        :subtitle="activeType ? item.creator || ' ' : MEDIA_TYPE_LABELS[item.type]"
+                                        :selected="selectedId === item.ID"
+                                        :lifted="dragging"
+                                        sortable
+                                        actions-on-hover
+                                        class="outline-offset-4 transition-[outline-color] duration-250"
+                                        :class="movingId === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent'"
+                                    >
+                                        <template v-if="isDesktop" #actions>
+                                            <div class="flex items-center rounded-control border border-line bg-surface shadow-sm">
+                                                <span title="Drag to reorder" class="flex size-control-sm cursor-grab items-center justify-center text-fg-muted">
+                                                    <GripVertical aria-hidden="true" class="size-4" />
+                                                </span>
+                                                <Menu :items="rankMenu(index)" align="end" @select="onRankMenu($event, index)">
+                                                    <IconButton :label="`Reorder ${item.title}`" size="sm" variant="secondary"><Ellipsis /></IconButton>
+                                                </Menu>
+                                            </div>
+                                        </template>
+                                    </MediaCard>
+                                </SortableItem>
+                            </TransitionGroup>
+                        </Sortable>
+                        <p v-if="shelf.length > 1" class="m-0 text-xs text-fg-subtle">{{ upNextHint }}</p>
+                    </section>
+
+                    <Section title="Recently finished">
+                        <template #actions>
+                            <router-link :to="{ name: 'media-library', query: { view: 'completed' } }" class="text-sm">
+                                All {{ stats?.by_status.completed ?? 0 }}
+                            </router-link>
+                        </template>
+                        <ErrorState v-if="doneQuery.isError.value && !doneQuery.data.value" compact title="Couldn't load what you finished" @retry="doneQuery.refetch()" />
+                        <p v-else-if="!finished.length" class="m-0 text-sm text-fg-muted">Nothing finished yet.</p>
+                        <div v-else :class="POSTER_GRID">
+                            <MediaCard
+                                v-for="item in finished"
+                                :key="item.ID"
+                                :item
+                                :to="linkTo(item)"
+                                :subtitle="shortDate(item.finished_at, now) || ' '"
+                                :selected="selectedId === item.ID"
+                            />
+                        </div>
+                    </Section>
+                </template>
 
                 <LibraryBar v-if="stats" :stats class="sticky bottom-above-tabbar z-10 lg:bottom-4" />
             </div>

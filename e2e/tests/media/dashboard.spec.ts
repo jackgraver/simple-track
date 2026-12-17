@@ -80,15 +80,23 @@ test('desktop: an item opens in the side panel, in the URL, and Escape closes it
   await expect(page.getByRole('heading', { name: 'Favourites' })).toBeVisible();
 });
 
-test('find or add: a shared catalog entry goes straight to Want to', { tag: ['@media'] }, async ({ page, api }) => {
-  const created = await api.post<{ item: { ID: number } }>('/media', { type: 'movie', title: 'Heat', source: 'tmdb', external_id: 'movie/949' });
-  await api.delete(`/media/${created.item.ID}`); // off your list, still in the catalog
+test('search filters the dashboard to your matches and offers to add the rest', { tag: ['@media'] }, async ({ page, api }) => {
+  await api.post('/media', { type: 'book', title: 'Piranesi' });
+  await api.post('/media', { type: 'movie', title: 'Heat', status: 'completed' });
   await page.goto('/media');
 
-  await page.getByRole('combobox', { name: 'Find or add media' }).fill('heat');
-  const saved = waitForApi(page, 'POST /media/catalog/:id/save');
-  await page.getByRole('option', { name: /Heat/ }).click();
-  await saved;
-  await expect(page.getByText('Added Heat to Want to')).toBeVisible();
-  expect(await planned(api)).toEqual(['Heat']);
+  const search = page.getByRole('searchbox', { name: 'Search your list' });
+  await search.fill('heat');
+  const results = page.getByRole('region', { name: 'Search results' });
+  await expect(results.getByText('1 match on your list')).toBeVisible();
+  await expect(results.getByText('Heat', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Up next' })).toHaveCount(0);
+  await expect(page).toHaveURL(/q=heat/);
+
+  await search.fill('nothing like this');
+  await expect(results.getByRole('link', { name: 'Add “nothing like this”' })).toBeVisible();
+
+  await search.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Up next' })).toBeVisible();
+  await expect(page).not.toHaveURL(/q=/);
 });
