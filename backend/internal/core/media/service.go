@@ -728,10 +728,17 @@ type MediaStats struct {
 	ByStatus          map[string]int64 `json:"by_status"`
 	AverageRating     *float64         `json:"average_rating"`
 	CompletedThisYear int64            `json:"completed_this_year"`
+	// CompletedByMonth counts this year's finishes by month, January first.
+	CompletedByMonth [12]int64        `json:"completed_by_month"`
+	CompletedByType  map[string]int64 `json:"completed_by_type"`
+	PlannedByType    map[string]int64 `json:"planned_by_type"`
 }
 
 func GetMediaStats(ctx context.Context, now time.Time) (*MediaStats, error) {
-	stats := MediaStats{ByType: map[string]int64{}, ByStatus: map[string]int64{}}
+	stats := MediaStats{
+		ByType: map[string]int64{}, ByStatus: map[string]int64{},
+		CompletedByType: map[string]int64{}, PlannedByType: map[string]int64{},
+	}
 	type row struct {
 		Key   string
 		Count int64
@@ -758,11 +765,34 @@ func GetMediaStats(ctx context.Context, now time.Time) (*MediaStats, error) {
 		Select("AVG(user_media.rating)").Scan(&stats.AverageRating).Error; err != nil {
 		return nil, err
 	}
+	var planned []row
+	if err := saves(ctx).
+		Where("user_media.status = ?", MediaStatusPlanned).
+		Select("media_items.type AS key, COUNT(*) AS count").
+		Group("media_items.type").Scan(&planned).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range planned {
+		stats.PlannedByType[r.Key] = r.Count
+	}
+
 	yearStart := time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location())
+	var finished []struct {
+		Type       string
+		FinishedAt time.Time
+	}
 	if err := saves(ctx).
 		Where("user_media.status = ? AND user_media.finished_at >= ?", MediaStatusCompleted, yearStart).
-		Count(&stats.CompletedThisYear).Error; err != nil {
+		Select("media_items.type AS type, user_media.finished_at AS finished_at").
+		Scan(&finished).Error; err != nil {
 		return nil, err
+	}
+	for _, f := range finished {
+		stats.CompletedThisYear++
+		stats.CompletedByType[f.Type]++
+		if m := f.FinishedAt.In(now.Location()); m.Year() == now.Year() {
+			stats.CompletedByMonth[m.Month()-1]++
+		}
 	}
 	return &stats, nil
 }
