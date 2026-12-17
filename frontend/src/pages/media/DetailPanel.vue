@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Ellipsis, X } from "lucide-vue-next";
+import { ArrowRight, Ellipsis, Heart, X } from "lucide-vue-next";
 import type { MediaItem, MediaStatus } from "~/api/media/types";
 import { useMediaItem } from "~/api/media/queries";
 import {
     Button,
     Card,
-    Checkbox,
     CoverImage,
     ErrorState,
     IconButton,
@@ -65,27 +64,17 @@ const dates = computed(() => {
 </script>
 
 <template>
-    <Card as="section" aria-label="Selected item" class="flex flex-col gap-4">
-        <div class="flex items-center justify-between gap-2">
-            <p class="m-0 truncate text-xs font-semibold tracking-wide text-fg-muted uppercase">{{ overline }}</p>
-            <div class="flex items-center gap-1">
-                <Menu v-if="item" :items="moreStatuses" align="end" @select="actions.setStatus(item, $event as MediaStatus)">
-                    <IconButton label="More statuses" size="sm"><Ellipsis /></IconButton>
-                </Menu>
-                <IconButton label="Close" size="sm" @click="emit('close')"><X /></IconButton>
-            </div>
-        </div>
-
+    <Card as="section" aria-label="Selected item" class="flex flex-col gap-5">
         <ErrorState v-if="query.isError.value && !item" compact title="Couldn't load this item" :error="query.error.value" @retry="query.refetch()" />
         <template v-else-if="!item">
             <div v-if="showSkeleton" class="flex gap-4">
-                <Skeleton shape="block" width="6rem" height="9rem" />
+                <Skeleton shape="block" width="7rem" height="10.5rem" />
                 <div class="flex flex-1 flex-col gap-2"><Skeleton width="80%" /><Skeleton width="50%" /></div>
             </div>
         </template>
         <template v-else>
             <div class="flex gap-4">
-                <span class="block h-36 w-24 shrink-0 overflow-hidden rounded-card border border-line bg-surface-2">
+                <span class="block h-42 w-28 shrink-0 overflow-hidden rounded-card border border-line bg-surface-2">
                     <CoverImage :src="item.cover_url" :alt="item.title" eager>
                         <template #fallback>
                             <span class="flex h-full items-center justify-center text-fg-subtle">
@@ -94,47 +83,66 @@ const dates = computed(() => {
                         </template>
                     </CoverImage>
                 </span>
-                <div class="flex min-w-0 flex-col gap-1">
-                    <h2 class="m-0 text-lg leading-tight font-semibold text-fg">{{ item.title }}</h2>
+                <div class="flex min-w-0 flex-1 flex-col gap-1">
+                    <div class="flex items-start justify-between gap-1">
+                        <p class="m-0 pt-1 text-xs text-fg-muted">{{ overline }}</p>
+                        <div class="-mt-1 -mr-1 flex shrink-0">
+                            <IconButton
+                                :label="item.favorite ? 'Remove from favourites' : 'Add to favourites'"
+                                size="sm"
+                                :aria-pressed="item.favorite"
+                                @click="actions.setFavorite(item, !item.favorite)"
+                            >
+                                <Heart :class="item.favorite ? 'fill-current text-danger' : ''" />
+                            </IconButton>
+                            <IconButton label="Close" size="sm" @click="emit('close')"><X /></IconButton>
+                        </div>
+                    </div>
+                    <h2 class="m-0 text-xl leading-tight font-semibold text-balance text-fg">{{ item.title }}</h2>
                     <p class="m-0 text-sm text-fg-muted">{{ byline }}</p>
                     <p v-if="item.creator" class="m-0 text-sm text-fg-muted">{{ item.creator }}</p>
+                    <StarRating class="mt-auto" size="sm" :model-value="item.rating" @update:model-value="actions.setRating(item, $event)" />
                 </div>
             </div>
 
-            <StarRating :model-value="item.rating" @update:model-value="actions.setRating(item, $event)" />
+            <div class="flex items-center gap-2">
+                <SegmentedControl
+                    class="min-w-0 flex-1"
+                    size="sm"
+                    :model-value="item.status"
+                    :options="statusOptions"
+                    label="Status"
+                    @update:model-value="actions.setStatus(item, $event as MediaStatus)"
+                />
+                <Menu :items="moreStatuses" align="end" @select="actions.setStatus(item, $event as MediaStatus)">
+                    <IconButton label="More statuses" size="sm"><Ellipsis /></IconButton>
+                </Menu>
+            </div>
 
-            <SegmentedControl
-                :model-value="item.status"
-                :options="statusOptions"
-                label="Status"
-                @update:model-value="actions.setStatus(item, $event as MediaStatus)"
-            />
-
-            <template v-if="item.status === 'in_progress' && progress">
-                <div v-if="progress.label" class="flex items-center gap-2">
+            <div v-if="item.status === 'in_progress' && progress" class="flex flex-col gap-3 rounded-control bg-surface-2 p-3">
+                <div v-if="progress.label" class="flex items-center gap-3">
                     <ProgressBar v-if="progress.percent != null" :value="progress.percent" :max="100" :label="`${item.title} progress`" class="flex-1" />
-                    <span class="text-xs text-fg-muted tabular-nums">{{ progress.label }}</span>
+                    <span class="text-sm text-fg tabular-nums">{{ progress.label }}</span>
                 </div>
-                <div class="flex gap-2">
+                <div class="grid grid-cols-2 gap-2">
                     <Button v-if="progress.step" size="sm" @click="actions.setProgress(item, progress.step.next)">{{ progress.step.label }}</Button>
-                    <Button size="sm" @click="actions.finish(item)">Finish</Button>
+                    <Button size="sm" :class="progress.step ? '' : 'col-span-2'" @click="actions.finish(item)">Finish</Button>
                 </div>
-            </template>
-            <div v-else-if="item.status === 'planned'" class="flex flex-wrap gap-2">
+            </div>
+            <div v-else-if="item.status === 'planned'" class="grid grid-cols-2 gap-2">
                 <Button size="sm" @click="actions.start(item)">Start now</Button>
                 <Button size="sm" :disabled="rank === 1" @click="actions.moveToTopOfType(item, planned)">
                     Move to top of {{ MEDIA_TYPE_PLURALS[item.type] }}
                 </Button>
             </div>
 
-            <p v-if="item.synopsis" class="m-0 line-clamp-6 text-sm text-fg-muted">{{ item.synopsis }}</p>
+            <p v-if="item.synopsis" class="m-0 line-clamp-6 text-sm leading-relaxed text-fg-muted">{{ item.synopsis }}</p>
+            <p v-if="dates" class="m-0 text-xs text-fg-subtle">{{ dates }}</p>
 
-            <div class="flex flex-col gap-2 border-t border-line pt-3 text-sm text-fg-muted">
-                <span v-if="dates">{{ dates }}</span>
-                <Checkbox :model-value="item.favorite" label="Favourite" dense @update:model-value="actions.setFavorite(item, $event === true)" />
-            </div>
-
-            <router-link :to="{ name: 'media-detail', params: { id: item.ID } }" class="mt-auto text-sm">Open full page (edit, review, dates)</router-link>
+            <Button block :to="{ name: 'media-detail', params: { id: item.ID } }">
+                Open full page
+                <template #icon-right><ArrowRight class="size-4" /></template>
+            </Button>
         </template>
     </Card>
 </template>
