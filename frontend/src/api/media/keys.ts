@@ -37,4 +37,6 @@ export const mediaMutationKeys = {
     compare: ["media", "mutation", "compare"] as const,
     updateComparison: ["media", "mutation", "update-comparison"] as const,
     deleteComparison: ["media", "mutation", "delete-comparison"] as const,
+    moveInRanking: ["media", "mutation", "move-in-ranking"] as const,
+    clearRankMove: ["media", "mutation", "clear-rank-move"] as const,
 };

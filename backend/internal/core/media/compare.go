@@ -70,10 +70,12 @@ type RankedEntry struct {
 	Comparisons int      `json:"comparisons"`
 	Points      *float64 `json:"points"`
 	PointsSD    float64  `json:"points_sd"`
+	// Moved is true when the user put this item where it is by hand.
+	Moved bool `json:"moved"`
 }
 
-// Ranking is the caller's completed saves of one type: Items have at least one answer and are
-// ranked, Unplaced have none yet (most recently finished first).
+// Ranking is the caller's completed saves of one type: Items have at least one answer or manual
+// move and are ranked, Unplaced have neither yet (most recently finished first).
 type Ranking struct {
 	Type        mediatype.Type `json:"type"`
 	Items       []RankedEntry  `json:"items"`
@@ -97,13 +99,14 @@ func parseType(raw string) (mediatype.Type, error) {
 	return t, nil
 }
 
-// fitted is the model for one type: the eligible saves (model index = slice index) and the live
-// comparisons among them.
+// fitted is the model for one type: the eligible saves (model index = slice index), the live
+// comparisons among them and the manual moves that still hold.
 type fitted struct {
 	entries []Entry
 	index   map[uint]int
 	comps   []MediaComparison
 	cs      []ranking.Comparison
+	moves   []ranking.Move
 	model   ranking.Model
 }
 
@@ -138,6 +141,9 @@ func fitType(ctx context.Context, t mediatype.Type) (*fitted, error) {
 		cs[k] = ranking.Comparison{A: f.index[c.LeftID], B: f.index[c.RightID], Outcome: o}
 	}
 	f.cs = cs
+	if err := f.loadMoves(ctx, ids); err != nil {
+		return nil, err
+	}
 	f.model = ranking.Fit(len(entries), cs)
 	fillEntries(ctx, f.entries)
 	return f, nil
@@ -156,6 +162,16 @@ func recentFirst(a, b Entry) int {
 	return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
 }
 
+// order is the ranked saves, strongest first (ranking.Model.Arrange: saves with an answer, and
+// those moved by hand), and which of them sit where a move put them.
+func (f *fitted) order() ([]int, []bool) {
+	answered := make([]bool, len(f.entries))
+	for _, c := range f.cs {
+		answered[c.A], answered[c.B] = true, true
+	}
+	return f.model.Arrange(f.cs, f.moves, answered)
+}
+
 func (f *fitted) counts() []int {
 	counts := make([]int, len(f.entries))
 	for _, c := range f.cs {
@@ -166,7 +182,7 @@ func (f *fitted) counts() []int {
 }
 
 // GetRanking ranks the caller's completed saves of one type from their comparisons, strongest
-// first (ranking.Model.Order: by score, never against the caller's own answers).
+// first (ranking.Model.Order: by score, never against the caller's own answers or moves).
 func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 	t, err := parseType(rawType)
 	if err != nil {
@@ -176,14 +192,16 @@ func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 	if err != nil {
 		return nil, err
 	}
+	return f.ranking(ctx, t)
+}
+
+func (f *fitted) ranking(ctx context.Context, t mediatype.Type) (*Ranking, error) {
 	counts := f.counts()
-	var order []int
+	order, moved := f.order()
 	unplaced := []Entry{}
-	for _, i := range f.model.Order(f.cs) {
-		if counts[i] > 0 {
-			order = append(order, i)
-		} else {
-			unplaced = append(unplaced, f.entries[i])
+	for i, e := range f.entries {
+		if !slices.Contains(order, i) {
+			unplaced = append(unplaced, e)
 		}
 	}
 	slices.SortStableFunc(unplaced, recentFirst)
@@ -198,6 +216,7 @@ func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 			SD:          sds[i],
 			Tier:        tiers[k],
 			Comparisons: counts[i],
+			Moved:       moved[i],
 		}
 	}
 	if anchors := f.anchors(order); len(anchors) > 0 {
@@ -226,11 +245,13 @@ func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 }
 
 // anchors is the scores the user gave to items in order (ranked ones), at their fitted strengths.
+// A save ranked by a manual move alone is left out: its strength is only the prior.
 func (f *fitted) anchors(order []int) []ranking.Anchor {
 	sds := f.model.SDs()
+	counts := f.counts()
 	var anchors []ranking.Anchor
 	for _, i := range order {
-		if a := f.entries[i].AnchorScore; a != nil {
+		if a := f.entries[i].AnchorScore; a != nil && counts[i] > 0 {
 			anchors = append(anchors, ranking.Anchor{Strength: f.model.Mean[i], SD: sds[i], Score: float64(*a)})
 		}
 	}
@@ -252,13 +273,7 @@ func pooledSlope(ctx context.Context, t mediatype.Type) (float64, error) {
 		if err != nil {
 			return 0, err
 		}
-		counts := f.counts()
-		var order []int
-		for i := range f.entries {
-			if counts[i] > 0 {
-				order = append(order, i)
-			}
-		}
+		order, _ := f.order()
 		if s, r, ok := ranking.AnchorSlope(f.anchors(order)); ok {
 			slopes = append(slopes, ranking.TypeSlope{Slope: s, Reliability: r})
 		}

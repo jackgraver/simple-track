@@ -6,15 +6,20 @@ import type {
     ComparisonOutcome,
     MediaCatalogInput,
     MediaComparison,
+    MediaRanking,
     MediaInput,
     MediaItem,
     MediaListParams,
     MediaPersonalInput,
+    MediaType,
+    RankMoveInput,
 } from "./types";
 import {
+    clearRankMove,
     createComparison,
     createMedia,
     deleteComparison,
+    moveInRanking,
     deleteMedia,
     updateComparison,
     reorderPlannedMedia,
@@ -23,6 +28,7 @@ import {
     updateMedia,
 } from "./endpoints";
 import {
+    applyRankMove,
     type MediaQuickFields,
     patchItem,
     patchList,
@@ -179,5 +185,39 @@ export function useDeleteComparison() {
         scope: () => ({ id: "media:compare" }),
         invalidate: () => [mediaKeys.preferences],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't delete the answer"),
+    });
+}
+
+/**
+ * Move a save in its type's ranking by hand. Optimistic: the row moves at once, then the server's
+ * ranking replaces it. One scope with the answers, so they reach the server in order.
+ */
+export function useMoveInRanking() {
+    return useOptimisticMutation<RankMoveInput & { type: MediaType }, MediaRanking>({
+        mutationKey: mediaMutationKeys.moveInRanking,
+        mutationFn: ({ id, above_id, below_id }) => moveInRanking({ id, above_id, below_id }),
+        scope: () => ({ id: "media:compare" }),
+        optimistic: ({ type }) => [
+            {
+                queryKey: mediaKeys.ranking(type),
+                apply: (old: MediaRanking, v) => applyRankMove(old, v),
+            },
+        ],
+        reconcile: (ranking, _v, qc, { siblingsPending }) => {
+            if (siblingsPending(mediaKeys.ranking(ranking.type)) === 0) qc.setQueryData(mediaKeys.ranking(ranking.type), ranking);
+        },
+        invalidate: () => [mediaKeys.preferences],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't move it"),
+    });
+}
+
+/** Give a save's place back to its answers; the ranking refetches. */
+export function useClearRankMove() {
+    return useServerMutation<number, void>({
+        mutationKey: mediaMutationKeys.clearRankMove,
+        mutationFn: clearRankMove,
+        scope: () => ({ id: "media:compare" }),
+        invalidate: () => [mediaKeys.preferences],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't reset it"),
     });
 }

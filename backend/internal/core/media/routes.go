@@ -40,6 +40,8 @@ func registerRoutes(group *gin.RouterGroup, lookupService *lookup.Service) {
 	group.DELETE("/catalog/:id", h.catalogDelete)
 	group.PUT("/planned/order", h.reorderPlanned)
 	group.GET("/ranking", h.ranking)
+	group.POST("/ranking/moves", h.moveInRanking)
+	group.DELETE("/ranking/moves/:id", h.clearMove)
 	group.GET("/compare/next", h.nextComparison)
 	group.GET("/compare/place", h.placeItem)
 	group.GET("/comparisons", h.listComparisons)
@@ -348,10 +350,41 @@ func (h *handlers) ranking(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
+	h.respondRanking(c, r)
+}
+
+func (h *handlers) respondRanking(c *gin.Context, r *Ranking) {
 	for i := range r.Items {
 		r.Items[i].CoverURL = h.safeCover(r.Items[i].CoverURL)
 	}
 	c.JSON(http.StatusOK, gin.H{"ranking": r})
+}
+
+// moveInRanking puts a save between two others by hand (MoveInput) and returns the new ranking.
+func (h *handlers) moveInRanking(c *gin.Context) {
+	var body MoveInput
+	if !bind.JSON(c, &body) {
+		return
+	}
+	r, err := MoveInRanking(c.Request.Context(), body)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.respondRanking(c, r)
+}
+
+// clearMove: :id is the save. Its place goes back to its answers.
+func (h *handlers) clearMove(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	if err := ClearMove(c.Request.Context(), id); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 // nextComparison: ?type= (required) and skip=12-34,56-78 (save id pairs not to ask now).

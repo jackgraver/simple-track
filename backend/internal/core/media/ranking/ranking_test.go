@@ -297,3 +297,42 @@ func TestOrderKeepsAnswersOverMeans(t *testing.T) {
 		t.Fatalf("order %s, want the cycle broken at the highest mean", got)
 	}
 }
+
+func TestMovesSitNextToTheirNeighbour(t *testing.T) {
+	m := Model{Mean: []float64{0.9, 0.5, 0.1, -0.3, -0.8}}
+	all := []bool{true, true, true, true, true}
+	cs := []Comparison{{1, 4, Left}, {2, 4, Left}}
+	arrange := func(moves []Move, ranked []bool) string {
+		order, moved := m.Arrange(cs, moves, ranked)
+		return fmt.Sprint(order, moved)
+	}
+	if got := arrange([]Move{{Item: 4, Above: -1, Below: 0}}, all); got != "[4 0 1 2 3] [false false false false true]" {
+		t.Fatalf("to the top against its answers: %s", got)
+	}
+	if got := arrange([]Move{{Item: 0, Above: 3, Below: 4}}, all); got != "[1 2 3 0 4] [true false false false false]" {
+		t.Fatalf("down between 3 and 4: %s", got)
+	}
+	if got := arrange([]Move{{Item: 4, Above: 1, Below: -1}, {Item: 3, Above: 4, Below: 2}}, all); got != "[0 1 4 3 2] [false false false true true]" {
+		t.Fatalf("a later move next to an earlier one: %s", got)
+	}
+	if got := arrange([]Move{{Item: 3, Above: 0, Below: -1}, {Item: 4, Above: 0, Below: -1}}, all); got != "[0 3 4 1 2] [false false false true true]" {
+		t.Fatalf("two moves under one item keep their order: %s", got)
+	}
+	if got := fmt.Sprint(MovesFor([]int{4, 0, 3, 1, 2}, func(i int) bool { return i >= 3 })); got != "[{4 -1 0} {3 0 -1}]" {
+		t.Fatalf("moves for an arrangement: %s", got)
+	}
+	if got := fmt.Sprint(MovesFor([]int{1, 0}, func(int) bool { return true })); got != "[{0 1 -1}]" {
+		t.Fatalf("with every item moved the first one anchors: %s", got)
+	}
+	if got := arrange([]Move{{Item: 4, Above: -1, Below: -1}}, all); got != "[0 1 2 3 4] [false false false false false]" {
+		t.Fatalf("a move whose neighbours left the ranking: %s", got)
+	}
+	unanswered := []bool{true, true, false, true, false}
+	if got := arrange([]Move{{Item: 4, Above: -1, Below: 2}}, unanswered); got != "[0 1 4 2 3] [false false false false true]" {
+		t.Fatalf("a move next to an unanswered item ranks it too: %s", got)
+	}
+	unranked := []bool{true, true, true, true, false}
+	if got := arrange([]Move{{Item: 4, Above: 0, Below: 1}}, unranked); got != "[0 4 1 2 3] [false false false false true]" {
+		t.Fatalf("placing an unranked item by hand: %s", got)
+	}
+}
