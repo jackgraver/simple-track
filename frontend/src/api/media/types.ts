@@ -152,6 +152,23 @@ export type MediaComparison = {
     right: ComparisonSide;
 };
 
+/**
+ * A binary search for where `item` belongs among the ranked items of its type: somewhere from
+ * rank `best` to `worst` of `of`. `opponent` is who to compare it with next, null once found;
+ * then `rank`, `above` and `below` say where it landed (rank is absent if it was never compared).
+ */
+export type MediaPlacement = {
+    item: MediaItem;
+    opponent: MediaItem | null;
+    best: number;
+    worst: number;
+    of: number;
+    answers: number;
+    rank?: number;
+    above: MediaItem | null;
+    below: MediaItem | null;
+};
+
 export type ComparisonInput = { left_id: number; right_id: number; outcome: ComparisonOutcome };
 
 /** score is the fitted log-strength (0 = the average item), sd its uncertainty, tier 0 = top. */
@@ -163,9 +180,11 @@ export type RankedMediaItem = MediaItem & {
     comparisons: number;
 };
 
+/** items are ranked (they have an answer); unplaced are completed but not compared yet. */
 export type MediaRanking = {
     type: MediaType;
     items: RankedMediaItem[];
+    unplaced: MediaItem[];
     comparisons: number;
     tie_rate: number;
 };

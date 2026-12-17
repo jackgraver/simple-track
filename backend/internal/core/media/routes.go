@@ -41,6 +41,7 @@ func registerRoutes(group *gin.RouterGroup, lookupService *lookup.Service) {
 	group.PUT("/planned/order", h.reorderPlanned)
 	group.GET("/ranking", h.ranking)
 	group.GET("/compare/next", h.nextComparison)
+	group.GET("/compare/place", h.placeItem)
 	group.GET("/comparisons", h.listComparisons)
 	group.POST("/comparisons", h.createComparison)
 	group.PATCH("/comparisons/:id", h.updateComparison)
@@ -379,6 +380,39 @@ func (h *handlers) nextComparison(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"pair": pair})
+}
+
+// placeItem: ?id= (a completed save) and skip=12,34 (saves not to ask about now). Where the save
+// belongs in its type's ranking so far, and who to compare it with next.
+func (h *handlers) placeItem(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Query("id"), 10, 64)
+	if err != nil {
+		apierr.BadRequest(c, "invalid id")
+		return
+	}
+	var skip []uint
+	for _, raw := range strings.Split(c.Query("skip"), ",") {
+		if raw == "" {
+			continue
+		}
+		s, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			apierr.BadRequest(c, "invalid skip")
+			return
+		}
+		skip = append(skip, uint(s))
+	}
+	p, err := PlaceItem(c.Request.Context(), uint(id), skip)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	for _, e := range []*Entry{&p.Item, p.Opponent, p.Above, p.Below} {
+		if e != nil {
+			e.CoverURL = h.safeCover(e.CoverURL)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"placement": p})
 }
 
 // listComparisons: ?type= (optional). The caller's answers, newest first.

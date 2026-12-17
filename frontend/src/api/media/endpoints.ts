@@ -4,6 +4,7 @@ import type {
     ComparisonInput,
     ComparisonOutcome,
     MediaComparison,
+    MediaPlacement,
     MediaRanking,
     LookupResult,
     LookupSearch,
@@ -113,6 +114,14 @@ export async function getNextComparison(type: MediaType, skip: [number, number][
         params: { type, skip: skip.map(([a, b]) => `${a}-${b}`).join(",") || undefined },
     });
     return response.data.pair;
+}
+
+/** Where save `id` belongs in its type's ranking so far, and who to compare it with next. skip: saves not to ask about now. */
+export async function getPlacement(id: number, skip: number[]) {
+    const response = await api.get<{ placement: MediaPlacement }>("/media/compare/place", {
+        params: { id, skip: skip.join(",") || undefined },
+    });
+    return response.data.placement;
 }
 
 export async function listComparisons(type: MediaType) {

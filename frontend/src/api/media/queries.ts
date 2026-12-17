@@ -5,6 +5,7 @@ import type { LookupSearch, MediaItem, MediaListParams, MediaType } from "./type
 import {
     getMedia,
     getMediaRanking,
+    getPlacement,
     getNextComparison,
     listComparisons,
     getMediaStats,
@@ -108,10 +109,11 @@ export function useCatalogSearch(q: MaybeRefOrGetter<string>, type: MaybeRefOrGe
     });
 }
 
-export function useMediaRanking(type: MaybeRefOrGetter<MediaType>) {
+export function useMediaRanking(type: MaybeRefOrGetter<MediaType>, enabled: MaybeRefOrGetter<boolean> = true) {
     return useQuery({
         queryKey: computed(() => mediaKeys.ranking(toValue(type))),
         queryFn: () => getMediaRanking(toValue(type)),
+        enabled: () => toValue(enabled),
         staleTime: STALE.default,
         placeholderData: (previous) => previous,
     });
@@ -124,6 +126,17 @@ export function useNextComparison(type: MaybeRefOrGetter<MediaType>, skip: Maybe
         queryFn: () => getNextComparison(toValue(type), toValue(skip)),
         staleTime: 0,
         gcTime: 0,
+    });
+}
+
+/** Always fetched fresh, like the next pair: it is derived from every answer about the item. */
+export function usePlacement(id: MaybeRefOrGetter<number>, skip: MaybeRefOrGetter<number[]>) {
+    return useQuery({
+        queryKey: computed(() => mediaKeys.placement(toValue(id), toValue(skip))),
+        queryFn: () => getPlacement(toValue(id), toValue(skip)),
+        staleTime: 0,
+        gcTime: 0,
+        placeholderData: (previous) => previous,
     });
 }
 

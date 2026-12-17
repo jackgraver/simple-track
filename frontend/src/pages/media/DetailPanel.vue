@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { ArrowRight, CircleCheck, Ellipsis, Heart, X } from "lucide-vue-next";
 import type { MediaItem, MediaStatus } from "~/api/media/types";
-import { useMediaItem } from "~/api/media/queries";
+import { useMediaItem, useMediaRanking } from "~/api/media/queries";
 import {
     Button,
     Card,
@@ -28,6 +28,27 @@ const query = useMediaItem(() => props.id);
 const item = computed(() => query.data.value ?? null);
 const showSkeleton = useDelayedFlag(() => query.data.value === undefined && !query.isError.value);
 const actions = useMediaActions(() => {});
+
+const ranking = useMediaRanking(
+    () => item.value?.type ?? "movie",
+    () => item.value?.status === "completed",
+);
+const ranked = computed(() => {
+    const r = ranking.data.value;
+    const it = item.value;
+    if (!r || !it || r.type !== it.type) return null;
+    const hit = r.items.find((m) => m.ID === it.ID);
+    if (hit) {
+        return {
+            text: `#${hit.rank} of ${r.items.length} ${MEDIA_TYPE_PLURALS[it.type].toLowerCase()}`,
+            action: "See ranking",
+            primary: false,
+            to: { name: "media-rank", query: { type: it.type, view: "ranking" } },
+        };
+    }
+    if (r.items.length + r.unplaced.length < 2) return null;
+    return { text: "Not ranked yet", action: "Place in ranking", primary: true, to: { name: "media-rank", query: { type: it.type, place: String(it.ID) } } };
+});
 
 const now = new Date();
 const statusOptions = (["planned", "in_progress", "completed"] as const).map((s) => ({ label: MEDIA_STATUS_LABELS[s], value: s }));
@@ -167,6 +188,10 @@ const finishedMeta = computed(() => {
                         {{ item.finished_at ? `Finished ${shortDate(item.finished_at, now)}` : "Finished" }}
                     </p>
                     <p v-if="finishedMeta" class="m-0 text-xs text-fg-muted">{{ finishedMeta }}</p>
+                    <div v-if="ranked" class="mt-3 flex items-center justify-between gap-2">
+                        <p class="m-0 text-sm text-fg-muted tabular-nums">{{ ranked.text }}</p>
+                        <Button size="sm" :variant="ranked.primary ? 'primary' : 'ghost'" :to="ranked.to">{{ ranked.action }}</Button>
+                    </div>
                 </div>
                 <p v-else-if="sideStatus" class="m-0 text-sm text-fg-muted">
                     {{ MEDIA_STATUS_LABELS[sideStatus] }}{{ item.progress != null ? ` at ${progressText}` : "" }}. Pick a status above to move it back.

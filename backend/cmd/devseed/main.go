@@ -559,8 +559,12 @@ func seedMedia(tx *gorm.DB, owner uint) error {
 		{mediam.MediaItem{Type: mediatype.Movie, Title: "Arrival", Author: "Denis Villeneuve", ReleaseYear: year(2016), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(4)}},
 		{mediam.MediaItem{Type: mediatype.Movie, Title: "Mad Max: Fury Road", Author: "George Miller", ReleaseYear: year(2015), Genres: "Action"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(4.5)}},
 		{mediam.MediaItem{Type: mediatype.Movie, Title: "The Thing", Author: "John Carpenter", ReleaseYear: year(1982), Genres: "Horror"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(3.5)}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "Parasite", Author: "Bong Joon-ho", ReleaseYear: year(2019), Genres: "Thriller"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "No Country for Old Men", Author: "Joel Coen, Ethan Coen", ReleaseYear: year(2007), Genres: "Crime"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "Everything Everywhere All at Once", Author: "Daniels", ReleaseYear: year(2022), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted}},
 		{mediam.MediaItem{Type: mediatype.Album, Title: "In Rainbows", CoverURL: cover("0000000000"), Author: "Radiohead", ReleaseYear: year(2007), Genres: "Rock"}, mediam.UserMedia{Status: mediam.MediaStatusDropped}},
 	}
+	saved := map[string]uint{}
 	for _, r := range rows {
 		r.item.CreatedBy = owner
 		if err := tx.Omit(clause.Associations).Create(&r.item).Error; err != nil {
@@ -569,6 +573,17 @@ func seedMedia(tx *gorm.DB, owner uint) error {
 		r.save.UserID, r.save.MediaItemID = owner, r.item.ID
 		if err := tx.Omit(clause.Associations).Create(&r.save).Error; err != nil {
 			return err
+		}
+		saved[r.item.Title] = r.save.ID
+	}
+	// A ranked run of movies; Heat and Everything Everywhere stay unranked, to place.
+	ranked := []string{"Blade Runner 2049", "Parasite", "Arrival", "No Country for Old Men", "Mad Max: Fury Road", "The Thing"}
+	for k := range len(ranked) - 1 {
+		for _, below := range ranked[k+1 : min(k+3, len(ranked))] {
+			c := mediam.MediaComparison{Owner: database.Owner{UserID: owner}, LeftID: saved[ranked[k]], RightID: saved[below], Outcome: mediam.OutcomeLeft}
+			if err := tx.Omit(clause.Associations).Create(&c).Error; err != nil {
+				return err
+			}
 		}
 	}
 	return nil

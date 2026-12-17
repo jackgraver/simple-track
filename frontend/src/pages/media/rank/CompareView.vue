@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import type { ComparisonOutcome, MediaItem, MediaType } from "~/api/media/types";
 import { useCompareMedia, useDeleteComparison } from "~/api/media/mutations";
 import { useMediaRanking, useNextComparison } from "~/api/media/queries";
-import { Button, CoverImage, EmptyState, ErrorState, Skeleton, useDelayedFlag, useIsDesktop } from "~/shared/ui";
+import { Button, EmptyState, ErrorState, Skeleton, useDelayedFlag } from "~/shared/ui";
 import { MEDIA_TYPE_LABELS } from "../labels";
-import { MEDIA_TYPE_ICONS } from "../mediaTypeIcons";
+import PairPicker from "./PairPicker.vue";
 
 const props = defineProps<{ type: MediaType }>();
 const emit = defineEmits<{ "show-ranking": [] }>();
@@ -15,7 +15,6 @@ const next = useNextComparison(() => props.type, skip);
 const ranking = useMediaRanking(() => props.type);
 const compare = useCompareMedia();
 const undo = useDeleteComparison();
-const isDesktop = useIsDesktop();
 
 const pair = computed(() => next.data.value ?? null);
 const busy = computed(() => compare.isPending.value || undo.isPending.value || next.isFetching.value);
@@ -23,11 +22,7 @@ const showSkeleton = useDelayedFlag(computed(() => next.isPending.value));
 const answered = ref(0);
 const last = ref<{ id: number; text: string } | null>(null);
 const typeLabel = computed(() => MEDIA_TYPE_LABELS[props.type].toLowerCase());
-const completedCount = computed(() => ranking.data.value?.items.length ?? 0);
-
-function byline(item: MediaItem) {
-    return [item.creator, item.release_year].filter(Boolean).join(" · ");
-}
+const completedCount = computed(() => (ranking.data.value?.items.length ?? 0) + (ranking.data.value?.unplaced.length ?? 0));
 
 function summary(left: MediaItem, right: MediaItem, outcome: ComparisonOutcome) {
     if (outcome === "tie") return `${left.title} and ${right.title} about the same`;
@@ -59,19 +54,6 @@ async function undoLast() {
     answered.value = Math.max(0, answered.value - 1);
     last.value = null;
 }
-
-function onKey(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest("input, textarea, select, [contenteditable=true], [role=menu]")) return;
-    const action = { ArrowLeft: "left", ArrowRight: "right", ArrowDown: "tie", s: "skip" }[e.key];
-    if (!action) return;
-    e.preventDefault();
-    if (action === "skip") skipPair();
-    else void answer(action as ComparisonOutcome);
-}
-onMounted(() => window.addEventListener("keydown", onKey));
-onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 </script>
 
 <template>
@@ -104,37 +86,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         </template>
     </EmptyState>
     <section v-else-if="pair" aria-labelledby="compare-question" class="mx-auto flex w-full max-w-md flex-col gap-4">
-        <h2 id="compare-question" class="m-0 text-center text-lg font-semibold text-fg">Which did you prefer?</h2>
-        <div class="grid grid-cols-2 gap-4" :class="busy ? 'opacity-60' : ''">
-            <div v-for="(item, i) in pair" :key="item.ID" class="flex min-w-0 flex-col gap-2">
-                <div class="relative aspect-[2/3] overflow-hidden rounded-card border border-line bg-surface-2">
-                    <CoverImage :src="item.cover_url" :alt="item.title" eager>
-                        <template #fallback>
-                            <span class="flex h-full items-center justify-center text-fg-subtle">
-                                <component :is="MEDIA_TYPE_ICONS[item.type]" aria-hidden="true" class="size-10" stroke-width="1.5" />
-                            </span>
-                        </template>
-                    </CoverImage>
-                </div>
-                <div class="min-w-0">
-                    <p class="m-0 line-clamp-2 text-sm font-medium text-fg">{{ item.title }}</p>
-                    <p class="m-0 truncate text-xs text-fg-muted">{{ byline(item) || "\u00a0" }}</p>
-                </div>
-                <Button
-                    block
-                    :disabled="busy"
-                    :aria-label="`Prefer ${item.title}`"
-                    @click="answer(i === 0 ? 'left' : 'right')"
-                >
-                    This one
-                </Button>
-            </div>
-        </div>
-        <div class="flex flex-col gap-2">
-            <Button variant="ghost" block :disabled="busy" @click="answer('tie')">About the same</Button>
-            <Button variant="ghost" block :disabled="busy" @click="skipPair">Skip</Button>
-        </div>
-        <p v-if="isDesktop" class="m-0 text-center text-xs text-fg-subtle">← / → to pick, ↓ about the same, S to skip</p>
+        <PairPicker :pair :busy @answer="answer" @skip="skipPair" />
         <p class="m-0 flex min-h-touch flex-wrap items-center justify-center gap-x-2 text-sm text-fg-muted lg:min-h-0" aria-live="polite">
             <template v-if="last">
                 <span class="tabular-nums">{{ answered }} answered.</span>

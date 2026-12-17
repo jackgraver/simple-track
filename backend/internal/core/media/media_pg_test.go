@@ -366,6 +366,7 @@ func TestMedia_comparisonsArePrivateAndRankOwnSaves(t *testing.T) {
 				ID    uint
 				Title string
 			}
+			Unplaced    []struct{ ID uint }
 			Comparisons int
 		}
 	}
@@ -374,7 +375,7 @@ func TestMedia_comparisonsArePrivateAndRankOwnSaves(t *testing.T) {
 		t.Fatalf("Alice's ranking %+v", r)
 	}
 	api.Do(h.Bob, http.MethodGet, "/media/ranking?type=book", nil).Status(t, http.StatusOK).JSON(t, &ranking)
-	if r := ranking.Ranking; len(r.Items) != 1 || r.Comparisons != 0 {
+	if r := ranking.Ranking; len(r.Items) != 0 || len(r.Unplaced) != 1 || r.Comparisons != 0 {
 		t.Fatalf("Bob's ranking %+v", r)
 	}
 	var next struct{ Pair []struct{ ID uint } }
@@ -387,6 +388,13 @@ func TestMedia_comparisonsArePrivateAndRankOwnSaves(t *testing.T) {
 		t.Fatalf("only pair skipped, got %+v", next.Pair)
 	}
 	api.Do(h.Alice, http.MethodGet, "/media/compare/next?type=book&skip=x", nil).Status(t, http.StatusBadRequest)
+	var placed struct{ Placement struct{ Rank, Of int } }
+	api.Do(h.Alice, http.MethodGet, fmt.Sprintf("/media/compare/place?id=%d", emma), nil).Status(t, http.StatusOK).JSON(t, &placed)
+	if placed.Placement.Rank != 1 || placed.Placement.Of != 2 {
+		t.Fatalf("Alice placing Emma %+v", placed.Placement)
+	}
+	api.Do(h.Bob, http.MethodGet, fmt.Sprintf("/media/compare/place?id=%d", emma), nil).NotFound(t)
+	api.Do(h.Alice, http.MethodGet, fmt.Sprintf("/media/compare/place?id=%d&skip=x", emma), nil).Status(t, http.StatusBadRequest)
 	api.Do(h.Alice, http.MethodPatch, path, map[string]any{"outcome": "tie"}).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodDelete, path, nil).Status(t, http.StatusNoContent)
 

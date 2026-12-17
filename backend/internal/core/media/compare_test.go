@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"be-simpletracker/internal/database"
@@ -124,7 +125,7 @@ func TestComparisonsCanBeRevisited(t *testing.T) {
 	if err := DeleteComparison(ctx, c.ID); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ = GetRanking(ctx, "game"); r.Comparisons != 0 || r.Items[0].Score != 0 {
+	if r, _ = GetRanking(ctx, "game"); r.Comparisons != 0 || len(r.Items) != 0 || len(r.Unplaced) != 2 {
 		t.Fatalf("after deleting: %+v", r)
 	}
 	if hist, _ := ListComparisons(ctx, "game"); len(hist) != 0 {
@@ -142,7 +143,7 @@ func TestLeavingCompletedTakesASaveOutOfTheRanking(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := GetRanking(ctx, "book")
-	if len(r.Items) != 1 || r.Comparisons != 0 {
+	if len(r.Items) != 0 || len(r.Unplaced) != 1 || r.Comparisons != 0 {
 		t.Fatalf("ranking %+v", r)
 	}
 	if err := DeleteMedia(ctx, a); err != nil {
@@ -179,5 +180,73 @@ func TestNextComparison(t *testing.T) {
 	}
 	if p, _ = NextComparison(ctx, "album", []SavePair{{a, c}, {c, b}, {b, a}}, nil); p != nil {
 		t.Fatalf("everything skipped: %+v", p)
+	}
+}
+
+func TestPlacingFindsTheSpotByBinarySearch(t *testing.T) {
+	db := setupTestDB(t)
+	ctx := ctxFor(db, 1)
+	ids := map[string]uint{}
+	for _, title := range []string{"A", "B", "C", "D", "E", "F", "G", "New"} {
+		ids[title] = saveAs(t, ctx, "book", title, "completed")
+	}
+	saveAs(t, ctx, "book", "Planned", "planned")
+	chain := "ABCDEFG"
+	for k := range len(chain) - 1 {
+		answer(t, ctx, ids[chain[k:k+1]], ids[chain[k+1:k+2]], OutcomeLeft)
+	}
+	truth := "ABCDNewEFG"
+	rank := func(title string) int { return strings.Index(truth, title) }
+
+	var asked []string
+	for {
+		p, err := PlaceItem(ctx, ids["New"], nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Of != 8 || p.Best < 1 || p.Worst > 8 || p.Best > p.Worst {
+			t.Fatalf("placement %+v", p)
+		}
+		if p.Opponent == nil {
+			if p.Rank != 5 || p.Above.Title != "D" || p.Below.Title != "E" || p.Answers != len(asked) {
+				t.Fatalf("placed %+v after %v, want 5th between D and E", p, asked)
+			}
+			break
+		}
+		asked = append(asked, p.Opponent.Title)
+		o := OutcomeLeft
+		if rank(p.Opponent.Title) < rank("New") {
+			o = OutcomeRight
+		}
+		answer(t, ctx, ids["New"], p.Opponent.ID, o)
+	}
+	if len(asked) > 3 {
+		t.Fatalf("asked %v, want at most 3 for 7 ranked items", asked)
+	}
+	r, _ := GetRanking(ctx, "book")
+	if got := strings.Join(titles(r), ""); got != truth {
+		t.Fatalf("ranking %s, want %s", got, truth)
+	}
+
+	skipped, err := PlaceItem(ctx, ids["A"], []uint{ids["B"]})
+	if err != nil || skipped.Opponent != nil || skipped.Rank != 1 {
+		t.Fatalf("A already answered against B: %+v %v", skipped, err)
+	}
+	if _, err := PlaceItem(ctx, saveAs(t, ctx, "book", "Reading", "in_progress"), nil); err == nil {
+		t.Fatal("placed a save that isn't completed")
+	}
+}
+
+func TestPlacingIntoAnEmptyRankingAsksAnotherUnranked(t *testing.T) {
+	db := setupTestDB(t)
+	ctx := ctxFor(db, 1)
+	a := saveAs(t, ctx, "movie", "A", "completed")
+	b := saveAs(t, ctx, "movie", "B", "completed")
+	p, err := PlaceItem(ctx, a, nil)
+	if err != nil || p.Opponent == nil || p.Opponent.ID != b || p.Of != 2 {
+		t.Fatalf("placement %+v %v", p, err)
+	}
+	if p, _ = PlaceItem(ctx, a, []uint{b}); p.Opponent != nil || p.Rank != 0 {
+		t.Fatalf("only opponent skipped: %+v", p)
 	}
 }

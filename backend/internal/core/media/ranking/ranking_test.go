@@ -1,6 +1,7 @@
 package ranking
 
 import (
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"sort"
@@ -181,5 +182,88 @@ func BenchmarkFit200(b *testing.B) {
 	for b.Loop() {
 		m := Fit(200, cs)
 		m.Next(nil, nil, nil)
+	}
+}
+
+// placeRun places newItem among the items in base by answering from truth, as the service
+// does: order those items by the fit without newItem's answers, ask Place's pick until it is
+// done. Returns base plus the new answers, and how many there were.
+func placeRun(truth []float64, items []int, base []Comparison, newItem int) ([]Comparison, int) {
+	in := map[int]bool{}
+	for _, k := range items {
+		in[k] = true
+	}
+	var others []int
+	for _, k := range Fit(len(truth), base).Order(base) {
+		if in[k] {
+			others = append(others, k)
+		}
+	}
+	cs := append([]Comparison(nil), base...)
+	net := map[int]int{}
+	for answers := 0; ; answers++ {
+		p := Place(others, net, nil)
+		if p.Next < 0 {
+			return cs, answers
+		}
+		o, d := Left, 1
+		if truth[p.Next] > truth[newItem] {
+			o, d = Right, -1
+		}
+		net[p.Next] += d
+		cs = append(cs, Comparison{newItem, p.Next, o})
+	}
+}
+
+// Placing items one by one, each answered truthfully, should rank them all in true order (up
+// in about log2(n) answers each.
+func TestPlacingOneByOneRecoversTheOrder(t *testing.T) {
+	const n = 24
+	r := rand.New(rand.NewPCG(3, 4))
+	truth := make([]float64, n)
+	for k := range truth {
+		truth[k] = float64(n-k) * 0.4
+	}
+	var cs []Comparison
+	var placed []int
+	most := 0
+	for _, k := range r.Perm(n) {
+		var answers int
+		cs, answers = placeRun(truth, placed, cs, k)
+		placed = append(placed, k)
+		most = max(most, answers)
+	}
+	if most > 6 {
+		t.Fatalf("an item took %d answers", most)
+	}
+	got := Fit(n, cs).Order(cs)
+	t.Logf("%d answers, order %v", len(cs), got)
+	for rank, k := range got {
+		if rank != k {
+			t.Fatalf("item %d ranked %d, order %v", k, rank, got)
+		}
+	}
+}
+
+func TestPlaceTieSettlesNextToTheItem(t *testing.T) {
+	p := Place([]int{0, 1, 2, 3}, map[int]int{2: 0}, nil)
+	if p.Lo != 2 || p.Hi != 3 || p.Next != -1 {
+		t.Fatalf("placement %+v, want slot 2-3 and done", p)
+	}
+	p = Place([]int{0, 1, 2, 3}, map[int]int{2: 1, 0: -1}, nil)
+	if p.Lo != 1 || p.Hi != 2 || p.Next != 1 {
+		t.Fatalf("placement %+v, want slot 1-2 asking item 1", p)
+	}
+}
+
+func TestOrderKeepsAnswersOverMeans(t *testing.T) {
+	m := Model{Mean: []float64{0.2, 0.5, 0.1, 0.9}}
+	cs := []Comparison{{0, 1, Left}, {2, 3, Left}, {3, 2, Right}, {2, 3, Right}}
+	if got := fmt.Sprint(m.Order(cs)); got != "[0 1 2 3]" {
+		t.Fatalf("order %s, want [0 1 2 3] (means alone give [3 1 0 2]): 0 over 1 and 2 over 3 (2 of 3 answers)", got)
+	}
+	cycle := []Comparison{{0, 1, Left}, {1, 2, Left}, {2, 0, Left}}
+	if got := fmt.Sprint(m.Order(cycle)); got != "[3 1 2 0]" {
+		t.Fatalf("order %s, want the cycle broken at the highest mean", got)
 	}
 }

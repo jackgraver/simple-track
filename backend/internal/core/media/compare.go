@@ -69,9 +69,12 @@ type RankedEntry struct {
 	Comparisons int     `json:"comparisons"`
 }
 
+// Ranking is the caller's completed saves of one type: Items have at least one answer and are
+// ranked, Unplaced have none yet.
 type Ranking struct {
 	Type        mediatype.Type `json:"type"`
 	Items       []RankedEntry  `json:"items"`
+	Unplaced    []Entry        `json:"unplaced"`
 	Comparisons int            `json:"comparisons"`
 	// TieRate is the fitted chance of "about the same" between two equally liked items.
 	TieRate float64 `json:"tie_rate"`
@@ -94,6 +97,7 @@ type fitted struct {
 	entries []Entry
 	index   map[uint]int
 	comps   []MediaComparison
+	cs      []ranking.Comparison
 	model   ranking.Model
 }
 
@@ -127,13 +131,23 @@ func fitType(ctx context.Context, t mediatype.Type) (*fitted, error) {
 		}
 		cs[k] = ranking.Comparison{A: f.index[c.LeftID], B: f.index[c.RightID], Outcome: o}
 	}
+	f.cs = cs
 	f.model = ranking.Fit(len(entries), cs)
 	fillEntries(ctx, f.entries)
 	return f, nil
 }
 
+func (f *fitted) counts() []int {
+	counts := make([]int, len(f.entries))
+	for _, c := range f.cs {
+		counts[c.A]++
+		counts[c.B]++
+	}
+	return counts
+}
+
 // GetRanking ranks the caller's completed saves of one type from their comparisons, strongest
-// first. Uncompared saves sit at the prior (score 0) with the widest uncertainty.
+// first (ranking.Model.Order: by score, never against the caller's own answers).
 func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 	t, err := parseType(rawType)
 	if err != nil {
@@ -143,32 +157,24 @@ func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 	if err != nil {
 		return nil, err
 	}
-	counts := make([]int, len(f.entries))
-	for _, c := range f.comps {
-		counts[f.index[c.LeftID]]++
-		counts[f.index[c.RightID]]++
-	}
-	order := make([]int, len(f.entries))
-	for i := range order {
-		order[i] = i
-	}
-	mean := f.model.Mean
-	slices.SortStableFunc(order, func(a, b int) int {
-		switch {
-		case mean[a] > mean[b]:
-			return -1
-		case mean[a] < mean[b]:
-			return 1
+	counts := f.counts()
+	var order []int
+	unplaced := []Entry{}
+	for _, i := range f.model.Order(f.cs) {
+		if counts[i] > 0 {
+			order = append(order, i)
+		} else {
+			unplaced = append(unplaced, f.entries[i])
 		}
-		return strings.Compare(strings.ToLower(f.entries[a].Title), strings.ToLower(f.entries[b].Title))
-	})
+	}
+	slices.SortStableFunc(unplaced, func(a, b Entry) int { return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)) })
 	tiers := f.model.Tiers(order)
 	items := make([]RankedEntry, len(order))
 	for k, i := range order {
 		items[k] = RankedEntry{
 			Entry:       f.entries[i],
 			Rank:        k + 1,
-			Score:       mean[i],
+			Score:       f.model.Mean[i],
 			SD:          f.model.SD(i),
 			Tier:        tiers[k],
 			Comparisons: counts[i],
@@ -177,6 +183,7 @@ func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 	return &Ranking{
 		Type:        t,
 		Items:       items,
+		Unplaced:    unplaced,
 		Comparisons: len(f.comps),
 		TieRate:     f.model.Nu / (2 + f.model.Nu),
 	}, nil

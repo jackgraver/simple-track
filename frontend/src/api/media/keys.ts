@@ -22,6 +22,7 @@ export const mediaKeys = {
     preferences: ["media", "preferences"] as const,
     ranking: (type: MediaType) => ["media", "preferences", "ranking", type] as const,
     nextPair: (type: MediaType, skip: [number, number][]) => ["media", "preferences", "next", type, skip] as const,
+    placement: (id: number, skip: number[]) => ["media", "preferences", "place", id, skip] as const,
     comparisons: (type: MediaType) => ["media", "preferences", "history", type] as const,
 };
 
