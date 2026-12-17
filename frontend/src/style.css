@@ -307,13 +307,18 @@
     margin-left: calc(var(--nav-w) + var(--nav-gap) + max(0px, var(--room) - var(--spacing-content-fill)) / 2);
     height: 100dvh;
 }
-/* Route meta `fill: "width"`: the same width, but the window scrolls (sticky panels instead of scrolling ones). */
+/*
+ * Route meta `fill: "width"`: the same width, but the window scrolls (sticky panels instead of
+ * scrolling ones). At least the window's height, so a page root with `flex-1` can pin a bar to the
+ * bottom even when its content is short.
+ */
 @utility app-content-fill-width {
     --nav-w: var(--spacing-sidenav);
     --nav-gap: 2rem;
     --room: calc(100vw - var(--nav-w) - 2 * var(--nav-gap));
     width: min(var(--spacing-content-fill), var(--room));
     margin-left: calc(var(--nav-w) + var(--nav-gap) + max(0px, var(--room) - var(--spacing-content-fill)) / 2);
+    min-height: 100dvh;
 }
 
 /* Grayscale smoothing thins dark text on a light background: only use it in dark mode. */

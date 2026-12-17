@@ -64,17 +64,17 @@ const dates = computed(() => {
 </script>
 
 <template>
-    <Card as="section" aria-label="Selected item" class="flex flex-col gap-5">
+    <Card as="section" aria-label="Selected item" class="flex flex-col gap-5 lg:min-h-[calc(100dvh-8rem)]">
         <ErrorState v-if="query.isError.value && !item" compact title="Couldn't load this item" :error="query.error.value" @retry="query.refetch()" />
         <template v-else-if="!item">
             <div v-if="showSkeleton" class="flex gap-4">
-                <Skeleton shape="block" width="7rem" height="10.5rem" />
+                <Skeleton shape="block" width="8rem" height="12rem" />
                 <div class="flex flex-1 flex-col gap-2"><Skeleton width="80%" /><Skeleton width="50%" /></div>
             </div>
         </template>
         <template v-else>
             <div class="flex gap-4">
-                <span class="block h-42 w-28 shrink-0 overflow-hidden rounded-card border border-line bg-surface-2">
+                <span class="block h-48 w-32 shrink-0 overflow-hidden rounded-card border border-line bg-surface-2">
                     <CoverImage :src="item.cover_url" :alt="item.title" eager>
                         <template #fallback>
                             <span class="flex h-full items-center justify-center text-fg-subtle">
@@ -136,10 +136,10 @@ const dates = computed(() => {
                 </Button>
             </div>
 
-            <p v-if="item.synopsis" class="m-0 line-clamp-6 text-sm leading-relaxed text-fg-muted">{{ item.synopsis }}</p>
+            <p v-if="item.synopsis" class="m-0 line-clamp-[12] text-sm leading-relaxed text-fg-muted">{{ item.synopsis }}</p>
             <p v-if="dates" class="m-0 text-xs text-fg-subtle">{{ dates }}</p>
 
-            <Button block :to="{ name: 'media-detail', params: { id: item.ID } }">
+            <Button block class="mt-auto" :to="{ name: 'media-detail', params: { id: item.ID } }">
                 Open full page
                 <template #icon-right><ArrowRight class="size-4" /></template>
             </Button>

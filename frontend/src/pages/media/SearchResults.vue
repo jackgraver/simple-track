@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import type { UseQueryReturnType } from "@tanstack/vue-query";
 import type { RouteLocationRaw } from "vue-router";
 import { Plus } from "lucide-vue-next";
 import type { MediaItem } from "~/api/media/types";
-import { useMediaList } from "~/api/media/queries";
-import { Button, EmptyState, ErrorState, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { Button, EmptyState, ErrorState } from "~/shared/ui";
 import MediaCard from "./MediaCard.vue";
-import { libraryParams } from "./listState";
 
 const props = defineProps<{
-    /** The settled search the list is fetched for. */
-    q: string;
+    query: UseQueryReturnType<MediaItem[], Error>;
     /** What was typed, as shown back. */
     term: string;
     linkTo: (item: MediaItem) => RouteLocationRaw;
@@ -19,20 +17,13 @@ const props = defineProps<{
     gridClass: string;
 }>();
 
-const query = useMediaList(() => libraryParams({ view: "all", type: "", sort: "updated" }, props.q));
-const items = computed(() => query.data.value ?? []);
-const showSkeleton = useDelayedFlag(() => query.isPending.value);
+const items = computed(() => props.query.data.value ?? []);
 const count = computed(() => (items.value.length === 1 ? "1 match" : `${items.value.length} matches`));
 </script>
 
 <template>
     <section aria-label="Search results" class="flex flex-col gap-3">
         <ErrorState v-if="query.isError.value && !query.data.value" :error="query.error.value" title="Couldn't search your list" @retry="query.refetch()" />
-        <div v-else-if="query.isPending.value" :class="gridClass">
-            <template v-if="showSkeleton">
-                <Skeleton v-for="n in 6" :key="n" shape="block" height="12rem" />
-            </template>
-        </div>
         <EmptyState v-else-if="!items.length" :title="`Nothing on your list matches “${term}”`" description="Look it up and add it instead.">
             <template #action>
                 <Button variant="primary" :to="addTo">Add “{{ term }}”</Button>
