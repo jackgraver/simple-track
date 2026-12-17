@@ -281,8 +281,21 @@ func (h *handlers) safeCover(u string) string {
 	return ""
 }
 
-// lookupSearch returns candidate matches: ?type=movie&q=heat
+// lookupSearch returns candidate matches: ?type=movie&q=heat. Without a type it searches every
+// source and lists the types whose source failed in "failed", so the rest still show.
 func (h *handlers) lookupSearch(c *gin.Context) {
+	if c.Query("type") == "" {
+		results, failed := h.lookup.SearchAll(c.Request.Context(), c.Query("q"))
+		failedTypes := make([]mediatype.Type, 0, len(failed))
+		for _, f := range failed {
+			failedTypes = append(failedTypes, f.Type)
+			if c.Request.Context().Err() == nil {
+				logx.From(c).Warn("media lookup source failed", "event", "media.lookup_source_failed", "type", f.Type, "detail", lookup.Detail(f.Err))
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"results": results, "failed": failedTypes})
+		return
+	}
 	results, err := h.lookup.Search(c.Request.Context(), mediatype.Type(c.Query("type")), c.Query("q"))
 	if err != nil {
 		respondLookupError(c, err)

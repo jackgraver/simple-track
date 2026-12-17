@@ -191,6 +191,7 @@ func TestListFiltersAndSorts(t *testing.T) {
 	}{
 		{"movies by rating", ListFilter{Type: "movie", Sort: "rating"}, []string{"Alien", "Heat"}},
 		{"planned", ListFilter{Status: "planned"}, []string{"Dune"}},
+		{"several statuses", ListFilter{Status: "planned,in_progress", Sort: "title"}, []string{"Dune", "The Wire"}},
 		{"favorites", ListFilter{Favorite: ptr(true)}, []string{"Heat"}},
 		{"title sort", ListFilter{Sort: "title"}, []string{"Alien", "Dune", "Heat", "The Wire"}},
 	}
@@ -219,6 +220,10 @@ func TestListFiltersAndSorts(t *testing.T) {
 	}
 	if stats.Total != 4 || stats.ByType["movie"] != 2 || stats.ByStatus["completed"] != 2 || stats.CompletedThisYear != 2 {
 		t.Fatalf("unexpected stats: %+v", stats)
+	}
+	month := now.Month() - 1
+	if stats.CompletedByMonth[month] != 2 || stats.CompletedByType["movie"] != 2 || stats.PlannedByType["book"] != 1 || len(stats.PlannedByType) != 1 {
+		t.Fatalf("unexpected breakdowns: %+v", stats)
 	}
 	if stats.AverageRating == nil || *stats.AverageRating != 4.75 {
 		t.Fatalf("unexpected average rating: %v", stats.AverageRating)

@@ -3,7 +3,6 @@ import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 import {
-    type CatalogEntry,
     type LookupResult,
     MEDIA_STATUSES,
     MEDIA_TYPES,
@@ -13,18 +12,15 @@ import {
     type MediaStatus,
     type MediaType,
 } from "~/api/media/types";
-import { LOOKUP_SOURCE_LABELS, LOOKUP_TYPES, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "./labels";
-import { mediaQueries, useCatalogSearch, useMediaItem } from "~/api/media/queries";
+import { LENGTH_UNITS, LOOKUP_SOURCE_LABELS, LOOKUP_TYPES, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "./labels";
+import { mediaQueries, useMediaItem } from "~/api/media/queries";
 import {
-    useCreateMedia,
     useDeleteMedia,
     useQuickUpdateMedia,
-    useSaveCatalogItem,
     useUpdateCatalogItem,
     useUpdateMedia,
 } from "~/api/media/mutations";
 import { getApiErrorMessage } from "~/api/httpError";
-import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { useDialog } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -53,52 +49,37 @@ const queryClient = useQueryClient();
 const router = useRouter();
 const { confirm } = useDialog();
 
-const isNew = computed(() => route.name === "media-new");
 const itemId = computed(() => Number(route.params.id));
 
-// NaN id (new item) disables the query. The list cache seeds the detail, so most visits skip the cold load.
-const itemQuery = useMediaItem(() => (isNew.value ? NaN : itemId.value));
-const createMut = useCreateMedia();
+// The list cache seeds the detail, so most visits skip the cold load.
+const itemQuery = useMediaItem(() => itemId.value);
 const updateMut = useUpdateMedia();
 const quickMut = useQuickUpdateMedia();
 const deleteMut = useDeleteMedia();
-const saveCatalogMut = useSaveCatalogItem();
 const updateCatalogMut = useUpdateCatalogItem();
 
-// The catalog is shared: a new entry is yours to edit; an existing one only if you added it (or are an admin).
-const canEditCatalog = computed(() => isNew.value || itemQuery.data.value?.can_edit_catalog === true);
+// The catalog is shared: an entry is yours to edit only if you added it (or are an admin).
+const canEditCatalog = computed(() => itemQuery.data.value?.can_edit_catalog === true);
 
-const isLoading = computed(() => !isNew.value && itemQuery.data.value === undefined && !itemQuery.isError.value);
-const hasError = computed(() => !isNew.value && itemQuery.isError.value && itemQuery.data.value === undefined);
+const isLoading = computed(() => itemQuery.data.value === undefined && !itemQuery.isError.value);
+const hasError = computed(() => itemQuery.isError.value && itemQuery.data.value === undefined);
 const loadError = computed(() => itemQuery.error.value);
-const isSaving = computed(() => createMut.isPending.value || updateMut.isPending.value || updateCatalogMut.isPending.value);
+const isSaving = computed(() => updateMut.isPending.value || updateCatalogMut.isPending.value);
 const isDeleting = computed(() => deleteMut.isPending.value);
 const showSkeleton = useDelayedFlag(isLoading);
-
-const LENGTH_UNITS: Record<MediaType, string> = {
-    movie: "minutes",
-    tv: "episodes",
-    book: "pages",
-    game: "hours",
-    anime: "episodes",
-    comic: "issues",
-    album: "tracks",
-    podcast: "episodes",
-    other: "units",
-};
 
 // v-model on <input type="number"> stores a number once edited, "" when cleared.
 type NumberField = string | number;
 
 const form = reactive({
     type: "movie" as MediaType,
-    title: "",
+    title: typeof route.query.title === "string" ? route.query.title : "",
     creator: "",
     release_year: "" as NumberField,
     genres: "",
     cover_url: "",
     synopsis: "",
-    status: (route.query.status as MediaStatus) ?? "planned",
+    status: "planned" as MediaStatus,
     rating: null as number | null,
     review: "",
     favorite: false,
@@ -115,32 +96,6 @@ const typeOptions = MEDIA_TYPES.map((t) => ({ label: MEDIA_TYPE_LABELS[t], value
 const statusOptions = MEDIA_STATUSES.map((s) => ({ label: MEDIA_STATUS_LABELS[s], value: s }));
 
 const unit = computed(() => LENGTH_UNITS[form.type]);
-
-// --- Shared catalog: when adding, show what is already there so you can save it instead of re-entering it ---
-const { data: catalogData, isSlow: catalogSlow } = useCatalogSearch(
-    () => (isNew.value ? form.title : ""),
-    () => form.type,
-);
-const catalogMatches = computed<CatalogEntry[]>(() => (isNew.value ? (catalogData.value ?? []) : []));
-const savingCatalogId = ref<number | null>(null);
-
-async function pickCatalog(entry: CatalogEntry) {
-    if (savingCatalogId.value !== null) return;
-    if (entry.saved_id !== null) {
-        await router.push({ name: "media-detail", params: { id: entry.saved_id } });
-        return;
-    }
-    savingCatalogId.value = entry.ID;
-    try {
-        const item = await saveCatalogMut.mutateAsync(entry.ID);
-        toast.push("Added to your list", "success");
-        await router.replace({ name: "media-detail", params: { id: item.ID } });
-    } catch {
-        // Toasted by the mutation helper.
-    } finally {
-        savingCatalogId.value = null;
-    }
-}
 
 // --- Online lookup: search the title box, pick a match, fill the form ---
 const canLookup = computed(() => LOOKUP_TYPES.has(form.type));
@@ -188,10 +143,7 @@ async function applyLookup(result: LookupResult) {
             external_id: d.external_id,
         });
         closeLookup();
-        toast.push(
-            `Filled in from ${LOOKUP_SOURCE_LABELS[d.source] ?? d.source}. Review and ${isNew.value ? "add" : "save"}.`,
-            "success",
-        );
+        toast.push(`Filled in from ${LOOKUP_SOURCE_LABELS[d.source] ?? d.source}. Review and save.`, "success");
     } catch (error) {
         toast.push(getApiErrorMessage(error, "Failed to load details"), "error");
     } finally {
@@ -261,10 +213,8 @@ function personalPayload(): MediaPersonalInput {
         review: form.review,
         favorite: form.favorite,
         progress: intOrNull(form.progress),
-        // Leave dates out when blank on create so the backend can fill them
-        // in from the status; on edit, blank means clear.
-        started_at: form.started_at || (isNew.value ? undefined : null),
-        finished_at: form.finished_at || (isNew.value ? undefined : null),
+        started_at: form.started_at || null,
+        finished_at: form.finished_at || null,
         times_consumed: intOrNull(form.times_consumed) ?? 0,
     };
 }
@@ -274,7 +224,7 @@ let filledId: number | null = null;
 watch(
     () => itemQuery.data.value,
     (item) => {
-        if (isNew.value || !item || item.ID === filledId) return;
+        if (!item || item.ID === filledId) return;
         filledId = item.ID;
         toForm(item);
     },
@@ -288,22 +238,14 @@ function load() {
 async function save() {
     if (!form.title.trim() || isSaving.value) return;
     try {
-        if (isNew.value) {
-            const item = await createMut.mutateAsync({ ...catalogPayload(), ...personalPayload() });
-            toast.push("Added", "success");
-            filledId = item.ID;
-            await router.replace({ name: "media-detail", params: { id: item.ID } });
-            toForm(item);
-        } else {
-            const current = itemQuery.data.value;
-            const changed = changedCatalogFields();
-            if (canEditCatalog.value && current && Object.keys(changed).length) {
-                await updateCatalogMut.mutateAsync({ id: current.media_item_id, payload: changed });
-            }
-            await updateMut.mutateAsync({ id: itemId.value, payload: personalPayload() });
-            toast.push("Saved", "success");
-            await router.push({ name: "media" });
+        const current = itemQuery.data.value;
+        const changed = changedCatalogFields();
+        if (canEditCatalog.value && current && Object.keys(changed).length) {
+            await updateCatalogMut.mutateAsync({ id: current.media_item_id, payload: changed });
         }
+        await updateMut.mutateAsync({ id: itemId.value, payload: personalPayload() });
+        toast.push("Saved", "success");
+        await leave();
     } catch {
         // The mutation helper already toasted the error; the form keeps its inputs.
     }
@@ -313,7 +255,6 @@ async function save() {
 function quickStatus(status: MediaStatus) {
     const previous = form.status;
     form.status = status;
-    if (isNew.value) return;
     quickMut.mutate(
         { id: itemId.value, fields: { status } },
         {
@@ -332,6 +273,13 @@ function quickStatus(status: MediaStatus) {
     );
 }
 
+/** Back to where the item was opened from (the dashboard or the Library), or the dashboard. */
+async function leave() {
+    const back: unknown = window.history.state?.back;
+    if (typeof back === "string" && back.startsWith("/media")) router.back();
+    else await router.push({ name: "media" });
+}
+
 async function remove() {
     const ok = await confirm({
         title: "Remove from your list?",
@@ -343,7 +291,7 @@ async function remove() {
     try {
         await deleteMut.mutateAsync(itemId.value);
         toast.push("Removed", "success");
-        await router.push({ name: "media" });
+        await leave();
     } catch {
         // Toasted by the mutation helper.
     }
@@ -351,7 +299,7 @@ async function remove() {
 </script>
 
 <template>
-    <Page :title="isNew ? 'Add media' : form.title || 'Media'" class="max-w-4xl">
+    <Page :title="form.title || 'Media'" class="max-w-4xl">
 
         <ErrorState v-if="hasError" :error="loadError" title="Couldn't load this item" @retry="load" />
         <div v-else-if="isLoading" class="grid grid-cols-1 gap-6 lg:grid-cols-[200px_1fr]">
@@ -399,37 +347,6 @@ async function remove() {
                         </Button>
                     </div>
                 </div>
-
-                <Card
-                    v-if="catalogMatches.length"
-                    padding="none"
-                    class="transition-opacity duration-150"
-                    :class="catalogSlow ? SLOW_RESULTS_CLASS : ''"
-                >
-                    <div class="px-3 py-2 lg:px-4">
-                        <h2 class="m-0 text-sm font-medium text-fg-muted">Already in the shared catalog</h2>
-                    </div>
-                    <List>
-                        <ListRow
-                            v-for="entry in catalogMatches"
-                            :key="entry.ID"
-                            :disabled="savingCatalogId !== null"
-                            :pending="savingCatalogId === entry.ID"
-                            @click="pickCatalog(entry)"
-                        >
-                            <template #leading>
-                                <span class="block aspect-[2/3] w-10 overflow-hidden rounded-control bg-surface-3">
-                                    <CoverImage :src="entry.cover_url" />
-                                </span>
-                            </template>
-                            {{ entry.title }}
-                            <template #subtitle>{{ [entry.release_year, entry.creator].filter(Boolean).join(" · ") || "\u00a0" }}</template>
-                            <template #trailing>
-                                <span class="text-sm text-fg-muted">{{ entry.saved_id !== null ? "On your list" : "Add to my list" }}</span>
-                            </template>
-                        </ListRow>
-                    </List>
-                </Card>
 
                 <Card v-if="lookupResults" padding="none">
                     <div class="flex items-center justify-between gap-2 px-3 py-2 lg:px-4">
@@ -500,7 +417,7 @@ async function remove() {
                     <Field label="Finished"><Input v-model="form.finished_at" type="date" /></Field>
                 </div>
 
-                <p v-if="!isNew && !canEditCatalog" class="m-0 text-sm text-fg-muted">
+                <p v-if="!canEditCatalog" class="m-0 text-sm text-fg-muted">
                     Title, details and cover are shared with everyone, and only the person who added this entry (or an admin) can change them.
                 </p>
 
@@ -509,12 +426,11 @@ async function remove() {
                 </Field>
 
                 <div class="flex flex-col-reverse gap-2 lg:flex-row lg:justify-between">
-                    <Button v-if="!isNew" variant="danger" :loading="isDeleting" @click="remove">Remove from my list</Button>
-                    <span v-else />
+                    <Button variant="danger" :loading="isDeleting" @click="remove">Remove from my list</Button>
                     <div class="flex flex-col gap-2 lg:flex-row">
-                        <Button :to="{ name: 'media' }">Back</Button>
+                        <Button @click="leave">Back</Button>
                         <Button type="submit" variant="primary" :loading="isSaving" :disabled="!form.title.trim()">
-                            {{ isNew ? "Add" : "Save" }}
+                            Save
                         </Button>
                     </div>
                 </div>

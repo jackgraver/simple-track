@@ -25,6 +25,7 @@ const showMobileHeader = computed(() => showNav.value && route.meta.topBar === t
 provide(pageLeadingKey, MobileNavButtons);
 const desktopLayout = computed(() => {
     if (route.meta.fill === true) return "lg:app-content-fill";
+    if (route.meta.fill === "width") return "lg:app-content-fill-width";
     return route.meta.wide === true ? "lg:app-content lg:app-content-wide" : "lg:app-content";
 });
 

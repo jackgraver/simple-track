@@ -397,3 +397,34 @@ func TestMedia_comparisonsArePrivateAndRankOwnSaves(t *testing.T) {
 		t.Fatal("cross-user comparison inserted")
 	}
 }
+
+func TestMedia_statsBreakdownsAreScopedToTheCaller(t *testing.T) {
+	h, api := mediaAPI(t)
+	save(t, api, h.Alice, heat, http.StatusCreated)
+	save(t, api, h.Alice, map[string]any{"type": "book", "title": "Piranesi"}, http.StatusCreated)
+	save(t, api, h.Bob, map[string]any{"type": "anime", "title": "Frieren"}, http.StatusCreated)
+
+	type statsJSON struct {
+		Stats struct {
+			CompletedThisYear int64            `json:"completed_this_year"`
+			CompletedByMonth  []int64          `json:"completed_by_month"`
+			CompletedByType   map[string]int64 `json:"completed_by_type"`
+			PlannedByType     map[string]int64 `json:"planned_by_type"`
+		}
+	}
+	var alice, bob statsJSON
+	api.Do(h.Alice, http.MethodGet, "/media/stats", nil).Status(t, http.StatusOK).JSON(t, &alice)
+	api.Do(h.Bob, http.MethodGet, "/media/stats", nil).Status(t, http.StatusOK).JSON(t, &bob)
+
+	var monthly int64
+	for _, n := range alice.Stats.CompletedByMonth {
+		monthly += n
+	}
+	if len(alice.Stats.CompletedByMonth) != 12 || monthly != 1 || alice.Stats.CompletedThisYear != 1 ||
+		alice.Stats.CompletedByType["movie"] != 1 || alice.Stats.PlannedByType["book"] != 1 || len(alice.Stats.PlannedByType) != 1 {
+		t.Fatalf("Alice's stats %+v", alice.Stats)
+	}
+	if bob.Stats.CompletedThisYear != 0 || len(bob.Stats.CompletedByType) != 0 || bob.Stats.PlannedByType["anime"] != 1 || len(bob.Stats.PlannedByType) != 1 {
+		t.Fatalf("Bob's stats %+v", bob.Stats)
+	}
+}

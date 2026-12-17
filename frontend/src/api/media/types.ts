@@ -107,7 +107,8 @@ export type CatalogEntry = Pick<
 
 export type MediaListParams = {
     type?: MediaType;
-    status?: MediaStatus;
+    /** One status, or several joined with commas (e.g. "on_hold,dropped"). */
+    status?: MediaStatus | `${MediaStatus},${string}`;
     q?: string;
     favorite?: boolean;
     sort?: "updated" | "created" | "title" | "rating" | "finished" | "release" | "priority";
@@ -119,9 +120,15 @@ export type MediaStats = {
     by_status: Partial<Record<MediaStatus, number>>;
     average_rating: number | null;
     completed_this_year: number;
+    /** This year's finishes by month, January first (always 12 entries). */
+    completed_by_month: number[];
+    completed_by_type: Partial<Record<MediaType, number>>;
+    planned_by_type: Partial<Record<MediaType, number>>;
 };
 
 export type LookupResult = {
+    /** Set on search results; details leave it out. */
+    type?: MediaType;
     source: string;
     external_id: string;
     title: string;
@@ -162,3 +169,6 @@ export type MediaRanking = {
     comparisons: number;
     tie_rate: number;
 };
+
+/** An online search: the matches, and the types whose source failed (only when searching every type). */
+export type LookupSearch = { results: LookupResult[]; failed: MediaType[] };

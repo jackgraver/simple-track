@@ -6,6 +6,7 @@ import type {
     MediaComparison,
     MediaRanking,
     LookupResult,
+    LookupSearch,
     MediaCatalogInput,
     MediaInput,
     MediaItem,
@@ -19,6 +20,12 @@ export async function listMedia(params: MediaListParams = {}) {
     const response = await api.get<{ items: MediaItem[] }>("/media", {
         params,
     });
+    return response.data.items;
+}
+
+/** Your saves ranked by the server's search (`q`, `limit`), for a picker. */
+export async function searchMedia(params: Record<string, string | number>, signal?: AbortSignal) {
+    const response = await api.get<{ items: MediaItem[] }>("/media", { params, signal });
     return response.data.items;
 }
 
@@ -73,12 +80,18 @@ export async function getMediaStats() {
     return response.data.stats;
 }
 
-export async function lookupMedia(type: MediaType, q: string) {
+export async function lookupMedia(type: MediaType, q: string, signal?: AbortSignal) {
     const response = await api.get<{ results: LookupResult[] }>(
         "/media/lookup",
-        { params: { type, q } },
+        { params: { type, q }, signal },
     );
     return response.data.results;
+}
+
+/** Every type with an online source at once; a failed source is listed in `failed`, the rest still return. */
+export async function lookupAllMedia(q: string, signal?: AbortSignal) {
+    const response = await api.get<LookupSearch>("/media/lookup", { params: { q }, signal });
+    return response.data;
 }
 
 export async function lookupMediaDetails(source: string, id: string) {

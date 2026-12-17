@@ -5,6 +5,8 @@ export const mediaKeys = {
     /** Prefix of every list query (any filter). */
     lists: ["media", "list"] as const,
     list: (params: MediaListParams) => ["media", "list", params] as const,
+    /** Base key of a search of your saves (under `lists`, so edits patch and refresh it); `useServerSearch` appends the query. */
+    search: ["media", "list", "search"] as const,
     details: ["media", "detail"] as const,
     detail: (id: number) => ["media", "detail", id] as const,
     stats: ["media", "stats"] as const,
@@ -13,6 +15,8 @@ export const mediaKeys = {
     /** Base key of a catalog search; `useServerSearch` appends the query. */
     catalog: (type?: MediaType) => ["media", "catalog", type ?? ""] as const,
     lookup: (type: MediaType, q: string) => ["media", "lookup", type, q] as const,
+    /** Base key of a debounced online search; `useServerSearch` appends the query. */
+    lookupSearch: (type: MediaType | "all") => ["media", "lookup-search", type] as const,
     lookupDetails: (source: string, id: string) => ["media", "lookup-details", source, id] as const,
     /** Prefix of everything derived from comparisons (rankings, next pairs, history). */
     preferences: ["media", "preferences"] as const,

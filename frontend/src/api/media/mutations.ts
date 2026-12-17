@@ -26,6 +26,7 @@ import {
     type MediaQuickFields,
     patchItem,
     patchList,
+    reorderSlots,
     replaceInList,
     revertItem,
     revertList,
@@ -109,7 +110,8 @@ export function useDeleteMedia() {
 export type ReorderPlannedVars = { params: MediaListParams; ids: number[] };
 
 /**
- * Rank the planned list. Optimistic: the list on screen (`params`) takes the new order at once;
+ * Rank the planned list, or a subset of it (one type's saves keep the slots they hold among the
+ * others). Optimistic: the list on screen (`params`) takes the new order at once;
  * every list refetches on settle (other filters and sorts show the new ranks). One scope, so quick
  * successive moves reach the server in order.
  */
@@ -121,11 +123,7 @@ export function useReorderPlannedMedia() {
         optimistic: ({ params }) => [
             {
                 queryKey: mediaKeys.list(params),
-                apply: (old: MediaItem[], v) => {
-                    const byId = new Map(old.map((it) => [it.ID, it]));
-                    const moved = v.ids.map((id) => byId.get(id)).filter((it): it is MediaItem => it !== undefined);
-                    return [...moved, ...old.filter((it) => !v.ids.includes(it.ID))];
-                },
+                apply: (old: MediaItem[], v) => reorderSlots(old, v.ids),
             },
         ],
         invalidate: () => [mediaKeys.lists],

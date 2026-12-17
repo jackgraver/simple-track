@@ -3,7 +3,7 @@ import { computed, ref, useId } from "vue";
 
 /** Half-star rating input/display (0.5–5). Clicking the current value (or Backspace/Delete on the group) clears it. */
 const props = withDefaults(
-    defineProps<{ modelValue: number | null; readonly?: boolean; size?: "sm" | "lg" }>(),
+    defineProps<{ modelValue: number | null; readonly?: boolean; size?: "sm" | "md" | "lg" }>(),
     { readonly: false, size: "lg" },
 );
 const emit = defineEmits<{ "update:modelValue": [value: number | null] }>();
@@ -27,7 +27,8 @@ function clear(e: KeyboardEvent) {
     }
 }
 
-const sizeClass = computed(() => (props.size === "lg" ? "text-4xl gap-0.5 lg:text-3xl" : "text-sm"));
+const SIZES = { sm: "text-sm", md: "text-2xl gap-0.5", lg: "text-4xl gap-0.5 lg:text-3xl" } as const;
+const sizeClass = computed(() => SIZES[props.size]);
 const stars = [1, 2, 3, 4, 5];
 </script>
 
