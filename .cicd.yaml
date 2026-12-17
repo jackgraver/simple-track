@@ -48,6 +48,12 @@ steps:
     group: checks
     run: mise exec node@22 -- npm audit --omit=dev --audit-level=high
     dir: frontend
+  # vite build strips types without checking them, so this is the only type check before a deploy.
+  - name: frontend-typecheck
+    group: checks
+    run: mise exec node@22 -- npm run type-check
+    dir: frontend
+    reuse: 6h
   - name: frontend-lint
     group: checks
     run: mise exec node@22 -- npx eslint .
@@ -81,7 +87,7 @@ deploy:
   timeout: 10m
   # Sent with every deploy and kept with its release, so compose changes ship through main and a
   # rollback restores the compose file that went with the images.
-  compose_file: docker-compose.vps.yml
+  compose_file: deploy/docker-compose.vps.yml
   # services: and pre_swap for the agent, shipped and rolled back the same way, so a change to
   # them lands in the same PR as the code that needs it instead of a hand edit on the VPS.
   agent_spec: deploy/agent.yaml
