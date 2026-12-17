@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { ArrowRight, Ellipsis, Heart, X } from "lucide-vue-next";
+import { ArrowRight, CircleCheck, Ellipsis, Heart, X } from "lucide-vue-next";
 import type { MediaItem, MediaStatus } from "~/api/media/types";
 import { useMediaItem } from "~/api/media/queries";
 import {
@@ -15,8 +15,8 @@ import {
     Skeleton,
     useDelayedFlag,
 } from "~/shared/ui";
-import { progressInfo, rankInType, shortDate } from "./domain/dashboard";
-import { MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
+import { elapsed, progressInfo, queuePosition, shortDate } from "./domain/dashboard";
+import { LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
 import { MEDIA_TYPE_ICONS } from "./mediaTypeIcons";
 import StarRating from "./StarRating.vue";
 import { useMediaActions } from "./useMediaActions";
@@ -36,15 +36,41 @@ const moreItems = computed(() =>
     (["on_hold", "dropped"] as const).map((s) => ({ key: s, label: `Mark ${MEDIA_STATUS_LABELS[s].toLowerCase()}`, disabled: item.value?.status === s })),
 );
 
-const rank = computed(() => (item.value?.status === "planned" ? rankInType(props.planned, item.value.ID) : null));
+const position = computed(() => (item.value?.status === "planned" ? queuePosition(props.planned, item.value.ID) : null));
+const positionText = computed(() => {
+    const p = position.value;
+    if (!p || !item.value) return "";
+    const inType = p.typeOf > 1 && p.typeOf < p.of ? ` · #${p.typeRank} of ${p.typeOf} ${MEDIA_TYPE_PLURALS[item.value.type].toLowerCase()}` : "";
+    return `#${p.rank} of ${p.of} in Want to${inType}`;
+});
 const overline = computed(() => (item.value ? [MEDIA_TYPE_LABELS[item.value.type], item.value.release_year].filter(Boolean).join(" · ") : ""));
 const progress = computed(() => (item.value ? progressInfo(item.value) : null));
-const dates = computed(() => {
+const unit = computed(() => (item.value ? LENGTH_UNITS[item.value.type] : ""));
+const progressText = computed(() => {
     const it = item.value;
     if (!it) return "";
+    if (it.length) return `${it.progress ?? 0} of ${it.length} ${unit.value}`;
+    return it.progress != null ? `${it.progress} ${unit.value}` : "Nothing logged yet";
+});
+const progressMeta = computed(() => {
+    const it = item.value;
+    if (!it) return "";
+    const since = elapsed(it.started_at, now);
     return [
-        it.started_at && `Started ${shortDate(it.started_at, now)}`,
-        it.finished_at && `Finished ${shortDate(it.finished_at, now)}`,
+        progress.value?.left && `${progress.value.left} ${unit.value} left`,
+        it.started_at && `started ${shortDate(it.started_at, now)}${since === "same day" ? "" : `, ${since} ago`}`,
+    ]
+        .filter(Boolean)
+        .join(" · ")
+        .replace(/^./, (c) => c.toUpperCase());
+});
+const finishedMeta = computed(() => {
+    const it = item.value;
+    if (!it) return "";
+    const took = it.started_at && it.finished_at ? elapsed(it.started_at, new Date(`${it.finished_at.slice(0, 10)}T00:00:00`)) : "";
+    return [
+        took && (took === "same day" ? "Same day" : `Took ${took}`),
+        it.length && `${it.length} ${unit.value}`,
         it.times_consumed > 1 && `${it.times_consumed} times`,
     ]
         .filter(Boolean)
@@ -110,12 +136,16 @@ const dates = computed(() => {
                 />
 
                 <template v-if="item.status === 'in_progress' && progress">
-                    <div v-if="progress.label" class="flex flex-col gap-1.5">
-                        <div class="flex items-baseline justify-between text-sm">
-                            <span class="text-fg tabular-nums">{{ progress.label }}</span>
-                            <span v-if="progress.percent != null" class="text-xs text-fg-muted tabular-nums">{{ progress.percent }}%</span>
+                    <div class="flex flex-col gap-2">
+                        <div class="flex items-baseline justify-between gap-3 text-sm">
+                            <span class="font-medium text-fg tabular-nums">{{ progressText }}</span>
+                            <span v-if="progress.percent != null" class="text-fg-muted tabular-nums">{{ progress.percent }}%</span>
                         </div>
                         <ProgressBar v-if="progress.percent != null" :value="progress.percent" :max="100" :label="`${item.title} progress`" />
+                        <p v-if="progressMeta" class="m-0 text-xs text-fg-muted">{{ progressMeta }}</p>
+                        <router-link v-if="!item.length" :to="{ name: 'media-detail', params: { id: item.ID } }" class="text-xs">
+                            Add the number of {{ unit }} to see how far along you are
+                        </router-link>
                     </div>
                     <div class="grid grid-cols-2 gap-2">
                         <Button v-if="progress.step" size="sm" variant="primary" @click="actions.setProgress(item, progress.step.next)">
@@ -125,17 +155,22 @@ const dates = computed(() => {
                     </div>
                 </template>
                 <template v-else-if="item.status === 'planned'">
-                    <p v-if="rank" class="m-0 text-sm text-fg-muted">#{{ rank }} in your {{ MEDIA_TYPE_PLURALS[item.type] }} queue</p>
+                    <p v-if="positionText" class="m-0 text-sm text-fg-muted tabular-nums">{{ positionText }}</p>
                     <div class="grid grid-cols-2 gap-2">
                         <Button size="sm" variant="primary" @click="actions.start(item)">Start now</Button>
-                        <Button size="sm" :disabled="rank === 1" :aria-label="`Move to top of ${MEDIA_TYPE_PLURALS[item.type]}`" @click="actions.moveToTopOfType(item, planned)">
-                            Move to top
-                        </Button>
+                        <Button size="sm" :disabled="position?.rank === 1" @click="actions.moveToTop(item, planned)">Move to top</Button>
                     </div>
                 </template>
-                <p v-else-if="sideStatus" class="m-0 text-sm text-fg-muted">{{ MEDIA_STATUS_LABELS[sideStatus] }}. Pick a status above to move it back.</p>
-
-                <p v-if="dates" class="m-0 text-xs text-fg-muted">{{ dates }}</p>
+                <div v-else-if="item.status === 'completed'" class="flex flex-col gap-1">
+                    <p class="m-0 flex items-center gap-2 text-sm font-medium text-fg">
+                        <CircleCheck aria-hidden="true" class="size-4 text-success" />
+                        {{ item.finished_at ? `Finished ${shortDate(item.finished_at, now)}` : "Finished" }}
+                    </p>
+                    <p v-if="finishedMeta" class="m-0 text-xs text-fg-muted">{{ finishedMeta }}</p>
+                </div>
+                <p v-else-if="sideStatus" class="m-0 text-sm text-fg-muted">
+                    {{ MEDIA_STATUS_LABELS[sideStatus] }}{{ item.progress != null ? ` at ${progressText}` : "" }}. Pick a status above to move it back.
+                </p>
             </div>
 
             <section v-if="item.synopsis" aria-labelledby="media-panel-about" class="mt-6 flex flex-col gap-2 border-t border-line pt-5">
