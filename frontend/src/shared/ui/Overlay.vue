@@ -20,6 +20,8 @@ const props = withDefaults(
         dismissible?: boolean;
         /** Where the footer buttons sit on desktop: right-aligned (default) or centred. */
         buttonAlign?: "end" | "center";
+        /** Sheet only: a fixed 90dvh instead of fitting the content, for content that grows (search results). */
+        tall?: boolean;
     }>(),
     { presentation: "auto", size: "md", dismissible: true, buttonAlign: "end" },
 );
@@ -31,6 +33,14 @@ const width = { sm: "w-96", md: "w-lg", lg: "w-2xl" } as const;
 
 function guard(e: Event) {
     if (!props.dismissible) e.preventDefault();
+}
+
+// Opening focuses the first tabbable element unless the content marks one with `data-autofocus`.
+function focusMarked(e: Event) {
+    const marked = (e.target as HTMLElement | null)?.querySelector<HTMLElement>("[data-autofocus]");
+    if (!marked) return;
+    e.preventDefault();
+    (marked.matches("input, textarea, select, button") ? marked : (marked.querySelector<HTMLElement>("input, textarea") ?? marked)).focus();
 }
 
 // The sheet stays mounted while it slides out; a dialog opens and closes at once.
@@ -105,12 +115,17 @@ function onUp(e: PointerEvent) {
                 @escape-key-down="guard"
                 @pointer-down-outside="guard"
                 @interact-outside="guard"
+                @open-auto-focus="focusMarked"
             >
                 <motion.div
                     class="fixed z-overlay flex flex-col overflow-hidden border border-line bg-surface text-fg shadow-overlay outline-none"
                     :class="
                         sheet
-                            ? ['inset-x-0 bottom-0 max-h-[90dvh] rounded-t-dialog border-b-0 pb-safe will-change-transform', !open && 'pointer-events-none']
+                            ? [
+                                  'inset-x-0 bottom-0 rounded-t-dialog border-b-0 pb-safe will-change-transform',
+                                  tall ? 'h-[90dvh]' : 'max-h-[90dvh]',
+                                  !open && 'pointer-events-none',
+                              ]
                             : [
                                   'top-1/2 left-1/2 max-h-[80vh] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-dialog lg:top-[10vh] lg:translate-y-0',
                                   width[size],

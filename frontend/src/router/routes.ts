@@ -7,6 +7,7 @@ import { trackingQueries } from "~/api/tracking/queries";
 import { ROLLING_YEAR_ACTIVITY, workoutQueries } from "~/api/workout/queries";
 import { offsetToDate } from "~/api/workout/dates";
 import { parseDietDayOffsetQuery } from "~/utils/dateUtil";
+import { addQuery } from "~/pages/media/add/addQuery";
 import type { RouteQueries } from "./prefetch";
 
 declare module "vue-router" {
@@ -30,9 +31,9 @@ declare module "vue-router" {
         /**
          * Full-screen workspace on desktop: the window's height and the width beside the side nav,
          * centred in that space. The page's root takes the leftover height (`lg:flex-1 lg:min-h-0`)
-         * and scrolls its own panels.
+         * and scrolls its own panels. `"width"`: the same width, but the window scrolls.
          */
-        fill?: boolean;
+        fill?: boolean | "width";
         /**
          * Primary queries of this route (`queryOptions` objects built from the target location).
          * Prefetched on nav intent (NavLink) and awaited briefly in `beforeResolve`. Only the matched
@@ -238,15 +239,31 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/media/index.vue"),
         meta: {
             breadcrumb: "Media",
+            fill: "width",
             // Same default filters as the page, so the keys match.
-            queries: () => [mediaQueries.list({ sort: "updated" }), mediaQueries.stats()],
+            queries: () => [
+                mediaQueries.stats(),
+                mediaQueries.list({ status: "in_progress", sort: "updated" }),
+                mediaQueries.list({ status: "planned", sort: "priority" }),
+                mediaQueries.list({ status: "completed", sort: "finished" }),
+            ],
         },
+    },
+    {
+        // Old Library links and bookmarks land on the same view in /media's browse mode.
+        path: "/media/library",
+        redirect: (to) => ({ name: "media", query: { ...to.query, view: typeof to.query.view === "string" ? to.query.view : "all" } }),
     },
     {
         path: "/media/new",
         name: "media-new",
-        component: () => import("~/pages/media/[id].vue"),
-        meta: { breadcrumb: "Add media" },
+        redirect: (to) => ({ name: "media", query: addQuery(to.query.status, to.query.type) }),
+    },
+    {
+        path: "/media/rank",
+        name: "media-rank",
+        component: () => import("~/pages/media/rank/index.vue"),
+        meta: { breadcrumb: "Rank" },
     },
     {
         path: "/media/:id(\\d+)",

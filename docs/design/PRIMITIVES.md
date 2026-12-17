@@ -38,7 +38,9 @@ Checked by tests: every component is exported and rendered by a story
 - **Button:** one `primary` per view or dialog. `secondary` for everything else, `ghost` for
   toolbars and Cancel, `danger` for a destructive action in a list or form, `danger-solid` only for
   the confirm button of a destructive confirm dialog. Mobile primary CTA = `size="lg" block` at the
-  bottom of the content; on desktop the same button sits inline, right-aligned.
+  bottom of the content; on desktop the same button sits inline, right-aligned. `done` confirms a
+  save in place (success tint + check, label says what happened): hold it ~650ms, then close or
+  move on. Use it instead of a success toast when the view goes away after saving.
 - **IconButton:** icon-only actions. `label` is required (it is the accessible name).
 - **Toggle vs Checkbox:** Toggle for settings that apply at once, Checkbox for selection or
   completion in lists.
@@ -52,7 +54,8 @@ Checked by tests: every component is exported and rendered by a story
   needs an `#end` or Menu equivalent. A clickable row never holds a button in `#trailing`.
 - **Overlay:** `auto` is a Sheet below `lg` and a centred Dialog above. Open dialogs through
   `dialogManager` (`composables/dialog/useDialog.ts`: `confirm()`, `custom()`); `confirm()` with
-  `tone: "danger"` gets a `danger-solid` confirm.
+  `tone: "danger"` gets a `danger-solid` confirm. `tall` fixes the sheet at 90dvh for content that
+  grows while it's open (search results), so the sheet doesn't jump.
 - **Toast:** for failed or undoable actions, never for load errors (those are `ErrorState`). Pass
   `action` for Undo. Prefer inline feedback where the action happened; a toast is for what can't be
   shown inline. Placement: bottom of the screen on mobile (thumb reach for Undo/Retry and the swipe

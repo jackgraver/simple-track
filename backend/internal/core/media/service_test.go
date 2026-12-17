@@ -19,7 +19,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&MediaItem{}, &UserMedia{}); err != nil {
+	if err := db.AutoMigrate(&MediaItem{}, &UserMedia{}, &MediaComparison{}); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -190,7 +190,8 @@ func TestListFiltersAndSorts(t *testing.T) {
 		want   []string
 	}{
 		{"movies by rating", ListFilter{Type: "movie", Sort: "rating"}, []string{"Alien", "Heat"}},
-		{"planned", ListFilter{Status: "planned"}, []string{"Dune"}},
+		{"planned", ListFilter{Statuses: []string{"planned"}}, []string{"Dune"}},
+		{"several statuses", ListFilter{Statuses: []string{"planned", "in_progress"}, Sort: "title"}, []string{"Dune", "The Wire"}},
 		{"favorites", ListFilter{Favorite: ptr(true)}, []string{"Heat"}},
 		{"title sort", ListFilter{Sort: "title"}, []string{"Alien", "Dune", "Heat", "The Wire"}},
 	}
@@ -220,6 +221,10 @@ func TestListFiltersAndSorts(t *testing.T) {
 	if stats.Total != 4 || stats.ByType["movie"] != 2 || stats.ByStatus["completed"] != 2 || stats.CompletedThisYear != 2 {
 		t.Fatalf("unexpected stats: %+v", stats)
 	}
+	month := now.Month() - 1
+	if stats.CompletedByMonth[month] != 2 || stats.CompletedByType["movie"] != 2 || stats.PlannedByType["book"] != 1 || len(stats.PlannedByType) != 1 {
+		t.Fatalf("unexpected breakdowns: %+v", stats)
+	}
 	if stats.AverageRating == nil || *stats.AverageRating != 4.75 {
 		t.Fatalf("unexpected average rating: %v", stats.AverageRating)
 	}
@@ -236,7 +241,7 @@ func ptr[T any](v T) *T { return &v }
 
 func plannedOrder(t *testing.T, ctx context.Context) []string {
 	t.Helper()
-	items, err := ListMedia(ctx, ListFilter{Status: "planned", Sort: "priority"})
+	items, err := ListMedia(ctx, ListFilter{Statuses: []string{"planned"}, Sort: "priority"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +306,7 @@ func TestPlannedPriority(t *testing.T) {
 	}
 	same(plannedOrder(t, ctx), "A", "C", "B", "D")
 
-	other, _ := ListMedia(ctxFor(db, 2), ListFilter{Status: "planned"})
+	other, _ := ListMedia(ctxFor(db, 2), ListFilter{Statuses: []string{"planned"}})
 	for _, bad := range [][]uint{nil, {ids["A"], ids["A"]}, {other[0].ID}, {999}} {
 		if err := ReorderPlanned(ctx, bad); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%v: expected ErrInvalid, got %v", bad, err)

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"be-simpletracker/internal/core/media/mediatype"
@@ -79,15 +80,16 @@ func transportDetail(err error) string {
 
 // Result is a provider-neutral match, shaped like the MediaItem fields it fills.
 type Result struct {
-	Source      string `json:"source"`      // tmdb, openlibrary, anilist, itunes
-	ExternalID  string `json:"external_id"` // provider-specific, e.g. "movie/949"
-	Title       string `json:"title"`
-	Creator     string `json:"creator"`
-	ReleaseYear *int   `json:"release_year"`
-	Synopsis    string `json:"synopsis"`
-	Genres      string `json:"genres"`
-	CoverURL    string `json:"cover_url"`
-	Length      *int   `json:"length"`
+	Type        mediatype.Type `json:"type,omitempty"` // set by Search; Details leaves it empty
+	Source      string         `json:"source"`         // tmdb, openlibrary, anilist, itunes
+	ExternalID  string         `json:"external_id"`    // provider-specific, e.g. "movie/949"
+	Title       string         `json:"title"`
+	Creator     string         `json:"creator"`
+	ReleaseYear *int           `json:"release_year"`
+	Synopsis    string         `json:"synopsis"`
+	Genres      string         `json:"genres"`
+	CoverURL    string         `json:"cover_url"`
+	Length      *int           `json:"length"`
 }
 
 type Service struct {
@@ -153,7 +155,49 @@ func (s *Service) Search(ctx context.Context, mediaType mediatype.Type, query st
 	if len(results) > maxResults {
 		results = results[:maxResults]
 	}
+	for i := range results {
+		results[i].Type = mediaType
+	}
 	return results, nil
+}
+
+// Searchable is every media type with an online source, in the order SearchAll returns them.
+var Searchable = []mediatype.Type{mediatype.Movie, mediatype.TV, mediatype.Book, mediatype.Anime, mediatype.Comic, mediatype.Album, mediatype.Podcast}
+
+// sourceTimeout bounds each source in SearchAll, so one slow source doesn't hold up the rest.
+const sourceTimeout = 5 * time.Second
+
+// SourceError is one type's search that failed in SearchAll.
+type SourceError struct {
+	Type mediatype.Type
+	Err  error
+}
+
+// SearchAll searches every source at once, for when the type isn't known yet. A failed or slow
+// source is left out and reported in failed; one that isn't configured (no TMDB key) is left out
+// without a report, as there's nothing to retry.
+func (s *Service) SearchAll(ctx context.Context, query string) (results []Result, failed []SourceError) {
+	found := make([][]Result, len(Searchable))
+	errs := make([]error, len(Searchable))
+	var wg sync.WaitGroup
+	for i, t := range Searchable {
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+			defer cancel()
+			found[i], errs[i] = s.Search(ctx, t, query)
+		})
+	}
+	wg.Wait()
+	results = []Result{}
+	for i, t := range Searchable {
+		switch {
+		case errs[i] == nil:
+			results = append(results, found[i]...)
+		case !errors.Is(errs[i], ErrNotConfigured):
+			failed = append(failed, SourceError{Type: t, Err: errs[i]})
+		}
+	}
+	return results, failed
 }
 
 // Details returns the full record for a result previously returned by Search.

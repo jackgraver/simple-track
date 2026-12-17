@@ -1,10 +1,22 @@
 import { useQueryClient } from "@tanstack/vue-query";
 import { getApiErrorMessage } from "~/api/httpError";
 import { type CachePatch, useOptimisticMutation, useServerMutation } from "~/api/optimistic";
-import type { MediaCatalogInput, MediaInput, MediaItem, MediaListParams, MediaPersonalInput } from "./types";
+import type {
+    ComparisonInput,
+    ComparisonOutcome,
+    MediaCatalogInput,
+    MediaComparison,
+    MediaInput,
+    MediaItem,
+    MediaListParams,
+    MediaPersonalInput,
+} from "./types";
 import {
+    createComparison,
     createMedia,
+    deleteComparison,
     deleteMedia,
+    updateComparison,
     reorderPlannedMedia,
     saveCatalogItem,
     updateCatalogItem,
@@ -14,6 +26,7 @@ import {
     type MediaQuickFields,
     patchItem,
     patchList,
+    reorderSlots,
     replaceInList,
     revertItem,
     revertList,
@@ -23,7 +36,7 @@ import { mediaKeys, mediaMutationKeys } from "./keys";
 export type QuickUpdateVars = { id: number; fields: MediaQuickFields };
 
 /**
- * Optimistic status / favourite / rating change (PATCH, idempotent).
+ * Optimistic status / favourite / progress change (PATCH, idempotent).
  * Touches: detail(id) and every cached list that contains the item. Not patched: dates and stats
  * (server-derived), which refresh on settle. Rollback: snapshot, or field-wise revert when a sibling
  * also edited the entry. Per-item scope keeps two quick edits of one item in order.
@@ -58,7 +71,7 @@ export function useQuickUpdateMedia() {
                 if (siblingsPending(q.queryKey) === 0) client.setQueryData<MediaItem[]>(q.queryKey, (l) => l && replaceInList(l, item));
             }
         },
-        invalidate: () => [mediaKeys.stats, mediaKeys.lists],
+        invalidate: () => [mediaKeys.stats, mediaKeys.lists, mediaKeys.preferences],
         errorMessage: (err) => getApiErrorMessage(err, "Failed to update"),
     });
 }
@@ -79,7 +92,7 @@ export function useUpdateMedia() {
         mutationFn: ({ id, payload }) => updateMedia(id, payload),
         scope: ({ id }) => ({ id: `media:${id}` }),
         reconcile: (item, _v, qc) => qc.setQueryData(mediaKeys.detail(item.ID), item),
-        invalidate: () => [mediaKeys.lists, mediaKeys.stats],
+        invalidate: () => [mediaKeys.lists, mediaKeys.stats, mediaKeys.preferences],
         errorMessage: (err) => getApiErrorMessage(err, "Failed to save"),
     });
 }
@@ -89,7 +102,7 @@ export function useDeleteMedia() {
         mutationKey: mediaMutationKeys.remove,
         mutationFn: deleteMedia,
         reconcile: (_d, id, qc) => qc.removeQueries({ queryKey: mediaKeys.detail(id), exact: true }),
-        invalidate: () => [mediaKeys.lists, mediaKeys.stats],
+        invalidate: () => [mediaKeys.lists, mediaKeys.stats, mediaKeys.preferences],
         errorMessage: (err) => getApiErrorMessage(err, "Failed to delete"),
     });
 }
@@ -97,7 +110,8 @@ export function useDeleteMedia() {
 export type ReorderPlannedVars = { params: MediaListParams; ids: number[] };
 
 /**
- * Rank the planned list. Optimistic: the list on screen (`params`) takes the new order at once;
+ * Rank the planned list, or a subset of it (one type's saves keep the slots they hold among the
+ * others). Optimistic: the list on screen (`params`) takes the new order at once;
  * every list refetches on settle (other filters and sorts show the new ranks). One scope, so quick
  * successive moves reach the server in order.
  */
@@ -109,11 +123,7 @@ export function useReorderPlannedMedia() {
         optimistic: ({ params }) => [
             {
                 queryKey: mediaKeys.list(params),
-                apply: (old: MediaItem[], v) => {
-                    const byId = new Map(old.map((it) => [it.ID, it]));
-                    const moved = v.ids.map((id) => byId.get(id)).filter((it): it is MediaItem => it !== undefined);
-                    return [...moved, ...old.filter((it) => !v.ids.includes(it.ID))];
-                },
+                apply: (old: MediaItem[], v) => reorderSlots(old, v.ids),
             },
         ],
         invalidate: () => [mediaKeys.lists],
@@ -138,5 +148,36 @@ export function useUpdateCatalogItem() {
         mutationFn: ({ id, payload }) => updateCatalogItem(id, payload),
         invalidate: () => [mediaKeys.lists, mediaKeys.details, mediaKeys.catalogs],
         errorMessage: (err) => getApiErrorMessage(err, "Failed to save"),
+    });
+}
+
+/** Record an answer; rankings, the next pair and the history refetch. */
+export function useCompareMedia() {
+    return useServerMutation<ComparisonInput, MediaComparison>({
+        mutationKey: mediaMutationKeys.compare,
+        mutationFn: createComparison,
+        scope: () => ({ id: "media:compare" }),
+        invalidate: () => [mediaKeys.preferences],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't save your answer"),
+    });
+}
+
+export function useUpdateComparison() {
+    return useServerMutation<{ id: number; outcome: ComparisonOutcome }, MediaComparison>({
+        mutationKey: mediaMutationKeys.updateComparison,
+        mutationFn: ({ id, outcome }) => updateComparison(id, outcome),
+        scope: () => ({ id: "media:compare" }),
+        invalidate: () => [mediaKeys.preferences],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't change the answer"),
+    });
+}
+
+export function useDeleteComparison() {
+    return useServerMutation<number, void>({
+        mutationKey: mediaMutationKeys.deleteComparison,
+        mutationFn: deleteComparison,
+        scope: () => ({ id: "media:compare" }),
+        invalidate: () => [mediaKeys.preferences],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't delete the answer"),
     });
 }
