@@ -191,6 +191,7 @@ func TestListFiltersAndSorts(t *testing.T) {
 	}{
 		{"movies by rating", ListFilter{Type: "movie", Sort: "rating"}, []string{"Alien", "Heat"}},
 		{"planned", ListFilter{Status: "planned"}, []string{"Dune"}},
+		{"several statuses", ListFilter{Status: "planned,in_progress", Sort: "title"}, []string{"Dune", "The Wire"}},
 		{"favorites", ListFilter{Favorite: ptr(true)}, []string{"Heat"}},
 		{"title sort", ListFilter{Sort: "title"}, []string{"Alien", "Dune", "Heat", "The Wire"}},
 	}

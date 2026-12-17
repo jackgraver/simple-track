@@ -114,7 +114,7 @@ type CatalogEntry struct {
 
 type ListFilter struct {
 	Type     string
-	Status   string
+	Status   string // one status, or several separated by commas
 	Favorite *bool
 	Sort     string
 	// Search: with text, rows come ranked (Sort is ignored); limit, offset and exclude (save
@@ -182,10 +182,13 @@ func ListMedia(ctx context.Context, f ListFilter) ([]Entry, error) {
 		q = q.Where("media_items.type = ?", f.Type)
 	}
 	if f.Status != "" {
-		if !slices.Contains(MediaStatuses, MediaStatus(f.Status)) {
-			return nil, ErrInvalid.Withf("unknown status %q", f.Status)
+		statuses := strings.Split(f.Status, ",")
+		for _, st := range statuses {
+			if !slices.Contains(MediaStatuses, MediaStatus(st)) {
+				return nil, ErrInvalid.Withf("unknown status %q", st)
+			}
 		}
-		q = q.Where("user_media.status = ?", f.Status)
+		q = q.Where("user_media.status IN ?", statuses)
 	}
 	if f.Favorite != nil {
 		q = q.Where("user_media.favorite = ?", *f.Favorite)
