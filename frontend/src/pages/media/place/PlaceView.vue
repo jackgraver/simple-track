@@ -7,10 +7,11 @@ import { useMediaRanking, usePlacement } from "~/api/media/queries";
 import { Button, Card, CoverImage, EmptyState, ErrorState, Skeleton, useDelayedFlag } from "~/shared/ui";
 import { MEDIA_TYPE_PLURALS } from "../labels";
 import { MEDIA_TYPE_ICONS } from "../mediaTypeIcons";
-import PairPicker from "./PairPicker.vue";
+import PairPicker from "../rank/PairPicker.vue";
 
-const props = defineProps<{ id: number }>();
-const emit = defineEmits<{ place: [id: number]; "show-ranking": [] }>();
+/** Binary-search one finished item into its type's ranking. `rankingLink` offers the ranking page when done. */
+const props = defineProps<{ id: number; rankingLink?: boolean }>();
+const emit = defineEmits<{ place: [id: number]; close: [] }>();
 
 const skip = ref<number[]>([]);
 const query = usePlacement(() => props.id, skip);
@@ -25,6 +26,7 @@ const undo = useDeleteComparison();
 const answered = ref<number[]>([]);
 const busy = computed(() => compare.isPending.value || undo.isPending.value || query.isFetching.value);
 const showSkeleton = useDelayedFlag(computed(() => query.isPending.value));
+const rankingTo = computed(() => ({ name: "media-rank", query: { type: placement.value?.item.type, view: "ranking" } }));
 const plural = computed(() => (placement.value ? MEDIA_TYPE_PLURALS[placement.value.item.type].toLowerCase() : ""));
 const nextUnplaced = computed(() => ranking.data.value?.unplaced.find((m) => m.ID !== props.id) ?? null);
 
@@ -76,7 +78,7 @@ async function undoLast() {
             <div v-for="n in 2" :key="n" class="aspect-[2/3] w-full"><Skeleton shape="block" width="100%" height="100%" /></div>
         </div>
     </div>
-    <div v-else-if="placement" class="mx-auto flex w-full max-w-md flex-col gap-6">
+    <div v-else-if="placement" class="mx-auto flex w-full max-w-md flex-col gap-4">
         <Card padding="sm">
             <div class="flex items-center gap-3">
             <span class="block h-12 w-8 shrink-0 overflow-hidden rounded-control border border-line bg-surface-2">
@@ -102,6 +104,7 @@ async function undoLast() {
 
         <section v-if="placement.opponent" aria-labelledby="compare-question" class="flex flex-col gap-4">
             <PairPicker :pair="[placement.item, placement.opponent]" :busy tag="Placing" @answer="answer" @skip="skipOpponent" />
+            <Button variant="ghost" block :disabled="busy" @click="emit('close')">Later</Button>
         </section>
 
         <EmptyState
@@ -112,8 +115,9 @@ async function undoLast() {
         >
             <template #action>
                 <div class="flex flex-col gap-2 lg:flex-row">
-                    <Button v-if="nextUnplaced" variant="primary" @click="emit('place', nextUnplaced.ID)">Place {{ nextUnplaced.title }}</Button>
-                    <Button @click="emit('show-ranking')">See ranking</Button>
+                    <Button v-if="nextUnplaced" variant="primary" @click="emit('place', nextUnplaced.ID)">Next: {{ nextUnplaced.title }}</Button>
+                    <Button v-if="rankingLink" :to="rankingTo">See ranking</Button>
+                    <Button :variant="nextUnplaced ? 'ghost' : 'primary'" @click="emit('close')">Done</Button>
                 </div>
             </template>
         </EmptyState>
@@ -132,7 +136,7 @@ async function undoLast() {
             :description="`Finish another of your ${plural} and come back.`"
         >
             <template #action>
-                <Button @click="emit('show-ranking')">See ranking</Button>
+                <Button @click="emit('close')">Close</Button>
             </template>
         </EmptyState>
 

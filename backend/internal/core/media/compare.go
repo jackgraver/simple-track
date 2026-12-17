@@ -70,7 +70,7 @@ type RankedEntry struct {
 }
 
 // Ranking is the caller's completed saves of one type: Items have at least one answer and are
-// ranked, Unplaced have none yet.
+// ranked, Unplaced have none yet (most recently finished first).
 type Ranking struct {
 	Type        mediatype.Type `json:"type"`
 	Items       []RankedEntry  `json:"items"`
@@ -137,6 +137,19 @@ func fitType(ctx context.Context, t mediatype.Type) (*fitted, error) {
 	return f, nil
 }
 
+// recentFirst orders saves by finish date, newest first (undated last), then title.
+func recentFirst(a, b Entry) int {
+	switch {
+	case a.FinishedAt != nil && b.FinishedAt != nil && !a.FinishedAt.Equal(*b.FinishedAt):
+		return b.FinishedAt.Compare(*a.FinishedAt)
+	case a.FinishedAt != nil && b.FinishedAt == nil:
+		return -1
+	case a.FinishedAt == nil && b.FinishedAt != nil:
+		return 1
+	}
+	return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+}
+
 func (f *fitted) counts() []int {
 	counts := make([]int, len(f.entries))
 	for _, c := range f.cs {
@@ -167,7 +180,7 @@ func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 			unplaced = append(unplaced, f.entries[i])
 		}
 	}
-	slices.SortStableFunc(unplaced, func(a, b Entry) int { return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)) })
+	slices.SortStableFunc(unplaced, recentFirst)
 	tiers := f.model.Tiers(order)
 	items := make([]RankedEntry, len(order))
 	for k, i := range order {

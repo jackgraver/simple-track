@@ -19,6 +19,7 @@ import { elapsed, progressInfo, queuePosition, shortDate } from "./domain/dashbo
 import { LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
 import { MEDIA_TYPE_ICONS } from "./mediaTypeIcons";
 import StarRating from "./StarRating.vue";
+import { usePlacePrompt } from "./place/usePlacePrompt";
 import { useMediaActions } from "./useMediaActions";
 
 const props = defineProps<{ id: number; planned: MediaItem[] }>();
@@ -28,6 +29,7 @@ const query = useMediaItem(() => props.id);
 const item = computed(() => query.data.value ?? null);
 const showSkeleton = useDelayedFlag(() => query.data.value === undefined && !query.isError.value);
 const actions = useMediaActions(() => {});
+const place = usePlacePrompt();
 
 const ranking = useMediaRanking(
     () => item.value?.type ?? "movie",
@@ -41,13 +43,11 @@ const ranked = computed(() => {
     if (hit) {
         return {
             text: `#${hit.rank} of ${r.items.length} ${MEDIA_TYPE_PLURALS[it.type].toLowerCase()}`,
-            action: "See ranking",
-            primary: false,
             to: { name: "media-rank", query: { type: it.type, view: "ranking" } },
         };
     }
     if (r.items.length + r.unplaced.length < 2) return null;
-    return { text: "Not ranked yet", action: "Place in ranking", primary: true, to: { name: "media-rank", query: { type: it.type, place: String(it.ID) } } };
+    return { text: "Not ranked yet", to: null };
 });
 
 const now = new Date();
@@ -190,7 +190,8 @@ const finishedMeta = computed(() => {
                     <p v-if="finishedMeta" class="m-0 text-xs text-fg-muted">{{ finishedMeta }}</p>
                     <div v-if="ranked" class="mt-3 flex items-center justify-between gap-2">
                         <p class="m-0 text-sm text-fg-muted tabular-nums">{{ ranked.text }}</p>
-                        <Button size="sm" :variant="ranked.primary ? 'primary' : 'ghost'" :to="ranked.to">{{ ranked.action }}</Button>
+                        <Button v-if="ranked.to" size="sm" variant="ghost" :to="ranked.to">See ranking</Button>
+                        <Button v-else size="sm" variant="primary" @click="place.open(item.ID)">Place in ranking</Button>
                     </div>
                 </div>
                 <p v-else-if="sideStatus" class="m-0 text-sm text-fg-muted">

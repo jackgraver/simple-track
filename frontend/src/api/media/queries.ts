@@ -129,6 +129,11 @@ export function useNextComparison(type: MaybeRefOrGetter<MediaType>, skip: Maybe
     });
 }
 
+/** One fresh read of a placement, outside a component (e.g. to decide whether to offer it). */
+export function fetchPlacement(qc: QueryClient, id: number) {
+    return qc.fetchQuery({ queryKey: mediaKeys.placement(id, []), queryFn: () => getPlacement(id, []), staleTime: 0 });
+}
+
 /** Always fetched fresh, like the next pair: it is derived from every answer about the item. */
 export function usePlacement(id: MaybeRefOrGetter<number>, skip: MaybeRefOrGetter<number[]>) {
     return useQuery({

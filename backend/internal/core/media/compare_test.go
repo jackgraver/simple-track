@@ -250,3 +250,35 @@ func TestPlacingIntoAnEmptyRankingAsksAnotherUnranked(t *testing.T) {
 		t.Fatalf("only opponent skipped: %+v", p)
 	}
 }
+
+func TestFirstPlacementAsksOnceAgainstTheLatestFinished(t *testing.T) {
+	db := setupTestDB(t)
+	ctx := ctxFor(db, 1)
+	finished := func(title, date string) uint {
+		id := saveAs(t, ctx, "tv", title, "completed")
+		if _, err := UpdateMedia(ctx, id, decodePersonal(t, `{"finished_at":"`+date+`"}`), now); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	finished("Old", "2024-01-01")
+	recent := finished("Recent", "2026-06-01")
+	mid := finished("Mid", "2025-01-01")
+	fresh := finished("Fresh", "2026-12-01")
+
+	p, err := PlaceItem(ctx, fresh, nil)
+	if err != nil || p.Opponent == nil || p.Opponent.ID != recent || p.Of != 2 {
+		t.Fatalf("placement %+v %v, want one question against Recent", p, err)
+	}
+	if p, _ = PlaceItem(ctx, fresh, []uint{recent}); p.Opponent == nil || p.Opponent.ID != mid {
+		t.Fatalf("Recent skipped: %+v, want Mid", p)
+	}
+	answer(t, ctx, fresh, mid, OutcomeLeft)
+	if p, _ = PlaceItem(ctx, fresh, []uint{recent}); p.Opponent != nil || p.Rank != 1 || p.Below.ID != mid {
+		t.Fatalf("after one answer: %+v, want done at the top", p)
+	}
+	r, _ := GetRanking(ctx, "tv")
+	if len(r.Unplaced) != 2 || r.Unplaced[0].Title != "Recent" || r.Unplaced[1].Title != "Old" {
+		t.Fatalf("unplaced %+v, want most recently finished first", r.Unplaced)
+	}
+}

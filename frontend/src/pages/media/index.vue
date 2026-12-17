@@ -22,6 +22,7 @@ import DetailPanel from "./DetailPanel.vue";
 import FavouritesCard from "./FavouritesCard.vue";
 import LibraryBar from "./LibraryBar.vue";
 import AddMediaOverlay from "./add/AddMediaOverlay.vue";
+import PlaceOverlay from "./place/PlaceOverlay.vue";
 import { addQuery } from "./add/addQuery";
 import BrowseBar from "./BrowseBar.vue";
 import LibraryGrid from "./LibraryGrid.vue";
@@ -137,7 +138,6 @@ const upNextHint = computed(() =>
         <template #meta><span aria-live="polite">{{ meta }}</span></template>
         <template #actions>
             <SearchBox v-if="isDesktop" v-model="search" />
-            <Button :to="{ name: 'media-rank' }">Rank</Button>
             <Button variant="primary" :to="{ name: 'media', query: addQuery() }">Add</Button>
         </template>
 
@@ -290,5 +290,6 @@ const upNextHint = computed(() =>
             </aside>
         </div>
         <AddMediaOverlay />
+        <PlaceOverlay ranking-link />
     </Page>
 </template>

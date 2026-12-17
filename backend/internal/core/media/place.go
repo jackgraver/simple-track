@@ -26,8 +26,9 @@ type Placement struct {
 }
 
 // PlaceItem searches for save id's spot among the ranked saves of its type (those with an
-// answer), in their order before any answer about id. With none ranked yet it is placed against
-// the other unranked ones. skip: saves not to ask about now.
+// answer), in their order before any answer about id. With none ranked yet, one answer starts the
+// ranking: against the most recently finished other save not skipped. skip: saves not to ask
+// about now.
 func PlaceItem(ctx context.Context, id uint, skip []uint) (*Placement, error) {
 	var rows []struct {
 		Type   string
@@ -71,17 +72,21 @@ func PlaceItem(ctx context.Context, id uint, skip []uint) (*Placement, error) {
 	for _, c := range without {
 		ranked[c.A], ranked[c.B], anyRanked = true, true, true
 	}
-	var others []int
-	for _, k := range before.Order(without) {
-		if k != me && (ranked[k] || !anyRanked) {
-			others = append(others, k)
-		}
-	}
 	skipped := map[int]bool{}
 	for _, s := range skip {
 		if k, ok := f.index[s]; ok {
 			skipped[k] = true
 		}
+	}
+	var others []int
+	if anyRanked {
+		for _, k := range before.Order(without) {
+			if k != me && ranked[k] {
+				others = append(others, k)
+			}
+		}
+	} else if k, ok := f.starter(me, net, skipped); ok {
+		others = []int{k}
 	}
 
 	p := ranking.Place(others, net, skipped)
@@ -129,4 +134,19 @@ func outcomeFor(o ranking.Outcome, mine bool) int {
 		d = -d
 	}
 	return d
+}
+
+// starter is who to ask about first when nothing of the type is ranked yet: the save already
+// answered against me if there is one, else the most recently finished other save not skipped.
+func (f *fitted) starter(me int, net map[int]int, skipped map[int]bool) (int, bool) {
+	for k := range net {
+		return k, true
+	}
+	pick := -1
+	for k, e := range f.entries {
+		if k != me && !skipped[k] && (pick < 0 || recentFirst(e, f.entries[pick]) < 0) {
+			pick = k
+		}
+	}
+	return pick, pick >= 0
 }
