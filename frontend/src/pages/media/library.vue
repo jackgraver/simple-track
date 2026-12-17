@@ -205,7 +205,7 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                 </Sortable>
             </div>
 
-            <aside v-if="selectedId !== null" class="lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto" aria-label="Details">
+            <aside v-if="selectedId !== null" aria-label="Details">
                 <DetailPanel :id="selectedId" :key="selectedId" :planned="plannedQuery.data.value ?? []" @close="close" />
             </aside>
         </div>

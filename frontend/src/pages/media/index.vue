@@ -205,7 +205,7 @@ const upNextHint = computed(() =>
                 <LibraryBar v-if="stats" :stats class="sticky bottom-above-tabbar z-10 lg:bottom-4" />
             </div>
 
-            <aside class="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto" aria-label="Details">
+            <aside class="flex min-w-0 flex-col gap-4" aria-label="Details">
                 <DetailPanel v-if="selectedId !== null" :id="selectedId" :key="selectedId" :planned @close="close" />
                 <template v-else>
                     <FavouritesCard :link-to="linkTo" :by-type="stats?.by_type ?? {}" />
