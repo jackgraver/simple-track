@@ -23,14 +23,14 @@ import FavouritesCard from "./FavouritesCard.vue";
 import LibraryBar from "./LibraryBar.vue";
 import AddMediaOverlay from "./add/AddMediaOverlay.vue";
 import { addQuery } from "./add/addQuery";
+import LibraryGrid from "./LibraryGrid.vue";
 import MediaCard from "./MediaCard.vue";
 import SearchBox from "./SearchBox.vue";
-import SearchResults from "./SearchResults.vue";
 import NowCard from "./NowCard.vue";
 import YearCard from "./YearCard.vue";
 import { nextInType, PLANNED_QUEUE, shortDate, upNextChips, upNextQueue } from "./domain/dashboard";
 import { MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
-import { libraryParams, loadUpNextType, saveUpNextType } from "./listState";
+import { type BrowseState, browseQuery, libraryParams, loadUpNextType, readBrowse, saveUpNextType, sortForView } from "./listState";
 import { useMediaActions } from "./useMediaActions";
 import { useMediaSelection } from "./useMediaSelection";
 import { useRankedReorder } from "./useRankedReorder";
@@ -42,20 +42,45 @@ const now = new Date();
 const route = useRoute();
 const router = useRouter();
 
-// Typing filters the main column to your matches; `?q=` keeps them across an item page and back.
-const search = ref(typeof route.query.q === "string" ? route.query.q : "");
+// Browse mode swaps the dashboard for the whole list, filtered: a Library view (`?view=`), a search
+// (`?q=`), or both. The URL holds it all, so back, refresh and an item page and back keep it.
+const browse = computed(() => readBrowse(route.query));
+const queryQ = () => (typeof route.query.q === "string" ? route.query.q : "");
+const search = ref(queryQ());
 const searchQ = useDebouncedSearchText(search);
 watch(searchQ, (q) => {
+    if (q === queryQ()) return;
     const { q: _q, ...rest } = route.query;
     void router.replace({ query: q ? { ...rest, q } : rest });
 });
-const searchQuery = useMediaList(
-    () => libraryParams({ view: "all", type: "", sort: "updated" }, searchQ.value),
-    () => searchQ.value !== "",
+watch(queryQ, (q) => {
+    if (q !== searchQ.value) search.value = q;
+});
+const browseView = computed(() => browse.value.view ?? "all");
+const listParams = computed(() => libraryParams({ view: browseView.value, type: browse.value.type, sort: browse.value.sort }, searchQ.value));
+const listQuery = useMediaList(listParams, () => browse.value.view !== null || searchQ.value !== "");
+// A search alone keeps the dashboard up until its first matches arrive, so typing doesn't blank the page.
+const browsing = computed(
+    () =>
+        browse.value.view !== null ||
+        (search.value.trim() !== "" && searchQ.value !== "" && (listQuery.data.value !== undefined || listQuery.isError.value)),
 );
-// The dashboard stays up until the first matches arrive, so starting a search doesn't blank the page.
-const showResults = computed(() => searchQ.value !== "" && (searchQuery.data.value !== undefined || searchQuery.isError.value));
+
+function changeBrowse(next: Partial<BrowseState>) {
+    const view = next.view ?? browseView.value;
+    const state = { ...browse.value, ...next, view, sort: next.sort ?? sortForView(view, browse.value.sort) };
+    const { view: _v, type: _t, sort: _s, ...rest } = route.query;
+    void router.replace({ query: { ...rest, ...browseQuery(state) } });
+}
+function exitBrowse() {
+    search.value = "";
+    const { view: _v, type: _t, sort: _s, q: _q, ...rest } = route.query;
+    void router.replace({ query: rest });
+}
 const addSearched = computed(() => ({ query: { ...route.query, ...addQuery("planned", undefined, search.value) } }));
+const addTo = computed(() =>
+    search.value.trim() ? addSearched.value : { query: { ...route.query, ...addQuery(browseView.value === "planned" ? "planned" : undefined) } },
+);
 const { selectedId, linkTo, close, isDesktop } = useMediaSelection();
 const actions = useMediaActions((item) => void router.push(linkTo(item)));
 
@@ -126,7 +151,23 @@ const upNextHint = computed(() =>
         </EmptyState>
         <div v-else class="flex flex-col gap-6 lg:grid lg:flex-1 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-8">
             <div class="flex min-w-0 flex-col gap-8 lg:self-stretch">
-                <SearchResults v-if="showResults" :query="searchQuery" :term="search.trim()" :link-to :selected-id="selectedId" :add-to="addSearched" :grid-class="POSTER_GRID" />
+                <LibraryGrid
+                    v-if="browsing"
+                    :view="browseView"
+                    :type="browse.type"
+                    :sort="browse.sort"
+                    :term="searchQ ? search.trim() : ''"
+                    :query="listQuery"
+                    :params="listParams"
+                    :stats
+                    :link-to
+                    :selected-id="selectedId"
+                    :is-desktop="isDesktop"
+                    :add-to="addTo"
+                    :grid-class="POSTER_GRID"
+                    @change="changeBrowse"
+                    @exit="exitBrowse"
+                />
                 <template v-else>
                     <Section title="Now">
                         <template #actions><span class="text-sm text-fg-muted">{{ inProgress.length }} in progress</span></template>
@@ -162,7 +203,7 @@ const upNextHint = computed(() =>
                                     {{ chip.label }} <span class="text-xs text-fg-subtle tabular-nums">{{ chip.count }}</span>
                                 </Button>
                             </div>
-                            <router-link :to="{ name: 'media-library', query: { view: 'planned' } }" class="ml-auto shrink-0 text-sm">All {{ queue.length }}</router-link>
+                            <router-link :to="{ name: 'media', query: { view: 'planned' } }" class="ml-auto shrink-0 text-sm">All {{ queue.length }}</router-link>
                         </div>
                         <p class="sr-only" aria-live="polite">{{ announcement }}</p>
                         <ErrorState v-if="plannedQuery.isError.value && !plannedQuery.data.value" compact title="Couldn't load your queue" @retry="plannedQuery.refetch()" />
@@ -206,7 +247,7 @@ const upNextHint = computed(() =>
 
                     <Section title="Recently finished">
                         <template #actions>
-                            <router-link :to="{ name: 'media-library', query: { view: 'completed' } }" class="text-sm">
+                            <router-link :to="{ name: 'media', query: { view: 'completed' } }" class="text-sm">
                                 All {{ stats?.by_status.completed ?? 0 }}
                             </router-link>
                         </template>
@@ -225,7 +266,7 @@ const upNextHint = computed(() =>
                     </Section>
                 </template>
 
-                <LibraryBar v-if="stats" :stats class="sticky bottom-above-tabbar z-10 lg:bottom-4 lg:mt-auto" />
+                <LibraryBar v-if="stats && !browsing" :stats class="sticky bottom-above-tabbar z-10 lg:bottom-4 lg:mt-auto" />
             </div>
 
             <aside class="flex min-w-0 flex-col gap-4" aria-label="Details">

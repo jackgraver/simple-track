@@ -24,7 +24,6 @@ const routes = [
   '/finances',
   '/finances/rules',
   '/media',
-  '/media/library',
   '/settings/profile',
   '/settings/account',
   '/settings/users',

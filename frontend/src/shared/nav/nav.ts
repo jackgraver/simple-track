@@ -133,7 +133,7 @@ export const navGroups: NavGroup[] = [
             {
                 label: "Library",
                 to: "media",
-                alsoActiveOn: ["media-library", "media-detail"],
+                alsoActiveOn: ["media-detail"],
             },
         ],
     },

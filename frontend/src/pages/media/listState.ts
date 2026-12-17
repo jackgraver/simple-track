@@ -1,4 +1,5 @@
-import type { MediaListParams, MediaType } from "~/api/media/types";
+import type { LocationQuery } from "vue-router";
+import { MEDIA_TYPES, type MediaListParams, type MediaType } from "~/api/media/types";
 import { ARCHIVE_STATUSES } from "./domain/dashboard";
 
 export const LIBRARY_VIEWS = ["in_progress", "planned", "completed", "favorites", "archive", "all"] as const;
@@ -6,47 +7,36 @@ export type LibraryView = (typeof LIBRARY_VIEWS)[number];
 
 export type LibrarySort = NonNullable<MediaListParams["sort"]>;
 
-/** The Library's filters, kept for the tab so leaving for an item (or any page) and coming back restores them. */
-export type MediaListState = {
-    view: LibraryView;
-    type: MediaType | "";
-    search: string;
-    sort: LibrarySort;
-};
+export const LIBRARY_SORTS = ["priority", "updated", "created", "finished", "rating", "title", "release"] as const satisfies LibrarySort[];
 
-const KEY = "media:list-state";
-/** Forgotten after this long without a change or a visit, so a later visit starts on the default view. */
-export const MEDIA_LIST_STATE_TTL_MS = 30 * 60 * 1000;
+/** Browse mode's filters. No view means the dashboard (a search alone browses All). */
+export type BrowseState = { view: LibraryView | null; type: MediaType | ""; sort: LibrarySort };
 
-export const DEFAULT_MEDIA_LIST_STATE: MediaListState = { view: "all", type: "", search: "", sort: "updated" };
-
-export function loadMediaListState(now = Date.now(), storage: Storage | undefined = globalThis.sessionStorage): MediaListState {
-    try {
-        const raw = storage?.getItem(KEY);
-        if (!raw) return { ...DEFAULT_MEDIA_LIST_STATE };
-        const saved = JSON.parse(raw) as { at: number; state: Partial<MediaListState> };
-        if (typeof saved.at !== "number" || now - saved.at > MEDIA_LIST_STATE_TTL_MS) {
-            storage?.removeItem(KEY);
-            return { ...DEFAULT_MEDIA_LIST_STATE };
-        }
-        const state = { ...DEFAULT_MEDIA_LIST_STATE, ...saved.state };
-        // Saved by the old page (status tabs): start over rather than show an unknown view.
-        return LIBRARY_VIEWS.includes(state.view) ? state : { ...DEFAULT_MEDIA_LIST_STATE };
-    } catch {
-        return { ...DEFAULT_MEDIA_LIST_STATE };
-    }
+function defaultSort(view: LibraryView | null): LibrarySort {
+    return view === "planned" ? "priority" : "updated";
 }
 
-export function saveMediaListState(state: MediaListState, now = Date.now(), storage: Storage | undefined = globalThis.sessionStorage) {
-    try {
-        storage?.setItem(KEY, JSON.stringify({ at: now, state }));
-    } catch {
-        // Storage full or blocked: the page still works, it just won't remember.
-    }
+/** Browse state from the URL (`?view=&type=&sort=`), ignoring values it doesn't know. */
+export function readBrowse(query: LocationQuery): BrowseState {
+    const one = (key: string) => (typeof query[key] === "string" ? query[key] : undefined);
+    const view = LIBRARY_VIEWS.find((v) => v === one("view")) ?? null;
+    const type = MEDIA_TYPES.find((t) => t === one("type")) ?? "";
+    const sort = LIBRARY_SORTS.find((s) => s === one("sort"));
+    return { view, type, sort: sort ? sortForView(view ?? "all", sort, false) : defaultSort(view) };
+}
+
+/** The URL query for a browse state, leaving out what's the default. */
+export function browseQuery(state: BrowseState): Record<string, string> {
+    if (!state.view) return {};
+    return {
+        view: state.view,
+        ...(state.type ? { type: state.type } : {}),
+        ...(state.sort !== defaultSort(state.view) ? { sort: state.sort } : {}),
+    };
 }
 
 /** The list query behind a Library view. */
-export function libraryParams(state: Pick<MediaListState, "view" | "type" | "sort">, q: string): MediaListParams {
+export function libraryParams(state: { view: LibraryView; type: MediaType | ""; sort: LibrarySort }, q: string): MediaListParams {
     const byView: Record<LibraryView, MediaListParams> = {
         in_progress: { status: "in_progress" },
         planned: { status: "planned" },
@@ -58,9 +48,12 @@ export function libraryParams(state: Pick<MediaListState, "view" | "type" | "sor
     return { ...byView[state.view], type: state.type || undefined, q: q.trim() || undefined, sort: state.sort };
 }
 
-/** Priority only exists on Want to, and is its default there; other sorts carry across views. */
-export function sortForView(view: LibraryView, current: LibrarySort): LibrarySort {
-    if (view === "planned" && current === "updated") return "priority";
+/**
+ * Priority only exists on Want to, and is its default there; other sorts carry across views.
+ * `switching`: moving to Want to from another view swaps the plain default for priority.
+ */
+export function sortForView(view: LibraryView, current: LibrarySort, switching = true): LibrarySort {
+    if (switching && view === "planned" && current === "updated") return "priority";
     if (view !== "planned" && current === "priority") return "updated";
     return current;
 }
