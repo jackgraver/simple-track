@@ -2,13 +2,13 @@ package media
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"math"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/media/mediatype"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
@@ -145,15 +145,11 @@ const entryColumns = `user_media.id AS id, user_media.created_at AS created_at, 
 	user_media.priority AS priority`
 
 var (
-	ErrInvalid = errors.New("invalid media item")
+	ErrInvalid = apierr.New(http.StatusBadRequest, "invalid media item")
 	// ErrForbidden: the catalog entry exists but the caller may not change it (not its creator,
 	// not an admin). Catalog rows are visible to everyone, so this is a 403, not a 404.
-	ErrForbidden = errors.New("not allowed to change this catalog entry")
+	ErrForbidden = apierr.New(http.StatusForbidden, "forbidden")
 )
-
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
-}
 
 // saves is the caller's live saves joined to their live catalog entries. The scope on user_media
 // is the ownership filter; media_items is a readable catalog.
@@ -176,18 +172,18 @@ func fillEntries(ctx context.Context, entries []Entry) {
 func ListMedia(ctx context.Context, f ListFilter) ([]Entry, error) {
 	order, ok := sortOrders[f.Sort]
 	if !ok {
-		return nil, invalid("unknown sort %q", f.Sort)
+		return nil, ErrInvalid.Withf("unknown sort %q", f.Sort)
 	}
 	q := saves(ctx)
 	if f.Type != "" {
 		if !slices.Contains(mediatype.All, mediatype.Type(f.Type)) {
-			return nil, invalid("unknown type %q", f.Type)
+			return nil, ErrInvalid.Withf("unknown type %q", f.Type)
 		}
 		q = q.Where("media_items.type = ?", f.Type)
 	}
 	if f.Status != "" {
 		if !slices.Contains(MediaStatuses, MediaStatus(f.Status)) {
-			return nil, invalid("unknown status %q", f.Status)
+			return nil, ErrInvalid.Withf("unknown status %q", f.Status)
 		}
 		q = q.Where("user_media.status = ?", f.Status)
 	}
@@ -261,10 +257,10 @@ func GetMedia(ctx context.Context, id uint) (*Entry, error) {
 // it saved (the existing save is returned untouched).
 func CreateMedia(ctx context.Context, in MediaInput, now time.Time) (entry *Entry, created bool, err error) {
 	if !in.Type.Set || in.Type.Value == nil {
-		return nil, false, invalid("type is required")
+		return nil, false, ErrInvalid.Withf("type is required")
 	}
 	if !in.Title.Set || in.Title.Value == nil {
-		return nil, false, invalid("title is required")
+		return nil, false, ErrInvalid.Withf("title is required")
 	}
 	item, err := findOrCreateCatalog(ctx, in.CatalogInput)
 	if err != nil {
@@ -334,7 +330,7 @@ func placePlanned(ctx context.Context, save *UserMedia, prevStatus MediaStatus) 
 // planned saves, once.
 func ReorderPlanned(ctx context.Context, ids []uint) error {
 	if len(ids) == 0 {
-		return invalid("ids is required")
+		return ErrInvalid.Withf("ids is required")
 	}
 	db := database.From(ctx)
 	var all []UserMedia
@@ -346,7 +342,7 @@ func ReorderPlanned(ctx context.Context, ids []uint) error {
 	moving := make(map[uint]bool, len(ids))
 	for _, id := range ids {
 		if moving[id] {
-			return invalid("duplicate id %d", id)
+			return ErrInvalid.Withf("duplicate id %d", id)
 		}
 		moving[id] = true
 	}
@@ -357,7 +353,7 @@ func ReorderPlanned(ctx context.Context, ids []uint) error {
 		}
 	}
 	if found != len(ids) {
-		return invalid("ids must all be your planned items")
+		return ErrInvalid.Withf("ids must all be your planned items")
 	}
 	// Walk the current order; each slot a moving save holds takes the next id of the new order.
 	next := 0
@@ -470,7 +466,7 @@ func SearchCatalog(ctx context.Context, q search.Query, mediaType string) ([]Cat
 	tx := db.Model(&MediaItem{})
 	if mediaType != "" {
 		if !slices.Contains(mediatype.All, mediatype.Type(mediaType)) {
-			return nil, invalid("unknown type %q", mediaType)
+			return nil, ErrInvalid.Withf("unknown type %q", mediaType)
 		}
 		tx = tx.Where("type = ?", mediaType)
 	}
@@ -549,7 +545,7 @@ func UpdateCatalog(ctx context.Context, id uint, in CatalogInput) (*CatalogEntry
 			return nil, err
 		}
 		if clash > 0 {
-			return nil, invalid("another catalog entry already has that source and external_id")
+			return nil, ErrInvalid.Withf("another catalog entry already has that source and external_id")
 		}
 	}
 	if err := database.Affected(db.Model(&MediaItem{}).Where("id = ?", item.ID).
@@ -573,13 +569,13 @@ func DeleteCatalog(ctx context.Context, id uint) error {
 func applyCatalog(item *MediaItem, in CatalogInput) error {
 	if in.Type.Set {
 		if in.Type.Value == nil {
-			return invalid("type cannot be null")
+			return ErrInvalid.Withf("type cannot be null")
 		}
 		item.Type = *in.Type.Value
 	}
 	if in.Title.Set {
 		if in.Title.Value == nil {
-			return invalid("title cannot be null")
+			return ErrInvalid.Withf("title cannot be null")
 		}
 		item.Title = strings.TrimSpace(*in.Title.Value)
 	}
@@ -596,26 +592,26 @@ func applyCatalog(item *MediaItem, in CatalogInput) error {
 	}
 	// Only judged when the caller sets one of them, so a legacy row with half a pair stays editable.
 	if (in.Source.Set || in.ExternalID.Set) && (item.Source == "") != (item.ExternalID == "") {
-		return invalid("source and external_id go together")
+		return ErrInvalid.Withf("source and external_id go together")
 	}
 	return nil
 }
 
 func validateCatalog(item *MediaItem) error {
 	if !slices.Contains(mediatype.All, item.Type) {
-		return invalid("unknown type %q", item.Type)
+		return ErrInvalid.Withf("unknown type %q", item.Type)
 	}
 	if item.Title == "" {
-		return invalid("title is required")
+		return ErrInvalid.Withf("title is required")
 	}
 	if y := item.ReleaseYear; y != nil && (*y < 0 || *y > 9999) {
-		return invalid("release_year out of range")
+		return ErrInvalid.Withf("release_year out of range")
 	}
 	if l := item.Length; l != nil && *l < 0 {
-		return invalid("length cannot be negative")
+		return ErrInvalid.Withf("length cannot be negative")
 	}
 	if len(item.Source) > 32 || len(item.ExternalID) > 64 {
-		return invalid("source/external_id too long")
+		return ErrInvalid.Withf("source/external_id too long")
 	}
 	return nil
 }
@@ -627,7 +623,7 @@ func applyPersonal(save *UserMedia, item *MediaItem, in PersonalInput, now time.
 	setPtr(&save.Progress, in.Progress)
 	if in.Status.Set {
 		if in.Status.Value == nil {
-			return invalid("status cannot be null")
+			return ErrInvalid.Withf("status cannot be null")
 		}
 		save.Status = *in.Status.Value
 	}
@@ -674,21 +670,21 @@ func applyPersonal(save *UserMedia, item *MediaItem, in PersonalInput, now time.
 
 func validatePersonal(save *UserMedia) error {
 	if !slices.Contains(MediaStatuses, save.Status) {
-		return invalid("unknown status %q", save.Status)
+		return ErrInvalid.Withf("unknown status %q", save.Status)
 	}
 	if r := save.Rating; r != nil {
 		if *r < 0.5 || *r > 5 || math.Mod(*r*2, 1) != 0 {
-			return invalid("rating must be between 0.5 and 5 in steps of 0.5")
+			return ErrInvalid.Withf("rating must be between 0.5 and 5 in steps of 0.5")
 		}
 	}
 	if p := save.Progress; p != nil && *p < 0 {
-		return invalid("progress cannot be negative")
+		return ErrInvalid.Withf("progress cannot be negative")
 	}
 	if save.TimesConsumed < 0 {
-		return invalid("times_consumed cannot be negative")
+		return ErrInvalid.Withf("times_consumed cannot be negative")
 	}
 	if save.StartedAt != nil && save.FinishedAt != nil && save.FinishedAt.Before(*save.StartedAt) {
-		return invalid("finished_at is before started_at")
+		return ErrInvalid.Withf("finished_at is before started_at")
 	}
 	return nil
 }
@@ -719,7 +715,7 @@ func setDate(dst **time.Time, o Optional[string], field string) error {
 	}
 	t, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(*o.Value), time.Local)
 	if err != nil {
-		return invalid("%s must be YYYY-MM-DD", field)
+		return ErrInvalid.Withf("%s must be YYYY-MM-DD", field)
 	}
 	*dst = &t
 	return nil

@@ -3,10 +3,11 @@ package diet
 import (
 	"context"
 	"errors"
-	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
@@ -16,13 +17,12 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Errors the handlers translate: a food ID the caller can't use, and a catalog change only the
-// creator or an admin may make.
+// A food ID the caller can't use, a catalog change only the creator or an admin may make, and
+// bad input (with a detail via Withf).
 var (
-	ErrUnknownFood = errors.New("unknown food")
-	ErrForbidden   = errors.New("not allowed")
-	// ErrInvalidRequest wraps validation failures whose message is safe to show.
-	ErrInvalidRequest = errors.New("invalid request")
+	ErrUnknownFood    = apierr.New(http.StatusBadRequest, "unknown food or recipe in the request")
+	ErrForbidden      = apierr.New(http.StatusForbidden, "only the person who added this, or an admin, can do that")
+	ErrInvalidRequest = apierr.New(http.StatusBadRequest, "invalid request")
 )
 
 // owned is the caller's own rows of whatever table the query ends up on.
@@ -202,7 +202,7 @@ func FoodDelete(ctx context.Context, id uint) error {
 // FoodCreateWithOptionalRelated inserts a food and, if set, links it to a related food's variant group.
 // ErrFoodNameTaken is returned when a food with the same name already exists
 // (unique index idx_foods_name, which also covers soft-deleted foods).
-var ErrFoodNameTaken = errors.New("a food with this name already exists")
+var ErrFoodNameTaken = apierr.New(http.StatusConflict, "a food with this name already exists")
 
 func FoodCreateWithOptionalRelated(ctx context.Context, food *Food, relatedFoodID *uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
@@ -375,7 +375,7 @@ func CompositeFoodsSearch(ctx context.Context, q search.Query) ([]CompositeFood,
 }
 
 // ErrCompositeNameTaken: the caller already has a recipe with this name.
-var ErrCompositeNameTaken = errors.New("you already have a recipe with this name")
+var ErrCompositeNameTaken = apierr.New(http.StatusConflict, "you already have a recipe with this name")
 
 // CompositeFoodCreate saves a recipe and its ingredient lines. Ingredients reference catalog foods
 // by FoodID only; nothing nested is written.
@@ -680,15 +680,15 @@ func PlannedMealReorder(ctx context.Context, dayID uint, orderedIDs []uint) erro
 			if len(orderedIDs) == 0 {
 				return nil
 			}
-			return fmt.Errorf("%w: no planned meals to reorder", ErrInvalidRequest)
+			return ErrInvalidRequest.Withf("no planned meals to reorder")
 		}
 		if int(count) != len(orderedIDs) {
-			return fmt.Errorf("%w: planned meal count mismatch: expected %d ids, got %d", ErrInvalidRequest, count, len(orderedIDs))
+			return ErrInvalidRequest.Withf("planned meal count mismatch: expected %d ids, got %d", count, len(orderedIDs))
 		}
 		seen := make(map[uint]struct{}, len(orderedIDs))
 		for _, id := range orderedIDs {
 			if _, dup := seen[id]; dup {
-				return fmt.Errorf("%w: duplicate planned meal id in reorder list", ErrInvalidRequest)
+				return ErrInvalidRequest.Withf("duplicate planned meal id in reorder list")
 			}
 			seen[id] = struct{}{}
 			var pm PlannedMeal
@@ -1326,7 +1326,7 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 				return cerr
 			}
 			if cnt != 1 {
-				return fmt.Errorf("%w: replace_meal_id does not match a log on this day", ErrInvalidRequest)
+				return ErrInvalidRequest.Withf("replace_meal_id does not match a log on this day")
 			}
 			var log DayLog
 			if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, params.ReplaceMealID).First(&log).Error; err != nil {
@@ -1439,7 +1439,7 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 	return n, err
 }
 
-var ErrPlannedMealLogged = errors.New("this planned meal is already logged")
+var ErrPlannedMealLogged = apierr.New(http.StatusConflict, "this planned meal is already logged")
 
 // UpdatePlannedMealItems gives one day's planned meal new items (and a new name when given) by
 // pointing it at a fresh Meal row, so nothing else that shares the old row changes. The saved meal

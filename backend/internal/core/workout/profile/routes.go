@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 
 	"github.com/gin-gonic/gin"
 )
@@ -16,7 +17,7 @@ func Register(group *gin.RouterGroup) {
 func getProfile(c *gin.Context) {
 	row, err := GetProfile(c.Request.Context())
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	if row == nil {
@@ -35,8 +36,7 @@ type putProfileBody struct {
 
 func putProfile(c *gin.Context) {
 	var body putProfileBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	row, err := UpsertProfile(c.Request.Context(), body.HeightIn, body.Age, body.Sex, body.ActivityLevel)

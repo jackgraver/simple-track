@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/api/query"
 
@@ -19,7 +20,7 @@ func getSteps(c *gin.Context) {
 	limit := query.Limit(c)
 	rows, err := ListSteps(c.Request.Context(), limit)
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"logs": rows})
@@ -32,8 +33,7 @@ type postStepsBody struct {
 
 func postSteps(c *gin.Context) {
 	var body postStepsBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	date, err := days.Parse(body.Date)
