@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { MEDIA_STATUSES, MEDIA_TYPES, type MediaItem, type MediaStatus, type MediaType } from "~/api/media/types";
 import { Overlay } from "~/shared/ui";
 import AddMediaFlow from "./AddMediaFlow.vue";
+import { usePlacePrompt } from "../place/usePlacePrompt";
 import { ADD_QUERY_KEYS, withoutAddQuery } from "./addQuery";
 
 const emit = defineEmits<{ added: [item: MediaItem] }>();
@@ -35,9 +36,13 @@ const open = computed({
     set: (v) => !v && close(),
 });
 
-function onAdded(item: MediaItem) {
-    close();
+const place = usePlacePrompt();
+
+// Something added as already completed goes straight on to where it ranks, in place of this overlay.
+async function onAdded(item: MediaItem) {
     emit("added", item);
+    if (item.status === "completed" && (await place.offer(item, { from: withoutAddQuery(route.query), replace: true }))) return;
+    close();
 }
 </script>
 

@@ -19,7 +19,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&MediaItem{}, &UserMedia{}); err != nil {
+	if err := db.AutoMigrate(&MediaItem{}, &UserMedia{}, &MediaComparison{}); err != nil {
 		t.Fatal(err)
 	}
 	return db

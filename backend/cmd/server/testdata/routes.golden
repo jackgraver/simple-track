@@ -4,6 +4,7 @@ DELETE  /diet/meals/planned                                          diet
 DELETE  /diet/meals/saved-meal/:id                                   diet
 DELETE  /media/:id                                                   media
 DELETE  /media/catalog/:id                                           media
+DELETE  /media/comparisons/:id                                       media
 DELETE  /money/accounts/:id                                          finances
 DELETE  /money/accounts/:id/balances/:balance_id                     finances
 DELETE  /money/accounts/:id/transactions/:transaction_id             finances
@@ -45,9 +46,13 @@ GET     /diet/plans/plan/all                                         diet
 GET     /media                                                       media
 GET     /media/:id                                                   media
 GET     /media/catalog                                               media
+GET     /media/compare/next                                          media
+GET     /media/compare/place                                         media
+GET     /media/comparisons                                           media
 GET     /media/lookup                                                media
 GET     /media/lookup/details                                        media
 GET     /media/meta                                                  media
+GET     /media/ranking                                               media
 GET     /media/stats                                                 media
 GET     /money/accounts                                              finances
 GET     /money/accounts/:id                                          finances
@@ -86,6 +91,7 @@ GET     /workout/programs                                            core
 PATCH   /auth/me                                                     core
 PATCH   /media/:id                                                   media
 PATCH   /media/catalog/:id                                           media
+PATCH   /media/comparisons/:id                                       media
 PATCH   /progress/goals/:id                                          progress
 PATCH   /progress/phases/:id                                         progress
 PATCH   /tracking/grocery/items/:id/complete                         diet
@@ -122,6 +128,7 @@ POST    /diet/meals/quick-log                                        diet
 POST    /diet/meals/saved-meal/new                                   diet
 POST    /media                                                       media
 POST    /media/catalog/:id/save                                      media
+POST    /media/comparisons                                           media
 POST    /money/accounts                                              finances
 POST    /money/accounts/:id/transactions                             finances
 POST    /money/contribution-types                                    finances

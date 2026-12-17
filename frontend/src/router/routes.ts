@@ -260,6 +260,12 @@ export const appRoutes: RouteRecordRaw[] = [
         redirect: (to) => ({ name: "media", query: addQuery(to.query.status, to.query.type) }),
     },
     {
+        path: "/media/rank",
+        name: "media-rank",
+        component: () => import("~/pages/media/rank/index.vue"),
+        meta: { breadcrumb: "Rank" },
+    },
+    {
         path: "/media/:id(\\d+)",
         name: "media-detail",
         component: () => import("~/pages/media/[id].vue"),

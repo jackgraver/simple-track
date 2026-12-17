@@ -28,7 +28,7 @@ export function browseCount(n: number, view: LibraryView, searching: boolean): s
 
 export type LibrarySort = NonNullable<MediaListParams["sort"]>;
 
-export const LIBRARY_SORTS = ["priority", "updated", "created", "finished", "rating", "title", "release"] as const satisfies LibrarySort[];
+export const LIBRARY_SORTS = ["priority", "updated", "created", "finished", "title", "release"] as const satisfies LibrarySort[];
 
 /** Browse mode's filters. No view means the dashboard (a search alone browses All). */
 export type BrowseState = { view: LibraryView | null; type: MediaType | ""; sort: LibrarySort };

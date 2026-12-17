@@ -18,7 +18,7 @@ describe("browse state in the URL", () => {
         expect(readBrowse({})).toEqual({ view: null, type: "", sort: "updated" });
         expect(readBrowse({ view: "planned" })).toEqual({ view: "planned", type: "", sort: "priority" });
         expect(readBrowse({ view: "planned", sort: "updated" })).toEqual({ view: "planned", type: "", sort: "updated" });
-        expect(readBrowse({ view: "completed", type: "book", sort: "rating", q: "x" })).toEqual({ view: "completed", type: "book", sort: "rating" });
+        expect(readBrowse({ view: "completed", type: "book", sort: "title", q: "x" })).toEqual({ view: "completed", type: "book", sort: "title" });
     });
 
     it("ignores values it doesn't know, and priority off Want to", () => {
@@ -29,7 +29,7 @@ describe("browse state in the URL", () => {
     it("writes only what differs from the default, and nothing for the dashboard", () => {
         expect(browseQuery({ view: null, type: "book", sort: "title" })).toEqual({});
         expect(browseQuery({ view: "planned", type: "", sort: "priority" })).toEqual({ view: "planned" });
-        expect(browseQuery({ view: "all", type: "movie", sort: "rating" })).toEqual({ view: "all", type: "movie", sort: "rating" });
+        expect(browseQuery({ view: "all", type: "movie", sort: "title" })).toEqual({ view: "all", type: "movie", sort: "title" });
         for (const q of [{ view: "planned" }, { view: "completed", type: "anime", sort: "title" }] as Record<string, string>[]) expect(browseQuery(readBrowse(q))).toEqual(q);
     });
 });
@@ -51,11 +51,11 @@ describe("library views", () => {
             q: "dune",
             sort: "updated",
         });
-        expect(libraryParams({ view: "favorites", type: "", sort: "rating" }, "")).toEqual({
+        expect(libraryParams({ view: "favorites", type: "", sort: "title" }, "")).toEqual({
             favorite: true,
             type: undefined,
             q: undefined,
-            sort: "rating",
+            sort: "title",
         });
     });
 

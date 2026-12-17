@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { ArrowRight, CircleCheck, Ellipsis, Heart, X } from "lucide-vue-next";
 import type { MediaItem, MediaStatus } from "~/api/media/types";
-import { useMediaItem } from "~/api/media/queries";
+import { useMediaItem, useMediaRanking } from "~/api/media/queries";
 import {
     Button,
     Card,
@@ -18,7 +18,7 @@ import {
 import { elapsed, progressInfo, queuePosition, shortDate } from "./domain/dashboard";
 import { LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
 import { MEDIA_TYPE_ICONS } from "./mediaTypeIcons";
-import StarRating from "./StarRating.vue";
+import { usePlacePrompt } from "./place/usePlacePrompt";
 import { useMediaActions } from "./useMediaActions";
 
 const props = defineProps<{ id: number; planned: MediaItem[] }>();
@@ -27,7 +27,27 @@ const emit = defineEmits<{ close: [] }>();
 const query = useMediaItem(() => props.id);
 const item = computed(() => query.data.value ?? null);
 const showSkeleton = useDelayedFlag(() => query.data.value === undefined && !query.isError.value);
-const actions = useMediaActions(() => {});
+const actions = useMediaActions();
+const place = usePlacePrompt();
+
+const ranking = useMediaRanking(
+    () => item.value?.type ?? "movie",
+    () => item.value?.status === "completed",
+);
+const ranked = computed(() => {
+    const r = ranking.data.value;
+    const it = item.value;
+    if (!r || !it || r.type !== it.type) return null;
+    const hit = r.items.find((m) => m.ID === it.ID);
+    if (hit) {
+        return {
+            text: `#${hit.rank} of ${r.items.length} ${MEDIA_TYPE_PLURALS[it.type].toLowerCase()}`,
+            to: { name: "media-rank", query: { type: it.type, view: "ranking" } },
+        };
+    }
+    if (r.items.length + r.unplaced.length < 2) return null;
+    return { text: "Not ranked yet", to: null };
+});
 
 const now = new Date();
 const statusOptions = (["planned", "in_progress", "completed"] as const).map((s) => ({ label: MEDIA_STATUS_LABELS[s], value: s }));
@@ -123,7 +143,6 @@ const finishedMeta = computed(() => {
                 <div class="flex min-w-0 flex-1 flex-col">
                     <h2 class="m-0 line-clamp-4 text-lg leading-snug font-semibold text-balance text-fg">{{ item.title }}</h2>
                     <p v-if="item.creator" class="m-0 mt-1 truncate text-sm text-fg-muted">{{ item.creator }}</p>
-                    <StarRating class="mt-auto" size="md" :model-value="item.rating" @update:model-value="actions.setRating(item, $event)" />
                 </div>
             </div>
 
@@ -167,6 +186,11 @@ const finishedMeta = computed(() => {
                         {{ item.finished_at ? `Finished ${shortDate(item.finished_at, now)}` : "Finished" }}
                     </p>
                     <p v-if="finishedMeta" class="m-0 text-xs text-fg-muted">{{ finishedMeta }}</p>
+                    <div v-if="ranked" class="mt-3 flex items-center justify-between gap-2">
+                        <p class="m-0 text-sm text-fg-muted tabular-nums">{{ ranked.text }}</p>
+                        <Button v-if="ranked.to" size="sm" variant="ghost" :to="ranked.to">See ranking</Button>
+                        <Button v-else size="sm" variant="primary" @click="place.open(item.ID)">Place in ranking</Button>
+                    </div>
                 </div>
                 <p v-else-if="sideStatus" class="m-0 text-sm text-fg-muted">
                     {{ MEDIA_STATUS_LABELS[sideStatus] }}{{ item.progress != null ? ` at ${progressText}` : "" }}. Pick a status above to move it back.

@@ -6,7 +6,6 @@ import type { MediaItem } from "~/api/media/types";
 import { Badge, CoverImage, ProgressBar } from "~/shared/ui";
 import { progressInfo } from "./domain/dashboard";
 import { MEDIA_TYPE_ICONS } from "./mediaTypeIcons";
-import StarRating from "./StarRating.vue";
 
 const props = defineProps<{
     item: MediaItem;
@@ -57,7 +56,6 @@ const progress = computed(() => (props.showProgress ? progressInfo(props.item) :
             <div class="min-w-0">
                 <p class="m-0 truncate text-sm font-medium text-fg">{{ item.title }}</p>
                 <p class="m-0 truncate text-xs text-fg-muted">{{ byline }}</p>
-                <StarRating v-if="item.rating != null" :model-value="item.rating" readonly size="sm" />
                 <ProgressBar
                     v-if="progress?.percent != null"
                     :value="progress.percent"

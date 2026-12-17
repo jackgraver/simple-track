@@ -97,7 +97,6 @@ describe("draft", () => {
         q: "dune",
         step: { kind: "picked", candidate: { kind: "online", key: "otmdb:movie/1", type: "movie", result: online({}) } },
         status: "completed",
-        rating: 4.5,
         progress: "",
         finishedAt: "2026-12-16",
         manual: { title: "", creator: "", year: "" },

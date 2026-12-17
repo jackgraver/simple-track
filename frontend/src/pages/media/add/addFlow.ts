@@ -114,7 +114,6 @@ export type AddDraft = {
     q: string;
     step: DraftStep;
     status: MediaStatus;
-    rating: number | null;
     progress: string | number;
     finishedAt: string;
     manual: { title: string; creator: string; year: string | number };
