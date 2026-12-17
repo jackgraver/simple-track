@@ -249,10 +249,9 @@ export const appRoutes: RouteRecordRaw[] = [
         },
     },
     {
+        // The Library is /media's browse mode now; old links and bookmarks land on the same view.
         path: "/media/library",
-        name: "media-library",
-        component: () => import("~/pages/media/library.vue"),
-        meta: { breadcrumb: "Library", fill: "width" },
+        redirect: (to) => ({ name: "media", query: { ...to.query, view: typeof to.query.view === "string" ? to.query.view : "all" } }),
     },
     {
         path: "/media/new",

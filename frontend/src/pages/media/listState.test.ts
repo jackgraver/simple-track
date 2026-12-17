@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-    DEFAULT_MEDIA_LIST_STATE,
-    libraryParams,
-    loadMediaListState,
-    loadUpNextType,
-    MEDIA_LIST_STATE_TTL_MS,
-    saveMediaListState,
-    saveUpNextType,
-    sortForView,
-} from "./listState";
+import { browseQuery, libraryParams, loadUpNextType, readBrowse, saveUpNextType, sortForView } from "./listState";
 
 function memoryStorage(): Storage {
     const m = new Map<string, string>();
@@ -22,26 +13,24 @@ function memoryStorage(): Storage {
     };
 }
 
-describe("media list state", () => {
-    it("restores what was saved, until it goes stale", () => {
-        const s = memoryStorage();
-        const state = { ...DEFAULT_MEDIA_LIST_STATE, view: "planned" as const, sort: "priority" as const, search: "dune" };
-        saveMediaListState(state, 1000, s);
-        expect(loadMediaListState(1000 + MEDIA_LIST_STATE_TTL_MS, s)).toEqual(state);
-        expect(loadMediaListState(1001 + MEDIA_LIST_STATE_TTL_MS, s)).toEqual(DEFAULT_MEDIA_LIST_STATE);
+describe("browse state in the URL", () => {
+    it("reads the view, type and sort, defaulting the sort per view", () => {
+        expect(readBrowse({})).toEqual({ view: null, type: "", sort: "updated" });
+        expect(readBrowse({ view: "planned" })).toEqual({ view: "planned", type: "", sort: "priority" });
+        expect(readBrowse({ view: "planned", sort: "updated" })).toEqual({ view: "planned", type: "", sort: "updated" });
+        expect(readBrowse({ view: "completed", type: "book", sort: "rating", q: "x" })).toEqual({ view: "completed", type: "book", sort: "rating" });
     });
 
-    it("falls back to the default on nothing saved or junk", () => {
-        const s = memoryStorage();
-        expect(loadMediaListState(0, s)).toEqual(DEFAULT_MEDIA_LIST_STATE);
-        s.setItem("media:list-state", "{not json");
-        expect(loadMediaListState(0, s)).toEqual(DEFAULT_MEDIA_LIST_STATE);
+    it("ignores values it doesn't know, and priority off Want to", () => {
+        expect(readBrowse({ view: "on_hold", type: "vinyl", sort: "random" })).toEqual({ view: null, type: "", sort: "updated" });
+        expect(readBrowse({ view: "all", sort: "priority" })).toEqual({ view: "all", type: "", sort: "updated" });
     });
 
-    it("starts over on state saved by the old status-tab page", () => {
-        const s = memoryStorage();
-        s.setItem("media:list-state", JSON.stringify({ at: 0, state: { status: "planned", view: "on_hold" } }));
-        expect(loadMediaListState(0, s)).toEqual(DEFAULT_MEDIA_LIST_STATE);
+    it("writes only what differs from the default, and nothing for the dashboard", () => {
+        expect(browseQuery({ view: null, type: "book", sort: "title" })).toEqual({});
+        expect(browseQuery({ view: "planned", type: "", sort: "priority" })).toEqual({ view: "planned" });
+        expect(browseQuery({ view: "all", type: "movie", sort: "rating" })).toEqual({ view: "all", type: "movie", sort: "rating" });
+        for (const q of [{ view: "planned" }, { view: "completed", type: "anime", sort: "title" }] as Record<string, string>[]) expect(browseQuery(readBrowse(q))).toEqual(q);
     });
 });
 
@@ -65,6 +54,7 @@ describe("library views", () => {
         expect(sortForView("planned", "updated")).toBe("priority");
         expect(sortForView("planned", "title")).toBe("title");
         expect(sortForView("all", "priority")).toBe("updated");
+        expect(sortForView("planned", "updated", false)).toBe("updated");
     });
 
     it("remembers the Up next chip", () => {
