@@ -51,7 +51,7 @@ func registerRoutes(group *gin.RouterGroup, lookupService *lookup.Service) {
 	group.DELETE("/:id", h.delete)
 }
 
-// list supports ?type=&status=&favorite=true|false&sort=updated|created|title|rating|finished|release|priority
+// list supports ?type=&status=a,b&favorite=true|false&sort=updated|created|title|rating|finished|release|priority
 // plus the internal/search params (q, limit, offset, exclude) and returns the caller's own saves:
 // ranked for q (sort ignored), else in sort order, all of them unless limit is given.
 func (h *handlers) list(c *gin.Context) {
@@ -62,9 +62,11 @@ func (h *handlers) list(c *gin.Context) {
 	}
 	filter := ListFilter{
 		Type:   c.Query("type"),
-		Status: c.Query("status"),
 		Sort:   c.Query("sort"),
 		Search: q,
+	}
+	if raw := c.Query("status"); raw != "" {
+		filter.Statuses = strings.Split(raw, ",")
 	}
 	if raw := c.Query("favorite"); raw != "" {
 		fav, err := strconv.ParseBool(raw)

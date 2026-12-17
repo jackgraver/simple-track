@@ -38,7 +38,6 @@ import { useMediaSelection } from "./useMediaSelection";
 import { useRankedReorder } from "./useRankedReorder";
 
 const SHELF = 8;
-// Posters near the size the old grid had; a phone fits three a row.
 const POSTER_GRID = "grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] lg:gap-5";
 const now = new Date();
 const route = useRoute();
