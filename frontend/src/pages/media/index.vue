@@ -21,6 +21,7 @@ import {
 import DetailPanel from "./DetailPanel.vue";
 import FavouritesCard from "./FavouritesCard.vue";
 import LibraryBar from "./LibraryBar.vue";
+import BrowseBar from "./BrowseBar.vue";
 import LibraryGrid from "./LibraryGrid.vue";
 import MediaCard from "./MediaCard.vue";
 import SearchBox from "./SearchBox.vue";
@@ -150,7 +151,15 @@ const upNextHint = computed(() =>
             <template #action><Button variant="primary" :to="{ name: 'media-new' }">Add something</Button></template>
         </EmptyState>
         <div v-else class="flex flex-col gap-6 lg:grid lg:flex-1 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-8">
-            <div class="flex min-w-0 flex-col gap-8 lg:self-stretch">
+            <div class="flex min-w-0 flex-col gap-4 lg:self-stretch">
+                <BrowseBar
+                    :view="browsing ? browseView : null"
+                    :type="browse.type"
+                    :sort="browse.sort"
+                    :stats
+                    @change="changeBrowse"
+                    @overview="exitBrowse"
+                />
                 <LibraryGrid
                     v-if="browsing"
                     :view="browseView"
@@ -159,16 +168,14 @@ const upNextHint = computed(() =>
                     :term="searchQ ? search.trim() : ''"
                     :query="listQuery"
                     :params="listParams"
-                    :stats
                     :link-to
                     :selected-id="selectedId"
                     :is-desktop="isDesktop"
                     :add-to="addTo"
                     :grid-class="POSTER_GRID"
                     @change="changeBrowse"
-                    @exit="exitBrowse"
                 />
-                <template v-else>
+                <div v-else class="flex flex-col gap-8">
                     <Section title="Now">
                         <template #actions><span class="text-sm text-fg-muted">{{ inProgress.length }} in progress</span></template>
                         <ErrorState v-if="nowQuery.isError.value && !nowQuery.data.value" compact title="Couldn't load what you're on" @retry="nowQuery.refetch()" />
@@ -264,7 +271,7 @@ const upNextHint = computed(() =>
                             />
                         </div>
                     </Section>
-                </template>
+                </div>
 
                 <LibraryBar v-if="stats && !browsing" :stats class="sticky bottom-above-tabbar z-10 lg:bottom-4 lg:mt-auto" />
             </div>

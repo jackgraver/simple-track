@@ -18,7 +18,7 @@ test('rank the Want to list from the card menu, and the order persists', { tag: 
   }
   await page.goto('/media/library'); // the old address lands on /media's browse mode
   const library = page.getByRole('region', { name: 'Library' });
-  await library.getByRole('button', { name: /Want to/ }).click();
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: /Want to/ }).click();
   await expect(page).toHaveURL(/\/media\?view=planned$/);
   await expectSort(page, 'priority');
 
@@ -37,7 +37,7 @@ test('rank the Want to list from the card menu, and the order persists', { tag: 
 
   // The view and sort are remembered: reload, or open an item's page and come back.
   await page.reload();
-  await expect(library.getByRole('button', { name: /Want to/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: /Want to/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(titles).toHaveText(['Charlie', 'Alpha', 'Bravo']);
   await titles.first().click();
   if (!isMobile) await page.getByRole('link', { name: /Open full page/ }).click(); // desktop opens the side panel first

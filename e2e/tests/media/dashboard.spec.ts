@@ -111,7 +111,7 @@ test('the Library bar opens a view in place, and closing it returns to the dashb
   await expect(page).toHaveURL(/\/media\?view=completed$/);
   const library = page.getByRole('region', { name: 'Library' });
   await expect(page.getByText('2 items')).toBeVisible();
-  await expect(library.getByRole('button', { name: /Completed/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: /Completed/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('heading', { name: 'Up next' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Filters' }).click();
@@ -121,10 +121,10 @@ test('the Library bar opens a view in place, and closing it returns to the dashb
   await expect(page.getByText('1 item', { exact: true })).toBeVisible();
   await expect(library.getByText('Hyperion', { exact: true })).toBeVisible();
 
-  await library.getByRole('button', { name: /^All/ }).click();
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: /^All/ }).click();
   await expect(page.getByText('2 items')).toBeVisible(); // the type filter carries across views
 
-  await library.getByRole('button', { name: 'Back to dashboard' }).click();
+  await page.getByRole('button', { name: 'Overview' }).click();
   await expect(page.getByRole('heading', { name: 'Up next' })).toBeVisible();
   await expect(page).toHaveURL(/\/media$/);
 });
