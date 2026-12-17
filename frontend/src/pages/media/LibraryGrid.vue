@@ -2,13 +2,12 @@
 import { computed, TransitionGroup } from "vue";
 import type { UseQueryReturnType } from "@tanstack/vue-query";
 import type { RouteLocationRaw } from "vue-router";
-import { Ellipsis, GripVertical, Plus, SlidersHorizontal, X } from "lucide-vue-next";
-import { MEDIA_TYPES, type MediaItem, type MediaListParams, type MediaStats, type MediaType } from "~/api/media/types";
-import { Button, EmptyState, ErrorState, Field, IconButton, Menu, Popover, Select, Skeleton, Sortable, SortableItem, useDelayedFlag } from "~/shared/ui";
+import { Ellipsis, GripVertical, Plus } from "lucide-vue-next";
+import type { MediaItem, MediaListParams, MediaType } from "~/api/media/types";
+import { Button, EmptyState, ErrorState, IconButton, Menu, Skeleton, Sortable, SortableItem, useDelayedFlag } from "~/shared/ui";
 import MediaCard from "./MediaCard.vue";
-import { archiveCount } from "./domain/dashboard";
-import { MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
-import { LIBRARY_VIEWS, type BrowseState, type LibrarySort, type LibraryView, VIEW_LABELS, viewPlace } from "./listState";
+import { MEDIA_TYPE_PLURALS } from "./labels";
+import { type BrowseState, type LibrarySort, type LibraryView, VIEW_LABELS, viewPlace } from "./listState";
 import { useRankedReorder } from "./useRankedReorder";
 
 const props = defineProps<{
@@ -19,36 +18,13 @@ const props = defineProps<{
     term: string;
     query: UseQueryReturnType<MediaItem[], Error>;
     params: MediaListParams;
-    stats: MediaStats | null;
     linkTo: (item: MediaItem) => RouteLocationRaw;
     selectedId: number | null;
     isDesktop: boolean;
     addTo: RouteLocationRaw;
     gridClass: string;
 }>();
-const emit = defineEmits<{ change: [next: Partial<BrowseState>]; exit: [] }>();
-
-const views = computed(() =>
-    LIBRARY_VIEWS.map((v) => {
-        const s = props.stats;
-        const count = !s || v === "favorites" ? null : v === "all" ? s.total : v === "archive" ? archiveCount(s.by_status) : (s.by_status[v] ?? 0);
-        return { value: v, label: VIEW_LABELS[v], count };
-    }),
-);
-
-const typeOptions = [{ label: "All types", value: "" as const }, ...MEDIA_TYPES.map((t) => ({ label: MEDIA_TYPE_LABELS[t], value: t }))];
-const sortOptions = computed<{ label: string; value: LibrarySort }[]>(() => [
-    ...(props.view === "planned" ? [{ label: "Priority", value: "priority" as const }] : []),
-    { label: "Recently updated", value: "updated" },
-    { label: "Recently added", value: "created" },
-    { label: "Recently finished", value: "finished" },
-    { label: "Rating", value: "rating" },
-    { label: "Title", value: "title" },
-    { label: "Release year", value: "release" },
-]);
-const filterCount = computed(() => (props.type ? 1 : 0) + (props.sort !== (props.view === "planned" ? "priority" : "updated") ? 1 : 0));
-const typeModel = computed({ get: () => props.type, set: (type: MediaType | "") => emit("change", { type }) });
-const sortModel = computed({ get: () => props.sort, set: (sort: LibrarySort) => emit("change", { sort }) });
+const emit = defineEmits<{ change: [next: Partial<BrowseState>] }>();
 
 const items = computed(() => props.query.data.value ?? []);
 const showSkeleton = useDelayedFlag(() => props.query.data.value === undefined && !props.query.isError.value);
@@ -67,36 +43,6 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
 
 <template>
     <section aria-label="Library" class="flex flex-col gap-4">
-        <div class="flex items-center gap-2">
-            <div role="group" aria-label="View" class="-ml-4 flex min-w-0 flex-1 gap-1 overflow-x-auto pl-4 lg:ml-0 lg:pl-0">
-                <Button
-                    v-for="v in views"
-                    :key="v.value"
-                    size="sm"
-                    :variant="view === v.value ? 'secondary' : 'ghost'"
-                    :aria-pressed="view === v.value"
-                    @click="emit('change', { view: v.value })"
-                >
-                    {{ v.label }} <span v-if="v.count != null" class="text-xs text-fg-subtle tabular-nums">{{ v.count }}</span>
-                </Button>
-            </div>
-            <div class="flex shrink-0 items-center gap-1">
-                <Popover trigger-label="Filters" align="end">
-                    <template #trigger>
-                        <span class="inline-flex min-h-touch items-center gap-2 rounded-control px-3 text-sm text-fg-muted hover:bg-surface-3 hover:text-fg lg:min-h-control-sm">
-                            <SlidersHorizontal aria-hidden="true" class="size-4" />Filters
-                            <span v-if="filterCount" class="text-xs text-accent tabular-nums">{{ filterCount }}</span>
-                        </span>
-                    </template>
-                    <div class="flex w-56 flex-col gap-3">
-                        <Field label="Type"><Select v-model="typeModel" :options="typeOptions" /></Field>
-                        <Field label="Sort by"><Select v-model="sortModel" :options="sortOptions" /></Field>
-                    </div>
-                </Popover>
-                <IconButton label="Back to dashboard" size="sm" @click="emit('exit')"><X /></IconButton>
-            </div>
-        </div>
-
         <p class="sr-only" aria-live="polite">{{ announcement }}</p>
         <ErrorState v-if="query.isError.value && !query.data.value" :error="query.error.value" title="Couldn't load your list" @retry="query.refetch()" />
         <div v-else-if="query.data.value === undefined" :class="gridClass">
