@@ -50,9 +50,13 @@ watch(filter, (f) => f !== "all" && (type.value = f));
 
 const q = ref(props.q ?? draft?.q ?? "");
 const canLookup = computed(() => filter.value === "all" || LOOKUP_TYPES.has(filter.value));
-const catalog = useCatalogSearch(q, () => (filter.value === "all" ? undefined : filter.value));
-const online = useLookupSearch(q, filter, canLookup);
-const groups = computed(() => groupCandidates(catalog.data.value, online.data.value?.results, order.value));
+// Both searches always cover every type and the filter narrows them here, so switching type
+// shows the matches already loaded instead of searching (and calling the sources) again.
+const catalog = useCatalogSearch(q, undefined);
+const online = useLookupSearch(q, "all", true);
+const ofType = <T extends { type?: MediaType }>(list: T[] | undefined) =>
+    filter.value === "all" ? list : list?.filter((x) => x.type === filter.value);
+const groups = computed(() => groupCandidates(ofType(catalog.data.value), ofType(online.data.value?.results), order.value));
 const expanded = ref(new Set<string>());
 watch([q, filter], () => (expanded.value = new Set()));
 const shown = (g: CandidateGroup) =>
@@ -60,7 +64,7 @@ const shown = (g: CandidateGroup) =>
 function expand(id: string) {
     expanded.value = new Set([...expanded.value, id]);
 }
-const failedSources = computed(() => failedLabel(online.data.value?.failed ?? []));
+const failedSources = computed(() => failedLabel((online.data.value?.failed ?? []).filter((t) => filter.value === "all" || t === filter.value)));
 const searched = computed(() => catalog.q.value.length >= 2);
 const searching = computed(() => catalog.isSearching.value || (canLookup.value && online.isSearching.value));
 const slow = computed(() => catalog.isSlow.value || online.isSlow.value);
