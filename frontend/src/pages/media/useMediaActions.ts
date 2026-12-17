@@ -1,7 +1,7 @@
 import type { MediaItem, MediaStatus } from "~/api/media/types";
 import { useQuickUpdateMedia, useReorderPlannedMedia } from "~/api/media/mutations";
 import { toast } from "~/composables/toast/useToast";
-import { moveToTopOfType, PLANNED_QUEUE } from "./domain/dashboard";
+import { moveToTop, PLANNED_QUEUE } from "./domain/dashboard";
 
 /** One-tap changes from the dashboard and the side panel. `open` shows an item (panel or page) to rate it after finishing. */
 export function useMediaActions(open: (item: MediaItem) => void) {
@@ -25,8 +25,8 @@ export function useMediaActions(open: (item: MediaItem) => void) {
         setProgress: (item: MediaItem, progress: number) => quick.mutate({ id: item.ID, fields: { progress } }),
         setRating: (item: MediaItem, rating: number | null) => quick.mutate({ id: item.ID, fields: { rating } }),
         setFavorite: (item: MediaItem, favorite: boolean) => quick.mutate({ id: item.ID, fields: { favorite } }),
-        moveToTopOfType(item: MediaItem, planned: MediaItem[]) {
-            const ids = moveToTopOfType(planned, item.ID);
+        moveToTop(item: MediaItem, planned: MediaItem[]) {
+            const ids = moveToTop(planned, item.ID);
             if (ids) reorder.mutate({ params: PLANNED_QUEUE, ids });
         },
     };

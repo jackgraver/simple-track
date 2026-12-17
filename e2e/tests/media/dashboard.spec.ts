@@ -65,12 +65,12 @@ test('desktop: an item opens in the side panel, in the URL, and Escape closes it
   await expect(page).toHaveURL(/\?item=\d+/);
   const panel = page.getByRole('region', { name: 'Selected item' });
   await expect(panel.getByRole('heading', { name: 'Hyperion' })).toBeVisible();
-  await expect(panel.getByText('#2 in your Books queue')).toBeVisible();
+  await expect(panel.getByText('#2 of 2 in Want to')).toBeVisible();
 
   const saved = waitForApi(page, 'PUT /media/planned/order');
-  await panel.getByRole('button', { name: 'Move to top of Books' }).click();
+  await panel.getByRole('button', { name: 'Move to top' }).click();
   await saved;
-  await expect(panel.getByText('#1 in your Books queue')).toBeVisible();
+  await expect(panel.getByText('#1 of 2 in Want to')).toBeVisible();
 
   await page.reload();
   await expect(panel.getByRole('heading', { name: 'Hyperion' })).toBeVisible();

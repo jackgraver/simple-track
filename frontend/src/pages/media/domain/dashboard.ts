@@ -26,20 +26,21 @@ export function nextInType(planned: MediaItem[], type: MediaType): MediaItem | n
     return planned.find((it) => it.type === type) ?? null;
 }
 
-/** Ids of a type's queue with `id` moved to the front, for a subset reorder. */
-export function moveToTopOfType(planned: MediaItem[], id: number): number[] | null {
-    const item = planned.find((it) => it.ID === id);
-    if (!item) return null;
-    const ids = upNextQueue(planned, item.type).map((it) => it.ID);
-    if (ids[0] === id) return null;
+/** Queue ids with `id` moved to the front, or null when it's already first. */
+export function moveToTop(planned: MediaItem[], id: number): number[] | null {
+    const ids = planned.map((it) => it.ID);
+    if (!ids.includes(id) || ids[0] === id) return null;
     return [id, ...ids.filter((x) => x !== id)];
 }
 
-/** Position of a planned save within its type's queue (1 = next), or null. */
-export function rankInType(planned: MediaItem[], id: number): number | null {
+export type QueuePosition = { rank: number; of: number; typeRank: number; typeOf: number };
+
+/** Where a planned save sits in the whole queue and in its type's queue (1 = next), or null. */
+export function queuePosition(planned: MediaItem[], id: number): QueuePosition | null {
     const item = planned.find((it) => it.ID === id);
     if (!item) return null;
-    return upNextQueue(planned, item.type).indexOf(item) + 1;
+    const ofType = upNextQueue(planned, item.type);
+    return { rank: planned.indexOf(item) + 1, of: planned.length, typeRank: ofType.indexOf(item) + 1, typeOf: ofType.length };
 }
 
 /** How much one quick "+" step adds, per type. Movies have no step: you watch one in a sitting. */
@@ -59,6 +60,8 @@ export type ProgressInfo = {
     percent: number | null;
     /** "6/9 episodes", "142 pages", or "" with no progress at all. */
     label: string;
+    /** How much is still to go, or null without a known length. */
+    left: number | null;
     step: { label: string; next: number } | null;
 };
 
@@ -70,7 +73,8 @@ export function progressInfo(item: Pick<MediaItem, "type" | "progress" | "length
     const label = length ? `${done}/${length} ${unit}` : item.progress != null ? `${done} ${unit}` : "";
     const s = STEPS[item.type];
     const step = s && (length === null || done < length) ? { label: s.label, next: length ? Math.min(length, done + s.amount) : done + s.amount } : null;
-    return { percent, label, step };
+    const left = length ? Math.max(0, length - done) : null;
+    return { percent, label, left, step };
 }
 
 const MONTH_LETTERS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
@@ -116,6 +120,18 @@ export function shortDate(iso: string | null, now: Date): string {
     const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
     if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
     return d.toLocaleDateString("en", opts);
+}
+
+/** Time from `fromIso` to `to` in the largest whole unit: "same day", "3 days", "2 weeks", "4 months". */
+export function elapsed(fromIso: string | null, to: Date): string {
+    if (!fromIso) return "";
+    const from = new Date(`${fromIso.slice(0, 10)}T00:00:00`);
+    const end = new Date(to.getFullYear(), to.getMonth(), to.getDate());
+    if (Number.isNaN(from.getTime())) return "";
+    const days = Math.max(0, Math.round((end.getTime() - from.getTime()) / 86_400_000));
+    const [n, unit] = days < 14 ? [days, "day"] : days < 60 ? [Math.floor(days / 7), "week"] : days < 730 ? [Math.floor(days / 30), "month"] : [Math.floor(days / 365), "year"];
+    if (n === 0) return "same day";
+    return `${n} ${unit}${n === 1 ? "" : "s"}`;
 }
 
 /** The whole planned queue in priority order: Up next, "Next in" and per-type ranks all read it. */
