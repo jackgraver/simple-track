@@ -6,12 +6,6 @@ import (
 	"be-simpletracker/internal/api/apierr"
 )
 
-// Invalid is bad input found below the handler (a day outside 0-6, an exercise list that doesn't
-// match the plan), answered as 400 with its message.
-func Invalid(format string, args ...any) error {
-	return apierr.Invalidf(format, args...)
-}
-
 // ErrForbidden means the caller can see a shared exercise but may not change it (not its creator
 // or the admin), or tried an admin-only action. A 403: catalog rows are visible to everyone, so it
 // leaks nothing.

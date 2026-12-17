@@ -3,8 +3,10 @@ package workoutrepo
 import (
 	"time"
 
-	"be-simpletracker/internal/database"
 	"context"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
 
@@ -249,7 +251,7 @@ func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) 
 		return err
 	}
 	if len(exerciseIDs) != len(existing) {
-		return Invalid("exercise list must include all plan exercises")
+		return apierr.Invalidf("exercise list must include all plan exercises")
 	}
 	existingSet := make(map[uint]struct{}, len(existing))
 	for _, e := range existing {
@@ -257,12 +259,12 @@ func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) 
 	}
 	for _, id := range exerciseIDs {
 		if _, ok := existingSet[id]; !ok {
-			return Invalid("invalid exercise id for plan")
+			return apierr.Invalidf("invalid exercise id for plan")
 		}
 		delete(existingSet, id)
 	}
 	if len(existingSet) != 0 {
-		return Invalid("exercise list must include all plan exercises")
+		return apierr.Invalidf("exercise list must include all plan exercises")
 	}
 	return database.From(ctx).Scopes(database.Owned(ctx)).Transaction(func(tx *gorm.DB) error {
 		for i, eid := range exerciseIDs {

@@ -1,12 +1,13 @@
 package money
 
 import (
-	"be-simpletracker/internal/api/apierr"
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
 	"testing"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"

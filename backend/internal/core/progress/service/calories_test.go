@@ -1,9 +1,10 @@
 package service
 
 import (
-	"be-simpletracker/internal/api/apierr"
 	"errors"
 	"testing"
+
+	"be-simpletracker/internal/api/apierr"
 )
 
 func TestShiftCalories_splitsByCalorieShareAndRounds(t *testing.T) {

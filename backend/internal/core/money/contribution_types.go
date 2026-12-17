@@ -1,12 +1,13 @@
 package money
 
 import (
-	"be-simpletracker/internal/api/apierr"
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
 	"strings"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -474,4 +475,17 @@ func validateRoom(room RoomInput) error {
 		return apierr.Invalidf("opening room year must be between 1900 and 9999")
 	}
 	return nil
+}
+
+// caller is the signed-in user; without one, shared-catalog checks can't be made.
+func caller(ctx context.Context) (database.Identity, error) {
+	id, ok := database.CurrentIdentity(ctx)
+	if !ok {
+		return database.Identity{}, database.ErrNoIdentity
+	}
+	return id, nil
+}
+
+func validYear(year int) bool {
+	return year >= 1900 && year <= 9999
 }

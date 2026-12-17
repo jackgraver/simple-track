@@ -20,7 +20,6 @@ func JSON(c *gin.Context, v any) bool {
 	return true
 }
 
-// ID reads a positive integer path parameter such as :id or :planId.
 func ID(c *gin.Context, param string) (uint, bool) {
 	id, err := strconv.ParseUint(c.Param(param), 10, 32)
 	if err != nil || id == 0 {

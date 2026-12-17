@@ -1,11 +1,12 @@
 package water
 
 import (
-	"be-simpletracker/internal/api/apierr"
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"

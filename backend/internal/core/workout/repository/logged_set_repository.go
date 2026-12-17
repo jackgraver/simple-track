@@ -1,12 +1,13 @@
 package workoutrepo
 
 import (
-	"be-simpletracker/internal/api/apierr"
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
 	"net/http"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
 
