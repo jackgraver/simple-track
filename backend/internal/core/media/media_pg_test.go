@@ -342,3 +342,58 @@ func TestMedia_searchLibraryAndCatalog(t *testing.T) {
 		t.Fatalf("catalog for scott: %v", got)
 	}
 }
+
+func TestMedia_comparisonsArePrivateAndRankOwnSaves(t *testing.T) {
+	h, api := mediaAPI(t)
+	book := func(u twousers.User, title string) uint {
+		return save(t, api, u, map[string]any{"type": "book", "title": title, "status": "completed"}, http.StatusCreated).ID
+	}
+	dune, emma := book(h.Alice, "Dune"), book(h.Alice, "Emma")
+	bobs := book(h.Bob, "Bob's Book")
+
+	var created struct{ Item struct{ ID uint } }
+	api.Do(h.Alice, http.MethodPost, "/media/comparisons", map[string]any{"left_id": dune, "right_id": emma, "outcome": "right"}).
+		Status(t, http.StatusCreated).JSON(t, &created)
+	api.Do(h.Bob, http.MethodPost, "/media/comparisons", map[string]any{"left_id": bobs, "right_id": dune, "outcome": "left"}).NotFound(t)
+
+	path := fmt.Sprintf("/media/comparisons/%d", created.Item.ID)
+	api.Do(h.Bob, http.MethodPatch, path, map[string]any{"outcome": "left"}).NotFound(t)
+	api.Do(h.Bob, http.MethodDelete, path, nil).NotFound(t)
+
+	var ranking struct {
+		Ranking struct {
+			Items []struct {
+				ID    uint
+				Title string
+			}
+			Comparisons int
+		}
+	}
+	api.Do(h.Alice, http.MethodGet, "/media/ranking?type=book", nil).Status(t, http.StatusOK).JSON(t, &ranking)
+	if r := ranking.Ranking; len(r.Items) != 2 || r.Items[0].Title != "Emma" || r.Comparisons != 1 {
+		t.Fatalf("Alice's ranking %+v", r)
+	}
+	api.Do(h.Bob, http.MethodGet, "/media/ranking?type=book", nil).Status(t, http.StatusOK).JSON(t, &ranking)
+	if r := ranking.Ranking; len(r.Items) != 1 || r.Comparisons != 0 {
+		t.Fatalf("Bob's ranking %+v", r)
+	}
+	var next struct{ Pair []struct{ ID uint } }
+	api.Do(h.Bob, http.MethodGet, "/media/compare/next?type=book", nil).Status(t, http.StatusOK).JSON(t, &next)
+	if next.Pair != nil {
+		t.Fatalf("Bob has one book, got pair %+v", next.Pair)
+	}
+	api.Do(h.Alice, http.MethodGet, fmt.Sprintf("/media/compare/next?type=book&skip=%d-%d", emma, dune), nil).Status(t, http.StatusOK).JSON(t, &next)
+	if next.Pair != nil {
+		t.Fatalf("only pair skipped, got %+v", next.Pair)
+	}
+	api.Do(h.Alice, http.MethodGet, "/media/compare/next?type=book&skip=x", nil).Status(t, http.StatusBadRequest)
+	api.Do(h.Alice, http.MethodPatch, path, map[string]any{"outcome": "tie"}).Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodDelete, path, nil).Status(t, http.StatusNoContent)
+
+	// The database refuses a comparison that points at another user's save even without the service checks.
+	err := h.Owner.Exec(`INSERT INTO media_comparisons (user_id, left_id, right_id, outcome) VALUES (?, ?, ?, 'left')`,
+		h.Bob.ID, bobs, dune).Error
+	if err == nil {
+		t.Fatal("cross-user comparison inserted")
+	}
+}
