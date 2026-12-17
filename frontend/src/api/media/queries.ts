@@ -44,9 +44,10 @@ export const mediaQueries = {
         }),
 };
 
-export function useMediaList(params: MaybeRefOrGetter<MediaListParams>) {
+export function useMediaList(params: MaybeRefOrGetter<MediaListParams>, enabled: MaybeRefOrGetter<boolean> = true) {
     return useQuery({
         queryKey: computed(() => mediaKeys.list(toValue(params))),
+        enabled: () => toValue(enabled),
         queryFn: () => listMedia(toValue(params)),
         staleTime: STALE.default,
         placeholderData: (previous) => previous,

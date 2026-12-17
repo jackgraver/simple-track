@@ -28,7 +28,7 @@ import NowCard from "./NowCard.vue";
 import YearCard from "./YearCard.vue";
 import { nextInType, PLANNED_QUEUE, shortDate, upNextChips, upNextQueue } from "./domain/dashboard";
 import { MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
-import { loadUpNextType, saveUpNextType } from "./listState";
+import { libraryParams, loadUpNextType, saveUpNextType } from "./listState";
 import { useMediaActions } from "./useMediaActions";
 import { useMediaSelection } from "./useMediaSelection";
 import { useRankedReorder } from "./useRankedReorder";
@@ -47,6 +47,12 @@ watch(searchQ, (q) => {
     const { q: _q, ...rest } = route.query;
     void router.replace({ query: q ? { ...rest, q } : rest });
 });
+const searchQuery = useMediaList(
+    () => libraryParams({ view: "all", type: "", sort: "updated" }, searchQ.value),
+    () => searchQ.value !== "",
+);
+// The dashboard stays up until the first matches arrive, so starting a search doesn't blank the page.
+const showResults = computed(() => searchQ.value !== "" && (searchQuery.data.value !== undefined || searchQuery.isError.value));
 const addSearched = computed(() => ({ name: "media-new", query: { title: search.value.trim(), status: "planned" } }));
 const { selectedId, linkTo, close, isDesktop } = useMediaSelection();
 const actions = useMediaActions((item) => void router.push(linkTo(item)));
@@ -95,7 +101,7 @@ const upNextHint = computed(() =>
 </script>
 
 <template>
-    <Page title="Media" class="pb-above-tabbar lg:pb-8">
+    <Page title="Media" class="pb-above-tabbar lg:flex-1 lg:pb-8">
         <template #meta>{{ meta }}</template>
         <template #actions>
             <SearchBox v-if="isDesktop" v-model="search" />
@@ -116,9 +122,9 @@ const upNextHint = computed(() =>
         <EmptyState v-else-if="isEmpty" title="Nothing here yet" description="Add something you've watched, read or played, or something you want to.">
             <template #action><Button variant="primary" :to="{ name: 'media-new' }">Add something</Button></template>
         </EmptyState>
-        <div v-else class="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-8">
-            <div class="flex min-w-0 flex-col gap-8">
-                <SearchResults v-if="searchQ" :q="searchQ" :term="search.trim()" :link-to :selected-id="selectedId" :add-to="addSearched" :grid-class="POSTER_GRID" />
+        <div v-else class="flex flex-col gap-6 lg:grid lg:flex-1 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-8">
+            <div class="flex min-w-0 flex-col gap-8 lg:self-stretch">
+                <SearchResults v-if="showResults" :query="searchQuery" :term="search.trim()" :link-to :selected-id="selectedId" :add-to="addSearched" :grid-class="POSTER_GRID" />
                 <template v-else>
                     <Section title="Now">
                         <template #actions><span class="text-sm text-fg-muted">{{ inProgress.length }} in progress</span></template>
@@ -217,7 +223,7 @@ const upNextHint = computed(() =>
                     </Section>
                 </template>
 
-                <LibraryBar v-if="stats" :stats class="sticky bottom-above-tabbar z-10 lg:bottom-4" />
+                <LibraryBar v-if="stats" :stats class="sticky bottom-above-tabbar z-10 lg:bottom-4 lg:mt-auto" />
             </div>
 
             <aside class="flex min-w-0 flex-col gap-4" aria-label="Details">
