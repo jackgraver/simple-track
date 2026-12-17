@@ -10,7 +10,6 @@ import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { ymdForDayOffset } from "~/utils/dateUtil";
 import { Button, Card, CoverImage, EmptyState, Field, IconButton, Input, List, ListRow, Reveal, SegmentedControl, Select, useIsDesktop } from "~/shared/ui";
 import { LOOKUP_TYPES, LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "../labels";
-import StarRating from "../StarRating.vue";
 import {
     type AddDraft,
     addLabel,
@@ -74,7 +73,6 @@ const step = ref<DraftStep>(draft?.step ?? { kind: "search" });
 const ADD_STATUSES = ["planned", "in_progress", "completed"] as const satisfies MediaStatus[];
 const asAddStatus = (s: MediaStatus | undefined) => ADD_STATUSES.find((a) => a === s);
 const status = ref<MediaStatus>(asAddStatus(props.status) ?? asAddStatus(draft?.status) ?? "planned");
-const rating = ref<number | null>(draft?.rating ?? null);
 const progress = ref<string | number>(draft?.progress ?? "");
 const finishedAt = ref(draft?.finishedAt ?? ymdForDayOffset(0));
 const manual = ref(draft?.manual ?? { title: "", creator: "", year: "" as string | number });
@@ -86,12 +84,11 @@ const current = (): AddDraft => ({
     q: q.value,
     step: step.value,
     status: status.value,
-    rating: rating.value,
     progress: progress.value,
     finishedAt: finishedAt.value,
     manual: manual.value,
 });
-watch([filter, type, q, step, status, rating, progress, finishedAt, manual], () => !done.value && saveDraft(sessionStorage, current()), { deep: true });
+watch([filter, type, q, step, status, progress, finishedAt, manual], () => !done.value && saveDraft(sessionStorage, current()), { deep: true });
 
 const picked = computed(() => (step.value.kind === "picked" ? step.value.candidate : null));
 const pickedOnline = computed(() => (picked.value?.kind === "online" ? picked.value.result : null));
@@ -136,7 +133,6 @@ const intOrNull = (v: string | number) => (v === "" || v === null ? null : Numbe
 function personal(): MediaPersonalInput {
     return {
         status: status.value,
-        rating: status.value === "completed" ? rating.value : null,
         progress: status.value === "in_progress" ? intOrNull(progress.value) : null,
         finished_at: status.value === "completed" && finishedAt.value ? finishedAt.value : undefined,
     };
@@ -329,15 +325,7 @@ const lookupError = computed(() => (online.isError.value ? getApiErrorMessage(on
                     </Field>
                 </Reveal>
                 <Reveal>
-                    <div v-if="status === 'completed'" class="flex flex-col gap-4">
-                        <Field label="Your rating">
-                            <div class="flex items-center gap-3">
-                                <StarRating v-model="rating" />
-                                <span class="text-sm text-fg-muted">{{ rating != null ? rating.toFixed(1) : "Unrated" }}</span>
-                            </div>
-                        </Field>
-                        <Field label="Finished"><Input v-model="finishedAt" type="date" /></Field>
-                    </div>
+                    <Field v-if="status === 'completed'" label="Finished"><Input v-model="finishedAt" type="date" /></Field>
                 </Reveal>
 
                 <Button

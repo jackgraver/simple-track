@@ -36,7 +36,7 @@ import { mediaKeys, mediaMutationKeys } from "./keys";
 export type QuickUpdateVars = { id: number; fields: MediaQuickFields };
 
 /**
- * Optimistic status / favourite / rating change (PATCH, idempotent).
+ * Optimistic status / favourite / progress change (PATCH, idempotent).
  * Touches: detail(id) and every cached list that contains the item. Not patched: dates and stats
  * (server-derived), which refresh on settle. Rollback: snapshot, or field-wise revert when a sibling
  * also edited the entry. Per-item scope keeps two quick edits of one item in order.

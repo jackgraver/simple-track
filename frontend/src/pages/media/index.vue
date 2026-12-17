@@ -84,7 +84,7 @@ const addTo = computed(() =>
     search.value.trim() ? addSearched.value : { query: { ...route.query, ...addQuery(browseView.value === "planned" ? "planned" : undefined) } },
 );
 const { selectedId, linkTo, close, isDesktop } = useMediaSelection();
-const actions = useMediaActions((item) => void router.push(linkTo(item)));
+const actions = useMediaActions();
 
 const statsQuery = useMediaStats();
 const stats = computed(() => statsQuery.data.value ?? null);
@@ -122,9 +122,7 @@ const meta = computed(() => {
     }
     const s = stats.value;
     if (!s) return "Things you've watched, read and played";
-    return [`${s.completed_this_year} finished in ${now.getFullYear()}`, s.average_rating != null && `avg ★ ${s.average_rating.toFixed(1)}`]
-        .filter(Boolean)
-        .join(" · ");
+    return `${s.completed_this_year} finished in ${now.getFullYear()}`;
 });
 const upNextHint = computed(() =>
     activeType.value

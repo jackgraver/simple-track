@@ -6,17 +6,16 @@ import { usePlacePrompt } from "./place/usePlacePrompt";
 
 /**
  * One-tap changes from the dashboard and the side panel. Finishing something asks where it ranks
- * (the placement overlay) when there's anything to compare it with; otherwise, if it's unrated,
- * a toast offers `open` (panel or page) to rate it.
+ * (the placement overlay) when there's anything to compare it with, else just confirms it.
  */
-export function useMediaActions(open: (item: MediaItem) => void) {
+export function useMediaActions() {
     const quick = useQuickUpdateMedia();
     const reorder = useReorderPlannedMedia();
     const place = usePlacePrompt();
 
     async function afterFinish(item: MediaItem) {
         if (await place.offer(item)) return;
-        if (item.rating == null) toast.push(`Finished ${item.title}`, "success", { action: { label: "Rate it", onClick: () => open(item) } });
+        toast.push(`Finished ${item.title}`, "success");
     }
 
     function setStatus(item: MediaItem, status: MediaStatus) {
@@ -29,7 +28,6 @@ export function useMediaActions(open: (item: MediaItem) => void) {
         finish: (item: MediaItem) => setStatus(item, "completed"),
         start: (item: MediaItem) => setStatus(item, "in_progress"),
         setProgress: (item: MediaItem, progress: number) => quick.mutate({ id: item.ID, fields: { progress } }),
-        setRating: (item: MediaItem, rating: number | null) => quick.mutate({ id: item.ID, fields: { rating } }),
         setFavorite: (item: MediaItem, favorite: boolean) => quick.mutate({ id: item.ID, fields: { favorite } }),
         moveToTop(item: MediaItem, planned: MediaItem[]) {
             const ids = moveToTop(planned, item.ID);

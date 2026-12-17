@@ -18,7 +18,6 @@ import {
 import { elapsed, progressInfo, queuePosition, shortDate } from "./domain/dashboard";
 import { LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
 import { MEDIA_TYPE_ICONS } from "./mediaTypeIcons";
-import StarRating from "./StarRating.vue";
 import { usePlacePrompt } from "./place/usePlacePrompt";
 import { useMediaActions } from "./useMediaActions";
 
@@ -28,7 +27,7 @@ const emit = defineEmits<{ close: [] }>();
 const query = useMediaItem(() => props.id);
 const item = computed(() => query.data.value ?? null);
 const showSkeleton = useDelayedFlag(() => query.data.value === undefined && !query.isError.value);
-const actions = useMediaActions(() => {});
+const actions = useMediaActions();
 const place = usePlacePrompt();
 
 const ranking = useMediaRanking(
@@ -144,7 +143,6 @@ const finishedMeta = computed(() => {
                 <div class="flex min-w-0 flex-1 flex-col">
                     <h2 class="m-0 line-clamp-4 text-lg leading-snug font-semibold text-balance text-fg">{{ item.title }}</h2>
                     <p v-if="item.creator" class="m-0 mt-1 truncate text-sm text-fg-muted">{{ item.creator }}</p>
-                    <StarRating class="mt-auto" size="md" :model-value="item.rating" @update:model-value="actions.setRating(item, $event)" />
                 </div>
             </div>
 

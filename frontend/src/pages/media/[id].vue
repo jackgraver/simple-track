@@ -42,7 +42,6 @@ import {
     Textarea,
     useDelayedFlag,
 } from "~/shared/ui";
-import StarRating from "./StarRating.vue";
 
 const route = useRoute();
 const queryClient = useQueryClient();
@@ -80,7 +79,6 @@ const form = reactive({
     cover_url: "",
     synopsis: "",
     status: "planned" as MediaStatus,
-    rating: null as number | null,
     review: "",
     favorite: false,
     progress: "" as NumberField,
@@ -129,7 +127,7 @@ async function applyLookup(result: LookupResult) {
     applyingId.value = result.external_id;
     try {
         const d = await queryClient.fetchQuery(mediaQueries.lookupDetails(result.source, result.external_id));
-        // Overwrite descriptive fields only; status, rating, thoughts and
+        // Overwrite descriptive fields only; status, thoughts and
         // dates are yours. Nothing is saved until you press Save.
         Object.assign(form, {
             title: d.title || form.title,
@@ -161,7 +159,6 @@ function toForm(item: MediaItem) {
         cover_url: item.cover_url,
         synopsis: item.synopsis,
         status: item.status,
-        rating: item.rating,
         review: item.review,
         favorite: item.favorite,
         progress: item.progress?.toString() ?? "",
@@ -209,7 +206,6 @@ function changedCatalogFields(): MediaCatalogInput {
 function personalPayload(): MediaPersonalInput {
     return {
         status: form.status,
-        rating: form.rating,
         review: form.review,
         favorite: form.favorite,
         progress: intOrNull(form.progress),
@@ -284,7 +280,7 @@ async function remove() {
     const ok = await confirm({
         title: "Remove from your list?",
         tone: "danger",
-        message: `"${form.title}" and your rating and review will be removed from your list. It stays in the shared catalog.`,
+        message: `"${form.title}" and your review will be removed from your list. It stays in the shared catalog.`,
         confirmText: "Remove",
     });
     if (!ok) return;
@@ -393,12 +389,6 @@ async function remove() {
                     </div>
                 </Field>
 
-                <Field label="Your rating">
-                    <div class="flex items-center gap-3">
-                        <StarRating v-model="form.rating" />
-                        <span class="text-sm text-fg-muted">{{ form.rating != null ? form.rating.toFixed(1) : "Unrated" }}</span>
-                    </div>
-                </Field>
 
                 <Field label="Thoughts">
                     <Textarea v-model="form.review" :rows="5" placeholder="What did you think?" />

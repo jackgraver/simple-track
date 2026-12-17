@@ -9,11 +9,7 @@ const props = defineProps<{ stats: MediaStats }>();
 const now = new Date();
 const bars = computed(() => monthBars(props.stats.completed_by_month, now));
 const breakdown = computed(() => typeBreakdown(props.stats.completed_by_type));
-const summary = computed(() =>
-    [`${props.stats.completed_this_year} finished`, props.stats.average_rating != null && `avg ★ ${props.stats.average_rating.toFixed(1)}`]
-        .filter(Boolean)
-        .join(" · "),
-);
+const summary = computed(() => `${props.stats.completed_this_year} finished`);
 </script>
 
 <template>
