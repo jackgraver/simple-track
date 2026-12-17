@@ -1,6 +1,7 @@
 package money
 
 import (
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/database"
 	"context"
 	"errors"
@@ -126,7 +127,7 @@ func TestContributionTypeValidation(t *testing.T) {
 	if _, err := CreateContributionTypeFromPreset(testCtx(db), PresetInput{Key: "tfsa"}); err != nil {
 		t.Fatal(err)
 	}
-	var validation ValidationError
+	var validation *apierr.Error
 	if _, err := CreateContributionType(testCtx(db), ContributionTypeCreateInput{ContributionTypeInput: ContributionTypeInput{Name: "tfsa"}}); !errors.As(err, &validation) {
 		t.Fatalf("expected duplicate name to be rejected, got %v", err)
 	}
@@ -237,7 +238,7 @@ func TestAccountBalancesAndSummary(t *testing.T) {
 
 func TestAccountValidation(t *testing.T) {
 	db := setupTestDB(t)
-	var validation ValidationError
+	var validation *apierr.Error
 	if _, err := CreateAccount(testCtx(db), AccountInput{Name: "", Kind: AccountKindChequing}, nil, time.Now()); !errors.As(err, &validation) {
 		t.Fatalf("expected empty name to be rejected, got %v", err)
 	}
@@ -344,7 +345,7 @@ func TestTransactionUpdatesBalanceAtomically(t *testing.T) {
 	}
 
 	// Before the latest snapshot: rejected, and the transaction is not saved either.
-	var validation ValidationError
+	var validation *apierr.Error
 	if _, err := CreateTransaction(testCtx(db), account.ID, TransactionInput{Amount: 10, Date: day(2026, time.March, 2), UpdateBalance: true}); !errors.As(err, &validation) {
 		t.Fatalf("back-dated update err = %v, want validation error", err)
 	}

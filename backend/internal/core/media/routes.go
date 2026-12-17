@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/media/lookup"
 	"be-simpletracker/internal/core/media/mediatype"
@@ -66,7 +67,7 @@ func (h *handlers) list(c *gin.Context) {
 	}
 	items, err := ListMedia(c.Request.Context(), filter)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	for i := range items {
@@ -81,12 +82,11 @@ type reorderBody struct {
 
 func (h *handlers) reorderPlanned(c *gin.Context) {
 	var body reorderBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if err := ReorderPlanned(c.Request.Context(), body.IDs); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -99,20 +99,20 @@ func (h *handlers) meta(c *gin.Context) {
 func (h *handlers) stats(c *gin.Context) {
 	stats, err := GetMediaStats(c.Request.Context(), clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"stats": stats})
 }
 
 func (h *handlers) get(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	item, err := GetMedia(c.Request.Context(), id)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	item.CoverURL = h.safeCover(item.CoverURL)
@@ -124,8 +124,7 @@ func (h *handlers) get(c *gin.Context) {
 // already had it saved.
 func (h *handlers) create(c *gin.Context) {
 	var body MediaInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if !h.coverOK(c, body.CatalogInput) {
@@ -133,7 +132,7 @@ func (h *handlers) create(c *gin.Context) {
 	}
 	item, created, err := CreateMedia(c.Request.Context(), body, clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	h.respondSave(c, item, created)
@@ -150,18 +149,17 @@ func (h *handlers) respondSave(c *gin.Context, item *Entry, created bool) {
 
 // update changes the caller's own fields of a save. Catalog fields go through PATCH /catalog/:id.
 func (h *handlers) update(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var body PersonalInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	item, err := UpdateMedia(c.Request.Context(), id, body, clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	item.CoverURL = h.safeCover(item.CoverURL)
@@ -170,12 +168,12 @@ func (h *handlers) update(c *gin.Context) {
 
 // delete removes the caller's save; the catalog entry stays.
 func (h *handlers) delete(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	if err := DeleteMedia(c.Request.Context(), id); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -191,7 +189,7 @@ func (h *handlers) catalogSearch(c *gin.Context) {
 	}
 	items, err := SearchCatalog(c.Request.Context(), q, c.Query("type"))
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	for i := range items {
@@ -202,7 +200,7 @@ func (h *handlers) catalogSearch(c *gin.Context) {
 
 // catalogSave saves an existing catalog entry for the caller (optional personal fields in the body).
 func (h *handlers) catalogSave(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
@@ -215,7 +213,7 @@ func (h *handlers) catalogSave(c *gin.Context) {
 	}
 	item, created, err := SaveCatalogItem(c.Request.Context(), id, body, clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	h.respondSave(c, item, created)
@@ -223,13 +221,12 @@ func (h *handlers) catalogSave(c *gin.Context) {
 
 // catalogUpdate edits a catalog entry (its creator or an admin).
 func (h *handlers) catalogUpdate(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var body CatalogInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if !h.coverOK(c, body) {
@@ -237,7 +234,7 @@ func (h *handlers) catalogUpdate(c *gin.Context) {
 	}
 	item, err := UpdateCatalog(c.Request.Context(), id, body)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	item.CoverURL = h.safeCover(item.CoverURL)
@@ -246,12 +243,12 @@ func (h *handlers) catalogUpdate(c *gin.Context) {
 
 // catalogDelete removes a catalog entry for everyone (admin only).
 func (h *handlers) catalogDelete(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	if err := DeleteCatalog(c.Request.Context(), id); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -274,26 +271,6 @@ func (h *handlers) safeCover(u string) string {
 		return u
 	}
 	return ""
-}
-
-func parseID(c *gin.Context) (uint, bool) {
-	value, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "invalid id")
-		return 0, false
-	}
-	return uint(value), true
-}
-
-func respondError(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, ErrInvalid):
-		apierr.BadRequest(c, err.Error())
-	case errors.Is(err, ErrForbidden):
-		apierr.Forbidden(c, "forbidden")
-	default:
-		apierr.NotFoundOrInternal(c, err)
-	}
 }
 
 // lookupSearch returns candidate matches: ?type=movie&q=heat

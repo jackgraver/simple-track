@@ -2,13 +2,13 @@ package media
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"math"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/media/mediatype"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
@@ -145,14 +145,14 @@ const entryColumns = `user_media.id AS id, user_media.created_at AS created_at, 
 	user_media.priority AS priority`
 
 var (
-	ErrInvalid = errors.New("invalid media item")
+	ErrInvalid = apierr.New(http.StatusBadRequest, "invalid media item")
 	// ErrForbidden: the catalog entry exists but the caller may not change it (not its creator,
 	// not an admin). Catalog rows are visible to everyone, so this is a 403, not a 404.
-	ErrForbidden = errors.New("not allowed to change this catalog entry")
+	ErrForbidden = apierr.New(http.StatusForbidden, "forbidden")
 )
 
 func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
+	return ErrInvalid.Withf(format, args...)
 }
 
 // saves is the caller's live saves joined to their live catalog entries. The scope on user_media

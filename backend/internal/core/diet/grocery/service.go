@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
@@ -16,7 +17,7 @@ import (
 const suggestionLimit = 20
 
 // ErrNameRequired is returned when an item name is empty after trimming.
-var ErrNameRequired = errors.New("name is required")
+var ErrNameRequired = apierr.Invalid("name is required")
 
 func normalizeName(name string) string {
 	return strings.Join(strings.Fields(name), " ")

@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
@@ -147,7 +149,7 @@ const (
 	maxActivityWeeks       = 104
 )
 
-var ErrInvalidActivityMode = errors.New("invalid activity mode")
+var ErrInvalidActivityMode = apierr.Invalid("mode must be year or rolling")
 
 type WorkoutActivityResponse struct {
 	ActiveDates []string            `json:"active_dates"`
@@ -327,7 +329,7 @@ func RemoveLoggedExerciseForDay(ctx context.Context, offset int, exerciseID uint
 }
 
 // ErrExerciseNotFound is returned when a set is logged for an exercise id that doesn't exist.
-var ErrExerciseNotFound = errors.New("exercise not found")
+var ErrExerciseNotFound = apierr.New(http.StatusNotFound, "Exercise not found")
 
 type LogSetInput struct {
 	ClientID    string
@@ -478,9 +480,6 @@ func cleanMachineSettings(settings []models.MachineSetting) ([]models.MachineSet
 func GetAllExercises(ctx context.Context, excludeIDs []uint) ([]models.Exercise, error) {
 	return workoutrepo.FindAllExercises(ctx, excludeIDs)
 }
-
-// ValidationError and ErrForbidden come from the repository; handlers map them to 400 and 403.
-type ValidationError = workoutrepo.ValidationError
 
 var (
 	ErrForbidden     = workoutrepo.ErrForbidden

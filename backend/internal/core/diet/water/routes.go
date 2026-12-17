@@ -1,11 +1,11 @@
 package water
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 
 	"github.com/gin-gonic/gin"
@@ -34,7 +34,7 @@ func getWater(c *gin.Context) {
 	}
 	rows, err := ListWaterLogsForDate(c.Request.Context(), date)
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"logs": rows})
@@ -49,8 +49,7 @@ type postWaterBody struct {
 
 func postWater(c *gin.Context) {
 	var body postWaterBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	date, err := days.Parse(body.Date)
@@ -66,12 +65,7 @@ func postWater(c *gin.Context) {
 	}
 	row, err := CreateWaterLog(c.Request.Context(), date, body.AmountOz, body.PresetID, body.ClientID)
 	if err != nil {
-		// Someone else's preset is ErrPresetNotFound, like a missing one.
-		if errors.Is(err, ErrPresetNotFound) || errors.Is(err, ErrAmountNotPositive) {
-			apierr.BadRequest(c, err.Error())
-			return
-		}
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"log": row})
@@ -91,7 +85,7 @@ func deleteWater(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		apierr.NotFoundOrInternal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -104,7 +98,7 @@ func deleteWater(c *gin.Context) {
 func getPresets(c *gin.Context) {
 	rows, err := ListDrinkSizePresets(c.Request.Context())
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"presets": rows})
@@ -115,56 +109,43 @@ type presetBody struct {
 	AmountOz float64 `json:"amount_oz"`
 }
 
-// presetError answers an error from the preset service.
-func presetError(c *gin.Context, err error) {
-	if errors.Is(err, ErrPresetNameRequired) || errors.Is(err, ErrAmountNotPositive) {
-		apierr.BadRequest(c, err.Error())
-		return
-	}
-	apierr.NotFoundOrInternal(c, err)
-}
-
 func postPreset(c *gin.Context) {
 	var body presetBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	row, err := CreateDrinkSizePreset(c.Request.Context(), body.Name, body.AmountOz)
 	if err != nil {
-		presetError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"preset": row})
 }
 
 func putPreset(c *gin.Context) {
-	id64, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "invalid id")
+	id64, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 	var body presetBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
-	row, err := UpdateDrinkSizePreset(c.Request.Context(), uint(id64), body.Name, body.AmountOz)
+	row, err := UpdateDrinkSizePreset(c.Request.Context(), id64, body.Name, body.AmountOz)
 	if err != nil {
-		presetError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"preset": row})
 }
 
 func deletePreset(c *gin.Context) {
-	id64, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "invalid id")
+	id64, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
-	if err := DeleteDrinkSizePreset(c.Request.Context(), uint(id64)); err != nil {
-		presetError(c, err)
+	if err := DeleteDrinkSizePreset(c.Request.Context(), id64); err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})

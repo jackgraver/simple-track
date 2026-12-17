@@ -1,6 +1,7 @@
 package water
 
 import (
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/database"
 	"context"
 	"errors"
@@ -10,10 +11,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Errors from CreateWaterLog that the client caused (400, message shown as is).
-var (
-	ErrPresetNotFound = errors.New("preset not found")
-)
+// ErrPresetNotFound: CreateWaterLog was given a preset that is missing or someone else's.
+var ErrPresetNotFound = apierr.Invalid("preset not found")
 
 // CreateWaterLog inserts a log. With a non-empty clientID it is idempotent: a replay returns the
 // existing row (even if it was deleted since) and creates nothing.
@@ -94,10 +93,9 @@ func DeleteWaterLogByClientID(ctx context.Context, clientID string) error {
 	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Where("client_id = ?", clientID).Delete(&WaterLog{}))
 }
 
-// Errors from the preset functions that the client caused (400, message shown as is).
 var (
-	ErrPresetNameRequired = errors.New("name is required")
-	ErrAmountNotPositive  = errors.New("amount_oz must be positive")
+	ErrPresetNameRequired = apierr.Invalid("name is required")
+	ErrAmountNotPositive  = apierr.Invalid("amount_oz must be positive")
 )
 
 // Drink size presets are owned (migration 0011): every query is scoped to the current user with

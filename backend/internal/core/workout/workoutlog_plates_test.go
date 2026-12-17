@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
@@ -72,7 +73,7 @@ func TestExerciseSettings_rejectsBadWeights(t *testing.T) {
 		"zero step":     {WeightStep: models.Some(float32(0))},
 		"negative step": {WeightStep: models.Some(float32(-2.5))},
 	} {
-		var invalid workoutrepo.ValidationError
+		var invalid *apierr.Error
 		if _, err := workout.SaveExerciseSettings(ctx, ex.ID, in); !errors.As(err, &invalid) {
 			t.Errorf("%s: want a validation error, got %v", name, err)
 		}
@@ -124,7 +125,7 @@ func TestPlateSetup_rejectedOnLogAndPatch(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	ex := setsTestExercise(t, db, "Bench")
 	bad := models.PlateSetup{Mode: "both"}
-	var invalid workoutrepo.ValidationError
+	var invalid *apierr.Error
 	_, err := workout.LogSet(ctx, workout.LogSetInput{
 		ClientID: clientID(41), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 5, Weight: 45, PlateSetup: &bad,
 	})

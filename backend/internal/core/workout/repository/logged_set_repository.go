@@ -1,9 +1,11 @@
 package workoutrepo
 
 import (
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/database"
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	"be-simpletracker/internal/core/workout/models"
@@ -89,7 +91,7 @@ func DeleteLoggedSet(ctx context.Context, setID uint) error {
 
 // ErrClientIDConflict means a set with this client_id already exists under a different
 // workout day or exercise, so the request is not a replay of the original create.
-var ErrClientIDConflict = errors.New("client_id already used for a different set")
+var ErrClientIDConflict = apierr.New(http.StatusConflict, "client_id already used for a different set")
 
 // SetRef identifies a set by server id or by its client_id (exactly one is set).
 type SetRef struct {
