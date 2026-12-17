@@ -2,13 +2,13 @@
 import { Pencil, Search } from "lucide-vue-next";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { MEDIA_STATUSES, MEDIA_TYPES, type MediaInput, type MediaItem, type MediaPersonalInput, type MediaStatus, type MediaType } from "~/api/media/types";
+import { MEDIA_TYPES, type MediaInput, type MediaItem, type MediaPersonalInput, type MediaStatus, type MediaType } from "~/api/media/types";
 import { mediaQueries, useCatalogSearch, useLookupSearch, useMediaStats } from "~/api/media/queries";
 import { useCreateMedia, useSaveCatalogItem, useUpdateMedia } from "~/api/media/mutations";
 import { getApiErrorMessage } from "~/api/httpError";
 import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { ymdForDayOffset } from "~/utils/dateUtil";
-import { Button, Card, CoverImage, EmptyState, Field, IconButton, Input, List, ListRow, Reveal, useIsDesktop } from "~/shared/ui";
+import { Button, Card, CoverImage, EmptyState, Field, IconButton, Input, List, ListRow, Reveal, SegmentedControl, Select, useIsDesktop } from "~/shared/ui";
 import { LOOKUP_TYPES, LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "../labels";
 import StarRating from "../StarRating.vue";
 import {
@@ -66,7 +66,10 @@ const searching = computed(() => catalog.isSearching.value || (canLookup.value &
 const slow = computed(() => catalog.isSlow.value || online.isSlow.value);
 
 const step = ref<DraftStep>(draft?.step ?? { kind: "search" });
-const status = ref<MediaStatus>(props.status ?? draft?.status ?? "planned");
+// On hold and Dropped are for things already on your list; set them on the item later.
+const ADD_STATUSES = ["planned", "in_progress", "completed"] as const satisfies MediaStatus[];
+const asAddStatus = (s: MediaStatus | undefined) => ADD_STATUSES.find((a) => a === s);
+const status = ref<MediaStatus>(asAddStatus(props.status) ?? asAddStatus(draft?.status) ?? "planned");
 const rating = ref<number | null>(draft?.rating ?? null);
 const progress = ref<string | number>(draft?.progress ?? "");
 const finishedAt = ref(draft?.finishedAt ?? ymdForDayOffset(0));
@@ -193,29 +196,20 @@ async function save() {
 }
 
 const typeOptions = MEDIA_TYPES.map((t) => ({ value: t, label: MEDIA_TYPE_LABELS[t] }));
-const filterOptions = [{ value: "all" as const, label: "All" }, ...typeOptions];
-const statusOptions = MEDIA_STATUSES.map((s) => ({ value: s, label: MEDIA_STATUS_LABELS[s] }));
+const filterOptions = [{ value: "all" as const, label: "All types" }, ...typeOptions];
+const statusOptions = ADD_STATUSES.map((s) => ({ value: s, label: MEDIA_STATUS_LABELS[s] }));
 const activeType = computed(() => picked.value?.type ?? type.value);
 const unit = computed(() => LENGTH_UNITS[activeType.value]);
 const placeholder = computed(() => (filter.value === "all" ? "Search movies, shows, books…" : `Search ${groupLabel(filter.value).toLowerCase()}`));
 const lookupError = computed(() => (online.isError.value ? getApiErrorMessage(online.error.value, "Online search failed") : ""));
-const chip =
-    "flex min-h-touch shrink-0 cursor-pointer items-center rounded-control border border-line bg-surface-2 px-3 text-sm text-fg-muted transition-colors duration-100 hover:bg-surface-3 has-checked:border-accent has-checked:bg-accent-soft has-checked:font-medium has-checked:text-fg has-focus-visible:ring-2 has-focus-visible:ring-accent lg:min-h-row";
 </script>
 
 <template>
     <Reveal swap>
         <div v-if="step.kind === 'search'" key="search" class="flex flex-col gap-4">
-            <fieldset class="m-0 -mx-4 flex gap-2 overflow-x-auto border-0 px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
-                <legend class="sr-only">Search in</legend>
-                <label v-for="t in filterOptions" :key="t.value" :class="chip">
-                    <!-- eslint-disable-next-line vue/no-restricted-html-elements -- sr-only native radio behind a styled chip label (radio-card pattern, PRIMITIVES.md) -->
-                    <input v-model="filter" type="radio" name="media-filter" :value="t.value" class="sr-only" />
-                    {{ t.label }}
-                </label>
-            </fieldset>
-
-            <Input
+            <div class="flex gap-2">
+                <div class="min-w-0 flex-1">
+                    <Input
                 v-model="q"
                 type="search"
                 inputmode="search"
@@ -224,9 +218,14 @@ const chip =
                 :placeholder="placeholder"
                 aria-label="Search by title"
                 :data-autofocus="isDesktop || undefined"
-            >
-                <template #prefix><Search class="size-4" aria-hidden="true" /></template>
-            </Input>
+                    >
+                        <template #prefix><Search class="size-4" aria-hidden="true" /></template>
+                    </Input>
+                </div>
+                <div class="w-32 shrink-0 lg:w-36">
+                    <Select v-model="filter" :options="filterOptions" aria-label="Search in" />
+                </div>
+            </div>
 
             <p v-if="!searched" class="m-0 text-sm text-fg-muted">
                 Searches your list, the shared catalog{{ canLookup ? " and online" : "" }}.
@@ -299,14 +298,7 @@ const chip =
                     <Button size="sm" variant="ghost" @click="backToSearch">Back to search</Button>
                 </div>
                 <Field label="Title" required><Input v-model="manual.title" required /></Field>
-                <fieldset class="m-0 flex flex-wrap gap-2 border-0 p-0">
-                    <legend class="mb-1.5 text-sm text-fg-muted">Type</legend>
-                    <label v-for="t in typeOptions" :key="t.value" :class="chip">
-                        <!-- eslint-disable-next-line vue/no-restricted-html-elements -- sr-only native radio behind a styled chip label (radio-card pattern, PRIMITIVES.md) -->
-                        <input v-model="type" type="radio" name="manual-type" :value="t.value" class="sr-only" />
-                        {{ t.label }}
-                    </label>
-                </fieldset>
+                <Field label="Type"><Select v-model="type" :options="typeOptions" /></Field>
                 <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
                     <Field label="Creator"><Input v-model="manual.creator" placeholder="Director, author…" /></Field>
                     <Field label="Year"><Input v-model="manual.year" type="number" inputmode="numeric" /></Field>
@@ -322,14 +314,7 @@ const chip =
             </div>
 
             <form v-else class="flex flex-col gap-4 border-t border-line pt-4" @submit.prevent="add">
-                <fieldset class="m-0 flex flex-wrap gap-2 border-0 p-0">
-                    <legend class="sr-only">Status</legend>
-                    <label v-for="s in statusOptions" :key="s.value" :class="chip">
-                        <!-- eslint-disable-next-line vue/no-restricted-html-elements -- sr-only native radio behind a styled chip label (radio-card pattern, PRIMITIVES.md) -->
-                        <input v-model="status" type="radio" name="media-status" :value="s.value" class="sr-only" />
-                        {{ s.label }}
-                    </label>
-                </fieldset>
+                <SegmentedControl v-model="status" :options="statusOptions" label="Status" />
 
                 <Reveal>
                     <Field v-if="status === 'in_progress'" :label="`Progress (${unit})`">

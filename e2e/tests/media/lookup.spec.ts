@@ -1,8 +1,4 @@
-import type { Locator } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
-
-// Type and status chips are labels around a visually hidden radio: click the label.
-const chip = (dialog: Locator, name: string) => dialog.locator('label').filter({ has: dialog.page().getByRole('radio', { name, exact: true }) });
 
 // Lookup runs the real backend against the fake upstream (fixtures `upstream`): AniList's GraphQL
 // request, parsing and error mapping are real, only the third party is replaced.
@@ -40,8 +36,8 @@ test('upstream down: online search says so and adding by hand still works', { ta
 
   await dialog.getByRole('button', { name: /Add by hand/ }).click();
   await expect(dialog.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('frieren');
-  await chip(dialog, 'Anime').click();
-  await chip(dialog, 'Completed').click();
+  await dialog.getByLabel('Type', { exact: true }).selectOption('anime');
+  await dialog.getByRole('button', { name: 'Completed', exact: true }).click();
   const saved = waitForApi(page, 'POST /media');
   await dialog.getByRole('button', { name: 'Add as Completed' }).click();
   await saved;
@@ -92,13 +88,13 @@ test('closing by accident keeps the pick for next time', { tag: ['@media'] }, as
   const dialog = page.getByRole('dialog', { name: 'Add media' });
   await dialog.getByLabel('Search by title').fill('frieren');
   await dialog.getByRole('button', { name: /Frieren: Beyond Journey/ }).click();
-  await chip(dialog, 'In progress').click();
+  await dialog.getByRole('button', { name: 'In progress', exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
   await page.getByRole('link', { name: 'Add', exact: true }).click();
   await expect(dialog.getByText('Found on AniList')).toBeVisible();
-  await expect(dialog.getByRole('radio', { name: 'In progress' })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'In progress', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   await dialog.getByRole('button', { name: 'Change' }).click();
   await expect(dialog.getByLabel('Search by title')).toHaveValue('frieren');
@@ -108,7 +104,7 @@ test('/media/new opens the add overlay with its presets', { tag: ['@media'] }, a
   await page.goto('/media/new?status=completed&type=book');
   await expect(page).toHaveURL(/\/media\?add=completed&add_type=book$/);
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('radio', { name: 'Book' })).toBeChecked();
+  await expect(dialog.getByLabel('Search in')).toHaveValue('book');
 });
 
 test('the shared catalog only takes covers from lookup image hosts', { tag: ['@media'] }, async ({ api }) => {
