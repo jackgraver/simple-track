@@ -3,9 +3,13 @@ package media
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"testing"
 
+	"be-simpletracker/internal/core/media/ranking"
 	"be-simpletracker/internal/database"
 )
 
@@ -280,5 +284,96 @@ func TestFirstPlacementAsksOnceAgainstTheLatestFinished(t *testing.T) {
 	r, _ := GetRanking(ctx, "tv")
 	if len(r.Unplaced) != 2 || r.Unplaced[0].Title != "Recent" || r.Unplaced[1].Title != "Old" {
 		t.Fatalf("unplaced %+v, want most recently finished first", r.Unplaced)
+	}
+}
+
+func setAnchor(t *testing.T, ctx context.Context, id uint, score any) {
+	t.Helper()
+	if _, err := UpdateMedia(ctx, id, decodePersonal(t, fmt.Sprintf(`{"anchor_score":%v}`, score)), now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnchorsScoreTheRanking(t *testing.T) {
+	db := setupTestDB(t)
+	ctx := ctxFor(db, 1)
+	dune := saveAs(t, ctx, "book", "Dune", "completed")
+	emma := saveAs(t, ctx, "book", "Emma", "completed")
+	ulysses := saveAs(t, ctx, "book", "Ulysses", "completed")
+	for range 3 {
+		answer(t, ctx, dune, emma, OutcomeLeft)
+		answer(t, ctx, emma, ulysses, OutcomeLeft)
+	}
+
+	r, err := GetRanking(ctx, "book")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Items[0].Points != nil || len(r.SuggestedAnchors) != 3 {
+		t.Fatalf("no anchors yet: points %v, suggested %v", r.Items[0].Points, r.SuggestedAnchors)
+	}
+
+	setAnchor(t, ctx, emma, 8)
+	r, err = GetRanking(ctx, "book")
+	if err != nil {
+		t.Fatal(err)
+	}
+	top, mid, bottom := r.Items[0], r.Items[1], r.Items[2]
+	if mid.Title != "Emma" || *mid.Points != 8 || mid.PointsSD != 0 {
+		t.Fatalf("the anchor scores what it was given: %+v", mid)
+	}
+	if *top.Points <= 8 || *bottom.Points >= 8 || *bottom.Points < 8-ranking.DefaultSlope*1.5 || top.PointsSD <= 0 {
+		t.Fatalf("scores around one anchor: top %v±%v, bottom %v", *top.Points, top.PointsSD, *bottom.Points)
+	}
+	if len(r.SuggestedAnchors) != 2 || slices.Contains(r.SuggestedAnchors, emma) {
+		t.Fatalf("suggested %v", r.SuggestedAnchors)
+	}
+
+	if err := validatePersonal(&UserMedia{Status: MediaStatusCompleted, AnchorScore: new(11)}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("anchor 11: %v", err)
+	}
+	setAnchor(t, ctx, emma, "null")
+	if r, _ = GetRanking(ctx, "book"); r.Items[0].Points != nil {
+		t.Fatal("points after clearing the only anchor")
+	}
+}
+
+func TestOtherTypesLendTheirSlope(t *testing.T) {
+	db := setupTestDB(t)
+	ctx := ctxFor(db, 1)
+	hi := saveAs(t, ctx, "movie", "Hi", "completed")
+	lo := saveAs(t, ctx, "movie", "Lo", "completed")
+	for range 4 {
+		answer(t, ctx, hi, lo, OutcomeLeft)
+	}
+	setAnchor(t, ctx, hi, 10)
+	setAnchor(t, ctx, lo, 1)
+	dune := saveAs(t, ctx, "book", "Dune", "completed")
+	emma := saveAs(t, ctx, "book", "Emma", "completed")
+	for range 4 {
+		answer(t, ctx, dune, emma, OutcomeLeft)
+	}
+	setAnchor(t, ctx, emma, 5)
+
+	books, err := GetRanking(ctx, "book")
+	if err != nil {
+		t.Fatal(err)
+	}
+	movies, _ := GetRanking(ctx, "movie")
+	var movieAnchors []ranking.Anchor
+	for _, it := range movies.Items {
+		movieAnchors = append(movieAnchors, ranking.Anchor{Strength: it.Score, SD: it.SD, Score: float64(*it.AnchorScore)})
+	}
+	slope, reliability, ok := ranking.AnchorSlope(movieAnchors)
+	if !ok || slope <= ranking.DefaultSlope || reliability <= 0 {
+		t.Fatalf("movie slope %v reliability %v", slope, reliability)
+	}
+	scale, _ := ranking.NewScale([]ranking.Anchor{{Strength: books.Items[1].Score, Score: 5}},
+		ranking.PooledSlope([]ranking.TypeSlope{{Slope: slope, Reliability: reliability}}))
+	want, _ := scale.Score(books.Items[0].Score)
+	plain, _ := ranking.NewScale([]ranking.Anchor{{Strength: books.Items[1].Score, Score: 5}}, ranking.DefaultSlope)
+	alone, _ := plain.Score(books.Items[0].Score)
+	if got := *books.Items[0].Points; math.Abs(got-want) > 1e-6 || got <= alone {
+		t.Fatalf("Dune %v, want %v from the movies' slope (alone %v)", got, want, alone)
 	}
 }

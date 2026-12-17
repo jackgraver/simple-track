@@ -51,3 +51,38 @@ test('a type with fewer than two completed items has nothing to compare', { tag:
   await page.goto('/media/rank?type=game&view=compare');
   await expect(page.getByText('Finish two game items to compare them')).toBeVisible();
 });
+
+// Calibration: scoring one ranked item 1-10 gives every ranked item of the type a score from where
+// it ranks around that one.
+test('score one ranked item and the rest get scores', { tag: ['@media'] }, async ({ page, api }) => {
+  const ids: Record<string, number> = {};
+  for (const title of ['Alpha', 'Bravo', 'Charlie']) {
+    const { item } = await api.post<{ item: { ID: number } }>('/media', { type: 'book', title, status: 'completed' });
+    ids[title] = item.ID;
+  }
+  for (let i = 0; i < 3; i++) {
+    await api.post('/media/comparisons', { left_id: ids.Alpha, right_id: ids.Bravo, outcome: 'left' });
+    await api.post('/media/comparisons', { left_id: ids.Bravo, right_id: ids.Charlie, outcome: 'left' });
+  }
+  await page.goto('/media/rank?type=book&view=ranking');
+  await expect(page.getByText('Score the marked items 1–10')).toBeVisible();
+  const rows = page.locator('main li');
+  await expect(rows).toHaveCount(3);
+
+  const saved = waitForApi(page, 'PATCH /media/:id');
+  await page.getByRole('button', { name: 'Give Bravo a score' }).click();
+  await page.getByRole('dialog', { name: 'Give Bravo a score' }).getByRole('button', { name: '7', exact: true }).click();
+  await saved;
+
+  await expect(page.getByText(/Scores out of 10 come from the item you scored/)).toBeVisible();
+  await expect(rows.nth(1)).toContainText('7, your score');
+  const score = async (row: number) => Number((await rows.nth(row).innerText()).match(/(\d+\.\d) ±/)![1]);
+  await expect.poll(() => score(0)).toBeGreaterThan(7);
+  expect(await score(2)).toBeLessThan(7);
+
+  const cleared = waitForApi(page, 'PATCH /media/:id');
+  await page.getByRole('button', { name: 'Your score for Bravo: 7. Change it' }).click();
+  await page.getByRole('button', { name: 'Clear score' }).click();
+  await cleared;
+  await expect(page.getByText('Score the marked items 1–10')).toBeVisible();
+});

@@ -47,6 +47,7 @@ type PersonalInput struct {
 	StartedAt     Optional[string]      `json:"started_at"`  // YYYY-MM-DD
 	FinishedAt    Optional[string]      `json:"finished_at"` // YYYY-MM-DD
 	TimesConsumed Optional[int]         `json:"times_consumed"`
+	AnchorScore   Optional[int]         `json:"anchor_score"`
 }
 
 // MediaInput is the body of POST /media: a catalog entry (found by source + external_id, else
@@ -87,6 +88,7 @@ type Entry struct {
 	FinishedAt    *time.Time  `json:"finished_at"`
 	TimesConsumed int         `json:"times_consumed"`
 	Priority      *int        `json:"priority"`
+	AnchorScore   *int        `json:"anchor_score"`
 }
 
 // CatalogEntry is a catalog item as the add picker shows it: SavedID is the caller's own save of it
@@ -142,7 +144,7 @@ const entryColumns = `user_media.id AS id, user_media.created_at AS created_at, 
 	user_media.status AS status, user_media.rating AS rating, user_media.review AS review,
 	user_media.favorite AS favorite, user_media.progress AS progress, user_media.started_at AS started_at,
 	user_media.finished_at AS finished_at, user_media.times_consumed AS times_consumed,
-	user_media.priority AS priority`
+	user_media.priority AS priority, user_media.anchor_score AS anchor_score`
 
 var (
 	ErrInvalid = apierr.New(http.StatusBadRequest, "invalid media item")
@@ -298,7 +300,7 @@ func UpdateMedia(ctx context.Context, id uint, in PersonalInput, now time.Time) 
 		return nil, err
 	}
 	if err := database.Affected(db.Scopes(database.Owned(ctx)).Model(&UserMedia{}).Where("id = ?", save.ID).
-		Select("Status", "Rating", "Review", "Favorite", "Progress", "StartedAt", "FinishedAt", "TimesConsumed", "Priority").
+		Select("Status", "Rating", "Review", "Favorite", "Progress", "StartedAt", "FinishedAt", "TimesConsumed", "Priority", "AnchorScore").
 		Updates(&save)); err != nil {
 		return nil, err
 	}
@@ -623,6 +625,7 @@ func applyPersonal(save *UserMedia, item *MediaItem, in PersonalInput, now time.
 	setString(&save.Review, in.Review)
 	setPtr(&save.Rating, in.Rating)
 	setPtr(&save.Progress, in.Progress)
+	setPtr(&save.AnchorScore, in.AnchorScore)
 	if in.Status.Set {
 		if in.Status.Value == nil {
 			return ErrInvalid.Withf("status cannot be null")
@@ -678,6 +681,9 @@ func validatePersonal(save *UserMedia) error {
 		if *r < 0.5 || *r > 5 || math.Mod(*r*2, 1) != 0 {
 			return ErrInvalid.Withf("rating must be between 0.5 and 5 in steps of 0.5")
 		}
+	}
+	if a := save.AnchorScore; a != nil && (*a < 1 || *a > 10) {
+		return ErrInvalid.Withf("anchor_score must be between 1 and 10")
 	}
 	if p := save.Progress; p != nil && *p < 0 {
 		return ErrInvalid.Withf("progress cannot be negative")
