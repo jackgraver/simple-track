@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search, X } from "lucide-vue-next";
+import { Pencil, Search } from "lucide-vue-next";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { MEDIA_STATUSES, MEDIA_TYPES, type MediaInput, type MediaItem, type MediaPersonalInput, type MediaStatus, type MediaType } from "~/api/media/types";
@@ -8,7 +8,7 @@ import { useCreateMedia, useSaveCatalogItem, useUpdateMedia } from "~/api/media/
 import { getApiErrorMessage } from "~/api/httpError";
 import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { ymdForDayOffset } from "~/utils/dateUtil";
-import { Button, Card, CoverImage, EmptyState, Field, Input, List, ListRow, Reveal, useIsDesktop } from "~/shared/ui";
+import { Button, Card, CoverImage, EmptyState, Field, IconButton, Input, List, ListRow, Reveal, useIsDesktop } from "~/shared/ui";
 import { LOOKUP_TYPES, LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "../labels";
 import StarRating from "../StarRating.vue";
 import {
@@ -290,9 +290,7 @@ const chip =
                     </p>
                     <p v-if="pickedFrom" class="m-0 mt-1 text-xs text-fg-subtle">{{ pickedFrom }}</p>
                 </div>
-                <Button size="sm" variant="ghost" aria-label="Change" class="self-start" @click="backToSearch">
-                    Change <X class="size-4" aria-hidden="true" />
-                </Button>
+                <IconButton label="Change" size="sm" variant="ghost" class="self-start" @click="backToSearch"><Pencil /></IconButton>
             </div>
 
             <template v-else>
