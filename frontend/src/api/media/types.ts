@@ -186,9 +186,15 @@ export type RankedMediaItem = MediaItem & {
     comparisons: number;
     points: number | null;
     points_sd: number;
+    /** Put where it is by hand rather than by the answers. */
+    moved: boolean;
 };
 
-/** items are ranked (they have an answer); unplaced are completed but not compared yet. */
+/** Put save `id` directly below `above_id` and above `below_id`; null for the top or bottom. */
+export type RankMoveInput = { id: number; above_id: number | null; below_id: number | null };
+
+/** items are ranked (an answer or a move); unplaced are completed but neither yet. */
+
 export type MediaRanking = {
     type: MediaType;
     items: RankedMediaItem[];

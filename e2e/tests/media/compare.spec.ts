@@ -86,3 +86,40 @@ test('score one ranked item and the rest get scores', { tag: ['@media'] }, async
   await cleared;
   await expect(page.getByText('Score the marked items 1–10')).toBeVisible();
 });
+
+// Manual adjustments: the row menu moves an item against its answers, the other moves stay put, and
+// "Use my answers again" hands its place back to the answers.
+test('move ranked items by hand, then give one back to its answers', { tag: ['@media'] }, async ({ page, api }) => {
+  const ids: Record<string, number> = {};
+  for (const title of ['Alpha', 'Bravo', 'Charlie', 'Delta']) {
+    const { item } = await api.post<{ item: { ID: number } }>('/media', { type: 'book', title, status: 'completed' });
+    ids[title] = item.ID;
+  }
+  for (const [left, right] of [['Alpha', 'Bravo'], ['Bravo', 'Charlie'], ['Charlie', 'Delta']]) {
+    await api.post('/media/comparisons', { left_id: ids[left], right_id: ids[right], outcome: 'left' });
+  }
+  await page.goto('/media/rank?type=book&view=ranking');
+  const order = () => page.getByRole('button', { name: /^Move .* in the ranking$/ }).evaluateAll((b) => b.map((x) => x.getAttribute('aria-label')!.slice(5, -15)));
+  await expect.poll(order).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta']);
+
+  const move = async (title: string, action: string) => {
+    const saved = waitForApi(page, action === 'Use my answers again' ? 'DELETE /media/ranking/moves/:id' : 'POST /media/ranking/moves');
+    await page.getByRole('button', { name: `Move ${title} in the ranking` }).click();
+    await page.getByRole('menuitem', { name: action }).click();
+    await saved;
+  };
+  await move('Delta', 'Move to the top');
+  await expect.poll(order).toEqual(['Delta', 'Alpha', 'Bravo', 'Charlie']);
+  await expect(page.locator('main li').first()).toContainText('moved by you');
+
+  await move('Alpha', 'Move down');
+  await expect.poll(order).toEqual(['Delta', 'Bravo', 'Alpha', 'Charlie']);
+
+  await page.reload();
+  await expect.poll(order).toEqual(['Delta', 'Bravo', 'Alpha', 'Charlie']);
+
+  await move('Delta', 'Use my answers again');
+  await expect.poll(order).toEqual(['Bravo', 'Alpha', 'Charlie', 'Delta']);
+  const { ranking } = await api.get<{ ranking: { items: { title: string; moved: boolean }[] } }>('/media/ranking?type=book');
+  expect(ranking.items.filter((i) => i.moved).map((i) => i.title)).toEqual(['Alpha']);
+});

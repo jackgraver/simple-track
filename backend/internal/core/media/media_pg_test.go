@@ -436,3 +436,50 @@ func TestMedia_statsBreakdownsAreScopedToTheCaller(t *testing.T) {
 		t.Fatalf("Bob's stats %+v", bob.Stats)
 	}
 }
+
+func TestMedia_rankMovesArePrivate(t *testing.T) {
+	h, api := mediaAPI(t)
+	book := func(u twousers.User, title string) uint {
+		return save(t, api, u, map[string]any{"type": "book", "title": title, "status": "completed"}, http.StatusCreated).ID
+	}
+	dune, emma := book(h.Alice, "Dune"), book(h.Alice, "Emma")
+	bobs, bobs2 := book(h.Bob, "Bob's Book"), book(h.Bob, "Bob's Other")
+
+	var ranking struct {
+		Ranking struct {
+			Items []struct {
+				Title string
+				Moved bool
+			}
+		}
+	}
+	api.Do(h.Alice, http.MethodPost, "/media/ranking/moves", map[string]any{"id": emma, "below_id": dune}).
+		Status(t, http.StatusOK).JSON(t, &ranking)
+	if r := ranking.Ranking; len(r.Items) != 2 || r.Items[0].Title != "Emma" || !r.Items[0].Moved {
+		t.Fatalf("Alice's ranking after moving Emma up %+v", r)
+	}
+	api.Do(h.Bob, http.MethodPost, "/media/ranking/moves", map[string]any{"id": bobs, "below_id": dune}).NotFound(t)
+	api.Do(h.Alice, http.MethodPost, "/media/ranking/moves", map[string]any{"id": emma}).Status(t, http.StatusBadRequest)
+
+	api.Do(h.Bob, http.MethodDelete, fmt.Sprintf("/media/ranking/moves/%d", emma), nil).Status(t, http.StatusNoContent)
+	api.Do(h.Alice, http.MethodGet, "/media/ranking?type=book", nil).Status(t, http.StatusOK).JSON(t, &ranking)
+	if r := ranking.Ranking; len(r.Items) != 2 || !r.Items[0].Moved {
+		t.Fatalf("Bob cleared Alice's move: %+v", r)
+	}
+	api.Do(h.Alice, http.MethodDelete, fmt.Sprintf("/media/ranking/moves/%d", emma), nil).Status(t, http.StatusNoContent)
+	api.Do(h.Alice, http.MethodGet, "/media/ranking?type=book", nil).Status(t, http.StatusOK).JSON(t, &ranking)
+	if r := ranking.Ranking; len(r.Items) != 0 {
+		t.Fatalf("after clearing, nothing is ranked: %+v", r)
+	}
+
+	// The database refuses a move that points at another user's save even without the service checks.
+	err := h.Owner.Exec(`INSERT INTO media_rank_moves (user_id, moved_id, above_id) VALUES (?, ?, ?)`,
+		h.Bob.ID, bobs, dune).Error
+	if err == nil {
+		t.Fatal("cross-user move inserted")
+	}
+	err = h.Owner.Exec(`INSERT INTO media_rank_moves (user_id, moved_id) VALUES (?, ?)`, h.Bob.ID, bobs2).Error
+	if err == nil {
+		t.Fatal("move inserted without a neighbour")
+	}
+}

@@ -6,6 +6,7 @@ import { useMediaRanking } from "~/api/media/queries";
 import { Button, Card, CoverImage, EmptyState, ErrorState, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { MEDIA_TYPE_LABELS } from "../labels";
 import { MEDIA_TYPE_ICONS } from "../mediaTypeIcons";
+import RankMoveMenu from "./RankMoveMenu.vue";
 import ScorePicker from "./ScorePicker.vue";
 
 const props = defineProps<{ type: MediaType }>();
@@ -70,7 +71,8 @@ function intervalStyle(item: RankedMediaItem) {
     <div v-else-if="ranking" class="flex flex-col gap-6" :class="query.isPlaceholderData.value ? 'opacity-60' : ''">
         <div class="flex flex-col items-start gap-2 lg:flex-row lg:items-center lg:justify-between">
             <p class="m-0 text-sm text-fg-muted">
-                <template v-if="ranking.comparisons === 0">Nothing ranked yet. Place an item to start.</template>
+                <template v-if="ranking.items.length === 0">Nothing ranked yet. Place an item to start.</template>
+                <template v-else-if="ranking.comparisons === 0">Ranked by hand so far. Compare items to get scores.</template>
                 <template v-else>
                     From <span class="tabular-nums">{{ ranking.comparisons }}</span>
                     {{ ranking.comparisons === 1 ? "answer" : "answers" }}.
@@ -132,7 +134,7 @@ function intervalStyle(item: RankedMediaItem) {
                         </template>
                         {{ item.title }}
                         <template #subtitle>
-                            {{ item.comparisons }} {{ item.comparisons === 1 ? "answer" : "answers" }}
+                            {{ item.comparisons }} {{ item.comparisons === 1 ? "answer" : "answers" }}<template v-if="item.moved"> · moved by you</template>
                         </template>
                         <template #trailing>
                             <span class="relative hidden h-2 w-32 rounded-full bg-surface-3 sm:block" aria-hidden="true">
@@ -154,6 +156,7 @@ function intervalStyle(item: RankedMediaItem) {
                                 :suggested="suggested.has(item.ID)"
                                 @pending="(on) => (pendingId = on ? item.ID : null)"
                             />
+                            <RankMoveMenu :item :items="ranking.items" :type @pending="(on) => (pendingId = on ? item.ID : null)" />
                         </template>
                     </ListRow>
                 </List>

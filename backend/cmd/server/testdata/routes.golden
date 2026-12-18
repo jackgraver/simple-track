@@ -5,6 +5,7 @@ DELETE  /diet/meals/saved-meal/:id                                   diet
 DELETE  /media/:id                                                   media
 DELETE  /media/catalog/:id                                           media
 DELETE  /media/comparisons/:id                                       media
+DELETE  /media/ranking/moves/:id                                     media
 DELETE  /money/accounts/:id                                          finances
 DELETE  /money/accounts/:id/balances/:balance_id                     finances
 DELETE  /money/accounts/:id/transactions/:transaction_id             finances
@@ -129,6 +130,7 @@ POST    /diet/meals/saved-meal/new                                   diet
 POST    /media                                                       media
 POST    /media/catalog/:id/save                                      media
 POST    /media/comparisons                                           media
+POST    /media/ranking/moves                                         media
 POST    /money/accounts                                              finances
 POST    /money/accounts/:id/transactions                             finances
 POST    /money/contribution-types                                    finances
