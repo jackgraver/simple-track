@@ -6,6 +6,7 @@ import type {
     MediaComparison,
     MediaPlacement,
     MediaRanking,
+    RankMoveInput,
     LookupResult,
     LookupSearch,
     MediaCatalogInput,
@@ -106,6 +107,17 @@ export async function lookupMediaDetails(source: string, id: string) {
 export async function getMediaRanking(type: MediaType) {
     const response = await api.get<{ ranking: MediaRanking }>("/media/ranking", { params: { type } });
     return response.data.ranking;
+}
+
+/** Move a save in its type's ranking by hand; returns the new ranking. */
+export async function moveInRanking(payload: RankMoveInput) {
+    const response = await api.post<{ ranking: MediaRanking }>("/media/ranking/moves", payload);
+    return response.data.ranking;
+}
+
+/** Give save `id`'s place in the ranking back to its answers. */
+export async function clearRankMove(id: number) {
+    await api.delete(`/media/ranking/moves/${id}`);
 }
 
 /** The most informative pair to ask about next, or null. skip: save id pairs not to ask now. */

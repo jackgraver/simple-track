@@ -26,7 +26,7 @@ type Placement struct {
 }
 
 // PlaceItem searches for save id's spot among the ranked saves of its type (those with an
-// answer), in their order before any answer about id. With none ranked yet, one answer starts the
+// answer or a manual move), in their order before any answer about id. With none ranked yet, one answer starts the
 // ranking: against the most recently finished other save not skipped. skip: saves not to ask
 // about now.
 func PlaceItem(ctx context.Context, id uint, skip []uint) (*Placement, error) {
@@ -70,6 +70,21 @@ func PlaceItem(ctx context.Context, id uint, skip []uint) (*Placement, error) {
 	for _, c := range withoutItem {
 		isRanked[c.A], isRanked[c.B] = true, true
 	}
+	var movesWithoutItem []ranking.Move
+	for _, mv := range f.moves {
+		if mv.Item == item {
+			continue
+		}
+		if mv.Above == item {
+			mv.Above = -1
+		}
+		if mv.Below == item {
+			mv.Below = -1
+		}
+		if mv.Above >= 0 || mv.Below >= 0 {
+			movesWithoutItem = append(movesWithoutItem, mv)
+		}
+	}
 	skipped := map[int]bool{}
 	for _, s := range skip {
 		if k, ok := f.index[s]; ok {
@@ -77,12 +92,8 @@ func PlaceItem(ctx context.Context, id uint, skip []uint) (*Placement, error) {
 		}
 	}
 	var ranked []int
-	if len(withoutItem) > 0 {
-		for _, k := range ranking.Fit(len(f.entries), withoutItem).Order(withoutItem) {
-			if k != item && isRanked[k] {
-				ranked = append(ranked, k)
-			}
-		}
+	if len(withoutItem) > 0 || len(movesWithoutItem) > 0 {
+		ranked, _ = ranking.Fit(len(f.entries), withoutItem).Arrange(withoutItem, movesWithoutItem, isRanked)
 	} else if k, ok := f.starter(item, balance, skipped); ok {
 		ranked = []int{k}
 	}
@@ -103,12 +114,7 @@ func PlaceItem(ctx context.Context, id uint, skip []uint) (*Placement, error) {
 	if result.Answers == 0 {
 		return result, nil
 	}
-	var order []int
-	for _, k := range f.model.Order(f.cs) {
-		if counts[k] > 0 {
-			order = append(order, k)
-		}
-	}
+	order, _ := f.order()
 	for rank, k := range order {
 		if k != item {
 			continue

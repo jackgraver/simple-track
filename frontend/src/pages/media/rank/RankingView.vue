@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import { Pin } from "lucide-vue-next";
 import type { MediaType, RankedMediaItem } from "~/api/media/types";
 import { useMediaRanking } from "~/api/media/queries";
 import { Button, Card, CoverImage, EmptyState, ErrorState, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { MEDIA_TYPE_LABELS } from "../labels";
 import { MEDIA_TYPE_ICONS } from "../mediaTypeIcons";
+import RankMoveMenu from "./RankMoveMenu.vue";
+import ScorePicker from "./ScorePicker.vue";
 
 const props = defineProps<{ type: MediaType }>();
 const emit = defineEmits<{ compare: []; place: [id: number] }>();
@@ -20,8 +23,20 @@ const tiers = computed(() => {
     return groups;
 });
 
-// One shared scale for every row: the widest interval (score ± 2 sd) across the list.
+const scored = computed(() => ranking.value?.items.some((i) => i.points !== null) ?? false);
+const suggested = computed(() => new Set(ranking.value?.suggested_anchors ?? []));
+const anchorCount = computed(() => ranking.value?.items.filter((i) => i.anchor_score !== null).length ?? 0);
+const pendingId = ref<number | null>(null);
+
+// Each row's value and its uncertainty: the 1-10 score once the type has an anchor, else the
+// relative log-strength.
+function value(item: RankedMediaItem) {
+    return scored.value ? { mid: item.points ?? 0, sd: item.points_sd } : { mid: item.score, sd: item.sd };
+}
+
+// One shared scale for every row: 1-10 once scored, else the widest interval (± 2 sd) in the list.
 const scale = computed(() => {
+    if (scored.value) return { lo: 1, span: 9 };
     const items = ranking.value?.items ?? [];
     const lo = Math.min(...items.map((i) => i.score - 2 * i.sd), -1);
     const hi = Math.max(...items.map((i) => i.score + 2 * i.sd), 1);
@@ -32,10 +47,16 @@ function signed(v: number) {
     const r = Math.round(v * 10) / 10;
     return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r).toFixed(1)}`;
 }
+function label(item: RankedMediaItem) {
+    if (!scored.value) return signed(item.score);
+    return item.anchor_score !== null ? String(item.anchor_score) : (item.points ?? 0).toFixed(1);
+}
 
 function intervalStyle(item: RankedMediaItem) {
-    const left = (item.score - 2 * item.sd - scale.value.lo) / scale.value.span;
-    return { left: `${left * 100}%`, width: `${((4 * item.sd) / scale.value.span) * 100}%` };
+    const { mid, sd } = value(item);
+    const lo = Math.max(mid - 2 * sd, scale.value.lo);
+    const hi = Math.min(mid + 2 * sd, scale.value.lo + scale.value.span);
+    return { left: pct(lo), width: `${((hi - lo) / scale.value.span) * 100}%` };
 }
 </script>
 
@@ -50,11 +71,18 @@ function intervalStyle(item: RankedMediaItem) {
     <div v-else-if="ranking" class="flex flex-col gap-6" :class="query.isPlaceholderData.value ? 'opacity-60' : ''">
         <div class="flex flex-col items-start gap-2 lg:flex-row lg:items-center lg:justify-between">
             <p class="m-0 text-sm text-fg-muted">
-                <template v-if="ranking.comparisons === 0">Nothing ranked yet. Place an item to start.</template>
+                <template v-if="ranking.items.length === 0">Nothing ranked yet. Place an item to start.</template>
+                <template v-else-if="ranking.comparisons === 0">Ranked by hand so far. Compare items to get scores.</template>
                 <template v-else>
                     From <span class="tabular-nums">{{ ranking.comparisons }}</span>
-                    {{ ranking.comparisons === 1 ? "answer" : "answers" }}. Scores show their likely range; a new tier starts
-                    once an item is clearly below the tier's top.
+                    {{ ranking.comparisons === 1 ? "answer" : "answers" }}.
+                    <template v-if="scored">
+                        Scores out of 10 come from the {{ anchorCount === 1 ? "item" : `${anchorCount} items` }} you scored
+                        (<Pin aria-hidden="true" class="inline size-3 align-baseline" /><span class="sr-only">pinned</span>) and where
+                        the rest rank around {{ anchorCount === 1 ? "it" : "them" }}.
+                    </template>
+                    <template v-else-if="ranking.items.length > 1">Score the marked items 1–10 and every ranked item gets a score.</template>
+                    Scores show their likely range; a new tier starts once an item is clearly below the tier's top.
                 </template>
             </p>
             <Button v-if="ranking.items.length > 1" size="sm" class="shrink-0" @click="emit('compare')">Compare more</Button>
@@ -91,7 +119,7 @@ function intervalStyle(item: RankedMediaItem) {
             </h2>
             <Card padding="none">
                 <List>
-                    <ListRow v-for="item in group" :key="item.ID" :to="`/media/${item.ID}`">
+                    <ListRow v-for="item in group" :key="item.ID" :to="`/media/${item.ID}`" :pending="pendingId === item.ID">
                         <template #leading>
                             <span class="w-6 text-right text-sm text-fg-muted tabular-nums">{{ item.rank }}</span>
                             <span class="ml-2 block h-12 w-8 shrink-0 overflow-hidden rounded-control border border-line bg-surface-2">
@@ -106,16 +134,29 @@ function intervalStyle(item: RankedMediaItem) {
                         </template>
                         {{ item.title }}
                         <template #subtitle>
-                            {{ item.comparisons }} {{ item.comparisons === 1 ? "answer" : "answers" }}
+                            {{ item.comparisons }} {{ item.comparisons === 1 ? "answer" : "answers" }}<template v-if="item.moved"> · moved by you</template>
                         </template>
                         <template #trailing>
                             <span class="relative hidden h-2 w-32 rounded-full bg-surface-3 sm:block" aria-hidden="true">
                                 <span class="absolute inset-y-0 rounded-full bg-accent opacity-30" :style="intervalStyle(item)" />
-                                <span class="absolute top-1/2 size-2 -translate-1/2 rounded-full bg-accent" :style="{ left: pct(item.score) }" />
+                                <span class="absolute top-1/2 size-2 -translate-1/2 rounded-full bg-accent" :style="{ left: pct(value(item).mid) }" />
                             </span>
                             <span class="w-20 text-right text-xs">
-                                {{ signed(item.score) }}<span class="text-fg-subtle"> ±{{ (2 * item.sd).toFixed(1) }}</span>
+                                <template v-if="item.anchor_score !== null">
+                                    <span class="font-medium text-fg">{{ label(item) }}</span><span class="sr-only">, your score</span>
+                                </template>
+                                <template v-else>
+                                    {{ label(item) }}<span v-if="value(item).sd >= 0.05" class="text-fg-subtle"> ±{{ (2 * value(item).sd).toFixed(1) }}</span>
+                                </template>
                             </span>
+                        </template>
+                        <template #end>
+                            <ScorePicker
+                                :item
+                                :suggested="suggested.has(item.ID)"
+                                @pending="(on) => (pendingId = on ? item.ID : null)"
+                            />
+                            <RankMoveMenu :item :items="ranking.items" :type @pending="(on) => (pendingId = on ? item.ID : null)" />
                         </template>
                     </ListRow>
                 </List>

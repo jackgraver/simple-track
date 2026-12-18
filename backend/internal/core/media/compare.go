@@ -59,18 +59,23 @@ type ComparisonEntry struct {
 
 // RankedEntry is a save in a ranking. Score is the fitted log-strength (0 = the average item;
 // +1 against 0 is preferred about 3 times in 4, ties aside), SD its uncertainty, Tier counts
-// from 0 at the top.
+// from 0 at the top. Points is the 1-10 score from the type's anchors (nil until it has one),
+// PointsSD its uncertainty (0 for an anchor itself).
 type RankedEntry struct {
 	Entry
-	Rank        int     `json:"rank"`
-	Score       float64 `json:"score"`
-	SD          float64 `json:"sd"`
-	Tier        int     `json:"tier"`
-	Comparisons int     `json:"comparisons"`
+	Rank        int      `json:"rank"`
+	Score       float64  `json:"score"`
+	SD          float64  `json:"sd"`
+	Tier        int      `json:"tier"`
+	Comparisons int      `json:"comparisons"`
+	Points      *float64 `json:"points"`
+	PointsSD    float64  `json:"points_sd"`
+	// Moved is true when the user put this item where it is by hand.
+	Moved bool `json:"moved"`
 }
 
-// Ranking is the caller's completed saves of one type: Items have at least one answer and are
-// ranked, Unplaced have none yet (most recently finished first).
+// Ranking is the caller's completed saves of one type: Items have at least one answer or manual
+// move and are ranked, Unplaced have neither yet (most recently finished first).
 type Ranking struct {
 	Type        mediatype.Type `json:"type"`
 	Items       []RankedEntry  `json:"items"`
@@ -78,6 +83,9 @@ type Ranking struct {
 	Comparisons int            `json:"comparisons"`
 	// TieRate is the fitted chance of "about the same" between two equally liked items.
 	TieRate float64 `json:"tie_rate"`
+	// SuggestedAnchors is ranked saves worth giving a score: spread over the ranking and
+	// well compared, while the type has fewer than suggestAnchorsUntil anchors.
+	SuggestedAnchors []uint `json:"suggested_anchors"`
 }
 
 // SavePair is two save ids in either order, for the skip list of NextComparison.
@@ -91,13 +99,14 @@ func parseType(raw string) (mediatype.Type, error) {
 	return t, nil
 }
 
-// fitted is the model for one type: the eligible saves (model index = slice index) and the live
-// comparisons among them.
+// fitted is the model for one type: the eligible saves (model index = slice index), the live
+// comparisons among them and the manual moves that still hold.
 type fitted struct {
 	entries []Entry
 	index   map[uint]int
 	comps   []MediaComparison
 	cs      []ranking.Comparison
+	moves   []ranking.Move
 	model   ranking.Model
 }
 
@@ -132,6 +141,9 @@ func fitType(ctx context.Context, t mediatype.Type) (*fitted, error) {
 		cs[k] = ranking.Comparison{A: f.index[c.LeftID], B: f.index[c.RightID], Outcome: o}
 	}
 	f.cs = cs
+	if err := f.loadMoves(ctx, ids); err != nil {
+		return nil, err
+	}
 	f.model = ranking.Fit(len(entries), cs)
 	fillEntries(ctx, f.entries)
 	return f, nil
@@ -150,6 +162,16 @@ func recentFirst(a, b Entry) int {
 	return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
 }
 
+// order is the ranked saves, strongest first (ranking.Model.Arrange: saves with an answer, and
+// those moved by hand), and which of them sit where a move put them.
+func (f *fitted) order() ([]int, []bool) {
+	answered := make([]bool, len(f.entries))
+	for _, c := range f.cs {
+		answered[c.A], answered[c.B] = true, true
+	}
+	return f.model.Arrange(f.cs, f.moves, answered)
+}
+
 func (f *fitted) counts() []int {
 	counts := make([]int, len(f.entries))
 	for _, c := range f.cs {
@@ -160,7 +182,7 @@ func (f *fitted) counts() []int {
 }
 
 // GetRanking ranks the caller's completed saves of one type from their comparisons, strongest
-// first (ranking.Model.Order: by score, never against the caller's own answers).
+// first (ranking.Model.Order: by score, never against the caller's own answers or moves).
 func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 	t, err := parseType(rawType)
 	if err != nil {
@@ -170,14 +192,16 @@ func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 	if err != nil {
 		return nil, err
 	}
+	return f.ranking(ctx, t)
+}
+
+func (f *fitted) ranking(ctx context.Context, t mediatype.Type) (*Ranking, error) {
 	counts := f.counts()
-	var order []int
+	order, moved := f.order()
 	unplaced := []Entry{}
-	for _, i := range f.model.Order(f.cs) {
-		if counts[i] > 0 {
-			order = append(order, i)
-		} else {
-			unplaced = append(unplaced, f.entries[i])
+	for i, e := range f.entries {
+		if !slices.Contains(order, i) {
+			unplaced = append(unplaced, e)
 		}
 	}
 	slices.SortStableFunc(unplaced, recentFirst)
@@ -192,15 +216,114 @@ func GetRanking(ctx context.Context, rawType string) (*Ranking, error) {
 			SD:          sds[i],
 			Tier:        tiers[k],
 			Comparisons: counts[i],
+			Moved:       moved[i],
+		}
+	}
+	if anchors := f.anchors(order); len(anchors) > 0 {
+		pooled, err := pooledSlope(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		if scale, ok := ranking.NewScale(anchors, pooled); ok {
+			for k := range items {
+				points, slope := scale.Score(items[k].Score)
+				items[k].Points = &points
+				if items[k].AnchorScore == nil {
+					items[k].PointsSD = slope * items[k].SD
+				}
+			}
 		}
 	}
 	return &Ranking{
-		Type:        t,
-		Items:       items,
-		Unplaced:    unplaced,
-		Comparisons: len(f.comps),
-		TieRate:     f.model.Nu / (2 + f.model.Nu),
+		Type:             t,
+		Items:            items,
+		Unplaced:         unplaced,
+		Comparisons:      len(f.comps),
+		TieRate:          f.model.Nu / (2 + f.model.Nu),
+		SuggestedAnchors: suggestAnchors(items),
 	}, nil
+}
+
+// anchors is the scores the user gave to items in order (ranked ones), at their fitted strengths.
+// A save ranked by a manual move alone is left out: its strength is only the prior.
+func (f *fitted) anchors(order []int) []ranking.Anchor {
+	sds := f.model.SDs()
+	counts := f.counts()
+	var anchors []ranking.Anchor
+	for _, i := range order {
+		if a := f.entries[i].AnchorScore; a != nil && counts[i] > 0 {
+			anchors = append(anchors, ranking.Anchor{Strength: f.model.Mean[i], SD: sds[i], Score: float64(*a)})
+		}
+	}
+	return anchors
+}
+
+// pooledSlope is the score-per-strength slope the other types' anchors measure (those with at
+// least two ranked anchors), for t to fall back on.
+func pooledSlope(ctx context.Context, t mediatype.Type) (float64, error) {
+	var slopes []ranking.TypeSlope
+	var others []mediatype.Type
+	if err := saves(ctx).Where("media_items.type <> ? AND user_media.status = ? AND user_media.anchor_score IS NOT NULL", t, MediaStatusCompleted).
+		Group("media_items.type").Having("COUNT(*) >= 2").Order("media_items.type").
+		Pluck("media_items.type", &others).Error; err != nil {
+		return 0, err
+	}
+	for _, other := range others {
+		f, err := fitType(ctx, other)
+		if err != nil {
+			return 0, err
+		}
+		order, _ := f.order()
+		if s, r, ok := ranking.AnchorSlope(f.anchors(order)); ok {
+			slopes = append(slopes, ranking.TypeSlope{Slope: s, Reliability: r})
+		}
+	}
+	return ranking.PooledSlope(slopes), nil
+}
+
+const suggestAnchorsUntil = 3
+
+// suggestAnchors picks ranked items to score while the type has fewer than suggestAnchorsUntil
+// anchors: for the top, middle and bottom of the ranking that no anchor covers yet, the most
+// compared unanchored item near it. With two or three items that is all of them.
+func suggestAnchors(items []RankedEntry) []uint {
+	n := len(items)
+	anchored := 0
+	for _, it := range items {
+		if it.AnchorScore != nil {
+			anchored++
+		}
+	}
+	if n == 0 || anchored >= suggestAnchorsUntil {
+		return []uint{}
+	}
+	window := n / 6
+	covered := func(pos int) bool {
+		for k := max(pos-window, 0); k <= min(pos+window, n-1); k++ {
+			if items[k].AnchorScore != nil {
+				return true
+			}
+		}
+		return false
+	}
+	picked := map[int]bool{}
+	out := []uint{}
+	for _, pos := range []int{0, (n - 1) / 2, n - 1} {
+		if len(out)+anchored >= suggestAnchorsUntil || covered(pos) {
+			continue
+		}
+		best := -1
+		for k := max(pos-window, 0); k <= min(pos+window, n-1); k++ {
+			if !picked[k] && (best < 0 || items[k].Comparisons > items[best].Comparisons) {
+				best = k
+			}
+		}
+		if best >= 0 {
+			picked[best] = true
+			out = append(out, items[best].ID)
+		}
+	}
+	return out
 }
 
 // NextComparison picks the most informative pair of the caller's completed saves of one type

@@ -44,6 +44,8 @@ export type MediaItem = {
     times_consumed: number;
     /** Rank in your "Want to" list, 1 = next up; null unless status is planned. */
     priority: number | null;
+    /** A 1-10 score you gave to calibrate the type's ranking; null for most saves. */
+    anchor_score: number | null;
     source: string;
     external_id: string;
     /** The shared catalog entry behind this save (several people can save the same one). */
@@ -73,7 +75,7 @@ export type MediaCatalogInput = Partial<
 
 /** Your own fields of a save. Omit to leave unchanged; null clears. Dates are YYYY-MM-DD. */
 export type MediaPersonalInput = Partial<
-    Pick<MediaItem, "status" | "rating" | "review" | "favorite" | "progress" | "times_consumed">
+    Pick<MediaItem, "status" | "rating" | "review" | "favorite" | "progress" | "times_consumed" | "anchor_score">
 > & {
     started_at?: string | null;
     finished_at?: string | null;
@@ -171,22 +173,36 @@ export type MediaPlacement = {
 
 export type ComparisonInput = { left_id: number; right_id: number; outcome: ComparisonOutcome };
 
-/** score is the fitted log-strength (0 = the average item), sd its uncertainty, tier 0 = top. */
+/**
+ * score is the fitted log-strength (0 = the average item), sd its uncertainty, tier 0 = top.
+ * points is the 1-10 score from the type's anchors (null until it has one), points_sd its
+ * uncertainty (0 for an anchor itself).
+ */
 export type RankedMediaItem = MediaItem & {
     rank: number;
     score: number;
     sd: number;
     tier: number;
     comparisons: number;
+    points: number | null;
+    points_sd: number;
+    /** Put where it is by hand rather than by the answers. */
+    moved: boolean;
 };
 
-/** items are ranked (they have an answer); unplaced are completed but not compared yet. */
+/** Put save `id` directly below `above_id` and above `below_id`; null for the top or bottom. */
+export type RankMoveInput = { id: number; above_id: number | null; below_id: number | null };
+
+/** items are ranked (an answer or a move); unplaced are completed but neither yet. */
+
 export type MediaRanking = {
     type: MediaType;
     items: RankedMediaItem[];
     unplaced: MediaItem[];
     comparisons: number;
     tie_rate: number;
+    /** Ranked saves worth giving a score, while the type has fewer than three. */
+    suggested_anchors: number[];
 };
 
 /** An online search: the matches, and the types whose source failed (only when searching every type). */

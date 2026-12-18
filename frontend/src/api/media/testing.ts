@@ -22,6 +22,7 @@ export const mediaItem = (ID: number, over: Partial<MediaItem> = {}): MediaItem 
     finished_at: null,
     times_consumed: 0,
     priority: null,
+    anchor_score: null,
     source: "",
     external_id: "",
     media_item_id: ID,

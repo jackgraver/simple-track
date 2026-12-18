@@ -576,7 +576,7 @@ func seedMedia(tx *gorm.DB, owner uint) error {
 		}
 		saved[r.item.Title] = r.save.ID
 	}
-	// A ranked run of movies; Heat and Everything Everywhere stay unranked, to place.
+	// A ranked run of movies, Everything Everywhere put under Parasite by hand; Heat stays unranked, to place.
 	ranked := []string{"Blade Runner 2049", "Parasite", "Arrival", "No Country for Old Men", "Mad Max: Fury Road", "The Thing"}
 	for k := range len(ranked) - 1 {
 		for _, below := range ranked[k+1 : min(k+3, len(ranked))] {
@@ -586,7 +586,9 @@ func seedMedia(tx *gorm.DB, owner uint) error {
 			}
 		}
 	}
-	return nil
+	parasite := saved["Parasite"]
+	move := mediam.MediaRankMove{Owner: database.Owner{UserID: owner}, MovedID: saved["Everything Everywhere All at Once"], AboveID: &parasite}
+	return tx.Omit(clause.Associations).Create(&move).Error
 }
 
 func seedMoney(tx *gorm.DB, owner uint) error {
