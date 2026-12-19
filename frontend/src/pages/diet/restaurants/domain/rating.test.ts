@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { halfStar, placeLine, ratingNumber, ratingSource } from "./rating";
+
+describe("restaurant rating labels", () => {
+    it("rounds stars to the nearest half", () => {
+        expect(halfStar(4.43)).toBe(4.5);
+        expect(halfStar(4.07)).toBe(4);
+        expect(halfStar(null)).toBeNull();
+        expect(ratingNumber(4.43)).toBe("4.4");
+    });
+
+    it("says where the rating comes from", () => {
+        expect(ratingSource({ rating_override: 3, rated_count: 2 })).toBe("Your rating");
+        expect(ratingSource({ rating_override: null, rated_count: 0 })).toBe("Not rated yet");
+        expect(ratingSource({ rating_override: null, rated_count: 1 })).toBe("From 1 dish");
+        expect(ratingSource({ rating_override: null, rated_count: 3 })).toBe("From 3 dishes");
+    });
+
+    it("joins cuisine and location", () => {
+        expect(placeLine({ cuisine: "Thai", location: "" })).toBe("Thai");
+        expect(placeLine({ cuisine: "Thai", location: "Downtown" })).toBe("Thai · Downtown");
+    });
+});

@@ -1,0 +1,251 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { httpStatus } from "~/api/httpError";
+import { useAddDish, useDeleteDish, useDeleteRestaurant, useUpdateDish, useUpdateRestaurant } from "~/api/restaurants/mutations";
+import { useRestaurant } from "~/api/restaurants/queries";
+import type { Dish, RestaurantStatus } from "~/api/restaurants/types";
+import { dialogManager } from "~/composables/dialog/useDialog";
+import { Pencil, Trash2 } from "lucide-vue-next";
+import {
+    Button,
+    Card,
+    EmptyState,
+    ErrorState,
+    Field,
+    Input,
+    List,
+    ListRow,
+    Menu,
+    type MenuItem,
+    Page,
+    Reveal,
+    Section,
+    SegmentedControl,
+    Skeleton,
+    SkeletonList,
+    Textarea,
+    useDelayedFlag,
+} from "~/shared/ui";
+import StarRating from "./StarRating.vue";
+import { halfStar, placeLine, ratingNumber, ratingSource } from "./domain/rating";
+
+const route = useRoute();
+const router = useRouter();
+const id = computed(() => Number(route.params.id));
+const { data: restaurant, isPending, isPlaceholderData, isError, error, refetch } = useRestaurant(id);
+const showSkeleton = useDelayedFlag(isPending);
+const dishesLoading = useDelayedFlag(isPlaceholderData);
+const notFound = computed(() => isError.value && httpStatus(error.value) === 404);
+
+const update = useUpdateRestaurant();
+const remove = useDeleteRestaurant();
+const addDish = useAddDish();
+const updateDish = useUpdateDish();
+const deleteDish = useDeleteDish();
+
+const statusOptions = [
+    { label: "Want to try", value: "want_to_try" as const },
+    { label: "Tried", value: "tried" as const },
+];
+const status = computed<RestaurantStatus>({
+    get: () => restaurant.value?.status ?? "want_to_try",
+    set: (v) => update.mutate({ id: id.value, payload: { status: v } }),
+});
+const override = computed<number | null>({
+    get: () => restaurant.value?.rating_override ?? null,
+    set: (v) => update.mutate({ id: id.value, payload: { rating_override: v } }),
+});
+
+const editing = ref(false);
+const form = ref({ name: "", cuisine: "", location: "", notes: "" });
+const formTried = ref(false);
+
+function startEdit() {
+    const r = restaurant.value;
+    if (!r) return;
+    form.value = { name: r.name, cuisine: r.cuisine, location: r.location, notes: r.notes };
+    formTried.value = false;
+    editing.value = true;
+}
+
+async function saveEdit() {
+    formTried.value = true;
+    if (!form.value.name.trim()) return;
+    try {
+        await update.mutateAsync({ id: id.value, payload: { ...form.value } });
+        editing.value = false;
+    } catch {
+        // Toasted by the mutation; the form keeps its input.
+    }
+}
+
+const menuItems: MenuItem[] = [
+    { key: "edit", label: "Edit details", icon: Pencil },
+    { key: "delete", label: "Delete restaurant", icon: Trash2, tone: "danger" },
+];
+
+async function onMenu(key: string) {
+    if (key === "edit") return startEdit();
+    const ok = await dialogManager.confirm({
+        title: "Delete restaurant?",
+        tone: "danger",
+        message: "Its dishes and ratings go with it.",
+        confirmText: "Delete",
+        cancelText: "Cancel",
+    });
+    if (!ok) return;
+    try {
+        await remove.mutateAsync(id.value);
+        void router.replace({ name: "diet-restaurants", query: restaurant.value?.status === "want_to_try" ? { tab: "want_to_try" } : {} });
+    } catch {
+        // Toasted by the mutation.
+    }
+}
+
+const newDish = ref("");
+const newRating = ref<number | null>(null);
+
+async function submitDish() {
+    const name = newDish.value.trim();
+    if (!name) return;
+    try {
+        await addDish.mutateAsync({ restaurantId: id.value, payload: { name, rating: newRating.value } });
+        newDish.value = "";
+        newRating.value = null;
+    } catch {
+        // Toasted by the mutation; the input keeps the dish.
+    }
+}
+
+const editingDish = ref<number | null>(null);
+const dishForm = ref<{ name: string; rating: number | null; notes: string }>({ name: "", rating: null, notes: "" });
+
+function openDish(d: Dish) {
+    dishForm.value = { name: d.name, rating: d.rating, notes: d.notes };
+    editingDish.value = d.ID;
+}
+
+async function saveDish(d: Dish) {
+    if (!dishForm.value.name.trim()) return;
+    try {
+        await updateDish.mutateAsync({ restaurantId: id.value, dishId: d.ID, payload: { ...dishForm.value } });
+        editingDish.value = null;
+    } catch {
+        // Toasted by the mutation.
+    }
+}
+
+async function removeDish(d: Dish) {
+    try {
+        await deleteDish.mutateAsync({ restaurantId: id.value, dishId: d.ID });
+        editingDish.value = null;
+    } catch {
+        // Toasted by the mutation.
+    }
+}
+</script>
+
+<template>
+    <Page :title="restaurant?.name ?? 'Restaurant'" class="max-w-3xl pb-10">
+        <template v-if="restaurant && placeLine(restaurant)" #meta>{{ placeLine(restaurant) }}</template>
+        <template v-if="restaurant" #actions>
+            <Menu :items="menuItems" align="end" @select="onMenu" />
+        </template>
+
+        <EmptyState v-if="notFound" title="Restaurant not found" description="It may have been deleted.">
+            <template #action><Button variant="secondary" :to="{ name: 'diet-restaurants' }">All restaurants</Button></template>
+        </EmptyState>
+        <ErrorState v-else-if="isError" :error="error" title="Couldn't load the restaurant" @retry="refetch()" />
+        <Skeleton v-else-if="showSkeleton" class="h-40 w-full" />
+
+        <template v-else-if="restaurant">
+            <Card>
+                <Reveal swap>
+                    <form v-if="editing" key="form" class="flex flex-col gap-4" novalidate @submit.prevent="saveEdit">
+                        <Field label="Name" :error="formTried && !form.name.trim() ? 'Name is required' : undefined">
+                            <Input v-model="form.name" autocomplete="off" autocapitalize="words" />
+                        </Field>
+                        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                            <Field label="Cuisine"><Input v-model="form.cuisine" autocomplete="off" /></Field>
+                            <Field label="Location"><Input v-model="form.location" autocomplete="off" /></Field>
+                        </div>
+                        <Field label="Notes"><Textarea v-model="form.notes" :rows="3" /></Field>
+                        <div class="flex justify-end gap-2">
+                            <Button variant="ghost" @click="editing = false">Cancel</Button>
+                            <Button variant="primary" type="submit" :loading="update.isPending.value">Save</Button>
+                        </div>
+                    </form>
+                    <div v-else key="summary" class="flex flex-col gap-6">
+                        <div class="flex flex-wrap items-end justify-between gap-4">
+                            <div class="flex flex-col gap-1">
+                                <div v-if="restaurant.rating != null" class="flex items-center gap-2">
+                                    <StarRating readonly size="md" :model-value="halfStar(restaurant.rating)" :label="`Rated ${ratingNumber(restaurant.rating)} of 5`" />
+                                    <span class="text-2xl font-semibold text-fg tabular-nums">{{ ratingNumber(restaurant.rating) }}</span>
+                                </div>
+                                <span class="text-sm text-fg-muted">{{ ratingSource(restaurant) }}</span>
+                            </div>
+                            <SegmentedControl v-model="status" :options="statusOptions" label="Status" size="sm" />
+                        </div>
+                        <Field
+                            label="Your rating"
+                            :hint="
+                                restaurant.rating_override == null
+                                    ? 'Empty uses the dishes, best ones counting most.'
+                                    : `The dishes say ${ratingNumber(restaurant.derived_rating) || 'nothing yet'}. Tap your rating again to clear it.`
+                            "
+                        >
+                            <StarRating v-model="override" size="md" label="Your rating" />
+                        </Field>
+                        <p v-if="restaurant.notes" class="m-0 text-sm whitespace-pre-line text-fg-muted">{{ restaurant.notes }}</p>
+                    </div>
+                </Reveal>
+            </Card>
+
+            <Section title="Dishes">
+                <Card padding="none">
+                    <form class="flex flex-col gap-3 border-b border-line p-3 lg:flex-row lg:items-center lg:px-4" novalidate @submit.prevent="submitDish">
+                        <Input v-model="newDish" class="flex-1" aria-label="Dish name" placeholder="Add a dish you had" autocomplete="off" enterkeyhint="done" />
+                        <div class="flex items-center justify-between gap-3">
+                            <StarRating v-model="newRating" size="md" label="New dish rating" />
+                            <Button type="submit" :disabled="!newDish.trim()" :loading="addDish.isPending.value">Add</Button>
+                        </div>
+                    </form>
+                    <SkeletonList v-if="dishesLoading && restaurant.dish_count > 0" :rows="Math.min(restaurant.dish_count, 4)" :leading="false" />
+                    <EmptyState
+                        v-else-if="!isPlaceholderData && !restaurant.dishes.length"
+                        title="No dishes yet"
+                        description="Add what you had and rate it. The restaurant's rating comes from these."
+                    />
+                    <List v-else-if="restaurant.dishes.length">
+                        <template v-for="d in restaurant.dishes" :key="d.ID">
+                            <li v-if="editingDish === d.ID" class="flex flex-col gap-3 px-3 py-3 lg:px-4">
+                                <Field label="Dish"><Input v-model="dishForm.name" autocomplete="off" /></Field>
+                                <Field label="Rating"><StarRating v-model="dishForm.rating" size="md" :label="`${dishForm.name || 'Dish'} rating`" /></Field>
+                                <Field label="Notes"><Textarea v-model="dishForm.notes" :rows="2" /></Field>
+                                <div class="flex flex-wrap justify-between gap-2">
+                                    <Button variant="danger" :loading="deleteDish.isPending.value" @click="removeDish(d)">
+                                        <template #icon-left><Trash2 class="size-4" /></template>
+                                        Delete
+                                    </Button>
+                                    <div class="flex gap-2">
+                                        <Button variant="ghost" @click="editingDish = null">Cancel</Button>
+                                        <Button variant="primary" :loading="updateDish.isPending.value" @click="saveDish(d)">Save</Button>
+                                    </div>
+                                </div>
+                            </li>
+                            <ListRow v-else @click="openDish(d)">
+                                {{ d.name }}
+                                <template v-if="d.notes" #subtitle>{{ d.notes }}</template>
+                                <template #trailing>
+                                    <StarRating v-if="d.rating != null" readonly size="sm" :model-value="d.rating" />
+                                    <span v-else class="text-xs text-fg-muted">Not rated</span>
+                                </template>
+                            </ListRow>
+                        </template>
+                    </List>
+                </Card>
+            </Section>
+        </template>
+    </Page>
+</template>
