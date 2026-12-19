@@ -133,9 +133,13 @@ ships with every release, `deploy.agent_spec`) names it with `pre_swap.service: 
 PR as the code; the copies in the VPS agent config only apply to releases from before the spec.
 
 - **HTTP server** (`cmd/server/serve.go`): read-header 5 s, read 30 s, write 45 s, idle 120 s.
-  On SIGTERM it stops accepting connections, lets in-flight requests finish for up to 25 s,
-  then closes the DB pool. `stop_grace_period: 30s` on the backend service gives it that time
-  (Docker's default is 10 s).
+  On SIGTERM it first waits `SHUTDOWN_DRAIN_SEC` (default 0, at most 15) with `/health` answering
+  503 and keep-alives off, still serving requests, so a load balancer in front of several nodes
+  stops sending it traffic before connections are refused. Set it above the balancer's
+  health-check interval (`dev/cluster` uses 5 s with Caddy checking every 2 s); with one node it
+  only delays the stop. Then it stops accepting connections, lets in-flight requests finish for
+  the rest of 25 s, and closes the DB pool. `stop_grace_period: 30s` on the backend service gives
+  it that time (Docker's default is 10 s).
 - **Hardening middleware** (`cmd/server/hardening.go`, first in the chain): every response gets
   `Cache-Control: no-store`; request bodies are capped at 1 MiB, with larger limits per route
   in `bodyLimits` (5 MiB for the Renpho weight import, which also caps rows). Over the limit:

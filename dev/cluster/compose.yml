@@ -14,6 +14,7 @@ x-backend: &backend
         AUTH_COOKIE_SAMESITE: lax
         AUTH_COOKIE_SECURE: "true"
         TRUSTED_PROXIES: 10.89.0.10
+        SHUTDOWN_DRAIN_SEC: ${SHUTDOWN_DRAIN_SEC:-5}
     depends_on:
         migrate:
             condition: service_completed_successfully
