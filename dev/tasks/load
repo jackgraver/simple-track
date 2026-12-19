@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Run a k6 load test against this checkout's dev backend (args: scenario, then k6 run flags; see loadtest/README.md)"
+set -euo pipefail
+scenario=${1:-smoke}
+shift || true
+export BASE_URL=${BASE_URL:-$DEV_BACKEND_URL}
+exec k6 run -e UPSTREAMS= "$@" "loadtest/$scenario.js"
