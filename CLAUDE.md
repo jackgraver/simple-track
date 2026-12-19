@@ -52,6 +52,9 @@ Never run bare `./bin/dev` (it opens an interactive TUI). Use the background com
 - **e2e:** `./bin/dev e2e` (args go to `playwright test`, e.g. `--grep @smoke` or `tests/gym`). It is
   self-contained (own Postgres container, DBs and backends), so it doesn't need `dev start`. How to
   run, write and debug specs: `e2e/README.md`.
+- **Load tests:** `./bin/dev load [scenario]` runs a k6 script from `loadtest/` against this checkout's
+  backend; the same scripts and `dev/cluster/rolling-restart.sh` run against the two-node cluster lab
+  (`loadtest/README.md`).
 - **Phone (home LAN):** when asked to make a checkout phone accessible / show it on the phone, run
   `./bin/dev phone` from that checkout and give the user the `phone` URL it prints. It starts the
   stack if needed and points a shared proxy at it: `http://<host>.local:2999` (`DEV_PHONE_PORT`)
