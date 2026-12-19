@@ -1,10 +1,10 @@
 package models
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"strconv"
+
+	"be-simpletracker/internal/api/optional"
 )
 
 type PlateMode string
@@ -63,25 +63,6 @@ func ValidateExerciseWeights(baseWeight, weightStep *float32) error {
 	return nil
 }
 
-// Optional is a JSON field that tells "absent" (Set false) from "null" (Set true, Value nil), for
-// requests where null clears a value and a missing field leaves it alone.
-type Optional[T any] struct {
-	Set   bool
-	Value *T
-}
+type Optional[T any] = optional.Field[T]
 
-func Some[T any](v T) Optional[T] { return Optional[T]{Set: true, Value: &v} }
-
-func (o *Optional[T]) UnmarshalJSON(data []byte) error {
-	o.Set = true
-	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
-		o.Value = nil
-		return nil
-	}
-	var v T
-	if err := json.Unmarshal(data, &v); err != nil {
-		return err
-	}
-	o.Value = &v
-	return nil
-}
+func Some[T any](v T) Optional[T] { return optional.Some(v) }

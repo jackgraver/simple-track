@@ -2,6 +2,8 @@ DELETE  /diet/foods/:id                                              diet
 DELETE  /diet/meals/meal/logged                                      diet
 DELETE  /diet/meals/planned                                          diet
 DELETE  /diet/meals/saved-meal/:id                                   diet
+DELETE  /diet/restaurants/:id                                        diet
+DELETE  /diet/restaurants/:id/dishes/:dishId                         diet
 DELETE  /media/:id                                                   media
 DELETE  /media/catalog/:id                                           media
 DELETE  /media/comparisons/:id                                       media
@@ -44,6 +46,8 @@ GET     /diet/meals/meal/all                                         diet
 GET     /diet/meals/saved-meal/:id                                   diet
 GET     /diet/meals/saved-meal/all                                   diet
 GET     /diet/plans/plan/all                                         diet
+GET     /diet/restaurants                                            diet
+GET     /diet/restaurants/:id                                        diet
 GET     /media                                                       media
 GET     /media/:id                                                   media
 GET     /media/catalog                                               media
@@ -90,6 +94,8 @@ GET     /workout/logs/today                                          core
 GET     /workout/plans/all                                           core
 GET     /workout/programs                                            core
 PATCH   /auth/me                                                     core
+PATCH   /diet/restaurants/:id                                        diet
+PATCH   /diet/restaurants/:id/dishes/:dishId                         diet
 PATCH   /media/:id                                                   media
 PATCH   /media/catalog/:id                                           media
 PATCH   /media/comparisons/:id                                       media
@@ -127,6 +133,8 @@ POST    /diet/meals/planned/reorder                                  diet
 POST    /diet/meals/planned/skip                                     diet
 POST    /diet/meals/quick-log                                        diet
 POST    /diet/meals/saved-meal/new                                   diet
+POST    /diet/restaurants                                            diet
+POST    /diet/restaurants/:id/dishes                                 diet
 POST    /media                                                       media
 POST    /media/catalog/:id/save                                      media
 POST    /media/comparisons                                           media
@@ -167,6 +175,7 @@ PUT     /diet/foods/:id                                              diet
 PUT     /diet/meals/planned/:id                                      diet
 PUT     /diet/meals/saved-meal/:id                                   diet
 PUT     /diet/plans/plan/:id                                         diet
+PUT     /diet/restaurants/want-to-try/order                          diet
 PUT     /media/planned/order                                         media
 PUT     /money/accounts/:id                                          finances
 PUT     /money/accounts/:id/balances                                 finances
