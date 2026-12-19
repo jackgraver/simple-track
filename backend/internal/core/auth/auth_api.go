@@ -13,10 +13,11 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 	group := router.Group("/")
 	registerEnabled := !env.IsProduction() && env.StringOr("REGISTER_ENABLED", "false") == "true"
 	service := NewAuthService(GenerateToken)
-	loginProtection := NewLoginProtection(LoginProtectionConfigFromEnv(), nil)
+	secret := []byte(env.OptionalString("JWT_SECRET"))
+	loginProtection := NewLoginProtection(LoginProtectionConfigFromEnv(), newPostgresLimiterStore("login", secret), nil)
 	// Setup links and password changes have their own limiter, so their attempts never use up a
 	// source's sign-in budget (family members share one home IP).
-	accountProtection := NewLoginProtection(LoginProtectionConfigFromEnv(), nil)
+	accountProtection := NewLoginProtection(LoginProtectionConfigFromEnv(), newPostgresLimiterStore("account", secret), nil)
 	cookie := CookieConfig{
 		Name:     AuthTokenCookieName,
 		MaxAge:   CookieMaxAgeSeconds(),
