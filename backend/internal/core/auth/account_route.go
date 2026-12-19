@@ -8,6 +8,7 @@ import (
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -189,7 +190,11 @@ func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, pr
 	}
 	clientIP := c.ClientIP()
 	key := setupProtectionKey
-	decision := protection.Allow(clientIP, key)
+	decision, err := protection.Allow(c.Request.Context(), clientIP, key)
+	if err != nil {
+		apierr.Internal(c, err)
+		return
+	}
 	if !decision.Allowed {
 		if decision.LogRejection {
 			RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: "setup_link:" + decision.Reason})
@@ -205,7 +210,7 @@ func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, pr
 		respondAccountError(c, err)
 		return
 	}
-	protection.RecordSuccess(clientIP, key)
+	recordSuccess(c, protection, clientIP, key)
 	setAuthCookie(c, cookie, result.Token)
 	c.JSON(http.StatusOK, newAuthResponse(result.User))
 }
@@ -219,6 +224,14 @@ func waitBackoff(c *gin.Context, protection *LoginProtection, decision LoginDeci
 		return false
 	}
 	return true
+}
+
+// recordSuccess resets the source's limiter state after a success. Its failure is logged only:
+// the change itself has gone through.
+func recordSuccess(c *gin.Context, protection *LoginProtection, clientIP, key string) {
+	if err := protection.RecordSuccess(c.Request.Context(), clientIP, key); err != nil {
+		logx.From(c).Error("login limiter failed", "event", "auth.login_limiter_failed", "err", err)
+	}
 }
 
 type changePasswordRequest struct {
@@ -240,7 +253,11 @@ func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, p
 		return
 	}
 	key := "password-change:" + strconv.FormatUint(uint64(actor.UserID), 10)
-	decision := protection.Allow(actor.ClientIP, key)
+	decision, err := protection.Allow(c.Request.Context(), actor.ClientIP, key)
+	if err != nil {
+		apierr.Internal(c, err)
+		return
+	}
 	if !decision.Allowed {
 		if decision.LogRejection {
 			RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, UserID: &actor.UserID, ClientIP: actor.ClientIP, Detail: "password_change:" + decision.Reason})
@@ -256,7 +273,7 @@ func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, p
 		respondAccountError(c, err)
 		return
 	}
-	protection.RecordSuccess(actor.ClientIP, key)
+	recordSuccess(c, protection, actor.ClientIP, key)
 	setAuthCookie(c, cookie, result.Token)
 	c.JSON(http.StatusOK, gin.H{"user": result.User})
 }

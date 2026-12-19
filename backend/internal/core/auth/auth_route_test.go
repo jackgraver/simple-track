@@ -40,7 +40,7 @@ func setupLoginRouteTest(t *testing.T, config LoginProtectionConfig) (*gin.Engin
 
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	protection := NewLoginProtection(config, logger)
+	protection := NewLoginProtection(config, newMemoryLimiterStore(), logger)
 	cookie := CookieConfig{
 		Name:     "auth_token",
 		MaxAge:   3600,

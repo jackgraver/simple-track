@@ -2,28 +2,23 @@ package auth
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/netip"
-	"sort"
+	"slices"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/env"
 )
-
-// maxLoginRateEntries caps the limiter's memory (roughly 150 bytes per entry). When full, the
-// lowest-count, oldest entries go first (makeRoom).
-const maxLoginRateEntries = 100000
 
 // A source (IPv4 address or IPv6 /64) that signed in to a username is trusted for that
 // username for trustedSourceFor: it skips the username-wide backoff queue, so a distributed
 // attack on the username can't keep its owner out from their usual networks. It still has
-// the per-IP and per-(ip, username) limits. At most maxTrustedSources are remembered.
-const (
-	trustedSourceFor  = 30 * 24 * time.Hour
-	maxTrustedSources = 1000
-)
+// the per-IP and per-(ip, username) limits.
+const trustedSourceFor = 30 * 24 * time.Hour
 
 // Username-wide pressure (all sources combined) doesn't hard-block a username for a window.
 // Once a username has seen 2*MaxPerUsername attempts in a window, each further attempt gets a
@@ -38,6 +33,8 @@ const (
 	usernameDelayMax  = 5 * time.Second
 	usernameQueueMax  = 2 * usernameDelayMax // worst wait stays well under the server's write timeout
 )
+
+const limiterCleanupEvery = time.Minute
 
 type LoginProtectionConfig struct {
 	Window                  time.Duration
@@ -69,36 +66,17 @@ type LoginDecision struct {
 	Delay time.Duration
 }
 
-type loginRateWindow struct {
-	Count           int
-	ResetAt         time.Time
-	RejectionLogged bool
-	// NextAt is the end of the last reserved backoff slot (username-wide counters only).
-	NextAt time.Time
-}
-
-type credentialSprayWindow struct {
-	Usernames       map[string]struct{}
-	ResetAt         time.Time
-	BlockedUntil    time.Time
-	RejectionLogged bool
-}
-
+// LoginProtection decides whether a sign-in attempt may check a password. Its state lives in a
+// limiterStore; in production that is Postgres, so every backend node enforces the same limits.
 type LoginProtection struct {
-	mu                  sync.Mutex
-	config              LoginProtectionConfig
-	entries             map[string]*loginRateWindow
-	sprays              map[string]*credentialSprayWindow
-	logger              *slog.Logger
-	now                 func() time.Time
-	sleep               func(ctx context.Context, d time.Duration)
-	maxEntries          int
-	trusted             map[string]time.Time // pair key -> trusted until
-	lastCleanup         time.Time
-	lastCapacityWarning time.Time
+	config      LoginProtectionConfig
+	store       limiterStore
+	logger      *slog.Logger
+	sleep       func(ctx context.Context, d time.Duration)
+	lastCleanup atomic.Int64 // unix nanoseconds, this node's clock
 }
 
-func NewLoginProtection(config LoginProtectionConfig, logger *slog.Logger) *LoginProtection {
+func NewLoginProtection(config LoginProtectionConfig, store limiterStore, logger *slog.Logger) *LoginProtection {
 	if config.Window <= 0 {
 		config.Window = 15 * time.Minute
 	}
@@ -121,12 +99,9 @@ func NewLoginProtection(config LoginProtectionConfig, logger *slog.Logger) *Logi
 		logger = slog.Default()
 	}
 	return &LoginProtection{
-		config:  config,
-		entries: make(map[string]*loginRateWindow),
-		sprays:  make(map[string]*credentialSprayWindow),
-		trusted: make(map[string]time.Time),
-		logger:  logger,
-		now:     time.Now,
+		config: config,
+		store:  store,
+		logger: logger,
 		sleep: func(ctx context.Context, d time.Duration) {
 			t := time.NewTimer(d)
 			defer t.Stop()
@@ -135,7 +110,6 @@ func NewLoginProtection(config LoginProtectionConfig, logger *slog.Logger) *Logi
 			case <-ctx.Done():
 			}
 		},
-		maxEntries: maxLoginRateEntries,
 	}
 }
 
@@ -146,19 +120,42 @@ func (p *LoginProtection) Wait(ctx context.Context, d time.Duration) {
 	}
 }
 
-func (p *LoginProtection) Allow(clientIP, username string) LoginDecision {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+// loginKeys are the store keys one attempt touches, and the member a spray window records.
+type loginKeys struct {
+	ip, pair, username, spray, trusted, member string
+}
 
-	now := p.now()
-	p.cleanupExpired(now)
+func (p *LoginProtection) keys(clientIP, username string) loginKeys {
 	ip := loginClientKey(clientIP)
 	user := normalizeLoginKey(username)
-	ipKey := "ip:" + ip
-	pairKey := "pair:" + ip + "|" + user
-	usernameKey := "username:" + user
+	id := p.store.id
+	return loginKeys{
+		ip:       id("ip:" + ip),
+		pair:     id("pair:" + ip + "|" + user),
+		username: id("username:" + user),
+		spray:    id("spray:" + ip),
+		trusted:  id("trusted:" + ip + "|" + user),
+		member:   id("member:" + user),
+	}
+}
 
-	if spray, ok := p.sprays[ipKey]; ok && now.Before(spray.BlockedUntil) {
+// Allow decides an attempt and counts it. An error means the limiter's state couldn't be read
+// or saved; the caller must not check the password then.
+func (p *LoginProtection) Allow(ctx context.Context, clientIP, username string) (LoginDecision, error) {
+	k := p.keys(clientIP, username)
+	var d LoginDecision
+	err := p.store.update(ctx, []string{k.ip, k.pair, k.username, k.spray, k.trusted}, func(now time.Time, rows map[string]*limiterRow) {
+		d = p.allow(now, rows[k.ip], rows[k.pair], rows[k.username], rows[k.spray], rows[k.trusted])
+	})
+	if err != nil {
+		return LoginDecision{}, fmt.Errorf("login limiter: %w", err)
+	}
+	p.maybeCleanup(ctx)
+	return d, nil
+}
+
+func (p *LoginProtection) allow(now time.Time, ip, pair, user, spray, trusted *limiterRow) LoginDecision {
+	if now.Before(spray.BlockedUntil) {
 		logRejection := !spray.RejectionLogged
 		spray.RejectionLogged = true
 		return LoginDecision{
@@ -171,12 +168,12 @@ func (p *LoginProtection) Allow(clientIP, username string) LoginDecision {
 
 	// Strict limits: per source IP, and per (source IP, username). The username-wide counter
 	// is deliberately not a block, so one source can't lock a username for everyone.
-	ipBlocked, ipRetry, ipLog := p.isBlocked(ipKey, p.config.MaxPerIP, now)
-	pairBlocked, pairRetry, pairLog := p.isBlocked(pairKey, p.config.MaxPerUsername, now)
+	ipBlocked, ipRetry, ipLog := isBlocked(ip, p.config.MaxPerIP, now)
+	pairBlocked, pairRetry, pairLog := isBlocked(pair, p.config.MaxPerUsername, now)
 	if ipBlocked || pairBlocked {
 		return LoginDecision{
 			Allowed:      false,
-			RetryAfter:   maxDuration(ipRetry, pairRetry),
+			RetryAfter:   max(ipRetry, pairRetry),
 			LogRejection: ipLog || pairLog,
 			Reason:       "rate_limit",
 		}
@@ -184,18 +181,17 @@ func (p *LoginProtection) Allow(clientIP, username string) LoginDecision {
 
 	// Username-wide backoff: reserve the next slot, or reject if the queue is too long. A
 	// trusted source skips the queue (its attempt is still counted).
-	trusted := now.Before(p.trusted[pairKey])
+	isTrusted := now.Before(trusted.ResetAt)
 	attempt := 1
 	start := now
-	if entry, ok := p.entries[usernameKey]; ok && now.Before(entry.ResetAt) && !trusted {
-		attempt = entry.Count + 1
-		if entry.NextAt.After(start) {
-			start = entry.NextAt
+	if now.Before(user.ResetAt) && !isTrusted {
+		attempt = user.Count + 1
+		if user.NextAt.After(start) {
+			start = user.NextAt
 		}
-		step := p.usernameStep(attempt)
-		if step > 0 && start.Sub(now) > usernameQueueMax {
-			logRejection := !entry.RejectionLogged
-			entry.RejectionLogged = true
+		if p.usernameStep(attempt) > 0 && start.Sub(now) > usernameQueueMax {
+			logRejection := !user.RejectionLogged
+			user.RejectionLogged = true
 			return LoginDecision{
 				Allowed:      false,
 				RetryAfter:   start.Sub(now),
@@ -205,17 +201,15 @@ func (p *LoginProtection) Allow(clientIP, username string) LoginDecision {
 		}
 	}
 
-	p.makeRoom(now, []string{ipKey, pairKey, usernameKey})
-	p.increment(ipKey, now)
-	p.increment(pairKey, now)
-	p.increment(usernameKey, now)
+	p.increment(ip, now)
+	p.increment(pair, now)
+	p.increment(user, now)
 	step := p.usernameStep(attempt)
-	if step == 0 || trusted {
+	if step == 0 || isTrusted {
 		return LoginDecision{Allowed: true}
 	}
-	entry := p.entries[usernameKey]
-	entry.NextAt = start.Add(step)
-	return LoginDecision{Allowed: true, Delay: entry.NextAt.Sub(now)}
+	user.NextAt = start.Add(step)
+	return LoginDecision{Allowed: true, Delay: user.NextAt.Sub(now)}
 }
 
 // usernameStep is the backoff step for the attempt-th attempt on a username in a window.
@@ -233,97 +227,23 @@ func (p *LoginProtection) usernameStep(attempt int) time.Duration {
 	return d
 }
 
-// limitFor is the count at which an entry starts to matter (block or backoff), by key kind.
-func (p *LoginProtection) limitFor(key string) int {
-	switch {
-	case strings.HasPrefix(key, "ip:"):
-		return p.config.MaxPerIP
-	case strings.HasPrefix(key, "pair:"):
-		return p.config.MaxPerUsername
-	default:
-		return 2 * p.config.MaxPerUsername
-	}
-}
-
-// makeRoom evicts the oldest entries (earliest reset time) when adding the given new keys
-// would exceed the cap, instead of rejecting logins. It frees ~10% extra to amortize the sort.
-// Entries that are blocking or backing off, and active spray blocks, go last, so flooding the
-// limiter with fresh keys can't wipe an attacker's own blocks.
-func (p *LoginProtection) makeRoom(now time.Time, keys []string) {
-	newCount := 0
-	for _, k := range keys {
-		if _, ok := p.entries[k]; !ok {
-			newCount++
-		}
-	}
-	if len(p.entries)+len(p.sprays)+newCount <= p.maxEntries {
-		return
-	}
-	target := p.maxEntries - p.maxEntries/10 - newCount
-	if target < 0 {
-		target = 0
-	}
-	type aged struct {
-		key   string
-		at    time.Time
-		count int  // attempts (entries) or distinct usernames (sprays): low counts go first
-		keep  bool // blocking/backing off: evicted only after every other entry
-		spray bool
-	}
-	current := make(map[string]bool, len(keys))
-	for _, k := range keys {
-		current[k] = true // never evict what this request is about to update
-	}
-	all := make([]aged, 0, len(p.entries)+len(p.sprays))
-	for k, e := range p.entries {
-		if current[k] {
-			continue
-		}
-		live := now.Before(e.ResetAt)
-		all = append(all, aged{k, e.ResetAt, e.Count, live && e.Count >= p.limitFor(k), false})
-	}
-	for k, sp := range p.sprays {
-		if current[k] {
-			continue
-		}
-		all = append(all, aged{k, sp.ResetAt, len(sp.Usernames), now.Before(sp.BlockedUntil), true})
-	}
-	sort.Slice(all, func(i, j int) bool {
-		if all[i].keep != all[j].keep {
-			return !all[i].keep
-		}
-		if all[i].count != all[j].count {
-			return all[i].count < all[j].count
-		}
-		return all[i].at.Before(all[j].at)
+// RecordFailure adds a wrong password to its source's credential-spray window, and blocks the
+// source once it has tried MaxDistinctUsernames usernames in that window.
+func (p *LoginProtection) RecordFailure(ctx context.Context, clientIP, username string) (LoginDecision, error) {
+	k := p.keys(clientIP, username)
+	var d LoginDecision
+	err := p.store.update(ctx, []string{k.spray}, func(now time.Time, rows map[string]*limiterRow) {
+		d = p.recordFailure(now, rows[k.spray], k.member)
 	})
-	for i := 0; i < len(all) && len(p.entries)+len(p.sprays) > target; i++ {
-		if all[i].spray {
-			delete(p.sprays, all[i].key)
-		} else {
-			delete(p.entries, all[i].key)
-		}
+	if err != nil {
+		return LoginDecision{}, fmt.Errorf("login limiter: %w", err)
 	}
-	if now.Sub(p.lastCapacityWarning) >= time.Minute {
-		p.lastCapacityWarning = now
-		p.logger.Warn("login limiter full, evicted oldest entries", slog.String("event", "auth.login_limiter"))
-	}
+	return d, nil
 }
 
-func (p *LoginProtection) RecordFailure(clientIP, username string) LoginDecision {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	now := p.now()
-	ipKey := "ip:" + loginClientKey(clientIP)
-	usernameKey := normalizeLoginKey(username)
-	spray, ok := p.sprays[ipKey]
-	if !ok || (!now.Before(spray.ResetAt) && !now.Before(spray.BlockedUntil)) {
-		spray = &credentialSprayWindow{
-			Usernames: make(map[string]struct{}),
-			ResetAt:   now.Add(p.config.SprayWindow),
-		}
-		p.sprays[ipKey] = spray
+func (p *LoginProtection) recordFailure(now time.Time, spray *limiterRow, member string) LoginDecision {
+	if !now.Before(spray.ResetAt) && !now.Before(spray.BlockedUntil) {
+		*spray = limiterRow{ResetAt: now.Add(p.config.SprayWindow)}
 	}
 	if now.Before(spray.BlockedUntil) {
 		return LoginDecision{
@@ -332,8 +252,10 @@ func (p *LoginProtection) RecordFailure(clientIP, username string) LoginDecision
 			Reason:     "credential_spray",
 		}
 	}
-	spray.Usernames[usernameKey] = struct{}{}
-	if len(spray.Usernames) >= p.config.MaxDistinctUsernames {
+	if !slices.Contains(spray.Members, member) {
+		spray.Members = append(spray.Members, member)
+	}
+	if len(spray.Members) >= p.config.MaxDistinctUsernames {
 		spray.BlockedUntil = now.Add(p.config.CredentialSprayBlockFor)
 		spray.RejectionLogged = true
 		return LoginDecision{
@@ -346,29 +268,33 @@ func (p *LoginProtection) RecordFailure(clientIP, username string) LoginDecision
 	return LoginDecision{Allowed: true}
 }
 
-func (p *LoginProtection) RecordSuccess(clientIP, username string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	usernameKey := normalizeLoginKey(username)
-	ip := loginClientKey(clientIP)
-	pairKey := "pair:" + ip + "|" + usernameKey
-	// Only this source's state is reset. The username-wide counter runs out with its window,
-	// so one successful login doesn't give a distributed attack a fresh, undelayed budget.
-	delete(p.entries, pairKey)
-	if spray, ok := p.sprays["ip:"+ip]; ok {
-		delete(spray.Usernames, usernameKey)
+// RecordSuccess resets only this source's state and trusts it for the username. The
+// username-wide counter runs out with its window, so one successful login doesn't give a
+// distributed attack a fresh, undelayed budget.
+func (p *LoginProtection) RecordSuccess(ctx context.Context, clientIP, username string) error {
+	k := p.keys(clientIP, username)
+	err := p.store.update(ctx, []string{k.pair, k.spray, k.trusted}, func(now time.Time, rows map[string]*limiterRow) {
+		*rows[k.pair] = limiterRow{}
+		spray := rows[k.spray]
+		spray.Members = slices.DeleteFunc(spray.Members, func(m string) bool { return m == k.member })
+		rows[k.trusted].ResetAt = now.Add(trustedSourceFor)
+	})
+	if err != nil {
+		return fmt.Errorf("login limiter: %w", err)
 	}
-	now := p.now()
-	if _, ok := p.trusted[pairKey]; !ok && len(p.trusted) >= maxTrustedSources {
-		oldestKey, oldest := "", time.Time{}
-		for k, until := range p.trusted {
-			if oldestKey == "" || until.Before(oldest) {
-				oldestKey, oldest = k, until
-			}
-		}
-		delete(p.trusted, oldestKey)
+	return nil
+}
+
+// Several nodes cleaning up at once is harmless.
+func (p *LoginProtection) maybeCleanup(ctx context.Context) {
+	now := clock.Now().UnixNano()
+	last := p.lastCleanup.Load()
+	if now-last < int64(limiterCleanupEvery) || !p.lastCleanup.CompareAndSwap(last, now) {
+		return
 	}
-	p.trusted[pairKey] = now.Add(trustedSourceFor)
+	if err := p.store.cleanup(ctx); err != nil {
+		p.logger.Warn("login limiter cleanup failed", slog.String("event", "auth.login_limiter_cleanup"), slog.Any("err", err))
+	}
 }
 
 // LogAttempt records a login attempt. knownUser says whether username exists in users; an
@@ -396,49 +322,21 @@ func (p *LoginProtection) LogAttempt(ctx context.Context, outcome, clientIP, use
 	)
 }
 
-func (p *LoginProtection) cleanupExpired(now time.Time) {
-	if len(p.entries)+len(p.sprays) < p.maxEntries && !p.lastCleanup.IsZero() && now.Sub(p.lastCleanup) < time.Minute {
-		return
-	}
-	for key, entry := range p.entries {
-		if !now.Before(entry.ResetAt) {
-			delete(p.entries, key)
-		}
-	}
-	for key, spray := range p.sprays {
-		blockExpired := spray.BlockedUntil.IsZero() || !now.Before(spray.BlockedUntil)
-		if blockExpired && !now.Before(spray.ResetAt) {
-			delete(p.sprays, key)
-		}
-	}
-	for key, until := range p.trusted {
-		if !now.Before(until) {
-			delete(p.trusted, key)
-		}
-	}
-	p.lastCleanup = now
-}
-
-func (p *LoginProtection) isBlocked(key string, limit int, now time.Time) (bool, time.Duration, bool) {
-	entry, ok := p.entries[key]
-	if !ok || !now.Before(entry.ResetAt) || entry.Count < limit {
+func isBlocked(r *limiterRow, limit int, now time.Time) (bool, time.Duration, bool) {
+	if !now.Before(r.ResetAt) || r.Count < limit {
 		return false, 0, false
 	}
-	logRejection := !entry.RejectionLogged
-	entry.RejectionLogged = true
-	return true, entry.ResetAt.Sub(now), logRejection
+	logRejection := !r.RejectionLogged
+	r.RejectionLogged = true
+	return true, r.ResetAt.Sub(now), logRejection
 }
 
-func (p *LoginProtection) increment(key string, now time.Time) {
-	entry, ok := p.entries[key]
-	if !ok || !now.Before(entry.ResetAt) {
-		p.entries[key] = &loginRateWindow{
-			Count:   1,
-			ResetAt: now.Add(p.config.Window),
-		}
+func (p *LoginProtection) increment(r *limiterRow, now time.Time) {
+	if !now.Before(r.ResetAt) {
+		*r = limiterRow{Count: 1, ResetAt: now.Add(p.config.Window)}
 		return
 	}
-	entry.Count++
+	r.Count++
 }
 
 func normalizeLoginKey(value string) string {
@@ -466,11 +364,4 @@ func loginClientKey(clientIP string) string {
 		return prefix.String()
 	}
 	return addr.String()
-}
-
-func maxDuration(a, b time.Duration) time.Duration {
-	if a > b {
-		return a
-	}
-	return b
 }

@@ -280,7 +280,7 @@ CREATE POLICY owner ON water_logs
 - **RLS doesn't apply to the table owner or superusers.** The server connects as a separate
   login role (`simpletrack_app`: no ownership, no `BYPASSRLS`, only DML grants). Migrations,
   devseed, e2eseed and devuser keep the owner role; seeds set `user_id` explicitly.
-- A test fails if any table in `public` (except `schema_migrations` and `users`) lacks RLS.
+- A test fails if any table in `public` (except `schema_migrations`, `users` and `login_limiter`) lacks RLS.
 - Cross-user tests must run on Postgres (`TEST_DATABASE_URL`, as `dev test` sets it), since
   SQLite has no RLS.
 
@@ -298,7 +298,15 @@ CREATE POLICY owner ON water_logs
 - `user_setup_tokens(user_id, token_hash, purpose, expires_at, used_at)`. Store only a hash;
   single use; creating a new link revokes older unused ones.
 - A user with no password can't log in. Login protection (`login_protection.go`) also covers
-  the setup endpoint.
+  the setup endpoint and password changes, on a separate budget (scope `account`).
+- Login protection keeps its counters, spray windows and trusted sources in `login_limiter`
+  (`limiter_store.go`), so every backend node enforces one budget and a restart keeps it. Each
+  check is one short transaction of its own (`database.Separate`, so a rejected attempt's
+  rollback can't undo the count) that locks the rows it touches with `SELECT ... FOR UPDATE` and
+  takes the time from Postgres, so nodes with drifting clocks agree. Rows are keyed by an HMAC of
+  the address and username (key derived from `JWT_SECRET`; rotating it resets the limits). Each
+  node deletes expired rows once a minute. If the table can't be reached, sign-in fails with a 500
+  rather than skipping the limits.
 - Passkeys (WebAuthn) are a later add-on; the setup link becomes how a first passkey is registered.
 
 ### Feature toggles
