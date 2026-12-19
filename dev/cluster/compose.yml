@@ -1,0 +1,110 @@
+name: st-cluster
+
+x-backend: &backend
+    build: ../../backend
+    image: st-cluster/backend
+    environment:
+        APP_ENV: production
+        LISTEN_ADDR: 0.0.0.0:8080
+        TZ: America/Edmonton
+        DATABASE_URL_PRODUCTION: postgresql://simpletrack_app:app@postgres:5432/simpletracker?sslmode=disable
+        DATABASE_ALLOW_INSECURE: "true"
+        JWT_SECRET: cluster-lab-shared-secret-every-node-must-match-0123456789
+        CORS_ORIGINS: https://localhost:8443
+        AUTH_COOKIE_SAMESITE: lax
+        AUTH_COOKIE_SECURE: "true"
+        TRUSTED_PROXIES: 10.89.0.10
+    depends_on:
+        migrate:
+            condition: service_completed_successfully
+    networks: [cluster]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+        test: [CMD-SHELL, wget -qO- http://127.0.0.1:8080/health >/dev/null || exit 1]
+        interval: 5s
+        timeout: 3s
+        retries: 5
+        start_period: 5s
+
+services:
+    postgres:
+        image: postgres:16-alpine
+        environment:
+            POSTGRES_DB: simpletracker
+            POSTGRES_USER: owner
+            POSTGRES_PASSWORD: owner
+        volumes:
+            - pg_data:/var/lib/postgresql/data
+        networks: [cluster]
+        healthcheck:
+            test: [CMD-SHELL, pg_isready -U owner -d simpletracker]
+            interval: 2s
+            timeout: 3s
+            retries: 15
+
+    migrate:
+        image: st-cluster/backend
+        build: ../../backend
+        command: [/app/migrate, up]
+        environment:
+            APP_ENV: production
+            DATABASE_URL_PRODUCTION: postgresql://simpletrack_app:app@postgres:5432/simpletracker?sslmode=disable
+            DATABASE_OWNER_URL: postgresql://owner:owner@postgres:5432/simpletracker?sslmode=disable
+            DATABASE_ALLOW_INSECURE: "true"
+        depends_on:
+            postgres:
+                condition: service_healthy
+        networks: [cluster]
+
+    seed:
+        image: golang:1.26-alpine
+        working_dir: /src
+        command: [sh, -c, "go run ./cmd/devuser && go run ./cmd/devseed"]
+        environment:
+            APP_ENV: development
+            GOFLAGS: -buildvcs=false
+            DATABASE_URL: postgresql://simpletrack_app:app@postgres:5432/simpletracker?sslmode=disable
+            DATABASE_OWNER_URL: postgresql://owner:owner@postgres:5432/simpletracker?sslmode=disable
+        volumes:
+            - ../../backend:/src:ro,z
+            - go_cache:/root/.cache/go-build
+            - go_mod:/go/pkg/mod
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+        networks: [cluster]
+
+    backend-1:
+        <<: *backend
+    backend-2:
+        <<: *backend
+
+    frontend:
+        build: ../../frontend
+        image: st-cluster/frontend
+        networks: [cluster]
+
+    caddy:
+        image: caddy:2-alpine
+        ports:
+            - "127.0.0.1:8443:8443"
+        volumes:
+            - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
+            - caddy_data:/data
+        depends_on: [frontend, backend-1, backend-2]
+        networks:
+            cluster:
+                ipv4_address: 10.89.0.10
+
+networks:
+    cluster:
+        ipam:
+            config:
+                - subnet: 10.89.0.0/24
+
+volumes:
+    pg_data:
+    caddy_data:
+    go_cache:
+    go_mod:
