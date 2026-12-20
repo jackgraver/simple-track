@@ -2,8 +2,16 @@ package workout
 
 import (
 	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/core/auth"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
+)
+
+var (
+	needView   = auth.Need(sharing.Gym, "view")
+	needLog    = auth.Need(sharing.Gym, "log")
+	needManage = auth.Need(sharing.Gym, "manage")
 )
 
 func Register(group *gin.RouterGroup) {
@@ -11,67 +19,67 @@ func Register(group *gin.RouterGroup) {
 	{
 		programs := group.Group("/programs")
 		{
-			programs.GET("", getAllWorkoutPrograms)
-			programs.POST("", createWorkoutProgram)
-			programs.PATCH("/:id", renameWorkoutProgram)
-			programs.POST("/:id/activate", activateWorkoutProgram)
-			programs.POST("/:id/plans", createWorkoutPlan)
+			programs.GET("", needView, getAllWorkoutPrograms)
+			programs.POST("", needManage, createWorkoutProgram)
+			programs.PATCH("/:id", needManage, renameWorkoutProgram)
+			programs.POST("/:id/activate", needManage, activateWorkoutProgram)
+			programs.POST("/:id/plans", needManage, createWorkoutPlan)
 		}
 		plans := group.Group("/plans")
 		{
-			plans.GET("/all", getAllWorkoutPlans)
-			plans.PATCH("/:id", renameWorkoutPlan)
-			plans.DELETE("/:id", deleteWorkoutPlan)
-			plans.POST("/:id/restore", restoreWorkoutPlan)
-			plans.POST("/:id/exercises/add", addExerciseToPlan)
-			plans.DELETE("/:id/exercises/remove", removeExerciseFromPlan)
-			plans.PUT("/:id/exercises/reorder", reorderPlanExercises)
-			plans.POST("/:id/assign-day", assignPlanToDay)
-			plans.DELETE("/:id/assign-day", unassignPlanFromDay)
-			plans.POST("/:id/blocks", createPlanBlock)
-			plans.PUT("/:id/blocks/reorder", reorderPlanBlocks)
-			plans.PATCH("/:id/blocks/:blockId", updatePlanBlock)
-			plans.DELETE("/:id/blocks/:blockId", deletePlanBlock)
-			plans.POST("/:id/blocks/:blockId/exercises", addExerciseToPlanBlock)
-			plans.PUT("/:id/blocks/:blockId/exercises/reorder", reorderPlanBlockExercises)
-			plans.DELETE("/:id/blocks/:blockId/exercises/:exerciseId", removeExerciseFromPlanBlock)
-			plans.PATCH("/:id/blocks/:blockId/exercises/:exerciseId", setPlanExerciseFrequency)
+			plans.GET("/all", needView, getAllWorkoutPlans)
+			plans.PATCH("/:id", needManage, renameWorkoutPlan)
+			plans.DELETE("/:id", needManage, deleteWorkoutPlan)
+			plans.POST("/:id/restore", needManage, restoreWorkoutPlan)
+			plans.POST("/:id/exercises/add", needManage, addExerciseToPlan)
+			plans.DELETE("/:id/exercises/remove", needManage, removeExerciseFromPlan)
+			plans.PUT("/:id/exercises/reorder", needManage, reorderPlanExercises)
+			plans.POST("/:id/assign-day", needManage, assignPlanToDay)
+			plans.DELETE("/:id/assign-day", needManage, unassignPlanFromDay)
+			plans.POST("/:id/blocks", needManage, createPlanBlock)
+			plans.PUT("/:id/blocks/reorder", needManage, reorderPlanBlocks)
+			plans.PATCH("/:id/blocks/:blockId", needManage, updatePlanBlock)
+			plans.DELETE("/:id/blocks/:blockId", needManage, deletePlanBlock)
+			plans.POST("/:id/blocks/:blockId/exercises", needManage, addExerciseToPlanBlock)
+			plans.PUT("/:id/blocks/:blockId/exercises/reorder", needManage, reorderPlanBlockExercises)
+			plans.DELETE("/:id/blocks/:blockId/exercises/:exerciseId", needManage, removeExerciseFromPlanBlock)
+			plans.PATCH("/:id/blocks/:blockId/exercises/:exerciseId", needManage, setPlanExerciseFrequency)
 		}
 		exercises := group.Group("/exercises")
 		{
-			exercises.GET("/all", getAllExercises)
-			exercises.POST("", createExercise)
-			exercises.PUT("/:id", updateExercise)
-			exercises.PUT("/:id/cues", updateExerciseCues)
-			exercises.PUT("/:id/settings", saveExerciseSettings)
-			exercises.DELETE("/:id", deleteExercise)
-			exercises.POST("/log", logExercise)
-			exercises.POST("/add", dayOffsetMiddleware, addExerciseToWorkout)
-			exercises.DELETE("/remove", dayOffsetMiddleware, removeExerciseFromWorkout)
-			exercises.DELETE("/sets/:id", deleteLoggedSet)
-			exercises.GET("/progression/:id", getExerciseProgression)
+			exercises.GET("/all", needView, getAllExercises)
+			exercises.POST("", needLog, createExercise)
+			exercises.PUT("/:id", needLog, updateExercise)
+			exercises.PUT("/:id/cues", needLog, updateExerciseCues)
+			exercises.PUT("/:id/settings", needLog, saveExerciseSettings)
+			exercises.DELETE("/:id", needLog, deleteExercise)
+			exercises.POST("/log", needLog, logExercise)
+			exercises.POST("/add", needLog, dayOffsetMiddleware, addExerciseToWorkout)
+			exercises.DELETE("/remove", needLog, dayOffsetMiddleware, removeExerciseFromWorkout)
+			exercises.DELETE("/sets/:id", needLog, deleteLoggedSet)
+			exercises.GET("/progression/:id", needView, getExerciseProgression)
 		}
 		sets := group.Group("/sets")
 		{
-			sets.POST("", dayOffsetMiddleware, logSet)
-			sets.PATCH("/:id", updateSet)
-			sets.DELETE("/:id", deleteSet)
+			sets.POST("", needLog, dayOffsetMiddleware, logSet)
+			sets.PATCH("/:id", needLog, updateSet)
+			sets.DELETE("/:id", needLog, deleteSet)
 		}
 		logs := group.Group("/logs", dayOffsetMiddleware)
 		{
-			logs.GET("/today", getWorkoutToday)
-			logs.GET("/month", getWorkoutMonth)
-			logs.GET("/previous", getPreviousWorkout)
-			logs.GET("/activity", getWorkoutActivity)
-			logs.GET("/timing", getWorkoutTimingStats)
-			logs.PATCH("/switch-plan", switchPlan)
-			logs.POST("/blocks", addLogBlock)
-			logs.PATCH("/blocks/:blockId", updateLogBlock)
-			logs.DELETE("/blocks/:blockId", deleteLogBlock)
-			logs.PUT("/blocks/:blockId/cardio", upsertLogBlockCardio)
-			logs.PUT("/blocks/:blockId/mobility", setLogBlockMobility)
-			logs.POST("/blocks/:blockId/exercises", addExerciseToLogBlock)
-			logs.DELETE("/blocks/:blockId/exercises/:exerciseId", removeExerciseFromLogBlock)
+			logs.GET("/today", needView, getWorkoutToday)
+			logs.GET("/month", needView, getWorkoutMonth)
+			logs.GET("/previous", needView, getPreviousWorkout)
+			logs.GET("/activity", needView, getWorkoutActivity)
+			logs.GET("/timing", needView, getWorkoutTimingStats)
+			logs.PATCH("/switch-plan", needLog, switchPlan)
+			logs.POST("/blocks", needLog, addLogBlock)
+			logs.PATCH("/blocks/:blockId", needLog, updateLogBlock)
+			logs.DELETE("/blocks/:blockId", needLog, deleteLogBlock)
+			logs.PUT("/blocks/:blockId/cardio", needLog, upsertLogBlockCardio)
+			logs.PUT("/blocks/:blockId/mobility", needLog, setLogBlockMobility)
+			logs.POST("/blocks/:blockId/exercises", needLog, addExerciseToLogBlock)
+			logs.DELETE("/blocks/:blockId/exercises/:exerciseId", needLog, removeExerciseFromLogBlock)
 		}
 	}
 }

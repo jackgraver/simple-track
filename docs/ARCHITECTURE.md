@@ -325,8 +325,8 @@ and the account pages are core: always on. Admins have every feature.
 
 ### Sharing
 
-Being built (simple-track-173). Opened so far: diet (water included). Other modules are still
-owner-only.
+Being built (simple-track-173). Opened so far: diet (water included) and gym. Other modules are
+still owner-only.
 
 - **Grants** (`access_grants`): the owner lets one person reach one module of their data up to a
   level. Modules and their ordered levels are the registry in `internal/sharing` (diet and gym:
@@ -362,6 +362,12 @@ owner-only.
   a day creates its `days` row, and an owner with no plan gets an undated default one, so a
   viewer may insert those two. A quick-entry food stays private to its creator unless a meal the
   caller can see uses it. Catalog food routes are at log and act as the signed-in user.
+- **Gym**: log (2) writes workout logs and what's in them (log plans, log blocks, exercises,
+  sets, cardio) and exercise settings; manage (3) writes programs and routines with their days,
+  blocks and exercises. Opening a day creates its log, log plans and the blocks copied from its
+  routines, so a viewer may insert those. A viewer's read skips re-copying an untouched log's
+  blocks after the routine changed (`auth.Allows`); the next person who can log syncs it.
+  Catalog exercise routes are at log.
 - **Features**: a grant only works while both people have the module's feature on. This is
   checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the
   feature off is dormant, never deleted.

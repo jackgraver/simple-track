@@ -10,10 +10,12 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
+	"be-simpletracker/internal/sharing"
 
 	"gorm.io/gorm"
 )
@@ -248,7 +250,8 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
-	if len(today.WorkoutPlans) > 0 && !today.Date.Before(clock.ZerodTime(0)) {
+	// A viewer sees the log as it is; the next person who can log syncs it.
+	if len(today.WorkoutPlans) > 0 && !today.Date.Before(clock.ZerodTime(0)) && auth.Allows(ctx, sharing.Gym, "log") {
 		planIDs := make([]uint, 0, len(today.WorkoutPlans))
 		for _, p := range today.WorkoutPlans {
 			planIDs = append(planIDs, p.ID)

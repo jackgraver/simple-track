@@ -58,14 +58,7 @@ func CurrentSubject(ctx context.Context) (Subject, bool) {
 // row-level security still checks the grant itself. A request about one's own data passes
 // untouched. Routes without Need are owner-only: Gate refuses a subject before they run.
 func Need(module sharing.ModuleKey, level string) gin.HandlerFunc {
-	m, ok := sharing.Lookup(module)
-	if !ok {
-		panic("auth.Need: unknown module " + string(module))
-	}
-	need, ok := m.Level(level)
-	if !ok {
-		panic("auth.Need: module " + string(module) + " has no level " + level)
-	}
+	m, need := mustLevel(module, level)
 	return func(c *gin.Context) {
 		owner, ok := c.Request.Context().Value(pendingSubjectKey{}).(models.User)
 		if !ok {
@@ -98,23 +91,35 @@ func Need(module sharing.ModuleKey, level string) gin.HandlerFunc {
 	}
 }
 
+// Allows reports whether the request may act at level in module: always for one's own data,
+// else when the subject's grant is for module and at least level.
+func Allows(ctx context.Context, module sharing.ModuleKey, level string) bool {
+	_, need := mustLevel(module, level)
+	s, ok := CurrentSubject(ctx)
+	return !ok || (s.Module == module && s.Level >= need)
+}
+
 // Require is Need inside a handler, for a request that needs more than its route does only in
-// some cases. It answers the refusal and returns false when the subject's grant is below level.
+// some cases. It answers the refusal and returns false when Allows doesn't.
 func Require(c *gin.Context, module sharing.ModuleKey, level string) bool {
+	if Allows(c, module, level) {
+		return true
+	}
+	m, need := mustLevel(module, level)
+	refuseSubject(c, &m, need)
+	return false
+}
+
+func mustLevel(module sharing.ModuleKey, level string) (sharing.Module, sharing.Level) {
 	m, ok := sharing.Lookup(module)
 	if !ok {
-		panic("auth.Require: unknown module " + string(module))
+		panic("auth: unknown module " + string(module))
 	}
 	need, ok := m.Level(level)
 	if !ok {
-		panic("auth.Require: module " + string(module) + " has no level " + level)
+		panic("auth: module " + string(module) + " has no level " + level)
 	}
-	s, ok := CurrentSubject(c)
-	if !ok || (s.Module == module && s.Level >= need) {
-		return true
-	}
-	refuseSubject(c, &m, need)
-	return false
+	return m, need
 }
 
 // needName is how gin names Need's handlers, to find them in a route's chain.
