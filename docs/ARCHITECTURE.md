@@ -346,6 +346,12 @@ them yet, so the ownership rule above still holds everywhere.
   person has the feature off. `auth.CurrentSubject(ctx)` has the subject. The routes snapshot's
   last column is `owner` or `<module>:<level>` for each route. Don't send `X-Subject` to
   `/auth` or `/admin`.
+- **API** (`internal/core/share`, mounted at `/sharing`, core): `GET /people` (other live
+  accounts with their features), `GET|PUT /grants` (`{grantee_id, module, level}`, where level
+  `none` removes the grant; incoming grants say whether they're `active`), and `/grocery` (list
+  and invites, `POST /invites`, `POST /invites/:list_id/accept`, `DELETE /invites/:list_id` to
+  decline, `DELETE /members/:user_id` to cancel an invite, `POST /leave`). Grocery needs Diet on
+  for both people. Every change is an `auth_events` row (`grant_changed`, `grocery_*`).
 - **Features**: a grant only works while both people have the module's feature on. This is
   checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the
   feature off is dormant, never deleted.

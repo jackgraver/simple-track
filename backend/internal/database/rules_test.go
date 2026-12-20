@@ -52,6 +52,8 @@ var ownerFieldWriteAllowed = map[string]int{
 	"internal/core/auth/auth_route.go":      2,
 	"internal/core/auth/account_service.go": 11,
 	"internal/core/auth/auth_service.go":    3,
+	// The audit event of a sharing change (auth_events, as above).
+	"internal/core/share/service.go": 1,
 }
 
 var (

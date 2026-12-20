@@ -14,6 +14,8 @@ DELETE  /money/contribution-types/:id/limits/:year                   finances   
 DELETE  /progress/goals/:id                                          progress   owner
 DELETE  /progress/habit-targets/:id                                  progress   owner
 DELETE  /progress/phases/:id                                         progress   owner
+DELETE  /sharing/grocery/invites/:list_id                            core       owner
+DELETE  /sharing/grocery/members/:user_id                            core       owner
 DELETE  /tracking/grocery/items/:id                                  diet       owner
 DELETE  /tracking/water/:id                                          diet       owner
 DELETE  /tracking/water/presets/:id                                  diet       owner
@@ -72,6 +74,9 @@ GET     /progress/week-notes                                         progress   
 GET     /progress/week-notes/:start                                  progress   owner
 GET     /progress/weeks/:start                                       progress   owner
 GET     /progress/weeks/current                                      progress   owner
+GET     /sharing/grants                                              core       owner
+GET     /sharing/grocery                                             core       owner
+GET     /sharing/people                                              core       owner
 GET     /tracking/grocery/items                                      diet       owner
 GET     /tracking/grocery/suggestions                                diet       owner
 GET     /tracking/missed                                             core       owner
@@ -140,6 +145,9 @@ POST    /progress/goals                                              progress   
 POST    /progress/habit-targets                                      progress   owner
 POST    /progress/phases                                             progress   owner
 POST    /progress/phases/:id/end                                     progress   owner
+POST    /sharing/grocery/invites                                     core       owner
+POST    /sharing/grocery/invites/:list_id/accept                     core       owner
+POST    /sharing/grocery/leave                                       core       owner
 POST    /tracking/grocery/items                                      diet       owner
 POST    /tracking/grocery/items/bulk                                 diet       owner
 POST    /tracking/grocery/items/parse                                diet       owner
@@ -177,6 +185,7 @@ PUT     /money/contribution-types/:id/room                           finances   
 PUT     /progress/goals/order                                        progress   owner
 PUT     /progress/settings                                           progress   owner
 PUT     /progress/week-notes/:start                                  progress   owner
+PUT     /sharing/grants                                              core       owner
 PUT     /tracking/profile                                            core       owner
 PUT     /tracking/water/presets/:id                                  diet       owner
 PUT     /workout/exercises/:id                                       core       owner
