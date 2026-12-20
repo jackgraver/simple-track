@@ -129,13 +129,15 @@ func TestSubject(t *testing.T) {
 	refused(B, "GET", "/diet", alice, "", "")
 	setUser(`UPDATE users SET disabled_at = NULL WHERE id = ?`, A.ID)
 
-	// Row-level security still guards the tables: drink_size_presets keeps its owner-only policy
-	// until diet opens up, so Bob can neither see nor add Alice's presets through the grant.
+	// Row-level security still checks the level itself: the route lets a log grant through,
+	// but drink presets need manage, so Bob sees Alice's presets and can't add to them.
 	if err := h.Owner.Exec(`INSERT INTO drink_size_presets (user_id, name, amount_oz, created_at, updated_at) VALUES (?, 'Mug', 12, now(), now())`, A.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if rec := api.DoFor(B, A, "GET", "/presets", nil); rec.Code != http.StatusOK || string(rec.Body) != "[]" {
-		t.Fatalf("GET /presets for alice as bob: %d %s, want 200 []", rec.Code, rec.Body)
+	var seen []water.DrinkSizePreset
+	api.DoFor(B, A, "GET", "/presets", nil).Status(t, http.StatusOK).JSON(t, &seen)
+	if len(seen) != 1 || seen[0].Name != "Mug" {
+		t.Fatalf("GET /presets for alice as bob: %+v, want her mug", seen)
 	}
 	if rec := api.DoFor(B, A, "POST", "/presets", nil); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("POST /presets for alice as bob: %d %s, want 500 (refused by RLS)", rec.Code, rec.Body)

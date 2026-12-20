@@ -98,6 +98,25 @@ func Need(module sharing.ModuleKey, level string) gin.HandlerFunc {
 	}
 }
 
+// Require is Need inside a handler, for a request that needs more than its route does only in
+// some cases. It answers the refusal and returns false when the subject's grant is below level.
+func Require(c *gin.Context, module sharing.ModuleKey, level string) bool {
+	m, ok := sharing.Lookup(module)
+	if !ok {
+		panic("auth.Require: unknown module " + string(module))
+	}
+	need, ok := m.Level(level)
+	if !ok {
+		panic("auth.Require: module " + string(module) + " has no level " + level)
+	}
+	s, ok := CurrentSubject(c)
+	if !ok || (s.Module == module && s.Level >= need) {
+		return true
+	}
+	refuseSubject(c, &m, need)
+	return false
+}
+
 // needName is how gin names Need's handlers, to find them in a route's chain.
 var needName = runtime.FuncForPC(reflect.ValueOf(Need(sharing.All[0].Key, sharing.All[0].Levels[0])).Pointer()).Name()
 

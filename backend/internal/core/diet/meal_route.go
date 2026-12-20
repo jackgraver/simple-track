@@ -11,7 +11,9 @@ import (
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/search"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -562,6 +564,9 @@ func postNewMeal(c *gin.Context) {
 	}
 	clientID, ok := normalizeClientID(c, req.Meal.ClientID)
 	if !ok {
+		return
+	}
+	if req.Log && req.SaveToLibrary && !auth.Require(c, sharing.Diet, "manage") {
 		return
 	}
 	meal := req.Meal.toModel(clientID)

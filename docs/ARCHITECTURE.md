@@ -218,7 +218,7 @@ Two roles, each with its own connection string in the backend container's enviro
 ## Multi-user data model
 
 Family accounts, no open sign-up: the admin creates accounts. Every personal row belongs to one user
-and nobody can read or change another user's data.
+and nobody else can read or change it, unless the owner shared that module with them ("Sharing" below).
 
 ### Identity
 
@@ -325,8 +325,8 @@ and the account pages are core: always on. Admins have every feature.
 
 ### Sharing
 
-Being built (simple-track-173): the schema and request plumbing exist, but no route or policy uses
-them yet, so the ownership rule above still holds everywhere.
+Being built (simple-track-173). Opened so far: diet (water included). Other modules are still
+owner-only.
 
 - **Grants** (`access_grants`): the owner lets one person reach one module of their data up to a
   level. Modules and their ordered levels are the registry in `internal/sharing` (diet and gym:
@@ -352,6 +352,16 @@ them yet, so the ownership rule above still holds everywhere.
   and invites, `POST /invites`, `POST /invites/:list_id/accept`, `DELETE /invites/:list_id` to
   decline, `DELETE /members/:user_id` to cancel an invite, `POST /leave`). Grocery needs Diet on
   for both people. Every change is an `auth_events` row (`grant_changed`, `grocery_*`).
+- **Opening a module**: its routes get `Need`, and each owned table's `owner` policy becomes
+  `share_read` at view plus write policies at the level that changes it. Log tables get
+  `logged_by` (who logged it for the owner, NULL when the owner did), set by the
+  `stamp_logged_by()` trigger and never by the app. A handler that needs more than its route in
+  some cases calls `auth.Require` (diet's "log and save to library" needs manage).
+- **Diet**: log (2) writes `meals`, `meal_items`, `day_logs`, `water_logs` and checks off planned
+  meals; manage (3) writes plans, planned meals, saved meals, recipes and drink presets. Reading
+  a day creates its `days` row, and an owner with no plan gets an undated default one, so a
+  viewer may insert those two. A quick-entry food stays private to its creator unless a meal the
+  caller can see uses it. Catalog food routes are at log and act as the signed-in user.
 - **Features**: a grant only works while both people have the module's feature on. This is
   checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the
   feature off is dormant, never deleted.

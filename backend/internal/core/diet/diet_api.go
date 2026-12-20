@@ -2,8 +2,16 @@ package diet
 
 import (
 	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/core/auth"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
+)
+
+var (
+	needView   = auth.Need(sharing.Diet, "view")
+	needLog    = auth.Need(sharing.Diet, "log")
+	needManage = auth.Need(sharing.Diet, "manage")
 )
 
 func Register(group *gin.RouterGroup) {
@@ -11,50 +19,50 @@ func Register(group *gin.RouterGroup) {
 	{
 		plans := group.Group("/plans")
 		{
-			plans.GET("/plan/all", getAllPlans)
-			plans.PUT("/plan/:id", putPlanMacros)
+			plans.GET("/plan/all", needView, getAllPlans)
+			plans.PUT("/plan/:id", needManage, putPlanMacros)
 		}
 		logs := group.Group("/logs")
 		{
-			logs.GET("/today", dayOffsetMiddleware, getMealPlanToday)
-			logs.GET("/days", getMealPlanDays)
-			logs.GET("/week", getMealPlanWeek)
-			logs.GET("/month-planned-summary", getMonthPlannedSummary)
-			logs.GET("/month", getMealPlanMonth)
-			logs.GET("/day/:id", getMealPlanDay)
-			logs.GET("/goals/today", getGoalsToday)
+			logs.GET("/today", needView, dayOffsetMiddleware, getMealPlanToday)
+			logs.GET("/days", needView, getMealPlanDays)
+			logs.GET("/week", needView, getMealPlanWeek)
+			logs.GET("/month-planned-summary", needView, getMonthPlannedSummary)
+			logs.GET("/month", needView, getMealPlanMonth)
+			logs.GET("/day/:id", needView, getMealPlanDay)
+			logs.GET("/goals/today", needView, getGoalsToday)
 		}
 		foods := group.Group("/foods")
 		{
-			foods.POST("", postFood)
-			foods.PUT("/:id", putFood)
-			foods.DELETE("/:id", deleteFood)
+			foods.POST("", needLog, postFood)
+			foods.PUT("/:id", needLog, putFood)
+			foods.DELETE("/:id", needLog, deleteFood)
 		}
 		meals := group.Group("/meals")
 		{
-			meals.GET("/food/all", getAllFoods)
-			meals.POST("/composite-food/new", postNewCompositeFood)
-			meals.GET("/meal/all", getAllMeals)
-			meals.GET("/saved-meal/all", getAllSavedMeals)
-			meals.GET("/saved-meal/:id", getSavedMeal)
-			meals.POST("/saved-meal/new", postNewSavedMeal)
-			meals.PUT("/saved-meal/:id", putSavedMeal)
-			meals.DELETE("/saved-meal/:id", deleteSavedMeal)
-			meals.GET("/meal/:id", getMeal)
-			meals.POST("/quick-log", postQuickLog)
-			meals.POST("/meal/new", postNewMeal)
-			meals.POST("/meal/log-planned", postLogPlanned)
-			meals.POST("/meal/logedited", postLogEdited)
-			meals.POST("/meal/editlogged", postEditLogged)
-			meals.DELETE("/meal/logged", deleteLoggedMeal)
-			meals.POST("/planned/from-saved", postPlannedFromSaved)
-			meals.POST("/planned/reorder", postPlannedReorder)
-			meals.POST("/planned/copy-day", postPlannedCopyDay)
-			meals.POST("/planned/copy", postPlannedCopy)
-			meals.POST("/planned/copy/undo", postPlannedCopyUndo)
-			meals.PUT("/planned/:id", putPlannedMeal)
-			meals.DELETE("/planned", deletePlannedMeal)
-			meals.POST("/planned/skip", postPlannedSkip)
+			meals.GET("/food/all", needView, getAllFoods)
+			meals.POST("/composite-food/new", needManage, postNewCompositeFood)
+			meals.GET("/meal/all", needView, getAllMeals)
+			meals.GET("/saved-meal/all", needView, getAllSavedMeals)
+			meals.GET("/saved-meal/:id", needView, getSavedMeal)
+			meals.POST("/saved-meal/new", needManage, postNewSavedMeal)
+			meals.PUT("/saved-meal/:id", needManage, putSavedMeal)
+			meals.DELETE("/saved-meal/:id", needManage, deleteSavedMeal)
+			meals.GET("/meal/:id", needView, getMeal)
+			meals.POST("/quick-log", needLog, postQuickLog)
+			meals.POST("/meal/new", needLog, postNewMeal)
+			meals.POST("/meal/log-planned", needLog, postLogPlanned)
+			meals.POST("/meal/logedited", needLog, postLogEdited)
+			meals.POST("/meal/editlogged", needLog, postEditLogged)
+			meals.DELETE("/meal/logged", needLog, deleteLoggedMeal)
+			meals.POST("/planned/from-saved", needManage, postPlannedFromSaved)
+			meals.POST("/planned/reorder", needManage, postPlannedReorder)
+			meals.POST("/planned/copy-day", needManage, postPlannedCopyDay)
+			meals.POST("/planned/copy", needManage, postPlannedCopy)
+			meals.POST("/planned/copy/undo", needManage, postPlannedCopyUndo)
+			meals.PUT("/planned/:id", needManage, putPlannedMeal)
+			meals.DELETE("/planned", needManage, deletePlannedMeal)
+			meals.POST("/planned/skip", needLog, postPlannedSkip)
 		}
 	}
 }

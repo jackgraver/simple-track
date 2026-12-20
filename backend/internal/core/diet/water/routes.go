@@ -7,21 +7,24 @@ import (
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/core/auth"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
 func Register(group *gin.RouterGroup) {
-	group.GET("", getWater)
-	group.POST("", postWater)
-	group.DELETE("/:id", deleteWater)
+	view, log, manage := auth.Need(sharing.Diet, "view"), auth.Need(sharing.Diet, "log"), auth.Need(sharing.Diet, "manage")
+	group.GET("", view, getWater)
+	group.POST("", log, postWater)
+	group.DELETE("/:id", log, deleteWater)
 	p := group.Group("/presets")
 	{
-		p.GET("", getPresets)
-		p.POST("", postPreset)
-		p.PUT("/:id", putPreset)
-		p.DELETE("/:id", deletePreset)
+		p.GET("", view, getPresets)
+		p.POST("", manage, postPreset)
+		p.PUT("/:id", manage, putPreset)
+		p.DELETE("/:id", manage, deletePreset)
 	}
 }
 
