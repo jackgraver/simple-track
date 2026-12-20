@@ -323,6 +323,26 @@ and the account pages are core: always on. Admins have every feature.
   `router/routes.test.ts` and a `featureRoutes` group.
 - Not handled: outbox writes queued before a feature was switched off get the 403 on replay.
 
+### Sharing
+
+Being built (simple-track-173): the schema exists, but no module's policies use it yet, so the
+ownership rule above still holds everywhere.
+
+- **Grants** (`access_grants`): the owner lets one person reach one module of their data up to a
+  level. Modules and their ordered levels are the registry in `internal/sharing` (diet and gym:
+  view, log, manage; tracking: view, log; finances and media: view, edit). Only the owner writes
+  grants and the grantee can read them. There are no groups: grants go person to person.
+- **Policies** compare `user_id = ANY (app_owners('<module>', <level>))`: the caller plus everyone
+  who granted them at least that level. The array is computed once per statement, so the user_id
+  index still applies.
+- **Features**: a grant only works while both people have the module's feature on. This is
+  checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the
+  feature off is dormant, never deleted.
+- **Grocery** is shared by joining a list (`grocery_lists`, `grocery_list_members`), not by
+  grants. Any accepted member invites, the invitee accepts, and everyone in the list sees every
+  member's items (`app_grocery_members()`). A user is in at most one list. The list dissolves
+  when nobody would be left sharing it.
+
 ### Backend modules
 
 `backend/internal/core/` is grouped by domain, not by layer:
