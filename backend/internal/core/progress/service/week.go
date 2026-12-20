@@ -151,7 +151,7 @@ func closeWeek(ctx context.Context, settings models.Settings, start clock.Day) (
 		(user_id, week_start, week_end, engine_version, summary, diet_rating, actions, closed_at, created_at)
 		VALUES (?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?)
 		ON CONFLICT (user_id, week_start) DO NOTHING`,
-		id.UserID, start, start.AddDays(6), live.Summary.EngineVersion, string(raw), live.Summary.Week.Diet.Rating, string(rawActions), now, now).Error
+		id.Owner(), start, start.AddDays(6), live.Summary.EngineVersion, string(raw), live.Summary.Week.Diet.Rating, string(rawActions), now, now).Error
 	if err != nil {
 		return engine.Summary{}, err
 	}

@@ -461,7 +461,7 @@ func currentUserBirthYear(c *gin.Context) (*int, bool) {
 		return nil, false
 	}
 	var user authmodels.User
-	if err := database.From(c.Request.Context()).Select("birth_year").First(&user, id.UserID).Error; err != nil {
+	if err := database.From(c.Request.Context()).Select("birth_year").First(&user, id.Owner()).Error; err != nil {
 		if database.IsNotFound(err) {
 			return nil, true
 		}

@@ -50,7 +50,7 @@ func hardening(def int64, limits map[string]int64) gin.HandlerFunc {
 func corsMiddleware(origins []string) gin.HandlerFunc {
 	cfg := cors.Config{
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", auth.SubjectHeader},
 		ExposeHeaders:    []string{auth.FeaturesHeader},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,

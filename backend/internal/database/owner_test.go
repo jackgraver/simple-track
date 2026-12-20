@@ -187,3 +187,43 @@ func TestLockKey(t *testing.T) {
 		t.Fatalf("XactLock on SQLite: %v", err)
 	}
 }
+
+// With a subject the request reads, stamps and locks the subject's rows, while catalog rows and
+// row-level security keep the signed-in user.
+func TestSubjectOwnsTheRequest(t *testing.T) {
+	db := ownerKitDB(t)
+	db.Create(&ownedThing{Owner: Owner{UserID: 5}, Name: "own"})
+	ctx, req := WithTx(context.Background(), db)
+	defer req.Rollback()
+	if err := SetSubject(ctx, 3); !errors.Is(err, ErrNoIdentity) {
+		t.Fatalf("SetSubject before SetIdentity: %v, want ErrNoIdentity", err)
+	}
+	if err := SetIdentity(ctx, Identity{UserID: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if err := From(ctx).Create(&ownedThing{Owner: Owner{UserID: 3}, Name: "subject's"}).Error; err == nil {
+		t.Fatal("created a row for user 3 before SetSubject")
+	}
+	if err := SetSubject(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := CurrentIdentity(ctx)
+	if id.UserID != 5 || id.Owner() != 3 {
+		t.Fatalf("identity %+v: want user 5, owner 3", id)
+	}
+	row := ownedThing{Name: "for 3"}
+	cat := catalogThing{Name: "food"}
+	if err := From(ctx).Create(&row).Error; err != nil || row.UserID != 3 {
+		t.Fatalf("owned create: %v, user_id %d, want 3", err, row.UserID)
+	}
+	if err := From(ctx).Create(&cat).Error; err != nil || cat.CreatedBy != 5 {
+		t.Fatalf("catalog create: %v, created_by %d, want 5", err, cat.CreatedBy)
+	}
+	var names []string
+	if err := From(ctx).Model(&ownedThing{}).Scopes(Owned(ctx)).Pluck("name", &names).Error; err != nil || len(names) != 1 || names[0] != "for 3" {
+		t.Fatalf("Owned with a subject: %v %v, want [for 3]", names, err)
+	}
+	if key, _ := LockKey(ctx, "x"); key != "u3:x" {
+		t.Fatalf("lock key %q, want the subject's", key)
+	}
+}

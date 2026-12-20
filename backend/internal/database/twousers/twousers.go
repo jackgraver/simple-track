@@ -164,6 +164,18 @@ type Response struct {
 // or []byte is sent as is).
 func (a *API) Do(u User, method, path string, body any) *Response {
 	a.t.Helper()
+	return a.DoHeader(u, method, path, body, nil)
+}
+
+// DoFor is Do about subject's data (X-Subject), as through a grant.
+func (a *API) DoFor(u, subject User, method, path string, body any) *Response {
+	a.t.Helper()
+	return a.DoHeader(u, method, path, body, http.Header{auth.SubjectHeader: {fmt.Sprint(subject.ID)}})
+}
+
+// DoHeader is Do with extra request headers.
+func (a *API) DoHeader(u User, method, path string, body any, header http.Header) *Response {
+	a.t.Helper()
 	var r io.Reader
 	switch b := body.(type) {
 	case nil:
@@ -181,6 +193,9 @@ func (a *API) Do(u User, method, path string, body any) *Response {
 	req := httptest.NewRequest(method, a.prefix+path, r)
 	if r != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range header {
+		req.Header[k] = v
 	}
 	if u.token != "" {
 		req.AddCookie(&http.Cookie{Name: auth.AuthTokenCookieName, Value: u.token})

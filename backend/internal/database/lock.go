@@ -13,7 +13,7 @@ import (
 // lock see the other user's row. Every key is built by LockKey, which starts with the user ID;
 // the rules test forbids pg_advisory calls outside this package and internal/migrate.
 
-// LockKey is the advisory-lock key for parts, scoped to the current user:
+// LockKey is the advisory-lock key for parts, scoped to the request's owner (Identity.Owner):
 // "u<user id>:" + parts joined by ":" (e.g. "u7:workout_logs.date:2026-01-15"). It fails with
 // ErrNoIdentity when ctx has no user.
 func LockKey(ctx context.Context, parts ...string) (string, error) {
@@ -24,7 +24,7 @@ func LockKey(ctx context.Context, parts ...string) (string, error) {
 	if len(parts) == 0 {
 		return "", fmt.Errorf("database: LockKey needs at least one part")
 	}
-	return fmt.Sprintf("u%d:%s", id.UserID, strings.Join(parts, ":")), nil
+	return fmt.Sprintf("u%d:%s", id.Owner(), strings.Join(parts, ":")), nil
 }
 
 // XactLock takes pg_advisory_xact_lock on LockKey(ctx, parts...) in db's transaction (inside a

@@ -325,8 +325,8 @@ and the account pages are core: always on. Admins have every feature.
 
 ### Sharing
 
-Being built (simple-track-173): the schema exists, but no module's policies use it yet, so the
-ownership rule above still holds everywhere.
+Being built (simple-track-173): the schema and request plumbing exist, but no route or policy uses
+them yet, so the ownership rule above still holds everywhere.
 
 - **Grants** (`access_grants`): the owner lets one person reach one module of their data up to a
   level. Modules and their ordered levels are the registry in `internal/sharing` (diet and gym:
@@ -335,6 +335,17 @@ ownership rule above still holds everywhere.
 - **Policies** compare `user_id = ANY (app_owners('<module>', <level>))`: the caller plus everyone
   who granted them at least that level. The array is computed once per statement, so the user_id
   index still applies.
+- **Actor and subject**: the SPA names whose data a request is about in `X-Subject` (absent means
+  your own). `database.Identity.UserID` stays the signed-in user, and RLS (`app.user_id`) always
+  checks against them. `SubjectID` is set only after a check, and `Identity.Owner()` (the subject,
+  else the user) is what `Owned`, the `Owner` stamp and `LockKey` use. Catalog `created_by` and
+  "creator or admin" checks use `UserID`.
+- **Routes opt in** with `auth.Need(sharing.<Module>, "<level>")`. Gate refuses a subject on a
+  route without `Need` (403 `code: "not_shared"`), so routes are owner-only by default. `Need`
+  refuses (same code, plus `module` and `level`) without a big enough grant, or when either
+  person has the feature off. `auth.CurrentSubject(ctx)` has the subject. The routes snapshot's
+  last column is `owner` or `<module>:<level>` for each route. Don't send `X-Subject` to
+  `/auth` or `/admin`.
 - **Features**: a grant only works while both people have the module's feature on. This is
   checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the
   feature off is dormant, never deleted.

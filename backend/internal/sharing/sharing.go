@@ -10,7 +10,11 @@
 // TestRegistryMatchesSchema fails until they agree.
 package sharing
 
-import "be-simpletracker/internal/features"
+import (
+	"time"
+
+	"be-simpletracker/internal/features"
+)
 
 // ModuleKey names a shareable module. It is stored in access_grants.module.
 type ModuleKey string
@@ -69,3 +73,15 @@ func (m Module) Level(name string) (Level, bool) {
 	}
 	return None, false
 }
+
+// Grant is a row of access_grants.
+type Grant struct {
+	OwnerID   uint      `json:"-" gorm:"primaryKey;autoIncrement:false"`
+	GranteeID uint      `json:"grantee_id" gorm:"primaryKey;autoIncrement:false"`
+	Module    ModuleKey `json:"module" gorm:"primaryKey"`
+	Level     Level     `json:"level" gorm:"not null"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (Grant) TableName() string { return "access_grants" }
