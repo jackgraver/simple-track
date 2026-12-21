@@ -8,6 +8,7 @@ import { ROLLING_YEAR_ACTIVITY, workoutQueries } from "~/api/workout/queries";
 import { offsetToDate } from "~/api/workout/dates";
 import { parseDietDayOffsetQuery } from "~/utils/dateUtil";
 import { addQuery } from "~/pages/media/add/addQuery";
+import type { ShareModule } from "~/composables/sharing/selection";
 import type { RouteQueries } from "./prefetch";
 
 declare module "vue-router" {
@@ -40,6 +41,11 @@ declare module "vue-router" {
          * leaf record's own value is used: child routes do not inherit it.
          */
         queries?: RouteQueries;
+        /**
+         * The shared module whose data this page shows: it shows the person picked for that module
+         * (OwnerScope, docs/ARCHITECTURE.md "Owner in the SPA"). Child routes inherit it.
+         */
+        share?: ShareModule;
     }
 }
 
@@ -80,6 +86,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/diet/index.vue"),
         meta: {
             breadcrumb: "Diet",
+            share: "diet",
             fill: true,
             queries: (to) => [dietQueries.day(parseDietDayOffsetQuery(to.query.offset))],
         },
@@ -128,6 +135,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/gym/index.vue"),
         meta: {
             breadcrumb: "Gym",
+            share: "gym",
             // The week strip and heatmap read programs + activity: start them with the day so they
             // don't land after first paint and push the Today card down.
             queries: (to) => [
@@ -194,13 +202,13 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "weight",
                 name: "gym-weight",
                 component: () => import("~/pages/gym/weight/index.vue"),
-                meta: { breadcrumb: "Weight" },
+                meta: { breadcrumb: "Weight", share: "tracking" },
             },
             {
                 path: "steps",
                 name: "gym-steps",
                 component: () => import("~/pages/gym/steps/index.vue"),
-                meta: { breadcrumb: "Steps" },
+                meta: { breadcrumb: "Steps", share: "tracking" },
             },
         ],
     },
@@ -210,6 +218,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/finances/index.vue"),
         meta: {
             breadcrumb: "Finances",
+            share: "finances",
             queries: () => [moneyQueries.accounts(false), moneyQueries.netWorth()],
         },
     },
@@ -217,13 +226,13 @@ export const appRoutes: RouteRecordRaw[] = [
         path: "/finances/accounts/:id(\\d+)",
         name: "finance-account",
         component: () => import("~/pages/finances/account.vue"),
-        meta: { breadcrumb: "Account" },
+        meta: { breadcrumb: "Account", share: "finances" },
     },
     {
         path: "/finances/rules",
         name: "finance-rules",
         component: () => import("~/pages/finances/rules.vue"),
-        meta: { breadcrumb: "Contribution room" },
+        meta: { breadcrumb: "Contribution room", share: "finances" },
     },
     {
         path: "/finances/config",
@@ -239,6 +248,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/media/index.vue"),
         meta: {
             breadcrumb: "Media",
+            share: "media",
             fill: "width",
             // Same default filters as the page, so the keys match.
             queries: () => [
@@ -263,13 +273,13 @@ export const appRoutes: RouteRecordRaw[] = [
         path: "/media/rank",
         name: "media-rank",
         component: () => import("~/pages/media/rank/index.vue"),
-        meta: { breadcrumb: "Rank" },
+        meta: { breadcrumb: "Rank", share: "media" },
     },
     {
         path: "/media/:id(\\d+)",
         name: "media-detail",
         component: () => import("~/pages/media/[id].vue"),
-        meta: { breadcrumb: "Media item" },
+        meta: { breadcrumb: "Media item", share: "media" },
     }]),
     {
         path: "/auth/signin",
