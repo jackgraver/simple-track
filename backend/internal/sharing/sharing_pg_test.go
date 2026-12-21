@@ -101,6 +101,24 @@ func TestRegistryMatchesSchema(t *testing.T) {
 	}
 }
 
+// A bare app_owners() next to a query's own user_id filter runs once per row; as a scalar subquery
+// it runs once per statement.
+func TestPoliciesCallAppOwnersOnce(t *testing.T) {
+	h := twousers.New(t)
+	var bare []string
+	err := h.Owner.Raw(`SELECT tablename || '.' || policyname FROM pg_policies
+		WHERE schemaname = 'public'
+		  AND (regexp_count(coalesce(qual, ''), 'app_owners\(') > regexp_count(coalesce(qual, ''), 'SELECT app_owners\(')
+		    OR regexp_count(coalesce(with_check, ''), 'app_owners\(') > regexp_count(coalesce(with_check, ''), 'SELECT app_owners\('))
+		ORDER BY 1`).Scan(&bare).Error
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bare) > 0 {
+		t.Errorf("policies call app_owners() outside a subquery, write user_id = ANY ((SELECT public.app_owners(...))::bigint[]): %v", bare)
+	}
+}
+
 func TestAccessGrants(t *testing.T) {
 	h := twousers.New(t)
 	A, B, admin := h.Alice, h.Bob, h.Admin

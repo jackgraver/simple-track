@@ -63,9 +63,9 @@ DROP POLICY share_open ON public.workout_log_blocks;
 DROP FUNCTION public.app_owners(text, smallint);
 
 -- The users whose data at node the caller may reach with at least need: the caller plus every
--- owner whose grants give them that much. Policies compare with user_id = ANY (...), so the
--- array is computed once per statement and the user_id index still applies. sharing.Resolve is
--- the same rule in Go.
+-- owner whose grants give them that much. sharing.Resolve is the same rule in Go. Policies call it
+-- as user_id = ANY ((SELECT app_owners(...))::bigint[]): the subquery runs once per statement, where a bare
+-- call next to the query's own user_id filter runs once per row.
 CREATE FUNCTION public.app_owners(node ltree, need public.share_access) RETURNS bigint[]
   LANGUAGE sql STABLE PARALLEL SAFE
   AS $$
@@ -94,33 +94,33 @@ BEGIN
       ('workout_plan_days', 'gym.plans'), ('workout_plan_exercises', 'gym.plans'),
       ('workout_plan_blocks', 'gym.plans')) AS v(tbl, node) LOOP
     EXECUTE format('CREATE POLICY share_read ON public.%I FOR SELECT
-      USING (user_id = ANY (public.app_owners(%L, ''read'')))', t.tbl, t.node);
+      USING (user_id = ANY ((SELECT public.app_owners(%L, ''read''))::bigint[]))', t.tbl, t.node);
     EXECUTE format('CREATE POLICY share_write ON public.%I
-      USING (user_id = ANY (public.app_owners(%L, ''write'')))
-      WITH CHECK (user_id = ANY (public.app_owners(%L, ''write'')))', t.tbl, t.node, t.node);
+      USING (user_id = ANY ((SELECT public.app_owners(%L, ''write''))::bigint[]))
+      WITH CHECK (user_id = ANY ((SELECT public.app_owners(%L, ''write''))::bigint[]))', t.tbl, t.node, t.node);
   END LOOP;
 END $$;
 
 -- Opening a day materializes rows that carry nothing the owner entered (see 0043 and 0044), so
 -- reading is enough; changing them is plan work, except checking off a planned meal.
 CREATE POLICY share_read ON public.days FOR SELECT
-  USING (user_id = ANY (public.app_owners('diet', 'read')));
+  USING (user_id = ANY ((SELECT public.app_owners('diet', 'read'))::bigint[]));
 CREATE POLICY share_open ON public.days FOR INSERT
-  WITH CHECK (user_id = ANY (public.app_owners('diet', 'read')));
+  WITH CHECK (user_id = ANY ((SELECT public.app_owners('diet', 'read'))::bigint[]));
 CREATE POLICY share_write ON public.days
-  USING (user_id = ANY (public.app_owners('diet.plans', 'write')))
-  WITH CHECK (user_id = ANY (public.app_owners('diet.plans', 'write')));
+  USING (user_id = ANY ((SELECT public.app_owners('diet.plans', 'write'))::bigint[]))
+  WITH CHECK (user_id = ANY ((SELECT public.app_owners('diet.plans', 'write'))::bigint[]));
 CREATE POLICY share_default ON public.plans FOR INSERT
-  WITH CHECK (user_id = ANY (public.app_owners('diet', 'read')) AND effective_from IS NULL);
+  WITH CHECK (user_id = ANY ((SELECT public.app_owners('diet', 'read'))::bigint[]) AND effective_from IS NULL);
 CREATE POLICY share_check_off ON public.planned_meals FOR UPDATE
-  USING (user_id = ANY (public.app_owners('diet', 'write')))
-  WITH CHECK (user_id = ANY (public.app_owners('diet', 'write')));
+  USING (user_id = ANY ((SELECT public.app_owners('diet', 'write'))::bigint[]))
+  WITH CHECK (user_id = ANY ((SELECT public.app_owners('diet', 'write'))::bigint[]));
 CREATE POLICY share_open ON public.workout_logs FOR INSERT
-  WITH CHECK (user_id = ANY (public.app_owners('gym', 'read')));
+  WITH CHECK (user_id = ANY ((SELECT public.app_owners('gym', 'read'))::bigint[]));
 CREATE POLICY share_open ON public.workout_log_plans FOR INSERT
-  WITH CHECK (user_id = ANY (public.app_owners('gym', 'read')));
+  WITH CHECK (user_id = ANY ((SELECT public.app_owners('gym', 'read'))::bigint[]));
 CREATE POLICY share_open ON public.workout_log_blocks FOR INSERT
-  WITH CHECK (user_id = ANY (public.app_owners('gym', 'read')) AND plan_block_id IS NOT NULL);
+  WITH CHECK (user_id = ANY ((SELECT public.app_owners('gym', 'read'))::bigint[]) AND plan_block_id IS NOT NULL);
 
 -- migrate:down
 DO $$
