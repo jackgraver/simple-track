@@ -17,7 +17,9 @@ func TestMediaShared(t *testing.T) {
 	h, api := mediaAPI(t)
 	A, B := h.Alice, h.Bob
 	carol := h.NewUser("carol", false)
-	grant := func(a sharing.Access) { h.Share(A, B, sharing.Media, map[sharing.Node]sharing.Access{sharing.Media: a}) }
+	grant := func(a sharing.Access) {
+		h.Share(A, B, sharing.Media, map[sharing.Node]sharing.Access{sharing.Media: a})
+	}
 	refused := func(rec *twousers.Response, need string) {
 		t.Helper()
 		var body struct{ Code, Node, Access string }
