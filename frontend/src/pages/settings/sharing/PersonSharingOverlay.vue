@@ -27,7 +27,7 @@ const moduleOptions: { label: string; value: ModuleChoice }[] = [
 ];
 const partOptions: { label: string; value: PartChoice }[] = [
     { label: "Same", value: "inherit" },
-    { label: "Read only", value: "read" },
+    { label: "Read", value: "read" },
 ];
 
 function moduleChoice(node: SharingNode): ModuleChoice {
@@ -45,13 +45,16 @@ function partChoice(node: SharingNode): PartChoice {
 const rows = computed(() => {
     const person = props.person;
     if (!person) return [];
-    return MODULES.filter((m) => hasFeature(m.feature)).map((m) => {
+    // A module that is off for me is only listed while it still has a grant, so it can be removed.
+    return MODULES.filter((m) => hasFeature(m.feature) || props.grants.has(m.node)).map((m) => {
         const choice = moduleChoice(m.node);
-        const theyLackIt = !!m.feature && !person.features.includes(m.feature);
+        let hint: string | undefined;
+        if (!hasFeature(m.feature)) hint = "Paused: it's off for you";
+        else if (m.feature && !person.features.includes(m.feature)) hint = `Starts once ${person.username} has it on`;
         return {
             module: m,
             choice,
-            hint: theyLackIt ? `Applies once ${m.label} is on for ${person.username}` : undefined,
+            hint,
             // A part can only narrow its module, so with read there is nothing to choose.
             parts: choice === "write" ? partsOf(m.node).map((p) => ({ part: p, choice: partChoice(p.node) })) : [],
         };
@@ -88,7 +91,7 @@ const onModule = (part: SharingPart, v: ModuleChoice) => change(part, v === "non
                     <template v-if="r.hint" #subtitle>{{ r.hint }}</template>
                     <template #end>
                         <SegmentedControl
-                            class="w-44"
+                            class="w-40"
                             size="sm"
                             :label="`${r.module.label} for ${person?.username}`"
                             :options="moduleOptions"
@@ -102,7 +105,7 @@ const onModule = (part: SharingPart, v: ModuleChoice) => change(part, v === "non
                     <span class="text-fg-muted">{{ p.part.label }}</span>
                     <template #end>
                         <SegmentedControl
-                            class="w-44"
+                            class="w-28"
                             size="sm"
                             :label="`${p.part.label} for ${person?.username}`"
                             :options="partOptions"

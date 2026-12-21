@@ -20,7 +20,7 @@ import {
 } from "~/shared/ui";
 import GroceryListSharing from "./GroceryListSharing.vue";
 import PersonSharingOverlay from "./PersonSharingOverlay.vue";
-import { describe, isModule, labelOf, moduleOf, partsOf } from "./grants";
+import { describe, MODULES, moduleOf } from "./grants";
 
 const people = usePeople();
 const grants = useGrants();
@@ -44,7 +44,10 @@ const given = computed(() => {
 });
 const noGrants: ReadonlyMap<SharingNode, Access> = new Map();
 const givenTo = (p: Person) => given.value.get(p.id) ?? noGrants;
-const givenSummary = (p: Person) => describe(givenTo(p)).join(" · ") || "Nothing shared";
+// A grant does nothing while either of us has its module off; the overlay says which.
+const givenSummary = (p: Person) =>
+    describe(givenTo(p), false, (m) => !hasFeature(m.feature) || (!!m.feature && !p.features.includes(m.feature))).join(" · ") ||
+    "Nothing shared";
 
 const editingId = ref<number | null>(null);
 const editOpen = ref(false);
@@ -71,15 +74,11 @@ const received = computed(() => {
     return everyone.value
         .filter((p) => byOwner.has(p.id))
         .map((owner) => {
-            const mine = byOwner.get(owner.id)!;
-            const lines: IncomingLine[] = mine
-                .filter((g) => isModule(g.node))
+            const theirs = byOwner.get(owner.id)!;
+            const lines: IncomingLine[] = MODULES.flatMap((m) => theirs.filter((g) => g.node === m.node))
                 .map((g) => {
-                    const narrowed = partsOf(g.node)
-                        .filter((part) => mine.some((x) => x.node === part.node))
-                        .map((part) => `${labelOf(part.node)}: ${mine.find((x) => x.node === part.node)!.access}`);
-                    const text = `${labelOf(g.node)}: ${g.access}` + (narrowed.length ? ` (${narrowed.join(", ")})` : "");
-                    return { node: g.node, text, paused: g.active ? undefined : pausedReason(g, owner) };
+                    const ofModule = new Map(theirs.filter((x) => moduleOf(x.node).node === g.node).map((x) => [x.node, x.access]));
+                    return { node: g.node, text: describe(ofModule)[0] ?? "", paused: g.active ? undefined : pausedReason(g, owner) };
                 });
             return { owner, lines };
         });

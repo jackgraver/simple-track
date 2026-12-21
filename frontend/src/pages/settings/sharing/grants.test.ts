@@ -18,5 +18,6 @@ suite("sharing grants", () => {
             ["diet", "write"],
         ]);
         expect(describe(grants)).toEqual(["Diet: write (Plans and saved foods: read)", "Gym: read"]);
+        expect(describe(grants, false, (m) => m.node === "gym")).toEqual(["Diet: write", "Gym: read, paused"]);
     });
 });

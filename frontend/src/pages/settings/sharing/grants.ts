@@ -20,13 +20,20 @@ export function labelOf(node: SharingNode): string {
     return SHARING_PARTS.find((p) => p.node === node)?.label ?? node;
 }
 
-/** One line per shared module, its narrowed parts in brackets: "Diet: write (Plans and saved foods: read)". */
-export function describe(grants: ReadonlyMap<SharingNode, Access>): string[] {
+/**
+ * One line per shared module, with its narrowed parts in brackets: "Diet: write (Plans and saved foods: read)".
+ * A module `paused` says so: "Media: read, paused".
+ */
+export function describe(
+    grants: ReadonlyMap<SharingNode, Access>,
+    withParts = true,
+    paused: (module: SharingPart) => boolean = () => false,
+): string[] {
     return MODULES.filter((m) => grants.has(m.node)).map((m) => {
         const narrowed = partsOf(m.node)
             .filter((p) => grants.has(p.node))
             .map((p) => `${p.label}: ${grants.get(p.node)}`);
-        const line = `${m.label}: ${grants.get(m.node)}`;
-        return narrowed.length ? `${line} (${narrowed.join(", ")})` : line;
+        const line = `${m.label}: ${grants.get(m.node)}${paused(m) ? ", paused" : ""}`;
+        return withParts && narrowed.length ? `${line} (${narrowed.join(", ")})` : line;
     });
 }
