@@ -96,9 +96,16 @@ func TestSharedAccess(t *testing.T) {
 	ok(B, "GET", "/diet", strconv.Itoa(int(B.ID)), B)
 	ok(B, "GET", "/own", "", B)
 
-	refused(B, "GET", "/diet", alice, "diet", "read")
 	refused(B, "GET", "/diet", "nope", "", "")
-	refused(B, "GET", "/diet", "999999", "", "")
+	refused(B, "GET", "/diet", alice, "diet", "read")
+	notShared := string(send(B, "GET", "/diet", alice).Body)
+	sameAsNotShared := func(forUser string) {
+		t.Helper()
+		if got := string(send(B, "GET", "/diet", forUser).Body); got != notShared {
+			t.Fatalf("GET /diet as bob for %q: %s, want the same refusal as alice's unshared diet: %s", forUser, got, notShared)
+		}
+	}
+	sameAsNotShared("999999")
 
 	grant(map[sharing.Node]sharing.Access{sharing.Diet: sharing.Read})
 	got := ok(B, "GET", "/diet", alice, A)
@@ -122,7 +129,7 @@ func TestSharedAccess(t *testing.T) {
 	ok(B, "GET", "/diet", alice, A)
 
 	setUser(`UPDATE users SET disabled_at = now() WHERE id = ?`, A.ID)
-	refused(B, "GET", "/diet", alice, "", "")
+	sameAsNotShared(alice)
 	setUser(`UPDATE users SET disabled_at = NULL WHERE id = ?`, A.ID)
 
 	// Row-level security still checks the grants itself: the route lets write on diet through,

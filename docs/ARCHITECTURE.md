@@ -364,7 +364,7 @@ still owner-only.
   `share_read` plus `share_write` on the node the table belongs to. Log tables get
   `logged_by` (who logged it for the owner, NULL when the owner did), set by the
   `stamp_logged_by()` trigger and never by the app. A handler that needs more than its route in
-  some cases calls `auth.Require` (diet's "log and save to library" needs write on `diet.plans`).
+  some cases calls `auth.NeedMore` (diet's "log and save to library" needs write on `diet.plans`).
 - **Diet**: `diet` has `meals`, `meal_items`, `day_logs`, `water_logs` and checking off planned
   meals. `diet.plans` has plans, planned meals, saved meals, recipes, drink presets and changes to `days`. Reading
   a day creates its `days` row, and an owner with no plan gets an undated default one, so a
@@ -374,7 +374,7 @@ still owner-only.
   cardio) and exercise settings. `gym.plans` has programs and routines, with their days, blocks and
   exercises. Opening a day creates its log, log plans and the blocks copied from its
   routines, so a viewer may insert those. A viewer's read skips re-copying an untouched log's
-  blocks after the routine changed (`auth.Allows`); the next person who can write syncs it.
+  blocks after the routine changed (`auth.Can`); the next person who can write syncs it.
   Catalog exercise routes need write on `gym`.
 - **Features**: a grant only works while both people have the module's feature on. This is
   checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the

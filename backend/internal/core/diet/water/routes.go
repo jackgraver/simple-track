@@ -15,16 +15,16 @@ import (
 )
 
 func Register(group *gin.RouterGroup) {
-	read, write, plans := auth.Need(sharing.Diet, sharing.Read), auth.Need(sharing.Diet, sharing.Write), auth.Need(sharing.DietPlans, sharing.Write)
-	group.GET("", read, getWater)
-	group.POST("", write, postWater)
-	group.DELETE("/:id", write, deleteWater)
+	needsRead, needsWrite, needsPlans := auth.Need(sharing.Diet, sharing.Read), auth.Need(sharing.Diet, sharing.Write), auth.Need(sharing.DietPlans, sharing.Write)
+	group.GET("", needsRead, getWater)
+	group.POST("", needsWrite, postWater)
+	group.DELETE("/:id", needsWrite, deleteWater)
 	p := group.Group("/presets")
 	{
-		p.GET("", read, getPresets)
-		p.POST("", plans, postPreset)
-		p.PUT("/:id", plans, putPreset)
-		p.DELETE("/:id", plans, deletePreset)
+		p.GET("", needsRead, getPresets)
+		p.POST("", needsPlans, postPreset)
+		p.PUT("/:id", needsPlans, putPreset)
+		p.DELETE("/:id", needsPlans, deletePreset)
 	}
 }
 

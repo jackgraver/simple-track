@@ -48,6 +48,14 @@ func (o Owner) Access(node sharing.Node) sharing.Access {
 type pendingOwnerKey struct{}
 type ownerKey struct{}
 
+// pendingOwner is the user X-Owner names, left by Gate for the route's Need. found is false when
+// no enabled user has that id: Need then refuses it exactly as one who shared nothing, so a
+// refusal never tells whether an id exists.
+type pendingOwner struct {
+	user  models.User
+	found bool
+}
+
 // CurrentOwner returns the owner when the request acts on someone else's data.
 func CurrentOwner(ctx context.Context) (Owner, bool) {
 	if gc, ok := ctx.(*gin.Context); ok {
@@ -69,12 +77,12 @@ func Need(node sharing.Node, need sharing.Access) gin.HandlerFunc {
 	mustNode(node, need)
 	feature := sharing.FeatureOf(node)
 	return func(c *gin.Context) {
-		owner, ok := c.Request.Context().Value(pendingOwnerKey{}).(models.User)
+		pending, ok := c.Request.Context().Value(pendingOwnerKey{}).(pendingOwner)
 		if !ok {
 			return
 		}
-		actor := MustUser(c)
-		if !actor.Features.Has(feature) || !owner.Features().Has(feature) {
+		owner, actor := pending.user, MustUser(c)
+		if !pending.found || !actor.Features.Has(feature) || !owner.Features().Has(feature) {
 			refuseOwner(c, node, need)
 			return
 		}
@@ -101,18 +109,18 @@ func Need(node sharing.Node, need sharing.Access) gin.HandlerFunc {
 	}
 }
 
-// Allows reports whether the request may act with need on node: always for one's own data, else
+// Can reports whether the request may act with need on node: always for one's own data, else
 // when the owner's grants give that much.
-func Allows(ctx context.Context, node sharing.Node, need sharing.Access) bool {
+func Can(ctx context.Context, node sharing.Node, need sharing.Access) bool {
 	mustNode(node, need)
 	o, ok := CurrentOwner(ctx)
 	return !ok || o.Access(node) >= need
 }
 
-// Require is Need inside a handler, for a request that needs more than its route does only in
-// some cases. It answers the refusal and returns false when Allows doesn't.
-func Require(c *gin.Context, node sharing.Node, need sharing.Access) bool {
-	if Allows(c, node, need) {
+// NeedMore is Need inside a handler, for a request that needs more than its route does only in
+// some cases. It answers the refusal and returns false when Can doesn't.
+func NeedMore(c *gin.Context, node sharing.Node, need sharing.Access) bool {
+	if Can(c, node, need) {
 		return true
 	}
 	refuseOwner(c, node, need)
@@ -133,7 +141,8 @@ var needName = runtime.FuncForPC(reflect.ValueOf(Need(sharing.All[0].Node, shari
 
 // requestOwner handles X-Owner for Gate: the user it names is loaded and left for the route's
 // Need. A route without Need is refused, so an owner-only route never runs on someone else's
-// behalf. It answers and returns false when the request can't go on.
+// behalf. It answers and returns false when the request can't go on. Whether the user exists
+// isn't decided here, so it can't change the answer.
 func requestOwner(c *gin.Context, lookup context.Context) bool {
 	raw := c.GetHeader(OwnerHeader)
 	if raw == "" {
@@ -148,18 +157,12 @@ func requestOwner(c *gin.Context, lookup context.Context) bool {
 		return false
 	}
 	owner, err := FindUserByID(lookup, uint(id))
-	switch {
-	case errors.Is(err, gorm.ErrRecordNotFound):
-		refuseOwner(c, "", sharing.None)
-		return false
-	case err != nil:
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		rejectSession(c, err)
 		return false
-	case owner.DisabledAt != nil:
-		refuseOwner(c, "", sharing.None)
-		return false
 	}
-	c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), pendingOwnerKey{}, owner))
+	pending := pendingOwner{user: owner, found: err == nil && owner.DisabledAt == nil}
+	c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), pendingOwnerKey{}, pending))
 	return true
 }
 
