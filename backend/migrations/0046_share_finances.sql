@@ -31,10 +31,10 @@ BEGIN
       'investment_contribution_room'] LOOP
     EXECUTE format('DROP POLICY owner ON public.%I', t);
     EXECUTE format('CREATE POLICY share_read ON public.%I FOR SELECT
-      USING (user_id = ANY (public.app_owners(''finances'', ''read'')))', t);
+      USING (user_id = ANY ((SELECT public.app_owners(''finances'', ''read''))::bigint[]))', t);
     EXECUTE format('CREATE POLICY share_write ON public.%I
-      USING (user_id = ANY (public.app_owners(''finances'', ''write'')))
-      WITH CHECK (user_id = ANY (public.app_owners(''finances'', ''write'')))', t);
+      USING (user_id = ANY ((SELECT public.app_owners(''finances'', ''write''))::bigint[]))
+      WITH CHECK (user_id = ANY ((SELECT public.app_owners(''finances'', ''write''))::bigint[]))', t);
   END LOOP;
 END $$;
 
