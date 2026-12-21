@@ -167,10 +167,10 @@ func (a *API) Do(u User, method, path string, body any) *Response {
 	return a.DoHeader(u, method, path, body, nil)
 }
 
-// DoFor is Do about subject's data (X-Subject), as through a grant.
-func (a *API) DoFor(u, subject User, method, path string, body any) *Response {
+// DoFor is Do about owner's data (X-Owner), as through a grant.
+func (a *API) DoFor(u, owner User, method, path string, body any) *Response {
 	a.t.Helper()
-	return a.DoHeader(u, method, path, body, http.Header{auth.SubjectHeader: {fmt.Sprint(subject.ID)}})
+	return a.DoHeader(u, method, path, body, http.Header{auth.OwnerHeader: {fmt.Sprint(owner.ID)}})
 }
 
 // DoHeader is Do with extra request headers.

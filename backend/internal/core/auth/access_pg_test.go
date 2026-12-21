@@ -16,19 +16,19 @@ import (
 )
 
 type whoResponse struct {
-	Owner   uint `json:"owner"`
-	Actor   uint `json:"actor"`
-	Subject uint `json:"subject"`
-	Level   int  `json:"level"`
+	Owner  uint `json:"owner"`
+	Actor  uint `json:"actor"`
+	Shared uint `json:"shared"`
+	Level  int  `json:"level"`
 }
 
 func who(c *gin.Context) {
 	id, _ := database.CurrentIdentity(c)
-	s, _ := auth.CurrentSubject(c)
-	c.JSON(http.StatusOK, whoResponse{Owner: id.Owner(), Actor: id.UserID, Subject: s.ID, Level: int(s.Level)})
+	s, _ := auth.CurrentOwner(c)
+	c.JSON(http.StatusOK, whoResponse{Owner: id.Owner(), Actor: id.UserID, Shared: s.ID, Level: int(s.Level)})
 }
 
-func subjectRoutes(g *gin.RouterGroup) {
+func accessRoutes(g *gin.RouterGroup) {
 	g.GET("/own", who)
 	g.GET("/diet", auth.Need(sharing.Diet, "view"), who)
 	g.POST("/diet", auth.Need(sharing.Diet, "log"), who)
@@ -51,36 +51,36 @@ func subjectRoutes(g *gin.RouterGroup) {
 	})
 }
 
-func TestSubject(t *testing.T) {
+func TestSharedAccess(t *testing.T) {
 	h := twousers.New(t)
 	A, B := h.Alice, h.Bob
-	api := h.Router(subjectRoutes)
-	send := func(u twousers.User, method, path, subject string) *twousers.Response {
+	api := h.Router(accessRoutes)
+	send := func(u twousers.User, method, path, forUser string) *twousers.Response {
 		t.Helper()
 		var header http.Header
-		if subject != "" {
-			header = http.Header{auth.SubjectHeader: {subject}}
+		if forUser != "" {
+			header = http.Header{auth.OwnerHeader: {forUser}}
 		}
 		return api.DoHeader(u, method, path, nil, header)
 	}
 	alice := strconv.Itoa(int(A.ID))
 
-	ok := func(u twousers.User, method, path, subject string, wantOwner twousers.User) whoResponse {
+	ok := func(u twousers.User, method, path, forUser string, wantOwner twousers.User) whoResponse {
 		t.Helper()
 		var got whoResponse
-		send(u, method, path, subject).Status(t, http.StatusOK).JSON(t, &got)
+		send(u, method, path, forUser).Status(t, http.StatusOK).JSON(t, &got)
 		if got.Owner != wantOwner.ID || got.Actor != u.ID {
-			t.Fatalf("%s %s as %s for %q: owner %d actor %d, want owner %d actor %d", method, path, u.Username, subject, got.Owner, got.Actor, wantOwner.ID, u.ID)
+			t.Fatalf("%s %s as %s for %q: owner %d actor %d, want owner %d actor %d", method, path, u.Username, forUser, got.Owner, got.Actor, wantOwner.ID, u.ID)
 		}
 		return got
 	}
-	refused := func(u twousers.User, method, path, subject, wantModule, wantLevel string) {
+	refused := func(u twousers.User, method, path, forUser, wantModule, wantLevel string) {
 		t.Helper()
-		rec := send(u, method, path, subject)
+		rec := send(u, method, path, forUser)
 		var body struct{ Code, Module, Level string }
 		rec.JSON(t, &body)
 		if rec.Code != http.StatusForbidden || body.Code != auth.NotSharedCode || body.Module != wantModule || body.Level != wantLevel {
-			t.Fatalf("%s %s as %s for %q: %d %s, want 403 not_shared module %q level %q", method, path, u.Username, subject, rec.Code, rec.Body, wantModule, wantLevel)
+			t.Fatalf("%s %s as %s for %q: %d %s, want 403 not_shared module %q level %q", method, path, u.Username, forUser, rec.Code, rec.Body, wantModule, wantLevel)
 		}
 	}
 	grant := func(module string, level int) {
@@ -107,8 +107,8 @@ func TestSubject(t *testing.T) {
 
 	grant("diet", 1)
 	got := ok(B, "GET", "/diet", alice, A)
-	if got.Subject != A.ID || got.Level != 1 {
-		t.Fatalf("subject %d level %d, want alice at 1", got.Subject, got.Level)
+	if got.Shared != A.ID || got.Level != 1 {
+		t.Fatalf("shared owner %d level %d, want alice at 1", got.Shared, got.Level)
 	}
 	refused(B, "POST", "/diet", alice, "diet", "log")
 	refused(B, "GET", "/gym", alice, "gym", "view")

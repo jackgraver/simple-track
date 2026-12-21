@@ -335,16 +335,16 @@ still owner-only.
 - **Policies** compare `user_id = ANY (app_owners('<module>', <level>))`: the caller plus everyone
   who granted them at least that level. The array is computed once per statement, so the user_id
   index still applies.
-- **Actor and subject**: the SPA names whose data a request is about in `X-Subject` (absent means
+- **Actor and owner**: the SPA names whose data a request is about in `X-Owner` (absent means
   your own). `database.Identity.UserID` stays the signed-in user, and RLS (`app.user_id`) always
-  checks against them. `SubjectID` is set only after a check, and `Identity.Owner()` (the subject,
+  checks against them. `OwnerID` is set only after a check, and `Identity.Owner()` (`OwnerID`,
   else the user) is what `Owned`, the `Owner` stamp and `LockKey` use. Catalog `created_by` and
   "creator or admin" checks use `UserID`.
-- **Routes opt in** with `auth.Need(sharing.<Module>, "<level>")`. Gate refuses a subject on a
+- **Routes opt in** with `auth.Need(sharing.<Module>, "<level>")`. Gate refuses `X-Owner` on a
   route without `Need` (403 `code: "not_shared"`), so routes are owner-only by default. `Need`
   refuses (same code, plus `module` and `level`) without a big enough grant, or when either
-  person has the feature off. `auth.CurrentSubject(ctx)` has the subject. The routes snapshot's
-  last column is `owner` or `<module>:<level>` for each route. Don't send `X-Subject` to
+  person has the feature off. `auth.CurrentOwner(ctx)` has the owner when it isn't the actor. The routes snapshot's
+  last column is `owner` or `<module>:<level>` for each route. Don't send `X-Owner` to
   `/auth` or `/admin`.
 - **API** (`internal/core/share`, mounted at `/sharing`, core): `GET /people` (other live
   accounts with their features), `GET|PUT /grants` (`{grantee_id, module, level}`, where level

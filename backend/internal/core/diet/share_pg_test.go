@@ -14,7 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Diet shared with a grant (simple-track-173.4): Bob acts on Alice's diet with X-Subject.
+// Diet shared with a grant (simple-track-173.4): Bob acts on Alice's diet with X-Owner.
 
 type sharedDay struct {
 	Day struct {
@@ -58,10 +58,10 @@ func TestDietShared(t *testing.T) {
 			t.Fatalf("%d %s, want 403 not_shared at %s", rec.Code, rec.Body, level)
 		}
 	}
-	todayOf := func(u, subject twousers.User) sharedDay {
+	todayOf := func(u, owner twousers.User) sharedDay {
 		t.Helper()
 		var d sharedDay
-		api.DoFor(u, subject, http.MethodGet, "/diet/logs/today", nil).Status(t, http.StatusOK).JSON(t, &d)
+		api.DoFor(u, owner, http.MethodGet, "/diet/logs/today", nil).Status(t, http.StatusOK).JSON(t, &d)
 		return d
 	}
 	quickLog := func(name string) map[string]any { return map[string]any{"name": name, "calories": 300} }
@@ -154,7 +154,7 @@ func TestDietShared(t *testing.T) {
 	// Row-level security holds on its own: with the app's checks skipped, a log grant still can't
 	// write Alice's saved meals.
 	ctx, end := h.Ctx(B)
-	if err := database.SetSubject(ctx, A.ID); err != nil {
+	if err := database.SetOwner(ctx, A.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.From(ctx).Create(&diet.SavedMeal{Name: "Sneaky"}).Error; err == nil {
@@ -186,7 +186,7 @@ func TestDietShared(t *testing.T) {
 	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "view")
 	ctx, end = h.Ctx(B)
 	defer func() { _ = end(false) }()
-	if err := database.SetSubject(ctx, A.ID); err != nil {
+	if err := database.SetOwner(ctx, A.ID); err != nil {
 		t.Fatal(err)
 	}
 	var visible int64

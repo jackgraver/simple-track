@@ -11,7 +11,7 @@ import (
 	"be-simpletracker/internal/database/twousers"
 )
 
-// Gym shared with a grant (simple-track-173.5): Bob acts on Alice's gym with X-Subject.
+// Gym shared with a grant (simple-track-173.5): Bob acts on Alice's gym with X-Owner.
 
 func TestGymShared(t *testing.T) {
 	h, api := workoutAPI(t)
@@ -115,7 +115,7 @@ func TestGymShared(t *testing.T) {
 	// Row-level security holds on its own: with the app's checks skipped, a log grant still can't
 	// write Alice's programs.
 	ctx, end := h.Ctx(B)
-	if err := database.SetSubject(ctx, A.ID); err != nil {
+	if err := database.SetOwner(ctx, A.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.From(ctx).Create(&models.WorkoutProgram{Name: "Sneaky"}).Error; err == nil {
@@ -136,7 +136,7 @@ func TestGymShared(t *testing.T) {
 	refused(api.DoFor(B, A, http.MethodGet, "/workout/logs/previous", nil), "view")
 	ctx, end = h.Ctx(B)
 	defer func() { _ = end(false) }()
-	if err := database.SetSubject(ctx, A.ID); err != nil {
+	if err := database.SetOwner(ctx, A.ID); err != nil {
 		t.Fatal(err)
 	}
 	var visible int64

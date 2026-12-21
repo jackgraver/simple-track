@@ -44,7 +44,7 @@ func samplePath(pattern string) string {
 //	core        any signed-in user
 //	<feature>   signed-in users with that feature on
 //
-// and, in the last column, what a request about someone else's data (X-Subject) may do:
+// and, in the last column, what a request about someone else's data (X-Owner) may do:
 //
 //	owner           nothing: the route only serves the signed-in user's own data
 //	<module>:<lvl>  it needs a grant of at least that level in that module (auth.Need)
@@ -78,7 +78,7 @@ func renderRoutes(t *testing.T) string {
 	}
 	offTok, onTok := token("off", allOff), token("on", allOn)
 	token("owner", allOn)
-	subject := fmt.Sprint(ownerID)
+	forUser := fmt.Sprint(ownerID)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -91,14 +91,14 @@ func renderRoutes(t *testing.T) string {
 		code, feature, module, level string
 		errMsg                       string
 	}
-	sendFor := func(method, path, tok, subject string) answer {
+	sendFor := func(method, path, tok, forUser string) answer {
 		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
 		req.Header.Set("Content-Type", "application/json")
 		if tok != "" {
 			req.AddCookie(&http.Cookie{Name: auth.AuthTokenCookieName, Value: tok})
 		}
-		if subject != "" {
-			req.Header.Set(auth.SubjectHeader, subject)
+		if forUser != "" {
+			req.Header.Set(auth.OwnerHeader, forUser)
 		}
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -128,7 +128,7 @@ func renderRoutes(t *testing.T) string {
 		if access != "public" {
 			shared = "owner"
 			// No grant exists, so a route with Need refuses and names what it needs.
-			if a := sendFor(r.Method, path, onTok, subject); a.code != auth.NotSharedCode {
+			if a := sendFor(r.Method, path, onTok, forUser); a.code != auth.NotSharedCode {
 				t.Errorf("%s %s answered %d for someone else's data without a grant", r.Method, r.Path, a.status)
 			} else if a.module != "" {
 				shared = a.module + ":" + a.level

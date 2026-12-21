@@ -188,23 +188,23 @@ func TestLockKey(t *testing.T) {
 	}
 }
 
-// With a subject the request reads, stamps and locks the subject's rows, while catalog rows and
+// With SetOwner the request reads, stamps and locks the owner's rows, while catalog rows and
 // row-level security keep the signed-in user.
-func TestSubjectOwnsTheRequest(t *testing.T) {
+func TestSetOwnerOwnsTheRequest(t *testing.T) {
 	db := ownerKitDB(t)
 	db.Create(&ownedThing{Owner: Owner{UserID: 5}, Name: "own"})
 	ctx, req := WithTx(context.Background(), db)
 	defer req.Rollback()
-	if err := SetSubject(ctx, 3); !errors.Is(err, ErrNoIdentity) {
-		t.Fatalf("SetSubject before SetIdentity: %v, want ErrNoIdentity", err)
+	if err := SetOwner(ctx, 3); !errors.Is(err, ErrNoIdentity) {
+		t.Fatalf("SetOwner before SetIdentity: %v, want ErrNoIdentity", err)
 	}
 	if err := SetIdentity(ctx, Identity{UserID: 5}); err != nil {
 		t.Fatal(err)
 	}
-	if err := From(ctx).Create(&ownedThing{Owner: Owner{UserID: 3}, Name: "subject's"}).Error; err == nil {
-		t.Fatal("created a row for user 3 before SetSubject")
+	if err := From(ctx).Create(&ownedThing{Owner: Owner{UserID: 3}, Name: "owner's"}).Error; err == nil {
+		t.Fatal("created a row for user 3 before SetOwner")
 	}
-	if err := SetSubject(ctx, 3); err != nil {
+	if err := SetOwner(ctx, 3); err != nil {
 		t.Fatal(err)
 	}
 	id, _ := CurrentIdentity(ctx)
@@ -221,9 +221,9 @@ func TestSubjectOwnsTheRequest(t *testing.T) {
 	}
 	var names []string
 	if err := From(ctx).Model(&ownedThing{}).Scopes(Owned(ctx)).Pluck("name", &names).Error; err != nil || len(names) != 1 || names[0] != "for 3" {
-		t.Fatalf("Owned with a subject: %v %v, want [for 3]", names, err)
+		t.Fatalf("Owned after SetOwner: %v %v, want [for 3]", names, err)
 	}
 	if key, _ := LockKey(ctx, "x"); key != "u3:x" {
-		t.Fatalf("lock key %q, want the subject's", key)
+		t.Fatalf("lock key %q, want the owner's", key)
 	}
 }

@@ -54,7 +54,7 @@ func CurrentIdentity(ctx context.Context) (Identity, bool) {
 }
 
 // Owned is the gorm scope for owned tables: only the rows of the request's owner (the
-// subject when one is set, else the signed-in user).
+// shared owner when one is set, else the signed-in user).
 //
 //	database.From(ctx).Scopes(database.Owned(ctx)).First(&row, id)
 //	db.Preload("Items", database.Owned(ctx))   // preloads don't inherit scopes
@@ -102,7 +102,7 @@ type Creator struct {
 	CreatedBy uint `json:"created_by" gorm:"column:created_by;not null;index"`
 }
 
-// BeforeCreate stamps created_by with the signed-in user (never the subject: a shared catalog
+// BeforeCreate stamps created_by with the signed-in user (never the shared owner: a shared catalog
 // row is added by whoever added it); same rules as Owner.BeforeCreate.
 func (c *Creator) BeforeCreate(tx *gorm.DB) error {
 	return stamp(tx, &c.CreatedBy, "created_by", func(i Identity) uint { return i.UserID })

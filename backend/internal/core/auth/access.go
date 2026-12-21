@@ -19,17 +19,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// SubjectHeader names the user whose data a request is about (docs/ARCHITECTURE.md "Sharing").
+// OwnerHeader names the user whose data a request is about (docs/ARCHITECTURE.md "Sharing").
 // Without it, or set to the signed-in user, the request is about their own data.
-const SubjectHeader = "X-Subject"
+const OwnerHeader = "X-Owner"
 
 // NotSharedCode is the `code` of the 403 for a request about someone else's data that the route
 // or the owner's grant doesn't allow. A refusal by Need also names the module and the level the
 // route needs.
 const NotSharedCode = "not_shared"
 
-// Subject is the user whose data a request acts on, once Need has allowed it.
-type Subject struct {
+// Owner is the other user whose data a request acts on, once Need has allowed it.
+type Owner struct {
 	ID       uint
 	Username string
 	Module   sharing.ModuleKey
@@ -37,36 +37,36 @@ type Subject struct {
 	Level sharing.Level
 }
 
-type pendingSubjectKey struct{}
-type subjectKey struct{}
+type pendingOwnerKey struct{}
+type ownerKey struct{}
 
-// CurrentSubject returns the request's subject when it acts on someone else's data.
-func CurrentSubject(ctx context.Context) (Subject, bool) {
+// CurrentOwner returns the owner when the request acts on someone else's data.
+func CurrentOwner(ctx context.Context) (Owner, bool) {
 	if gc, ok := ctx.(*gin.Context); ok {
 		if gc.Request == nil {
-			return Subject{}, false
+			return Owner{}, false
 		}
 		ctx = gc.Request.Context()
 	}
-	s, ok := ctx.Value(subjectKey{}).(Subject)
+	s, ok := ctx.Value(ownerKey{}).(Owner)
 	return s, ok
 }
 
-// Need lets a route act on another user's data (X-Subject) when the owner granted the signed-in
-// user at least level in module and both have the module's feature on. It then makes the subject
-// the request's owner (database.SetSubject), so Owned and the Owner stamp use their rows;
+// Need lets a route act on another user's data (X-Owner) when the owner granted the signed-in
+// user at least level in module and both have the module's feature on. It then makes them
+// the request's owner (database.SetOwner), so Owned and the Owner stamp use their rows;
 // row-level security still checks the grant itself. A request about one's own data passes
-// untouched. Routes without Need are owner-only: Gate refuses a subject before they run.
+// untouched. Routes without Need are owner-only: Gate refuses X-Owner before they run.
 func Need(module sharing.ModuleKey, level string) gin.HandlerFunc {
 	m, need := mustLevel(module, level)
 	return func(c *gin.Context) {
-		owner, ok := c.Request.Context().Value(pendingSubjectKey{}).(models.User)
+		owner, ok := c.Request.Context().Value(pendingOwnerKey{}).(models.User)
 		if !ok {
 			return
 		}
 		actor := MustUser(c)
 		if !actor.Features.Has(m.Feature) || !owner.Features().Has(m.Feature) {
-			refuseSubject(c, &m, need)
+			refuseOwner(c, &m, need)
 			return
 		}
 		var granted sharing.Level
@@ -78,24 +78,24 @@ func Need(module sharing.ModuleKey, level string) gin.HandlerFunc {
 			return
 		}
 		if granted < need {
-			refuseSubject(c, &m, need)
+			refuseOwner(c, &m, need)
 			return
 		}
-		if err := database.SetSubject(c, owner.ID); err != nil {
+		if err := database.SetOwner(c, owner.ID); err != nil {
 			apierr.Internal(c, err)
 			c.Abort()
 			return
 		}
-		c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), subjectKey{},
-			Subject{ID: owner.ID, Username: owner.Username, Module: module, Level: granted}))
+		c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), ownerKey{},
+			Owner{ID: owner.ID, Username: owner.Username, Module: module, Level: granted}))
 	}
 }
 
 // Allows reports whether the request may act at level in module: always for one's own data,
-// else when the subject's grant is for module and at least level.
+// else when the owner's grant is for module and at least level.
 func Allows(ctx context.Context, module sharing.ModuleKey, level string) bool {
 	_, need := mustLevel(module, level)
-	s, ok := CurrentSubject(ctx)
+	s, ok := CurrentOwner(ctx)
 	return !ok || (s.Module == module && s.Level >= need)
 }
 
@@ -106,7 +106,7 @@ func Require(c *gin.Context, module sharing.ModuleKey, level string) bool {
 		return true
 	}
 	m, need := mustLevel(module, level)
-	refuseSubject(c, &m, need)
+	refuseOwner(c, &m, need)
 	return false
 }
 
@@ -125,11 +125,11 @@ func mustLevel(module sharing.ModuleKey, level string) (sharing.Module, sharing.
 // needName is how gin names Need's handlers, to find them in a route's chain.
 var needName = runtime.FuncForPC(reflect.ValueOf(Need(sharing.All[0].Key, sharing.All[0].Levels[0])).Pointer()).Name()
 
-// requestSubject handles X-Subject for Gate: the user it names is loaded and left for the route's
+// requestOwner handles X-Owner for Gate: the user it names is loaded and left for the route's
 // Need. A route without Need is refused, so an owner-only route never runs on someone else's
 // behalf. It answers and returns false when the request can't go on.
-func requestSubject(c *gin.Context, lookup context.Context) bool {
-	raw := c.GetHeader(SubjectHeader)
+func requestOwner(c *gin.Context, lookup context.Context) bool {
+	raw := c.GetHeader(OwnerHeader)
 	if raw == "" {
 		return true
 	}
@@ -138,26 +138,26 @@ func requestSubject(c *gin.Context, lookup context.Context) bool {
 		return true
 	}
 	if err != nil || id == 0 || !slices.Contains(c.HandlerNames(), needName) {
-		refuseSubject(c, nil, sharing.None)
+		refuseOwner(c, nil, sharing.None)
 		return false
 	}
 	owner, err := FindUserByID(lookup, uint(id))
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
-		refuseSubject(c, nil, sharing.None)
+		refuseOwner(c, nil, sharing.None)
 		return false
 	case err != nil:
 		rejectSession(c, err)
 		return false
 	case owner.DisabledAt != nil:
-		refuseSubject(c, nil, sharing.None)
+		refuseOwner(c, nil, sharing.None)
 		return false
 	}
-	c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), pendingSubjectKey{}, owner))
+	c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), pendingOwnerKey{}, owner))
 	return true
 }
 
-func refuseSubject(c *gin.Context, m *sharing.Module, need sharing.Level) {
+func refuseOwner(c *gin.Context, m *sharing.Module, need sharing.Level) {
 	logx.EventFrom(c).Step("auth.not_shared")
 	body := gin.H{"error": "This isn't shared with you", "code": NotSharedCode}
 	if m != nil {
