@@ -112,6 +112,26 @@ export class Api {
     return this.delete(`/tracking/grocery/items/${id}`);
   }
 
+  // --- sharing ---
+
+  /** The signed-in user's id. */
+  async myId() {
+    return (await this.get<{ user: { ID: number } }>('/auth/me')).user.ID;
+  }
+
+  groceryMembership() {
+    return this.get<GroceryMembership>('/sharing/grocery');
+  }
+
+  /** Invites `userId` to this user's grocery list (starting one); returns the list's id. */
+  async inviteToGrocery(userId: number) {
+    return (await this.post<GroceryMembership>('/sharing/grocery/invites', { user_id: userId })).list!.id;
+  }
+
+  acceptGroceryInvite(listId: number) {
+    return this.post<GroceryMembership>(`/sharing/grocery/invites/${listId}/accept`);
+  }
+
   // --- tracking ---
 
   saveWeight(date: string, weight_lbs: number) {
@@ -282,4 +302,9 @@ export interface DietDayResponse {
   totalProtein: number;
   totalCarbs: number;
   totalFat: number;
+}
+
+export interface GroceryMembership {
+  list: { id: number; members: { user_id: number; username: string; status: 'pending' | 'accepted' }[] } | null;
+  invites: { id: number }[];
 }

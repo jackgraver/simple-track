@@ -197,6 +197,7 @@ test('…', { tag: ['@gym'] }, async ({ page, api, e2e, db }) => {
   // e2e:  e2e.fault({ table, op, times? , code? }), e2e.hold('POST /path', { phase }), e2e.setClock(date)
   // upstream: fake third-party lookup API, e.g. upstream.setAniList([...]), upstream.failAniList(500)
   // db:   pg Client on this worker's DB (narrow use)
+  // users: more accounts, e.g. const bob = await users.create('bob') → { id, username, api, page }
 });
 test.use({ now: new Date('…') });         // a different "now" (null = real time)
 test.use({ allowedErrors: [/…/] });       // tolerate specific browser errors
@@ -205,6 +206,15 @@ test.use({ authenticated: false });       // no auth cookie (login UI tests)
 
 Worked examples of every failure mode: `tests/examples/failure-modes.spec.ts`. Self-tests that prove
 the guards still fail tests: `tests/examples/guards.spec.ts` (`@examples @infra`).
+
+### Several users
+
+The seed has one account, `dev` (an admin), and `page`/`api` act as it. Tests about sharing get more
+from the `users` fixture: `users.create('bob')` makes the account the way an admin does (`POST
+/admin/users`, then its setup link sets the password), and returns its id, an `api` signed in with
+the real session cookie and a `page` in its own browser context. That context gets the same device,
+clock, hermetic routing and console guard as `page`. `api.myId()` gives the dev user's id. Example:
+`tests/grocery/shared-list.spec.ts`.
 
 ## Reading a failure
 
