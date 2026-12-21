@@ -77,29 +77,27 @@ func assertIDs(t *testing.T, label string, got, want []int64) {
 	}
 }
 
-// The access_grants_module_level check accepts exactly the registry's modules and ranks.
+// sharing_nodes and the share_access enum hold exactly the registry's nodes and accesses.
 func TestRegistryMatchesSchema(t *testing.T) {
 	h := twousers.New(t)
-	insert := func(module string, level int) error {
-		return h.Owner.Exec(`INSERT INTO access_grants (owner_id, grantee_id, module, level) VALUES (?, ?, ?, ?)`,
-			h.Alice.ID, h.Bob.ID, module, level).Error
+	var nodes []string
+	if err := h.Owner.Raw(`SELECT node::text FROM sharing_nodes ORDER BY 1`).Scan(&nodes).Error; err != nil {
+		t.Fatal(err)
 	}
-	for _, m := range sharing.All {
-		for l := sharing.Level(1); l <= m.Max(); l++ {
-			if err := insert(string(m.Key), int(l)); err != nil {
-				t.Errorf("%s level %d: %v", m.Key, l, err)
-			}
-			h.Owner.Exec(`DELETE FROM access_grants`)
-		}
-		if insert(string(m.Key), 0) == nil {
-			t.Errorf("%s level 0 accepted: no access is no row", m.Key)
-		}
-		if insert(string(m.Key), int(m.Max())+1) == nil {
-			t.Errorf("%s level %d accepted: the registry stops at %d (update the check or the registry)", m.Key, m.Max()+1, m.Max())
-		}
+	var registered []string
+	for _, p := range sharing.All {
+		registered = append(registered, string(p.Node))
 	}
-	if insert("grocery", 1) == nil {
-		t.Error("module grocery accepted: it isn't in the registry")
+	slices.Sort(registered)
+	if !slices.Equal(nodes, registered) {
+		t.Errorf("sharing_nodes %v, registry %v: add a migration that changes sharing_nodes", nodes, registered)
+	}
+	var accesses []string
+	if err := h.Owner.Raw(`SELECT unnest(enum_range(NULL::share_access))::text`).Scan(&accesses).Error; err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{sharing.Read.String(), sharing.Write.String()}; !slices.Equal(accesses, want) {
+		t.Errorf("share_access %v, want %v in that order", accesses, want)
 	}
 }
 
@@ -107,12 +105,13 @@ func TestAccessGrants(t *testing.T) {
 	h := twousers.New(t)
 	A, B, admin := h.Alice, h.Bob, h.Admin
 	carol := h.NewUser("carol", false)
-	grant := `INSERT INTO access_grants (owner_id, grantee_id, module, level) VALUES (?, ?, ?, ?)`
+	grant := `INSERT INTO access_grants (owner_id, grantee_id, node, access) VALUES (?, ?, ?, ?)`
 
-	mustExec(t, h, A, 1, grant, A.ID, B.ID, "diet", 2)
-	mustExec(t, h, A, 1, grant, A.ID, carol.ID, "media", 1)
-	mustFail(t, h, B, grant, A.ID, B.ID, "finances", 2) // only the owner grants
-	mustFail(t, h, A, grant, A.ID, A.ID, "gym", 1)
+	mustExec(t, h, A, 1, grant, A.ID, B.ID, "diet", "write")
+	mustExec(t, h, A, 1, grant, A.ID, carol.ID, "media", "read")
+	mustFail(t, h, B, grant, A.ID, B.ID, "finances", "write") // only the owner grants
+	mustFail(t, h, A, grant, A.ID, A.ID, "gym", "read")
+	mustFail(t, h, A, grant, A.ID, B.ID, "diet.water", "read") // not a registered node
 
 	countGrants := `SELECT count(*) FROM access_grants`
 	for _, c := range []struct {
@@ -124,20 +123,50 @@ func TestAccessGrants(t *testing.T) {
 		}
 	}
 
-	mustExec(t, h, B, 0, `UPDATE access_grants SET level = 3 WHERE grantee_id = ?`, B.ID)
+	mustExec(t, h, B, 0, `UPDATE access_grants SET access = 'read' WHERE grantee_id = ?`, B.ID)
 	mustExec(t, h, B, 0, `DELETE FROM access_grants WHERE grantee_id = ?`, B.ID)
-	mustExec(t, h, A, 1, `UPDATE access_grants SET level = 3 WHERE grantee_id = ?`, B.ID)
+	mustExec(t, h, A, 1, grant, A.ID, B.ID, "diet.plans", "read")
 
-	owners := `app_owners(?, ?::smallint)`
-	assertIDs(t, "bob diet view", ids(t, h, B, owners, "diet", 1), want(A, B))
-	assertIDs(t, "bob diet manage", ids(t, h, B, owners, "diet", 3), want(A, B))
-	assertIDs(t, "bob media view", ids(t, h, B, owners, "media", 1), want(B))
-	assertIDs(t, "carol media edit", ids(t, h, carol, owners, "media", 2), want(carol))
-	assertIDs(t, "alice diet view", ids(t, h, A, owners, "diet", 1), want(A))
-	assertIDs(t, "no identity", ids(t, h, twousers.Anonymous, owners, "diet", 1), nil)
+	owners := `app_owners(?, ?)`
+	assertIDs(t, "bob diet read", ids(t, h, B, owners, "diet", "read"), want(A, B))
+	assertIDs(t, "bob diet write", ids(t, h, B, owners, "diet", "write"), want(A, B))
+	assertIDs(t, "bob diet.plans read", ids(t, h, B, owners, "diet.plans", "read"), want(A, B))
+	assertIDs(t, "bob diet.plans write", ids(t, h, B, owners, "diet.plans", "write"), want(B))
+	assertIDs(t, "bob media read", ids(t, h, B, owners, "media", "read"), want(B))
+	assertIDs(t, "carol media write", ids(t, h, carol, owners, "media", "write"), want(carol))
+	assertIDs(t, "alice diet read", ids(t, h, A, owners, "diet", "read"), want(A))
+	assertIDs(t, "no identity", ids(t, h, twousers.Anonymous, owners, "diet", "read"), nil)
 
-	mustExec(t, h, A, 1, `DELETE FROM access_grants WHERE grantee_id = ?`, B.ID)
-	assertIDs(t, "bob diet view after revoke", ids(t, h, B, owners, "diet", 1), want(B))
+	mustExec(t, h, A, 1, `DELETE FROM access_grants WHERE grantee_id = ? AND node = 'diet'`, B.ID)
+	assertIDs(t, "bob diet.plans read with only the plans grant", ids(t, h, B, owners, "diet.plans", "read"), want(B))
+}
+
+// app_owners() and sharing.Resolve are one rule written twice: they agree on every combination of
+// grants on the diet tree.
+func TestResolveMatchesSQL(t *testing.T) {
+	h := twousers.New(t)
+	A, B := h.Alice, h.Bob
+	accesses := []sharing.Access{sharing.None, sharing.Read, sharing.Write}
+	for _, onDiet := range accesses {
+		for _, onPlans := range accesses {
+			grants := map[sharing.Node]sharing.Access{}
+			if onDiet != sharing.None {
+				grants[sharing.Diet] = onDiet
+			}
+			if onPlans != sharing.None {
+				grants[sharing.DietPlans] = onPlans
+			}
+			h.Share(A, B, sharing.Diet, grants)
+			for _, node := range []sharing.Node{sharing.Diet, sharing.DietPlans} {
+				for _, need := range []sharing.Access{sharing.Read, sharing.Write} {
+					inSQL := slices.Contains(ids(t, h, B, `app_owners(?, ?)`, node, need), int64(A.ID))
+					if inGo := sharing.Resolve(grants, node) >= need; inSQL != inGo {
+						t.Errorf("grants %v, %s %s: SQL says %v, Resolve says %v", grants, node, need, inSQL, inGo)
+					}
+				}
+			}
+		}
+	}
 }
 
 // A shared grocery list is everyone who accepted an invite to it, invited by any member.

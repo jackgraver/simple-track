@@ -30,6 +30,7 @@ import (
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
 	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -96,6 +97,21 @@ func (h *Harness) NewUser(username string, admin bool) User {
 		h.t.Fatal(err)
 	}
 	return User{ID: row.ID, Username: username, IsAdmin: admin, token: tok}
+}
+
+// Share makes grants exactly what owner shares with grantee in module: no grants stops sharing it.
+func (h *Harness) Share(owner, grantee User, module sharing.Node, grants map[sharing.Node]sharing.Access) {
+	h.t.Helper()
+	if err := h.Owner.Exec(`DELETE FROM access_grants WHERE owner_id = ? AND grantee_id = ? AND node <@ ?`,
+		owner.ID, grantee.ID, module).Error; err != nil {
+		h.t.Fatal(err)
+	}
+	for node, access := range grants {
+		if err := h.Owner.Exec(`INSERT INTO access_grants (owner_id, grantee_id, node, access) VALUES (?, ?, ?, ?)`,
+			owner.ID, grantee.ID, node, access).Error; err != nil {
+			h.t.Fatal(err)
+		}
+	}
 }
 
 // Ctx returns a request-shaped context for u: a lazy transaction on the app pool with u as its

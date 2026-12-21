@@ -566,7 +566,7 @@ func postNewMeal(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if req.Log && req.SaveToLibrary && !auth.Require(c, sharing.Diet, "manage") {
+	if req.Log && req.SaveToLibrary && !auth.Require(c, sharing.DietPlans, sharing.Write) {
 		return
 	}
 	meal := req.Meal.toModel(clientID)

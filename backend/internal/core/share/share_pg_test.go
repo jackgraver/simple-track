@@ -7,6 +7,7 @@ import (
 
 	"be-simpletracker/internal/core/share"
 	"be-simpletracker/internal/database/twousers"
+	"be-simpletracker/internal/sharing"
 )
 
 func setOverrides(t *testing.T, h *twousers.Harness, u twousers.User, json string) {
@@ -49,21 +50,50 @@ func TestGrants(t *testing.T) {
 	h := twousers.New(t)
 	A, B := h.Alice, h.Bob
 	api := h.RouterAt("/sharing", share.Register)
-	put := func(u twousers.User, grantee uint, module, level string) *twousers.Response {
-		return api.Do(u, "PUT", "/grants", map[string]any{"grantee_id": grantee, "module": module, "level": level})
+	put := func(u twousers.User, grantee uint, node, access string) *twousers.Response {
+		return api.Do(u, "PUT", "/grants", map[string]any{"grantee_id": grantee, "node": node, "access": access})
+	}
+	outgoing := func() string {
+		t.Helper()
+		var g share.Grants
+		api.Do(A, "GET", "/grants", nil).Status(t, http.StatusOK).JSON(t, &g)
+		var out []string
+		for _, o := range g.Outgoing {
+			if o.GranteeID != B.ID {
+				t.Fatalf("outgoing to %d, want only bob", o.GranteeID)
+			}
+			out = append(out, fmt.Sprintf("%s:%s", o.Node, o.Access))
+		}
+		return fmt.Sprint(out)
+	}
+	wantOutgoing := func(want string) {
+		t.Helper()
+		if got := outgoing(); got != want {
+			t.Fatalf("alice's grants %s, want %s", got, want)
+		}
 	}
 
-	put(A, A.ID, "diet", "view").Status(t, http.StatusBadRequest)
-	put(A, B.ID, "grocery", "view").Status(t, http.StatusBadRequest)
+	put(A, A.ID, "diet", "read").Status(t, http.StatusBadRequest)
+	put(A, B.ID, "grocery", "read").Status(t, http.StatusBadRequest)
 	put(A, B.ID, "diet", "edit").Status(t, http.StatusBadRequest)
-	put(A, 999999, "diet", "view").Status(t, http.StatusNotFound)
+	put(A, B.ID, "diet.plans", "none").Status(t, http.StatusBadRequest) // parts can't be hidden
+	put(A, 999999, "diet", "read").Status(t, http.StatusNotFound)
+	put(A, B.ID, "diet.plans", "read").Status(t, http.StatusConflict) // diet isn't shared yet
 
-	var mine share.Grants
-	put(A, B.ID, "diet", "log").Status(t, http.StatusOK).JSON(t, &mine)
-	if len(mine.Outgoing) != 1 || mine.Outgoing[0] != (share.OutgoingGrant{GranteeID: B.ID, Module: "diet", Level: "log"}) || len(mine.Incoming) != 0 {
-		t.Fatalf("alice's grants %+v", mine)
-	}
-	put(A, B.ID, "media", "edit").Status(t, http.StatusOK)
+	put(A, B.ID, "diet", "write").Status(t, http.StatusOK)
+	wantOutgoing("[diet:write]")
+	put(A, B.ID, "diet.plans", "read").Status(t, http.StatusOK)
+	wantOutgoing("[diet:write diet.plans:read]")
+	put(A, B.ID, "diet.plans", "write").Status(t, http.StatusOK) // same as diet: no grant of its own
+	wantOutgoing("[diet:write]")
+	put(A, B.ID, "diet.plans", "read").Status(t, http.StatusOK)
+	put(A, B.ID, "diet", "read").Status(t, http.StatusOK) // the plans grant no longer narrows anything
+	wantOutgoing("[diet:read]")
+	put(A, B.ID, "diet.plans", "write").Status(t, http.StatusBadRequest) // a part can't widen
+	put(A, B.ID, "diet", "write").Status(t, http.StatusOK)
+	put(A, B.ID, "diet.plans", "read").Status(t, http.StatusOK)
+	put(A, B.ID, "media", "write").Status(t, http.StatusOK)
+	wantOutgoing("[diet:write diet.plans:read media:write]")
 
 	incoming := func() map[string]share.IncomingGrant {
 		t.Helper()
@@ -74,29 +104,28 @@ func TestGrants(t *testing.T) {
 			if in.OwnerID != A.ID {
 				t.Fatalf("incoming from %d, want only alice", in.OwnerID)
 			}
-			out[string(in.Module)] = in
+			out[string(in.Node)] = in
 		}
 		return out
 	}
 	got := incoming()
-	if got["diet"].Level != "log" || !got["diet"].Active || got["media"].Level != "edit" || !got["media"].Active {
+	if got["diet"].Access != sharing.Write || !got["diet"].Active || got["diet.plans"].Access != sharing.Read ||
+		got["media"].Access != sharing.Write || !got["media"].Active {
 		t.Fatalf("bob's incoming %+v", got)
 	}
 
 	setOverrides(t, h, A, `{"media": false}`)
 	setOverrides(t, h, B, `{"diet": false, "media": true}`)
 	got = incoming()
-	if got["diet"].Active || got["media"].Active {
-		t.Fatalf("with diet off for bob and media off for alice, both grants should be dormant: %+v", got)
+	if got["diet"].Active || got["diet.plans"].Active || got["media"].Active {
+		t.Fatalf("with diet off for bob and media off for alice, every grant should be dormant: %+v", got)
 	}
 
+	put(A, B.ID, "diet", "inherit").Status(t, http.StatusOK)
 	put(A, B.ID, "diet", "none").Status(t, http.StatusOK)
-	put(A, B.ID, "diet", "none").Status(t, http.StatusOK)
-	if _, ok := incoming()["diet"]; ok {
-		t.Fatal("diet grant still there after none")
-	}
-	if n := events(t, h, "grant_changed"); n != 3 {
-		t.Fatalf("%d grant_changed events, want 3 (log, edit, none; the second none changed nothing)", n)
+	wantOutgoing("[media:write]")
+	if n := events(t, h, "grant_changed"); n != 9 {
+		t.Fatalf("%d grant_changed events, want 9 (one per change; the second removal changed nothing)", n)
 	}
 }
 

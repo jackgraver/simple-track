@@ -47,7 +47,7 @@ func samplePath(pattern string) string {
 // and, in the last column, what a request about someone else's data (X-Owner) may do:
 //
 //	owner           nothing: the route only serves the signed-in user's own data
-//	<module>:<lvl>  it needs a grant of at least that level in that module (auth.Need)
+//	<node>:<access> it needs grants giving at least that access on that node (auth.Need)
 //	-               public route
 func renderRoutes(t *testing.T) string {
 	t.Helper()
@@ -87,9 +87,9 @@ func renderRoutes(t *testing.T) string {
 	CreateFeatures(db, router)
 
 	type answer struct {
-		status                       int
-		code, feature, module, level string
-		errMsg                       string
+		status                      int
+		code, feature, node, access string
+		errMsg                      string
 	}
 	sendFor := func(method, path, tok, forUser string) answer {
 		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
@@ -102,9 +102,9 @@ func renderRoutes(t *testing.T) string {
 		}
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
-		var body struct{ Code, Feature, Module, Level, Error string }
+		var body struct{ Code, Feature, Node, Access, Error string }
 		_ = json.Unmarshal(rec.Body.Bytes(), &body)
-		return answer{rec.Code, body.Code, body.Feature, body.Module, body.Level, body.Error}
+		return answer{rec.Code, body.Code, body.Feature, body.Node, body.Access, body.Error}
 	}
 	send := func(method, path, tok string) answer { return sendFor(method, path, tok, "") }
 
@@ -130,8 +130,8 @@ func renderRoutes(t *testing.T) string {
 			// No grant exists, so a route with Need refuses and names what it needs.
 			if a := sendFor(r.Method, path, onTok, forUser); a.code != auth.NotSharedCode {
 				t.Errorf("%s %s answered %d for someone else's data without a grant", r.Method, r.Path, a.status)
-			} else if a.module != "" {
-				shared = a.module + ":" + a.level
+			} else if a.node != "" {
+				shared = a.node + ":" + a.access
 			}
 		}
 		lines = append(lines, fmt.Sprintf("%-7s %-60s %-10s %s", r.Method, r.Path, access, shared))

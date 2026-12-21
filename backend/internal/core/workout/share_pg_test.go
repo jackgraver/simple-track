@@ -9,6 +9,7 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
+	"be-simpletracker/internal/sharing"
 )
 
 // Gym shared with a grant (simple-track-173.5): Bob acts on Alice's gym with X-Owner.
@@ -16,19 +17,16 @@ import (
 func TestGymShared(t *testing.T) {
 	h, api := workoutAPI(t)
 	A, B := h.Alice, h.Bob
-	grant := func(level int) {
+	view := map[sharing.Node]sharing.Access{sharing.Gym: sharing.Read}
+	log := map[sharing.Node]sharing.Access{sharing.Gym: sharing.Write, sharing.GymPlans: sharing.Read}
+	manage := map[sharing.Node]sharing.Access{sharing.Gym: sharing.Write}
+	grant := func(grants map[sharing.Node]sharing.Access) { h.Share(A, B, sharing.Gym, grants) }
+	refused := func(rec *twousers.Response, need string) {
 		t.Helper()
-		if err := h.Owner.Exec(`INSERT INTO access_grants (owner_id, grantee_id, module, level) VALUES (?, ?, 'gym', ?)
-			ON CONFLICT (owner_id, grantee_id, module) DO UPDATE SET level = EXCLUDED.level`, A.ID, B.ID, level).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	refused := func(rec *twousers.Response, level string) {
-		t.Helper()
-		var body struct{ Code, Level string }
+		var body struct{ Code, Node, Access string }
 		rec.JSON(t, &body)
-		if rec.Code != http.StatusForbidden || body.Code != auth.NotSharedCode || body.Level != level {
-			t.Fatalf("%d %s, want 403 not_shared at %s", rec.Code, rec.Body, level)
+		if rec.Code != http.StatusForbidden || body.Code != auth.NotSharedCode || body.Node+":"+body.Access != need {
+			t.Fatalf("%d %s, want 403 not_shared needing %s", rec.Code, rec.Body, need)
 		}
 	}
 	viewFor := func(u twousers.User) []logBlockJSON {
@@ -51,10 +49,10 @@ func TestGymShared(t *testing.T) {
 	body := set(aliceSet)
 	body["exercise_id"] = squat.ID
 
-	refused(api.DoFor(B, A, http.MethodGet, "/workout/logs/previous", nil), "view")
+	refused(api.DoFor(B, A, http.MethodGet, "/workout/logs/previous", nil), "gym:read")
 
 	// View. Alice hasn't opened today: Bob's read creates her log and copies her routine's blocks.
-	grant(1)
+	grant(view)
 	if got := viewSummary(viewFor(B)); got != "0:lifts/Main+Squat " {
 		t.Fatalf("bob's view of alice's day: %q", got)
 	}
@@ -69,7 +67,7 @@ func TestGymShared(t *testing.T) {
 	if len(progs.Programs) != 1 || len(progs.Programs[0].Plans) != 1 {
 		t.Fatalf("bob sees alice's programs %+v", progs.Programs)
 	}
-	refused(api.DoFor(B, A, http.MethodPost, "/workout/sets", body), "log")
+	refused(api.DoFor(B, A, http.MethodPost, "/workout/sets", body), "gym:write")
 
 	// Alice changes the routine: Bob's view doesn't re-copy her blocks; her own does.
 	api.Do(A, http.MethodPatch, fmt.Sprintf("/workout/plans/%d/blocks/%d", plan.ID, block.ID), map[string]any{"label": "Heavy"}).Status(t, http.StatusOK)
@@ -81,7 +79,7 @@ func TestGymShared(t *testing.T) {
 	}
 
 	// Log: Bob's sets and cardio land in Alice's log, marked as his.
-	grant(2)
+	grant(log)
 	blocks := viewFor(B)
 	body["log_block_id"] = blocks[0].ID
 	api.DoFor(B, A, http.MethodPost, "/workout/sets", body).Status(t, http.StatusOK)
@@ -110,7 +108,7 @@ func TestGymShared(t *testing.T) {
 
 	progBody := map[string]any{"name": "Arms"}
 	path := fmt.Sprintf("/workout/programs/%d/plans", progs.Programs[0].ID)
-	refused(api.DoFor(B, A, http.MethodPost, path, progBody), "manage")
+	refused(api.DoFor(B, A, http.MethodPost, path, progBody), "gym.plans:write")
 
 	// Row-level security holds on its own: with the app's checks skipped, a log grant still can't
 	// write Alice's programs.
@@ -124,7 +122,7 @@ func TestGymShared(t *testing.T) {
 	_ = end(false)
 
 	// Manage.
-	grant(3)
+	grant(manage)
 	api.DoFor(B, A, http.MethodPost, path, progBody).Status(t, http.StatusCreated)
 	if got := programs(t, api, A); len(got[0].Plans) != 2 {
 		t.Fatalf("alice's routines %+v, want bob's arms added", got[0].Plans)
@@ -133,7 +131,7 @@ func TestGymShared(t *testing.T) {
 	// Revoked: refused, and row-level security shows Bob nothing of Alice's. (Gym is core, so
 	// there's no feature to turn off.)
 	h.Owner.Exec(`DELETE FROM access_grants`)
-	refused(api.DoFor(B, A, http.MethodGet, "/workout/logs/previous", nil), "view")
+	refused(api.DoFor(B, A, http.MethodGet, "/workout/logs/previous", nil), "gym:read")
 	ctx, end = h.Ctx(B)
 	defer func() { _ = end(false) }()
 	if err := database.SetOwner(ctx, A.ID); err != nil {
