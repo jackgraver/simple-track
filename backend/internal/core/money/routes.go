@@ -9,40 +9,47 @@ import (
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	authmodels "be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 )
 
+var (
+	needsRead  = auth.Need(sharing.Finances, sharing.Read)
+	needsWrite = auth.Need(sharing.Finances, sharing.Write)
+)
+
 func Register(group *gin.RouterGroup) {
 	accounts := group.Group("/accounts")
-	accounts.GET("", listAccounts)
-	accounts.POST("", createAccount)
-	accounts.GET("/:id", getAccount)
-	accounts.PUT("/:id", updateAccount)
-	accounts.DELETE("/:id", deleteAccount)
-	accounts.GET("/:id/balances", listBalances)
-	accounts.PUT("/:id/balances", putBalance)
-	accounts.DELETE("/:id/balances/:balance_id", deleteBalance)
-	accounts.GET("/:id/transactions", listTransactions)
-	accounts.POST("/:id/transactions", createTransaction)
-	accounts.DELETE("/:id/transactions/:transaction_id", deleteTransaction)
+	accounts.GET("", needsRead, listAccounts)
+	accounts.POST("", needsWrite, createAccount)
+	accounts.GET("/:id", needsRead, getAccount)
+	accounts.PUT("/:id", needsWrite, updateAccount)
+	accounts.DELETE("/:id", needsWrite, deleteAccount)
+	accounts.GET("/:id/balances", needsRead, listBalances)
+	accounts.PUT("/:id/balances", needsWrite, putBalance)
+	accounts.DELETE("/:id/balances/:balance_id", needsWrite, deleteBalance)
+	accounts.GET("/:id/transactions", needsRead, listTransactions)
+	accounts.POST("/:id/transactions", needsWrite, createTransaction)
+	accounts.DELETE("/:id/transactions/:transaction_id", needsWrite, deleteTransaction)
 
-	group.PUT("/balances", setBalances)
-	group.GET("/net-worth/history", netWorthHistory)
+	group.PUT("/balances", needsWrite, setBalances)
+	group.GET("/net-worth/history", needsRead, netWorthHistory)
 
 	types := group.Group("/contribution-types")
-	types.GET("", listContributionTypes)
-	types.POST("", createContributionType)
-	types.GET("/presets", listPresets)
-	types.POST("/presets", createFromPreset)
-	types.GET("/:id", getContributionType)
-	types.PUT("/:id", updateContributionType)
-	types.PUT("/:id/room", setContributionRoom)
-	types.DELETE("/:id", deleteContributionType)
-	types.PUT("/:id/limits/:year", upsertLimit)
-	types.DELETE("/:id/limits/:year", deleteLimit)
+	types.GET("", needsRead, listContributionTypes)
+	types.POST("", needsWrite, createContributionType)
+	types.GET("/presets", needsRead, listPresets)
+	types.POST("/presets", needsWrite, createFromPreset)
+	types.GET("/:id", needsRead, getContributionType)
+	types.PUT("/:id", needsWrite, updateContributionType)
+	types.PUT("/:id/room", needsWrite, setContributionRoom)
+	types.DELETE("/:id", needsWrite, deleteContributionType)
+	types.PUT("/:id/limits/:year", needsWrite, upsertLimit)
+	types.DELETE("/:id/limits/:year", needsWrite, deleteLimit)
 }
 
 // ---- Accounts ----
@@ -349,8 +356,8 @@ func updateContributionType(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"contribution_type": contributionType})
 }
 
-// setContributionRoom saves the caller's own room figures (start year, opening room) for a type.
-// They are per user, so anyone signed in may set theirs on a shared type.
+// setContributionRoom saves the owner's room figures (start year, opening room) for a type.
+// They are per user, so anyone signed in may set theirs on a catalog type.
 func setContributionRoom(c *gin.Context) {
 	id, ok := bind.ID(c, "id")
 	if !ok {
