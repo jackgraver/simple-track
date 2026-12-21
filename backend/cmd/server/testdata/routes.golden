@@ -81,10 +81,10 @@ GET     /tracking/grocery/items                                      diet       
 GET     /tracking/grocery/suggestions                                diet       owner
 GET     /tracking/missed                                             core       owner
 GET     /tracking/profile                                            core       owner
-GET     /tracking/steps                                              core       owner
+GET     /tracking/steps                                              core       tracking:read
 GET     /tracking/water                                              diet       diet:read
 GET     /tracking/water/presets                                      diet       diet:read
-GET     /tracking/weight                                             core       owner
+GET     /tracking/weight                                             core       tracking:read
 GET     /workout/exercises/all                                       core       gym:read
 GET     /workout/exercises/progression/:id                           core       gym:read
 GET     /workout/logs/activity                                       core       gym:read
@@ -151,11 +151,11 @@ POST    /sharing/grocery/leave                                       core       
 POST    /tracking/grocery/items                                      diet       owner
 POST    /tracking/grocery/items/bulk                                 diet       owner
 POST    /tracking/grocery/items/parse                                diet       owner
-POST    /tracking/steps                                              core       owner
+POST    /tracking/steps                                              core       tracking:write
 POST    /tracking/water                                              diet       diet:write
 POST    /tracking/water/presets                                      diet       diet.plans:write
-POST    /tracking/weight                                             core       owner
-POST    /tracking/weight/import                                      core       owner
+POST    /tracking/weight                                             core       tracking:write
+POST    /tracking/weight/import                                      core       tracking:write
 POST    /workout/exercises                                           core       gym:write
 POST    /workout/exercises/add                                       core       gym:write
 POST    /workout/exercises/log                                       core       gym:write

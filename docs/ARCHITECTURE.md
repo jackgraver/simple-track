@@ -325,8 +325,8 @@ and the account pages are core: always on. Admins have every feature.
 
 ### Sharing
 
-Being built (simple-track-173). Opened so far: diet (water included) and gym. Other modules are
-still owner-only.
+Being built (simple-track-173). Opened so far: diet (water included), gym and tracking (weight,
+steps). Other modules are still owner-only.
 
 - **Grants** (`access_grants`): each module is a tree of parts, named by ltree paths (`diet`,
   `diet.plans`, `gym`, `gym.plans`, `tracking`, `finances`, `media`). That tree is the registry in
@@ -376,6 +376,8 @@ still owner-only.
   routines, so a viewer may insert those. A viewer's read skips re-copying an untouched log's
   blocks after the routine changed (`auth.Can`); the next person who can write syncs it.
   Catalog exercise routes need write on `gym`.
+- **Tracking**: `tracking` has `body_weight_logs` and `step_logs` (both with `logged_by`). Write
+  covers logging a day and the Renpho import. The profile (`/tracking/profile`) stays owner-only.
 - **Features**: a grant only works while both people have the module's feature on. This is
   checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the
   feature off is dormant, never deleted.
