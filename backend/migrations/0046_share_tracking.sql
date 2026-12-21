@@ -13,10 +13,10 @@ BEGIN
       FOR EACH ROW EXECUTE FUNCTION public.stamp_logged_by()', t);
     EXECUTE format('DROP POLICY owner ON public.%I', t);
     EXECUTE format('CREATE POLICY share_read ON public.%I FOR SELECT
-      USING (user_id = ANY (public.app_owners(''tracking'', ''read'')))', t);
+      USING (user_id = ANY ((SELECT public.app_owners(''tracking'', ''read''))::bigint[]))', t);
     EXECUTE format('CREATE POLICY share_write ON public.%I
-      USING (user_id = ANY (public.app_owners(''tracking'', ''write'')))
-      WITH CHECK (user_id = ANY (public.app_owners(''tracking'', ''write'')))', t);
+      USING (user_id = ANY ((SELECT public.app_owners(''tracking'', ''write''))::bigint[]))
+      WITH CHECK (user_id = ANY ((SELECT public.app_owners(''tracking'', ''write''))::bigint[]))', t);
   END LOOP;
 END $$;
 
