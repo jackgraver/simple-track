@@ -1,0 +1,117 @@
+<script setup lang="ts">
+import { CornerDownRight } from "lucide-vue-next";
+import { computed, ref } from "vue";
+import { useSetGrant } from "~/api/sharing/mutations";
+import type { SharingNode, SharingPart } from "~/api/sharing/parts.gen";
+import type { Access, GrantChoice, Person } from "~/api/sharing/types";
+import { getApiErrorMessage } from "~/api/httpError";
+import { hasFeature } from "~/composables/auth/features";
+import { toast } from "~/composables/toast/useToast";
+import { List, ListRow, Overlay, SegmentedControl } from "~/shared/ui";
+import { MODULES, partsOf } from "./grants";
+
+const open = defineModel<boolean>("open", { required: true });
+const props = defineProps<{ person: Person | null; grants: ReadonlyMap<SharingNode, Access> }>();
+
+const setGrant = useSetGrant();
+// The choice just made per part, shown until the server answers with the new grants.
+const requested = ref<Partial<Record<SharingNode, GrantChoice>>>({});
+
+type ModuleChoice = "none" | Access;
+type PartChoice = "inherit" | "read";
+
+const moduleOptions: { label: string; value: ModuleChoice }[] = [
+    { label: "None", value: "none" },
+    { label: "Read", value: "read" },
+    { label: "Write", value: "write" },
+];
+const partOptions: { label: string; value: PartChoice }[] = [
+    { label: "Same", value: "inherit" },
+    { label: "Read only", value: "read" },
+];
+
+function moduleChoice(node: SharingNode): ModuleChoice {
+    const r = requested.value[node];
+    if (r) return r === "inherit" ? "none" : r;
+    return props.grants.get(node) ?? "none";
+}
+
+function partChoice(node: SharingNode): PartChoice {
+    const r = requested.value[node];
+    if (r) return r === "read" ? "read" : "inherit";
+    return props.grants.get(node) === "read" ? "read" : "inherit";
+}
+
+const rows = computed(() => {
+    const person = props.person;
+    if (!person) return [];
+    return MODULES.filter((m) => hasFeature(m.feature)).map((m) => {
+        const choice = moduleChoice(m.node);
+        const theyLackIt = !!m.feature && !person.features.includes(m.feature);
+        return {
+            module: m,
+            choice,
+            hint: theyLackIt ? `Applies once ${m.label} is on for ${person.username}` : undefined,
+            // A part can only narrow its module, so with read there is nothing to choose.
+            parts: choice === "write" ? partsOf(m.node).map((p) => ({ part: p, choice: partChoice(p.node) })) : [],
+        };
+    });
+});
+
+async function change(part: SharingPart, access: GrantChoice) {
+    const person = props.person;
+    if (!person) return;
+    requested.value = { ...requested.value, [part.node]: access };
+    try {
+        await setGrant.mutateAsync({ granteeId: person.id, node: part.node, access });
+    } catch (err) {
+        toast.push(getApiErrorMessage(err, `Couldn't change ${part.label}`), "error");
+    } finally {
+        const { [part.node]: _done, ...rest } = requested.value;
+        requested.value = rest;
+    }
+}
+
+const onModule = (part: SharingPart, v: ModuleChoice) => change(part, v === "none" ? "inherit" : v);
+</script>
+
+<template>
+    <Overlay
+        v-model:open="open"
+        :title="person ? `Share with ${person.username}` : 'Share'"
+        description="Read lets them see it. Write also lets them log and change it."
+    >
+        <List>
+            <template v-for="r in rows" :key="r.module.node">
+                <ListRow :pending="r.module.node in requested">
+                    <span class="font-medium">{{ r.module.label }}</span>
+                    <template v-if="r.hint" #subtitle>{{ r.hint }}</template>
+                    <template #end>
+                        <SegmentedControl
+                            class="w-44"
+                            size="sm"
+                            :label="`${r.module.label} for ${person?.username}`"
+                            :options="moduleOptions"
+                            :model-value="r.choice"
+                            @update:model-value="(v) => onModule(r.module, v)"
+                        />
+                    </template>
+                </ListRow>
+                <ListRow v-for="p in r.parts" :key="p.part.node" :pending="p.part.node in requested">
+                    <template #leading><CornerDownRight aria-hidden="true" class="size-4" /></template>
+                    <span class="text-fg-muted">{{ p.part.label }}</span>
+                    <template #end>
+                        <SegmentedControl
+                            class="w-44"
+                            size="sm"
+                            :label="`${p.part.label} for ${person?.username}`"
+                            :options="partOptions"
+                            :model-value="p.choice"
+                            @update:model-value="(v) => change(p.part, v)"
+                        />
+                    </template>
+                </ListRow>
+            </template>
+        </List>
+    </Overlay>
+</template>

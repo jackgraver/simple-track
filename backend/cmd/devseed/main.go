@@ -29,7 +29,10 @@ import (
 	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/env"
+	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/sharing"
 
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -105,7 +108,8 @@ func seed(tx *gorm.DB, owner uint) error {
 	gym := func(tx *gorm.DB) error { return seedGym(tx, owner) }
 	diet := func(tx *gorm.DB) error { return seedDiet(tx, owner) }
 	prog := func(tx *gorm.DB) error { return seedProgress(tx, owner) }
-	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money, prog} {
+	share := func(tx *gorm.DB) error { return seedSharing(tx, owner) }
+	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money, prog, share} {
 		if err := f(tx); err != nil {
 			return err
 		}
@@ -625,4 +629,62 @@ func seedMoney(tx *gorm.DB, owner uint) error {
 	}
 	openYear, openRoom := today().Year(), 14000.0
 	return tx.Create(&moneym.ContributionRoom{Owner: own, ContributionTypeID: tfsa.ID, OpeningRoomYear: &openYear, OpeningRoom: &openRoom}).Error
+}
+
+// seedSharing adds two more accounts (password = username) to share with: alice shares a grocery
+// list with the dev login, and sam is invited to it. sam has Finances off (the default) and Media
+// off, so grants on those show as waiting for it, both ways.
+func seedSharing(tx *gorm.DB, owner uint) error {
+	person := func(name, color string, overrides features.Overrides) (uint, error) {
+		hash, err := bcrypt.GenerateFromPassword([]byte(name), bcrypt.MinCost)
+		if err != nil {
+			return 0, err
+		}
+		u := authm.User{Username: name, Password: string(hash), Email: name + "@localhost", ProfileColor: color,
+			TokenVersion: authm.InitialTokenVersion, FeatureOverrides: overrides}
+		err = tx.Where(authm.User{Username: name}).FirstOrCreate(&u).Error
+		return u.ID, err
+	}
+	alice, err := person("alice", "#f472b6", features.Overrides{})
+	if err != nil {
+		return err
+	}
+	sam, err := person("sam", "#34d399", features.Overrides{features.Media: false})
+	if err != nil {
+		return err
+	}
+
+	now := clock.Now()
+	grants := []sharing.Grant{
+		{OwnerID: owner, GranteeID: alice, Node: sharing.Diet, Access: sharing.Write},
+		{OwnerID: owner, GranteeID: alice, Node: sharing.DietPlans, Access: sharing.Read},
+		{OwnerID: owner, GranteeID: alice, Node: sharing.Gym, Access: sharing.Read},
+		{OwnerID: owner, GranteeID: sam, Node: sharing.Tracking, Access: sharing.Read},
+		{OwnerID: owner, GranteeID: sam, Node: sharing.Finances, Access: sharing.Read},
+		{OwnerID: alice, GranteeID: owner, Node: sharing.Diet, Access: sharing.Read},
+		{OwnerID: alice, GranteeID: owner, Node: sharing.Gym, Access: sharing.Write},
+		{OwnerID: sam, GranteeID: owner, Node: sharing.Media, Access: sharing.Read},
+	}
+	for i := range grants {
+		grants[i].CreatedAt, grants[i].UpdatedAt = now, now
+	}
+	if err := tx.Create(&grants).Error; err != nil {
+		return err
+	}
+
+	var list struct{ ID uint }
+	if err := tx.Raw(`INSERT INTO grocery_lists (created_by, created_at) VALUES (?, ?) RETURNING id`, owner, now).Scan(&list).Error; err != nil {
+		return err
+	}
+	if err := tx.Exec(`INSERT INTO grocery_list_members (list_id, user_id, status, invited_by, created_at, accepted_at) VALUES
+		(?, ?, 'accepted', NULL, ?, ?), (?, ?, 'accepted', ?, ?, ?), (?, ?, 'pending', ?, ?, NULL)`,
+		list.ID, owner, now, now, list.ID, alice, owner, now, now, list.ID, sam, alice, now).Error; err != nil {
+		return err
+	}
+	for _, name := range []string{"Oat milk", "Spinach"} {
+		if err := tx.Create(&grocery.GroceryItem{Owner: database.Owner{UserID: alice}, Name: name}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
