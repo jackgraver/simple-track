@@ -3,6 +3,7 @@ package media
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"be-simpletracker/internal/core/auth"
@@ -83,8 +84,9 @@ func TestMediaShared(t *testing.T) {
 	if res := database.From(ctx).Model(&UserMedia{}).Where("user_id = ?", A.ID).Update("review", "sneaky"); res.Error != nil || res.RowsAffected != 0 {
 		t.Fatalf("bob changed %d of alice's saves with a read grant (%v)", res.RowsAffected, res.Error)
 	}
-	if err := database.From(ctx).Create(&MediaComparison{LeftID: dune, RightID: emma, Outcome: "left"}).Error; err == nil {
-		t.Fatal("bob compared alice's books with a read grant")
+	if err := database.From(ctx).Create(&MediaComparison{LeftID: dune, RightID: emma, Outcome: "left"}).Error; err == nil ||
+		!strings.Contains(err.Error(), "row-level security") {
+		t.Fatalf("bob compared alice's books with a read grant: %v", err)
 	}
 	_ = end(false)
 
