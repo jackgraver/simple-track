@@ -10,10 +10,10 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['user_media', 'media_comparisons', 'media_rank_moves'] LOOP
     EXECUTE format('DROP POLICY owner ON public.%I', t);
     EXECUTE format('CREATE POLICY share_read ON public.%I FOR SELECT
-      USING (user_id = ANY (public.app_owners(''media'', ''read'')))', t);
+      USING (user_id = ANY ((SELECT public.app_owners(''media'', ''read''))::bigint[]))', t);
     EXECUTE format('CREATE POLICY share_write ON public.%I
-      USING (user_id = ANY (public.app_owners(''media'', ''write'')))
-      WITH CHECK (user_id = ANY (public.app_owners(''media'', ''write'')))', t);
+      USING (user_id = ANY ((SELECT public.app_owners(''media'', ''write''))::bigint[]))
+      WITH CHECK (user_id = ANY ((SELECT public.app_owners(''media'', ''write''))::bigint[]))', t);
   END LOOP;
 END $$;
 
