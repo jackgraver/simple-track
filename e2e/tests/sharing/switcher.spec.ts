@@ -134,22 +134,19 @@ test.describe('person switcher', { tag: ['@sharing'] }, () => {
     test.use({ allowedErrors: [/403/] });
 
     test('goes back to your own data and says so', async ({ api }) => {
-      await api.setGrant(bob.id, 'gym', 'read');
+      await api.setGrant(bob.id, 'tracking', 'read');
       const { page } = bob;
-      await page.goto('/gym');
-      // A request still running when the grant goes is refused halfway through, so let them all finish.
-      let running = 0;
-      let finished = 0;
-      page.on('request', (r) => void (r.url().includes('/api/') && running++));
-      page.on('requestfinished', (r) => void (r.url().includes('/api/') && (running--, finished++)));
+      await page.goto('/gym/weight');
+      // The page's one request: anything still running when the grant goes would be refused halfway.
+      const theirs = waitForApi(page, 'GET /tracking/weight');
       await switchTo(page, 'dev');
+      await theirs;
       await expect(page.getByRole('button', { name: /^Showing dev’s/ })).toBeVisible();
-      await expect.poll(() => finished > 2 && running === 0, { intervals: [250] }).toBe(true);
-      await api.setGrant(bob.id, 'gym', 'inherit');
-      await visit(page, '/gym/progression');
-      await expect(page.getByText('dev isn’t sharing Gym with you any more')).toBeVisible();
-      await visit(page, '/gym');
+      await api.setGrant(bob.id, 'tracking', 'inherit');
+      await visit(page, '/gym/steps');
+      await expect(page.getByText('dev isn’t sharing Weight & steps with you any more')).toBeVisible();
       await expect(switcher(page)).toHaveCount(0);
+      await expect(page.getByLabel('Steps', { exact: true })).toBeVisible();
     });
   });
 });
