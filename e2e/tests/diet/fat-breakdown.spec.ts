@@ -29,6 +29,12 @@ test('kinds of fat set on a food split the fat bar on the log page and the day',
   await logged;
 
   await page.goto('/diet');
+  const segments = page.getByRole('progressbar', { name: 'Fat' }).locator('.bg-fat-saturated').locator('..');
+  await expect(segments).toHaveCSS('opacity', '0');
   await split.click();
+  await expect(segments).toHaveCSS('opacity', '1');
   await expect(page.getByRole('dialog', { name: /^Fat by kind/ })).toContainText('Not specified');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(0, 0);
+  await expect(segments).toHaveCSS('opacity', '0');
 });

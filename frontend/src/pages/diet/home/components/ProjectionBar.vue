@@ -8,7 +8,7 @@ import type { Projection } from "../domain/dietToday";
 export type BarColour = "calories" | "protein" | "carbs" | "fat" | "fiber" | "water";
 
 const props = withDefaults(
-    defineProps<{ projection: Projection; colour: BarColour; label: string; valueText: string; size?: "sm" | "md"; split?: FatPart[] | null }>(),
+    defineProps<{ projection: Projection; colour: BarColour; label: string; valueText: string; size?: "sm" | "md"; split?: FatPart[] | null; showSplit?: boolean }>(),
     { size: "sm", split: null },
 );
 
@@ -45,8 +45,8 @@ const { displayTotal: plannedWidth } = useMacroBarAnimation(() => props.projecti
             :class="plannedFill"
             :style="{ width: `${eatenWidth + plannedWidth}%` }"
         ></div>
-        <div class="absolute inset-y-0 left-0" :class="split ? '' : eatenFill" :style="{ width: `${eatenWidth}%` }">
-            <FatSegments v-if="split" :split="split" />
+        <div class="absolute inset-y-0 left-0" :class="eatenFill" :style="{ width: `${eatenWidth}%` }">
+            <FatSegments v-if="split" :split="split" class="transition-opacity duration-150" :class="showSplit ? 'opacity-100' : 'opacity-0'" />
         </div>
     </div>
 </template>

@@ -68,7 +68,7 @@ const width = computed(() => calcWidth(displayTotal.value, props.planned));
                 (valueSuffix ?? "")
             }}
         </div>
-        <FatPeek :split="split ?? null">
+        <FatPeek v-slot="{ open }" :split="split ?? null">
             <div
                 class="h-1.5 overflow-hidden rounded-full bg-surface-3"
                 role="progressbar"
@@ -79,10 +79,10 @@ const width = computed(() => calcWidth(displayTotal.value, props.planned));
             >
                 <div
                     class="h-full overflow-hidden rounded-full"
-                    :class="split ? '' : macroFillClass[type]"
+                    :class="macroFillClass[type]"
                     :style="{ width: `${width}%` }"
                 >
-                    <FatSegments v-if="split" :split="split" />
+                    <FatSegments v-if="split" :split="split" class="transition-opacity duration-150" :class="open ? 'opacity-100' : 'opacity-0'" />
                 </div>
             </div>
         </FatPeek>

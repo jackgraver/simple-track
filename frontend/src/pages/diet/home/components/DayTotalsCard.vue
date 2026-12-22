@@ -110,8 +110,8 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                     <CountUp :value="leftOf(b.p).value" /> {{ b.unit }}
                     <span class="text-xs font-medium text-fg-muted">{{ leftOf(b.p).word }}</span>
                 </span>
-                <FatPeek :split="b.key === 'fat' ? fats : null">
-                    <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" :split="b.key === 'fat' ? fats : null" />
+                <FatPeek v-slot="{ open }" :split="b.key === 'fat' ? fats : null">
+                    <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" :split="b.key === 'fat' ? fats : null" :show-split="open" />
                 </FatPeek>
                 <span class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">{{ b.value }}</span>
                 <WaterQuickLog v-if="b.key === 'water'" compact :date-str="dateStr" :day-label="dayLabelLong" />
@@ -148,8 +148,8 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                             {{ b.value }}
                         </span>
                     </div>
-                    <FatPeek :split="b.key === 'fat' ? fats : null">
-                    <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" :split="b.key === 'fat' ? fats : null" />
+                    <FatPeek v-slot="{ open }" :split="b.key === 'fat' ? fats : null">
+                    <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" :split="b.key === 'fat' ? fats : null" :show-split="open" />
                 </FatPeek>
                 </li>
             </ul>

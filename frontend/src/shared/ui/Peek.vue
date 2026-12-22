@@ -23,7 +23,7 @@ function onClick(e: MouseEvent) {
 
 <template>
     <span ref="el" :data-peek="id" class="relative block" @pointerenter="onHover($event, true)" @pointerleave="onHover($event, false)">
-        <slot />
+        <slot :open="open" />
         <span v-if="hoverOnly" class="sr-only">{{ label }}</span>
         <button
             v-else

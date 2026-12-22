@@ -11,7 +11,7 @@ const label = computed(() => `Fat by kind: ${(props.split ?? []).map((p) => `${p
 
 <template>
     <Peek v-if="split" :label="label" :hover-only="hoverOnly">
-        <slot />
+        <template #default="{ open }"><slot :open="open" /></template>
         <template #panel>
             <div class="mb-2.5 h-2.5 overflow-hidden rounded-full"><FatSegments :split="split" /></div>
             <dl class="m-0 flex min-w-44 flex-col gap-1.5 text-xs">
@@ -25,5 +25,5 @@ const label = computed(() => `Fat by kind: ${(props.split ?? []).map((p) => `${p
             </dl>
         </template>
     </Peek>
-    <slot v-else />
+    <slot v-else :open="false" />
 </template>
