@@ -27,6 +27,7 @@ Checked by tests: every component is exported and rendered by a story
 | `SegmentedControl` | Reka `ToggleGroup*` | |
 | `NumberField` | Reka `NumberField*` | |
 | `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width |
+| `Peek` | `Popover` | Details about a bar: hover, or tap / Enter. `hover-only` inside a row that is a button |
 | `Select` | native `<select>` | The OS picker wins on mobile |
 | `WeekCarousel`, `SlidingHighlight` | motion-v | |
 | `Drawer` | Reka `Dialog*` + motion-v | Slide via `createSlideOver` |

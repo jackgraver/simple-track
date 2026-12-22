@@ -70,7 +70,8 @@ type SavedMealItem struct {
 
 func (s SavedMealItem) TableName() string { return "saved_meal_items" }
 
-// FatBreakdown is the kinds of fat in one serving, in grams. nil means not known, not zero.
+// FatBreakdown is the kinds of fat in one serving, in grams. nil means not known, not zero. It is
+// not a table: gorm embeds the fields as columns of foods.
 type FatBreakdown struct {
 	SaturatedFat *float32 `json:"saturated_fat"`
 	TransFat     *float32 `json:"trans_fat"`
@@ -78,9 +79,8 @@ type FatBreakdown struct {
 	PolyFat      *float32 `json:"poly_fat"`
 }
 
-// fatRoundingSlack is how far the kinds may add up past the total: labels round each value by up
-// to half a gram.
-const fatRoundingSlack = 2.5
+// fatFloatTolerance absorbs floating-point error, so 0.1 + 0.2 isn't "more than" 0.3.
+const fatFloatTolerance = 0.001
 
 func (b FatBreakdown) validate(total float32) string {
 	var sum float32
@@ -93,7 +93,7 @@ func (b FatBreakdown) validate(total float32) string {
 		}
 		sum += *g
 	}
-	if sum > total+fatRoundingSlack {
+	if sum > total+fatFloatTolerance {
 		return "the kinds of fat add up to more than the total fat"
 	}
 	return ""
@@ -103,15 +103,15 @@ func (b FatBreakdown) validate(total float32) string {
 type Food struct {
 	gorm.Model
 	database.Creator
-	Name          string  `json:"name" gorm:"not null"`
-	ServingType   string  `json:"serving_type" gorm:"not null"`
-	ServingAmount float32 `json:"serving_amount" gorm:"not null"`
-	Calories      float32 `json:"calories" gorm:"not null"`
-	Protein       float32 `json:"protein"`
-	Fiber         float32 `json:"fiber"`
-	Carbs         float32 `json:"carbs"`
-	Fat           float32 `json:"fat"`
-	FatBreakdown
+	Name           string  `json:"name" gorm:"not null"`
+	ServingType    string  `json:"serving_type" gorm:"not null"`
+	ServingAmount  float32 `json:"serving_amount" gorm:"not null"`
+	Calories       float32 `json:"calories" gorm:"not null"`
+	Protein        float32 `json:"protein"`
+	Fiber          float32 `json:"fiber"`
+	Carbs          float32 `json:"carbs"`
+	Fat            float32 `json:"fat"`
+	FatBreakdown   `gorm:"embedded"`
 	VariantGroupID *uint  `json:"variant_group_id" gorm:"index"`
 	QuickEntry     bool   `json:"quick_entry" gorm:"default:false;index"`
 	IsGlobal       bool   `json:"is_global" gorm:"not null;default:false"`

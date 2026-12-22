@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { FatPart } from "~/utils/fatBreakdown";
 import MacroBar from "./macrobar/MacroBar.vue";
 
 defineProps<{
@@ -10,6 +11,7 @@ defineProps<{
     plannedProtein: number;
     plannedFat: number;
     plannedCarbs: number;
+    fatSplit?: FatPart[] | null;
     /** Stay 2×2 at lg too (for narrow side-by-side spots). */
     twoByTwo?: boolean;
 }>();
@@ -30,6 +32,6 @@ defineProps<{
             :indicate-overflow="true"
         />
         <MacroBar :total="totalCarbs" :planned="plannedCarbs" type="carbs" />
-        <MacroBar :total="totalFat" :planned="plannedFat" type="fat" />
+        <MacroBar :total="totalFat" :planned="plannedFat" type="fat" :split="fatSplit" />
     </div>
 </template>

@@ -3,7 +3,9 @@ import { computed } from "vue";
 import type { Food } from "~/api/diet/types";
 import SimpleMacros from "~/shared/SimpleMacros.vue";
 import { Badge } from "~/shared/ui";
-import { fatLine } from "~/utils/fatBreakdown";
+import FatPeek from "~/pages/diet/components/fat/FatPeek.vue";
+import FatSegments from "~/pages/diet/components/fat/FatSegments.vue";
+import { fatSplit } from "~/utils/fatBreakdown";
 
 const props = defineProps<{
     item: Food & { entry_kind?: string };
@@ -11,7 +13,7 @@ const props = defineProps<{
 
 const isComposite = computed(() => props.item.entry_kind === "composite");
 const isMine = computed(() => !isComposite.value && props.item.is_global === false);
-const fats = computed(() => (isComposite.value ? "" : fatLine(props.item)));
+const fats = computed(() => (isComposite.value ? null : fatSplit([{ food: props.item, amount: 1 }])));
 </script>
 
 <template>
@@ -29,6 +31,8 @@ const fats = computed(() => (isComposite.value ? "" : fatLine(props.item)));
             :carbs="item.carbs"
             :fiber="item.fiber"
         />
-        <span v-if="fats" class="text-xs text-fg-muted">{{ fats }}</span>
+        <FatPeek v-if="fats" :split="fats" hover-only class="w-32 py-1">
+            <span class="block h-1.5 overflow-hidden rounded-full"><FatSegments :split="fats" /></span>
+        </FatPeek>
     </div>
 </template>

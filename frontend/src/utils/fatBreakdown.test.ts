@@ -1,40 +1,38 @@
 import { describe, expect, it } from "vitest";
-import type { Food, Meal } from "~/api/diet/types";
-import { exceedsTotalFat, fatLine, fatTotals } from "./fatBreakdown";
+import type { Food } from "~/api/diet/types";
+import { exceedsTotalFat, fatPartValue, fatSplit } from "./fatBreakdown";
 
 const food = (ID: number, fat: number, kinds: Partial<Food> = {}): Food => ({
     ID, name: `f${ID}`, serving_type: "g", serving_amount: 1, calories: 0, protein: 0, carbs: 0, fiber: 0, fat, ...kinds,
 });
-const meal = (...items: [Food, number][]): Meal => ({
-    ID: 1, name: "m", items: items.map(([f, amount], i) => ({ ID: i, meal_id: 1, food_id: f.ID, food: f, amount })),
+
+describe("fatSplit", () => {
+    it("splits the total by kind, scaled by amount, with the rest unspecified", () => {
+        const split = fatSplit([
+            { food: food(1, 10, { saturated_fat: 6, trans_fat: 0 }), amount: 2 },
+            { food: food(2, 20), amount: 0.5 },
+        ]);
+        expect(split?.map((p) => [p.key, p.grams, p.percent])).toEqual([
+            ["saturated_fat", 12, 40],
+            ["trans_fat", 0, 0],
+            ["unspecified", 18, 60],
+        ]);
+    });
+    it("has no unspecified part when the kinds cover the total", () => {
+        expect(fatSplit([{ food: food(1, 0.3, { saturated_fat: 0.1, mono_fat: 0.2 }), amount: 1 }])).toHaveLength(2);
+    });
+    it("is null without fat or without any breakdown", () => {
+        expect(fatSplit([])).toBeNull();
+        expect(fatSplit([{ food: food(1, 11), amount: 1 }])).toBeNull();
+        expect(fatSplit([{ food: food(1, 0, { trans_fat: 0 }), amount: 1 }])).toBeNull();
+    });
 });
 
-describe("fatTotals", () => {
-    it("sums by amount across meals", () => {
-        const butter = food(1, 11, { saturated_fat: 7 });
-        const t = fatTotals([meal([butter, 2]), meal([food(2, 5, { saturated_fat: 1 }), 0.5])]);
-        expect(t).toEqual({ kinds: [{ key: "saturated_fat", label: "Saturated", grams: 14.5, partial: false }], foodsMissingData: 0 });
-    });
-    it("marks a kind partial when a food with fat has no value, counting each food once", () => {
-        const unknown = food(2, 5);
-        const t = fatTotals([meal([food(1, 11, { saturated_fat: 7, trans_fat: 0 }), 1], [unknown, 1]), meal([unknown, 1])]);
-        expect(t.kinds.map((k) => [k.key, k.grams, k.partial])).toEqual([["saturated_fat", 7, true], ["trans_fat", 0, true]]);
-        expect(t.foodsMissingData).toBe(1);
-    });
-    it("doesn't need a value from a food without fat", () => {
-        expect(fatTotals([meal([food(1, 11, { mono_fat: 3 }), 1], [food(2, 0), 1])]).foodsMissingData).toBe(0);
-    });
-    it("lists nothing when no food has a breakdown", () => {
-        expect(fatTotals([meal([food(1, 11), 1])])).toEqual({ kinds: [], foodsMissingData: 0 });
-    });
+it("fatPartValue shows grams to one decimal and a whole percent", () => {
+    expect(fatPartValue({ key: "trans_fat", label: "Trans", grams: 1.94, percent: 14.4 })).toBe("1.9 g · 14%");
 });
 
-it("fatLine shows known kinds, zero included", () => {
-    expect(fatLine({ saturated_fat: 7.25, trans_fat: 0, mono_fat: null })).toBe("Sat 7.3 g · Trans 0 g");
-    expect(fatLine({})).toBe("");
-});
-
-it("exceedsTotalFat allows for label rounding", () => {
-    expect(exceedsTotalFat({ saturated_fat: 7.5, mono_fat: 4 }, 11)).toBe(false);
-    expect(exceedsTotalFat({ saturated_fat: 8, mono_fat: 6 }, 11)).toBe(true);
+it("exceedsTotalFat compares with the total, ignoring floating-point error", () => {
+    expect(exceedsTotalFat({ saturated_fat: 0.1, mono_fat: 0.2 }, 0.3)).toBe(false);
+    expect(exceedsTotalFat({ saturated_fat: 7.5, mono_fat: 4 }, 11)).toBe(true);
 });

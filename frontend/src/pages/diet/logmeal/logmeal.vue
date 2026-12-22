@@ -26,6 +26,7 @@ import {
     PAGE_MODE,
     parseEditMealVariant,
 } from "./logmealMode";
+import { fatSplit } from "~/utils/fatBreakdown";
 import LogMealSummary from "./LogMealSummary.vue";
 import { MoreVertical, UtensilsCrossed } from "lucide-vue-next";
 import { defaultMealName } from "./domain/mealCard";
@@ -235,6 +236,12 @@ const daySummaryTotals = computed(() => {
     };
 });
 
+const dayFatSplit = computed(() => {
+    const editingLogged = pageMode.value === PAGE_MODE.edit && editVariant.value === EDIT_VARIANT.logged;
+    const others = (dayLogs.value?.day.loggedMeals ?? []).filter((l) => !editingLogged || l.meal_id !== meal.value.ID);
+    return fatSplit([...others.flatMap((l) => l.meal?.items ?? []), ...meal.value.items]);
+});
+
 const mealItemCount = computed(() => meal.value.items.length);
 
 // Grouping lives behind Select mode so rows stay clean by default.
@@ -321,6 +328,7 @@ const primaryAction = computed(() => {
                     <LogMealSummary
                         :meal="totalMacros"
                         :day-after="showDietDayMacroBars ? daySummaryTotals : undefined"
+                        :fat-split="dayFatSplit"
                         :plan="dayLogs?.day.plan"
                     />
                 </header>

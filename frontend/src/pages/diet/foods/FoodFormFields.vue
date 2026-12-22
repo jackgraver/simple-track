@@ -32,7 +32,7 @@ const hasFats = Object.values(fats.value).some((v) => v !== "");
             <Input v-model="macros[f.key]" type="number" inputmode="decimal" min="0" placeholder="0" />
         </Field>
     </div>
-    <Disclosure summary="Kinds of fat (optional)" :open="hasFats || !!fatError">
+    <Disclosure summary="Kinds of fat (optional)" flush :open="hasFats || !!fatError">
         <div class="flex flex-col gap-2">
             <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <Field v-for="k in fatKinds" :key="k.key" :label="`${k.label} (g)`">

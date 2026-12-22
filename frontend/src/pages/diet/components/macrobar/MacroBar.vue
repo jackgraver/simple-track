@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import type { FatPart } from "~/utils/fatBreakdown";
+import FatPeek from "../fat/FatPeek.vue";
+import FatSegments from "../fat/FatSegments.vue";
 import { useMacroBarAnimation } from "./useMacroBarAnimation";
 import {
     calcWidth,
@@ -20,6 +23,7 @@ const props = defineProps<{
     indicateOverflow?: boolean;
     /** Appended after "total / planned" text (e.g. water unit label). */
     valueSuffix?: string;
+    split?: FatPart[] | null;
 }>();
 
 const { displayTotal } = useMacroBarAnimation(() => props.total ?? 0);
@@ -64,19 +68,23 @@ const width = computed(() => calcWidth(displayTotal.value, props.planned));
                 (valueSuffix ?? "")
             }}
         </div>
-        <div
-            class="h-1.5 overflow-hidden rounded-full bg-surface-3"
-            role="progressbar"
-            :aria-label="typeLabels[type]"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            :aria-valuenow="Math.round(width)"
-        >
+        <FatPeek :split="split ?? null">
             <div
-                class="h-full rounded-full"
-                :class="macroFillClass[type]"
-                :style="{ width: `${width}%` }"
-            ></div>
-        </div>
+                class="h-1.5 overflow-hidden rounded-full bg-surface-3"
+                role="progressbar"
+                :aria-label="typeLabels[type]"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                :aria-valuenow="Math.round(width)"
+            >
+                <div
+                    class="h-full overflow-hidden rounded-full"
+                    :class="split ? '' : macroFillClass[type]"
+                    :style="{ width: `${width}%` }"
+                >
+                    <FatSegments v-if="split" :split="split" />
+                </div>
+            </div>
+        </FatPeek>
     </div>
 </template>

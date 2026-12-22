@@ -109,12 +109,11 @@ func TestFood_fatBreakdown(t *testing.T) {
 
 	for _, bad := range []string{
 		`{"name": "Butter", "fat": 11, "saturated_fat": -1}`,
-		`{"name": "Butter", "fat": 11, "saturated_fat": 8, "mono_fat": 6}`,
+		`{"name": "Butter", "fat": 11, "saturated_fat": 7.5, "mono_fat": 4}`,
 	} {
 		if w := send(r, http.MethodPut, path, bad); w.Code != http.StatusBadRequest {
 			t.Errorf("%s: want 400, got %d %s", bad, w.Code, w.Body.String())
 		}
 	}
-	// Rounded labels can add up to a little more than the total.
-	decode(send(r, http.MethodPut, path, `{"name": "Butter", "fat": 11, "saturated_fat": 7.5, "mono_fat": 4}`), http.StatusOK)
+	decode(send(r, http.MethodPut, path, `{"name": "Butter", "fat": 0.3, "saturated_fat": 0.1, "mono_fat": 0.2}`), http.StatusOK)
 }

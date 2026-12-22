@@ -8,15 +8,15 @@ import { Button, Card, ErrorState, Skeleton, useDelayedFlag, useIsDesktop } from
 import CountUp from "../../components/macrobar/CountUp.vue";
 import type { MacroKey } from "../domain/dietDay";
 import { type Projection, leftOf, projection, projectionValue } from "../domain/dietToday";
-import type { FatTotals } from "~/utils/fatBreakdown";
-import FatKinds from "./FatKinds.vue";
+import type { FatPart } from "~/utils/fatBreakdown";
+import FatPeek from "../../components/fat/FatPeek.vue";
 import ProjectionBar, { type BarColour } from "./ProjectionBar.vue";
 import WaterQuickLog from "./WaterQuickLog.vue";
 
 const props = defineProps<{
     dateOffset: number;
     projections: Record<MacroKey, Projection>;
-    fats: FatTotals;
+    fats: FatPart[] | null;
     planName?: string;
     isPending: boolean;
 }>();
@@ -110,9 +110,10 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                     <CountUp :value="leftOf(b.p).value" /> {{ b.unit }}
                     <span class="text-xs font-medium text-fg-muted">{{ leftOf(b.p).word }}</span>
                 </span>
-                <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" />
+                <FatPeek :split="b.key === 'fat' ? fats : null">
+                    <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" :split="b.key === 'fat' ? fats : null" />
+                </FatPeek>
                 <span class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">{{ b.value }}</span>
-                <FatKinds v-if="b.key === 'fat'" :totals="fats" />
                 <WaterQuickLog v-if="b.key === 'water'" compact :date-str="dateStr" :day-label="dayLabelLong" />
             </div>
         </div>
@@ -147,8 +148,9 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                             {{ b.value }}
                         </span>
                     </div>
-                    <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" />
-                    <FatKinds v-if="b.key === 'fat'" :totals="fats" />
+                    <FatPeek :split="b.key === 'fat' ? fats : null">
+                    <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" :split="b.key === 'fat' ? fats : null" />
+                </FatPeek>
                 </li>
             </ul>
 
