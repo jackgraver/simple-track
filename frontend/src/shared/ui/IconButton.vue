@@ -11,7 +11,7 @@ withDefaults(
 );
 
 const base =
-    "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
+    "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border pressable focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
 const variants = {
     ghost: "border-transparent bg-transparent text-fg-muted enabled:hover:bg-surface-3 enabled:hover:text-fg enabled:active:bg-line",
     // Like ghost but full-strength glyph: no border or fill until hover (date arrows, gym plan switch, logging Back).
