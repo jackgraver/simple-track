@@ -46,7 +46,7 @@ const { displayTotal: plannedWidth } = useMacroBarAnimation(() => props.projecti
             :style="{ width: `${eatenWidth + plannedWidth}%` }"
         ></div>
         <div class="absolute inset-y-0 left-0" :class="split ? '' : eatenFill" :style="{ width: `${eatenWidth}%` }">
-            <FatSegments v-if="split" :split="split" :fill="eatenFill" />
+            <FatSegments v-if="split" :split="split" />
         </div>
     </div>
 </template>

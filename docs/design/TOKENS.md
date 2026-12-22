@@ -11,7 +11,7 @@ and can't get worse.
 
 ## Naming
 kebab-case and semantic (role, not value): `bg-canvas`, `text-fg-muted`, `border-line`. No hue names
-outside the domain sets (`macro-*`, `chart-*`). Themes swap values, never class names, so no `dark:`
+outside the domain sets (`macro-*`, `fat-*`, `chart-*`). Themes swap values, never class names, so no `dark:`
 (lint). A missing token goes into `style.css` in the same change; the test then covers it.
 
 ## Colour roles
@@ -36,6 +36,7 @@ outside the domain sets (`macro-*`, `chart-*`). Themes swap values, never class 
 | `*-soft` | tinted background for badges and banners; text on it uses the solid token (`bg-success-soft text-success`) |
 | `rest-wait` / `rest-near` | gym rest clock before 2:00; after it uses `success` |
 | `macro-*`, `chart-1..5`, `chart-grid`, `chart-text` | macros and chart series (via `shared/chart/theme.ts`) |
+| `fat-*` | kinds of fat: warm to limit (saturated, trans), cool for unsaturated (mono, poly) |
 | `avatar-a` / `avatar-b` | Avatar gradient when there's no photo; same in both themes |
 
 ## Type
