@@ -325,8 +325,8 @@ and the account pages are core: always on. Admins have every feature.
 
 ### Sharing
 
-Being built (simple-track-173). Opened so far: diet (water included) and gym. Other modules are
-still owner-only.
+Being built (simple-track-173). Opened so far: diet (water included), gym, media, tracking (weight,
+steps) and finances. Other modules are still owner-only.
 
 - **Grants** (`access_grants`): each module is a tree of parts, named by ltree paths (`diet`,
   `diet.plans`, `gym`, `gym.plans`, `tracking`, `finances`, `media`). That tree is the registry in
@@ -376,6 +376,17 @@ still owner-only.
   routines, so a viewer may insert those. A viewer's read skips re-copying an untouched log's
   blocks after the routine changed (`auth.Can`); the next person who can write syncs it.
   Catalog exercise routes need write on `gym`.
+- **Media**: `media` has the library: saves (`user_media`), comparisons and ranking moves.
+  Catalog search needs read (it marks the owner's saves), and saving needs write, which adds any
+  new catalog entry as the signed-in user. External lookups and catalog edits stay owner-only.
+- **Tracking**: `tracking` has `body_weight_logs` and `step_logs` (both with `logged_by`). Write
+  covers logging a day and the Renpho import. The profile (`/tracking/profile`) stays owner-only.
+- **Finances**: everything is on `finances` (accounts, balances, transactions, room figures), with
+  no parts. Contribution types and limits stay a catalog (editing them needs write on `finances`
+  and acts as the signed-in user); room figures and the birth year behind them are the owner's.
+  A day's balance is replaced in place, so `account_balances.logged_by` is restamped on every
+  write (`restamp_logged_by()`), not kept from the first. Finances is off by default, so both
+  people need it turned on.
 - **Features**: a grant only works while both people have the module's feature on. This is
   checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the
   feature off is dormant, never deleted.
@@ -383,6 +394,20 @@ still owner-only.
   grants. Any accepted member invites, the invitee accepts, and everyone in the list sees every
   member's items (`app_grocery_members()`). A user is in at most one list. The list dissolves
   when nobody would be left sharing it.
+  Items keep their adder's `user_id` (sent as `added_by`). Any member reads, ticks, moves and
+  deletes any item. Inserts are only ever the caller's own, and a trigger stops `user_id` changing.
+  The grocery service scopes with `onList` instead of `Owned`, so the list, dedupe on add,
+  parse matching and suggestions all cover every member's items. The routes stay owner-only:
+  the list is always the signed-in user's, with no `X-Owner`. A member who leaves takes their
+  items and their history with them.
+- **Policy helpers** that don't depend on the row (`app_owners`, `app_grocery_members`,
+  `app_grocery_list_id(s)`) are called as scalar subqueries, `(SELECT public.app_owners(...))`, so they
+  run once per statement rather than once per row. `TestPoliciesCallHelpersOnce` checks every policy.
+- **Settings > Sharing** (`frontend/src/pages/settings/sharing`) edits grants per person and
+  manages the grocery list. It reads the parts from `frontend/src/api/sharing/parts.gen.ts`,
+  generated from `sharing.All` (`TestFrontendParts` fails when they differ; rerun it with
+  `-update`). devseed adds `alice` and `sam` (password = username) with grants both ways and a
+  grocery list, so the page and the shared views have data in dev.
 
 ### Backend modules
 
