@@ -394,6 +394,11 @@ steps) and finances. Other modules are still owner-only.
   grants. Any accepted member invites, the invitee accepts, and everyone in the list sees every
   member's items (`app_grocery_members()`). A user is in at most one list. The list dissolves
   when nobody would be left sharing it.
+- **Settings > Sharing** (`frontend/src/pages/settings/sharing`) edits grants per person and
+  manages the grocery list. It reads the parts from `frontend/src/api/sharing/parts.gen.ts`,
+  generated from `sharing.All` (`TestFrontendParts` fails when they differ; rerun it with
+  `-update`). devseed adds `alice` and `sam` (password = username) with grants both ways and a
+  grocery list, so the page and the shared views have data in dev.
 
 ### Backend modules
 

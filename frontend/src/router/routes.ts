@@ -296,6 +296,12 @@ export const appRoutes: RouteRecordRaw[] = [
         meta: { breadcrumb: "Users", admin: true },
     },
     {
+        path: "/settings/sharing",
+        name: "settings-sharing",
+        component: () => import("~/pages/settings/sharing/index.vue"),
+        meta: { breadcrumb: "Sharing" },
+    },
+    {
         path: "/settings/profile",
         name: "settings-profile",
         component: () => import("~/pages/settings/profile/index.vue"),
