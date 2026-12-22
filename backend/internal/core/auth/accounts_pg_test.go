@@ -290,6 +290,9 @@ func TestAccounts_disableEnable(t *testing.T) {
 	}
 
 	users := e.expect(e.do(http.MethodGet, "/admin/users", adminCookie, nil), http.StatusOK, "list users")
+	if !strings.Contains(users.Raw, `"profile_color":"#`) {
+		t.Errorf("list users has no profile colours: %s", users.Raw)
+	}
 	list := users.Body["users"].([]any)
 	if len(list) != 2 || list[1].(map[string]any)["username"] != "bob" || list[1].(map[string]any)["last_login_at"] == nil {
 		t.Fatalf("users: %s", users.Raw)
