@@ -10,7 +10,7 @@ import (
 )
 
 // GroceryItem is owned by whoever added it (migration 0013). Members of a shared list see each
-// other's items (migration 0046).
+// other's items (migration 0049).
 type GroceryItem struct {
 	gorm.Model
 	database.Owner
