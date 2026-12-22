@@ -140,7 +140,8 @@ const Inherit = "inherit"
 // does the same on a module). On a module that sets what it shares; on a part it can only narrow
 // that, and a part that would get the same as its module has no grant of its own. Removing a
 // module's grant removes its parts' too. Granting to someone with the feature off is allowed: it
-// takes effect once it's on for both.
+// takes effect once it's on for both. Removing works for a disabled account too, or the grant
+// would come back when the account is enabled again.
 func SetGrant(ctx context.Context, granteeID uint, node sharing.Node, access string) error {
 	me := auth.MustUser(ctx)
 	if granteeID == me.ID {
@@ -157,8 +158,10 @@ func SetGrant(ctx context.Context, granteeID uint, node sharing.Node, access str
 	case !ok, want == sharing.None && !node.IsModule():
 		return apierr.Invalidf("Access is read, write or inherit, not %q", access)
 	}
-	if _, err := liveUser(ctx, granteeID); err != nil {
-		return err
+	if want != sharing.None {
+		if _, err := liveUser(ctx, granteeID); err != nil {
+			return err
+		}
 	}
 	db := database.From(ctx)
 	var rows []sharing.Grant

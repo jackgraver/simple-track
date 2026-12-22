@@ -53,7 +53,7 @@ const (
 	EventPasswordChanged        = "password_changed"
 	EventPasswordChangeFailed   = "password_change_failed"
 	EventFeatureChanged         = "feature_changed"          // detail: <feature>:on, :off or :default
-	EventGrantChanged           = "grant_changed"            // user: the grantee; detail: <module>:<level> or <module>:none
+	EventGrantChanged           = "grant_changed"            // user: the grantee; detail: <node>:read, :write, :inherit or :none
 	EventGroceryInvited         = "grocery_invited"          // user: the invitee; detail: list:<id>
 	EventGroceryJoined          = "grocery_joined"           // detail: list:<id>
 	EventGroceryDeclined        = "grocery_declined"         // detail: list:<id>

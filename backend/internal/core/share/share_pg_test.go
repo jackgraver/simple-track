@@ -129,6 +129,27 @@ func TestGrants(t *testing.T) {
 	}
 }
 
+func TestRevokeFromDisabledAccount(t *testing.T) {
+	h := twousers.New(t)
+	A, B := h.Alice, h.Bob
+	api := h.RouterAt("/sharing", share.Register)
+	put := func(access string) *twousers.Response {
+		return api.Do(A, "PUT", "/grants", map[string]any{"grantee_id": B.ID, "node": "diet", "access": access})
+	}
+
+	put("write").Status(t, http.StatusOK)
+	if err := h.Owner.Exec(`UPDATE users SET disabled_at = now() WHERE id = ?`, B.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	put("read").Status(t, http.StatusNotFound)
+
+	var g share.Grants
+	put("inherit").Status(t, http.StatusOK).JSON(t, &g)
+	if len(g.Outgoing) != 0 {
+		t.Fatalf("alice still shares %+v with a disabled account", g.Outgoing)
+	}
+}
+
 func TestGroceryList(t *testing.T) {
 	h := twousers.New(t)
 	A, B, admin := h.Alice, h.Bob, h.Admin
