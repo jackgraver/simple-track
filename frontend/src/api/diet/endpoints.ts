@@ -333,6 +333,10 @@ export async function createFood(
         fiber: food.fiber,
         carbs: food.carbs,
         fat: food.fat ?? 0,
+        saturated_fat: food.saturated_fat ?? null,
+        trans_fat: food.trans_fat ?? null,
+        mono_fat: food.mono_fat ?? null,
+        poly_fat: food.poly_fat ?? null,
     };
     if (relatedFoodId != null && relatedFoodId > 0) {
         body.related_food_id = relatedFoodId;
