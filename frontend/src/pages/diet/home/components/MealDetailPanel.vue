@@ -2,9 +2,13 @@
 import { computed } from "vue";
 import { CircleCheck } from "lucide-vue-next";
 import { Badge, Button, Card } from "~/shared/ui";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { macroLine, mealMacros } from "../domain/dietDay";
 import type { ChecklistRow } from "../domain/dietToday";
 import MealDayEditor from "./MealDayEditor.vue";
+
+const access = useShareAccess();
+const canLog = computed(() => access.can("diet"));
 
 const props = defineProps<{
     row: ChecklistRow;
@@ -37,7 +41,7 @@ const state = computed(() => {
                 </div>
                 <Badge :tone="row.logged && row.kind === 'planned' ? 'success' : 'neutral'">{{ state }}</Badge>
             </div>
-            <Button v-if="row.kind === 'planned' && row.logged" size="sm" class="self-start" @click="emit('toggle')">
+            <Button v-if="row.kind === 'planned' && row.logged && canLog" size="sm" class="self-start" @click="emit('toggle')">
                 <template #icon-left><CircleCheck class="size-4 text-success" /></template>
                 Un-log
             </Button>

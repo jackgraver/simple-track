@@ -23,6 +23,7 @@ const props = defineProps<{
     isDesktop: boolean;
     addTo: RouteLocationRaw;
     gridClass: string;
+    canWrite: boolean;
 }>();
 const emit = defineEmits<{ change: [next: Partial<BrowseState>] }>();
 
@@ -53,10 +54,10 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                 </div>
             </template>
         </div>
-        <EmptyState v-else-if="!items.length" :title="emptyTitle" :description="term ? 'Look it up and add it instead.' : undefined">
+        <EmptyState v-else-if="!items.length" :title="emptyTitle" :description="term && canWrite ? 'Look it up and add it instead.' : undefined">
             <template #action>
                 <div class="flex flex-wrap justify-center gap-2">
-                    <Button v-if="term" variant="primary" :to="addTo">Add “{{ term }}”</Button>
+                    <Button v-if="term && canWrite" variant="primary" :to="addTo">Add “{{ term }}”</Button>
                     <Button v-if="term && view !== 'all'" @click="emit('change', { view: 'all', type: '' })">Search everything</Button>
                     <Button v-else-if="type" @click="emit('change', { type: '' })">Show all types</Button>
                 </div>
@@ -70,7 +71,7 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                     :move-class="movingId !== null ? 'transition-transform duration-250 ease-out' : ''"
                     :class="[gridClass, query.isPlaceholderData.value ? 'opacity-60' : '']"
                 >
-                    <SortableItem v-for="(item, index) in items" v-slot="{ dragging }" :id="item.ID" :key="item.ID" :index :disabled="!ranking" variant="plain">
+                    <SortableItem v-for="(item, index) in items" v-slot="{ dragging }" :id="item.ID" :key="item.ID" :index :disabled="!ranking || !canWrite" variant="plain">
                         <MediaCard
                             :item
                             :to="linkTo(item)"
@@ -78,12 +79,12 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                             :rank="ranking ? index + 1 : undefined"
                             :show-progress="item.status === 'in_progress'"
                             :selected="selectedId === item.ID"
-                            :sortable="ranking"
+                            :sortable="ranking && canWrite"
                             :actions-on-hover="isDesktop"
                             class="outline-offset-4 transition-[outline-color] duration-250"
                             :class="movingId === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent'"
                         >
-                            <template v-if="ranking" #actions>
+                            <template v-if="ranking && canWrite" #actions>
                                 <div class="flex items-center rounded-control border border-line bg-surface shadow-sm">
                                     <span v-if="isDesktop" title="Drag to reorder" class="flex size-control-sm cursor-grab items-center justify-center text-fg-muted">
                                         <GripVertical aria-hidden="true" class="size-4" />
@@ -96,7 +97,7 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                         </MediaCard>
                     </SortableItem>
                     <router-link
-                        v-if="term"
+                        v-if="term && canWrite"
                         key="add"
                         :to="addTo"
                         class="flex aspect-[2/3] flex-col items-center justify-center gap-2 rounded-card border border-dashed border-line px-3 text-center text-sm text-fg-muted no-underline hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"

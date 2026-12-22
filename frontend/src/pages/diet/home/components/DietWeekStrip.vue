@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { ChevronLeft, ChevronRight } from "lucide-vue-next";
 import { weekLandingOffset, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { Button, Card, ErrorState, IconButton, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { useDietDays } from "~/api/diet/queries";
 import { useMonthPlannedSummaries } from "~/api/diet/queries";
 import { averageLogged, dietWeek, formatInt, lastPlannedDay, mealMacros, planCoverage, type DietWeekDay } from "../domain/dietDay";
@@ -93,6 +94,7 @@ const coverage = computed(() => {
     if (c.kind === "nextWeekEmpty") return "Nothing planned next week";
     return `Last planned day: ${c.date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}`;
 });
+const access = useShareAccess();
 const planRoute = { name: "diet-edit-planned" };
 
 const tileClass = (t: Tile) => [
@@ -118,7 +120,7 @@ const tileClass = (t: Tile) => [
                 </div>
                 <p v-if="coverage" class="m-0 flex items-center gap-1 text-xs text-fg-muted">
                     {{ coverage }}
-                    <Button variant="ghost" size="sm" :to="planRoute">Plan meals</Button>
+                    <Button v-if="access.can('diet.plans')" variant="ghost" size="sm" :to="planRoute">Plan meals</Button>
                 </p>
                 <IconButton label="Previous week" size="sm" @click="goToWeek(-1)">
                     <ChevronLeft />

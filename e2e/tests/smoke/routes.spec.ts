@@ -27,6 +27,7 @@ const routes = [
   '/media/rank',
   '/settings/profile',
   '/settings/account',
+  '/settings/sharing',
   '/settings/users',
 ];
 

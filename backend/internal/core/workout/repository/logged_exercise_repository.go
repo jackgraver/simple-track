@@ -313,5 +313,5 @@ func callerID(ctx context.Context) (uint, error) {
 	if !ok {
 		return 0, database.ErrNoIdentity
 	}
-	return id.UserID, nil
+	return id.Owner(), nil
 }

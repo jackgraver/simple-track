@@ -7,7 +7,7 @@ import { useMediaComparisons } from "~/api/media/queries";
 import { Button, Card, EmptyState, ErrorState, IconButton, List, ListRow, Menu, type MenuItem, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { formatDate } from "~/utils/dateUtil";
 
-const props = defineProps<{ type: MediaType }>();
+const props = defineProps<{ type: MediaType; canWrite: boolean }>();
 const emit = defineEmits<{ compare: [] }>();
 
 const query = useMediaComparisons(() => props.type);
@@ -49,8 +49,8 @@ function loser(c: MediaComparison) {
 <template>
     <ErrorState v-if="query.isError.value && !query.data.value" :error="query.error.value" title="Couldn't load your answers" @retry="query.refetch()" />
     <SkeletonList v-else-if="showSkeleton" :rows="6" />
-    <EmptyState v-else-if="!query.isPending.value && !items.length" title="No answers yet" description="Every answer you give shows up here, to change or delete.">
-        <template #action>
+    <EmptyState v-else-if="!query.isPending.value && !items.length" title="No answers yet" :description="canWrite ? 'Every answer you give shows up here, to change or delete.' : undefined">
+        <template v-if="canWrite" #action>
             <Button variant="primary" @click="emit('compare')">Start comparing</Button>
         </template>
     </EmptyState>
@@ -66,7 +66,7 @@ function loser(c: MediaComparison) {
                 <template #subtitle>
                     {{ c.outcome === "tie" ? "About the same" : "Preferred" }} · {{ formatDate(c.created_at) }}
                 </template>
-                <template #end>
+                <template v-if="canWrite" #end>
                     <Menu :items="menu(c)" @select="onMenu(c, $event)">
                         <IconButton :label="`Change answer: ${c.left.title} vs ${c.right.title}`" variant="ghost"><Ellipsis /></IconButton>
                     </Menu>

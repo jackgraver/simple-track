@@ -17,6 +17,7 @@ import {
     type CandidateGroup,
     candidateView,
     clearDraft,
+    draftKey,
     type DraftStep,
     failedLabel,
     GROUP_PREVIEW,
@@ -29,6 +30,7 @@ import {
     subtitle,
     typeOrder,
 } from "./addFlow";
+import { useOwnerScope } from "~/composables/sharing/owners";
 
 const props = defineProps<{ status?: MediaStatus; type?: MediaType; q?: string }>();
 const emit = defineEmits<{ added: [item: MediaItem] }>();
@@ -38,7 +40,8 @@ const isDesktop = useIsDesktop();
 
 const HOLD_MS = 650;
 // A search handed in (from the find box) is a fresh start, not a reopen.
-const draft = props.q ? null : loadDraft(sessionStorage);
+const storageKey = draftKey(useOwnerScope().owner);
+const draft = props.q ? null : loadDraft(sessionStorage, undefined, storageKey);
 const stats = useMediaStats();
 const order = computed(() => typeOrder(stats.data.value?.by_type));
 
@@ -88,7 +91,7 @@ const current = (): AddDraft => ({
     finishedAt: finishedAt.value,
     manual: manual.value,
 });
-watch([filter, type, q, step, status, progress, finishedAt, manual], () => !done.value && saveDraft(sessionStorage, current()), { deep: true });
+watch([filter, type, q, step, status, progress, finishedAt, manual], () => !done.value && saveDraft(sessionStorage, current(), undefined, storageKey), { deep: true });
 
 const picked = computed(() => (step.value.kind === "picked" ? step.value.candidate : null));
 const pickedOnline = computed(() => (picked.value?.kind === "online" ? picked.value.result : null));
@@ -125,7 +128,7 @@ function addByHand() {
 }
 
 function forget() {
-    clearDraft(sessionStorage);
+    clearDraft(sessionStorage, storageKey);
 }
 
 const intOrNull = (v: string | number) => (v === "" || v === null ? null : Number(v));
@@ -152,7 +155,7 @@ async function add() {
         const item = await save();
         if (!item) return;
         done.value = true;
-        clearDraft(sessionStorage);
+        clearDraft(sessionStorage, storageKey);
         hold = setTimeout(() => emit("added", item), HOLD_MS);
     } catch {
         // The mutation helpers toast their own errors; the form keeps what you entered.

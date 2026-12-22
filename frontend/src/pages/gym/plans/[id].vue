@@ -23,6 +23,7 @@ import {
     type CreateBlockVars,
 } from "~/api/workout/mutations/routines";
 import { isAdmin } from "~/composables/auth/session";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import type { BlockType, Exercise, PlanBlock } from "~/api/workout/types";
@@ -32,6 +33,7 @@ import {
     EmptyState,
     ErrorState,
     IconButton,
+    List,
     ListRow,
     Menu,
     PageHeader,
@@ -60,6 +62,9 @@ import {
     parseId,
     routineMeta,
 } from "./domain/routine";
+
+const access = useShareAccess();
+const canPlan = computed(() => access.can("gym.plans"));
 
 const route = useRoute();
 const router = useRouter();
@@ -345,7 +350,7 @@ const openEdit = (exercise: Exercise) => {
         <template v-else>
             <PageHeader :title="plan.name">
                 <template #meta>{{ routineMeta(program, plan) }}</template>
-                <template #actions>
+                <template v-if="canPlan" #actions>
                     <Menu :items="routineMenu" align="end" @select="onRoutineMenu">
                         <IconButton label="Routine actions"><Ellipsis /></IconButton>
                     </Menu>
@@ -365,6 +370,7 @@ const openEdit = (exercise: Exercise) => {
                         size="sm"
                         :variant="t.on ? 'secondary' : 'ghost'"
                         :aria-pressed="t.on"
+                        :disabled="!canPlan"
                         :aria-label="dayLabel(t, ', also ')"
                         :title="dayLabel(t, ': also ')"
                         class="px-0 aria-pressed:border-accent aria-pressed:text-accent lg:w-14"
@@ -380,9 +386,9 @@ const openEdit = (exercise: Exercise) => {
                 <EmptyState
                     :icon="Layers"
                     title="No blocks yet"
-                    description="Build the session from blocks: mobility, lifts and cardio, in the order you do them."
+                    :description="canPlan ? 'Build the session from blocks: mobility, lifts and cardio, in the order you do them.' : undefined"
                 >
-                    <template #action>
+                    <template v-if="canPlan" #action>
                         <Menu :items="blockTypeItems" align="center" @select="addBlock">
                             <Button variant="primary" :loading="createBlock.isPending.value">
                                 <template #icon-left><Plus class="size-4" /></template>
@@ -403,7 +409,7 @@ const openEdit = (exercise: Exercise) => {
                         :meta="blockMeta(block)"
                         :last="blockIndex === blocks.length - 1"
                     >
-                        <template #actions>
+                        <template v-if="canPlan" #actions>
                             <Menu :items="blockMenu(blockIndex)" align="end" @select="onBlockMenu($event, block, blockIndex)">
                                 <IconButton :label="`${blockTitle(block)} block actions`" size="sm"><Ellipsis /></IconButton>
                             </Menu>
@@ -413,14 +419,22 @@ const openEdit = (exercise: Exercise) => {
                             v-if="block.type === 'mobility'"
                             :items="block.mobility_items ?? []"
                             :label="blockTitle(block)"
+                            :readonly="!canPlan"
                             @change="saveMobility(block, $event)"
                         />
 
-                        <CardioBlockEditor v-else-if="block.type === 'cardio'" :block="block" @save="saveCardio(block, $event)" />
+                        <!-- Without write access the heading's summary (type, minutes) is all there is to a cardio block. -->
+                        <CardioBlockEditor v-else-if="block.type === 'cardio' && canPlan" :block="block" @save="saveCardio(block, $event)" />
 
-                        <Card v-else padding="none">
+                        <Card v-else-if="block.type === 'lifts'" padding="none">
+                            <List v-if="!canPlan && block.exercises?.length">
+                                <ListRow v-for="(e, i) in block.exercises" :key="e.ID">
+                                    <template #leading><span class="w-5 text-right text-sm tabular-nums">{{ i + 1 }}</span></template>
+                                    {{ e.name }}
+                                </ListRow>
+                            </List>
                             <ReorderList
-                                v-if="block.exercises?.length"
+                                v-else-if="block.exercises?.length"
                                 :items="block.exercises"
                                 :item-key="(e) => e.ID"
                                 :item-label="(e) => e.name"
@@ -449,9 +463,9 @@ const openEdit = (exercise: Exercise) => {
                                 v-else
                                 :icon="Dumbbell"
                                 title="No lifts yet"
-                                description="Add the exercises for this block, in the order you do them."
+                                :description="canPlan ? 'Add the exercises for this block, in the order you do them.' : undefined"
                             >
-                                <template #action>
+                                <template v-if="canPlan" #action>
                                     <Button variant="secondary" @click="openAdd(block)">
                                         <template #icon-left><Plus class="size-4" /></template>
                                         Add exercise
@@ -462,7 +476,7 @@ const openEdit = (exercise: Exercise) => {
                     </RoutineStep>
                 </div>
 
-                <div class="grid grid-cols-[1.5rem_1fr] gap-x-2 lg:gap-x-3">
+                <div v-if="canPlan" class="grid grid-cols-[1.5rem_1fr] gap-x-2 lg:gap-x-3">
                     <div class="col-start-2 flex justify-center">
                         <Menu :items="blockTypeItems" align="center" @select="addBlock">
                             <Button variant="primary" :loading="createBlock.isPending.value">
