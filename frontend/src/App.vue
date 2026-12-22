@@ -7,6 +7,10 @@ import { useOutboxReplayer } from "./api/outboxReplay";
 // Registers the durable set writes, so a reload replays queued sets before the gym chunk loads.
 import "./api/workout/mutations/sets";
 import { isAuthenticated } from "./composables/auth/session";
+import { useOwnerFallback } from "./composables/sharing/owners";
+import { selectedOwner } from "./composables/sharing/selection";
+import AccessGate from "./shared/sharing/AccessGate.vue";
+import OwnerScope from "./shared/sharing/OwnerScope.vue";
 // Breadcrumbs (./shared/Breadcrumbs.vue) are kept but not displayed for now.
 import SideNav from "./shared/nav/SideNav.vue";
 import MobileHeader from "./shared/nav/mobile/MobileHeader.vue";
@@ -18,6 +22,9 @@ import { MotionConfig, pageLeadingKey, useIsDesktop } from "./shared/ui";
 const route = useRoute();
 useDrawerGesture(useIsDesktop());
 useOutboxReplayer();
+useOwnerFallback();
+
+const ownerScopeKey = computed(() => `${route.meta.share ?? ""}:${selectedOwner(route.meta.share) ?? ""}`);
 
 // Public pages (the setup link) stand alone even when someone is signed in on this device.
 const showNav = computed(() => isAuthenticated.value && route.meta.public !== true);
@@ -46,7 +53,11 @@ const desktopLayout = computed(() => {
                     ]"
                 >
                     <MobileHeader v-if="showMobileHeader" class="lg:hidden" />
-                    <RouterView />
+                    <OwnerScope :key="ownerScopeKey" :module="route.meta.share">
+                        <AccessGate :needs="route.meta.shareNeeds">
+                            <RouterView />
+                        </AccessGate>
+                    </OwnerScope>
                 </div>
             </main>
         </div>

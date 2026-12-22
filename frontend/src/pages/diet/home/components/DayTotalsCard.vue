@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useShareAccess } from "~/composables/sharing/owners";
 import { computed } from "vue";
 import { TriangleAlert } from "lucide-vue-next";
 import { useWaterLogs } from "~/api/tracking/queries";
@@ -70,6 +71,7 @@ const waterBar = computed<Bar>(() => {
     return { ...bar("water", "Water", "water", p, waterUnit.value), value: `${drunk} / ${goal} ${waterUnit.value}`, warn: false };
 });
 const tiles = computed(() => [...macroBars.value, waterBar.value]);
+const { isOwn } = useShareAccess();
 </script>
 
 <template>
@@ -97,7 +99,7 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                 <span class="truncate text-xs tabular-nums" :class="kcal.projectedOver ? 'text-warn' : 'text-fg-muted'">{{ projectionValue(kcal) }}</span>
                 <p v-if="kcal.noTarget" class="m-0 text-sm text-fg-muted">
                     No targets for this day.
-                    <Button variant="ghost" size="sm" :to="{ name: 'diet-targets' }">Set targets</Button>
+                    <Button v-if="isOwn" variant="ghost" size="sm" :to="{ name: 'diet-targets' }">Set targets</Button>
                 </p>
             </div>
             <div v-for="b in tiles" :key="b.key" class="flex min-w-0 flex-col gap-1.5 p-4">
@@ -130,7 +132,7 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                 <ProjectionBar :projection="kcal" colour="calories" size="md" label="Calories" :value-text="projectionValue(kcal, 'kcal')" />
                 <p v-if="kcal.noTarget" class="m-0 text-sm text-fg-muted">
                     No targets for this day.
-                    <Button variant="ghost" size="sm" :to="{ name: 'diet-targets' }">Set targets</Button>
+                    <Button v-if="isOwn" variant="ghost" size="sm" :to="{ name: 'diet-targets' }">Set targets</Button>
                 </p>
             </div>
 

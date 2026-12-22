@@ -346,6 +346,16 @@ steps) and finances. Other modules are still owner-only.
   checks against them. `OwnerID` is set only after a check, and `Identity.Owner()` (`OwnerID`,
   else the user) is what `Owned`, the `Owner` stamp and `LockKey` use. Catalog `created_by` and
   "creator or admin" checks use `UserID`.
+- **Owner in the SPA**: each person has their own QueryClient (`clientFor` in `api/queryClient.ts`),
+  so keys don't carry an owner and one person's cache can't reach another's. It runs its query and
+  mutation functions as that owner, and the api client sends `X-Owner` from that. A function that sends
+  a second request after an `await` goes through `keepOwner()`. Outbox entries and drafts
+  (`userKey(name, owner)`) carry the owner too. `meta.share` on a route names its module, `OwnerScope`
+  gives the page the person picked for it (`ModuleOwnerSwitcher`, in memory only), and dialogs keep
+  their opener's. Hide what changes data with `useShareAccess().can(node)`; a page that only changes
+  data sets `meta.shareNeeds`, and `AccessGate` stands in for it. Something saved to the signed-in
+  account (birth year, targets) shows only when `isOwn`. When a grant goes, the module returns to your own
+  data with a toast.
 - **Routes opt in** with `auth.Need(sharing.<Node>, sharing.Read|Write)`. Gate refuses `X-Owner` on a
   route without `Need` (403 `code: "not_shared"`), so routes are owner-only by default. `Need`
   refuses (same code, plus `node` and `access`) without enough access, or when either person has

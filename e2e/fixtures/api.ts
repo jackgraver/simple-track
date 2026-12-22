@@ -123,6 +123,11 @@ export class Api {
     return this.get<GroceryMembership>('/sharing/grocery');
   }
 
+  /** Share a part of this user's data ("diet", "gym.plans") with `granteeId`; inherit takes it back. */
+  setGrant(granteeId: number, node: string, access: 'read' | 'write' | 'inherit') {
+    return this.put('/sharing/grants', { grantee_id: granteeId, node, access });
+  }
+
   /** Invites `userId` to this user's grocery list (starting one); returns the list's id. */
   async inviteToGrocery(userId: number) {
     return (await this.post<GroceryMembership>('/sharing/grocery/invites', { user_id: userId })).list!.id;

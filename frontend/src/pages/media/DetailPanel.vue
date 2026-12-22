@@ -4,6 +4,7 @@ import { ArrowRight, CircleCheck, Ellipsis, Heart, X } from "lucide-vue-next";
 import type { MediaItem, MediaStatus } from "~/api/media/types";
 import { useMediaItem, useMediaRanking } from "~/api/media/queries";
 import {
+    Badge,
     Button,
     Card,
     CoverImage,
@@ -21,7 +22,7 @@ import { MEDIA_TYPE_ICONS } from "./mediaTypeIcons";
 import { usePlacePrompt } from "./place/usePlacePrompt";
 import { useMediaActions } from "./useMediaActions";
 
-const props = defineProps<{ id: number; planned: MediaItem[] }>();
+const props = defineProps<{ id: number; planned: MediaItem[]; canWrite: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const query = useMediaItem(() => props.id);
@@ -117,6 +118,7 @@ const finishedMeta = computed(() => {
                     <span class="truncate">{{ overline }}</span>
                 </p>
                 <IconButton
+                    v-if="canWrite"
                     :label="item.favorite ? 'Remove from favourites' : 'Add to favourites'"
                     size="sm"
                     :aria-pressed="item.favorite"
@@ -124,7 +126,7 @@ const finishedMeta = computed(() => {
                 >
                     <Heart :class="item.favorite ? 'fill-current text-danger' : ''" />
                 </IconButton>
-                <Menu :items="moreItems" align="end" @select="actions.setStatus(item, $event as MediaStatus)">
+                <Menu v-if="canWrite" :items="moreItems" align="end" @select="actions.setStatus(item, $event as MediaStatus)">
                     <IconButton label="More" size="sm"><Ellipsis /></IconButton>
                 </Menu>
                 <IconButton label="Close" size="sm" @click="emit('close')"><X /></IconButton>
@@ -147,7 +149,9 @@ const finishedMeta = computed(() => {
             </div>
 
             <div class="mt-6 flex flex-col gap-3">
+                <Badge v-if="!canWrite" size="md" class="self-start">{{ MEDIA_STATUS_LABELS[item.status] }}</Badge>
                 <SegmentedControl
+                    v-else
                     :model-value="item.status"
                     :options="statusOptions"
                     label="Status"
@@ -162,11 +166,11 @@ const finishedMeta = computed(() => {
                         </div>
                         <ProgressBar v-if="progress.percent != null" :value="progress.percent" :max="100" :label="`${item.title} progress`" />
                         <p v-if="progressMeta" class="m-0 text-xs text-fg-muted">{{ progressMeta }}</p>
-                        <router-link v-if="!item.length" :to="{ name: 'media-detail', params: { id: item.ID } }" class="text-xs">
+                        <router-link v-if="!item.length && canWrite" :to="{ name: 'media-detail', params: { id: item.ID } }" class="text-xs">
                             Add the number of {{ unit }} to see how far along you are
                         </router-link>
                     </div>
-                    <div class="grid grid-cols-2 gap-2">
+                    <div v-if="canWrite" class="grid grid-cols-2 gap-2">
                         <Button v-if="progress.step" size="sm" variant="primary" @click="actions.setProgress(item, progress.step.next)">
                             {{ progress.step.label }}
                         </Button>
@@ -175,7 +179,7 @@ const finishedMeta = computed(() => {
                 </template>
                 <template v-else-if="item.status === 'planned'">
                     <p v-if="positionText" class="m-0 text-sm text-fg-muted tabular-nums">{{ positionText }}</p>
-                    <div class="grid grid-cols-2 gap-2">
+                    <div v-if="canWrite" class="grid grid-cols-2 gap-2">
                         <Button size="sm" variant="primary" @click="actions.start(item)">Start now</Button>
                         <Button size="sm" :disabled="position?.rank === 1" @click="actions.moveToTop(item, planned)">Move to top</Button>
                     </div>
@@ -189,11 +193,11 @@ const finishedMeta = computed(() => {
                     <div v-if="ranked" class="mt-3 flex items-center justify-between gap-2">
                         <p class="m-0 text-sm text-fg-muted tabular-nums">{{ ranked.text }}</p>
                         <Button v-if="ranked.to" size="sm" variant="ghost" :to="ranked.to">See ranking</Button>
-                        <Button v-else size="sm" variant="primary" @click="place.open(item.ID)">Place in ranking</Button>
+                        <Button v-else-if="canWrite" size="sm" variant="primary" @click="place.open(item.ID)">Place in ranking</Button>
                     </div>
                 </div>
                 <p v-else-if="sideStatus" class="m-0 text-sm text-fg-muted">
-                    {{ MEDIA_STATUS_LABELS[sideStatus] }}{{ item.progress != null ? ` at ${progressText}` : "" }}. Pick a status above to move it back.
+                    {{ MEDIA_STATUS_LABELS[sideStatus] }}{{ item.progress != null ? ` at ${progressText}` : "" }}.{{ canWrite ? " Pick a status above to move it back." : "" }}
                 </p>
             </div>
 

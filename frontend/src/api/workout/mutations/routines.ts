@@ -29,6 +29,7 @@ import type {
     PlanBlockConfig,
     WorkoutPlan,
 } from "~/api/workout/types";
+import { keepOwner } from "~/api/owner";
 import { CALLER_TOASTS } from "~/api/queryClient";
 
 /**
@@ -185,6 +186,7 @@ export function useAddBlockExercise() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "addBlockExercise"],
         mutationFn: async ({ planId, blockId, exercise, index }: AddExerciseVars) => {
+            const asOwner = keepOwner();
             try {
                 await endpoints.addPlanBlockExercise(planId, blockId, exercise.ID);
             } catch (err) {
@@ -193,7 +195,7 @@ export function useAddBlockExercise() {
             if (index === undefined) return;
             const block = findPlan(qc.getQueryData<ProgramsData>(PROGRAMS), planId)?.blocks?.find((b) => b.id === blockId);
             const order = block?.exercises?.map((e) => e.ID);
-            if (order) await endpoints.reorderPlanBlockExercises(planId, blockId, order);
+            if (order) await asOwner(() => endpoints.reorderPlanBlockExercises(planId, blockId, order));
         },
         optimistic: () => [
             {
