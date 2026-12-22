@@ -144,7 +144,7 @@ test.describe('person switcher', { tag: ['@sharing'] }, () => {
       await expect(page.getByRole('button', { name: /^Showing dev’s/ })).toBeVisible();
       await api.setGrant(bob.id, 'tracking', 'inherit');
       await visit(page, '/gym/steps');
-      await expect(page.getByText('dev isn’t sharing Weight & steps with you any more')).toBeVisible();
+      await expect(page.getByText('dev isn’t sharing Weight & steps with you any more').first()).toBeVisible();
       await expect(switcher(page)).toHaveCount(0);
       await expect(page.getByLabel('Steps', { exact: true })).toBeVisible();
     });
