@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"be-simpletracker/internal/core/auth/models"
@@ -31,5 +32,8 @@ func TestUserRepositoryFindsUserByUsername(t *testing.T) {
 	}
 	if actual.ID != expected.ID || actual.Username != expected.Username {
 		t.Fatalf("user: got %#v want %#v", actual, expected)
+	}
+	if !slices.Contains(models.ProfileColors, actual.ProfileColor) {
+		t.Errorf("new user's colour %q is not in ProfileColors", actual.ProfileColor)
 	}
 }
