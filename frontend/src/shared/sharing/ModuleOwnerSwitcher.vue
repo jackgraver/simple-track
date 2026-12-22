@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { SHARING_PARTS } from "~/api/sharing/parts.gen";
 import { profileColor, username } from "~/composables/auth/session";
-import { useOwnerScope, useSharers, useSwitcherShown } from "~/composables/sharing/owners";
+import { switcherCountKey, useOwnerScope, useSharers, useSwitcherShown } from "~/composables/sharing/owners";
 import { selectOwner } from "~/composables/sharing/selection";
 import { PersonSwitcher, type SwitcherPerson } from "~/shared/ui";
 
@@ -31,6 +31,10 @@ async function show(id: number | null) {
 }
 const owner = computed({ get: () => scope.owner, set: (id: number | null) => void show(id) });
 const shown = useSwitcherShown();
+
+const count = inject(switcherCountKey, undefined);
+onMounted(() => count && count.value++);
+onBeforeUnmount(() => count && count.value--);
 </script>
 
 <template>

@@ -96,7 +96,7 @@ function onKeydown(e: KeyboardEvent) {
             <EmptyState
                 v-else-if="rows.length === 0"
                 title="Nothing planned"
-                description="Plan meals for this day and tick them off here as you eat."
+                :description="canPlan ? 'Plan meals for this day and tick them off here as you eat.' : undefined"
             >
                 <template v-if="canPlan" #action>
                     <Button variant="secondary" size="sm" :to="editPlanRoute">Plan meals</Button>

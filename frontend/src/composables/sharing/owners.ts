@@ -1,4 +1,4 @@
-import { computed, hasInjectionContext, inject, watch, type InjectionKey } from "vue";
+import { computed, hasInjectionContext, inject, watch, type InjectionKey, type Ref } from "vue";
 import type { Owner } from "~/api/owner";
 import { dropOwnerClients } from "~/api/queryClient";
 import { SHARING_PARTS, type SharingNode } from "~/api/sharing/parts.gen";
@@ -10,6 +10,9 @@ import { isViewingOthers, selectedOwner, selectOwner, setNotSharedHandler, type 
 
 /** Whose data a subtree shows: the route's module and the owner picked for it, fixed while mounted. */
 export type OwnerScope = { readonly module: ShareModule | undefined; readonly owner: Owner };
+
+/** How many person switchers the page shows: without one, AccessGate says whose data it is. */
+export const switcherCountKey: InjectionKey<Ref<number>> = Symbol("switcherCount");
 
 export const ownerScopeKey: InjectionKey<OwnerScope> = Symbol("ownerScope");
 

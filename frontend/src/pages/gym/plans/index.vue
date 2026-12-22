@@ -255,9 +255,9 @@ const switcherShown = useSwitcherShown();
 <template>
     <Page title="Schedule" class="pb-8">
         <template v-if="program" #meta>{{ summary }}</template>
-        <template v-if="program && (canPlan || switcherShown)" #actions>
+        <template v-if="switcherShown || (program && canPlan)" #actions>
             <ModuleOwnerSwitcher />
-            <Button v-if="canPlan" variant="primary" class="max-lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
+            <Button v-if="program && canPlan" variant="primary" class="max-lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
                 <template #icon-left><Plus class="size-4" /></template>
                 New routine
             </Button>

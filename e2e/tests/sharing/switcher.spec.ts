@@ -89,6 +89,8 @@ test.describe('person switcher', { tag: ['@sharing'] }, () => {
       for (const path of [start, ...others]) {
         await visit(page, path);
         await page.waitForLoadState('networkidle');
+        // Every page says whose data it is: the switcher, or a line above pages without one.
+        await expect(switcher(page).or(page.getByRole('main').getByText(/^dev’s /)), path).toBeVisible();
         await expect(page.getByRole('main').getByRole('button', { name: change }), path).toHaveCount(0);
         await expect(page.getByRole('main').getByRole('link', { name: change }), path).toHaveCount(0);
         await expect(page.getByRole('alert'), path).toHaveCount(0);
