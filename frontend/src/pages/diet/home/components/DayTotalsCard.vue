@@ -8,12 +8,15 @@ import { Button, Card, ErrorState, Skeleton, useDelayedFlag, useIsDesktop } from
 import CountUp from "../../components/macrobar/CountUp.vue";
 import type { MacroKey } from "../domain/dietDay";
 import { type Projection, leftOf, projection, projectionValue } from "../domain/dietToday";
+import type { FatTotals } from "~/utils/fatBreakdown";
+import FatKinds from "./FatKinds.vue";
 import ProjectionBar, { type BarColour } from "./ProjectionBar.vue";
 import WaterQuickLog from "./WaterQuickLog.vue";
 
 const props = defineProps<{
     dateOffset: number;
     projections: Record<MacroKey, Projection>;
+    fats: FatTotals;
     planName?: string;
     isPending: boolean;
 }>();
@@ -109,6 +112,7 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                 </span>
                 <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" />
                 <span class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">{{ b.value }}</span>
+                <FatKinds v-if="b.key === 'fat'" :totals="fats" />
                 <WaterQuickLog v-if="b.key === 'water'" compact :date-str="dateStr" :day-label="dayLabelLong" />
             </div>
         </div>
@@ -144,6 +148,7 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                         </span>
                     </div>
                     <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" />
+                    <FatKinds v-if="b.key === 'fat'" :totals="fats" />
                 </li>
             </ul>
 

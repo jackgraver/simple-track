@@ -2,6 +2,7 @@ import { computed, type MaybeRefOrGetter, ref, toValue, watch } from "vue";
 import { useDietLogsToday } from "~/api/diet/queries";
 import { dayRef, useDeleteLoggedMeal, useLogPlannedMeal, useSkipPlannedMeal } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
+import { fatTotals } from "~/utils/fatBreakdown";
 import { type MacroKey } from "../domain/dietDay";
 import {
     type ChecklistRow,
@@ -34,6 +35,7 @@ export function useDietToday(offset: MaybeRefOrGetter<number>) {
     const next = computed(() => nextPlanned(ordered.value));
 
     const eaten = computed(() => eatenTotals(data.value));
+    const fats = computed(() => fatTotals((data.value?.day.loggedMeals ?? []).map((l) => l.meal)));
     const planned = computed(() => plannedLeft(rows.value));
     const target = (k: MacroKey) => data.value?.day.plan?.[k] ?? 0;
     const projections = computed(() => {
@@ -70,5 +72,5 @@ export function useDietToday(offset: MaybeRefOrGetter<number>) {
         skipMutation.mutate({ plannedMealId: row.planned.ID, skipped: !row.skipped, ...dayRef(toValue(offset)) });
     }
 
-    return { query, rows: ordered, next, eaten, projections, toggle, toggleSkip, logNext };
+    return { query, rows: ordered, next, eaten, fats, projections, toggle, toggleSkip, logNext };
 }
