@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
+import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import { computed, ref } from "vue";
 import Chart from "~/shared/chart/Chart.vue";
 import { AlertTriangle, ChevronRight, Landmark, Plus, RefreshCw } from "lucide-vue-next";
@@ -147,10 +149,15 @@ function openUpdateBalances() {
     });
 }
 
-const navLinks = computed<PageLink[]>(() => [
-    { name: "Update balances", onClick: openUpdateBalances },
-    { name: "Add account", onClick: openAddAccount },
-]);
+const access = useShareAccess();
+const switcherShown = useSwitcherShown();
+const navLinks = computed<PageLink[]>(() => {
+    if (!access.can("finances")) return [];
+    return [
+        { name: "Update balances", onClick: openUpdateBalances },
+        { name: "Add account", onClick: openAddAccount },
+    ];
+});
 
 const isLoading = computed(() => accountsQuery.isPending.value);
 const showSkeleton = useDelayedFlag(isLoading);
@@ -159,6 +166,7 @@ const loadError = computed(() => accountsQuery.error.value);
 
 <template>
     <Page title="Finances" :links="navLinks" class="max-w-5xl">
+        <template v-if="switcherShown" #actions><ModuleOwnerSwitcher /></template>
         <Card v-if="loadError" padding="none">
             <ErrorState :error="loadError" title="Couldn't load accounts" @retry="accountsQuery.refetch()" />
         </Card>

@@ -59,6 +59,13 @@ export function useSharers(module: () => ShareModule | undefined) {
     });
 }
 
+/** Whether the page's person switcher has anything to offer: someone shares this module, or it shows them now. */
+export function useSwitcherShown() {
+    const scope = useOwnerScope();
+    const sharers = useSharers(() => scope.module);
+    return computed(() => scope.module !== undefined && (sharers.value.length > 0 || scope.owner !== null));
+}
+
 function labelOf(module: ShareModule): string {
     return SHARING_PARTS.find((p) => p.node === module)?.label ?? module;
 }

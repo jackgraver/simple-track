@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useShareAccess } from "~/composables/sharing/owners";
 import { offsetToDate } from "~/api/workout/dates";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -144,6 +145,8 @@ const loggingRoute = computed(() => ({
     name: "logging",
     query: withDietDayOffsetQuery(props.offset, {}),
 }));
+const access = useShareAccess();
+const canLog = computed(() => access.can("gym"));
 const primaryRoute = computed(() => (phase.value === "fresh" && isFuture.value ? setupRoute.value : loggingRoute.value));
 
 const isScheduled = (id: number) => scheduled.value.some((s) => s.ID === id);
@@ -211,7 +214,7 @@ const onMenu = async (key: string) => {
             </header>
 
             <!-- Actions: under the heading on mobile, right of it on desktop -->
-            <div class="flex flex-wrap gap-2 lg:col-start-2 lg:row-start-1 lg:flex-nowrap lg:self-start">
+            <div v-if="canLog" class="flex flex-wrap gap-2 lg:col-start-2 lg:row-start-1 lg:flex-nowrap lg:self-start">
                 <template v-if="phase === 'unset'">
                     <Button variant="primary" size="lg" class="basis-full lg:basis-auto" :to="setupRoute">Set up plan</Button>
                     <Button v-if="!isFuture" variant="secondary" size="lg" class="flex-1 lg:flex-none" :to="loggingRoute">

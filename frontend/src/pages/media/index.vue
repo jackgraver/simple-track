@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useShareAccess } from "~/composables/sharing/owners";
+import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import { computed, ref, TransitionGroup, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Ellipsis, GripVertical } from "lucide-vue-next";
@@ -113,6 +115,7 @@ function showNext(type: MediaType) {
 
 const isEmpty = computed(() => stats.value?.total === 0);
 const firstLoad = computed(() => statsQuery.isPending.value || nowQuery.isPending.value || plannedQuery.isPending.value);
+const access = useShareAccess();
 const showSkeleton = useDelayedFlag(firstLoad);
 const meta = computed(() => {
     if (browsing.value) {
@@ -134,8 +137,9 @@ const upNextHint = computed(() =>
     <Page title="Media" class="pb-above-tabbar lg:flex-1 lg:pb-8">
         <template #meta><span aria-live="polite">{{ meta }}</span></template>
         <template #actions>
+            <ModuleOwnerSwitcher />
             <SearchBox v-if="isDesktop" v-model="search" />
-            <Button variant="primary" :to="{ name: 'media', query: addQuery() }">Add</Button>
+            <Button v-if="access.can('media')" variant="primary" :to="{ name: 'media', query: addQuery() }">Add</Button>
         </template>
 
         <SearchBox v-if="!isDesktop" v-model="search" />

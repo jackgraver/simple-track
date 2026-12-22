@@ -7,6 +7,8 @@ import { useDietLogActions } from "./home/composables/useDietLogActions";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { dietDayOptions, useAdjacentDayPrefetch } from "~/api/prefetchDays";
 import { ymdForDayOffset } from "~/utils/dateUtil";
+import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
+import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import { Button, IconButton, Page, type PageLink, useIsDesktop } from "~/shared/ui";
 
 const route = useRoute();
@@ -28,9 +30,14 @@ const title = computed(() => {
 
 const { logMealTo, openQuickLog } = useDietLogActions(() => dateOffset.value);
 
+const access = useShareAccess();
+const canLog = computed(() => access.can("diet"));
+const switcherShown = useSwitcherShown();
+const hasActions = computed(() => switcherShown.value || (isDesktop.value && canLog.value));
+// Targets come from the body profile, which is never shared.
 const dietNavLinks = computed<PageLink[]>(() => [
     { name: "Plan meals", to: { name: "diet-edit-planned", query: { offset: String(dateOffset.value) } } },
-    { name: "Targets", to: { name: "diet-targets" } },
+    ...(access.isOwn ? [{ name: "Targets", to: { name: "diet-targets" } }] : []),
     { name: "Saved meals", to: { name: "diet-saved-meals" } },
 ]);
 </script>
@@ -52,15 +59,18 @@ const dietNavLinks = computed<PageLink[]>(() => [
             </h1>
             <Button v-if="dateOffset !== 0" class="max-lg:hidden" variant="ghost" size="sm" @click="dateOffset = 0">Today</Button>
         </template>
-        <template v-if="isDesktop" #actions>
-            <Button variant="secondary" @click="openQuickLog">
-                <template #icon-left><Zap class="size-4" /></template>
-                Quick log
-            </Button>
-            <Button variant="primary" :to="logMealTo">
-                <template #icon-left><Plus class="size-4" /></template>
-                Log meal
-            </Button>
+        <template v-if="hasActions" #actions>
+            <ModuleOwnerSwitcher />
+            <template v-if="isDesktop && canLog">
+                <Button variant="secondary" @click="openQuickLog">
+                    <template #icon-left><Zap class="size-4" /></template>
+                    Quick log
+                </Button>
+                <Button variant="primary" :to="logMealTo">
+                    <template #icon-left><Plus class="size-4" /></template>
+                    Log meal
+                </Button>
+            </template>
         </template>
         <DietDayView :date-offset="dateOffset" />
     </Page>

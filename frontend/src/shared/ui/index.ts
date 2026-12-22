@@ -46,6 +46,8 @@ export { default as MenuLabel } from "./MenuLabel.vue";
 export { default as MenuSeparator } from "./MenuSeparator.vue";
 export { default as MenuRadioGroup } from "./MenuRadioGroup.vue";
 export { default as Avatar } from "./Avatar.vue";
+export { default as PersonSwitcher } from "./PersonSwitcher.vue";
+export type { SwitcherPerson } from "./PersonSwitcher.vue";
 export { default as Combobox } from "./Combobox.vue";
 export type { ComboboxOption } from "./Combobox.vue";
 export { default as WeekCarousel } from "./WeekCarousel.vue";

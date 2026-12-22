@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
+import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { CalendarDays, ChevronRight, Ellipsis, GripVertical, Pencil, Plus } from "lucide-vue-next";
@@ -242,13 +244,17 @@ const onDropPool = () => {
 };
 
 const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
+const access = useShareAccess();
+const canPlan = computed(() => access.can("gym.plans"));
+const switcherShown = useSwitcherShown();
 </script>
 
 <template>
     <Page title="Schedule" class="pb-8">
         <template v-if="program" #meta>{{ summary }}</template>
-        <template v-if="program" #actions>
-            <Button variant="primary" class="max-lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
+        <template v-if="program && (canPlan || switcherShown)" #actions>
+            <ModuleOwnerSwitcher />
+            <Button v-if="canPlan" variant="primary" class="max-lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
                 <template #icon-left><Plus class="size-4" /></template>
                 New routine
             </Button>
@@ -272,7 +278,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
             title="No programs yet"
             description="A program is a set of routines laid out over the week, like Push Pull Legs."
         >
-            <template #action>
+            <template v-if="canPlan" #action>
                 <Button variant="primary" @click="nameDialog = { mode: 'new-program', dow: null }">Create a program</Button>
             </template>
         </EmptyState>
@@ -284,8 +290,8 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                     <Select v-model="programModel" :options="programOptions" aria-label="Program" />
                 </div>
                 <Badge v-if="program.is_active" tone="success" size="md">Active</Badge>
-                <Button v-else :loading="activateProgram.isPending.value" @click="makeActive">Make active</Button>
-                <Menu :items="programMenu" align="end" @select="onProgramMenu">
+                <Button v-else-if="canPlan" :loading="activateProgram.isPending.value" @click="makeActive">Make active</Button>
+                <Menu v-if="canPlan" :items="programMenu" align="end" @select="onProgramMenu">
                     <IconButton label="Program actions"><Ellipsis /></IconButton>
                 </Menu>
             </div>
@@ -415,7 +421,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                 </Card>
             </Section>
 
-            <Button variant="primary" size="lg" block class="lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
+            <Button v-if="canPlan" variant="primary" size="lg" block class="lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
                 <template #icon-left><Plus class="size-4" /></template>
                 New routine
             </Button>
