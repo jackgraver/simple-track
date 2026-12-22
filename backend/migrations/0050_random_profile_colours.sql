@@ -1,6 +1,5 @@
--- Accounts still on the gray default get a colour from the palette new accounts pick from
--- (ProfileColors in internal/core/auth/models). Dealt out in a random order rather than drawn per
--- row, so the first eight accounts all differ.
+-- Gives accounts still on the gray default one of ProfileColours (internal/core/auth/models), dealt
+-- out in random order rather than drawn per row so the first eight accounts all differ.
 
 -- migrate:up
 WITH dealt AS (
@@ -14,5 +13,5 @@ FROM dealt
 WHERE u.id = dealt.id;
 
 -- migrate:down
--- Nothing to undo: the colours are valid before this migration too, and which ones it set isn't recorded.
+-- Which accounts were on the default isn't recorded, and their new colours stay valid.
 SELECT 1;

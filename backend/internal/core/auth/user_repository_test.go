@@ -33,7 +33,7 @@ func TestUserRepositoryFindsUserByUsername(t *testing.T) {
 	if actual.ID != expected.ID || actual.Username != expected.Username {
 		t.Fatalf("user: got %#v want %#v", actual, expected)
 	}
-	if !slices.Contains(models.ProfileColors, actual.ProfileColor) {
-		t.Errorf("new user's colour %q is not in ProfileColors", actual.ProfileColor)
+	if !slices.ContainsFunc(models.ProfileColours, func(c models.ProfileColour) bool { return c.Hex == actual.ProfileColor }) {
+		t.Errorf("new user's colour %q is not in ProfileColours", actual.ProfileColor)
 	}
 }

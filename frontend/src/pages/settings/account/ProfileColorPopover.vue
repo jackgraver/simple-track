@@ -8,7 +8,7 @@ import { getApiErrorMessage } from "~/api/httpError";
 import { profileColor, username } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";
 import { Avatar, ColorPicker, Popover } from "~/shared/ui";
-import { PROFILE_COLORS } from "./profileColors";
+import { PROFILE_COLOURS } from "./profileColours.gen";
 
 const open = defineModel<boolean>("open", { default: false });
 
@@ -60,7 +60,7 @@ onBeforeUnmount(() => void flush());
             <fieldset class="grid grid-cols-4">
                 <legend class="sr-only">Profile colour</legend>
                 <label
-                    v-for="c in PROFILE_COLORS"
+                    v-for="c in PROFILE_COLOURS"
                     :key="c.value"
                     :title="c.name"
                     class="group relative flex min-h-touch cursor-pointer items-center justify-center"

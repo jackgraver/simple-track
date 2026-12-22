@@ -8,9 +8,9 @@ import (
 	"be-simpletracker/internal/database/pgtest"
 )
 
-func TestProfileColorBackfill(t *testing.T) {
-	before := migrationVersion(t, "random_profile_colors") - 1
-	dsn := pgtest.NewDatabase(t, "profile_colors")
+func TestProfileColourBackfill(t *testing.T) {
+	before := migrationVersion(t, "random_profile_colours") - 1
+	dsn := pgtest.NewDatabase(t, "profile_colours")
 	if err := migrateTo(t, dsn, before); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,10 @@ func TestProfileColorBackfill(t *testing.T) {
 	if err := db.Raw(`SELECT profile_color FROM users WHERE username <> 'chosen'`).Scan(&got).Error; err != nil {
 		t.Fatal(err)
 	}
-	want := slices.Clone(models.ProfileColors)
+	var want []string
+	for _, c := range models.ProfileColours {
+		want = append(want, c.Hex)
+	}
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {

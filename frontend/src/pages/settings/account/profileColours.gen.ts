@@ -1,6 +1,8 @@
+// Code generated from backend/internal/core/auth/models. DO NOT EDIT.
+// Regenerate: cd backend && go test ./internal/core/auth/models -run TestFrontendProfileColours -update
+
 /* eslint-disable no-restricted-syntax -- profile colours are user data (#rrggbb), not styles */
-/** One-tap profile colours: the ones new accounts start with (ProfileColors in backend/internal/core/auth/models). */
-export const PROFILE_COLORS = [
+export const PROFILE_COLOURS = [
     { name: "Rose", value: "#fb7185" },
     { name: "Orange", value: "#fb923c" },
     { name: "Yellow", value: "#facc15" },
