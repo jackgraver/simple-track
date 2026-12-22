@@ -325,49 +325,68 @@ and the account pages are core: always on. Admins have every feature.
 
 ### Sharing
 
-Being built (simple-track-173). Opened so far: diet (water included) and gym. Other modules are
-still owner-only.
+Being built (simple-track-173). Opened so far: diet (water included), gym, media, tracking (weight,
+steps) and finances. Other modules are still owner-only.
 
-- **Grants** (`access_grants`): the owner lets one person reach one module of their data up to a
-  level. Modules and their ordered levels are the registry in `internal/sharing` (diet and gym:
-  view, log, manage; tracking: view, log; finances and media: view, edit). Only the owner writes
-  grants and the grantee can read them. There are no groups: grants go person to person.
-- **Policies** compare `user_id = ANY (app_owners('<module>', <level>))`: the caller plus everyone
-  who granted them at least that level. The array is computed once per statement, so the user_id
-  index still applies.
+- **Grants** (`access_grants`): each module is a tree of parts, named by ltree paths (`diet`,
+  `diet.plans`, `gym`, `gym.plans`, `tracking`, `finances`, `media`). That tree is the registry in
+  `internal/sharing`, mirrored by the `sharing_nodes` table. A grant gives one person `read` or `write`
+  (the `share_access` enum) on one node and everything under it. A module is shared only while
+  its root has a grant. A grant on a part can only narrow that: the access to a node is the
+  lowest grant on its path (`sharing.Resolve`). Parts can't be hidden yet (no `none`), so reading
+  is module-wide. A new child part changes no grants, because it inherits its parent's. Only the
+  owner writes grants, and the grantee can read them. There are no groups: grants go person to person.
+  The old levels map to: view = read on the module; log = write on the module plus read on
+  `<module>.plans`; manage and edit = write on the module.
+- **Policies** compare `user_id = ANY (app_owners('<node>', '<access>'))`: the caller plus every
+  owner whose grants give them that much there. The array is computed once per statement, so the
+  user_id index still applies. `TestResolveMatchesSQL` checks that it agrees with `sharing.Resolve`.
 - **Actor and owner**: the SPA names whose data a request is about in `X-Owner` (absent means
   your own). `database.Identity.UserID` stays the signed-in user, and RLS (`app.user_id`) always
   checks against them. `OwnerID` is set only after a check, and `Identity.Owner()` (`OwnerID`,
   else the user) is what `Owned`, the `Owner` stamp and `LockKey` use. Catalog `created_by` and
   "creator or admin" checks use `UserID`.
-- **Routes opt in** with `auth.Need(sharing.<Module>, "<level>")`. Gate refuses `X-Owner` on a
+- **Routes opt in** with `auth.Need(sharing.<Node>, sharing.Read|Write)`. Gate refuses `X-Owner` on a
   route without `Need` (403 `code: "not_shared"`), so routes are owner-only by default. `Need`
-  refuses (same code, plus `module` and `level`) without a big enough grant, or when either
-  person has the feature off. `auth.CurrentOwner(ctx)` has the owner when it isn't the actor. The routes snapshot's
-  last column is `owner` or `<module>:<level>` for each route. Don't send `X-Owner` to
+  refuses (same code, plus `node` and `access`) without enough access, or when either person has
+  the feature off. `auth.CurrentOwner(ctx)` has the owner when it isn't the actor, with
+  `Owner.Access(node)`. The routes snapshot's last column is `owner` or `<node>:<access>` for each route. Don't send `X-Owner` to
   `/auth` or `/admin`.
 - **API** (`internal/core/share`, mounted at `/sharing`, core): `GET /people` (other live
-  accounts with their features), `GET|PUT /grants` (`{grantee_id, module, level}`, where level
-  `none` removes the grant; incoming grants say whether they're `active`), and `/grocery` (list
+  accounts with their features), `GET|PUT /grants` (`{grantee_id, node, access}`, where access is
+  `read`, `write` or `inherit`, which removes the grant. Removing a module's grant removes its parts'
+  grants. A part's grant must narrow its parent's: wider is refused, and equal is stored as inherit.
+  Incoming grants say whether they're `active`), and `/grocery` (list
   and invites, `POST /invites`, `POST /invites/:list_id/accept`, `DELETE /invites/:list_id` to
   decline, `DELETE /members/:user_id` to cancel an invite, `POST /leave`). Grocery needs Diet on
   for both people. Every change is an `auth_events` row (`grant_changed`, `grocery_*`).
 - **Opening a module**: its routes get `Need`, and each owned table's `owner` policy becomes
-  `share_read` at view plus write policies at the level that changes it. Log tables get
+  `share_read` plus `share_write` on the node the table belongs to. Log tables get
   `logged_by` (who logged it for the owner, NULL when the owner did), set by the
   `stamp_logged_by()` trigger and never by the app. A handler that needs more than its route in
-  some cases calls `auth.Require` (diet's "log and save to library" needs manage).
-- **Diet**: log (2) writes `meals`, `meal_items`, `day_logs`, `water_logs` and checks off planned
-  meals; manage (3) writes plans, planned meals, saved meals, recipes and drink presets. Reading
+  some cases calls `auth.NeedMore` (diet's "log and save to library" needs write on `diet.plans`).
+- **Diet**: `diet` has `meals`, `meal_items`, `day_logs`, `water_logs` and checking off planned
+  meals. `diet.plans` has plans, planned meals, saved meals, recipes, drink presets and changes to `days`. Reading
   a day creates its `days` row, and an owner with no plan gets an undated default one, so a
   viewer may insert those two. A quick-entry food stays private to its creator unless a meal the
-  caller can see uses it. Catalog food routes are at log and act as the signed-in user.
-- **Gym**: log (2) writes workout logs and what's in them (log plans, log blocks, exercises,
-  sets, cardio) and exercise settings; manage (3) writes programs and routines with their days,
-  blocks and exercises. Opening a day creates its log, log plans and the blocks copied from its
+  caller can see uses it. Catalog food routes need write on `diet` and act as the signed-in user.
+- **Gym**: `gym` has workout logs and what's in them (log plans, log blocks, exercises, sets,
+  cardio) and exercise settings. `gym.plans` has programs and routines, with their days, blocks and
+  exercises. Opening a day creates its log, log plans and the blocks copied from its
   routines, so a viewer may insert those. A viewer's read skips re-copying an untouched log's
-  blocks after the routine changed (`auth.Allows`); the next person who can log syncs it.
-  Catalog exercise routes are at log.
+  blocks after the routine changed (`auth.Can`); the next person who can write syncs it.
+  Catalog exercise routes need write on `gym`.
+- **Media**: `media` has the library: saves (`user_media`), comparisons and ranking moves.
+  Catalog search needs read (it marks the owner's saves), and saving needs write, which adds any
+  new catalog entry as the signed-in user. External lookups and catalog edits stay owner-only.
+- **Tracking**: `tracking` has `body_weight_logs` and `step_logs` (both with `logged_by`). Write
+  covers logging a day and the Renpho import. The profile (`/tracking/profile`) stays owner-only.
+- **Finances**: everything is on `finances` (accounts, balances, transactions, room figures), with
+  no parts. Contribution types and limits stay a catalog (editing them needs write on `finances`
+  and acts as the signed-in user); room figures and the birth year behind them are the owner's.
+  A day's balance is replaced in place, so `account_balances.logged_by` is restamped on every
+  write (`restamp_logged_by()`), not kept from the first. Finances is off by default, so both
+  people need it turned on.
 - **Features**: a grant only works while both people have the module's feature on. This is
   checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the
   feature off is dormant, never deleted.
@@ -375,6 +394,11 @@ still owner-only.
   grants. Any accepted member invites, the invitee accepts, and everyone in the list sees every
   member's items (`app_grocery_members()`). A user is in at most one list. The list dissolves
   when nobody would be left sharing it.
+- **Settings > Sharing** (`frontend/src/pages/settings/sharing`) edits grants per person and
+  manages the grocery list. It reads the parts from `frontend/src/api/sharing/parts.gen.ts`,
+  generated from `sharing.All` (`TestFrontendParts` fails when they differ; rerun it with
+  `-update`). devseed adds `alice` and `sam` (password = username) with grants both ways and a
+  grocery list, so the page and the shared views have data in dev.
 
 ### Backend modules
 

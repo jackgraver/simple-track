@@ -26,7 +26,7 @@ type ContributionTypeInput struct {
 	WithdrawalsRestoreRoom bool     `json:"withdrawals_restore_room"`
 }
 
-// RoomInput is the caller's own figures for a type. All nil clears them.
+// RoomInput is the owner's figures for a type. All nil clears them.
 type RoomInput struct {
 	StartYear       *int     `json:"start_year"`
 	OpeningRoomYear *int     `json:"opening_room_year"`
@@ -37,7 +37,7 @@ func (r RoomInput) empty() bool {
 	return r.StartYear == nil && r.OpeningRoomYear == nil && r.OpeningRoom == nil
 }
 
-// ContributionTypeCreateInput creates a type with the caller's own room figures in one go.
+// ContributionTypeCreateInput creates a type with the owner's room figures in one go.
 type ContributionTypeCreateInput struct {
 	ContributionTypeInput
 	RoomInput
@@ -50,7 +50,7 @@ type AccountRef struct {
 
 type ContributionTypeSummary struct {
 	ContributionType
-	// The caller's own room figures for this type (null when they have none).
+	// The owner's room figures for this type (null when they have none).
 	StartYear       *int     `json:"start_year"`
 	OpeningRoomYear *int     `json:"opening_room_year"`
 	OpeningRoom     *float64 `json:"opening_room"`
@@ -156,9 +156,9 @@ func roomFor(contributionType ContributionType, room *ContributionRoom, birthYea
 	return &summary, ""
 }
 
-// contributionFlows totals the caller's deposits and withdrawals per contribution type and year
+// contributionFlows totals the owner's deposits and withdrawals per contribution type and year
 // across their own (non-deleted) accounts assigned to that type. Deposits are scoped to the
-// caller; the composite FK guarantees each deposit's account has the same owner.
+// owner; the composite FK guarantees each deposit's account has the same owner.
 func contributionFlows(ctx context.Context, db *gorm.DB) (map[uint]map[int]YearFlow, error) {
 	type row struct {
 		TypeID uint
@@ -239,7 +239,7 @@ func UpdateContributionType(ctx context.Context, id uint, input ContributionType
 	return &contributionType, nil
 }
 
-// SetContributionRoom replaces the caller's own room figures for a type (all nil clears them).
+// SetContributionRoom replaces the owner's room figures for a type (all nil clears them).
 func SetContributionRoom(ctx context.Context, id uint, input RoomInput) error {
 	db := database.From(ctx)
 	if err := validateRoom(input); err != nil {
@@ -254,7 +254,7 @@ func SetContributionRoom(ctx context.Context, id uint, input RoomInput) error {
 	})
 }
 
-// saveRoom upserts the caller's room row for a type; an empty input removes it.
+// saveRoom upserts the owner's room row for a type; an empty input removes it.
 func saveRoom(ctx context.Context, tx *gorm.DB, typeID uint, input RoomInput) error {
 	var row ContributionRoom
 	err := tx.Scopes(database.Owned(ctx)).Where("investment_account_type_id = ?", typeID).First(&row).Error
@@ -288,9 +288,9 @@ type PresetInput struct {
 }
 
 // CreateContributionTypeFromPreset creates a contribution type with the preset's rules and limit
-// schedule in one go, plus the caller's own room figures. The catalog is shared: when a type with
+// schedule in one go, plus the owner's room figures. The catalog is shared: when a type with
 // that name already exists (another user added their TFSA first) it is reused as is and only the
-// caller's room figures are saved.
+// owner's room figures are saved.
 func CreateContributionTypeFromPreset(ctx context.Context, input PresetInput) (*ContributionType, error) {
 	db := database.From(ctx)
 	preset, ok := findContributionPreset(input.Key)

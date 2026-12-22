@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, test, waitForApi, waitForApiCount } from '../../fixtures';
 import type { E2E } from '../../fixtures/e2e';
 import { LEGS_PLAN } from './logger';
 
@@ -135,8 +135,11 @@ test.describe('gym home: plan switching', { tag: ['@gym'] }, () => {
   test.describe(() => {
     test.use({ allowedErrors: [/status of 500/] });
     async function failSwitch(page: Page, e2e: E2E) {
+      // Today's load and the adjacent-day prefetch both write workout_logs: the fault is for the switch.
+      const daysLoaded = waitForApiCount(page, 'GET /workout/logs/previous', 2);
       await openHome(page);
       await expect(planHeading(page, 'Legs')).toBeVisible();
+      await daysLoaded;
       await e2e.fault({ table: 'workout_logs', op: 'update', times: 1 });
       await page.getByRole('button', { name: 'Change workout' }).click();
       await page.getByRole('menuitem', { name: 'Push' }).click();

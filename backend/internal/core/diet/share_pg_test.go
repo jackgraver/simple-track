@@ -10,6 +10,7 @@ import (
 	"be-simpletracker/internal/core/diet/water"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 )
@@ -43,19 +44,16 @@ func TestDietShared(t *testing.T) {
 		water.Register(g.Group("/tracking/water"))
 	})
 	A, B := h.Alice, h.Bob
-	grant := func(level int) {
+	view := map[sharing.Node]sharing.Access{sharing.Diet: sharing.Read}
+	log := map[sharing.Node]sharing.Access{sharing.Diet: sharing.Write, sharing.DietPlans: sharing.Read}
+	manage := map[sharing.Node]sharing.Access{sharing.Diet: sharing.Write}
+	grant := func(grants map[sharing.Node]sharing.Access) { h.Share(A, B, sharing.Diet, grants) }
+	refused := func(rec *twousers.Response, need string) {
 		t.Helper()
-		if err := h.Owner.Exec(`INSERT INTO access_grants (owner_id, grantee_id, module, level) VALUES (?, ?, 'diet', ?)
-			ON CONFLICT (owner_id, grantee_id, module) DO UPDATE SET level = EXCLUDED.level`, A.ID, B.ID, level).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	refused := func(rec *twousers.Response, level string) {
-		t.Helper()
-		var body struct{ Code, Level string }
+		var body struct{ Code, Node, Access string }
 		rec.JSON(t, &body)
-		if rec.Code != http.StatusForbidden || body.Code != auth.NotSharedCode || body.Level != level {
-			t.Fatalf("%d %s, want 403 not_shared at %s", rec.Code, rec.Body, level)
+		if rec.Code != http.StatusForbidden || body.Code != auth.NotSharedCode || body.Node+":"+body.Access != need {
+			t.Fatalf("%d %s, want 403 not_shared needing %s", rec.Code, rec.Body, need)
 		}
 	}
 	todayOf := func(u, owner twousers.User) sharedDay {
@@ -67,10 +65,10 @@ func TestDietShared(t *testing.T) {
 	quickLog := func(name string) map[string]any { return map[string]any{"name": name, "calories": 300} }
 	date := time.Now().Format(time.DateOnly)
 
-	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "view")
+	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "diet:read")
 
 	// View. Alice has never opened diet: Bob's read creates her day and default plan.
-	grant(1)
+	grant(view)
 	viewed := todayOf(B, A)
 	if viewed.Day.ID == 0 || viewed.Day.PlanID == 0 {
 		t.Fatalf("bob's view of alice's today: %+v, want her day and plan", viewed)
@@ -98,11 +96,11 @@ func TestDietShared(t *testing.T) {
 	if got := todayOf(B, B); len(got.Day.LoggedMeals) != 0 {
 		t.Fatalf("bob's own day shows %+v", got.Day.LoggedMeals)
 	}
-	refused(api.DoFor(B, A, http.MethodPost, "/diet/meals/quick-log", quickLog("Cake")), "log")
-	refused(api.DoFor(B, A, http.MethodPost, "/tracking/water", map[string]any{"date": date, "amount_oz": 8}), "log")
+	refused(api.DoFor(B, A, http.MethodPost, "/diet/meals/quick-log", quickLog("Cake")), "diet:write")
+	refused(api.DoFor(B, A, http.MethodPost, "/tracking/water", map[string]any{"date": date, "amount_oz": 8}), "diet:write")
 
 	// Log: Bob's entries land in Alice's diet, marked as his.
-	grant(2)
+	grant(log)
 	api.DoFor(B, A, http.MethodPost, "/diet/meals/quick-log", quickLog("Soup")).Status(t, http.StatusOK)
 	api.DoFor(B, A, http.MethodPost, "/tracking/water", map[string]any{"date": date, "amount_oz": 8}).Status(t, http.StatusOK)
 	mine := todayOf(A, A)
@@ -146,10 +144,10 @@ func TestDietShared(t *testing.T) {
 	}
 
 	saved := map[string]any{"name": "Bowl", "items": []any{map[string]any{"food_id": foodID, "amount": 1}}}
-	refused(api.DoFor(B, A, http.MethodPost, "/diet/meals/saved-meal/new", saved), "manage")
+	refused(api.DoFor(B, A, http.MethodPost, "/diet/meals/saved-meal/new", saved), "diet.plans:write")
 	refused(api.DoFor(B, A, http.MethodPost, "/diet/meals/meal/new", map[string]any{
-		"meal": mealBody("Bowl", foodID, nil), "log": true, "save_to_library": true}), "manage")
-	refused(api.DoFor(B, A, http.MethodPost, "/tracking/water/presets", map[string]any{"name": "Mug", "amount_oz": 12}), "manage")
+		"meal": mealBody("Bowl", foodID, nil), "log": true, "save_to_library": true}), "diet.plans:write")
+	refused(api.DoFor(B, A, http.MethodPost, "/tracking/water/presets", map[string]any{"name": "Mug", "amount_oz": 12}), "diet.plans:write")
 
 	// Row-level security holds on its own: with the app's checks skipped, a log grant still can't
 	// write Alice's saved meals.
@@ -163,7 +161,7 @@ func TestDietShared(t *testing.T) {
 	_ = end(false)
 
 	// Manage.
-	grant(3)
+	grant(manage)
 	api.DoFor(B, A, http.MethodPost, "/diet/meals/saved-meal/new", saved).Status(t, http.StatusCreated)
 	var savedResp struct {
 		SavedMeals []struct {
@@ -177,13 +175,13 @@ func TestDietShared(t *testing.T) {
 
 	// Owner's feature off: dormant, not gone.
 	h.Owner.Exec(`UPDATE users SET feature_overrides = '{"diet": false}' WHERE id = ?`, A.ID)
-	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "view")
+	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "diet:read")
 	h.Owner.Exec(`UPDATE users SET feature_overrides = '{}' WHERE id = ?`, A.ID)
 	todayOf(B, A)
 
 	// Revoked: refused, and row-level security shows Bob nothing of Alice's.
 	h.Owner.Exec(`DELETE FROM access_grants`)
-	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "view")
+	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "diet:read")
 	ctx, end = h.Ctx(B)
 	defer func() { _ = end(false) }()
 	if err := database.SetOwner(ctx, A.ID); err != nil {

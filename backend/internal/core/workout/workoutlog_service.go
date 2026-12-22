@@ -251,7 +251,7 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 		return PreviousWorkoutResponse{}, err
 	}
 	// A viewer sees the log as it is; the next person who can log syncs it.
-	if len(today.WorkoutPlans) > 0 && !today.Date.Before(clock.ZerodTime(0)) && auth.Allows(ctx, sharing.Gym, "log") {
+	if len(today.WorkoutPlans) > 0 && !today.Date.Before(clock.ZerodTime(0)) && auth.Can(ctx, sharing.Gym, sharing.Write) {
 		planIDs := make([]uint, 0, len(today.WorkoutPlans))
 		for _, p := range today.WorkoutPlans {
 			planIDs = append(planIDs, p.ID)

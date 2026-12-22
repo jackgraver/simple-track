@@ -44,10 +44,10 @@ func getGrants(c *gin.Context) {
 }
 
 type grantBody struct {
-	GranteeID uint              `json:"grantee_id" binding:"required"`
-	Module    sharing.ModuleKey `json:"module" binding:"required"`
-	// Level is a level name of the module, or "none" to take the grant away.
-	Level string `json:"level" binding:"required"`
+	GranteeID uint         `json:"grantee_id" binding:"required"`
+	Node      sharing.Node `json:"node" binding:"required"`
+	// Access is read, write or inherit (SetGrant).
+	Access string `json:"access" binding:"required"`
 }
 
 func putGrant(c *gin.Context) {
@@ -55,7 +55,7 @@ func putGrant(c *gin.Context) {
 	if !bind.JSON(c, &body) {
 		return
 	}
-	if err := SetGrant(c.Request.Context(), body.GranteeID, body.Module, body.Level); err != nil {
+	if err := SetGrant(c.Request.Context(), body.GranteeID, body.Node, body.Access); err != nil {
 		apierr.Respond(c, err)
 		return
 	}

@@ -165,9 +165,8 @@ func ParseRenphoCSV(text string) ([]BodyWeightLog, error) {
 	return out, nil
 }
 
-// ImportBodyWeights upserts every log by date for the current user (the importing user owns every
-// row it writes) in one transaction, replacing all metric columns for matching days. It returns
-// how many rows were created/updated.
+// ImportBodyWeights upserts every log by date for the request's owner in one transaction,
+// replacing all metric columns for matching days. It returns how many rows were created/updated.
 func ImportBodyWeights(ctx context.Context, logs []BodyWeightLog) (created, updated int, err error) {
 	db := database.From(ctx)
 	err = db.Transaction(func(tx *gorm.DB) error {
@@ -185,7 +184,7 @@ func ImportBodyWeights(ctx context.Context, logs []BodyWeightLog) (created, upda
 				return e
 			default:
 				l.ID, l.CreatedAt = existing.ID, existing.CreatedAt
-				// user_id is never rewritten; the row is the caller's (Owned above).
+				// user_id is never rewritten; the row is the owner's (Owned above).
 				if e := tx.Select("*").Omit(clause.Associations, "user_id").Save(&l).Error; e != nil {
 					return e
 				}

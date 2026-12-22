@@ -1,6 +1,6 @@
 // Package share is the API for managing sharing (docs/ARCHITECTURE.md "Sharing"): the grants a
 // user gives on their own data, the ones they were given, and their shared grocery list. The
-// registry of modules and levels is internal/sharing; using a grant is auth.Need.
+// registry of shareable parts is internal/sharing; using a grant is auth.Need.
 package share
 
 import (
@@ -18,6 +18,7 @@ import (
 	"be-simpletracker/internal/sharing"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var (
@@ -68,18 +69,18 @@ func liveUser(ctx context.Context, id uint) (authm.User, error) {
 
 // OutgoingGrant is a grant the caller gave.
 type OutgoingGrant struct {
-	GranteeID uint              `json:"grantee_id"`
-	Module    sharing.ModuleKey `json:"module"`
-	Level     string            `json:"level"`
+	GranteeID uint           `json:"grantee_id"`
+	Node      sharing.Node   `json:"node"`
+	Access    sharing.Access `json:"access"`
 }
 
 // IncomingGrant is a grant the caller was given. Active is false while either of them has the
 // module's feature off (the grant is kept but does nothing).
 type IncomingGrant struct {
-	OwnerID uint              `json:"owner_id"`
-	Module  sharing.ModuleKey `json:"module"`
-	Level   string            `json:"level"`
-	Active  bool              `json:"active"`
+	OwnerID uint           `json:"owner_id"`
+	Node    sharing.Node   `json:"node"`
+	Access  sharing.Access `json:"access"`
+	Active  bool           `json:"active"`
 }
 
 type Grants struct {
@@ -87,13 +88,13 @@ type Grants struct {
 	Incoming []IncomingGrant `json:"incoming"`
 }
 
-// ListGrants returns the caller's grants both ways. Rows for modules the registry no longer has
-// are left out.
+// ListGrants returns the caller's grants both ways, as stored: a part's grant narrows its
+// module's (sharing.Resolve).
 func ListGrants(ctx context.Context) (Grants, error) {
 	me := auth.MustUser(ctx)
 	var rows []sharing.Grant
 	if err := database.From(ctx).Where("owner_id = ? OR grantee_id = ?", me.ID, me.ID).
-		Order("module, owner_id, grantee_id").Find(&rows).Error; err != nil {
+		Order("node, owner_id, grantee_id").Find(&rows).Error; err != nil {
 		return Grants{}, err
 	}
 	owners := map[uint]features.Set{}
@@ -117,63 +118,121 @@ func ListGrants(ctx context.Context) (Grants, error) {
 	}
 	out := Grants{Outgoing: []OutgoingGrant{}, Incoming: []IncomingGrant{}}
 	for _, g := range rows {
-		m, ok := sharing.Lookup(g.Module)
-		if !ok || int(g.Level) > len(m.Levels) {
-			continue
-		}
-		level := m.Levels[g.Level-1]
 		if g.OwnerID == me.ID {
-			out.Outgoing = append(out.Outgoing, OutgoingGrant{GranteeID: g.GranteeID, Module: g.Module, Level: level})
+			out.Outgoing = append(out.Outgoing, OutgoingGrant{GranteeID: g.GranteeID, Node: g.Node, Access: g.Access})
 			continue
 		}
+		feature := sharing.FeatureOf(g.Node)
 		ownerFeatures := owners[g.OwnerID]
 		out.Incoming = append(out.Incoming, IncomingGrant{
-			OwnerID: g.OwnerID, Module: g.Module, Level: level,
-			Active: ownerFeatures != nil && ownerFeatures.Has(m.Feature) && me.Features.Has(m.Feature),
+			OwnerID: g.OwnerID, Node: g.Node, Access: g.Access,
+			Active: ownerFeatures != nil && ownerFeatures.Has(feature) && me.Features.Has(feature),
 		})
 	}
 	return out, nil
 }
 
-// SetGrant gives grantee level in module of the caller's data, or takes it away when level is
-// "" or "none". Granting to someone with the module's feature off is allowed: it takes effect
-// once it's on for both.
-func SetGrant(ctx context.Context, granteeID uint, module sharing.ModuleKey, level string) error {
+// Inherit, as a grant's access, removes the grant: a part then gets what its module gives, and a
+// module stops being shared.
+const Inherit = "inherit"
+
+// SetGrant sets what grantee gets on node of the caller's data: read, write, or inherit (none
+// does the same on a module). On a module that sets what it shares; on a part it can only narrow
+// that, and a part that would get the same as its module has no grant of its own. Removing a
+// module's grant removes its parts' too. Granting to someone with the feature off is allowed: it
+// takes effect once it's on for both.
+func SetGrant(ctx context.Context, granteeID uint, node sharing.Node, access string) error {
 	me := auth.MustUser(ctx)
 	if granteeID == me.ID {
 		return errSelf
 	}
-	m, ok := sharing.Lookup(module)
+	part, ok := sharing.Lookup(node)
 	if !ok {
-		return apierr.Invalidf("Unknown module %q", module)
+		return apierr.Invalidf("Unknown part %q", node)
 	}
-	rank := sharing.None
-	if level != "" && level != "none" {
-		if rank, ok = m.Level(level); !ok {
-			return apierr.Invalidf("%s has no level %q", m.Label, level)
-		}
+	want, ok := sharing.ParseAccess(access)
+	switch {
+	case access == Inherit:
+		want = sharing.None
+	case !ok, want == sharing.None && !node.IsModule():
+		return apierr.Invalidf("Access is read, write or inherit, not %q", access)
 	}
 	if _, err := liveUser(ctx, granteeID); err != nil {
 		return err
 	}
 	db := database.From(ctx)
-	if rank == sharing.None {
-		res := db.Where("owner_id = ? AND grantee_id = ? AND module = ?", me.ID, granteeID, module).Delete(&sharing.Grant{})
-		if res.Error != nil || res.RowsAffected == 0 {
-			return res.Error
+	var rows []sharing.Grant
+	if err := db.Where("owner_id = ? AND grantee_id = ?", me.ID, granteeID).Find(&rows).Error; err != nil {
+		return err
+	}
+	grants := map[sharing.Node]sharing.Access{}
+	for _, g := range rows {
+		if g.Node.Module() == node.Module() {
+			grants[g.Node] = g.Access
 		}
-		level = "none"
+	}
+	if !node.IsModule() && want != sharing.None {
+		parent, _ := node.Parent()
+		has := sharing.Resolve(grants, parent)
+		switch {
+		case has == sharing.None:
+			m, _ := sharing.Lookup(node.Module())
+			return apierr.New(http.StatusConflict, fmt.Sprintf("Share %s with them first", m.Label))
+		case want > has:
+			above, _ := sharing.Lookup(parent)
+			return apierr.Invalidf("%s can't get more than %s gives them (%s)", part.Label, above.Label, has)
+		case want == has:
+			want = sharing.None
+		}
+	}
+	if want == sharing.None {
+		delete(grants, node)
 	} else {
-		now := clock.Now()
-		err := db.Exec(`INSERT INTO access_grants (owner_id, grantee_id, module, level, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT (owner_id, grantee_id, module) DO UPDATE SET level = EXCLUDED.level, updated_at = EXCLUDED.updated_at`,
-			me.ID, granteeID, module, rank, now, now).Error
+		grants[node] = want
+	}
+	if _, ok := grants[node.Module()]; !ok {
+		clear(grants)
+	}
+	for n, a := range grants {
+		if parent, ok := n.Parent(); ok && a >= sharing.Resolve(grants, parent) {
+			delete(grants, n)
+		}
+	}
+
+	now := clock.Now()
+	changed := false
+	for _, g := range rows {
+		if g.Node.Module() != node.Module() {
+			continue
+		}
+		a, keep := grants[g.Node]
+		delete(grants, g.Node)
+		row := db.Model(&sharing.Grant{}).Where("owner_id = ? AND grantee_id = ? AND node = ?", me.ID, granteeID, g.Node)
+		var err error
+		switch {
+		case keep && a == g.Access:
+			continue
+		case keep:
+			err = row.Updates(map[string]any{"access": a, "updated_at": now}).Error
+		default:
+			err = row.Delete(&sharing.Grant{}).Error
+		}
 		if err != nil {
 			return err
 		}
+		changed = true
 	}
-	return audit(ctx, authm.EventGrantChanged, granteeID, string(module)+":"+level)
+	for n, a := range grants {
+		g := sharing.Grant{OwnerID: me.ID, GranteeID: granteeID, Node: n, Access: a, CreatedAt: now, UpdatedAt: now}
+		if err := db.Omit(clause.Associations).Create(&g).Error; err != nil {
+			return err
+		}
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	return audit(ctx, authm.EventGrantChanged, granteeID, string(node)+":"+access)
 }
 
 func audit(ctx context.Context, event string, other uint, detail string) error {
