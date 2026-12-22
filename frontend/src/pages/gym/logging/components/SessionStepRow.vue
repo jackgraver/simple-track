@@ -2,7 +2,7 @@
 import type { MenuItem } from "~/shared/ui";
 import { computed } from "vue";
 import { Check, ChevronRight, MoreVertical } from "lucide-vue-next";
-import { Badge, IconButton, ListRow, Menu } from "~/shared/ui";
+import { Badge, IconButton, IconSwap, ListRow, Menu } from "~/shared/ui";
 
 const props = defineProps<{
     name: string;
@@ -38,8 +38,7 @@ const shownBadge = computed(() => (props.skipped ? { text: "Skipped", tone: "neu
         <template v-if="shownBadge || !menu" #trailing>
             <Badge v-if="shownBadge" :tone="shownBadge.tone" :class="menu ? '-mr-2' : ''">{{ shownBadge.text }}</Badge>
             <span v-if="!menu" aria-hidden="true" class="-mr-2 flex size-touch items-center justify-center lg:size-row">
-                <Check v-if="done" class="size-5 text-success" />
-                <ChevronRight v-else class="size-5 text-fg-subtle" />
+                <IconSwap :icon="done ? Check : ChevronRight" class="size-5" :class="done ? 'text-success' : 'text-fg-subtle'" />
             </span>
         </template>
         <template v-if="menu" #end>

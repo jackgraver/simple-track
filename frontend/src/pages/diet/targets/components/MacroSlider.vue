@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Lock, Unlock } from "lucide-vue-next";
 import { computed } from "vue";
-import { IconButton, Input } from "~/shared/ui";
+import { IconButton, IconSwap, Input } from "~/shared/ui";
 
 const props = defineProps<{
     label: string;
@@ -64,8 +64,7 @@ const markerStyles = computed(() => {
                 :aria-pressed="!!locked"
                 @click="emit('toggleLock')"
             >
-                <Lock v-if="locked" class="size-4 text-accent" />
-                <Unlock v-else class="size-4" />
+                <IconSwap :icon="locked ? Lock : Unlock" class="size-4" :class="locked ? 'text-accent' : ''" />
             </IconButton>
         </div>
         <!-- A real range input sits invisibly on top (touch, keyboard, ARIA); the visible track,

@@ -34,7 +34,7 @@ const noun = computed(() => props.label ?? "value");
 const formatOptions = computed(() => ({ maximumFractionDigits: props.decimals, useGrouping: false }));
 
 const stepper =
-    "flex size-touch shrink-0 cursor-pointer items-center justify-center rounded-control border border-line-strong bg-surface-2 text-fg transition-colors duration-100 select-none enabled:hover:bg-surface-3 enabled:active:bg-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 lg:size-row";
+    "flex size-touch shrink-0 cursor-pointer items-center justify-center rounded-control border border-line-strong bg-surface-2 text-fg pressable select-none enabled:hover:bg-surface-3 enabled:active:bg-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 lg:size-row";
 </script>
 
 <template>

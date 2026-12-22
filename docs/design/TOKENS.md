@@ -67,6 +67,8 @@ Overline: `text-xs font-semibold uppercase tracking-wide text-fg-muted`.
 - `duration-100` hover and press, `duration-150` state change, `duration-250` enter and exit (lint
   allows only these; a deliberate exception gets an inline disable with its reason). `ease-out` in
   and out, never `ease-in`. A global rule clamps everything under reduced motion.
+- `pressable` on button-like controls (`Button`, `IconButton`, `NumberField` steppers): shrinks to 0.97
+  while held, not when disabled or under reduced motion. It replaces `transition-colors duration-100`.
 - Toasts animate with keyframe tokens (`animate-toast-*`), because Reka waits for the exit
   animation before unmounting.
 - Slide-in panels (nav `Drawer`, `Overlay` as a sheet) use `createSlideOver`: `drawerEase`
