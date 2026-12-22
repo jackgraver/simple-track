@@ -26,7 +26,9 @@ function fmt(n: number) {
         <span class="text-sm text-macro-calories" :style="{ fontSize: props.fontSize }">{{ fmt(props.calories) }}C</span>
         <span class="text-sm text-macro-protein" :style="{ fontSize: props.fontSize }">{{ fmt(props.protein) }}P</span>
         <span class="text-sm text-macro-carbs" :style="{ fontSize: props.fontSize }">{{ fmt(props.carbs) }}C</span>
-        <span class="text-sm text-macro-fat" :style="{ fontSize: props.fontSize }">{{ fmt(props.fat) }}F</span>
+        <slot name="fat" :text="`${fmt(props.fat)}F`">
+            <span class="text-sm text-macro-fat" :style="{ fontSize: props.fontSize }">{{ fmt(props.fat) }}F</span>
+        </slot>
         <span class="text-sm text-macro-fiber" :style="{ fontSize: props.fontSize }">{{ fmt(props.fiber) }}Fi</span>
     </div>
 </template>

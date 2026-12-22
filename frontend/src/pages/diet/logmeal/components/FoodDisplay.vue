@@ -4,7 +4,6 @@ import type { Food } from "~/api/diet/types";
 import SimpleMacros from "~/shared/SimpleMacros.vue";
 import { Badge } from "~/shared/ui";
 import FatPeek from "~/pages/diet/components/fat/FatPeek.vue";
-import FatSegments from "~/pages/diet/components/fat/FatSegments.vue";
 import { fatSplit } from "~/utils/fatBreakdown";
 
 const props = defineProps<{
@@ -30,9 +29,12 @@ const fats = computed(() => (isComposite.value ? null : fatSplit([{ food: props.
             :fat="item.fat"
             :carbs="item.carbs"
             :fiber="item.fiber"
-        />
-        <FatPeek v-if="fats" :split="fats" hover-only class="w-32 py-1">
-            <span class="block h-1.5 overflow-hidden rounded-full"><FatSegments :split="fats" /></span>
-        </FatPeek>
+        >
+            <template v-if="fats" #fat="{ text }">
+                <FatPeek :split="fats" hover-only>
+                    <span class="text-sm text-macro-fat underline decoration-dotted underline-offset-4">{{ text }}</span>
+                </FatPeek>
+            </template>
+        </SimpleMacros>
     </div>
 </template>
