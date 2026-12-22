@@ -176,6 +176,7 @@ type FoodFields struct {
 	Fiber         float32
 	Carbs         float32
 	Fat           float32
+	FatBreakdown
 }
 
 // FoodUpdate edits a food the caller may edit (ErrForbidden otherwise; ErrNotFound if they can't
@@ -190,7 +191,8 @@ func FoodUpdate(ctx context.Context, id uint, in FoodFields) (*Food, error) {
 		if !canEditFood(ctx, &food) {
 			return ErrForbidden
 		}
-		cols := []any{"serving_type", "serving_amount", "calories", "protein", "fiber", "carbs", "fat"}
+		cols := []any{"serving_type", "serving_amount", "calories", "protein", "fiber", "carbs", "fat",
+			"saturated_fat", "trans_fat", "mono_fat", "poly_fat"}
 		isGlobal := food.IsGlobal
 		if in.IsGlobal != nil && *in.IsGlobal != food.IsGlobal {
 			if !isAdmin(ctx) {
@@ -210,7 +212,8 @@ func FoodUpdate(ctx context.Context, id uint, in FoodFields) (*Food, error) {
 		}
 		res := tx.Model(&food).Select("name", cols...).
 			Updates(Food{Name: in.Name, ServingType: in.ServingType, ServingAmount: in.ServingAmount,
-				Calories: in.Calories, Protein: in.Protein, Fiber: in.Fiber, Carbs: in.Carbs, Fat: in.Fat, IsGlobal: isGlobal})
+				Calories: in.Calories, Protein: in.Protein, Fiber: in.Fiber, Carbs: in.Carbs, Fat: in.Fat,
+				FatBreakdown: in.FatBreakdown, IsGlobal: isGlobal})
 		if isUniqueConstraintError(res.Error) {
 			return ErrFoodNameTaken
 		}
