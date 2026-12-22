@@ -42,6 +42,24 @@ test.describe('person switcher', { tag: ['@sharing'] }, () => {
     await expect(switcher(bob.page)).toHaveCount(0);
   });
 
+  test('a grant does nothing while the owner has the feature off', async ({ api, page }) => {
+    // bob shares here: dev is an admin, and admins have every feature.
+    await bob.api.setGrant(me, 'media', 'read');
+    await page.goto('/media');
+    await expect(switcher(page)).toBeVisible();
+
+    await api.put(`/admin/users/${bob.id}/features/media`, { value: 'off' });
+    const grants = waitForApi(page, 'GET /sharing/grants');
+    await page.reload();
+    await grants;
+    await expect(page.getByRole('heading', { name: 'Media', exact: true })).toBeVisible();
+    await expect(switcher(page)).toHaveCount(0);
+
+    await api.put(`/admin/users/${bob.id}/features/media`, { value: 'on' });
+    await page.reload();
+    await expect(switcher(page)).toBeVisible();
+  });
+
   test('read access shows their day without ways to change it', async ({ api }) => {
     const { food } = await api.createFood({ name: 'Shared oats' });
     await api.logCatalogueMeal("Dev's breakfast", [{ food_id: food.ID, amount: 100 }]);
