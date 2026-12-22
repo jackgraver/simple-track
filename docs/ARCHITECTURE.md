@@ -394,6 +394,15 @@ steps) and finances. Other modules are still owner-only.
   grants. Any accepted member invites, the invitee accepts, and everyone in the list sees every
   member's items (`app_grocery_members()`). A user is in at most one list. The list dissolves
   when nobody would be left sharing it.
+  Items keep their adder's `user_id` (sent as `added_by`). Any member reads, ticks, moves and
+  deletes any item. Inserts are only ever the caller's own, and a trigger stops `user_id` changing.
+  The grocery service scopes with `onList` instead of `Owned`, so the list, dedupe on add,
+  parse matching and suggestions all cover every member's items. The routes stay owner-only:
+  the list is always the signed-in user's, with no `X-Owner`. A member who leaves takes their
+  items and their history with them.
+- **Policy helpers** that don't depend on the row (`app_owners`, `app_grocery_members`,
+  `app_grocery_list_id(s)`) are called as scalar subqueries, `(SELECT public.app_owners(...))`, so they
+  run once per statement rather than once per row. `TestPoliciesCallHelpersOnce` checks every policy.
 - **Settings > Sharing** (`frontend/src/pages/settings/sharing`) edits grants per person and
   manages the grocery list. It reads the parts from `frontend/src/api/sharing/parts.gen.ts`,
   generated from `sharing.All` (`TestFrontendParts` fails when they differ; rerun it with
