@@ -68,7 +68,7 @@ function others(l: GroceryList): string {
 }
 
 const inviteLine = (l: GroceryList) => `${inviter(l)} invited you. In it: ${others(l)}.`;
-const acceptNote = computed(() => (list.value ? "Accepting moves you out of your current list." : ""));
+const acceptNote = computed(() => (list.value ? "Joining moves you out of your current list." : ""));
 
 async function run(action: () => Promise<unknown>, failure: string) {
     try {
@@ -114,7 +114,7 @@ async function leaveList() {
 <template>
     <div class="flex flex-col gap-3">
         <Card v-if="showSkeleton" padding="none"><SkeletonList :rows="2" /></Card>
-        <Card v-else-if="membership.isError.value" padding="none">
+        <Card v-else-if="membership.isLoadingError.value" padding="none">
             <ErrorState :error="membership.error.value" compact @retry="membership.refetch()" />
         </Card>
         <template v-else-if="membership.data.value">
@@ -125,8 +125,13 @@ async function leaveList() {
                         <span class="text-sm text-fg-muted">{{ inviteLine(l) }} {{ acceptNote }}</span>
                     </div>
                     <div class="flex shrink-0 gap-2">
-                        <Button variant="ghost" :disabled="busyList === l.id" @click="onInvite(l, false)">Decline</Button>
-                        <Button variant="secondary" :loading="busyList === l.id && accept.isPending.value" @click="onInvite(l, true)">
+                        <Button variant="ghost" :disabled="busyList !== null" @click="onInvite(l, false)">Decline</Button>
+                        <Button
+                            variant="secondary"
+                            :disabled="busyList !== null"
+                            :loading="busyList === l.id && accept.isPending.value"
+                            @click="onInvite(l, true)"
+                        >
                             Join
                         </Button>
                     </div>
@@ -140,7 +145,7 @@ async function leaveList() {
                         {{ memberName(m) }}
                         <template v-if="m.status === 'pending'" #trailing><Badge>Invited</Badge></template>
                         <template v-if="m.status === 'pending'" #end>
-                            <Button size="sm" variant="ghost" :disabled="busyMember === m.user_id" @click="cancelInvite(m)">Cancel</Button>
+                            <Button size="sm" variant="ghost" :disabled="busyMember !== null" @click="cancelInvite(m)">Cancel</Button>
                         </template>
                     </ListRow>
                 </List>

@@ -1,23 +1,22 @@
 import { describe as suite, expect, it } from "vitest";
 import type { SharingNode } from "~/api/sharing/parts.gen";
 import type { Access } from "~/api/sharing/types";
-import { describe, moduleOf, partsOf } from "./grants";
+import { describe, MODULES, partsOf } from "./grants";
 
 suite("sharing grants", () => {
-    it("finds a part's module and a module's parts", () => {
-        expect(moduleOf("diet.plans").node).toBe("diet");
-        expect(moduleOf("gym").node).toBe("gym");
+    it("tells modules from their parts", () => {
+        expect(MODULES.map((m) => m.node)).toEqual(["diet", "gym", "tracking", "finances", "media"]);
         expect(partsOf("diet").map((p) => p.node)).toEqual(["diet.plans"]);
         expect(partsOf("tracking")).toEqual([]);
     });
 
-    it("describes modules in registry order with narrowed parts", () => {
+    it("describes modules in registry order, without their parts", () => {
         const grants = new Map<SharingNode, Access>([
             ["gym", "read"],
             ["diet.plans", "read"],
             ["diet", "write"],
         ]);
-        expect(describe(grants)).toEqual(["Diet: write (Plans and saved foods: read)", "Gym: read"]);
-        expect(describe(grants, false, (m) => m.node === "gym")).toEqual(["Diet: write", "Gym: read, paused"]);
+        expect(describe(grants)).toEqual(["Diet: write", "Gym: read"]);
+        expect(describe(grants, (m) => m.node === "gym")).toEqual(["Diet: write", "Gym: read, paused"]);
     });
 });

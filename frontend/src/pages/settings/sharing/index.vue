@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ChevronRight, UsersRound } from "lucide-vue-next";
 import { computed, ref } from "vue";
-import type { SharingNode } from "~/api/sharing/parts.gen";
+import type { SharingNode, SharingPart } from "~/api/sharing/parts.gen";
 import { useGrants, usePeople } from "~/api/sharing/queries";
-import type { Access, IncomingGrant, Person } from "~/api/sharing/types";
+import type { Access, Person } from "~/api/sharing/types";
 import { hasFeature } from "~/composables/auth/features";
 import {
     Avatar,
@@ -20,13 +20,14 @@ import {
 } from "~/shared/ui";
 import GroceryListSharing from "./GroceryListSharing.vue";
 import PersonSharingOverlay from "./PersonSharingOverlay.vue";
-import { describe, MODULES, moduleOf } from "./grants";
+import { ACCESS_LABELS, describe, MODULES, partsOf } from "./grants";
 
 const people = usePeople();
 const grants = useGrants();
 const loading = computed(() => people.isPending.value || grants.isPending.value);
 const showSkeleton = useDelayedFlag(loading);
-const loadError = computed(() => people.error.value ?? grants.error.value);
+// Only a first load that failed: a failed refetch keeps what is on screen (the query client toasts it).
+const loadError = computed(() => (people.isLoadingError.value && people.error.value) || (grants.isLoadingError.value && grants.error.value));
 const everyone = computed(() => people.data.value ?? []);
 
 function retry() {
@@ -46,7 +47,7 @@ const noGrants: ReadonlyMap<SharingNode, Access> = new Map();
 const givenTo = (p: Person) => given.value.get(p.id) ?? noGrants;
 // A grant does nothing while either of us has its module off; the overlay says which.
 const givenSummary = (p: Person) =>
-    describe(givenTo(p), false, (m) => !hasFeature(m.feature) || (!!m.feature && !p.features.includes(m.feature))).join(" · ") ||
+    describe(givenTo(p), (m) => !hasFeature(m.feature) || (!!m.feature && !p.features.includes(m.feature))).join(" · ") ||
     "Nothing shared";
 
 const editingId = ref<number | null>(null);
@@ -59,34 +60,28 @@ function edit(p: Person) {
     editOpen.value = true;
 }
 
-interface IncomingLine {
-    node: SharingNode;
-    text: string;
-    paused?: string;
-}
-
-/** What each person shares with me, one line per module with its narrowed parts. */
+/** What each person shares with me, by module, with the parts they narrowed. */
 const received = computed(() => {
-    const byOwner = new Map<number, IncomingGrant[]>();
-    for (const g of grants.data.value?.incoming ?? []) {
-        byOwner.set(g.owner_id, [...(byOwner.get(g.owner_id) ?? []), g]);
-    }
+    const incoming = grants.data.value?.incoming ?? [];
     return everyone.value
-        .filter((p) => byOwner.has(p.id))
         .map((owner) => {
-            const theirs = byOwner.get(owner.id)!;
-            const lines: IncomingLine[] = MODULES.flatMap((m) => theirs.filter((g) => g.node === m.node))
-                .map((g) => {
-                    const ofModule = new Map(theirs.filter((x) => moduleOf(x.node).node === g.node).map((x) => [x.node, x.access]));
-                    return { node: g.node, text: describe(ofModule)[0] ?? "", paused: g.active ? undefined : pausedReason(g, owner) };
+            const theirs = new Map(incoming.filter((g) => g.owner_id === owner.id).map((g) => [g.node, g]));
+            const modules = MODULES.flatMap((m) => {
+                const grant = theirs.get(m.node);
+                if (!grant) return [];
+                const parts = partsOf(m.node).flatMap((p) => {
+                    const narrowed = theirs.get(p.node);
+                    return narrowed ? [{ part: p, access: narrowed.access }] : [];
                 });
-            return { owner, lines };
-        });
+                return [{ module: m, access: grant.access, paused: grant.active ? undefined : pausedReason(m, owner), parts }];
+            });
+            return { owner, modules };
+        })
+        .filter((r) => r.modules.length);
 });
 
-function pausedReason(g: IncomingGrant, owner: Person): string {
-    const m = moduleOf(g.node);
-    return hasFeature(m.feature) ? `${m.label} is off for ${owner.username}` : `${m.label} is off for you`;
+function pausedReason(m: SharingPart, owner: Person): string {
+    return hasFeature(m.feature) ? `Off for ${owner.username}` : "Off for you";
 }
 </script>
 
@@ -124,14 +119,23 @@ function pausedReason(g: IncomingGrant, owner: Person): string {
                         <template #leading><Avatar :name="r.owner.username" :color="r.owner.profile_color" size="sm" /></template>
                         {{ r.owner.username }}
                         <template #below>
-                            <ul class="m-0 flex list-none flex-col gap-1 pr-2 pb-1 pl-11 text-sm text-fg-muted">
-                                <li v-for="l in r.lines" :key="l.node" class="flex flex-wrap items-center gap-x-2">
-                                    <span :class="l.paused ? '' : 'text-fg'">{{ l.text }}</span>
-                                    <template v-if="l.paused">
-                                        <Badge>Paused</Badge>
-                                        <span class="text-xs">{{ l.paused }}</span>
+                            <ul class="m-0 flex list-none flex-col gap-1 pr-1 pl-11 text-sm text-fg-muted lg:pr-2 lg:pl-12">
+                                <template v-for="m in r.modules" :key="m.module.node">
+                                    <li class="flex items-center justify-between gap-3">
+                                        <span :class="m.paused ? '' : 'text-fg'">{{ m.module.label }}</span>
+                                        <span v-if="m.paused" class="flex items-center gap-2">
+                                            <span class="text-xs">{{ m.paused }}</span>
+                                            <Badge>Paused</Badge>
+                                        </span>
+                                        <span v-else>{{ ACCESS_LABELS[m.access] }}</span>
+                                    </li>
+                                    <template v-if="!m.paused">
+                                        <li v-for="p in m.parts" :key="p.part.node" class="flex items-center justify-between gap-3 pl-3">
+                                            <span>{{ p.part.label }}</span>
+                                            <span>{{ ACCESS_LABELS[p.access] }}</span>
+                                        </li>
                                     </template>
-                                </li>
+                                </template>
                             </ul>
                         </template>
                     </ListRow>

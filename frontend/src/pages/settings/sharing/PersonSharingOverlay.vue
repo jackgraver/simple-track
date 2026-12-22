@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CornerDownRight } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { computed, shallowRef } from "vue";
 import { useSetGrant } from "~/api/sharing/mutations";
 import type { SharingNode, SharingPart } from "~/api/sharing/parts.gen";
 import type { Access, GrantChoice, Person } from "~/api/sharing/types";
@@ -14,8 +14,18 @@ const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ person: Person | null; grants: ReadonlyMap<SharingNode, Access> }>();
 
 const setGrant = useSetGrant();
-// The choice just made per part, shown until the server answers with the new grants.
-const requested = ref<Partial<Record<SharingNode, GrantChoice>>>({});
+interface Change {
+    personId: number;
+    node: SharingNode;
+    access: GrantChoice;
+}
+// Changes the server hasn't answered yet, oldest first. The newest one for a part is what shows.
+const changes = shallowRef<Change[]>([]);
+
+function requested(node: SharingNode): GrantChoice | undefined {
+    const mine = changes.value.filter((c) => c.personId === props.person?.id && c.node === node);
+    return mine[mine.length - 1]?.access;
+}
 
 type ModuleChoice = "none" | Access;
 type PartChoice = "inherit" | "read";
@@ -31,13 +41,13 @@ const partOptions: { label: string; value: PartChoice }[] = [
 ];
 
 function moduleChoice(node: SharingNode): ModuleChoice {
-    const r = requested.value[node];
+    const r = requested(node);
     if (r) return r === "inherit" ? "none" : r;
     return props.grants.get(node) ?? "none";
 }
 
 function partChoice(node: SharingNode): PartChoice {
-    const r = requested.value[node];
+    const r = requested(node);
     if (r) return r === "read" ? "read" : "inherit";
     return props.grants.get(node) === "read" ? "read" : "inherit";
 }
@@ -64,14 +74,14 @@ const rows = computed(() => {
 async function change(part: SharingPart, access: GrantChoice) {
     const person = props.person;
     if (!person) return;
-    requested.value = { ...requested.value, [part.node]: access };
+    const sent: Change = { personId: person.id, node: part.node, access };
+    changes.value = [...changes.value, sent];
     try {
         await setGrant.mutateAsync({ granteeId: person.id, node: part.node, access });
     } catch (err) {
         toast.push(getApiErrorMessage(err, `Couldn't change ${part.label}`), "error");
     } finally {
-        const { [part.node]: _done, ...rest } = requested.value;
-        requested.value = rest;
+        changes.value = changes.value.filter((c) => c !== sent);
     }
 }
 
@@ -86,7 +96,7 @@ const onModule = (part: SharingPart, v: ModuleChoice) => change(part, v === "non
     >
         <List>
             <template v-for="r in rows" :key="r.module.node">
-                <ListRow :pending="r.module.node in requested">
+                <ListRow :pending="requested(r.module.node) !== undefined">
                     <span class="font-medium">{{ r.module.label }}</span>
                     <template v-if="r.hint" #subtitle>{{ r.hint }}</template>
                     <template #end>
@@ -100,7 +110,7 @@ const onModule = (part: SharingPart, v: ModuleChoice) => change(part, v === "non
                         />
                     </template>
                 </ListRow>
-                <ListRow v-for="p in r.parts" :key="p.part.node" :pending="p.part.node in requested">
+                <ListRow v-for="p in r.parts" :key="p.part.node" :pending="requested(p.part.node) !== undefined">
                     <template #leading><CornerDownRight aria-hidden="true" class="size-4" /></template>
                     <span class="text-fg-muted">{{ p.part.label }}</span>
                     <template #end>
