@@ -325,8 +325,8 @@ and the account pages are core: always on. Admins have every feature.
 
 ### Sharing
 
-Being built (simple-track-173). Opened so far: diet (water included), gym, media and tracking
-(weight, steps). Other modules are still owner-only.
+Being built (simple-track-173). Opened so far: diet (water included), gym, media, tracking (weight,
+steps) and finances. Other modules are still owner-only.
 
 - **Grants** (`access_grants`): each module is a tree of parts, named by ltree paths (`diet`,
   `diet.plans`, `gym`, `gym.plans`, `tracking`, `finances`, `media`). That tree is the registry in
@@ -381,6 +381,12 @@ Being built (simple-track-173). Opened so far: diet (water included), gym, media
   new catalog entry as the signed-in user. External lookups and catalog edits stay owner-only.
 - **Tracking**: `tracking` has `body_weight_logs` and `step_logs` (both with `logged_by`). Write
   covers logging a day and the Renpho import. The profile (`/tracking/profile`) stays owner-only.
+- **Finances**: everything is on `finances` (accounts, balances, transactions, room figures), with
+  no parts. Contribution types and limits stay a catalog (editing them needs write on `finances`
+  and acts as the signed-in user); room figures and the birth year behind them are the owner's.
+  A day's balance is replaced in place, so `account_balances.logged_by` is restamped on every
+  write (`restamp_logged_by()`), not kept from the first. Finances is off by default, so both
+  people need it turned on.
 - **Features**: a grant only works while both people have the module's feature on. This is
   checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the
   feature off is dormant, never deleted.
