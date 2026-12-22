@@ -15,6 +15,7 @@ import {
 import { useAccount, useBalances, useContributionTypes, useTransactions } from "~/api/money/queries";
 import type { TransactionKind } from "~/api/money/types";
 import { getApiErrorMessage } from "~/api/httpError";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import AccountFormDialog from "./components/AccountFormDialog.vue";
@@ -254,7 +255,9 @@ async function removeAccount() {
     }
 }
 
-const navLinks = computed<PageLink[]>(() => (account.value ? [{ name: "Edit", onClick: editAccount }] : []));
+const access = useShareAccess();
+const canWrite = computed(() => access.can("finances"));
+const navLinks = computed<PageLink[]>(() => (account.value && canWrite.value ? [{ name: "Edit", onClick: editAccount }] : []));
 </script>
 
 <template>
@@ -325,7 +328,7 @@ const navLinks = computed<PageLink[]>(() => (account.value ? [{ name: "Edit", on
                     <span v-else class="text-warn">{{ linkedType.room_issue }}</span>
                 </RouterLink>
 
-                <form class="flex flex-col gap-3 lg:flex-row lg:items-end" @submit.prevent="saveBalance">
+                <form v-if="canWrite" class="flex flex-col gap-3 lg:flex-row lg:items-end" @submit.prevent="saveBalance">
                     <div class="lg:flex-1">
                         <Field :label="account.is_liability ? 'Amount owed' : 'New balance'" required>
                             <Input v-model="balanceForm.amount" inputmode="decimal" required />
@@ -360,7 +363,7 @@ const navLinks = computed<PageLink[]>(() => (account.value ? [{ name: "Edit", on
                     <EmptyState
                         v-else-if="!balancesQuery.isPending.value && balances.length === 0"
                         title="No balances recorded yet"
-                        description="Record one above to start the history."
+                        :description="canWrite ? 'Record one above to start the history.' : undefined"
                     />
                     <List v-else-if="balances.length">
                         <ListRow
@@ -377,7 +380,7 @@ const navLinks = computed<PageLink[]>(() => (account.value ? [{ name: "Edit", on
                                     {{ formatSignedMoney(balance.balance - balances[index + 1].balance) }}
                                 </span>
                                 <span class="min-w-24 text-right font-medium text-fg">{{ formatMoney(balance.balance) }}</span>
-                                <IconButton label="Delete balance" size="sm" variant="danger" @click="removeBalance(balance.ID, balance.date)">
+                                <IconButton v-if="canWrite" label="Delete balance" size="sm" variant="danger" @click="removeBalance(balance.ID, balance.date)">
                                     <Trash2 />
                                 </IconButton>
                             </template>
@@ -396,7 +399,7 @@ const navLinks = computed<PageLink[]>(() => (account.value ? [{ name: "Edit", on
                 <p class="m-0 -mt-2 text-xs text-fg-muted">
                     Money you put in or took out, used to separate contributions from growth{{ linkedType ? ` and to track ${linkedType.name} room` : "" }}.
                 </p>
-                <Card>
+                <Card v-if="canWrite">
                     <form class="flex flex-col gap-3" @submit.prevent="addTransaction">
                         <div class="lg:w-64">
                             <SegmentedControl v-model="txForm.kind" :options="kindOptions" label="Transaction type" />
@@ -453,7 +456,7 @@ const navLinks = computed<PageLink[]>(() => (account.value ? [{ name: "Edit", on
                             <template #trailing>
                                 <Badge :tone="tx.kind === 'deposit' ? 'success' : 'warn'">{{ tx.kind === "deposit" ? "Deposit" : "Withdrawal" }}</Badge>
                                 <span class="min-w-24 text-right font-medium text-fg">{{ tx.kind === "deposit" ? "+" : "−" }}{{ formatMoney(tx.amount) }}</span>
-                                <IconButton label="Delete transaction" size="sm" variant="danger" @click="removeTransaction(tx.ID)">
+                                <IconButton v-if="canWrite" label="Delete transaction" size="sm" variant="danger" @click="removeTransaction(tx.ID)">
                                     <Trash2 />
                                 </IconButton>
                             </template>
@@ -468,7 +471,7 @@ const navLinks = computed<PageLink[]>(() => (account.value ? [{ name: "Edit", on
             </Section>
 
             <!-- Danger zone -->
-            <section class="flex flex-col gap-2 border-t border-line pt-4 lg:flex-row lg:justify-end">
+            <section v-if="canWrite" class="flex flex-col gap-2 border-t border-line pt-4 lg:flex-row lg:justify-end">
                 <Button :loading="archiveMutation.isPending.value" @click="toggleArchive">
                     {{ account.archived_at ? "Restore account" : "Archive account" }}
                 </Button>

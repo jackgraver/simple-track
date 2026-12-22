@@ -150,9 +150,10 @@ function openUpdateBalances() {
 }
 
 const access = useShareAccess();
+const canWrite = computed(() => access.can("finances"));
 const switcherShown = useSwitcherShown();
 const navLinks = computed<PageLink[]>(() => {
-    if (!access.can("finances")) return [];
+    if (!canWrite.value) return [];
     return [
         { name: "Update balances", onClick: openUpdateBalances },
         { name: "Add account", onClick: openAddAccount },
@@ -185,8 +186,8 @@ const loadError = computed(() => accountsQuery.error.value);
             >
                 <template #action>
                     <div class="flex flex-wrap items-center justify-center gap-2">
-                        <Button variant="primary" @click="openAddAccount">Add your first account</Button>
-                        <Button :to="{ name: 'finance-rules' }">Set up contribution room</Button>
+                        <Button v-if="canWrite" variant="primary" @click="openAddAccount">Add your first account</Button>
+                        <Button v-if="canWrite" :to="{ name: 'finance-rules' }">Set up contribution room</Button>
                         <Button variant="ghost" @click="showArchived = true">Show archived</Button>
                     </div>
                 </template>
@@ -233,7 +234,7 @@ const loadError = computed(() => accountsQuery.error.value);
 
             <!-- Stale balances -->
             <Card
-                v-if="staleAccounts.length"
+                v-if="staleAccounts.length && canWrite"
                 as="button"
                 interactive
                 padding="sm"
@@ -310,7 +311,7 @@ const loadError = computed(() => accountsQuery.error.value);
                 <Button variant="ghost" @click="showArchived = !showArchived">
                     {{ showArchived ? "Hide archived accounts" : "Show archived accounts" }}
                 </Button>
-                <Button @click="openAddAccount">
+                <Button v-if="canWrite" @click="openAddAccount">
                     <template #icon-left><Plus aria-hidden="true" class="size-4" /></template>
                     Add account
                 </Button>

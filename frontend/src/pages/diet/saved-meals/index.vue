@@ -2,6 +2,7 @@
 import { ChevronDown, ChevronRight, Copy, MoreVertical, Plus, Search, SquarePen, Trash2 } from "lucide-vue-next";
 import { computed, ref, useId } from "vue";
 import { useRouter } from "vue-router";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { useSavedMeals } from "~/api/diet/queries";
 import type { SavedMeal } from "~/api/diet/types";
 import { macroLine } from "~/pages/diet/home/domain/dietDay";
@@ -56,12 +57,14 @@ function onMenu(sm: SavedMeal, key: string) {
 
 const plannedNote = (sm: SavedMeal) => (sm.planned_count ? ` · planned ${sm.planned_count}×` : "");
 
+const access = useShareAccess();
+const canPlan = computed(() => access.can("diet.plans"));
 const createOpen = ref(false);
 </script>
 
 <template>
     <Page title="Saved meals">
-        <template #actions>
+        <template v-if="canPlan" #actions>
             <Button variant="primary" size="sm" @click="createOpen = true">
                 <template #icon-left><Plus class="size-4" /></template>
                 New meal
@@ -89,7 +92,7 @@ const createOpen = ref(false);
                     title="No saved meals yet"
                     description="Save a meal once to plan it on any day, or save one you logged from its menu on Diet."
                 >
-                    <template #action><Button @click="createOpen = true">New meal</Button></template>
+                    <template v-if="canPlan" #action><Button @click="createOpen = true">New meal</Button></template>
                 </EmptyState>
                 <p v-else-if="!rows.length" class="m-0 px-4 py-8 text-center text-sm text-fg-muted">
                     No saved meals match “{{ query.trim() }}”.
@@ -108,7 +111,7 @@ const createOpen = ref(false);
                             </template>
                             <span class="font-medium">{{ r.sm.name }}</span>
                             <template #subtitle>{{ macroLine(r.macros) }}{{ plannedNote(r.sm) }}</template>
-                            <template #end>
+                            <template v-if="canPlan" #end>
                                 <Menu :items="menuItems" @select="(key) => onMenu(r.sm, key)">
                                     <IconButton :label="`More actions for ${r.sm.name}`" :disabled="busy.has(r.sm.ID)">
                                         <MoreVertical />

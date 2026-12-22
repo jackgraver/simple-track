@@ -116,6 +116,7 @@ function showNext(type: MediaType) {
 const isEmpty = computed(() => stats.value?.total === 0);
 const firstLoad = computed(() => statsQuery.isPending.value || nowQuery.isPending.value || plannedQuery.isPending.value);
 const access = useShareAccess();
+const canWrite = computed(() => access.can("media"));
 const showSkeleton = useDelayedFlag(firstLoad);
 const meta = computed(() => {
     if (browsing.value) {
@@ -139,7 +140,7 @@ const upNextHint = computed(() =>
         <template #actions>
             <ModuleOwnerSwitcher />
             <SearchBox v-if="isDesktop" v-model="search" />
-            <Button v-if="access.can('media')" variant="primary" :to="{ name: 'media', query: addQuery() }">Add</Button>
+            <Button v-if="canWrite" variant="primary" :to="{ name: 'media', query: addQuery() }">Add</Button>
         </template>
 
         <SearchBox v-if="!isDesktop" v-model="search" />
@@ -154,7 +155,7 @@ const upNextHint = computed(() =>
             </div>
         </template>
         <EmptyState v-else-if="isEmpty" title="Nothing here yet" description="Add something you've watched, read or played, or something you want to.">
-            <template #action><Button variant="primary" :to="{ name: 'media', query: addQuery() }">Add something</Button></template>
+            <template v-if="canWrite" #action><Button variant="primary" :to="{ name: 'media', query: addQuery() }">Add something</Button></template>
         </EmptyState>
         <div v-else class="flex flex-col gap-6 lg:grid lg:flex-1 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-8">
             <div class="flex min-w-0 flex-col gap-4 lg:self-stretch">
@@ -178,6 +179,7 @@ const upNextHint = computed(() =>
                     :selected-id="selectedId"
                     :is-desktop="isDesktop"
                     :add-to="addTo"
+                    :can-write
                     :grid-class="POSTER_GRID"
                     @change="changeBrowse"
                 />
@@ -185,7 +187,7 @@ const upNextHint = computed(() =>
                     <Section title="Now">
                         <template #actions><span class="text-sm text-fg-muted">{{ inProgress.length }} in progress</span></template>
                         <ErrorState v-if="nowQuery.isError.value && !nowQuery.data.value" compact title="Couldn't load what you're on" @retry="nowQuery.refetch()" />
-                        <p v-else-if="!inProgress.length" class="m-0 text-sm text-fg-muted">Nothing in progress. Start something from Up next.</p>
+                        <p v-else-if="!inProgress.length" class="m-0 text-sm text-fg-muted">Nothing in progress.{{ canWrite ? " Start something from Up next." : "" }}</p>
                         <div v-else :class="POSTER_GRID">
                             <NowCard
                                 v-for="item in inProgress"
@@ -194,6 +196,7 @@ const upNextHint = computed(() =>
                                 :to="linkTo(item)"
                                 :selected="selectedId === item.ID"
                                 :next="nextInType(planned, item.type)"
+                                :can-write
                                 @step="actions.setProgress(item, $event)"
                                 @finish="actions.finish(item)"
                                 @show-next="showNext"
@@ -220,7 +223,7 @@ const upNextHint = computed(() =>
                         </div>
                         <p class="sr-only" aria-live="polite">{{ announcement }}</p>
                         <ErrorState v-if="plannedQuery.isError.value && !plannedQuery.data.value" compact title="Couldn't load your queue" @retry="plannedQuery.refetch()" />
-                        <p v-else-if="!shelf.length" class="m-0 text-sm text-fg-muted">Nothing planned. Find something above and add it to Want to.</p>
+                        <p v-else-if="!shelf.length" class="m-0 text-sm text-fg-muted">Nothing planned.{{ canWrite ? " Find something above and add it to Want to." : "" }}</p>
                         <Sortable v-else @reorder="onDragReorder">
                             <TransitionGroup
                                 :key="activeType"
@@ -228,7 +231,7 @@ const upNextHint = computed(() =>
                                 :move-class="movingId !== null ? 'transition-transform duration-250 ease-out' : ''"
                                 :class="POSTER_GRID"
                             >
-                                <SortableItem v-for="(item, index) in shelf" v-slot="{ dragging }" :id="item.ID" :key="item.ID" :index variant="plain">
+                                <SortableItem v-for="(item, index) in shelf" v-slot="{ dragging }" :id="item.ID" :key="item.ID" :index :disabled="!canWrite" variant="plain">
                                     <MediaCard
                                         :item
                                         :to="linkTo(item)"
@@ -236,12 +239,12 @@ const upNextHint = computed(() =>
                                         :subtitle="activeType ? item.creator || ' ' : MEDIA_TYPE_LABELS[item.type]"
                                         :selected="selectedId === item.ID"
                                         :lifted="dragging"
-                                        sortable
+                                        :sortable="canWrite"
                                         actions-on-hover
                                         class="outline-offset-4 transition-[outline-color] duration-250"
                                         :class="movingId === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent'"
                                     >
-                                        <template v-if="isDesktop" #actions>
+                                        <template v-if="isDesktop && canWrite" #actions>
                                             <div class="flex items-center rounded-control border border-line bg-surface shadow-sm">
                                                 <span title="Drag to reorder" class="flex size-control-sm cursor-grab items-center justify-center text-fg-muted">
                                                     <GripVertical aria-hidden="true" class="size-4" />
@@ -255,7 +258,7 @@ const upNextHint = computed(() =>
                                 </SortableItem>
                             </TransitionGroup>
                         </Sortable>
-                        <p v-if="shelf.length > 1" class="m-0 text-xs text-fg-subtle">{{ upNextHint }}</p>
+                        <p v-if="shelf.length > 1 && canWrite" class="m-0 text-xs text-fg-subtle">{{ upNextHint }}</p>
                     </section>
 
                     <Section title="Recently finished">
@@ -283,14 +286,16 @@ const upNextHint = computed(() =>
             </div>
 
             <aside class="flex min-w-0 flex-col gap-4" aria-label="Details">
-                <DetailPanel v-if="selectedId !== null" :id="selectedId" :key="selectedId" :planned @close="close" />
+                <DetailPanel v-if="selectedId !== null" :id="selectedId" :key="selectedId" :planned :can-write @close="close" />
                 <template v-else>
                     <FavouritesCard :link-to="linkTo" :by-type="stats?.by_type ?? {}" />
                     <YearCard v-if="stats" :stats />
                 </template>
             </aside>
         </div>
-        <AddMediaOverlay />
-        <PlaceOverlay ranking-link />
+        <template v-if="canWrite">
+            <AddMediaOverlay />
+            <PlaceOverlay ranking-link />
+        </template>
     </Page>
 </template>

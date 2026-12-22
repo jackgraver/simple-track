@@ -1,4 +1,4 @@
-import { computed, inject, watch, type InjectionKey } from "vue";
+import { computed, hasInjectionContext, inject, watch, type InjectionKey } from "vue";
 import type { Owner } from "~/api/owner";
 import { dropOwnerClients } from "~/api/queryClient";
 import { SHARING_PARTS, type SharingNode } from "~/api/sharing/parts.gen";
@@ -30,7 +30,8 @@ export function setActiveOwnerScope(scope: OwnerScope): () => void {
 }
 
 export function useOwnerScope(): OwnerScope {
-    return inject(ownerScopeKey, OWN);
+    // Composables that ask are also run outside a component (tests, replays): that is your own data.
+    return hasInjectionContext() ? inject(ownerScopeKey, OWN) : OWN;
 }
 
 /**
@@ -47,7 +48,8 @@ export function useShareAccess() {
         const mine = grantsFrom(grants.data.value?.incoming ?? [], owner, node.split(".")[0] as SharingNode);
         return atLeast(resolveAccess(mine, node), need);
     };
-    return { owner, isOwn: owner === null, can };
+    const pending = computed(() => owner !== null && grants.isPending.value);
+    return { owner, isOwn: owner === null, pending, can };
 }
 
 /** The people who can be switched to in `module`, the signed-in user aside. */

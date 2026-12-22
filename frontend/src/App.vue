@@ -9,6 +9,7 @@ import "./api/workout/mutations/sets";
 import { isAuthenticated } from "./composables/auth/session";
 import { useOwnerFallback } from "./composables/sharing/owners";
 import { selectedOwner } from "./composables/sharing/selection";
+import AccessGate from "./shared/sharing/AccessGate.vue";
 import OwnerScope from "./shared/sharing/OwnerScope.vue";
 // Breadcrumbs (./shared/Breadcrumbs.vue) are kept but not displayed for now.
 import SideNav from "./shared/nav/SideNav.vue";
@@ -53,7 +54,9 @@ const desktopLayout = computed(() => {
                 >
                     <MobileHeader v-if="showMobileHeader" class="lg:hidden" />
                     <OwnerScope :key="ownerScopeKey" :module="route.meta.share">
-                        <RouterView />
+                        <AccessGate :needs="route.meta.shareNeeds">
+                            <RouterView />
+                        </AccessGate>
                     </OwnerScope>
                 </div>
             </main>

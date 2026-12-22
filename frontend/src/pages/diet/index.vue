@@ -36,7 +36,7 @@ const switcherShown = useSwitcherShown();
 const hasActions = computed(() => switcherShown.value || (isDesktop.value && canLog.value));
 // Targets come from the body profile, which is never shared.
 const dietNavLinks = computed<PageLink[]>(() => [
-    { name: "Plan meals", to: { name: "diet-edit-planned", query: { offset: String(dateOffset.value) } } },
+    ...(access.can("diet.plans") ? [{ name: "Plan meals", to: { name: "diet-edit-planned", query: { offset: String(dateOffset.value) } } }] : []),
     ...(access.isOwn ? [{ name: "Targets", to: { name: "diet-targets" } }] : []),
     { name: "Saved meals", to: { name: "diet-saved-meals" } },
 ]);

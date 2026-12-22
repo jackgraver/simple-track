@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { SHARING_PARTS } from "~/api/sharing/parts.gen";
 import { profileColor, username } from "~/composables/auth/session";
 import { useOwnerScope, useSharers, useSwitcherShown } from "~/composables/sharing/owners";
@@ -8,6 +9,8 @@ import { PersonSwitcher, type SwitcherPerson } from "~/shared/ui";
 
 /** Switches whose data the page's module shows. Renders nothing until someone shares it with you (`useSwitcherShown`). */
 const scope = useOwnerScope();
+const route = useRoute();
+const router = useRouter();
 const sharers = useSharers(() => scope.module);
 
 const people = computed<SwitcherPerson[]>(() => [
@@ -16,12 +19,17 @@ const people = computed<SwitcherPerson[]>(() => [
 ]);
 const subject = computed(() => (SHARING_PARTS.find((p) => p.node === scope.module)?.label ?? "data").toLowerCase());
 
-const owner = computed({
-    get: () => scope.owner,
-    set: (id: number | null) => {
-        if (scope.module) selectOwner(scope.module, id);
-    },
-});
+// Query keys naming one of the shown person's rows (an open media item, a program): not the next person's.
+const ROW_QUERY = ["item", "place", "program"];
+
+async function show(id: number | null) {
+    if (!scope.module) return;
+    if (ROW_QUERY.some((k) => k in route.query)) {
+        await router.replace({ query: Object.fromEntries(Object.entries(route.query).filter(([k]) => !ROW_QUERY.includes(k))) });
+    }
+    selectOwner(scope.module, id);
+}
+const owner = computed({ get: () => scope.owner, set: (id: number | null) => void show(id) });
 const shown = useSwitcherShown();
 </script>
 
