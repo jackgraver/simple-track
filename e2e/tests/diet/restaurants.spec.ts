@@ -81,6 +81,29 @@ test.describe('restaurants', { tag: ['@diet'] }, () => {
     await expect(card(page, 'Bistro')).toBeVisible();
   });
 
+  test('your own rating replaces the dish score and marks it tried; the menu moves it back', async ({ page, api }) => {
+    const { restaurant } = await api.post<{ restaurant: Row }>('/diet/restaurants', { name: 'Bistro' });
+    await page.goto(`/diet/restaurants/${restaurant.ID}`);
+    const PATCH = 'PATCH /diet/restaurants/:id';
+    const read = async () => (await api.get<{ restaurant: Row & { rating: number | null } }>(`/diet/restaurants/${restaurant.ID}`)).restaurant;
+
+    const rated = waitForApi(page, PATCH);
+    await page.getByRole('group', { name: 'Your rating' }).getByRole('radio', { name: /^4 / }).check({ force: true });
+    await rated;
+    expect(await read()).toMatchObject({ rating: 4, status: 'tried' });
+
+    const cleared = waitForApi(page, PATCH);
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await cleared;
+    expect((await read()).rating).toBeNull();
+
+    await page.getByRole('button', { name: 'Restaurant options' }).click();
+    const moved = waitForApi(page, PATCH);
+    await page.getByRole('menuitem', { name: 'Move to Want to try' }).click();
+    await moved;
+    expect((await read()).status).toBe('want_to_try');
+  });
+
   test('want to try: reorder and mark tried from the card menu', async ({ page, api }) => {
     for (const name of ['Alpha', 'Beta']) await api.post('/diet/restaurants', { name });
     await page.goto('/diet/restaurants?tab=want_to_try');

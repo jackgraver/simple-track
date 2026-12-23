@@ -5,9 +5,9 @@ import { httpStatus } from "~/api/httpError";
 import { useAddDish, useDeleteDish, useDeleteRestaurant, useSetCover, useUpdateDish, useUpdateRestaurant } from "~/api/restaurants/mutations";
 import { coverUrl } from "~/api/restaurants/cover";
 import { useRestaurant } from "~/api/restaurants/queries";
-import type { Dish, RestaurantStatus } from "~/api/restaurants/types";
+import type { Dish } from "~/api/restaurants/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { ArrowLeft, Ellipsis, Pencil, Trash2 } from "lucide-vue-next";
+import { ArrowLeft, Bookmark, Check, Ellipsis, Pencil, Trash2 } from "lucide-vue-next";
 import {
     Button,
     Card,
@@ -23,16 +23,16 @@ import {
     Page,
     Reveal,
     Section,
-    SegmentedControl,
     Skeleton,
     SkeletonList,
     Textarea,
     useDelayedFlag,
 } from "~/shared/ui";
 import RestaurantCover from "./RestaurantCover.vue";
+import RatingRow from "./RatingRow.vue";
 import StarRating from "./StarRating.vue";
 import WebsiteCoverField from "./WebsiteCoverField.vue";
-import { halfStar, placeLine, ratingNumber, ratingSource, siteLabel } from "./domain/rating";
+import { placeLine, siteLabel } from "./domain/rating";
 
 const route = useRoute();
 const router = useRouter();
@@ -51,17 +51,10 @@ const addDish = useAddDish();
 const updateDish = useUpdateDish();
 const deleteDish = useDeleteDish();
 
-const statusOptions = [
-    { label: "Want to try", value: "want_to_try" as const },
-    { label: "Tried", value: "tried" as const },
-];
-const status = computed<RestaurantStatus>({
-    get: () => restaurant.value?.status ?? "want_to_try",
-    set: (v) => update.mutate({ id: id.value, payload: { status: v } }),
-});
 const override = computed<number | null>({
     get: () => restaurant.value?.rating_override ?? null,
-    set: (v) => update.mutate({ id: id.value, payload: { rating_override: v } }),
+    // Rating a place means you've been, like adding a dish does (the server handles that one).
+    set: (v) => update.mutate({ id: id.value, payload: { rating_override: v, ...(v != null && { status: "tried" }) } }),
 });
 
 const editing = ref(false);
@@ -91,13 +84,17 @@ async function saveEdit() {
     }
 }
 
-const menuItems: MenuItem[] = [
+const menuItems = computed<MenuItem[]>(() => [
     { key: "edit", label: "Edit details", icon: Pencil },
+    restaurant.value?.status === "tried"
+        ? { key: "want_to_try", label: "Move to Want to try", icon: Bookmark }
+        : { key: "tried", label: "Mark tried", icon: Check },
     { key: "delete", label: "Delete restaurant", icon: Trash2, tone: "danger" },
-];
+]);
 
 async function onMenu(key: string) {
     if (key === "edit") return startEdit();
+    if (key === "tried" || key === "want_to_try") return update.mutate({ id: id.value, payload: { status: key } });
     const ok = await dialogManager.confirm({
         title: "Delete restaurant?",
         tone: "danger",
@@ -200,26 +197,7 @@ async function removeDish(d: Dish) {
                         </div>
                     </form>
                     <div v-else key="summary" class="flex flex-col gap-6">
-                        <div class="flex flex-wrap items-end justify-between gap-4">
-                            <div class="flex flex-col gap-1">
-                                <div v-if="restaurant.rating != null" class="flex items-center gap-2">
-                                    <StarRating readonly size="md" :model-value="halfStar(restaurant.rating)" :label="`Rated ${ratingNumber(restaurant.rating)} of 5`" />
-                                    <span class="text-2xl font-semibold text-fg tabular-nums">{{ ratingNumber(restaurant.rating) }}</span>
-                                </div>
-                                <span class="text-sm text-fg-muted">{{ ratingSource(restaurant) }}</span>
-                            </div>
-                            <SegmentedControl v-model="status" :options="statusOptions" label="Status" size="sm" />
-                        </div>
-                        <Field
-                            label="Your rating"
-                            :hint="
-                                restaurant.rating_override == null
-                                    ? undefined
-                                    : `The dishes say ${ratingNumber(restaurant.derived_rating) || 'nothing yet'}. Tap your rating again to clear it.`
-                            "
-                        >
-                            <StarRating v-model="override" size="md" label="Your rating" />
-                        </Field>
+                        <RatingRow v-model="override" :restaurant />
                         <a v-if="restaurant.website" :href="restaurant.website" target="_blank" rel="noopener noreferrer" class="w-fit text-sm">
                             {{ siteLabel(restaurant.website) }}
                         </a>
