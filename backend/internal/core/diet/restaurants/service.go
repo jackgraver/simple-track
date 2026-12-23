@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/optional"
@@ -253,10 +254,10 @@ func applyRestaurant(r *Restaurant, in RestaurantInput) error {
 	if in.RatingOverride.Set {
 		r.RatingOverride = in.RatingOverride.Value
 	}
-	if len(r.Name) > maxNameLen || len(r.Cuisine) > maxNameLen || len(r.Location) > maxNameLen {
+	if utf8.RuneCountInString(r.Name) > maxNameLen || utf8.RuneCountInString(r.Cuisine) > maxNameLen || utf8.RuneCountInString(r.Location) > maxNameLen {
 		return apierr.Invalidf("name, cuisine and location are at most %d characters", maxNameLen)
 	}
-	if len(r.Notes) > maxNotesLen {
+	if utf8.RuneCountInString(r.Notes) > maxNotesLen {
 		return apierr.Invalidf("notes are at most %d characters", maxNotesLen)
 	}
 	return validRating(r.RatingOverride, "rating_override")
@@ -449,10 +450,10 @@ func applyDish(d *Dish, in DishInput) error {
 		cents := math.Round(*d.Price*100) / 100
 		d.Price = &cents
 	}
-	if len(d.Name) > maxNameLen {
+	if utf8.RuneCountInString(d.Name) > maxNameLen {
 		return apierr.Invalidf("name is at most %d characters", maxNameLen)
 	}
-	if len(d.Notes) > maxNotesLen {
+	if utf8.RuneCountInString(d.Notes) > maxNotesLen {
 		return apierr.Invalidf("notes are at most %d characters", maxNotesLen)
 	}
 	return validRating(d.Rating, "rating")

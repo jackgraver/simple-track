@@ -48,6 +48,15 @@ test.describe('restaurants', { tag: ['@diet'] }, () => {
     expect((await list(api))[0]?.cover).not.toBeNull();
     await pick('No image', 'DELETE /diet/restaurants/:id/cover');
     expect((await list(api))[0]?.cover).toBeNull();
+
+    // Editing something else must not bring a cover back.
+    await page.getByRole('button', { name: 'Restaurant options' }).click();
+    await page.getByRole('menuitem', { name: 'Edit details' }).click();
+    await expect(page.getByRole('button', { name: 'Image 1', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await page.getByLabel('Notes').fill('Cash only');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeHidden();
+    expect((await list(api))[0]?.cover).toBeNull();
   });
 
   test.describe('unreadable site', () => {

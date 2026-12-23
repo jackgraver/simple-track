@@ -12,7 +12,8 @@ const cover = defineModel<string | null>("cover", { required: true });
 const emit = defineEmits<{ found: [name: string] }>();
 
 const SETTLE_MS = 500;
-const asked = ref(siteUrl(website.value));
+const saved = siteUrl(website.value);
+const asked = ref(saved);
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(website, (text) => {
     clearTimeout(timer);
@@ -27,7 +28,8 @@ watch(
     site,
     (found) => {
         if (!found) return;
-        if (!props.hasCover) cover.value = found.covers[0]?.url ?? null;
+        // Only a new link picks for you: without a cover, the saved one may have had it removed.
+        if (!props.hasCover && asked.value !== saved) cover.value = found.covers[0]?.url ?? null;
         if (found.name) emit("found", found.name);
     },
     { immediate: true },
