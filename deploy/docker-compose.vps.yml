@@ -53,6 +53,7 @@ services:
             TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
             # Media lookup for movies/TV (themoviedb.org); other media types work without it.
             TMDB_API_KEY: ${TMDB_API_KEY:-}
+            LOOKUP_DISABLED: ${LOOKUP_DISABLED:-}
         depends_on:
             postgres:
                 condition: service_healthy
