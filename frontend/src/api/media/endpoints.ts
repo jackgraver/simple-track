@@ -97,10 +97,11 @@ export async function lookupAllMedia(q: string, signal?: AbortSignal) {
     return response.data;
 }
 
-export async function lookupMediaDetails(source: string, id: string) {
+/** May answer from the shared catalog; `refresh` always asks the source, for replacing the catalog's data with it. */
+export async function lookupMediaDetails(source: string, id: string, refresh = false) {
     const response = await api.get<{ result: LookupResult }>(
         "/media/lookup/details",
-        { params: { source, id }, selfOnly: true },
+        { params: { source, id, refresh: refresh ? 1 : undefined }, selfOnly: true },
     );
     return response.data.result;
 }

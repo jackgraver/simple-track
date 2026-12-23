@@ -483,3 +483,35 @@ func TestMedia_rankMovesArePrivate(t *testing.T) {
 		t.Fatal("move inserted without a neighbour")
 	}
 }
+
+// Someone else's catalog entry answers a lookup, and the source is only recorded as fetched when
+// the entry's source changes.
+func TestLookupDetailsFromTheSharedCatalog(t *testing.T) {
+	h, api := mediaAPI(t) // no TMDB key: only the catalog can answer
+	details := "/media/lookup/details?source=tmdb&id=movie/949"
+	api.Do(h.Bob, http.MethodGet, details, nil).Status(t, http.StatusServiceUnavailable)
+	e := save(t, api, h.Alice, heat, http.StatusCreated)
+
+	var out struct{ Result struct{ Title string } }
+	api.Do(h.Bob, http.MethodGet, details, nil).Status(t, http.StatusOK).JSON(t, &out)
+	if out.Result.Title != "Heat" {
+		t.Fatalf("result = %+v, want Heat from the catalog", out.Result)
+	}
+	api.Do(h.Bob, http.MethodGet, details+"&refresh=1", nil).Status(t, http.StatusServiceUnavailable)
+
+	path := fmt.Sprintf("/media/catalog/%d", e.MediaItemID)
+	fetched := func() (set bool) {
+		t.Helper()
+		if err := h.Owner.Raw("SELECT fetched_at IS NOT NULL FROM media_items WHERE id = ?", e.MediaItemID).Scan(&set).Error; err != nil {
+			t.Fatal(err)
+		}
+		return set
+	}
+	if !fetched() {
+		t.Error("fetched_at not set on an entry with a source")
+	}
+	api.Do(h.Alice, http.MethodPatch, path, map[string]any{"source": "", "external_id": ""}).Status(t, http.StatusOK)
+	if fetched() {
+		t.Error("fetched_at kept on an entry without a source")
+	}
+}

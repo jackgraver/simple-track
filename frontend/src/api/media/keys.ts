@@ -17,7 +17,7 @@ export const mediaKeys = {
     lookup: (type: MediaType, q: string) => ["media", "lookup", type, q] as const,
     /** Base key of a debounced online search; `useServerSearch` appends the query. */
     lookupSearch: (type: MediaType | "all") => ["media", "lookup-search", type] as const,
-    lookupDetails: (source: string, id: string) => ["media", "lookup-details", source, id] as const,
+    lookupDetails: (source: string, id: string, refresh: boolean) => ["media", "lookup-details", source, id, refresh] as const,
     /** Prefix of everything derived from comparisons (rankings, next pairs, history). */
     preferences: ["media", "preferences"] as const,
     ranking: (type: MediaType) => ["media", "preferences", "ranking", type] as const,

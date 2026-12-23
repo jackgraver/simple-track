@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
@@ -20,6 +21,26 @@ func RunAs(ctx context.Context, root *gorm.DB, id Identity, fn func(ctx context.
 		return err
 	}
 	return req.Commit()
+}
+
+// Apart runs fn in a short transaction of its own with the request's identity, separate from the
+// request transaction. For a read that comes before slow work (an external call), so no
+// connection is held during that work. With WithDB, fn just runs on that database.
+func Apart(ctx context.Context, fn func(ctx context.Context) error) error {
+	if gc, ok := ctx.(*gin.Context); ok && gc.Request != nil {
+		ctx = gc.Request.Context()
+	}
+	h, ok := ctx.Value(handleKey{}).(handle)
+	if !ok || h.req == nil {
+		return fn(ctx)
+	}
+	h.req.mu.Lock()
+	id := h.req.identity
+	h.req.mu.Unlock()
+	if id == nil {
+		return ErrNoIdentity
+	}
+	return RunAs(ctx, h.req.root, *id, fn)
 }
 
 // RunAsUser is RunAs for a regular (non-admin) user.

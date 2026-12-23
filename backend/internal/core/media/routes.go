@@ -321,13 +321,15 @@ func (h *handlers) lookupSearch(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"results": results})
 }
 
-// lookupDetails returns the full record for one match: ?source=tmdb&id=movie/949
+// lookupDetails returns the full record for one match: ?source=tmdb&id=movie/949. It may come from
+// the shared catalog; refresh=1 always asks the source.
 func (h *handlers) lookupDetails(c *gin.Context) {
-	result, err := h.lookup.Details(c.Request.Context(), c.Query("source"), c.Query("id"))
+	result, err := LookupDetails(c.Request.Context(), h.lookup, c.Query("source"), c.Query("id"), c.Query("refresh") == "1")
 	if err != nil {
 		respondLookupError(c, err)
 		return
 	}
+	result.CoverURL = h.safeCover(result.CoverURL)
 	c.JSON(http.StatusOK, gin.H{"result": result})
 }
 

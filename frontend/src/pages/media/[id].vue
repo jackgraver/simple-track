@@ -129,7 +129,7 @@ async function applyLookup(result: LookupResult) {
     if (applyingId.value) return;
     applyingId.value = result.external_id;
     try {
-        const d = await queryClient.fetchQuery(mediaQueries.lookupDetails(result.source, result.external_id));
+        const d = await queryClient.fetchQuery(mediaQueries.lookupDetails(result.source, result.external_id, true));
         // Overwrite descriptive fields only; status, thoughts and dates are yours. Nothing is saved until you press Save.
         Object.assign(form, {
             title: d.title || form.title,

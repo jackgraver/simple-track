@@ -58,7 +58,7 @@ func TestLookupHoldsNoDatabaseConnection(t *testing.T) {
 	})
 	registerRoutes(r.Group("/media"), svc)
 
-	for _, path := range []string{"/media/lookup?type=album&q=x", "/media/lookup/details?source=itunes&id=album/1"} {
+	for _, path := range []string{"/media/lookup?type=album&q=x", "/media/lookup/details?source=itunes&id=1"} {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK && rec.Code != http.StatusNotFound {

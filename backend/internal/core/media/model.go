@@ -44,6 +44,8 @@ type MediaItem struct {
 	// One live catalog row per non-empty (source, external_id).
 	Source     string `json:"source" gorm:"type:varchar(32)"`
 	ExternalID string `json:"external_id" gorm:"type:varchar(64)"`
+	// FetchedAt is when Source and ExternalID were set, so about how old the metadata is.
+	FetchedAt *time.Time `json:"-"`
 }
 
 func (MediaItem) TableName() string { return "media_items" }

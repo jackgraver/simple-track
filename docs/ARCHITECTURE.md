@@ -440,7 +440,8 @@ steps) and finances. Other modules are still owner-only.
   terms, partial coverage). Routes that use a provider get `ratelimit.PerUser`. The client is for
   fixed hosts, not for URLs a user typed.
 - Media lookup lists its providers per type in `lookup.NewService`, preferred first; the next one
-  is asked when one fails. `LOOKUP_DISABLED=itunes,...` switches providers off.
+  is asked when one fails. `LOOKUP_DISABLED=itunes,...` switches providers off. Details answer from
+  the shared catalog when it has the entry and it is under 30 days old (`refresh=1` skips that).
 - Moving a package doesn't move its URLs; the route snapshot catches any change.
 
 ### Rules for new code

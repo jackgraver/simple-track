@@ -46,10 +46,10 @@ export const mediaQueries = {
             staleTime: STALE.default,
             retry: false,
         }),
-    lookupDetails: (source: string, id: string) =>
+    lookupDetails: (source: string, id: string, refresh = false) =>
         queryOptions({
-            queryKey: mediaKeys.lookupDetails(source, id),
-            queryFn: () => lookupMediaDetails(source, id),
+            queryKey: mediaKeys.lookupDetails(source, id, refresh),
+            queryFn: () => lookupMediaDetails(source, id, refresh),
             staleTime: STALE.default,
             retry: false,
         }),

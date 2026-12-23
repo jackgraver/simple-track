@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/media/mediatype"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
@@ -553,7 +554,7 @@ func UpdateCatalog(ctx context.Context, id uint, in CatalogInput) (*CatalogEntry
 		}
 	}
 	if err := database.Affected(db.Model(&MediaItem{}).Where("id = ?", item.ID).
-		Select("Type", "Title", "Author", "ReleaseYear", "Genres", "CoverURL", "Synopsis", "Length", "Source", "ExternalID").
+		Select("Type", "Title", "Author", "ReleaseYear", "Genres", "CoverURL", "Synopsis", "Length", "Source", "ExternalID", "FetchedAt").
 		Updates(item)); err != nil {
 		return nil, err
 	}
@@ -571,6 +572,7 @@ func DeleteCatalog(ctx context.Context, id uint) error {
 }
 
 func applyCatalog(item *MediaItem, in CatalogInput) error {
+	prevSource, prevID := item.Source, item.ExternalID
 	if in.Type.Set {
 		if in.Type.Value == nil {
 			return ErrInvalid.Withf("type cannot be null")
@@ -597,6 +599,13 @@ func applyCatalog(item *MediaItem, in CatalogInput) error {
 	// Only judged when the caller sets one of them, so a legacy row with half a pair stays editable.
 	if (in.Source.Set || in.ExternalID.Set) && (item.Source == "") != (item.ExternalID == "") {
 		return ErrInvalid.Withf("source and external_id go together")
+	}
+	if item.Source != prevSource || item.ExternalID != prevID {
+		item.FetchedAt = nil
+		if item.Source != "" {
+			now := clock.Now()
+			item.FetchedAt = &now
+		}
 	}
 	return nil
 }
