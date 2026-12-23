@@ -432,7 +432,15 @@ steps) and finances. Other modules are still owner-only.
   with its prefix and feature (not auth: its sign-in routes are public). Handlers are plain
   unexported funcs; services take `ctx` and use `database.From(ctx)`. A real dependency (media
   lookup, auth limiters) is built once in `Register`.
-- Shared request helpers: `internal/api/` (`apierr`, `query`, `days`, `benchmark`).
+- Shared request helpers: `internal/api/` (`apierr`, `query`, `days`, `benchmark`, `ratelimit`).
+- Third-party JSON APIs go through `internal/upstream`: one `Client` per provider (timeout, rate
+  limit, retries, circuit breaker, errors without the API key) and a `Cache` of parsed results in
+  front, which also answers with expired entries while the provider is down. All of it is in
+  memory, per process. Search results nobody picked are never stored in the database (provider
+  terms, partial coverage). Routes that use a provider get `ratelimit.PerUser`. The client is for
+  fixed hosts, not for URLs a user typed.
+- Media lookup lists its providers per type in `lookup.NewService`, preferred first; the next one
+  is asked when one fails. `LOOKUP_DISABLED=itunes,...` switches providers off.
 - Moving a package doesn't move its URLs; the route snapshot catches any change.
 
 ### Rules for new code

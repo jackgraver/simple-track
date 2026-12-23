@@ -10,6 +10,7 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/ratelimit"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/media/lookup"
@@ -17,6 +18,7 @@ import (
 	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/sharing"
+	"be-simpletracker/internal/upstream"
 
 	"github.com/gin-gonic/gin"
 )
@@ -40,8 +42,10 @@ func registerRoutes(group *gin.RouterGroup, lookupService *lookup.Service) {
 	group.POST("", needsWrite, h.create)
 	group.GET("/meta", needsRead, h.meta)
 	group.GET("/stats", needsRead, h.stats)
-	group.GET("/lookup", h.lookupSearch)
-	group.GET("/lookup/details", h.lookupDetails)
+	// The sources' rate limits are shared by everyone, so nobody gets to use them up alone.
+	lookupLimit := ratelimit.PerUser(1, 10)
+	group.GET("/lookup", lookupLimit, h.lookupSearch)
+	group.GET("/lookup/details", lookupLimit, h.lookupDetails)
 	group.GET("/catalog", needsRead, h.catalogSearch)
 	group.POST("/catalog/:id/save", needsWrite, h.catalogSave)
 	group.PATCH("/catalog/:id", h.catalogUpdate)
@@ -303,7 +307,7 @@ func (h *handlers) lookupSearch(c *gin.Context) {
 		for _, f := range failed {
 			failedTypes = append(failedTypes, f.Type)
 			if c.Request.Context().Err() == nil {
-				logx.From(c).Warn("media lookup source failed", "event", "media.lookup_source_failed", "type", f.Type, "detail", lookup.Detail(f.Err))
+				logx.From(c).Warn("media lookup source failed", "event", "media.lookup_source_failed", "type", f.Type, "detail", upstream.Detail(f.Err))
 			}
 		}
 		c.JSON(http.StatusOK, gin.H{"results": results, "failed": failedTypes})
@@ -345,7 +349,7 @@ func respondLookupError(c *gin.Context, err error) {
 		if route == "" {
 			route = "(no route)"
 		}
-		logx.From(c).Error("media lookup failed", "event", "media.lookup_failed", "method", c.Request.Method, "route", route, "status", status, "detail", lookup.Detail(err))
+		logx.From(c).Error("media lookup failed", "event", "media.lookup_failed", "method", c.Request.Method, "route", route, "status", status, "detail", upstream.Detail(err))
 	}
 	c.JSON(status, gin.H{"error": msg})
 }

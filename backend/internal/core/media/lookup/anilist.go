@@ -1,14 +1,32 @@
 package lookup
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
+
+	"be-simpletracker/internal/core/media/mediatype"
+	"be-simpletracker/internal/upstream"
+
+	"golang.org/x/time/rate"
 )
+
+// aniList looks up anime and comics.
+type aniList struct{ api *upstream.Client }
+
+func newAniList(cfg Config) *aniList {
+	return &aniList{api: upstream.New(upstream.Config{
+		Name: "AniList", BaseURL: cfg.AniListURL,
+		// 30 a minute (90 once their "degraded state" ends). A search for every type makes two.
+		Rate: rate.Every(2 * time.Second), Burst: 10, MaxWait: 3 * time.Second,
+	})}
+}
+
+func (p *aniList) Name() string { return "anilist" }
 
 const aniListFields = `id type format
   title { romaji english }
@@ -56,16 +74,7 @@ type aniListMedia struct {
 	} `json:"staff"`
 }
 
-func (s *Service) aniListQuery(ctx context.Context, query string, vars map[string]any, out any) error {
-	body, err := json.Marshal(map[string]any{"query": query, "variables": vars})
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.AniListURL, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
+func (p *aniList) query(ctx context.Context, query string, vars map[string]any, out any) error {
 	var resp struct {
 		Data   json.RawMessage `json:"data"`
 		Errors []struct {
@@ -73,19 +82,23 @@ func (s *Service) aniListQuery(ctx context.Context, query string, vars map[strin
 			Status  int    `json:"status"`
 		} `json:"errors"`
 	}
-	if err := s.do(req, &resp); err != nil {
+	if err := p.api.Post(ctx, "", map[string]any{"query": query, "variables": vars}, &resp); err != nil {
 		return err
 	}
 	if len(resp.Errors) > 0 {
 		if resp.Errors[0].Status == http.StatusNotFound {
 			return ErrNotFound
 		}
-		return newLookupError(ErrUpstream, "anilist: %s", resp.Errors[0].Message)
+		return upstream.Errorf(ErrUpstream, "anilist: %s", resp.Errors[0].Message)
 	}
 	return json.Unmarshal(resp.Data, out)
 }
 
-func (s *Service) aniListSearch(ctx context.Context, mediaType, query string) ([]Result, error) {
+func (p *aniList) Search(ctx context.Context, mediaType mediatype.Type, query string) ([]Result, error) {
+	kind := "ANIME"
+	if mediaType == mediatype.Comic {
+		kind = "MANGA"
+	}
 	var data struct {
 		Page struct {
 			Media []aniListMedia `json:"media"`
@@ -94,8 +107,8 @@ func (s *Service) aniListSearch(ctx context.Context, mediaType, query string) ([
 	q := `query ($search: String, $type: MediaType, $perPage: Int) {
   Page(perPage: $perPage) { media(search: $search, type: $type, isAdult: false) { ` + aniListFields + ` } }
 }`
-	vars := map[string]any{"search": query, "type": mediaType, "perPage": maxResults}
-	if err := s.aniListQuery(ctx, q, vars, &data); err != nil {
+	vars := map[string]any{"search": query, "type": kind, "perPage": maxResults}
+	if err := p.query(ctx, q, vars, &data); err != nil {
 		return nil, err
 	}
 	results := make([]Result, 0, len(data.Page.Media))
@@ -105,7 +118,7 @@ func (s *Service) aniListSearch(ctx context.Context, mediaType, query string) ([
 	return results, nil
 }
 
-func (s *Service) aniListDetails(ctx context.Context, externalID string) (*Result, error) {
+func (p *aniList) Details(ctx context.Context, externalID string) (*Result, error) {
 	id, err := strconv.Atoi(externalID)
 	if err != nil || id <= 0 {
 		return nil, fmt.Errorf("%w: bad anilist id %q", ErrNotFound, externalID)
@@ -114,7 +127,7 @@ func (s *Service) aniListDetails(ctx context.Context, externalID string) (*Resul
 		Media *aniListMedia `json:"Media"`
 	}
 	q := `query ($id: Int) { Media(id: $id) { ` + aniListFields + ` } }`
-	if err := s.aniListQuery(ctx, q, map[string]any{"id": id}, &data); err != nil {
+	if err := p.query(ctx, q, map[string]any{"id": id}, &data); err != nil {
 		return nil, err
 	}
 	if data.Media == nil {
