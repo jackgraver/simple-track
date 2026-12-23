@@ -2,17 +2,19 @@
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { httpStatus } from "~/api/httpError";
-import { useAddDish, useDeleteDish, useDeleteRestaurant, useUpdateDish, useUpdateRestaurant } from "~/api/restaurants/mutations";
+import { useAddDish, useDeleteDish, useDeleteRestaurant, useSetCover, useUpdateDish, useUpdateRestaurant } from "~/api/restaurants/mutations";
+import { coverUrl } from "~/api/restaurants/cover";
 import { useRestaurant } from "~/api/restaurants/queries";
 import type { Dish, RestaurantStatus } from "~/api/restaurants/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { Pencil, Trash2 } from "lucide-vue-next";
+import { Ellipsis, Pencil, Trash2 } from "lucide-vue-next";
 import {
     Button,
     Card,
     EmptyState,
     ErrorState,
     Field,
+    IconButton,
     Input,
     List,
     ListRow,
@@ -27,8 +29,10 @@ import {
     Textarea,
     useDelayedFlag,
 } from "~/shared/ui";
+import RestaurantCover from "./RestaurantCover.vue";
 import StarRating from "./StarRating.vue";
-import { halfStar, placeLine, ratingNumber, ratingSource } from "./domain/rating";
+import WebsiteCoverField from "./WebsiteCoverField.vue";
+import { halfStar, placeLine, ratingNumber, ratingSource, siteLabel } from "./domain/rating";
 
 const route = useRoute();
 const router = useRouter();
@@ -39,6 +43,7 @@ const dishesLoading = useDelayedFlag(isPlaceholderData);
 const notFound = computed(() => isError.value && httpStatus(error.value) === 404);
 
 const update = useUpdateRestaurant();
+const setCover = useSetCover();
 const remove = useDeleteRestaurant();
 const addDish = useAddDish();
 const updateDish = useUpdateDish();
@@ -58,13 +63,16 @@ const override = computed<number | null>({
 });
 
 const editing = ref(false);
-const form = ref({ name: "", cuisine: "", location: "", notes: "" });
+const form = ref({ name: "", cuisine: "", location: "", website: "", notes: "" });
+/** The cover picked while editing: a URL, "" for none, null for no change. */
+const coverPick = ref<string | null>(null);
 const formTried = ref(false);
 
 function startEdit() {
     const r = restaurant.value;
     if (!r) return;
-    form.value = { name: r.name, cuisine: r.cuisine, location: r.location, notes: r.notes };
+    form.value = { name: r.name, cuisine: r.cuisine, location: r.location, website: r.website, notes: r.notes };
+    coverPick.value = null;
     formTried.value = false;
     editing.value = true;
 }
@@ -74,6 +82,7 @@ async function saveEdit() {
     if (!form.value.name.trim()) return;
     try {
         await update.mutateAsync({ id: id.value, payload: { ...form.value } });
+        if (coverPick.value !== null) await setCover.mutateAsync({ id: id.value, url: coverPick.value || null });
         editing.value = false;
     } catch {
         // Toasted by the mutation; the form keeps its input.
@@ -150,7 +159,9 @@ async function removeDish(d: Dish) {
     <Page :title="restaurant?.name ?? 'Restaurant'" class="max-w-3xl pb-10">
         <template v-if="restaurant && placeLine(restaurant)" #meta>{{ placeLine(restaurant) }}</template>
         <template v-if="restaurant" #actions>
-            <Menu :items="menuItems" align="end" @select="onMenu" />
+            <Menu :items="menuItems" align="end" @select="onMenu">
+                <IconButton label="Restaurant options" variant="secondary"><Ellipsis /></IconButton>
+            </Menu>
         </template>
 
         <EmptyState v-if="notFound" title="Restaurant not found" description="It may have been deleted.">
@@ -160,6 +171,9 @@ async function removeDish(d: Dish) {
         <Skeleton v-else-if="showSkeleton" class="h-40 w-full" />
 
         <template v-else-if="restaurant">
+            <div v-if="restaurant.cover" class="h-48 overflow-hidden rounded-card border border-line lg:h-72">
+                <RestaurantCover v-bind="restaurant.cover" :src="coverUrl(restaurant.ID, restaurant.cover)" :cuisine="restaurant.cuisine" />
+            </div>
             <Card>
                 <Reveal swap>
                     <form v-if="editing" key="form" class="flex flex-col gap-4" novalidate @submit.prevent="saveEdit">
@@ -170,10 +184,11 @@ async function removeDish(d: Dish) {
                             <Field label="Cuisine"><Input v-model="form.cuisine" autocomplete="off" /></Field>
                             <Field label="Location"><Input v-model="form.location" autocomplete="off" /></Field>
                         </div>
+                        <WebsiteCoverField v-model:website="form.website" v-model:cover="coverPick" :cuisine="form.cuisine" :has-cover="!!restaurant.cover" />
                         <Field label="Notes"><Textarea v-model="form.notes" :rows="3" /></Field>
                         <div class="flex justify-end gap-2">
                             <Button variant="ghost" @click="editing = false">Cancel</Button>
-                            <Button variant="primary" type="submit" :loading="update.isPending.value">Save</Button>
+                            <Button variant="primary" type="submit" :loading="update.isPending.value || setCover.isPending.value">Save</Button>
                         </div>
                     </form>
                     <div v-else key="summary" class="flex flex-col gap-6">
@@ -197,6 +212,9 @@ async function removeDish(d: Dish) {
                         >
                             <StarRating v-model="override" size="md" label="Your rating" />
                         </Field>
+                        <a v-if="restaurant.website" :href="restaurant.website" target="_blank" rel="noopener noreferrer" class="w-fit text-sm">
+                            {{ siteLabel(restaurant.website) }}
+                        </a>
                         <p v-if="restaurant.notes" class="m-0 text-sm whitespace-pre-line text-fg-muted">{{ restaurant.notes }}</p>
                     </div>
                 </Reveal>

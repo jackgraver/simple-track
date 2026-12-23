@@ -22,6 +22,7 @@ type Restaurant struct {
 	Name     string `json:"name" gorm:"not null"`
 	Cuisine  string `json:"cuisine" gorm:"not null;default:''"`
 	Location string `json:"location" gorm:"not null;default:''"`
+	Website  string `json:"website" gorm:"not null;default:''"`
 	Notes    string `json:"notes" gorm:"not null;default:''"`
 	Status   Status `json:"status" gorm:"type:varchar(16);not null"`
 	// Priority ranks the want-to-try list, 1 = next; nil unless want_to_try. Gaps are fine.

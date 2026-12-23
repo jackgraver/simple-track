@@ -17,6 +17,8 @@ const row = (ID: number, name = `R${ID}`): Restaurant => ({
     derived_rating: null,
     dish_count: 0,
     rated_count: 0,
+    website: "",
+    cover: null,
 });
 
 describe("reorderSlots", () => {

@@ -11,6 +11,20 @@ export type Dish = {
     notes: string;
 };
 
+/** How a cover fills its box: a photo is cropped, a logo is shown whole on `background`. */
+export type CoverFit = "cover" | "contain";
+
+export type RestaurantCover = {
+    /** Changes with the image, so its URL can be cached for good. */
+    version: string;
+    fit: CoverFit;
+    background: string;
+};
+
+/** What a restaurant's website offers. `preview` is a small data: URL. */
+export type SiteCover = { url: string; preview: string; fit: CoverFit; background: string };
+export type SiteLookup = { url: string; name: string; covers: SiteCover[] };
+
 export type Restaurant = {
     ID: number;
     CreatedAt: string;
@@ -18,6 +32,7 @@ export type Restaurant = {
     name: string;
     cuisine: string;
     location: string;
+    website: string;
     notes: string;
     status: RestaurantStatus;
     /** Rank in the want-to-try list, 1 = next; null unless want_to_try. */
@@ -29,6 +44,7 @@ export type Restaurant = {
     derived_rating: number | null;
     dish_count: number;
     rated_count: number;
+    cover: RestaurantCover | null;
 };
 
 export type RestaurantDetail = Restaurant & { dishes: Dish[] };
@@ -38,6 +54,7 @@ export type RestaurantInput = Partial<{
     name: string;
     cuisine: string;
     location: string;
+    website: string;
     notes: string;
     status: RestaurantStatus;
     rating_override: number | null;

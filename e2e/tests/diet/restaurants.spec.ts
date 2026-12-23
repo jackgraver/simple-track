@@ -1,0 +1,83 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, test, waitForApi } from '../../fixtures';
+
+// /diet/restaurants. The website lookup is the real backend reading the fake upstream's /bistro.
+
+interface Row {
+  ID: number;
+  name: string;
+  website: string;
+  status: string;
+  cover: { version: string; fit: string } | null;
+}
+const list = async (api: { get: <T>(p: string) => Promise<T> }) => (await api.get<{ restaurants: Row[] }>('/diet/restaurants')).restaurants;
+const card = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(name) });
+const loaded = (img: Locator) => expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+
+test.describe('restaurants', { tag: ['@diet'] }, () => {
+  test('add from a website: fills the name, keeps a copy of the picked cover', async ({ page, api, upstream }) => {
+    await page.goto('/diet/restaurants?tab=want_to_try');
+    await page.getByRole('button', { name: 'Add restaurant' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Add restaurant' });
+    await dialog.getByLabel('Website').fill(`${upstream.url}/bistro`);
+    await expect(dialog.getByLabel('Name')).toHaveValue('Test Bistro');
+    await expect(dialog.getByRole('button', { name: 'Image 1' })).toHaveAttribute('aria-pressed', 'true');
+    await dialog.getByRole('button', { name: 'Image 2' }).click();
+    const saved = waitForApi(page, 'PUT /diet/restaurants/:id/cover');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await saved;
+    await expect(dialog).toBeHidden();
+
+    await loaded(card(page, 'Test Bistro').locator('img'));
+    expect(await list(api)).toMatchObject([{ name: 'Test Bistro', website: `${upstream.url}/bistro`, cover: { fit: 'cover' } }]);
+  });
+
+  test('edit: a picked cover replaces the old one, "No image" removes it', async ({ page, api, upstream }) => {
+    const { restaurant } = await api.post<{ restaurant: Row }>('/diet/restaurants', { name: 'Bistro', website: `${upstream.url}/bistro` });
+    await page.goto(`/diet/restaurants/${restaurant.ID}`);
+    const pick = async (name: string, call: string) => {
+      await page.getByRole('button', { name: 'Restaurant options' }).click();
+      await page.getByRole('menuitem', { name: 'Edit details' }).click();
+      await page.getByRole('button', { name, exact: true }).click();
+      const saved = waitForApi(page, call);
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await saved;
+      await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeHidden();
+    };
+    await pick('Image 2', 'PUT /diet/restaurants/:id/cover');
+    expect((await list(api))[0]?.cover).not.toBeNull();
+    await pick('No image', 'DELETE /diet/restaurants/:id/cover');
+    expect((await list(api))[0]?.cover).toBeNull();
+  });
+
+  test.describe('unreadable site', () => {
+    test.use({ allowedErrors: [/422/] });
+    test('a site that cannot be read still saves the restaurant', async ({ page, api, upstream }) => {
+      await page.goto('/diet/restaurants');
+      await page.getByRole('button', { name: 'Add restaurant' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Add restaurant' });
+      await dialog.getByLabel('Website').fill(`${upstream.url}/nothing-here`);
+      await expect(dialog.getByText("Couldn't read that website.")).toBeVisible();
+      await dialog.getByLabel('Name').fill('Quiet Place');
+      await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      expect(await list(api)).toMatchObject([{ name: 'Quiet Place', cover: null }]);
+    });
+  });
+
+  test('want to try: reorder and mark tried from the card menu', async ({ page, api }) => {
+    for (const name of ['Alpha', 'Beta']) await api.post('/diet/restaurants', { name });
+    await page.goto('/diet/restaurants?tab=want_to_try');
+    const choose = async (name: string, item: string, call: string) => {
+      await page.getByRole('button', { name: `Options for ${name}` }).click();
+      const saved = waitForApi(page, call);
+      await page.getByRole('menuitem', { name: item }).click();
+      await saved;
+    };
+    await choose('Beta', 'Move to top', 'PUT /diet/restaurants/want-to-try/order');
+    await expect(card(page, 'Beta')).toContainText('#1');
+    await choose('Beta', 'Mark tried', 'PATCH /diet/restaurants/:id');
+    await expect(card(page, 'Beta')).toHaveCount(0);
+    expect((await list(api)).map((r) => [r.name, r.status])).toEqual([['Alpha', 'want_to_try'], ['Beta', 'tried']]);
+  });
+});

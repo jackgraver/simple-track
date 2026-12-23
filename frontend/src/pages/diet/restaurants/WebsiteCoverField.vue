@@ -1,0 +1,61 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useSiteLookup } from "~/api/restaurants/queries";
+import { Field, Input, TilePicker, Skeleton } from "~/shared/ui";
+import RestaurantCover from "./RestaurantCover.vue";
+import { siteUrl } from "./domain/rating";
+
+const props = defineProps<{ cuisine?: string; hasCover?: boolean }>();
+const website = defineModel<string>("website", { required: true });
+/** The picked image's URL, "" for no image, or null to leave the cover as it is. */
+const cover = defineModel<string | null>("cover", { required: true });
+const emit = defineEmits<{ found: [name: string] }>();
+
+const SETTLE_MS = 500;
+const asked = ref(siteUrl(website.value));
+let timer: ReturnType<typeof setTimeout> | undefined;
+watch(website, (text) => {
+    clearTimeout(timer);
+    asked.value = "";
+    cover.value = null;
+    timer = setTimeout(() => (asked.value = siteUrl(text)), SETTLE_MS);
+});
+onBeforeUnmount(() => clearTimeout(timer));
+
+const { data: site, isFetching, isError } = useSiteLookup(asked);
+watch(
+    site,
+    (found) => {
+        if (!found) return;
+        if (!props.hasCover) cover.value = found.covers[0]?.url ?? null;
+        if (found.name) emit("found", found.name);
+    },
+    { immediate: true },
+);
+
+const options = computed(() => [
+    ...(site.value?.covers ?? []).map((c, i) => ({ ...c, value: c.url, label: `Image ${i + 1}` })),
+    { value: "", label: "No image", preview: undefined, fit: undefined, background: undefined },
+]);
+const hint = computed(() => {
+    if (isFetching.value) return "Looking for pictures…";
+    if (isError.value) return "Couldn't read that website. The link is still saved.";
+    if (site.value && !site.value.covers.length) return "No pictures found there. The link is still saved.";
+    return site.value ? undefined : "We'll look for a cover picture there.";
+});
+</script>
+
+<template>
+    <Field label="Website" :hint="hint">
+        <Input v-model="website" type="url" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="e.g. classclown.ca" />
+    </Field>
+    <div v-if="isFetching" class="grid grid-cols-4 gap-2 lg:grid-cols-5" aria-hidden="true">
+        <div v-for="n in 4" :key="n" class="aspect-square"><Skeleton shape="block" width="100%" height="100%" /></div>
+    </div>
+    <div v-else-if="site?.covers.length" class="flex flex-col gap-1.5">
+        <span class="text-xs font-medium text-fg-muted">Cover</span>
+        <TilePicker v-slot="{ option }" v-model="cover" :options label="Cover">
+            <RestaurantCover :src="option.preview" :fit="option.fit" :background="option.background" :cuisine />
+        </TilePicker>
+    </div>
+</template>

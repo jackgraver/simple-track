@@ -10,6 +10,7 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/optional"
+	"be-simpletracker/internal/core/diet/restaurants/site"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -29,6 +30,7 @@ type RestaurantInput struct {
 	Name           optional.Field[string]  `json:"name"`
 	Cuisine        optional.Field[string]  `json:"cuisine"`
 	Location       optional.Field[string]  `json:"location"`
+	Website        optional.Field[string]  `json:"website"`
 	Notes          optional.Field[string]  `json:"notes"`
 	Status         optional.Field[Status]  `json:"status"`
 	RatingOverride optional.Field[float64] `json:"rating_override"`
@@ -49,6 +51,7 @@ type Entry struct {
 	DerivedRating *float64 `json:"derived_rating"`
 	DishCount     int      `json:"dish_count"`
 	RatedCount    int      `json:"rated_count"`
+	Cover *CoverInfo `json:"cover"`
 }
 
 type Detail struct {
@@ -73,9 +76,13 @@ func List(ctx context.Context) ([]Entry, error) {
 	for _, d := range dishes {
 		byRestaurant[d.RestaurantID] = append(byRestaurant[d.RestaurantID], d)
 	}
+	covers, err := coverInfos(ctx)
+	if err != nil {
+		return nil, err
+	}
 	entries := make([]Entry, 0, len(rows))
 	for _, r := range rows {
-		entries = append(entries, entryOf(r, byRestaurant[r.ID]))
+		entries = append(entries, entryOf(r, byRestaurant[r.ID], covers[r.ID]))
 	}
 	slices.SortStableFunc(entries, compareEntries)
 	return entries, nil
@@ -114,14 +121,14 @@ func ratingKey(r *float64) float64 {
 	return *r
 }
 
-func entryOf(r Restaurant, dishes []Dish) Entry {
+func entryOf(r Restaurant, dishes []Dish, cover *CoverInfo) Entry {
 	var ratings []float64
 	for _, d := range dishes {
 		if d.Rating != nil {
 			ratings = append(ratings, *d.Rating)
 		}
 	}
-	e := Entry{Restaurant: r, DerivedRating: DerivedRating(ratings), DishCount: len(dishes), RatedCount: len(ratings)}
+	e := Entry{Restaurant: r, DerivedRating: DerivedRating(ratings), DishCount: len(dishes), RatedCount: len(ratings), Cover: cover}
 	e.Rating = e.DerivedRating
 	if r.RatingOverride != nil {
 		e.Rating = r.RatingOverride
@@ -143,7 +150,11 @@ func detailOf(ctx context.Context, r *Restaurant) (*Detail, error) {
 		Order("rating IS NULL, rating DESC, LOWER(name) ASC, id ASC").Find(&dishes).Error; err != nil {
 		return nil, err
 	}
-	return &Detail{Entry: entryOf(*r, dishes), Dishes: dishes}, nil
+	covers, err := coverInfos(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &Detail{Entry: entryOf(*r, dishes, covers[r.ID]), Dishes: dishes}, nil
 }
 
 func find(ctx context.Context, id uint) (*Restaurant, error) {
@@ -169,7 +180,7 @@ func Create(ctx context.Context, in RestaurantInput) (*Detail, error) {
 	if err := database.From(ctx).Omit(clause.Associations).Create(&r).Error; err != nil {
 		return nil, err
 	}
-	return &Detail{Entry: entryOf(r, nil), Dishes: []Dish{}}, nil
+	return &Detail{Entry: entryOf(r, nil, nil), Dishes: []Dish{}}, nil
 }
 
 func Update(ctx context.Context, id uint, in RestaurantInput) (*Detail, error) {
@@ -192,14 +203,17 @@ func Update(ctx context.Context, id uint, in RestaurantInput) (*Detail, error) {
 
 func save(ctx context.Context, r *Restaurant) error {
 	return database.From(ctx).Scopes(database.Owned(ctx)).Model(r).Omit(clause.Associations).
-		Select("Name", "Cuisine", "Location", "Notes", "Status", "Priority", "RatingOverride").Updates(r).Error
+		Select("Name", "Cuisine", "Location", "Website", "Notes", "Status", "Priority", "RatingOverride").Updates(r).Error
 }
 
-// Delete removes the restaurant and its dishes.
+// Delete removes the restaurant, its dishes and its cover.
 func Delete(ctx context.Context, id uint) error {
 	db := database.From(ctx)
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := database.Affected(tx.Scopes(database.Owned(ctx)).Delete(&Restaurant{}, id)); err != nil {
+			return err
+		}
+		if err := deleteCover(ctx, tx, id); err != nil {
 			return err
 		}
 		return tx.Scopes(database.Owned(ctx)).Where("restaurant_id = ?", id).Delete(&Dish{}).Error
@@ -220,6 +234,14 @@ func applyRestaurant(r *Restaurant, in RestaurantInput) error {
 	setText(&r.Cuisine, in.Cuisine)
 	setText(&r.Location, in.Location)
 	setText(&r.Notes, in.Notes)
+	setText(&r.Website, in.Website)
+	if in.Website.Set && r.Website != "" {
+		website, err := site.Normalize(r.Website)
+		if err != nil {
+			return apierr.Invalid("website must be a web address")
+		}
+		r.Website = website
+	}
 	if in.Status.Set {
 		if in.Status.Value == nil || !slices.Contains(Statuses, *in.Status.Value) {
 			return apierr.Invalid("status must be want_to_try or tried")

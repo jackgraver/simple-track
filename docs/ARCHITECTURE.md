@@ -243,6 +243,11 @@ repos:      database.From(ctx).Where(...)...        // never the global
 - Begin lazily on first `From(ctx)` so requests that never hit the DB don't hold a connection.
 - Never make external HTTP calls (media/food lookup) while holding the request transaction.
   Those endpoints fetch first, then write.
+- A URL a user types is only fetched through `diet/restaurants/site`: it checks the address each
+  connection resolves to (redirects included) against private networks, caps time, size and pixels,
+  and re-encodes images, so nothing from the site is stored or served as it came. Restaurant covers
+  live in Postgres (`restaurant_covers`, about 100 KB each) so they're in the backups; move to
+  object storage if photos ever number in the thousands.
 - Nested `db.Transaction(...)` inside a request becomes a savepoint; existing code keeps working.
 
 ### Ownership

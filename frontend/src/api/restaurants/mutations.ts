@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/vue-query";
 import { getApiErrorMessage } from "~/api/httpError";
 import { useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import { reorderSlots, upsertRow } from "./cache";
-import { addDish, createRestaurant, deleteDish, deleteRestaurant, reorderWantToTry, updateDish, updateRestaurant } from "./endpoints";
+import { addDish, createRestaurant, deleteDish, deleteRestaurant, reorderWantToTry, setCover, updateDish, updateRestaurant } from "./endpoints";
 import { restaurantKeys, restaurantMutationKeys } from "./keys";
 import type { Dish, DishInput, Restaurant, RestaurantDetail, RestaurantInput } from "./types";
 
@@ -28,6 +28,16 @@ export function useUpdateRestaurant() {
         reconcile: (detail, _v, qc) => storeDetail(qc, detail),
         invalidate: () => [restaurantKeys.list],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't save the restaurant"),
+    });
+}
+
+export function useSetCover() {
+    return useServerMutation<{ id: number; url: string | null }, RestaurantDetail>({
+        mutationKey: restaurantMutationKeys.cover,
+        mutationFn: ({ id, url }) => setCover(id, url),
+        reconcile: (detail, _v, qc) => storeDetail(qc, detail),
+        invalidate: () => [restaurantKeys.list],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't save the cover"),
     });
 }
 

@@ -4,24 +4,25 @@ import { useRoute, useRouter } from "vue-router";
 import { useReorderWantToTry, useUpdateRestaurant } from "~/api/restaurants/mutations";
 import { useRestaurants } from "~/api/restaurants/queries";
 import type { Restaurant, RestaurantStatus } from "~/api/restaurants/types";
-import { Plus, Utensils } from "lucide-vue-next";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, Ellipsis, Plus, Utensils } from "lucide-vue-next";
 import {
     Button,
     Card,
     EmptyState,
     ErrorState,
-    List,
-    ListRow,
+    IconButton,
+    Menu,
+    type MenuItem,
     Page,
-    ReorderList,
     SegmentedControl,
     SkeletonList,
+    Sortable,
+    SortableItem,
     useDelayedFlag,
     useIsDesktop,
 } from "~/shared/ui";
 import AddRestaurantDialog from "./AddRestaurantDialog.vue";
-import StarRating from "./StarRating.vue";
-import { halfStar, placeLine, ratingNumber, ratingSource } from "./domain/rating";
+import RestaurantCard from "./RestaurantCard.vue";
 
 const isDesktop = useIsDesktop();
 const { data, isPending, isError, error, refetch } = useRestaurants();
@@ -36,7 +37,6 @@ const tab = computed<RestaurantStatus>({
     set: (v) => void router.replace({ query: { ...route.query, tab: v === "tried" ? undefined : v } }),
 });
 const adding = ref(false);
-const openId = ref<number | null>(null);
 
 const tried = computed(() =>
     (data.value ?? [])
@@ -60,15 +60,29 @@ function move(from: number, to: number) {
     reorder.mutate(ids);
 }
 
-function markTried(r: Restaurant) {
-    update.mutate({ id: r.ID, payload: { status: "tried" } });
+// Dragging is pointer only, so the menu is the keyboard's way to reorder.
+function cardMenu(index: number): MenuItem[] {
+    const last = wantToTry.value.length - 1;
+    return [
+        { key: "tried", label: "Mark tried", icon: Check },
+        { key: "top", label: "Move to top", icon: ArrowUpToLine, disabled: index === 0 },
+        { key: "up", label: "Move up", icon: ArrowUp, disabled: index === 0 },
+        { key: "down", label: "Move down", icon: ArrowDown, disabled: index === last },
+        { key: "bottom", label: "Move to bottom", icon: ArrowDownToLine, disabled: index === last },
+    ];
 }
 
-const detailTo = (r: Restaurant) => `/diet/restaurants/${r.ID}`;
+function onCardMenu(key: string, r: Restaurant, index: number) {
+    if (key === "tried") return update.mutate({ id: r.ID, payload: { status: "tried" } });
+    const to = { top: 0, up: index - 1, down: index + 1, bottom: wantToTry.value.length - 1 }[key];
+    if (to !== undefined) move(index, to);
+}
+
+const GRID = "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 lg:gap-5";
 </script>
 
 <template>
-    <Page title="Restaurants" class="max-w-3xl pb-10">
+    <Page title="Restaurants" class="max-w-5xl pb-10">
         <template v-if="isDesktop" #actions>
             <Button variant="primary" @click="adding = true">
                 <template #icon-left><Plus class="size-4" /></template>
@@ -78,7 +92,7 @@ const detailTo = (r: Restaurant) => `/diet/restaurants/${r.ID}`;
 
         <SegmentedControl v-model="tab" :options="tabOptions" label="Show" />
 
-        <Card padding="none">
+        <Card v-if="isError || showSkeleton || (!isPending && !shown.length)" padding="none">
             <ErrorState v-if="isError" :error="error" title="Couldn't load restaurants" @retry="refetch()" />
             <SkeletonList v-else-if="showSkeleton" :rows="4" :leading="false" />
             <EmptyState
@@ -97,47 +111,23 @@ const detailTo = (r: Restaurant) => `/diet/restaurants/${r.ID}`;
             >
                 <template #action><Button variant="secondary" @click="adding = true">Add restaurant</Button></template>
             </EmptyState>
-            <List v-else-if="tab === 'tried'">
-                <ListRow v-for="r in tried" :key="r.ID" :to="detailTo(r)">
-                    {{ r.name }}
-                    <template v-if="placeLine(r)" #subtitle>{{ placeLine(r) }}</template>
-                    <template #trailing>
-                        <span class="flex flex-col items-end gap-0.5">
-                            <span v-if="r.rating != null" class="flex items-center gap-1.5">
-                                <StarRating readonly size="sm" :model-value="halfStar(r.rating)" :label="`Rated ${ratingNumber(r.rating)} of 5`" />
-                                <span class="text-sm text-fg tabular-nums">{{ ratingNumber(r.rating) }}</span>
-                            </span>
-                            <span class="text-xs text-fg-muted">{{ ratingSource(r) }}</span>
-                        </span>
-                    </template>
-                </ListRow>
-            </List>
-            <ReorderList
-                v-else
-                v-model:open="openId"
-                numbered
-                :items="wantToTry"
-                :item-key="(r) => r.ID"
-                :item-label="(r) => r.name"
-                :pending="(r) => update.isPending.value && update.variables.value?.id === r.ID"
-                @reorder="move"
-            >
-                <template #default="{ item: r }">{{ r.name }}</template>
-                <template #trailing="{ item: r }">
-                    <span class="truncate text-sm text-fg-muted max-lg:hidden">{{ placeLine(r) }}</span>
-                </template>
-                <template #panel="{ item: r }">
-                    <div class="flex flex-col gap-1 text-sm">
-                        <p v-if="placeLine(r)" class="m-0 text-fg-muted">{{ placeLine(r) }}</p>
-                        <p v-if="r.notes" class="m-0 whitespace-pre-line">{{ r.notes }}</p>
-                    </div>
-                </template>
-                <template #actions="{ item: r }">
-                    <Button variant="secondary" :to="detailTo(r)">Open</Button>
-                    <Button variant="secondary" @click="markTried(r)">Mark tried</Button>
-                </template>
-            </ReorderList>
         </Card>
+        <div v-else-if="tab === 'tried'" :class="GRID">
+            <RestaurantCard v-for="r in tried" :key="r.ID" :restaurant="r" />
+        </div>
+        <Sortable v-else @reorder="move">
+            <div :class="GRID">
+                <SortableItem v-for="(r, index) in wantToTry" v-slot="{ dragging }" :id="r.ID" :key="r.ID" :index variant="plain">
+                    <RestaurantCard :restaurant="r" :rank="index + 1" :lifted="dragging">
+                        <template #actions>
+                            <Menu :items="cardMenu(index)" @select="onCardMenu($event, r, index)">
+                                <IconButton :label="`Options for ${r.name}`" size="sm" variant="secondary"><Ellipsis /></IconButton>
+                            </Menu>
+                        </template>
+                    </RestaurantCard>
+                </SortableItem>
+            </div>
+        </Sortable>
 
         <Button v-if="!isDesktop" variant="primary" size="lg" block @click="adding = true">
             <template #icon-left><Plus class="size-4" /></template>

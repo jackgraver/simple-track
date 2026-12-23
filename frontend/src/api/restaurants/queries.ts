@@ -1,7 +1,7 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { STALE } from "~/api/queryClient";
-import { getRestaurant, listRestaurants } from "./endpoints";
+import { getRestaurant, listRestaurants, lookupSite } from "./endpoints";
 import { restaurantKeys } from "./keys";
 import type { Restaurant, RestaurantDetail } from "./types";
 
@@ -19,6 +19,17 @@ export const restaurantQueries = {
             staleTime: STALE.default,
         }),
 };
+
+/** What the website at `url` offers; "" doesn't ask. */
+export function useSiteLookup(url: MaybeRefOrGetter<string>) {
+    return useQuery({
+        queryKey: computed(() => restaurantKeys.site(toValue(url))),
+        queryFn: ({ signal }) => lookupSite(toValue(url), signal),
+        enabled: () => toValue(url) !== "",
+        staleTime: 10 * 60_000,
+        retry: false,
+    });
+}
 
 export function useRestaurants() {
     return useQuery(restaurantQueries.list());

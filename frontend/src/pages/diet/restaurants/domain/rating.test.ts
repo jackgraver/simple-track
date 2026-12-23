@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { halfStar, placeLine, ratingNumber, ratingSource } from "./rating";
+import { halfStar, placeLine, ratingNumber, ratingSource, siteLabel, siteUrl } from "./rating";
 
 describe("restaurant rating labels", () => {
     it("rounds stars to the nearest half", () => {
@@ -19,5 +19,17 @@ describe("restaurant rating labels", () => {
     it("joins cuisine and location", () => {
         expect(placeLine({ cuisine: "Thai", location: "" })).toBe("Thai");
         expect(placeLine({ cuisine: "Thai", location: "Downtown" })).toBe("Thai · Downtown");
+    });
+});
+
+describe("website links", () => {
+    it("looks up only what is already a web address", () => {
+        expect(siteUrl(" classclown.ca ")).toBe("classclown.ca");
+        expect(siteUrl("https://www.therealpizzaface.com/")).toBe("https://www.therealpizzaface.com/");
+        for (const partial of ["", "class", "classclown.", "https://", "class clown.ca", "javascript:alert(1)"]) expect(siteUrl(partial)).toBe("");
+    });
+
+    it("shows the bare host", () => {
+        expect(siteLabel("https://www.classclown.ca/menu")).toBe("classclown.ca");
     });
 });

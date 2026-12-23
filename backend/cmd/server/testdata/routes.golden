@@ -3,6 +3,7 @@ DELETE  /diet/meals/meal/logged                                      diet       
 DELETE  /diet/meals/planned                                          diet       diet.plans:write
 DELETE  /diet/meals/saved-meal/:id                                   diet       diet.plans:write
 DELETE  /diet/restaurants/:id                                        diet       owner
+DELETE  /diet/restaurants/:id/cover                                  diet       owner
 DELETE  /diet/restaurants/:id/dishes/:dishId                         diet       owner
 DELETE  /media/:id                                                   media      media:write
 DELETE  /media/catalog/:id                                           media      owner
@@ -50,6 +51,8 @@ GET     /diet/meals/saved-meal/all                                   diet       
 GET     /diet/plans/plan/all                                         diet       diet:read
 GET     /diet/restaurants                                            diet       owner
 GET     /diet/restaurants/:id                                        diet       owner
+GET     /diet/restaurants/:id/cover                                  diet       owner
+GET     /diet/restaurants/site                                       diet       owner
 GET     /media                                                       media      media:read
 GET     /media/:id                                                   media      media:read
 GET     /media/catalog                                               media      media:read
@@ -183,6 +186,7 @@ PUT     /diet/foods/:id                                              diet       
 PUT     /diet/meals/planned/:id                                      diet       diet.plans:write
 PUT     /diet/meals/saved-meal/:id                                   diet       diet.plans:write
 PUT     /diet/plans/plan/:id                                         diet       diet.plans:write
+PUT     /diet/restaurants/:id/cover                                  diet       owner
 PUT     /diet/restaurants/want-to-try/order                          diet       owner
 PUT     /media/planned/order                                         media      media:write
 PUT     /money/accounts/:id                                          finances   finances:write
