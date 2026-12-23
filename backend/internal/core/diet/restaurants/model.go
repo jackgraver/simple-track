@@ -41,6 +41,7 @@ type Dish struct {
 	RestaurantID uint     `json:"restaurant_id" gorm:"not null;index"`
 	Name         string   `json:"name" gorm:"not null"`
 	Rating       *float64 `json:"rating" gorm:"type:numeric(2,1)"`
+	Price        *float64 `json:"price" gorm:"type:numeric(8,2)"`
 	Notes        string   `json:"notes" gorm:"not null;default:''"`
 }
 

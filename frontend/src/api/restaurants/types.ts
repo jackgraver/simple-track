@@ -8,6 +8,7 @@ export type Dish = {
     name: string;
     /** 0.5–5 in half steps; null is unrated. */
     rating: number | null;
+    price: number | null;
     notes: string;
 };
 
@@ -63,5 +64,6 @@ export type RestaurantInput = Partial<{
 export type DishInput = Partial<{
     name: string;
     rating: number | null;
+    price: number | null;
     notes: string;
 }>;

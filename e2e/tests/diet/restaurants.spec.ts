@@ -65,16 +65,18 @@ test.describe('restaurants', { tag: ['@diet'] }, () => {
     });
   });
 
-  test('a new dish starts at 2.5 stars, and Back returns to the list', async ({ page, api }) => {
+  test('a new dish starts at 2.5 stars and keeps its price; Back returns to the list', async ({ page, api }) => {
     const { restaurant } = await api.post<{ restaurant: Row }>('/diet/restaurants', { name: 'Bistro' });
     await page.goto(`/diet/restaurants/${restaurant.ID}`);
     await page.getByLabel('Dish name').fill('Soup');
+    await page.getByLabel('Dish price').fill('9.5');
     const saved = waitForApi(page, 'POST /diet/restaurants/:id/dishes');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await saved;
     await expect(page.getByLabel('Dish name')).toHaveValue('');
-    const detail = await api.get<{ restaurant: { dishes: { name: string; rating: number }[] } }>(`/diet/restaurants/${restaurant.ID}`);
-    expect(detail.restaurant.dishes).toMatchObject([{ name: 'Soup', rating: 2.5 }]);
+    const detail = await api.get<{ restaurant: { dishes: { name: string; rating: number; price: number }[] } }>(`/diet/restaurants/${restaurant.ID}`);
+    expect(detail.restaurant.dishes).toMatchObject([{ name: 'Soup', rating: 2.5, price: 9.5 }]);
+    await expect(page.getByText('$9.50')).toBeVisible();
 
     await page.getByRole('button', { name: /^Back/ }).click();
     await expect(page).toHaveURL(/\/diet\/restaurants$/);

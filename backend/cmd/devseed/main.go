@@ -637,15 +637,16 @@ func seedMoney(tx *gorm.DB, owner uint) error {
 
 func seedRestaurants(tx *gorm.DB, own database.Owner) error {
 	rating := func(v float64) *float64 { return &v }
+	price := rating
 	priority := func(v int) *int { return &v }
 	places := []struct {
 		r      restaurants.Restaurant
 		dishes []restaurants.Dish
 	}{
 		{r: restaurants.Restaurant{Name: "Sushi Taro", Cuisine: "Japanese", Location: "Downtown", Status: restaurants.StatusTried},
-			dishes: []restaurants.Dish{{Name: "Salmon nigiri", Rating: rating(5)}, {Name: "Spicy tuna roll", Rating: rating(4.5)}, {Name: "Miso soup", Rating: rating(2.5)}}},
+			dishes: []restaurants.Dish{{Name: "Salmon nigiri", Rating: rating(5), Price: price(9.5)}, {Name: "Spicy tuna roll", Rating: rating(4.5), Price: price(14)}, {Name: "Miso soup", Rating: rating(2.5)}}},
 		{r: restaurants.Restaurant{Name: "Nonna's Kitchen", Cuisine: "Italian", Location: "Little Italy", Status: restaurants.StatusTried, Notes: "Book ahead on weekends"},
-			dishes: []restaurants.Dish{{Name: "Cacio e pepe", Rating: rating(4)}, {Name: "Tiramisu", Rating: rating(3.5), Notes: "A bit too sweet"}}},
+			dishes: []restaurants.Dish{{Name: "Cacio e pepe", Rating: rating(4), Price: price(24)}, {Name: "Tiramisu", Rating: rating(3.5), Notes: "A bit too sweet"}}},
 		{r: restaurants.Restaurant{Name: "Taqueria El Sol", Cuisine: "Mexican", Location: "Mission", Status: restaurants.StatusWantToTry, Priority: priority(1)}},
 		{r: restaurants.Restaurant{Name: "Pho Saigon", Cuisine: "Vietnamese", Status: restaurants.StatusWantToTry, Priority: priority(2)}},
 	}

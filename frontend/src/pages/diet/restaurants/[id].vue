@@ -32,6 +32,7 @@ import RestaurantCover from "./RestaurantCover.vue";
 import RatingRow from "./RatingRow.vue";
 import StarRating from "./StarRating.vue";
 import WebsiteCoverField from "./WebsiteCoverField.vue";
+import { parsePrice, priceLabel } from "./domain/price";
 import { placeLine, siteLabel } from "./domain/rating";
 
 const route = useRoute();
@@ -113,14 +114,18 @@ async function onMenu(key: string) {
 
 const newDish = ref("");
 const DEFAULT_DISH_RATING = 2.5;
+const newPrice = ref("");
+const newPriceValue = computed(() => parsePrice(newPrice.value));
 const newRating = ref<number | null>(DEFAULT_DISH_RATING);
 
 async function submitDish() {
     const name = newDish.value.trim();
-    if (!name) return;
+    const price = newPriceValue.value;
+    if (!name || price === undefined) return;
     try {
-        await addDish.mutateAsync({ restaurantId: id.value, payload: { name, rating: newRating.value } });
+        await addDish.mutateAsync({ restaurantId: id.value, payload: { name, price, rating: newRating.value } });
         newDish.value = "";
+        newPrice.value = "";
         newRating.value = DEFAULT_DISH_RATING;
     } catch {
         // Toasted by the mutation; the input keeps the dish.
@@ -128,17 +133,19 @@ async function submitDish() {
 }
 
 const editingDish = ref<number | null>(null);
-const dishForm = ref<{ name: string; rating: number | null; notes: string }>({ name: "", rating: null, notes: "" });
+const dishForm = ref<{ name: string; rating: number | null; price: string; notes: string }>({ name: "", rating: null, price: "", notes: "" });
+const dishPrice = computed(() => parsePrice(dishForm.value.price));
 
 function openDish(d: Dish) {
-    dishForm.value = { name: d.name, rating: d.rating, notes: d.notes };
+    dishForm.value = { name: d.name, rating: d.rating, price: d.price == null ? "" : String(d.price), notes: d.notes };
     editingDish.value = d.ID;
 }
 
 async function saveDish(d: Dish) {
-    if (!dishForm.value.name.trim()) return;
+    const price = dishPrice.value;
+    if (!dishForm.value.name.trim() || price === undefined) return;
     try {
-        await updateDish.mutateAsync({ restaurantId: id.value, dishId: d.ID, payload: { ...dishForm.value } });
+        await updateDish.mutateAsync({ restaurantId: id.value, dishId: d.ID, payload: { ...dishForm.value, price } });
         editingDish.value = null;
     } catch {
         // Toasted by the mutation.
@@ -212,7 +219,16 @@ async function removeDish(d: Dish) {
                         <Input v-model="newDish" class="flex-1" aria-label="Dish name" placeholder="Add a dish you had" autocomplete="off" enterkeyhint="done" />
                         <div class="flex items-center justify-between gap-3">
                             <StarRating v-model="newRating" size="md" label="New dish rating" />
-                            <Button type="submit" :disabled="!newDish.trim()" :loading="addDish.isPending.value">Add</Button>
+                            <Input
+                                v-model="newPrice"
+                                class="w-20 min-w-0"
+                                aria-label="Dish price"
+                                placeholder="$"
+                                inputmode="decimal"
+                                autocomplete="off"
+                                :aria-invalid="newPriceValue === undefined"
+                            />
+                            <Button type="submit" :disabled="!newDish.trim() || newPriceValue === undefined" :loading="addDish.isPending.value">Add</Button>
                         </div>
                     </form>
                     <SkeletonList v-if="dishesLoading && restaurant.dish_count > 0" :rows="Math.min(restaurant.dish_count, 4)" :leading="false" />
@@ -226,6 +242,9 @@ async function removeDish(d: Dish) {
                             <li v-if="editingDish === d.ID" class="flex flex-col gap-3 px-3 py-3 lg:px-4">
                                 <Field label="Dish"><Input v-model="dishForm.name" autocomplete="off" /></Field>
                                 <Field label="Rating"><StarRating v-model="dishForm.rating" size="md" :label="`${dishForm.name || 'Dish'} rating`" /></Field>
+                                <Field label="Price" :error="dishPrice === undefined ? 'Enter an amount like 14.50' : undefined">
+                                    <Input v-model="dishForm.price" placeholder="$" inputmode="decimal" autocomplete="off" />
+                                </Field>
                                 <Field label="Notes"><Textarea v-model="dishForm.notes" :rows="2" /></Field>
                                 <div class="flex flex-wrap justify-between gap-2">
                                     <Button variant="danger" :loading="deleteDish.isPending.value" @click="removeDish(d)">
@@ -242,6 +261,7 @@ async function removeDish(d: Dish) {
                                 {{ d.name }}
                                 <template v-if="d.notes" #subtitle>{{ d.notes }}</template>
                                 <template #trailing>
+                                    <span v-if="d.price != null" class="text-sm text-fg-muted tabular-nums">{{ priceLabel(d.price) }}</span>
                                     <StarRating v-if="d.rating != null" readonly size="sm" :model-value="d.rating" />
                                     <span v-else class="text-xs text-fg-muted">Not rated</span>
                                 </template>

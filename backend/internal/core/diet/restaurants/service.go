@@ -20,6 +20,7 @@ import (
 const (
 	maxNameLen  = 200
 	maxNotesLen = 4000
+	maxPrice    = 99_999
 )
 
 var ErrDuplicateDish = apierr.New(http.StatusConflict, "that dish is already on this restaurant")
@@ -36,10 +37,11 @@ type RestaurantInput struct {
 	RatingOverride optional.Field[float64] `json:"rating_override"`
 }
 
-// DishInput is the body of a dish create or edit; null clears rating.
+// DishInput is the body of a dish create or edit; null clears rating or price.
 type DishInput struct {
 	Name   optional.Field[string]  `json:"name"`
 	Rating optional.Field[float64] `json:"rating"`
+	Price  optional.Field[float64] `json:"price"`
 	Notes  optional.Field[string]  `json:"notes"`
 }
 
@@ -375,7 +377,7 @@ func UpdateDish(ctx context.Context, restaurantID, dishID uint, in DishInput) (*
 		}
 	}
 	if err := database.From(ctx).Scopes(database.Owned(ctx)).Model(d).Omit(clause.Associations).
-		Select("Name", "Rating", "Notes").Updates(d).Error; err != nil {
+		Select("Name", "Rating", "Price", "Notes").Updates(d).Error; err != nil {
 		return nil, nil, err
 	}
 	detail, err := detailOf(ctx, r)
@@ -436,6 +438,16 @@ func applyDish(d *Dish, in DishInput) error {
 	setText(&d.Notes, in.Notes)
 	if in.Rating.Set {
 		d.Rating = in.Rating.Value
+	}
+	if in.Price.Set {
+		d.Price = in.Price.Value
+	}
+	if d.Price != nil {
+		if *d.Price < 0 || *d.Price > maxPrice {
+			return apierr.Invalidf("price must be between 0 and %d", maxPrice)
+		}
+		cents := math.Round(*d.Price*100) / 100
+		d.Price = &cents
 	}
 	if len(d.Name) > maxNameLen {
 		return apierr.Invalidf("name is at most %d characters", maxNameLen)
