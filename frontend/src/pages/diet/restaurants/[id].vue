@@ -43,8 +43,6 @@ const showSkeleton = useDelayedFlag(isPending);
 const dishesLoading = useDelayedFlag(isPlaceholderData);
 const notFound = computed(() => isError.value && httpStatus(error.value) === 404);
 
-const listTo = computed(() => ({ name: "diet-restaurants", query: restaurant.value?.status === "want_to_try" ? { tab: "want_to_try" } : {} }));
-
 const update = useUpdateRestaurant();
 const setCover = useSetCover();
 const remove = useDeleteRestaurant();
@@ -106,7 +104,7 @@ async function onMenu(key: string) {
     if (!ok) return;
     try {
         await remove.mutateAsync(id.value);
-        void router.replace(listTo.value);
+        void router.replace({ name: "diet-restaurants" });
     } catch {
         // Toasted by the mutation.
     }
@@ -166,7 +164,7 @@ async function removeDish(d: Dish) {
     <Page :title="restaurant?.name ?? 'Restaurant'" borderless class="max-w-3xl pb-10">
         <template #heading="{ titleClass }">
             <!-- Below lg the page header already has a back button. -->
-            <IconButton label="Back to restaurants" size="sm" class="max-lg:hidden" @click="router.push(listTo)"><ArrowLeft /></IconButton>
+            <IconButton label="Back to restaurants" size="sm" class="max-lg:hidden" @click="router.push({ name: 'diet-restaurants' })"><ArrowLeft /></IconButton>
             <h1 :class="titleClass">{{ restaurant?.name ?? "Restaurant" }}</h1>
         </template>
         <template v-if="restaurant && placeLine(restaurant)" #meta>{{ placeLine(restaurant) }}</template>

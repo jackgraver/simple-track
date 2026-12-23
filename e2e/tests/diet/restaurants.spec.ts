@@ -115,6 +115,23 @@ test.describe('restaurants', { tag: ['@diet'] }, () => {
     expect((await read()).status).toBe('want_to_try');
   });
 
+  test('Back returns to the tab you left', async ({ page, api }) => {
+    await api.post('/diet/restaurants', { name: 'Bistro' });
+    await page.goto('/diet/restaurants');
+    const tab = (name: RegExp) => page.getByRole('button', { name });
+    await expect(tab(/^Tried/)).toHaveAttribute('aria-pressed', 'true');
+    await tab(/^Want to try/).click();
+    await card(page, 'Bistro').click();
+    await expect(page).toHaveURL(/\/restaurants\/\d+$/);
+    await page.getByRole('button', { name: /^Back/ }).click();
+    await expect(tab(/^Want to try/)).toHaveAttribute('aria-pressed', 'true');
+    await expect(card(page, 'Bistro')).toBeVisible();
+
+    await tab(/^Tried/).click();
+    await expect(tab(/^Tried/)).toHaveAttribute('aria-pressed', 'true');
+    await expect(card(page, 'Bistro')).toBeHidden();
+  });
+
   test('want to try: reorder and mark tried from the card menu', async ({ page, api }) => {
     for (const name of ['Alpha', 'Beta']) await api.post('/diet/restaurants', { name });
     await page.goto('/diet/restaurants?tab=want_to_try');

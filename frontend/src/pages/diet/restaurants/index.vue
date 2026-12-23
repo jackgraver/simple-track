@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { computed, ref, watch } from "vue";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useReorderWantToTry, useUpdateRestaurant } from "~/api/restaurants/mutations";
 import { useRestaurants } from "~/api/restaurants/queries";
 import type { Restaurant, RestaurantStatus } from "~/api/restaurants/types";
@@ -23,6 +23,7 @@ import {
 } from "~/shared/ui";
 import AddRestaurantDialog from "./AddRestaurantDialog.vue";
 import RestaurantCard from "./RestaurantCard.vue";
+import { loadTab, saveTab } from "./domain/lastTab";
 
 const isDesktop = useIsDesktop();
 const { data, isPending, isError, error, refetch } = useRestaurants();
@@ -33,9 +34,12 @@ const update = useUpdateRestaurant();
 const route = useRoute();
 const router = useRouter();
 const tab = computed<RestaurantStatus>({
-    get: () => (route.query.tab === "want_to_try" ? "want_to_try" : "tried"),
-    set: (v) => void router.replace({ query: { ...route.query, tab: v === "tried" ? undefined : v } }),
+    get: () => (route.query.tab === "want_to_try" || route.query.tab === "tried" ? route.query.tab : loadTab()),
+    set: (v) => void router.replace({ query: { ...route.query, tab: v } }),
 });
+watch(tab, saveTab, { immediate: true });
+// The time limit counts from leaving the list, not from picking the tab.
+onBeforeRouteLeave(() => saveTab(tab.value));
 const adding = ref(false);
 
 const tried = computed(() =>
