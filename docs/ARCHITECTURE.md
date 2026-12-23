@@ -441,6 +441,9 @@ steps) and finances. Other modules are still owner-only.
   fixed hosts, not for URLs a user typed.
 - Media lookup lists its providers per type in `lookup.NewService`, preferred first; the next one
   is asked when one fails. `LOOKUP_DISABLED=itunes,...` switches providers off.
+- USDA foods come from the live API (`diet/usda`), not an imported copy: our traffic is far below its
+  1000 requests an hour, and an import would put ~8,000 rows into the shared foods list. Consider an
+  import if search has to work offline or rank together with our own foods.
 - Moving a package doesn't move its URLs; the route snapshot catches any change.
 
 ### Rules for new code

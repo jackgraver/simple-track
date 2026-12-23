@@ -2,7 +2,11 @@ package diet
 
 import (
 	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/api/ratelimit"
 	"be-simpletracker/internal/core/auth"
+	"be-simpletracker/internal/core/diet/usda"
+	"be-simpletracker/internal/e2e/onreset"
+	"be-simpletracker/internal/env"
 	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
@@ -16,6 +20,8 @@ var (
 
 func Register(group *gin.RouterGroup) {
 	dayOffsetMiddleware := days.OffsetMiddleware()
+	usdaFoods := usda.NewService(usda.DefaultURL, env.OptionalString("USDA_API_KEY"))
+	onreset.Do(usdaFoods.Reset)
 	{
 		plans := group.Group("/plans")
 		{
@@ -37,6 +43,7 @@ func Register(group *gin.RouterGroup) {
 			foods.POST("", needsWrite, postFood)
 			foods.PUT("/:id", needsWrite, putFood)
 			foods.DELETE("/:id", needsWrite, deleteFood)
+			foods.GET("/usda", ratelimit.PerUser(1, 10), searchUSDAFoods(usdaFoods))
 		}
 		meals := group.Group("/meals")
 		{
