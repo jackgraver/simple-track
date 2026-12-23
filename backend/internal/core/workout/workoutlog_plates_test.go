@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
@@ -18,8 +19,8 @@ func TestExerciseSettings_weightsSetKeepAndClear(t *testing.T) {
 	ex := setsTestExercise(t, db, "EZ Curl")
 
 	got, err := workout.SaveExerciseSettings(ctx, ex.ID, workout.ExerciseSettingsInput{
-		BaseWeight: models.Some(float32(25)),
-		WeightStep: models.Some(float32(2.5)),
+		BaseWeight: optional.Some(float32(25)),
+		WeightStep: optional.Some(float32(2.5)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +41,7 @@ func TestExerciseSettings_weightsSetKeepAndClear(t *testing.T) {
 
 	// Null resets one weight to the default and keeps the rest.
 	got, err = workout.SaveExerciseSettings(ctx, ex.ID, workout.ExerciseSettingsInput{
-		WeightStep: models.Optional[float32]{Set: true},
+		WeightStep: optional.Field[float32]{Set: true},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +54,7 @@ func TestExerciseSettings_weightsSetKeepAndClear(t *testing.T) {
 	empty := []models.MachineSetting{}
 	if _, err := workout.SaveExerciseSettings(ctx, ex.ID, workout.ExerciseSettingsInput{
 		MachineSettings: &empty,
-		BaseWeight:      models.Optional[float32]{Set: true},
+		BaseWeight:      optional.Field[float32]{Set: true},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -69,9 +70,9 @@ func TestExerciseSettings_rejectsBadWeights(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	ex := setsTestExercise(t, db, "Squat")
 	for name, in := range map[string]workout.ExerciseSettingsInput{
-		"negative base": {BaseWeight: models.Some(float32(-5))},
-		"zero step":     {WeightStep: models.Some(float32(0))},
-		"negative step": {WeightStep: models.Some(float32(-2.5))},
+		"negative base": {BaseWeight: optional.Some(float32(-5))},
+		"zero step":     {WeightStep: optional.Some(float32(0))},
+		"negative step": {WeightStep: optional.Some(float32(-2.5))},
 	} {
 		var invalid *apierr.Error
 		if _, err := workout.SaveExerciseSettings(ctx, ex.ID, in); !errors.As(err, &invalid) {
@@ -108,13 +109,13 @@ func TestPlateSetup_logPatchAndClear(t *testing.T) {
 
 	// A new setup replaces it.
 	next := models.PlateSetup{Base: 45, Mode: models.PlateModePerSide, Plates: map[string]int{"45": 1, "5": 1}}
-	set, _, err = workout.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(40)}, workoutrepo.SetPatch{PlateSetup: models.Some(next)})
+	set, _, err = workout.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(40)}, workoutrepo.SetPatch{PlateSetup: optional.Some(next)})
 	if err != nil || set.PlateSetup == nil || set.PlateSetup.Plates["5"] != 1 || set.PlateSetup.Plates["2.5"] != 0 || set.Reps != 6 {
 		t.Fatalf("replace: %+v, %v", set, err)
 	}
 
 	// Null clears it.
-	set, _, err = workout.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(40)}, workoutrepo.SetPatch{PlateSetup: models.Optional[models.PlateSetup]{Set: true}})
+	set, _, err = workout.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(40)}, workoutrepo.SetPatch{PlateSetup: optional.Field[models.PlateSetup]{Set: true}})
 	if err != nil || set.PlateSetup != nil {
 		t.Fatalf("clear: %+v, %v", set.PlateSetup, err)
 	}
@@ -132,7 +133,7 @@ func TestPlateSetup_rejectedOnLogAndPatch(t *testing.T) {
 	if !errors.As(err, &invalid) {
 		t.Fatalf("log: want a validation error, got %v", err)
 	}
-	_, _, err = workout.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(41)}, workoutrepo.SetPatch{PlateSetup: models.Some(bad)})
+	_, _, err = workout.UpdateSet(ctx, workoutrepo.SetRef{ClientID: clientID(41)}, workoutrepo.SetPatch{PlateSetup: optional.Some(bad)})
 	if !errors.As(err, &invalid) {
 		t.Fatalf("patch: want a validation error, got %v", err)
 	}

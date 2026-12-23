@@ -3,6 +3,7 @@ import type { FeatureKey } from "~/composables/auth/features";
 import { dietQueries } from "~/api/diet/queries";
 import { mediaQueries } from "~/api/media/queries";
 import { moneyQueries } from "~/api/money/queries";
+import { restaurantQueries } from "~/api/restaurants/queries";
 import { trackingQueries } from "~/api/tracking/queries";
 import { ROLLING_YEAR_ACTIVITY, workoutQueries } from "~/api/workout/queries";
 import { offsetToDate } from "~/api/workout/dates";
@@ -125,6 +126,18 @@ export const appRoutes: RouteRecordRaw[] = [
                 name: "diet-water-presets",
                 component: () => import("~/pages/diet/water-presets/index.vue"),
                 meta: { breadcrumb: "Water presets", shareNeeds: "diet.plans", wide: false, fill: false },
+            },
+            {
+                path: "restaurants",
+                name: "diet-restaurants",
+                component: () => import("~/pages/diet/restaurants/index.vue"),
+                meta: { breadcrumb: "Restaurants", wide: false, fill: false, queries: () => [restaurantQueries.list()] },
+            },
+            {
+                path: "restaurants/:id(\\d+)",
+                name: "diet-restaurant",
+                component: () => import("~/pages/diet/restaurants/[id].vue"),
+                meta: { breadcrumb: "Restaurant", wide: false, fill: false, backTo: "diet-restaurants" },
             },
         ],
     },

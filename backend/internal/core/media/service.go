@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/core/media/mediatype"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
@@ -25,29 +26,29 @@ import (
 // CatalogInput holds the catalog fields of a create or an edit. Omitted fields are left
 // untouched on edit; explicit nulls clear nullable fields.
 type CatalogInput struct {
-	Type        Optional[mediatype.Type] `json:"type"`
-	Title       Optional[string]         `json:"title"`
-	Creator     Optional[string]         `json:"creator"`
-	ReleaseYear Optional[int]            `json:"release_year"`
-	Genres      Optional[string]         `json:"genres"`
-	CoverURL    Optional[string]         `json:"cover_url"`
-	Synopsis    Optional[string]         `json:"synopsis"`
-	Length      Optional[int]            `json:"length"`
-	Source      Optional[string]         `json:"source"`
-	ExternalID  Optional[string]         `json:"external_id"`
+	Type        optional.Field[mediatype.Type] `json:"type"`
+	Title       optional.Field[string]         `json:"title"`
+	Creator     optional.Field[string]         `json:"creator"`
+	ReleaseYear optional.Field[int]            `json:"release_year"`
+	Genres      optional.Field[string]         `json:"genres"`
+	CoverURL    optional.Field[string]         `json:"cover_url"`
+	Synopsis    optional.Field[string]         `json:"synopsis"`
+	Length      optional.Field[int]            `json:"length"`
+	Source      optional.Field[string]         `json:"source"`
+	ExternalID  optional.Field[string]         `json:"external_id"`
 }
 
 // PersonalInput holds the caller's own fields of a save.
 type PersonalInput struct {
-	Status        Optional[MediaStatus] `json:"status"`
-	Rating        Optional[float64]     `json:"rating"`
-	Review        Optional[string]      `json:"review"`
-	Favorite      Optional[bool]        `json:"favorite"`
-	Progress      Optional[int]         `json:"progress"`
-	StartedAt     Optional[string]      `json:"started_at"`  // YYYY-MM-DD
-	FinishedAt    Optional[string]      `json:"finished_at"` // YYYY-MM-DD
-	TimesConsumed Optional[int]         `json:"times_consumed"`
-	AnchorScore   Optional[int]         `json:"anchor_score"`
+	Status        optional.Field[MediaStatus] `json:"status"`
+	Rating        optional.Field[float64]     `json:"rating"`
+	Review        optional.Field[string]      `json:"review"`
+	Favorite      optional.Field[bool]        `json:"favorite"`
+	Progress      optional.Field[int]         `json:"progress"`
+	StartedAt     optional.Field[string]      `json:"started_at"`  // YYYY-MM-DD
+	FinishedAt    optional.Field[string]      `json:"finished_at"` // YYYY-MM-DD
+	TimesConsumed optional.Field[int]         `json:"times_consumed"`
+	AnchorScore   optional.Field[int]         `json:"anchor_score"`
 }
 
 // MediaInput is the body of POST /media: a catalog entry (found by source + external_id, else
@@ -697,7 +698,7 @@ func validatePersonal(save *UserMedia) error {
 	return nil
 }
 
-func setString(dst *string, o Optional[string]) {
+func setString(dst *string, o optional.Field[string]) {
 	if !o.Set {
 		return
 	}
@@ -707,13 +708,13 @@ func setString(dst *string, o Optional[string]) {
 	}
 }
 
-func setPtr[T any](dst **T, o Optional[T]) {
+func setPtr[T any](dst **T, o optional.Field[T]) {
 	if o.Set {
 		*dst = o.Value
 	}
 }
 
-func setDate(dst **time.Time, o Optional[string], field string) error {
+func setDate(dst **time.Time, o optional.Field[string], field string) error {
 	if !o.Set {
 		return nil
 	}

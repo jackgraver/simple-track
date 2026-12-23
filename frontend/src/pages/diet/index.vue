@@ -39,6 +39,7 @@ const dietNavLinks = computed<PageLink[]>(() => [
     ...(access.can("diet.plans") ? [{ name: "Plan meals", to: { name: "diet-edit-planned", query: { offset: String(dateOffset.value) } } }] : []),
     ...(access.isOwn ? [{ name: "Targets", to: { name: "diet-targets" } }] : []),
     { name: "Saved meals", to: { name: "diet-saved-meals" } },
+    { name: "Restaurants", to: { name: "diet-restaurants" } },
 ]);
 </script>
 

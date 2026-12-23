@@ -1,6 +1,7 @@
 package workoutrepo
 
 import (
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/database"
 	"context"
 	"time"
@@ -273,8 +274,8 @@ func DeleteExercise(ctx context.Context, id uint) error {
 // null one clears it.
 type SettingsPatch struct {
 	MachineSettings *[]models.MachineSetting
-	BaseWeight      models.Optional[float32]
-	WeightStep      models.Optional[float32]
+	BaseWeight      optional.Field[float32]
+	WeightStep      optional.Field[float32]
 }
 
 // SaveExerciseSettings applies patch to the caller's settings for an exercise and returns the

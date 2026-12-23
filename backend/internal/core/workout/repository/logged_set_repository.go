@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
@@ -258,7 +259,7 @@ type SetPatch struct {
 	// PairID "" stores NULL; a uuid moves the set into that pair. Validated by the caller.
 	PairID *string
 	// PlateSetup: Set with a nil Value clears it.
-	PlateSetup models.Optional[models.PlateSetup]
+	PlateSetup optional.Field[models.PlateSetup]
 }
 
 // UpdateSet applies patch to one set and returns it. gorm.ErrRecordNotFound if it doesn't exist.

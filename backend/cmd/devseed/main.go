@@ -19,6 +19,7 @@ import (
 	authm "be-simpletracker/internal/core/auth/models"
 	dietm "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/grocery"
+	"be-simpletracker/internal/core/diet/restaurants"
 	"be-simpletracker/internal/core/diet/water"
 	mediam "be-simpletracker/internal/core/media"
 	"be-simpletracker/internal/core/media/mediatype"
@@ -483,6 +484,9 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 	if err := tx.Create(&profile.UserProfile{Owner: own, HeightIn: 70, Age: 30, Sex: "male", ActivityLevel: "moderately_active"}).Error; err != nil {
 		return err
 	}
+	if err := seedRestaurants(tx, own); err != nil {
+		return err
+	}
 	done := today().Add(-time.Hour)
 	for _, it := range []grocery.GroceryItem{{Owner: own, Name: "Eggs"}, {Owner: own, Name: "Greek yogurt"}, {Owner: own, Name: "Bananas", CompletedAt: &done}} {
 		if err := tx.Create(&it).Error; err != nil {
@@ -629,6 +633,37 @@ func seedMoney(tx *gorm.DB, owner uint) error {
 	}
 	openYear, openRoom := today().Year(), 14000.0
 	return tx.Create(&moneym.ContributionRoom{Owner: own, ContributionTypeID: tfsa.ID, OpeningRoomYear: &openYear, OpeningRoom: &openRoom}).Error
+}
+
+func seedRestaurants(tx *gorm.DB, own database.Owner) error {
+	rating := func(v float64) *float64 { return &v }
+	price := rating
+	priority := func(v int) *int { return &v }
+	places := []struct {
+		r      restaurants.Restaurant
+		dishes []restaurants.Dish
+	}{
+		{r: restaurants.Restaurant{Name: "Sushi Taro", Cuisine: "Japanese", Location: "Downtown", Status: restaurants.StatusTried},
+			dishes: []restaurants.Dish{{Name: "Salmon nigiri", Rating: rating(5), Price: price(9.5)}, {Name: "Spicy tuna roll", Rating: rating(4.5), Price: price(14)}, {Name: "Miso soup", Rating: rating(2.5)}}},
+		{r: restaurants.Restaurant{Name: "Nonna's Kitchen", Cuisine: "Italian", Location: "Little Italy", Status: restaurants.StatusTried, Notes: "Book ahead on weekends"},
+			dishes: []restaurants.Dish{{Name: "Cacio e pepe", Rating: rating(4), Price: price(24)}, {Name: "Tiramisu", Rating: rating(3.5), Notes: "A bit too sweet"}}},
+		{r: restaurants.Restaurant{Name: "Taqueria El Sol", Cuisine: "Mexican", Location: "Mission", Status: restaurants.StatusWantToTry, Priority: priority(1)}},
+		{r: restaurants.Restaurant{Name: "Pho Saigon", Cuisine: "Vietnamese", Status: restaurants.StatusWantToTry, Priority: priority(2)}},
+	}
+	for _, p := range places {
+		r := p.r
+		r.Owner = own
+		if err := tx.Omit(clause.Associations).Create(&r).Error; err != nil {
+			return err
+		}
+		for _, d := range p.dishes {
+			d.Owner, d.RestaurantID = own, r.ID
+			if err := tx.Omit(clause.Associations).Create(&d).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // seedSharing adds two more accounts (password = username) to share with: alice shares a grocery

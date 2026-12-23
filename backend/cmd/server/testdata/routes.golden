@@ -2,6 +2,9 @@ DELETE  /diet/foods/:id                                              diet       
 DELETE  /diet/meals/meal/logged                                      diet       diet:write
 DELETE  /diet/meals/planned                                          diet       diet.plans:write
 DELETE  /diet/meals/saved-meal/:id                                   diet       diet.plans:write
+DELETE  /diet/restaurants/:id                                        diet       owner
+DELETE  /diet/restaurants/:id/cover                                  diet       owner
+DELETE  /diet/restaurants/:id/dishes/:dishId                         diet       owner
 DELETE  /media/:id                                                   media      media:write
 DELETE  /media/catalog/:id                                           media      owner
 DELETE  /media/comparisons/:id                                       media      media:write
@@ -46,6 +49,10 @@ GET     /diet/meals/meal/all                                         diet       
 GET     /diet/meals/saved-meal/:id                                   diet       diet:read
 GET     /diet/meals/saved-meal/all                                   diet       diet:read
 GET     /diet/plans/plan/all                                         diet       diet:read
+GET     /diet/restaurants                                            diet       owner
+GET     /diet/restaurants/:id                                        diet       owner
+GET     /diet/restaurants/:id/cover                                  diet       owner
+GET     /diet/restaurants/site                                       diet       owner
 GET     /media                                                       media      media:read
 GET     /media/:id                                                   media      media:read
 GET     /media/catalog                                               media      media:read
@@ -95,6 +102,8 @@ GET     /workout/logs/today                                          core       
 GET     /workout/plans/all                                           core       gym:read
 GET     /workout/programs                                            core       gym:read
 PATCH   /auth/me                                                     core       owner
+PATCH   /diet/restaurants/:id                                        diet       owner
+PATCH   /diet/restaurants/:id/dishes/:dishId                         diet       owner
 PATCH   /media/:id                                                   media      media:write
 PATCH   /media/catalog/:id                                           media      owner
 PATCH   /media/comparisons/:id                                       media      media:write
@@ -132,6 +141,8 @@ POST    /diet/meals/planned/reorder                                  diet       
 POST    /diet/meals/planned/skip                                     diet       diet:write
 POST    /diet/meals/quick-log                                        diet       diet:write
 POST    /diet/meals/saved-meal/new                                   diet       diet.plans:write
+POST    /diet/restaurants                                            diet       owner
+POST    /diet/restaurants/:id/dishes                                 diet       owner
 POST    /media                                                       media      media:write
 POST    /media/catalog/:id/save                                      media      media:write
 POST    /media/comparisons                                           media      media:write
@@ -175,6 +186,8 @@ PUT     /diet/foods/:id                                              diet       
 PUT     /diet/meals/planned/:id                                      diet       diet.plans:write
 PUT     /diet/meals/saved-meal/:id                                   diet       diet.plans:write
 PUT     /diet/plans/plan/:id                                         diet       diet.plans:write
+PUT     /diet/restaurants/:id/cover                                  diet       owner
+PUT     /diet/restaurants/want-to-try/order                          diet       owner
 PUT     /media/planned/order                                         media      media:write
 PUT     /money/accounts/:id                                          finances   finances:write
 PUT     /money/accounts/:id/balances                                 finances   finances:write

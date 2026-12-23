@@ -20,6 +20,7 @@ const routes = [
   '/diet/saved-meals',
   '/diet/targets',
   '/diet/water-presets',
+  '/diet/restaurants',
   '/grocery',
   '/finances',
   '/finances/rules',
