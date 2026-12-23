@@ -4,7 +4,7 @@ import { Plus, StretchHorizontal, X } from "lucide-vue-next";
 import { Button, Card, EmptyState, IconButton, Input, List, ListRow } from "~/shared/ui";
 import { addListItem } from "../domain/routine";
 
-const props = defineProps<{ items: string[]; label: string; disabled?: boolean }>();
+const props = defineProps<{ items: string[]; label: string; disabled?: boolean; readonly?: boolean }>();
 const emit = defineEmits<{ change: [items: string[]] }>();
 
 const draft = ref("");
@@ -36,9 +36,9 @@ const remove = (index: number) => emit("change", props.items.filter((_, i) => i 
             v-if="!items.length && !adding"
             :icon="StretchHorizontal"
             title="No moves yet"
-            description="Add the moves for this block, in the order you do them."
+            :description="readonly ? undefined : 'Add the moves for this block, in the order you do them.'"
         >
-            <template #action>
+            <template v-if="!readonly" #action>
                 <Button variant="secondary" :disabled="disabled" @click="startAdding">
                     <template #icon-left><Plus class="size-4" /></template>
                     Add move
@@ -48,13 +48,13 @@ const remove = (index: number) => emit("change", props.items.filter((_, i) => i 
         <List v-else>
             <ListRow v-for="(item, index) in items" :key="item">
                 {{ item }}
-                <template #end>
+                <template v-if="!readonly" #end>
                     <IconButton :label="`Remove ${item}`" size="sm" variant="danger" :disabled="disabled" @click="remove(index)">
                         <X />
                     </IconButton>
                 </template>
             </ListRow>
-            <li>
+            <li v-if="!readonly">
                 <form
                     ref="addRow"
                     class="flex min-h-touch items-center gap-3 px-3 py-2 lg:min-h-row lg:px-4"

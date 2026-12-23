@@ -14,6 +14,8 @@ type StepLog struct {
 	database.Owner
 	Date  time.Time `json:"date" gorm:"not null"`
 	Steps int       `json:"steps" gorm:"not null"`
+	// LoggedBy is who logged it for the owner; nil when the owner did. Set by a trigger.
+	LoggedBy *uint `json:"logged_by,omitempty" gorm:"<-:false"`
 }
 
 func (StepLog) TableName() string { return "step_logs" }

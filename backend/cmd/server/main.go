@@ -19,6 +19,7 @@ import (
 	media "be-simpletracker/internal/core/media"
 	money "be-simpletracker/internal/core/money"
 	"be-simpletracker/internal/core/progress"
+	"be-simpletracker/internal/core/share"
 	workout "be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/missed"
 	"be-simpletracker/internal/core/workout/profile"
@@ -159,5 +160,6 @@ func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 		module.Module{Prefix: "/money", Feature: features.Finances, Register: money.Register},
 		module.Module{Prefix: "/media", Feature: features.Media, Register: media.Register},
 		module.Module{Prefix: "/progress", Feature: features.Progress, Register: progress.Register},
+		module.Module{Prefix: "/sharing", Feature: features.Core, Register: share.Register},
 	)
 }

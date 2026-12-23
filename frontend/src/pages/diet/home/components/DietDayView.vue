@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { ErrorState, useIsDesktop } from "~/shared/ui";
+import { useShareAccess } from "~/composables/sharing/owners";
 import DayChecklist from "./DayChecklist.vue";
 import DayTotalsCard from "./DayTotalsCard.vue";
 import DietDaySwitcher from "./DietDaySwitcher.vue";
@@ -18,7 +19,8 @@ const { data, error, isPending, refetch } = query;
 
 const isDesktop = useIsDesktop();
 const { logMealTo, openQuickLog } = useDietLogActions(() => props.dateOffset);
-const showBar = computed(() => !error.value && !isPending.value);
+const access = useShareAccess();
+const showBar = computed(() => !error.value && !isPending.value && access.can("diet"));
 </script>
 
 <template>

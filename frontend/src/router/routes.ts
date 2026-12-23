@@ -9,6 +9,7 @@ import { ROLLING_YEAR_ACTIVITY, workoutQueries } from "~/api/workout/queries";
 import { offsetToDate } from "~/api/workout/dates";
 import { parseDietDayOffsetQuery } from "~/utils/dateUtil";
 import { addQuery } from "~/pages/media/add/addQuery";
+import type { RouteAccess, ShareModule } from "~/composables/sharing/selection";
 import type { RouteQueries } from "./prefetch";
 
 declare module "vue-router" {
@@ -41,6 +42,16 @@ declare module "vue-router" {
          * leaf record's own value is used: child routes do not inherit it.
          */
         queries?: RouteQueries;
+        /**
+         * The shared module whose data this page shows: it shows the person picked for that module
+         * (OwnerScope, docs/ARCHITECTURE.md "Owner in the SPA"). Child routes inherit it.
+         */
+        share?: ShareModule;
+        /**
+         * The page is only for changing data: on someone else's it needs write on this part, or can't be
+         * used at all ("own"). Without it AccessGate says so instead of showing the page.
+         */
+        shareNeeds?: RouteAccess;
     }
 }
 
@@ -81,6 +92,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/diet/index.vue"),
         meta: {
             breadcrumb: "Diet",
+            share: "diet",
             fill: true,
             queries: (to) => [dietQueries.day(parseDietDayOffsetQuery(to.query.offset))],
         },
@@ -89,13 +101,13 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "log",
                 name: "diet-log",
                 component: () => import("~/pages/diet/logmeal/logmeal.vue"),
-                meta: { breadcrumb: "Log meal", wide: true, fill: false, topBar: true },
+                meta: { breadcrumb: "Log meal", shareNeeds: "diet", wide: true, fill: false, topBar: true },
             },
             {
                 path: "edit-planned",
                 name: "diet-edit-planned",
                 component: () => import("~/pages/diet/edit-planned/index.vue"),
-                meta: { breadcrumb: "Plan meals", fill: true },
+                meta: { breadcrumb: "Plan meals", shareNeeds: "diet.plans", fill: true },
             },
             {
                 path: "saved-meals",
@@ -107,13 +119,13 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "targets",
                 name: "diet-targets",
                 component: () => import("~/pages/diet/targets/index.vue"),
-                meta: { breadcrumb: "Targets", wide: false, fill: false },
+                meta: { breadcrumb: "Targets", shareNeeds: "own", wide: false, fill: false },
             },
             {
                 path: "water-presets",
                 name: "diet-water-presets",
                 component: () => import("~/pages/diet/water-presets/index.vue"),
-                meta: { breadcrumb: "Water presets", wide: false, fill: false },
+                meta: { breadcrumb: "Water presets", shareNeeds: "diet.plans", wide: false, fill: false },
             },
             {
                 path: "restaurants",
@@ -141,6 +153,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/gym/index.vue"),
         meta: {
             breadcrumb: "Gym",
+            share: "gym",
             // The week strip and heatmap read programs + activity: start them with the day so they
             // don't land after first paint and push the Today card down.
             queries: (to) => [
@@ -174,6 +187,7 @@ export const appRoutes: RouteRecordRaw[] = [
                 component: () => import("~/pages/gym/logging/index.vue"),
                 meta: {
                     breadcrumb: "Logging",
+                    shareNeeds: "gym",
                     backTo: "gym",
                     topBar: true,
                 },
@@ -185,6 +199,7 @@ export const appRoutes: RouteRecordRaw[] = [
                     import("~/pages/gym/logging/exercise/[id].vue"),
                 meta: {
                     breadcrumb: "Exercise",
+                    shareNeeds: "gym",
                 },
             },
             {
@@ -192,7 +207,7 @@ export const appRoutes: RouteRecordRaw[] = [
                 name: "logging-cardio",
                 component: () =>
                     import("~/pages/gym/logging/exercise/[id].vue"),
-                meta: { breadcrumb: "Cardio" },
+                meta: { breadcrumb: "Cardio", shareNeeds: "gym" },
             },
             { path: "logging/cardio", redirect: { name: "logging" } },
             { path: "logging/mobility/:slot", redirect: { name: "logging" } },
@@ -207,13 +222,13 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "weight",
                 name: "gym-weight",
                 component: () => import("~/pages/gym/weight/index.vue"),
-                meta: { breadcrumb: "Weight" },
+                meta: { breadcrumb: "Weight", share: "tracking" },
             },
             {
                 path: "steps",
                 name: "gym-steps",
                 component: () => import("~/pages/gym/steps/index.vue"),
-                meta: { breadcrumb: "Steps" },
+                meta: { breadcrumb: "Steps", share: "tracking" },
             },
         ],
     },
@@ -223,6 +238,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/finances/index.vue"),
         meta: {
             breadcrumb: "Finances",
+            share: "finances",
             queries: () => [moneyQueries.accounts(false), moneyQueries.netWorth()],
         },
     },
@@ -230,13 +246,13 @@ export const appRoutes: RouteRecordRaw[] = [
         path: "/finances/accounts/:id(\\d+)",
         name: "finance-account",
         component: () => import("~/pages/finances/account.vue"),
-        meta: { breadcrumb: "Account" },
+        meta: { breadcrumb: "Account", share: "finances" },
     },
     {
         path: "/finances/rules",
         name: "finance-rules",
         component: () => import("~/pages/finances/rules.vue"),
-        meta: { breadcrumb: "Contribution room" },
+        meta: { breadcrumb: "Contribution room", share: "finances" },
     },
     {
         path: "/finances/config",
@@ -252,6 +268,7 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import("~/pages/media/index.vue"),
         meta: {
             breadcrumb: "Media",
+            share: "media",
             fill: "width",
             // Same default filters as the page, so the keys match.
             queries: () => [
@@ -276,13 +293,13 @@ export const appRoutes: RouteRecordRaw[] = [
         path: "/media/rank",
         name: "media-rank",
         component: () => import("~/pages/media/rank/index.vue"),
-        meta: { breadcrumb: "Rank" },
+        meta: { breadcrumb: "Rank", share: "media" },
     },
     {
         path: "/media/:id(\\d+)",
         name: "media-detail",
         component: () => import("~/pages/media/[id].vue"),
-        meta: { breadcrumb: "Media item" },
+        meta: { breadcrumb: "Media item", share: "media" },
     }]),
     {
         path: "/auth/signin",
@@ -307,6 +324,12 @@ export const appRoutes: RouteRecordRaw[] = [
         name: "settings-users",
         component: () => import("~/pages/settings/users/index.vue"),
         meta: { breadcrumb: "Users", admin: true },
+    },
+    {
+        path: "/settings/sharing",
+        name: "settings-sharing",
+        component: () => import("~/pages/settings/sharing/index.vue"),
+        meta: { breadcrumb: "Sharing" },
     },
     {
         path: "/settings/profile",

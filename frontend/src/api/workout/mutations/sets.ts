@@ -1,5 +1,6 @@
 import { type QueryClient, useMutationState, useQueryClient } from "@tanstack/vue-query";
 import { computed } from "vue";
+import { keepOwner } from "~/api/owner";
 import { isClientError } from "~/api/queryClient";
 import { useOptimisticMutation, usePendingIds } from "~/api/optimistic";
 import * as endpoints from "~/api/workout/endpoints";
@@ -225,14 +226,15 @@ export function useSaveExerciseNotes() {
     return useOptimisticMutation<SaveNotesVars, LoggedExercise>({
         mutationKey: workoutKeys.mutations.notes(),
         mutationFn: async (v) => {
+            const asOwner = keepOwner();
             const day = await endpoints.getWorkoutDay(v.date);
             const logged = findGroup(day, v.exercise_id, v.log_block_id)?.logged;
             if (!logged || !(logged.ID > 0)) throw new Error('Log a set before saving notes');
-            return endpoints.replaceLoggedExercise({
+            return asOwner(() => endpoints.replaceLoggedExercise({
                 ...logged,
                 notes: v.notes,
                 sets: logged.sets.map(({ client_id: _c, ...s }) => s),
-            });
+            }));
         },
         optimistic: (v) => [
             {

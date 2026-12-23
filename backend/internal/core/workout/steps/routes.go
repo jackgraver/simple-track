@@ -7,13 +7,16 @@ import (
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/core/auth"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 )
 
 func Register(group *gin.RouterGroup) {
-	group.GET("", getSteps)
-	group.POST("", postSteps)
+	needsRead, needsWrite := auth.Need(sharing.Tracking, sharing.Read), auth.Need(sharing.Tracking, sharing.Write)
+	group.GET("", needsRead, getSteps)
+	group.POST("", needsWrite, postSteps)
 }
 
 func getSteps(c *gin.Context) {

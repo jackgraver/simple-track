@@ -30,6 +30,7 @@ import (
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
 	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -98,6 +99,21 @@ func (h *Harness) NewUser(username string, admin bool) User {
 	return User{ID: row.ID, Username: username, IsAdmin: admin, token: tok}
 }
 
+// Share makes grants exactly what owner shares with grantee in module: no grants stops sharing it.
+func (h *Harness) Share(owner, grantee User, module sharing.Node, grants map[sharing.Node]sharing.Access) {
+	h.t.Helper()
+	if err := h.Owner.Exec(`DELETE FROM access_grants WHERE owner_id = ? AND grantee_id = ? AND node <@ ?`,
+		owner.ID, grantee.ID, module).Error; err != nil {
+		h.t.Fatal(err)
+	}
+	for node, access := range grants {
+		if err := h.Owner.Exec(`INSERT INTO access_grants (owner_id, grantee_id, node, access) VALUES (?, ?, ?, ?)`,
+			owner.ID, grantee.ID, node, access).Error; err != nil {
+			h.t.Fatal(err)
+		}
+	}
+}
+
 // Ctx returns a request-shaped context for u: a lazy transaction on the app pool with u as its
 // identity (app.user_id, app.is_admin) and as auth.CurrentUser, plus the function that ends it
 // (commit=true commits, false rolls back). Prefer Run.
@@ -164,6 +180,18 @@ type Response struct {
 // or []byte is sent as is).
 func (a *API) Do(u User, method, path string, body any) *Response {
 	a.t.Helper()
+	return a.DoHeader(u, method, path, body, nil)
+}
+
+// DoFor is Do about owner's data (X-Owner), as through a grant.
+func (a *API) DoFor(u, owner User, method, path string, body any) *Response {
+	a.t.Helper()
+	return a.DoHeader(u, method, path, body, http.Header{auth.OwnerHeader: {fmt.Sprint(owner.ID)}})
+}
+
+// DoHeader is Do with extra request headers.
+func (a *API) DoHeader(u User, method, path string, body any, header http.Header) *Response {
+	a.t.Helper()
 	var r io.Reader
 	switch b := body.(type) {
 	case nil:
@@ -181,6 +209,9 @@ func (a *API) Do(u User, method, path string, body any) *Response {
 	req := httptest.NewRequest(method, a.prefix+path, r)
 	if r != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range header {
+		req.Header[k] = v
 	}
 	if u.token != "" {
 		req.AddCookie(&http.Cookie{Name: auth.AuthTokenCookieName, Value: u.token})

@@ -37,6 +37,9 @@ import {
 } from "./useEditableMeal";
 import { useLogMealDraftStorage } from "./useLogMealDraftStorage";
 import { useLogMealSubmit } from "./useLogMealSubmit";
+import { useShareAccess } from "~/composables/sharing/owners";
+
+const access = useShareAccess();
 
 const {
     dayOffset,
@@ -383,7 +386,7 @@ const primaryAction = computed(() => {
                 <footer
                     class="sticky bottom-above-tabbar z-raised flex shrink-0 items-center gap-2 rounded-b-card border-t border-line bg-surface p-4 lg:static lg:justify-end"
                 >
-                    <Menu v-if="pageMode === PAGE_MODE.log" :items="logMenuItems" @select="submit(() => logMealToDay(true))">
+                    <Menu v-if="pageMode === PAGE_MODE.log && access.can('diet.plans')" :items="logMenuItems" @select="submit(() => logMealToDay(true))">
                         <IconButton label="More log options" variant="secondary" :disabled="submitting">
                             <MoreVertical class="size-5" />
                         </IconButton>

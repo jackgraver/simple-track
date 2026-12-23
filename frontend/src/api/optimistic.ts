@@ -30,6 +30,8 @@ import { computed, type Ref } from "vue";
 
 import { getApiErrorMessage, httpStatus, isUnauthorizedError, OFFLINE_MESSAGE } from "~/api/httpError";
 import { putOutbox, removeOutbox } from "~/api/outbox";
+import { keepOwner } from "~/api/owner";
+import { ownerOf } from "~/api/queryClient";
 import { toast } from "~/composables/toast/useToast";
 
 export type CachePatch<TVars, TCache = any> = {
@@ -217,6 +219,7 @@ function dropMutation(qc: QueryClient, ctx: OptimisticContext | undefined) {
 
 function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): OptimisticMutationReturn<TVars, TData> {
     const qc = opts.queryClient ?? useQueryClient();
+    const owner = ownerOf(qc);
     const mark = opts.onFailure === "mark";
 
     const meta: Meta = { handled: true, [FAILURE_META]: opts.onFailure ?? "rollback" };
@@ -238,12 +241,13 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
             mutationFn: async (vars, fnCtx: MutationFunctionContext) => {
                 // Don't queue a wait-for-server write behind paused optimistic ones in its scope.
                 if (!opts.optimistic && !onlineManager.isOnline()) throw new Error(OFFLINE_MESSAGE);
+                const asOwner = keepOwner();
                 const gate = gates.get(fnCtx);
                 if (gate) await gate;
-                return opts.mutationFn(vars);
+                return asOwner(() => opts.mutationFn(vars));
             },
             onMutate: async (vars, fnCtx) => {
-                if (opts.durable) putOutbox(opts.mutationKey, vars);
+                if (opts.durable) putOutbox(opts.mutationKey, vars, owner);
                 const ctx: OptimisticContext = { snapshots: [], settled: false };
                 // Synchronous, before any await, so scope order = call order.
                 if (opts.scope) ctx.release = enterScope(String(opts.scope(vars).id), fnCtx);
@@ -275,12 +279,12 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
                     if (mark) dropMutation(qc, ctx);
                     // The rollback restored the row the server no longer has.
                     for (const { patch } of ctx?.snapshots ?? []) void qc.invalidateQueries({ queryKey: patch.queryKey, exact: true });
-                    if (opts.durable) removeOutbox(opts.mutationKey, vars);
+                    if (opts.durable) removeOutbox(opts.mutationKey, vars, owner);
                     toast.push(opts.goneMessage(vars), "info");
                     return;
                 }
                 if (!mark && ctx) rollback(qc, ctx, vars);
-                if (opts.durable && !mark) removeOutbox(opts.mutationKey, vars);
+                if (opts.durable && !mark) removeOutbox(opts.mutationKey, vars, owner);
                 if (mark || opts.errorMessage === false) return;
                 const message = opts.errorMessage?.(err, vars) ?? getApiErrorMessage(err, "Couldn’t save");
                 if (opts.retryAction) {
@@ -293,7 +297,7 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
                 }
             },
             onSuccess: (data, vars, ctx) => {
-                if (opts.durable) removeOutbox(opts.mutationKey, vars);
+                if (opts.durable) removeOutbox(opts.mutationKey, vars, owner);
                 // With siblings pending, reconcile may only merge or skip; if the last writer then fails,
                 // its rollback must refetch.
                 for (const { patch } of ctx?.snapshots ?? []) {
@@ -345,7 +349,7 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
 
     function dismiss(vars: TVars) {
         dropFailed(vars);
-        if (opts.durable) removeOutbox(opts.mutationKey, vars);
+        if (opts.durable) removeOutbox(opts.mutationKey, vars, owner);
     }
 
     // The entry stays, so the retried call keeps its place in the outbox order.

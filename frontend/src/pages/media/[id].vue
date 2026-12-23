@@ -21,6 +21,7 @@ import {
     useUpdateMedia,
 } from "~/api/media/mutations";
 import { getApiErrorMessage } from "~/api/httpError";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { useDialog } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -58,7 +59,9 @@ const deleteMut = useDeleteMedia();
 const updateCatalogMut = useUpdateCatalogItem();
 
 // The catalog is shared: an entry is yours to edit only if you added it (or are an admin).
-const canEditCatalog = computed(() => itemQuery.data.value?.can_edit_catalog === true);
+const access = useShareAccess();
+const canWrite = computed(() => access.can("media"));
+const canEditCatalog = computed(() => canWrite.value && itemQuery.data.value?.can_edit_catalog === true);
 
 const isLoading = computed(() => itemQuery.data.value === undefined && !itemQuery.isError.value);
 const hasError = computed(() => itemQuery.isError.value && itemQuery.data.value === undefined);
@@ -231,7 +234,7 @@ function load() {
 }
 
 async function save() {
-    if (!form.title.trim() || isSaving.value) return;
+    if (!canWrite.value || !form.title.trim() || isSaving.value) return;
     try {
         const current = itemQuery.data.value;
         const changed = changedCatalogFields();
@@ -308,6 +311,8 @@ async function remove() {
             </template>
         </div>
         <form v-else class="grid grid-cols-1 gap-6 lg:grid-cols-[200px_1fr]" @submit.prevent="save">
+            <!-- Someone else's list you can only see: the fieldset turns every field off at once. -->
+            <fieldset class="contents" :disabled="!canWrite">
             <aside class="flex flex-col gap-3">
                 <div class="aspect-[2/3] w-full max-w-50 overflow-hidden rounded-card border border-line bg-surface-2">
                     <CoverImage :src="form.cover_url.trim()" :alt="form.title" eager>
@@ -406,7 +411,7 @@ async function remove() {
                     <Field label="Finished"><Input v-model="form.finished_at" type="date" /></Field>
                 </div>
 
-                <p v-if="!canEditCatalog" class="m-0 text-sm text-fg-muted">
+                <p v-if="canWrite && !canEditCatalog" class="m-0 text-sm text-fg-muted">
                     Title, details and cover are shared with everyone, and only the person who added this entry (or an admin) can change them.
                 </p>
 
@@ -414,7 +419,7 @@ async function remove() {
                     <Textarea v-model="form.synopsis" :rows="3" placeholder="What's it about?" :disabled="!canEditCatalog" />
                 </Field>
 
-                <div class="flex flex-col-reverse gap-2 lg:flex-row lg:justify-between">
+                <div v-if="canWrite" class="flex flex-col-reverse gap-2 lg:flex-row lg:justify-between">
                     <Button variant="danger" :loading="isDeleting" @click="remove">Remove from my list</Button>
                     <div class="flex flex-col gap-2 lg:flex-row">
                         <Button @click="leave">Back</Button>
@@ -424,6 +429,7 @@ async function remove() {
                     </div>
                 </div>
             </div>
+            </fieldset>
         </form>
     </Page>
 </template>

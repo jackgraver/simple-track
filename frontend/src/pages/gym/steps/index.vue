@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
+import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref } from "vue";
 import { useStepLogs } from "~/api/tracking/queries";
@@ -46,6 +48,9 @@ const stepChart = computed(() => {
     return buildTrackingBarChart(s.labels, s.values, "Steps");
 });
 const stepChartLabel = computed(() => trackingChartLabel("Steps per day", stepSeries.value));
+const access = useShareAccess();
+const canWrite = computed(() => access.can("tracking"));
+const switcherShown = useSwitcherShown();
 const handleSave = async () => {
     const n = Number.parseInt(stepsInput.value.replace(/\s/g, ""), 10);
     if (Number.isNaN(n) || n < 0) {
@@ -70,7 +75,8 @@ const handleSave = async () => {
 </script>
 <template>
     <Page title="Steps">
-        <Card>
+        <template v-if="switcherShown" #actions><ModuleOwnerSwitcher /></template>
+        <Card v-if="canWrite">
             <form class="flex flex-col gap-3" @submit.prevent="handleSave">
                 <Field label="Date">
                     <Input v-model="dateStr" type="date" />

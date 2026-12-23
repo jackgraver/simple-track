@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { test as base, expect, request as pwRequest, type Page } from '@playwright/test';
+import { test as base, expect, request as pwRequest, type BrowserContext, type Page } from '@playwright/test';
 import { Client } from 'pg';
 import { startUpstream, type Upstream } from '../infra/upstream';
 import { startBackend, type Backend } from '../infra/backend';
@@ -10,6 +10,9 @@ import { mapStack } from '../infra/sourcemap';
 import { appPgUrl, changedRows, cloneTemplate, dropDatabase, dumpData, maxIds, pgUrl, tablesWithId, type TableInfo } from '../infra/postgres';
 import { Api } from './api';
 import { E2E } from './e2e';
+import { Users } from './users';
+
+export type { User } from './users';
 
 export { expect };
 
@@ -52,6 +55,8 @@ interface Fixtures {
   api: Api;
   /** Direct Postgres access to this worker's DB. Narrow use only: see README principle 7. */
   db: Client;
+  /** More signed-in accounts, each with its own api and page: `await users.create('bob')`. */
+  users: Users;
   _isolate: void;
   _conventions: void;
 }
@@ -165,34 +170,7 @@ export const test = base.extend<Fixtures & Options, { stack: WorkerStack }>({
 
   context: async ({ context, stack, baseURL, authenticated, _isolate }, use) => {
     void _isolate; // ordering: the DB is reset before the browser exists
-    const cookies = [{ name: BACKEND_COOKIE, value: String(stack.backend.port), url: baseURL! }];
-    if (authenticated) cookies.push({ name: AUTH_COOKIE, value: process.env.E2E_AUTH_TOKEN!, url: baseURL! });
-    await context.addCookies(cookies);
-
-    // Hermetic: nothing leaves the front door. External stylesheets/fonts get an empty 200 so the
-    // page doesn't log load errors for them.
-    await context.route(
-      (url) => !url.href.startsWith(baseURL!) && url.protocol.startsWith('http'),
-      (route) =>
-        route.request().resourceType() === 'stylesheet'
-          ? route.fulfill({ status: 200, contentType: 'text/css', body: '' })
-          : route.abort('blockedbyclient'),
-    );
-
-    // Chrome cancels in-flight requests with ERR_NETWORK_CHANGED when any host interface changes
-    // (docker starting elsewhere), which blanks the page if a JS chunk is hit. Node isn't affected.
-    // /api stays on Chrome so the network-failure tests still see real failures.
-    await context.route(
-      (url) => url.href.startsWith(baseURL!) && !url.pathname.startsWith('/api/'),
-      async (route) => {
-        if (route.request().method() !== 'GET') return route.fallback();
-        try {
-          return await route.fulfill({ response: await route.fetch() });
-        } catch {
-          return route.fallback();
-        }
-      },
-    );
+    await prepareContext(context, stack, baseURL!, authenticated ? process.env.E2E_AUTH_TOKEN! : null);
     await use(context);
   },
 
@@ -200,19 +178,84 @@ export const test = base.extend<Fixtures & Options, { stack: WorkerStack }>({
     if (now) await page.clock.install({ time: now });
     const problems = watchConsole(page);
     await use(page);
-    const unexpected = problems.filter(
-      (p) =>
-        !allowedErrors.some((re) => re.test(p)) &&
-        !(e2e.expectServerErrors && /\b5\d\d\b/.test(p)) &&
-        !(e2e.expectNetworkErrors && /net::ERR_|Network Error|Failed to fetch/i.test(p)),
+    failOnBrowserErrors(problems, allowedErrors, e2e);
+  },
+
+  users: async (
+    {
+      browser, api, stack, baseURL, now, allowedErrors, e2e, _isolate,
+      contextOptions, viewport, isMobile, hasTouch, deviceScaleFactor, userAgent, locale, timezoneId, serviceWorkers,
+    },
+    use,
+  ) => {
+    void _isolate;
+    const watched: string[][] = [];
+    const users = new Users(
+      api,
+      stack.backend.url,
+      browser,
+      // The project's device and context options, as the `page` fixture's context gets them.
+      { ...contextOptions, viewport, isMobile, hasTouch, deviceScaleFactor, userAgent, locale, timezoneId, serviceWorkers, baseURL },
+      (context, token) => prepareContext(context, stack, baseURL!, token),
+      async (page) => {
+        if (now) await page.clock.install({ time: now });
+        watched.push(watchConsole(page));
+      },
     );
-    if (unexpected.length && test.info().status === 'passed') {
-      throw new Error(
-        `Unexpected browser errors (allow with test.use({ allowedErrors: [/.../] })):\n  ${unexpected.map(readableStack).join('\n  ')}`,
-      );
-    }
+    await use(users);
+    await users.dispose();
+    failOnBrowserErrors(watched.flat(), allowedErrors, e2e);
   },
 });
+
+/**
+ * Every context goes through the front door to this worker's backend, signed in with `authToken`
+ * (the dev bypass value or a real session), and is hermetic.
+ */
+async function prepareContext(context: BrowserContext, stack: WorkerStack, baseURL: string, authToken: string | null) {
+  const cookies = [{ name: BACKEND_COOKIE, value: String(stack.backend.port), url: baseURL }];
+  if (authToken) cookies.push({ name: AUTH_COOKIE, value: authToken, url: baseURL });
+  await context.addCookies(cookies);
+
+  // Hermetic: nothing leaves the front door. External stylesheets/fonts get an empty 200 so the
+  // page doesn't log load errors for them.
+  await context.route(
+    (url) => !url.href.startsWith(baseURL) && url.protocol.startsWith('http'),
+    (route) =>
+      route.request().resourceType() === 'stylesheet'
+        ? route.fulfill({ status: 200, contentType: 'text/css', body: '' })
+        : route.abort('blockedbyclient'),
+  );
+
+  // Chrome cancels in-flight requests with ERR_NETWORK_CHANGED when any host interface changes
+  // (docker starting elsewhere), which blanks the page if a JS chunk is hit. Node isn't affected.
+  // /api stays on Chrome so the network-failure tests still see real failures.
+  await context.route(
+    (url) => url.href.startsWith(baseURL) && !url.pathname.startsWith('/api/'),
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      try {
+        return await route.fulfill({ response: await route.fetch() });
+      } catch {
+        return route.fallback();
+      }
+    },
+  );
+}
+
+function failOnBrowserErrors(problems: string[], allowedErrors: RegExp[], e2e: E2E) {
+  const unexpected = problems.filter(
+    (p) =>
+      !allowedErrors.some((re) => re.test(p)) &&
+      !(e2e.expectServerErrors && /\b5\d\d\b/.test(p)) &&
+      !(e2e.expectNetworkErrors && /net::ERR_|Network Error|Failed to fetch/i.test(p)),
+  );
+  if (unexpected.length && test.info().status === 'passed') {
+    throw new Error(
+      `Unexpected browser errors (allow with test.use({ allowedErrors: [/.../] })):\n  ${unexpected.map(readableStack).join('\n  ')}`,
+    );
+  }
+}
 
 /** Console errors, uncaught page errors and 5xx responses seen by the page. */
 function watchConsole(page: Page): string[] {

@@ -15,7 +15,7 @@ const (
 
 var Statuses = []Status{StatusWantToTry, StatusTried}
 
-// Restaurant is owned (migration 0042): each user keeps their own list.
+// Restaurant is owned (migration 0051): each user keeps their own list.
 type Restaurant struct {
 	gorm.Model
 	database.Owner

@@ -24,9 +24,13 @@ const userId = ref<number | null>(null);
 /** The signed-in user's ID, or null until /auth/me (or login) has told us. Reactive. */
 export const currentUserId = readonly(userId);
 
-/** `st:u:<id>:<name>`, or null while no user is known so callers read and write nothing. */
-export function userKey(name: string): string | null {
-    return userId.value === null ? null : `${USER_PREFIX}${userId.value}:${name}`;
+/**
+ * `st:u:<id>:<name>`, or null while no user is known so callers read and write nothing. `owner`: whose
+ * data a draft is about when it's someone else's (OwnerScope), so it is never restored into yours.
+ */
+export function userKey(name: string, owner: number | null = null): string | null {
+    if (userId.value === null) return null;
+    return `${USER_PREFIX}${userId.value}:${owner === null ? "" : `owner:${owner}:`}${name}`;
 }
 
 function stores(): Storage[] {

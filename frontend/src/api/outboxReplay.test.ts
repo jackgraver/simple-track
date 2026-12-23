@@ -59,7 +59,7 @@ describe("replayOutbox", () => {
         putOutbox(KEY, { client_id: "b", name: "B" });
         putOutbox(KEY, { client_id: "a", name: "A" });
         putOutbox(KEY, { client_id: "c", name: "C" });
-        await replayOutbox(1, qc, instantiate);
+        await replayOutbox(1, () => qc, instantiate);
         await flush();
         expect(sent).toEqual(["b", "a", "c"]);
         expect(await listOutbox(1)).toEqual([]);
@@ -70,7 +70,7 @@ describe("replayOutbox", () => {
         putOutbox(KEY, { client_id: "a", name: "A" });
         setUserStorageOwner(2);
         putOutbox(KEY, { client_id: "z", name: "Z" });
-        await replayOutbox(2, qc, instantiate);
+        await replayOutbox(2, () => qc, instantiate);
         await flush();
         expect(sent).toEqual(["z"]);
         expect((await listOutbox(1)).map((e) => e.vars.client_id)).toEqual(["a"]);
@@ -79,7 +79,7 @@ describe("replayOutbox", () => {
     it("keeps entries whose hook isn't registered, silently", async () => {
         putOutbox(["replay", "unknown"], { client_id: "x", name: "X" });
         putOutbox(KEY, { client_id: "a", name: "A" });
-        await replayOutbox(1, qc, instantiate);
+        await replayOutbox(1, () => qc, instantiate);
         await flush();
         expect(sent).toEqual(["a"]);
         expect((await listOutbox(1)).map((e) => e.vars.client_id)).toEqual(["x"]);
@@ -100,7 +100,7 @@ describe("replayOutbox", () => {
         });
         store.put({ ...all[0], appVersion: "0" });
         await new Promise((r) => setTimeout(r, 20));
-        await replayOutbox(1, qc, instantiate);
+        await replayOutbox(1, () => qc, instantiate);
         await flush();
         expect(sent).toEqual([]);
         expect(await listOutbox(1)).toEqual([]);
@@ -114,7 +114,7 @@ describe("replayOutbox", () => {
         await flush();
         expect(sent).toEqual(["a"]);
         putOutbox(KEY, { client_id: "b", name: "B" });
-        await replayOutbox(1, qc, instantiate);
+        await replayOutbox(1, () => qc, instantiate);
         await flush();
         expect(sent).toEqual(["a", "b"]);
     });
@@ -133,7 +133,7 @@ describe("replayOutbox", () => {
         )!;
         fail.mutate({ client_id: "a", name: "A" });
         await flush();
-        await replayOutbox(1, qc, instantiate);
+        await replayOutbox(1, () => qc, instantiate);
         await flush();
         expect(sent).toEqual([]);
         expect(failing).toHaveBeenCalledTimes(1);

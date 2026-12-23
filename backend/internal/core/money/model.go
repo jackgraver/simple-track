@@ -76,6 +76,8 @@ type AccountBalance struct {
 	AccountID uint      `json:"account_id" gorm:"not null;uniqueIndex:idx_account_balance_day,priority:1"`
 	Date      time.Time `json:"date" gorm:"not null;uniqueIndex:idx_account_balance_day,priority:2"`
 	Balance   float64   `json:"balance" gorm:"type:numeric(14,2);not null"`
+	// LoggedBy is who last set this day's balance for the owner; nil when the owner did. Set by a trigger.
+	LoggedBy *uint `json:"logged_by,omitempty" gorm:"<-:false"`
 }
 
 func (AccountBalance) TableName() string { return "account_balances" }
@@ -101,6 +103,8 @@ type AccountTransaction struct {
 	Amount    float64         `json:"amount" gorm:"type:numeric(14,2);not null"`
 	Date      time.Time       `json:"date" gorm:"not null;index"`
 	Note      string          `json:"note" gorm:"not null;default:''"`
+	// LoggedBy is who logged it for the owner; nil when the owner did. Set by a trigger.
+	LoggedBy *uint `json:"logged_by,omitempty" gorm:"<-:false"`
 }
 
 func (AccountTransaction) TableName() string { return "investment_deposits" }

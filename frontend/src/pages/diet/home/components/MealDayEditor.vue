@@ -4,10 +4,15 @@ import type { Meal } from "~/api/diet/types";
 import { dayRef, useLogEditedOnDay, useUpdateLoggedOnDay, useUpdatePlannedMealAt } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { Button, NumberField } from "~/shared/ui";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
 import { macroLine, mealMacros } from "../domain/dietDay";
 import { type ChecklistRow, kcalAfter } from "../domain/dietToday";
 import { displayQty, displayStep, draftMeal, isChanged, withDisplayQty } from "../domain/mealDraft";
+
+const access = useShareAccess();
+const canLog = computed(() => access.can("diet"));
+const canPlan = computed(() => access.can("diet.plans"));
 
 const props = defineProps<{
     row: ChecklistRow;
@@ -75,7 +80,7 @@ async function save() {
                     :step-snapping="false"
                     :min="0"
                     :unit="it.food?.serving_type"
-                    :disabled="busy"
+                    :disabled="busy || !canLog"
                     @update:model-value="setQty(i, $event)"
                 />
                 </li>
@@ -85,13 +90,13 @@ async function save() {
             <span>{{ summary }}</span>
             <span v-if="after">{{ after }}</span>
         </p>
-        <div class="flex flex-wrap items-center gap-2">
+        <div v-if="canLog" class="flex flex-wrap items-center gap-2">
             <template v-if="!row.logged">
                 <Button size="sm" class="min-w-24" :loading="logEdited.isPending.value" :disabled="busy || empty" @click="logWithChanges">
                     {{ changed ? "Log with changes" : "Log" }}
                 </Button>
                 <Button
-                    v-if="changed"
+                    v-if="changed && canPlan"
                     size="sm"
                     :loading="updatePlanned.isPending.value"
                     :disabled="busy || empty"
@@ -104,7 +109,7 @@ async function save() {
                 <Button size="sm" class="min-w-24" :loading="updateLogged.isPending.value" :disabled="busy || saving || !changed || empty" @click="save">
                     Save
                 </Button>
-                <Button v-if="row.kind === 'unplanned'" size="sm" variant="ghost" :disabled="busy || saving" @click="emit('saveAsMeal')">
+                <Button v-if="row.kind === 'unplanned' && canPlan" size="sm" variant="ghost" :disabled="busy || saving" @click="emit('saveAsMeal')">
                     Save as meal
                 </Button>
             </template>

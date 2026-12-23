@@ -8,6 +8,7 @@ import type {
     LoggedSetWithStatus,
 } from "../../store/useWorkoutStore";
 import { toast } from "~/composables/toast/useToast";
+import { useOwnerScope } from "~/composables/sharing/owners";
 import { userKey } from "~/utils/userStorage";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
@@ -304,10 +305,12 @@ export function useExerciseLoggingSession(options: {
         };
     };
 
+    const { owner } = useOwnerScope();
     const draftStorageKey = computed(
         () =>
             userKey(
                 `gym-draft:v3:date:${date.value}:exercise:${exerciseIdentity.value}:block:${logBlockId() ?? ""}`,
+                owner,
             ) ?? "",
     );
 

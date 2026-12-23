@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronsUpDown, KeyRound, LogOut, Monitor, Moon, Sun, UserRound, UsersRound } from "lucide-vue-next";
+import { ChevronsUpDown, KeyRound, LogOut, Monitor, Moon, Share2, Sun, UserRound, UsersRound } from "lucide-vue-next";
 import { computed, onScopeDispose, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { profileColor } from "~/composables/auth/session";
@@ -30,7 +30,7 @@ watch(panel.open, (v) => {
 });
 
 const onProfilePage = computed(() =>
-    ["settings-profile", "settings-account", "settings-users"].includes(String(route.name)),
+    ["settings-profile", "settings-account", "settings-sharing", "settings-users"].includes(String(route.name)),
 );
 const themeOptions: { label: string; value: ThemeMode; icon: typeof Sun }[] = [
     { label: "Light", value: "light", icon: Sun },
@@ -85,6 +85,7 @@ function report(confirmed: boolean) {
         <MenuSeparator v-if="username" />
         <MenuAction :icon="UserRound" :to="{ name: 'settings-profile' }">Body profile</MenuAction>
         <MenuAction :icon="KeyRound" :to="{ name: 'settings-account' }">Account</MenuAction>
+        <MenuAction :icon="Share2" :to="{ name: 'settings-sharing' }">Sharing</MenuAction>
         <MenuAction v-if="isAdmin" :icon="UsersRound" :to="{ name: 'settings-users' }">Users</MenuAction>
         <MenuSeparator />
         <MenuLabel>Theme</MenuLabel>
