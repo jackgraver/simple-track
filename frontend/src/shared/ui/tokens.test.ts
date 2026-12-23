@@ -15,6 +15,7 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
     ...["canvas", "surface", "surface-2", "surface-3"].map((bg): [string, string, number] => ["fg", bg, 4.5]),
     ...["canvas", "surface", "surface-2"].map((bg): [string, string, number] => ["fg-muted", bg, 4.5]),
     ["fg-subtle", "surface", 3],
+    ...["saturated", "trans", "mono", "poly", "unspecified"].map((k): [string, string, number] => [`fat-${k}`, "surface-3", 3]),
     ["on-primary", "primary", 4.5],
     ["fg-inverse", "fg", 4.5],
     ...TONES.flatMap((t) => ["canvas", "surface", "surface-2"].map((bg): [string, string, number] => [t, `${t}-soft/${bg}`, 4.5])),

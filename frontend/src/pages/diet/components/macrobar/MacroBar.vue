@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { ChevronDown } from "lucide-vue-next";
+import type { FatPart } from "~/utils/fatBreakdown";
+import FatPeek from "../fat/FatPeek.vue";
+import FatSegments from "../fat/FatSegments.vue";
 import { useMacroBarAnimation } from "./useMacroBarAnimation";
 import {
     calcWidth,
@@ -20,6 +24,7 @@ const props = defineProps<{
     indicateOverflow?: boolean;
     /** Appended after "total / planned" text (e.g. water unit label). */
     valueSuffix?: string;
+    split?: FatPart[] | null;
 }>();
 
 const { displayTotal } = useMacroBarAnimation(() => props.total ?? 0);
@@ -48,7 +53,7 @@ const width = computed(() => calcWidth(displayTotal.value, props.planned));
             </span>
         </div>
         <div
-            class="text-base font-semibold whitespace-nowrap text-fg tabular-nums"
+            class="flex items-center gap-0.5 text-base font-semibold whitespace-nowrap text-fg tabular-nums"
             :class="
                 determineOverflow(
                     Math.round(displayTotal),
@@ -57,26 +62,26 @@ const width = computed(() => calcWidth(displayTotal.value, props.planned));
                 )
             "
         >
-            {{
-                formatInt(displayTotal) +
-                " / " +
-                formatInt(props.planned) +
-                (valueSuffix ?? "")
-            }}
+            <span>{{ formatInt(displayTotal) + " / " + formatInt(props.planned) + (valueSuffix ?? "") }}</span>
+            <ChevronDown v-if="split" aria-hidden="true" class="size-4 shrink-0 text-fg-muted lg:hidden" />
         </div>
-        <div
-            class="h-1.5 overflow-hidden rounded-full bg-surface-3"
-            role="progressbar"
-            :aria-label="typeLabels[type]"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            :aria-valuenow="Math.round(width)"
-        >
+        <FatPeek v-slot="{ open }" :split="split ?? null">
             <div
-                class="h-full rounded-full"
-                :class="macroFillClass[type]"
-                :style="{ width: `${width}%` }"
-            ></div>
-        </div>
+                class="h-1.5 overflow-hidden rounded-full bg-surface-3"
+                role="progressbar"
+                :aria-label="typeLabels[type]"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                :aria-valuenow="Math.round(width)"
+            >
+                <div
+                    class="h-full overflow-hidden rounded-full"
+                    :class="macroFillClass[type]"
+                    :style="{ width: `${width}%` }"
+                >
+                    <FatSegments v-if="split" :split="split" class="transition-opacity duration-150" :class="open ? 'opacity-100' : 'opacity-0'" />
+                </div>
+            </div>
+        </FatPeek>
     </div>
 </template>

@@ -1,6 +1,8 @@
 package diet_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -69,4 +71,49 @@ func TestPostFood_duplicateNameIs409(t *testing.T) {
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "already exists") {
 		t.Fatalf("duplicate: want 409, got %d %s", w.Code, w.Body.String())
 	}
+}
+
+func TestFood_fatBreakdown(t *testing.T) {
+	r := dietRouter(t)
+	type body struct {
+		Food struct {
+			ID           uint     `json:"ID"`
+			SaturatedFat *float32 `json:"saturated_fat"`
+			TransFat     *float32 `json:"trans_fat"`
+			MonoFat      *float32 `json:"mono_fat"`
+		} `json:"food"`
+	}
+	decode := func(w *httptest.ResponseRecorder, want int) (b body) {
+		t.Helper()
+		if w.Code != want {
+			t.Fatalf("want %d, got %d %s", want, w.Code, w.Body.String())
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	made := decode(send(r, http.MethodPost, "/foods",
+		`{"name": "Butter", "fat": 11, "saturated_fat": 7, "trans_fat": 0}`), http.StatusCreated).Food
+	if made.SaturatedFat == nil || *made.SaturatedFat != 7 || made.TransFat == nil || *made.TransFat != 0 || made.MonoFat != nil {
+		t.Fatalf("created %+v: want saturated 7, trans 0, mono unknown", made)
+	}
+
+	path := fmt.Sprintf("/foods/%d", made.ID)
+	edited := decode(send(r, http.MethodPut, path,
+		`{"name": "Butter", "fat": 11, "saturated_fat": null, "trans_fat": 0, "mono_fat": 3}`), http.StatusOK).Food
+	if edited.SaturatedFat != nil || edited.TransFat == nil || *edited.TransFat != 0 || edited.MonoFat == nil || *edited.MonoFat != 3 {
+		t.Fatalf("edited %+v: want saturated unknown, trans 0, mono 3", edited)
+	}
+
+	for _, bad := range []string{
+		`{"name": "Butter", "fat": 11, "saturated_fat": -1}`,
+		`{"name": "Butter", "fat": 11, "saturated_fat": 7.5, "mono_fat": 4}`,
+	} {
+		if w := send(r, http.MethodPut, path, bad); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: want 400, got %d %s", bad, w.Code, w.Body.String())
+		}
+	}
+	decode(send(r, http.MethodPut, path, `{"name": "Butter", "fat": 0.3, "saturated_fat": 0.1, "mono_fat": 0.2}`), http.StatusOK)
 }

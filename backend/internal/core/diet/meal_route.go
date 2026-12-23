@@ -46,6 +46,7 @@ type foodBody struct {
 	Fiber         float32 `json:"fiber"`
 	Carbs         float32 `json:"carbs"`
 	Fat           float32 `json:"fat"`
+	FatBreakdown
 }
 
 func (b foodBody) validate() string {
@@ -55,7 +56,7 @@ func (b foodBody) validate() string {
 	case b.ServingAmount < 0 || b.Calories < 0 || b.Protein < 0 || b.Fiber < 0 || b.Carbs < 0 || b.Fat < 0:
 		return "serving and macro values must not be negative"
 	}
-	return ""
+	return b.FatBreakdown.validate(b.Fat)
 }
 
 type CreateFoodRequest struct {
@@ -215,6 +216,7 @@ func postFood(c *gin.Context) {
 	food := Food{
 		Name: strings.TrimSpace(req.Name), ServingType: req.ServingType, ServingAmount: req.ServingAmount,
 		Calories: req.Calories, Protein: req.Protein, Fiber: req.Fiber, Carbs: req.Carbs, Fat: req.Fat,
+		FatBreakdown: req.FatBreakdown,
 	}
 	createdFood, err := CreateFood(c.Request.Context(), &food, req.RelatedFoodID, req.IsGlobal)
 	if err != nil {
@@ -267,7 +269,8 @@ func putFood(c *gin.Context) {
 	food, err := UpdateFood(c.Request.Context(), id, FoodFields{
 		Name: strings.TrimSpace(req.Name), ServingType: req.ServingType, ServingAmount: req.ServingAmount,
 		Calories: req.Calories, Protein: req.Protein, Fiber: req.Fiber, Carbs: req.Carbs, Fat: req.Fat,
-		IsGlobal: req.IsGlobal,
+		FatBreakdown: req.FatBreakdown,
+		IsGlobal:     req.IsGlobal,
 	})
 	if err != nil {
 		respondErr(c, err)

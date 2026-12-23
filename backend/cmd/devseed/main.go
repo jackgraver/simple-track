@@ -334,6 +334,19 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 	for i, d := range defs {
 		foods[i] = dietm.Food{Creator: added, IsGlobal: true, Name: d.name, ServingType: d.serving, ServingAmount: d.amt, Calories: d.cal, Protein: d.p, Fiber: d.f, Carbs: d.c, Fat: d.fat}
 	}
+	g := func(v float32) *float32 { return &v }
+	// The other foods stay unknown, so the day totals show as partial.
+	fats := map[string]dietm.FatBreakdown{
+		"Chicken Breast": {SaturatedFat: g(1), TransFat: g(0), MonoFat: g(1.2), PolyFat: g(0.8)},
+		"Egg":            {SaturatedFat: g(1.6), TransFat: g(0), MonoFat: g(1.8), PolyFat: g(1)},
+		"Oats":           {SaturatedFat: g(0.5), TransFat: g(0), MonoFat: g(1), PolyFat: g(1)},
+		"Olive Oil":      {SaturatedFat: g(1.9), TransFat: g(0), MonoFat: g(9.9), PolyFat: g(1.4)},
+		"Salmon":         {SaturatedFat: g(3.1), TransFat: g(0), MonoFat: g(3.8), PolyFat: g(3.9)},
+		"Cheddar":        {SaturatedFat: g(5.3), TransFat: g(0.3)},
+	}
+	for i := range foods {
+		foods[i].FatBreakdown = fats[foods[i].Name]
+	}
 	if err := tx.Create(&foods).Error; err != nil {
 		return err
 	}

@@ -29,4 +29,21 @@ describe("useFoodForm", () => {
         form.macros.value.fat = "-3";
         expect(form.build()).toMatchObject({ protein: 2.5, fat: 0 });
     });
+
+    it("keeps a blank kind of fat unknown and a typed zero as zero", () => {
+        const form = useFoodForm({ name: "Butter", serving_type: "g", serving_amount: 14, fat: 11, saturated_fat: 7, mono_fat: null });
+        form.fats.value.trans_fat = "0";
+        expect(form.build()).toMatchObject({ saturated_fat: 7, trans_fat: 0, mono_fat: null, poly_fat: null });
+        form.fats.value.saturated_fat = "";
+        expect(form.build()).toMatchObject({ saturated_fat: null });
+    });
+
+    it("refuses kinds of fat that add up to more than the total", () => {
+        const form = useFoodForm({ name: "Butter", fat: 11, saturated_fat: 20 });
+        expect(form.build()).toBeNull();
+        expect(form.fatError.value).not.toBe("");
+        form.fats.value.saturated_fat = "7";
+        expect(form.build()).not.toBeNull();
+        expect(form.fatError.value).toBe("");
+    });
 });

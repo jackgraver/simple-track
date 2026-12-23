@@ -58,7 +58,15 @@ export interface MealItem {
     composite_food_id?: number | null;
 }
 
-export interface Food {
+/** Kinds of fat in one serving, in grams. Null or missing means not known, not zero. */
+export interface FatBreakdown {
+    saturated_fat?: number | null;
+    trans_fat?: number | null;
+    mono_fat?: number | null;
+    poly_fat?: number | null;
+}
+
+export interface Food extends FatBreakdown {
     ID: number;
     name: string;
     serving_type: string;
@@ -84,7 +92,7 @@ export type MyFoodsPage = {
 };
 
 /** `is_global` is admin-only. */
-export type FoodInput = Pick<Food, "name" | "serving_type" | "serving_amount" | "calories" | "protein" | "fiber" | "carbs" | "fat"> & {
+export type FoodInput = Pick<Food, "name" | "serving_type" | "serving_amount" | "calories" | "protein" | "fiber" | "carbs" | "fat" | keyof FatBreakdown> & {
     is_global?: boolean;
 };
 

@@ -13,7 +13,7 @@ const props = defineProps<{
     dateOffset: number;
 }>();
 
-const { query, rows, next, eaten, projections, toggle, toggleSkip, logNext } = useDietToday(() => props.dateOffset);
+const { query, rows, next, eaten, fats, projections, toggle, toggleSkip, logNext } = useDietToday(() => props.dateOffset);
 const { data, error, isPending, refetch } = query;
 
 const isDesktop = useIsDesktop();
@@ -30,6 +30,7 @@ const showBar = computed(() => !error.value && !isPending.value);
             <DayTotalsCard
                 :date-offset="dateOffset"
                 :projections="projections"
+                :fats="fats"
                 :plan-name="data?.day.plan?.name"
                 :is-pending="isPending"
             />

@@ -3,6 +3,7 @@
 // logged. The day part is omitted for saved meals (not tied to a day).
 import { computed } from "vue";
 import { AlertTriangle } from "lucide-vue-next";
+import type { FatPart } from "~/utils/fatBreakdown";
 import MacroBars from "~/pages/diet/components/MacroBars.vue";
 import MacroValues from "./components/MacroValues.vue";
 import { dayFit, formatKcal, type Macros } from "./domain/mealCard";
@@ -11,6 +12,8 @@ const props = defineProps<{
     meal: Macros;
     /** Day totals with this meal counted. */
     dayAfter?: Macros;
+    /** Day fat by kind with this meal counted. */
+    fatSplit?: FatPart[] | null;
     plan?: { calories: number; protein: number; carbs: number; fat: number };
 }>();
 
@@ -58,6 +61,7 @@ const overline = "m-0 text-xs font-semibold tracking-wide text-fg-muted uppercas
                 :planned-protein="plan.protein"
                 :planned-fat="plan.fat"
                 :planned-carbs="plan.carbs"
+                :fat-split="fatSplit"
             />
         </section>
     </div>
