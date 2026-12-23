@@ -7,7 +7,7 @@ import { coverUrl } from "~/api/restaurants/cover";
 import { useRestaurant } from "~/api/restaurants/queries";
 import type { Dish, RestaurantStatus } from "~/api/restaurants/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { Ellipsis, Pencil, Trash2 } from "lucide-vue-next";
+import { ArrowLeft, Ellipsis, Pencil, Trash2 } from "lucide-vue-next";
 import {
     Button,
     Card,
@@ -41,6 +41,8 @@ const { data: restaurant, isPending, isPlaceholderData, isError, error, refetch 
 const showSkeleton = useDelayedFlag(isPending);
 const dishesLoading = useDelayedFlag(isPlaceholderData);
 const notFound = computed(() => isError.value && httpStatus(error.value) === 404);
+
+const listTo = computed(() => ({ name: "diet-restaurants", query: restaurant.value?.status === "want_to_try" ? { tab: "want_to_try" } : {} }));
 
 const update = useUpdateRestaurant();
 const setCover = useSetCover();
@@ -106,14 +108,15 @@ async function onMenu(key: string) {
     if (!ok) return;
     try {
         await remove.mutateAsync(id.value);
-        void router.replace({ name: "diet-restaurants", query: restaurant.value?.status === "want_to_try" ? { tab: "want_to_try" } : {} });
+        void router.replace(listTo.value);
     } catch {
         // Toasted by the mutation.
     }
 }
 
 const newDish = ref("");
-const newRating = ref<number | null>(null);
+const DEFAULT_DISH_RATING = 2.5;
+const newRating = ref<number | null>(DEFAULT_DISH_RATING);
 
 async function submitDish() {
     const name = newDish.value.trim();
@@ -121,7 +124,7 @@ async function submitDish() {
     try {
         await addDish.mutateAsync({ restaurantId: id.value, payload: { name, rating: newRating.value } });
         newDish.value = "";
-        newRating.value = null;
+        newRating.value = DEFAULT_DISH_RATING;
     } catch {
         // Toasted by the mutation; the input keeps the dish.
     }
@@ -156,7 +159,12 @@ async function removeDish(d: Dish) {
 </script>
 
 <template>
-    <Page :title="restaurant?.name ?? 'Restaurant'" class="max-w-3xl pb-10">
+    <Page :title="restaurant?.name ?? 'Restaurant'" borderless class="max-w-3xl pb-10">
+        <template #heading="{ titleClass }">
+            <!-- Below lg the page header already has a back button. -->
+            <IconButton label="Back to restaurants" size="sm" class="max-lg:hidden" @click="router.push(listTo)"><ArrowLeft /></IconButton>
+            <h1 :class="titleClass">{{ restaurant?.name ?? "Restaurant" }}</h1>
+        </template>
         <template v-if="restaurant && placeLine(restaurant)" #meta>{{ placeLine(restaurant) }}</template>
         <template v-if="restaurant" #actions>
             <Menu :items="menuItems" align="end" @select="onMenu">
@@ -206,7 +214,7 @@ async function removeDish(d: Dish) {
                             label="Your rating"
                             :hint="
                                 restaurant.rating_override == null
-                                    ? 'Empty uses the dishes, best ones counting most.'
+                                    ? undefined
                                     : `The dishes say ${ratingNumber(restaurant.derived_rating) || 'nothing yet'}. Tap your rating again to clear it.`
                             "
                         >

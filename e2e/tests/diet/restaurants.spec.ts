@@ -65,6 +65,22 @@ test.describe('restaurants', { tag: ['@diet'] }, () => {
     });
   });
 
+  test('a new dish starts at 2.5 stars, and Back returns to the list', async ({ page, api }) => {
+    const { restaurant } = await api.post<{ restaurant: Row }>('/diet/restaurants', { name: 'Bistro' });
+    await page.goto(`/diet/restaurants/${restaurant.ID}`);
+    await page.getByLabel('Dish name').fill('Soup');
+    const saved = waitForApi(page, 'POST /diet/restaurants/:id/dishes');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await saved;
+    await expect(page.getByLabel('Dish name')).toHaveValue('');
+    const detail = await api.get<{ restaurant: { dishes: { name: string; rating: number }[] } }>(`/diet/restaurants/${restaurant.ID}`);
+    expect(detail.restaurant.dishes).toMatchObject([{ name: 'Soup', rating: 2.5 }]);
+
+    await page.getByRole('button', { name: /^Back/ }).click();
+    await expect(page).toHaveURL(/\/diet\/restaurants$/);
+    await expect(card(page, 'Bistro')).toBeVisible();
+  });
+
   test('want to try: reorder and mark tried from the card menu', async ({ page, api }) => {
     for (const name of ['Alpha', 'Beta']) await api.post('/diet/restaurants', { name });
     await page.goto('/diet/restaurants?tab=want_to_try');

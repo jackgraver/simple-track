@@ -41,7 +41,7 @@ const hint = computed(() => {
     if (isFetching.value) return "Looking for pictures…";
     if (isError.value) return "Couldn't read that website. The link is still saved.";
     if (site.value && !site.value.covers.length) return "No pictures found there. The link is still saved.";
-    return site.value ? undefined : "We'll look for a cover picture there.";
+    return undefined;
 });
 </script>
 

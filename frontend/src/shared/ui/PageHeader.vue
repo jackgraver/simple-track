@@ -17,6 +17,8 @@ const props = withDefaults(
         linksMenu?: boolean;
         /** With linksMenu: how many of the first links stay in the bar. */
         pinnedLinks?: number;
+        /** No line under the header, for a page that opens with a picture. */
+        borderless?: boolean;
     }>(),
     { links: () => [] },
 );
@@ -87,7 +89,7 @@ onUnmounted(() => observer?.disconnect());
 </script>
 
 <template>
-    <header ref="rootRef" class="flex min-w-0 items-center gap-1 border-b border-line pb-3 max-lg:pt-2 lg:gap-4">
+    <header ref="rootRef" class="flex min-w-0 items-center gap-1 pb-3 max-lg:pt-2 lg:gap-4" :class="{ 'border-b border-line': !borderless }">
         <div v-if="leading" ref="leadingRef" class="lg:hidden"><component :is="leading" /></div>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <div v-if="$slots.heading" ref="titleRef" class="flex max-w-full min-w-0 items-center gap-1 self-start">
