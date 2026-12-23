@@ -22,7 +22,11 @@ test.describe('restaurants', { tag: ['@diet'] }, () => {
     await dialog.getByLabel('Website').fill(`${upstream.url}/bistro`);
     await expect(dialog.getByLabel('Name')).toHaveValue('Test Bistro');
     await expect(dialog.getByRole('button', { name: 'Image 1' })).toHaveAttribute('aria-pressed', 'true');
+    const preview = dialog.getByRole('group', { name: 'Card preview' });
+    await expect(preview).toContainText('Test Bistro');
+    const first = await preview.locator('img').getAttribute('src');
     await dialog.getByRole('button', { name: 'Image 2' }).click();
+    await expect(preview.locator('img')).not.toHaveAttribute('src', first ?? '');
     const saved = waitForApi(page, 'PUT /diet/restaurants/:id/cover');
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
     await saved;
@@ -57,6 +61,46 @@ test.describe('restaurants', { tag: ['@diet'] }, () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeHidden();
     expect((await list(api))[0]?.cover).toBeNull();
+  });
+
+  test('add a tried restaurant with dishes: the dishes dialog returns to the form', async ({ page, api }) => {
+    await page.goto('/diet/restaurants?tab=want_to_try');
+    await page.getByRole('button', { name: 'Add restaurant' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Add restaurant' });
+    await dialog.getByLabel('Name').fill('Bistro');
+    const row = dialog.getByRole('button', { name: /Dishes you had/ });
+    await expect(row).toBeHidden();
+    const preview = dialog.getByRole('group', { name: 'Card preview' });
+    await expect(preview).toContainText('#1');
+    await dialog.getByText('Tried', { exact: true }).click();
+    await expect(preview).toContainText('Not rated');
+    await row.click();
+
+    const dishes = page.getByRole('dialog', { name: 'What did you have at Bistro?' });
+    await dishes.getByLabel('Dish name').fill('Soup');
+    await dishes.getByLabel('Dish price').fill('9.5');
+    await dishes.getByLabel('Dish price').press('Enter');
+    await expect(dishes.getByRole('button', { name: 'Remove Soup' })).toBeVisible();
+    await dishes.getByLabel('Dish name').fill('soup');
+    await expect(dishes.getByText('That dish is already on the list')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dishes).toBeHidden();
+    await expect(dialog.getByLabel('Name')).toHaveValue('Bistro');
+
+    // Done also keeps a dish that was typed but not added.
+    await row.click();
+    await dishes.getByLabel('Dish name').fill('Salad');
+    await dishes.getByRole('button', { name: 'Done' }).click();
+    await expect(dishes).toBeHidden();
+    await expect(row).toContainText('Soup, Salad');
+    await expect(preview).toContainText('Rated 2.5');
+
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page).toHaveURL(/\/diet\/restaurants\/\d+$/);
+    const [saved] = await list(api);
+    expect(saved).toMatchObject({ name: 'Bistro', status: 'tried' });
+    const detail = await api.get<{ restaurant: { dishes: { name: string; price: number | null }[] } }>(`/diet/restaurants/${saved?.ID}`);
+    expect(detail.restaurant.dishes.map((d) => [d.name, d.price]).sort()).toEqual([['Salad', null], ['Soup', 9.5]]);
   });
 
   test.describe('unreadable site', () => {

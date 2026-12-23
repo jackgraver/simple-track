@@ -3,6 +3,15 @@ import type { Restaurant } from "~/api/restaurants/types";
 /** Stars show the nearest half; the number keeps one decimal. */
 export const halfStar = (rating: number | null) => (rating == null ? null : Math.round(rating * 2) / 2);
 
+/** What the server will derive from these dishes (DerivedRating in rating.go), for one not saved yet. */
+export function derivedRating(dishes: { rating: number | null }[]): number | null {
+    const best = dishes.flatMap((d) => (d.rating == null ? [] : [d.rating])).sort((a, b) => b - a);
+    if (!best.length) return null;
+    const sum = best.reduce((total, r, i) => total + r / 2 ** i, 0);
+    const weights = best.reduce((total, _r, i) => total + 1 / 2 ** i, 0);
+    return Math.round((sum / weights) * 100) / 100;
+}
+
 export function ratingNumber(rating: number | null): string {
     return rating == null ? "" : rating.toFixed(1);
 }
