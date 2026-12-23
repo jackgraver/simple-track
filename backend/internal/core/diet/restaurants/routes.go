@@ -6,8 +6,10 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/ratelimit"
 	"be-simpletracker/internal/core/diet/restaurants/site"
 	"be-simpletracker/internal/logx"
+	"be-simpletracker/internal/upstream"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,9 +22,11 @@ func Register(group *gin.RouterGroup) { register(group, site.New()) }
 
 func register(group *gin.RouterGroup, client *site.Client) {
 	h := handlers{site: client}
-	group.GET("/site", h.lookupSite)
+	// Each call has the server fetch from other sites, up to 20 requests for a lookup.
+	siteLimit := ratelimit.PerUser(0.5, 15)
+	group.GET("/site", siteLimit, h.lookupSite)
 	group.GET("/:id/cover", getCover)
-	group.PUT("/:id/cover", h.setCover)
+	group.PUT("/:id/cover", siteLimit, h.setCover)
 	group.DELETE("/:id/cover", removeCover)
 	group.GET("", list)
 	group.POST("", create)
@@ -244,12 +248,14 @@ func getCover(c *gin.Context) {
 // server can reach.
 func respondSiteError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, site.ErrBadURL):
+	case errors.Is(err, upstream.ErrBadURL):
 		apierr.BadRequest(c, "that isn't a public web address")
 	case errors.Is(err, site.ErrNotImage):
 		apierr.BadRequest(c, "that isn't an image we can use")
-	case errors.Is(err, site.ErrNoFetch):
-		logx.From(c).Warn("restaurant site fetch failed", "event", "restaurants.site_failed", "detail", err.Error())
+	case errors.Is(err, upstream.ErrFailed):
+		if c.Request.Context().Err() == nil { // else they typed on, which cancels the lookup
+			logx.From(c).Warn("restaurant site fetch failed", "event", "restaurants.site_failed", "detail", upstream.Detail(err))
+		}
 		apierr.Respond(c, apierr.New(http.StatusUnprocessableEntity, "couldn't read that website"))
 	default:
 		apierr.Internal(c, err)

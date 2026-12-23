@@ -11,7 +11,6 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -40,37 +39,6 @@ func logo(ink color.NRGBA) func(x, y int) color.NRGBA {
 			return ink
 		}
 		return color.NRGBA{}
-	}
-}
-
-func TestPublicAddr(t *testing.T) {
-	for addr, want := range map[string]bool{
-		"198.185.159.144": true, "2606:4700::1": true,
-		"127.0.0.1": false, "10.0.0.5": false, "172.17.0.1": false, "192.168.1.1": false,
-		"169.254.169.254": false, "100.64.0.1": false, "0.0.0.0": false, "224.0.0.1": false, "255.255.255.255": false,
-		"::1": false, "fe80::1": false, "fd00::1": false, "::ffff:127.0.0.1": false, "::ffff:10.0.0.1": false,
-		"64:ff9b::7f00:1": false, "2002:7f00:1::": false,
-	} {
-		if got := publicAddr(netip.MustParseAddr(addr)); got != want {
-			t.Errorf("publicAddr(%s) = %v, want %v", addr, got, want)
-		}
-	}
-}
-
-func TestClientRefusesPrivateAddresses(t *testing.T) {
-	hit := false
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit = true }))
-	defer srv.Close()
-	for _, u := range []string{srv.URL, strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)} {
-		if _, err := newClient(false).Lookup(context.Background(), u); !errors.Is(err, ErrBadURL) {
-			t.Errorf("Lookup(%s) = %v, want ErrBadURL", u, err)
-		}
-		if _, err := newClient(false).Image(context.Background(), u); !errors.Is(err, ErrBadURL) {
-			t.Errorf("Image(%s) = %v, want ErrBadURL", u, err)
-		}
-	}
-	if hit {
-		t.Fatal("the private server was reached")
 	}
 }
 

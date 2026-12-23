@@ -96,3 +96,13 @@ func TestCovers_refusesPrivateAndBadURLs(t *testing.T) {
 	}
 	api.Do(h.Alice, http.MethodPatch, base, map[string]any{"website": "javascript://a.com/%0aalert(1)"}).Status(t, http.StatusBadRequest)
 }
+
+func TestSiteLookup_limitedPerUser(t *testing.T) {
+	h, api := coverAPI(t)
+	// No url fails before any request goes out, but still counts.
+	for range 15 {
+		api.Do(h.Alice, http.MethodGet, "/restaurants/site", nil).Status(t, http.StatusBadRequest)
+	}
+	api.Do(h.Alice, http.MethodGet, "/restaurants/site", nil).Status(t, http.StatusTooManyRequests)
+	api.Do(h.Bob, http.MethodGet, "/restaurants/site", nil).Status(t, http.StatusBadRequest)
+}

@@ -243,9 +243,10 @@ repos:      database.From(ctx).Where(...)...        // never the global
 - Begin lazily on first `From(ctx)` so requests that never hit the DB don't hold a connection.
 - Never make external HTTP calls (media/food lookup) while holding the request transaction.
   Those endpoints fetch first, then write.
-- A URL a user types is only fetched through `diet/restaurants/site`: it checks the address each
-  connection resolves to (redirects included) against private networks, caps time, size and pixels,
-  and re-encodes images, so nothing from the site is stored or served as it came. Restaurant covers
+- A URL a user types is only fetched through `upstream.WebClient`: it checks the address each
+  connection resolves to (redirects included) against private networks and caps time and size.
+  `diet/restaurants/site` caps pixels and re-encodes images on top, so nothing from a site is
+  stored or served as it came. Restaurant covers
   live in Postgres (`restaurant_covers`, about 100 KB each) so they're in the backups; move to
   object storage if photos ever number in the thousands.
 - Nested `db.Transaction(...)` inside a request becomes a savepoint; existing code keeps working.
@@ -442,8 +443,8 @@ steps) and finances. Other modules are still owner-only.
   limit, retries, circuit breaker, errors without the API key) and a `Cache` of parsed results in
   front, which also answers with expired entries while the provider is down. All of it is in
   memory, per process. Search results nobody picked are never stored in the database (provider
-  terms, partial coverage). Routes that use a provider get `ratelimit.PerUser`. The client is for
-  fixed hosts, not for URLs a user typed.
+  terms, partial coverage). `Client` is for fixed hosts; URLs a user typed go through
+  `upstream.WebClient`. Routes that use either get `ratelimit.PerUser`.
 - Media lookup lists its providers per type in `lookup.NewService`, preferred first; the next one
   is asked when one fails. `LOOKUP_DISABLED=itunes,...` switches providers off.
 - Moving a package doesn't move its URLs; the route snapshot catches any change.

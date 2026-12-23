@@ -13,6 +13,8 @@ import (
 	"image/png"
 	"math"
 
+	"be-simpletracker/internal/upstream"
+
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
@@ -49,7 +51,7 @@ func (c *Client) Image(ctx context.Context, rawURL string) (*Image, error) {
 }
 
 func (c *Client) image(ctx context.Context, rawURL string, size int) (*Image, error) {
-	body, _, err := c.get(ctx, rawURL, "image/webp,image/png,image/jpeg,image/gif", maxImgBytes)
+	body, _, err := c.web.Get(ctx, rawURL, "image/webp,image/png,image/jpeg,image/gif", maxImgBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +59,7 @@ func (c *Client) image(ctx context.Context, rawURL string, size int) (*Image, er
 	case c.decoding <- struct{}{}:
 		defer func() { <-c.decoding }()
 	case <-ctx.Done():
-		return nil, fmt.Errorf("%w: %w", ErrNoFetch, ctx.Err())
+		return nil, upstream.Errorf(upstream.ErrFailed, "waiting to decode: %v", ctx.Err())
 	}
 	return process(body, size)
 }

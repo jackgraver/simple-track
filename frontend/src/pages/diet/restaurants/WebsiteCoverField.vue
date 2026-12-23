@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { httpStatus } from "~/api/httpError";
 import { useSiteLookup } from "~/api/restaurants/queries";
 import { Field, Input, TilePicker, Skeleton } from "~/shared/ui";
 import RestaurantCover from "./RestaurantCover.vue";
@@ -23,7 +24,7 @@ watch(website, (text) => {
 });
 onBeforeUnmount(() => clearTimeout(timer));
 
-const { data: site, isFetching, isError } = useSiteLookup(asked);
+const { data: site, isFetching, isError, error } = useSiteLookup(asked);
 watch(
     site,
     (found) => {
@@ -41,6 +42,7 @@ const options = computed(() => [
 ]);
 const hint = computed(() => {
     if (isFetching.value) return "Looking for pictures…";
+    if (httpStatus(error.value) === 429) return "Too many lookups. Try again in a moment.";
     if (isError.value) return "Couldn't read that website. The link is still saved.";
     if (site.value && !site.value.covers.length) return "No pictures found there. The link is still saved.";
     return undefined;

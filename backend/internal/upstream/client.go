@@ -1,9 +1,9 @@
-// Package upstream is the HTTP client for third-party JSON APIs (media lookup, food data). A
-// Client talks to one provider and adds what every such call needs: a timeout, a rate limit, retries,
-// a circuit breaker, a body cap, and errors that never carry the API key. Cache sits in front of
-// it, at the caller's level.
+// Package upstream is how the server calls other servers.
 //
-// For fixed, trusted hosts only: it doesn't guard against URLs a user typed.
+// Client talks to one third-party JSON API (media lookup, food data) and adds what every such call
+// needs: a timeout, a rate limit, retries, a circuit breaker, a body cap, and errors that never
+// carry the API key. Cache sits in front of it, at the caller's level. It is for fixed, trusted
+// hosts only: WebClient is the one for URLs a user typed.
 package upstream
 
 import (

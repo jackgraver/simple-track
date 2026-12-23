@@ -40,7 +40,7 @@ func (c *Client) Lookup(ctx context.Context, rawURL string) (*Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
 
-	body, base, err := c.get(ctx, normalized, "text/html,application/xhtml+xml", maxPageBytes)
+	body, base, err := c.web.Get(ctx, normalized, "text/html,application/xhtml+xml", maxPageBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +48,7 @@ func (c *Client) Lookup(ctx context.Context, rawURL string) (*Result, error) {
 	links := home.links[:min(len(home.links), maxSubpages)]
 	subpages := make([]page, len(links))
 	each(links, len(links), func(i int, link string) {
-		if body, base, err := c.get(ctx, link, "text/html,application/xhtml+xml", maxPageBytes); err == nil {
+		if body, base, err := c.web.Get(ctx, link, "text/html,application/xhtml+xml", maxPageBytes); err == nil {
 			subpages[i] = parsePage(body, base)
 		}
 	})
