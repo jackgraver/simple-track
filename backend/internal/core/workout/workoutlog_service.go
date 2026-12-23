@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/workout/models"
@@ -438,8 +439,8 @@ func DeleteExercise(ctx context.Context, id uint) error {
 // it to the default.
 type ExerciseSettingsInput struct {
 	MachineSettings *[]models.MachineSetting
-	BaseWeight      models.Optional[float32]
-	WeightStep      models.Optional[float32]
+	BaseWeight      optional.Field[float32]
+	WeightStep      optional.Field[float32]
 }
 
 // SaveExerciseSettings stores the caller's own settings for a shared exercise. Blank machine

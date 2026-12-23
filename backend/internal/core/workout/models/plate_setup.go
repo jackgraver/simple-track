@@ -3,8 +3,6 @@ package models
 import (
 	"fmt"
 	"strconv"
-
-	"be-simpletracker/internal/api/optional"
 )
 
 type PlateMode string
@@ -62,7 +60,3 @@ func ValidateExerciseWeights(baseWeight, weightStep *float32) error {
 	}
 	return nil
 }
-
-type Optional[T any] = optional.Field[T]
-
-func Some[T any](v T) Optional[T] { return optional.Some(v) }

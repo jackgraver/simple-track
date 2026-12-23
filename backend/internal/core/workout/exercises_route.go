@@ -7,6 +7,7 @@ import (
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
@@ -348,10 +349,10 @@ type machineSettingBody struct {
 
 type exerciseSettingsRequest struct {
 	// MachineSettings: absent leaves them alone, null or an empty list clears them.
-	MachineSettings models.Optional[[]machineSettingBody] `json:"machine_settings"`
+	MachineSettings optional.Field[[]machineSettingBody] `json:"machine_settings"`
 	// BaseWeight / WeightStep: absent leaves them alone, null resets to the default.
-	BaseWeight models.Optional[float32] `json:"base_weight"`
-	WeightStep models.Optional[float32] `json:"weight_step"`
+	BaseWeight optional.Field[float32] `json:"base_weight"`
+	WeightStep optional.Field[float32] `json:"weight_step"`
 }
 
 // SaveExerciseSettings handles PUT /workout/exercises/:id/settings: the caller's own settings for

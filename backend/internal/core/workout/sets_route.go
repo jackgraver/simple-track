@@ -9,6 +9,7 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 
@@ -115,7 +116,7 @@ type updateSetRequest struct {
 	// PairID, when present, moves a side into another set number's pair (a uuid); "" clears it.
 	PairID *string `json:"pair_id"`
 	// PlateSetup: absent leaves it alone, null clears it.
-	PlateSetup models.Optional[models.PlateSetup] `json:"plate_setup"`
+	PlateSetup optional.Field[models.PlateSetup] `json:"plate_setup"`
 }
 
 // UpdateSet handles PATCH /workout/sets/:id, where :id is the numeric set id or its client_id.
