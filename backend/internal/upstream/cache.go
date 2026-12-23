@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"time"
 
@@ -30,7 +31,8 @@ type Cache[V any] struct {
 	mu      sync.Mutex
 	order   *list.List // most recently used first; values are *cacheEntry[V]
 	entries map[string]*list.Element
-	// generation makes Reset also discard fetches that are still running.
+	// generation makes Reset also discard fetches that are still running, and keeps later callers
+	// from joining them.
 	generation int
 }
 
@@ -56,14 +58,14 @@ func (c *Cache[V]) Do(ctx context.Context, key string, fetch func(context.Contex
 	if fresh {
 		return stale, nil
 	}
-	ch := c.flight.DoChan(key, func() (_ any, err error) {
+	generation := c.currentGeneration()
+	ch := c.flight.DoChan(strconv.Itoa(generation)+"|"+key, func() (_ any, err error) {
 		// It runs in its own goroutine, where a panic would take the server down.
 		defer func() {
 			if p := recover(); p != nil {
 				err = Errorf(ErrFailed, "panic: %v", p)
 			}
 		}()
-		generation := c.currentGeneration()
 		fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.cfg.FetchTimeout)
 		defer cancel()
 		v, err := fetch(fetchCtx)
@@ -143,9 +145,6 @@ func (c *Cache[V]) currentGeneration() int {
 func (c *Cache[V]) Reset() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for key := range c.entries {
-		c.flight.Forget(key)
-	}
 	c.order.Init()
 	clear(c.entries)
 	c.generation++

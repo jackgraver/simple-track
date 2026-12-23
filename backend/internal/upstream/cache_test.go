@@ -120,3 +120,26 @@ func TestCacheResetDiscardsRunningFetches(t *testing.T) {
 	}, "old", nil)
 	check(t, c, "a", returns("new", nil), "new", nil)
 }
+
+func TestCacheResetDetachesRunningFetches(t *testing.T) {
+	c, _ := testCache(10)
+	started, release, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(finished)
+		c.Do(context.Background(), "a", func(context.Context) (string, error) {
+			close(started)
+			<-release
+			return "old", nil
+		})
+	}()
+	<-started
+	c.Reset()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	got, err := c.Do(ctx, "a", returns("new", nil))
+	close(release)
+	<-finished
+	if err != nil || got != "new" {
+		t.Fatalf("got %q, %v; want a fetch of its own", got, err)
+	}
+}
