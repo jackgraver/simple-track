@@ -89,7 +89,7 @@ onUnmounted(() => observer?.disconnect());
 </script>
 
 <template>
-    <header ref="rootRef" class="flex min-w-0 items-center gap-1 pb-3 max-lg:pt-2 lg:gap-4" :class="{ 'border-b border-line': !borderless }">
+    <header ref="rootRef" class="flex min-w-0 items-center gap-1 max-lg:pt-2 lg:gap-4" :class="{ 'border-b border-line pb-3': !borderless }">
         <div v-if="leading" ref="leadingRef" class="lg:hidden"><component :is="leading" /></div>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <div v-if="$slots.heading" ref="titleRef" class="flex max-w-full min-w-0 items-center gap-1 self-start">
