@@ -28,10 +28,12 @@ import {
     Textarea,
     useDelayedFlag,
 } from "~/shared/ui";
+import DishForm from "./DishForm.vue";
 import RestaurantCover from "./RestaurantCover.vue";
 import RatingRow from "./RatingRow.vue";
 import StarRating from "./StarRating.vue";
 import WebsiteCoverField from "./WebsiteCoverField.vue";
+import { emptyDraft, type NewDish } from "./domain/dishDraft";
 import { parsePrice, priceLabel } from "./domain/price";
 import { placeLine, siteLabel } from "./domain/rating";
 
@@ -110,21 +112,12 @@ async function onMenu(key: string) {
     }
 }
 
-const newDish = ref("");
-const DEFAULT_DISH_RATING = 2.5;
-const newPrice = ref("");
-const newPriceValue = computed(() => parsePrice(newPrice.value));
-const newRating = ref<number | null>(DEFAULT_DISH_RATING);
+const newDish = ref(emptyDraft());
 
-async function submitDish() {
-    const name = newDish.value.trim();
-    const price = newPriceValue.value;
-    if (!name || price === undefined) return;
+async function submitDish(payload: NewDish) {
     try {
-        await addDish.mutateAsync({ restaurantId: id.value, payload: { name, price, rating: newRating.value } });
-        newDish.value = "";
-        newPrice.value = "";
-        newRating.value = DEFAULT_DISH_RATING;
+        await addDish.mutateAsync({ restaurantId: id.value, payload });
+        newDish.value = emptyDraft();
     } catch {
         // Toasted by the mutation; the input keeps the dish.
     }
@@ -187,7 +180,7 @@ async function removeDish(d: Dish) {
             <Card>
                 <Reveal swap>
                     <form v-if="editing" key="form" class="flex flex-col gap-4" novalidate @submit.prevent="saveEdit">
-                        <Field label="Name" :error="formTried && !form.name.trim() ? 'Name is required' : undefined">
+                        <Field label="Name" required :error="formTried && !form.name.trim() ? 'Name is required' : undefined">
                             <Input v-model="form.name" autocomplete="off" autocapitalize="words" />
                         </Field>
                         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -213,22 +206,7 @@ async function removeDish(d: Dish) {
 
             <Section title="Dishes">
                 <Card padding="none">
-                    <form class="flex flex-col gap-3 border-b border-line p-3 lg:flex-row lg:items-center lg:px-4" novalidate @submit.prevent="submitDish">
-                        <Input v-model="newDish" class="flex-1" aria-label="Dish name" placeholder="Add a dish you had" autocomplete="off" enterkeyhint="done" />
-                        <div class="flex items-center justify-between gap-3">
-                            <StarRating v-model="newRating" size="md" label="New dish rating" />
-                            <Input
-                                v-model="newPrice"
-                                class="w-20 min-w-0"
-                                aria-label="Dish price"
-                                placeholder="$"
-                                inputmode="decimal"
-                                autocomplete="off"
-                                :aria-invalid="newPriceValue === undefined"
-                            />
-                            <Button type="submit" :disabled="!newDish.trim() || newPriceValue === undefined" :loading="addDish.isPending.value">Add</Button>
-                        </div>
-                    </form>
+                    <DishForm v-model:draft="newDish" class="border-b border-line p-3 lg:px-4" :loading="addDish.isPending.value" @add="submitDish" />
                     <SkeletonList v-if="dishesLoading && restaurant.dish_count > 0" :rows="Math.min(restaurant.dish_count, 4)" :leading="false" />
                     <EmptyState
                         v-else-if="!isPlaceholderData && !restaurant.dishes.length"

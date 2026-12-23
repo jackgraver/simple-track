@@ -21,7 +21,7 @@ import (
 
 const (
 	CoverSize   = 800
-	previewSize = 200
+	previewSize = 480
 	maxPixels   = 24_000_000
 	minSide     = 120
 )

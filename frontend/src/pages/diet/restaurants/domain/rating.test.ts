@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { halfStar, placeLine, ratingNumber, ratingSource, siteLabel, siteUrl } from "./rating";
+import { derivedRating, halfStar, placeLine, ratingNumber, ratingSource, siteLabel, siteUrl } from "./rating";
 
 describe("restaurant rating labels", () => {
     it("rounds stars to the nearest half", () => {
@@ -7,6 +7,17 @@ describe("restaurant rating labels", () => {
         expect(halfStar(4.07)).toBe(4);
         expect(halfStar(null)).toBeNull();
         expect(ratingNumber(4.43)).toBe("4.4");
+    });
+
+    // The same cases as TestDerivedRating in rating_test.go.
+    it("derives a rating like the server does", () => {
+        const of = (...ratings: (number | null)[]) => derivedRating(ratings.map((rating) => ({ rating })));
+        expect(of()).toBeNull();
+        expect(of(null)).toBeNull();
+        expect(of(4)).toBe(4);
+        expect(of(2, null, 5)).toBe(4);
+        expect(of(5, 5, 1)).toBe(4.43);
+        expect(of(3, 3, 3, 5)).toBe(4.07);
     });
 
     it("says where the rating comes from", () => {
