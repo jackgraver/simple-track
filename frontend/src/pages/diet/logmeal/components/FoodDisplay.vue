@@ -31,8 +31,8 @@ const fats = computed(() => (isComposite.value ? null : fatSplit([{ food: props.
             :fiber="item.fiber"
         >
             <template v-if="fats" #fat="{ text }">
-                <FatPeek :split="fats" hover-only>
-                    <span class="text-sm text-macro-fat underline decoration-dotted underline-offset-4">{{ text }}</span>
+                <FatPeek :split="fats" hover-only class="text-sm">
+                    <span class="text-sm text-macro-fat decoration-dotted underline-offset-4 lg:underline">{{ text }}</span>
                 </FatPeek>
             </template>
         </SimpleMacros>

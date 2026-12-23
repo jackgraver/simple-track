@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { ChevronDown } from "lucide-vue-next";
 import type { FatPart } from "~/utils/fatBreakdown";
 import FatPeek from "../fat/FatPeek.vue";
 import FatSegments from "../fat/FatSegments.vue";
@@ -52,7 +53,7 @@ const width = computed(() => calcWidth(displayTotal.value, props.planned));
             </span>
         </div>
         <div
-            class="text-base font-semibold whitespace-nowrap text-fg tabular-nums"
+            class="flex items-center gap-0.5 text-base font-semibold whitespace-nowrap text-fg tabular-nums"
             :class="
                 determineOverflow(
                     Math.round(displayTotal),
@@ -61,12 +62,8 @@ const width = computed(() => calcWidth(displayTotal.value, props.planned));
                 )
             "
         >
-            {{
-                formatInt(displayTotal) +
-                " / " +
-                formatInt(props.planned) +
-                (valueSuffix ?? "")
-            }}
+            <span>{{ formatInt(displayTotal) + " / " + formatInt(props.planned) + (valueSuffix ?? "") }}</span>
+            <ChevronDown v-if="split" aria-hidden="true" class="size-4 shrink-0 text-fg-muted lg:hidden" />
         </div>
         <FatPeek v-slot="{ open }" :split="split ?? null">
             <div

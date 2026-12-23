@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { TriangleAlert } from "lucide-vue-next";
+import { ChevronDown, TriangleAlert } from "lucide-vue-next";
 import { useWaterLogs } from "~/api/tracking/queries";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { formatDateLong, ymdForDayOffset } from "~/utils/dateUtil";
@@ -144,8 +144,9 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                     <div class="flex items-baseline justify-between gap-2 text-sm">
                         <span class="text-fg">{{ b.label }}</span>
                         <span v-if="b.key === 'water' && water.isError.value" class="text-xs text-danger">Couldn't load</span>
-                        <span v-else class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">
-                            {{ b.value }}
+                        <span v-else class="flex min-w-0 items-center gap-0.5 text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">
+                            <span class="truncate">{{ b.value }}</span>
+                            <ChevronDown v-if="b.key === 'fat' && fats" aria-hidden="true" class="size-3.5 shrink-0" />
                         </span>
                     </div>
                     <FatPeek v-slot="{ open }" :split="b.key === 'fat' ? fats : null">
