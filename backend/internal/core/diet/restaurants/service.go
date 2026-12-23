@@ -47,11 +47,11 @@ type DishInput struct {
 // the override when set, else DerivedRating.
 type Entry struct {
 	Restaurant
-	Rating        *float64 `json:"rating"`
-	DerivedRating *float64 `json:"derived_rating"`
-	DishCount     int      `json:"dish_count"`
-	RatedCount    int      `json:"rated_count"`
-	Cover *CoverInfo `json:"cover"`
+	Rating        *float64   `json:"rating"`
+	DerivedRating *float64   `json:"derived_rating"`
+	DishCount     int        `json:"dish_count"`
+	RatedCount    int        `json:"rated_count"`
+	Cover         *CoverInfo `json:"cover"`
 }
 
 type Detail struct {
