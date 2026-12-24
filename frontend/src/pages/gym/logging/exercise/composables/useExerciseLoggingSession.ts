@@ -200,6 +200,11 @@ export function useExerciseLoggingSession(options: {
     const chosenSide = ref<SetSide | null>(null);
     /** Side of the set being edited (changeable, to fix a set logged on the wrong side). */
     const editingSide = ref<SetSide | null>(null);
+    /** Only which set is being edited: the draft stays as it is (see `resumeFromLastSet`). */
+    const leaveEditMode = () => {
+        editingSetIndex.value = null;
+        editingSide.value = null;
+    };
     /** Side of the next log (the draft's), whether or not a logged set is being edited. */
     const draftSide = computed<SetSide | null>(() => {
         if (!unilateral.value) return null;
@@ -396,8 +401,7 @@ export function useExerciseLoggingSession(options: {
         if (!group) return;
 
         notes.value = group.logged?.notes ?? group.previous?.notes ?? "";
-        editingSetIndex.value = null;
-        editingSide.value = null;
+        leaveEditMode();
         chosenSide.value = null;
         parkedDraft = null;
 
@@ -427,7 +431,7 @@ export function useExerciseLoggingSession(options: {
                 p != null && !draftSideStarted.value && [p.previousWeight, p.nextWeight].includes(currentWeight.value);
             if (!stillChoosing) weightProgression.value = null;
             if (editingSetIndex.value != null && !loggedSets.value[editingSetIndex.value]) {
-                editingSetIndex.value = null;
+                leaveEditMode();
             }
             if (editingSetIndex.value != null) editingSide.value = loggedSets.value[editingSetIndex.value]?.side ?? null;
         }
@@ -638,8 +642,7 @@ export function useExerciseLoggingSession(options: {
         syncNotes(day, exerciseId, true);
 
         draftDirty.value = false;
-        editingSetIndex.value = null;
-        editingSide.value = null;
+        leaveEditMode();
         chosenSide.value = null;
         // A new set leaves the draft at what was just logged; a fixed one goes back to the next set.
         // (Unilateral: the `draftAnchor` watch moves the draft to the next side's reps and weight.)
@@ -668,7 +671,7 @@ export function useExerciseLoggingSession(options: {
             return false;
         }
 
-        editingSetIndex.value = null;
+        leaveEditMode();
         if (exerciseIdentity.value) syncNotes(date.value, exerciseIdentity.value);
         draftDirty.value = false;
         draftStorage.clear();
@@ -747,12 +750,11 @@ export function useExerciseLoggingSession(options: {
             }
         }
         const wasEditing = editingSetIndex.value === setIndex;
-        if (wasEditing) editingSetIndex.value = null;
+        if (wasEditing) leaveEditMode();
         else if (editingSetIndex.value != null && editingSetIndex.value > setIndex) editingSetIndex.value--;
         deleteSetMutation.mutate({ client_id: row.key, date: date.value, exercise_id: exerciseId, log_block_id: logBlockId() });
         if (wasEditing) {
             // Leave the deleted set's values behind: go back to this session's last set, as on cancel.
-            editingSide.value = null;
             draftDirty.value = false;
             resumeFromLastSet(rows.filter((_, i) => i !== setIndex));
         }
@@ -784,8 +786,7 @@ export function useExerciseLoggingSession(options: {
 
     const cancelEditingSet = () => {
         if (editingSetIndex.value == null) return;
-        editingSetIndex.value = null;
-        editingSide.value = null;
+        leaveEditMode();
         resumeFromLastSet();
     };
 
