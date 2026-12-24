@@ -8,10 +8,9 @@ import (
 	"slices"
 	"testing"
 
+	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 )
-
-var allBlockTypes = []models.BlockType{models.BlockTypeMobility, models.BlockTypeLifts, models.BlockTypeCardio}
 
 type fields = map[string]any
 
@@ -88,7 +87,7 @@ func blockFixtures(exerciseID uint) map[models.BlockType]blockFixture {
 }
 
 func TestBlockKinds(t *testing.T) {
-	for _, typ := range allBlockTypes {
+	for _, typ := range workout.BlockTypes() {
 		t.Run(string(typ), func(t *testing.T) {
 			h, api := workoutAPI(t)
 			squat := createExercise(t, api, h.Alice, "Squat", nil)
