@@ -1,5 +1,5 @@
-import type { DietLogsTodayResponse, PlannedMeal, SavedMeal } from "~/api/diet/types";
-import { formatInt, mealMacros, type DietWeekDay, type Macros } from "~/pages/diet/home/dietDay";
+import type { DayLog, DietLogsTodayResponse, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
+import { formatInt, mealMacros, type DietWeekDay, type Macros } from "~/pages/diet/home/domain/dietDay";
 
 /**
  * How a day's plan sits against its kcal target.
@@ -19,11 +19,19 @@ export type PlanMealRow = {
     id: number;
     name: string;
     macros: Macros;
+    meal: Meal;
 };
+
+/** The gym routine(s) on a day: scheduled, or what was logged on a past day. Empty names: rest day. */
+export type DayWorkout = { names: string; trained: boolean };
 
 export type PlanDay = DietWeekDay & {
     isPast: boolean;
+    /** Still to eat: the editable plan. */
     meals: PlanMealRow[];
+    /** Already logged, planned or not. Read-only here. */
+    logged: PlanMealRow[];
+    /** Logged and still-planned meals together. */
     planned: Macros;
     target: Macros;
     /** Logged kcal (only meaningful for today and past days). */
@@ -31,6 +39,8 @@ export type PlanDay = DietWeekDay & {
     status: PlanStatus;
     /** Planned kcal as a share of the target, 0–100 for the bar. */
     fill: number;
+    /** Has meals a copy takes: still planned, or logged from the plan (quick logs aren't copied). */
+    copyable: boolean;
 };
 
 const ZERO: Macros = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
@@ -77,13 +87,20 @@ export function plannedKcal(planned: PlannedMeal[]): number {
     return planned.reduce((s, p) => s + mealMacros(p.meal).calories, 0);
 }
 
+const toRow = (p: PlannedMeal | DayLog): PlanMealRow => ({
+    id: p.ID,
+    name: p.meal?.name ?? "Meal",
+    macros: mealMacros(p.meal),
+    meal: p.meal,
+});
+
 export function buildPlanDay(day: DietWeekDay, data: DietLogsTodayResponse | undefined): PlanDay {
-    const meals = sortPlanned(data?.day.plannedMeals ?? []).map((p) => ({
-        id: p.ID,
-        name: p.meal?.name ?? "Meal",
-        macros: mealMacros(p.meal),
-    }));
-    const planned = sumMacros(meals.map((m) => m.macros));
+    const meals = sortPlanned(data?.day.plannedMeals ?? []).map(toRow);
+    const logged = [...(data?.day.loggedMeals ?? [])]
+        .sort((a, b) => (a.CreatedAt ?? "").localeCompare(b.CreatedAt ?? "") || a.ID - b.ID)
+        .map(toRow);
+    const count = meals.length + logged.length;
+    const planned = sumMacros([...logged, ...meals].map((m) => m.macros));
     const plan = data?.day.plan;
     const target: Macros = {
         calories: plan?.calories ?? 0,
@@ -96,11 +113,13 @@ export function buildPlanDay(day: DietWeekDay, data: DietLogsTodayResponse | und
         ...day,
         isPast: day.offset > 0,
         meals,
+        logged,
         planned,
         target,
         loggedKcal: data?.totalCalories ?? 0,
-        status: planStatus(planned.calories, target.calories, meals.length),
-        fill: target.calories > 0 ? Math.min(100, (planned.calories / target.calories) * 100) : meals.length ? 100 : 0,
+        status: planStatus(planned.calories, target.calories, count),
+        fill: target.calories > 0 ? Math.min(100, (planned.calories / target.calories) * 100) : count ? 100 : 0,
+        copyable: meals.length > 0 || (data?.day.loggedMeals ?? []).some((l) => l.planned_meal_id != null),
     };
 }
 
@@ -152,11 +171,6 @@ export function weekRangeLabel(first: Date, last: Date): string {
         : `${m(first)} ${first.getDate()} – ${m(last)} ${last.getDate()}`;
 }
 
-/** "1,010 / 2,500 kcal" or "1,010 kcal" without a target. */
-export function kcalLine(planned: number, target: number): string {
-    return target > 0 ? `${formatInt(planned)} / ${formatInt(target)} kcal` : `${formatInt(planned)} kcal`;
-}
-
 /** Short status for screen readers and badges. */
 export function statusText(day: PlanDay): string {
     switch (day.status) {
@@ -180,4 +194,43 @@ export function moveId(ids: number[], index: number, dir: -1 | 1): number[] | nu
     const next = [...ids];
     [next[index], next[j]] = [next[j]!, next[index]!];
     return next;
+}
+
+/** The day's totals after each meal, in order, counting on from `start`. */
+export function runningTotals(meals: PlanMealRow[], start: Macros = ZERO): Macros[] {
+    let total: Macros = { ...start };
+    return meals.map((m) => (total = { calories: total.calories + m.macros.calories, protein: total.protein + m.macros.protein, carbs: total.carbs + m.macros.carbs, fat: total.fat + m.macros.fat, fiber: total.fiber + m.macros.fiber }));
+}
+
+export type CalorieSplit = { protein: number; carbs: number; fat: number };
+
+/** Share of the kcal from each macro (4/4/9 kcal per gram), whole percents. All 0 for no kcal. */
+export function calorieSplit(m: Macros): CalorieSplit {
+    const p = m.protein * 4;
+    const c = m.carbs * 4;
+    const f = m.fat * 9;
+    const total = p + c + f;
+    if (total <= 0) return { protein: 0, carbs: 0, fat: 0 };
+    return { protein: Math.round((p / total) * 100), carbs: Math.round((c / total) * 100), fat: Math.round((f / total) * 100) };
+}
+
+/** Below this, a meal is flagged in the protein column. */
+export const LOW_PROTEIN_MEAL = 25;
+
+/** Other days in the list planned with the same meals in the same order. */
+export function sameSequenceDays(days: PlanDay[], day: PlanDay): PlanDay[] {
+    if (!day.meals.length) return [];
+    const key = (d: PlanDay) => d.meals.map((m) => m.name).join("\u0000");
+    const k = key(day);
+    return days.filter((d) => d.key !== day.key && d.meals.length > 0 && key(d) === k);
+}
+
+/** "Mon", for compact lists of days. */
+export function weekdayShort(d: Date): string {
+    return d.toLocaleDateString(undefined, { weekday: "short" });
+}
+
+/** "Wednesday, Dec 16" */
+export function longDayLabel(d: Date): string {
+    return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 }

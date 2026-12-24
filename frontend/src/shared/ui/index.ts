@@ -1,5 +1,6 @@
 // Pages import from here only, never from "reka-ui".
 export { default as Toggle } from "./Toggle.vue";
+export { default as TilePicker } from "./TilePicker.vue";
 export { default as SegmentedControl } from "./SegmentedControl.vue";
 export { default as Button } from "./Button.vue";
 export { default as IconButton } from "./IconButton.vue";
@@ -7,6 +8,8 @@ export { default as Spinner } from "./Spinner.vue";
 export { default as ProgressRing } from "./ProgressRing.vue";
 export { default as ProgressBar } from "./ProgressBar.vue";
 export { default as Disclosure } from "./Disclosure.vue";
+export { default as Reveal } from "./Reveal.vue";
+export { default as Collapse } from "./Collapse.vue";
 export { default as Field } from "./Field.vue";
 export { default as Input } from "./Input.vue";
 export { default as Textarea } from "./Textarea.vue";
@@ -44,6 +47,8 @@ export { default as MenuLabel } from "./MenuLabel.vue";
 export { default as MenuSeparator } from "./MenuSeparator.vue";
 export { default as MenuRadioGroup } from "./MenuRadioGroup.vue";
 export { default as Avatar } from "./Avatar.vue";
+export { default as PersonSwitcher } from "./PersonSwitcher.vue";
+export type { SwitcherPerson } from "./PersonSwitcher.vue";
 export { default as Combobox } from "./Combobox.vue";
 export type { ComboboxOption } from "./Combobox.vue";
 export { default as WeekCarousel } from "./WeekCarousel.vue";

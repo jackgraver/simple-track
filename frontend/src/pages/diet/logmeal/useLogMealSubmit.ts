@@ -107,12 +107,11 @@ export function useLogMealSubmit(options: {
     }
 
     async function updateLoggedMeal() {
-        const oldMealID = options.meal.value.ID;
         const mealToUpdate = { ...options.meal.value, ID: 0 };
         try {
             await updateLoggedMealMutation.mutateAsync({
                 meal: mealToUpdate,
-                oldMealId: oldMealID,
+                oldMealId: options.routeMealId.value,
                 dayId: options.mealLogDayId.value,
             });
             toast.push("Meal Updated Successfully!", "success");

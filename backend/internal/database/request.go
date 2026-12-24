@@ -26,10 +26,22 @@ import (
 // and rolls back on 4xx/5xx, on a panic, and when the request context ends first (client gone).
 // A nested db.Transaction(...) inside a request is a savepoint.
 
-// Identity is what row-level security sees for a request: app.user_id and app.is_admin.
+// Identity is who a request acts as. UserID and IsAdmin are the signed-in user, and what
+// row-level security sees (app.user_id, app.is_admin). OwnerID is set when they act on
+// someone else's data through a grant (auth.Need): Owned and the Owner stamp then use it, while
+// RLS still checks the grant against UserID.
 type Identity struct {
 	UserID  uint
 	IsAdmin bool
+	OwnerID uint
+}
+
+// Owner is whose data the request reads and writes: OwnerID when set, else the signed-in user.
+func (i Identity) Owner() uint {
+	if i.OwnerID != 0 {
+		return i.OwnerID
+	}
+	return i.UserID
 }
 
 // ErrRequestDone is the error From's handle carries once the request transaction has been
@@ -138,6 +150,26 @@ func SetIdentity(ctx context.Context, id Identity) error {
 		return nil
 	}
 	return h.req.setIdentity(id)
+}
+
+// SetOwner makes the request act on ownerID's data (Identity.OwnerID). Call it only after
+// checking that the signed-in user may (auth.Need does). It fails with ErrNoIdentity when the
+// request has no identity yet. ctx without a request transaction is a no-op.
+func SetOwner(ctx context.Context, ownerID uint) error {
+	if gc, ok := ctx.(*gin.Context); ok && gc.Request != nil {
+		ctx = gc.Request.Context()
+	}
+	h, ok := ctx.Value(handleKey{}).(handle)
+	if !ok || h.req == nil {
+		return nil
+	}
+	h.req.mu.Lock()
+	defer h.req.mu.Unlock()
+	if h.req.identity == nil {
+		return ErrNoIdentity
+	}
+	h.req.identity.OwnerID = ownerID
+	return nil
 }
 
 func (r *Request) setIdentity(id Identity) error {

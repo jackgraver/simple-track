@@ -7,7 +7,6 @@ import (
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
@@ -45,8 +44,7 @@ func CreateUser(ctx context.Context, user *models.User) error {
 	}
 	// In a savepoint: the request can still answer after the unique violation (B2 gotcha).
 	err := database.CreateInSavepoint(db, user)
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "idx_users_username_lower" {
+	if database.IsUniqueViolationOn(err, "idx_users_username_lower") {
 		return ErrUsernameTaken
 	}
 	return err

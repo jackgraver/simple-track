@@ -1,6 +1,7 @@
 package workoutrepo
 
 import (
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/database"
 	"context"
 	"time"
@@ -138,9 +139,9 @@ func GetExerciseProgression(ctx context.Context, exerciseID uint) ([]ExercisePro
 	err := database.From(ctx).
 		Table("logged_exercises").
 		Select("workout_logs.date, logged_sets.weight, logged_sets.reps, logged_sets.side, logged_sets.pair_id, logged_sets.client_id").
-		Joins("JOIN workout_logs ON workout_logs.id = logged_exercises.workout_log_id AND workout_logs.user_id = ?", id.UserID).
-		Joins("JOIN logged_sets ON logged_sets.logged_exercise_id = logged_exercises.id AND logged_sets.user_id = ?", id.UserID).
-		Where("logged_exercises.user_id = ?", id.UserID).
+		Joins("JOIN workout_logs ON workout_logs.id = logged_exercises.workout_log_id AND workout_logs.user_id = ?", id.Owner()).
+		Joins("JOIN logged_sets ON logged_sets.logged_exercise_id = logged_exercises.id AND logged_sets.user_id = ?", id.Owner()).
+		Where("logged_exercises.user_id = ?", id.Owner()).
 		Where("logged_exercises.exercise_id = ?", exerciseID).
 		Where("logged_sets.weight > 0 AND logged_sets.reps > 0").
 		Order("workout_logs.date ASC, logged_sets.id ASC").
@@ -273,8 +274,8 @@ func DeleteExercise(ctx context.Context, id uint) error {
 // null one clears it.
 type SettingsPatch struct {
 	MachineSettings *[]models.MachineSetting
-	BaseWeight      models.Optional[float32]
-	WeightStep      models.Optional[float32]
+	BaseWeight      optional.Field[float32]
+	WeightStep      optional.Field[float32]
 }
 
 // SaveExerciseSettings applies patch to the caller's settings for an exercise and returns the

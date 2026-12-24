@@ -2,8 +2,11 @@ package diet_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -455,6 +458,46 @@ func TestDiet_savedMealsAndPlannedMeals(t *testing.T) {
 		t.Fatalf("Bob copied %d of Alice's planned meals", copy.N)
 	}
 	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/reorder", map[string]any{"planned_meal_ids": ids}, http.StatusOK)
+
+	// Changing one day's planned meal: Bob gets the missing-ID 404; Alice's own works until it is logged.
+	plannedPath := fmt.Sprintf("/diet/meals/planned/%d", ids[1])
+	edit := map[string]any{"items": []map[string]any{{"food_id": rice, "amount": 5}}}
+	missingPlanned := do(t, api, h.Bob, http.MethodPut, "/diet/meals/planned/999999", edit, http.StatusNotFound)
+	if res := do(t, api, h.Bob, http.MethodPut, plannedPath, edit, http.StatusNotFound); string(res.Body) != string(missingPlanned.Body) {
+		t.Errorf("PUT %s: %s, want the missing-ID answer %s", plannedPath, res.Body, missingPlanned.Body)
+	}
+	var edited struct {
+		Day struct {
+			Planned []struct {
+				ID     uint `json:"ID"`
+				MealID uint `json:"meal_id"`
+			} `json:"plannedMeals"`
+		} `json:"day"`
+	}
+	do(t, api, h.Alice, http.MethodPut, plannedPath, edit, http.StatusOK).JSON(t, &edited)
+	var amount float32
+	for _, p := range edited.Day.Planned {
+		if p.ID == ids[1] {
+			h.Owner.Raw("SELECT amount FROM meal_items WHERE meal_id = ? AND deleted_at IS NULL", p.MealID).Scan(&amount)
+		}
+	}
+	if amount != 5 {
+		t.Fatalf("planned meal amount %v, want 5", amount)
+	}
+	var savedAmount float32
+	h.Owner.Raw("SELECT amount FROM saved_meal_items WHERE saved_meal_id = ?", saved).Scan(&savedAmount)
+	if savedAmount != 2 {
+		t.Fatalf("saved meal amount %v, want 2 (planned edits are for the day only)", savedAmount)
+	}
+	var mealID uint
+	for _, p := range edited.Day.Planned {
+		if p.ID == ids[1] {
+			mealID = p.MealID
+		}
+	}
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/meal/log-planned", map[string]any{"meal_id": mealID}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPut, plannedPath, edit, http.StatusConflict)
+
 	do(t, api, h.Alice, http.MethodDelete, "/diet/meals/planned", map[string]any{"planned_meal_id": ids[0]}, http.StatusOK)
 
 	// Alice can still replace and delete her own.
@@ -742,5 +785,92 @@ func TestFoodPicker_rankedSearch(t *testing.T) {
 	foods, _ = get("/diet/meals/food/all?limit=2&offset=2")
 	if len(foods) != 1 {
 		t.Fatalf("browse page: %+v", foods)
+	}
+}
+
+// GET /diet/logs/days returns, per offset and in order, what GET /diet/logs/today returns for it,
+// creating missing days the same way, and only the caller's days.
+func TestDiet_daysMatchToday(t *testing.T) {
+	h, api := dietAPI(t)
+	lean := food(t, api, h.Alice, "Ground beef 90/10", nil)
+	food(t, api, h.Alice, "Ground beef 85/15", map[string]any{"related_food_id": lean})
+	var saved struct {
+		ID uint `json:"saved_meal_id"`
+	}
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/saved-meal/new", map[string]any{
+		"name": "Beef bowl", "items": []map[string]any{{"food_id": lean, "amount": 2}},
+	}, http.StatusCreated).JSON(t, &saved)
+	for _, offset := range []int{0, 0, -1} {
+		do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": saved.ID, "offset": offset}, http.StatusOK)
+	}
+	var day struct {
+		Day struct {
+			ID      uint `json:"ID"`
+			Planned []struct {
+				MealID uint `json:"meal_id"`
+			} `json:"plannedMeals"`
+		} `json:"day"`
+	}
+	do(t, api, h.Alice, http.MethodGet, "/diet/logs/today", nil, http.StatusOK).JSON(t, &day)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/meal/log-planned", map[string]any{"meal_id": day.Day.Planned[0].MealID, "day_id": day.Day.ID}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/quick-log", map[string]any{"name": "Snack", "calories": 150, "protein": 5, "offset": 1}, http.StatusOK)
+
+	dayRows := func(u twousers.User) (n int64) {
+		h.Owner.Raw("SELECT count(*) FROM days WHERE user_id = ? AND deleted_at IS NULL", u.ID).Scan(&n)
+		return n
+	}
+	before := dayRows(h.Alice)
+
+	offsets := []int{0, 2, -1, 1, 0}
+	var got struct {
+		Days []map[string]any `json:"days"`
+	}
+	do(t, api, h.Alice, http.MethodGet, "/diet/logs/days?offset=0&offset=2&offset=-1&offset=1&offset=0", nil, http.StatusOK).JSON(t, &got)
+	if len(got.Days) != len(offsets) {
+		t.Fatalf("got %d days, want %d", len(got.Days), len(offsets))
+	}
+	if after := dayRows(h.Alice); after != before+1 {
+		t.Fatalf("Alice has %d days after the call, want %d (offset 2 created)", after, before+1)
+	}
+	for i, o := range offsets {
+		entry := got.Days[i]
+		if entry["offset"] != float64(o) {
+			t.Fatalf("entry %d has offset %v, want %d", i, entry["offset"], o)
+		}
+		delete(entry, "offset")
+		var want map[string]any
+		do(t, api, h.Alice, http.MethodGet, fmt.Sprintf("/diet/logs/today?offset=%d", o), nil, http.StatusOK).JSON(t, &want)
+		delete(want, "today")
+		if !reflect.DeepEqual(entry, want) {
+			gotJSON, _ := json.Marshal(entry)
+			wantJSON, _ := json.Marshal(want)
+			t.Fatalf("offset %d:\n days: %s\ntoday: %s", o, gotJSON, wantJSON)
+		}
+	}
+	if got.Days[0]["totalCalories"] == float64(0) || got.Days[3]["totalCalories"] != float64(150) {
+		t.Fatalf("totals not loaded: today %v, yesterday %v", got.Days[0]["totalCalories"], got.Days[3]["totalCalories"])
+	}
+
+	var bob struct {
+		Days []struct {
+			Day struct {
+				ID      uint  `json:"ID"`
+				Planned []any `json:"plannedMeals"`
+				Logged  []any `json:"loggedMeals"`
+			} `json:"day"`
+			Calories float64 `json:"totalCalories"`
+		} `json:"days"`
+	}
+	do(t, api, h.Bob, http.MethodGet, "/diet/logs/days?offset=0&offset=-1&offset=1", nil, http.StatusOK).JSON(t, &bob)
+	for i, d := range bob.Days {
+		alice := uint(got.Days[[]int{0, 2, 3}[i]]["day"].(map[string]any)["ID"].(float64))
+		if d.Day.ID == alice || len(d.Day.Planned) != 0 || len(d.Day.Logged) != 0 || d.Calories != 0 {
+			t.Fatalf("Bob's day %d shows Alice's data: %+v", i, d)
+		}
+	}
+
+	tooMany := "/diet/logs/days?offset=0" + strings.Repeat("&offset=0", diet.MaxDaysPerRequest)
+	for _, path := range []string{"/diet/logs/days", "/diet/logs/days?offset=x", "/diet/logs/days?offset=0&offset=", tooMany} {
+		do(t, api, h.Alice, http.MethodGet, path, nil, http.StatusBadRequest)
 	}
 }

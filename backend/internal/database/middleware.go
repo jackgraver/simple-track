@@ -32,7 +32,7 @@ func Middleware(root *gorm.DB) gin.HandlerFunc {
 			// Runs on a panic too (it keeps unwinding to gin's Recovery, which then writes to orig).
 			c.Writer = orig
 			if err := req.Rollback(); err != nil {
-				w.logErr("db.rollback_failed", "database: rollback failed", err)
+				w.logRollbackErr(err)
 			}
 			// After the request's connection is back in the pool (database.Always).
 			if err := req.RunAlways(); err != nil {
@@ -57,6 +57,15 @@ type txWriter struct {
 	failed  bool // commit failed: the real response is replaced by a 500
 }
 
+// logRollbackErr logs a failed rollback, unless the client is gone: database/sql then rolls the
+// transaction back by itself, so ours fails with sql.ErrTxDone or on the connection pgx closed.
+func (w *txWriter) logRollbackErr(err error) {
+	if logx.ClientGone(w.req.ctx) {
+		return
+	}
+	w.logErr("db.rollback_failed", "database: rollback failed", err)
+}
+
 func (w *txWriter) logErr(event, msg string, err error) {
 	logx.From(w.req.ctx).Error(msg, slog.String("event", event), slog.String("route", w.path),
 		slog.String("method", w.method), slog.Any("err", err))
@@ -70,7 +79,7 @@ func (w *txWriter) settle() {
 	w.settled = true
 	if w.ResponseWriter.Status() >= http.StatusBadRequest {
 		if err := w.req.Rollback(); err != nil {
-			w.logErr("db.rollback_failed", "database: rollback failed", err)
+			w.logRollbackErr(err)
 		}
 		return
 	}

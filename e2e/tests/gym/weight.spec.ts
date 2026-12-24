@@ -1,24 +1,18 @@
 import type { Page } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
-import { scrollSettled } from './logger';
+import { pickSliderValue } from './logger';
 
-// /gym/weight has no list: the history is a canvas chart. What the page shows as text is the slider's
+// /gym/weight has no list: the history is a canvas chart. What the page shows is the slider's
 // value (prefilled with the selected day's log, else the latest one), the metrics card for the selected
 // day (only from an import), and the overwrite prompt, which quotes the saved value. Specs assert those.
 // The overwrite prompt's optimistic path is in tests/optimistic/instant-state.spec.ts.
 const SAVE = 'POST /tracking/weight';
 const IMPORT = 'POST /tracking/weight/import';
 
-const sliderValue = (page: Page) => page.getByRole('paragraph').filter({ hasText: /^\s*[\d.]+\s*$/ }).first();
+const weightSlider = (page: Page) => page.getByRole('slider', { name: 'Weight (lbs)' });
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
 
-/** Click a slider tick and wait for its smooth scroll to settle (see ./logger, pickSliderValue). */
-async function pickWeight(page: Page, value: string) {
-  await page.getByRole('button', { name: value, exact: true }).click();
-  await expect(sliderValue(page)).toHaveText(value);
-  await scrollSettled(page);
-  await expect(sliderValue(page)).toHaveText(value);
-}
+const pickWeight = (page: Page, value: string) => pickSliderValue(page, page.getByRole('main'), value);
 
 /** Open the overwrite prompt and return its text, then cancel it (nothing is written). */
 async function overwritePrompt(page: Page) {
@@ -36,7 +30,7 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await api.saveWeight('2026-01-10', 180); // the slider starts at the latest log
     await page.goto('/gym/weight');
     await expect(page.getByLabel('Date')).toHaveValue('2026-01-15');
-    await expect(sliderValue(page)).toHaveText('180');
+    await expect(weightSlider(page)).toHaveValue('180');
 
     await pickWeight(page, '180.5');
     const saved = waitForApi(page, SAVE);
@@ -45,7 +39,7 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await saved;
 
     await page.reload();
-    await expect(sliderValue(page)).toHaveText('180.5'); // today's log, not the Jan 10 one
+    await expect(weightSlider(page)).toHaveValue('180.5'); // today's log, not the Jan 10 one
     expect(await overwritePrompt(page)).toContain('You already logged 180.5 lbs for Thursday January 15th, 2026');
     const { rows } = await db.query(
       `SELECT to_char(date AT TIME ZONE 'America/Toronto', 'YYYY-MM-DD') AS day, weight_lbs::float AS w
@@ -89,11 +83,11 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     // Yesterday (offset=1) shows its imported weight and metrics; today falls back to the latest.
     await page.goto('/gym/weight?offset=1');
     await expect(page.getByLabel('Date')).toHaveValue('2026-01-14');
-    await expect(sliderValue(page)).toHaveText('181.6');
+    await expect(weightSlider(page)).toHaveValue('181.6');
     await expect(page.getByText('Body fat', { exact: true })).toBeVisible();
     await expect(page.getByText('17.9%', { exact: true })).toBeVisible();
     await page.goto('/gym/weight?offset=2');
-    await expect(sliderValue(page)).toHaveText('182'); // the overwritten day carries the import's value
+    await expect(weightSlider(page)).toHaveValue('182'); // the overwritten day carries the import's value
     await expect(page.getByText('18%', { exact: true })).toBeVisible();
   });
 
@@ -138,7 +132,7 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
       await api.saveWeight('2026-01-10', 180);
       await page.goto('/gym/weight?offset=1');
       await expect(page.getByLabel('Date')).toHaveValue('2026-01-14');
-      await expect(sliderValue(page)).toHaveText('180');
+      await expect(weightSlider(page)).toHaveValue('180');
       const saved = waitForApi(page, SAVE);
       await saveButton(page).click();
       await saved;

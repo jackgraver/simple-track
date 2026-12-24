@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -252,6 +254,25 @@ func TestAuthMiddleware_databaseError_isNot401(t *testing.T) {
 	code, body := serve(t, tok)
 	if code != http.StatusServiceUnavailable || body.ID != 0 {
 		t.Fatalf("DB failure: status %d body %+v, want 503 so the client keeps its session", code, body)
+	}
+}
+
+func TestAuthMiddleware_clientGoneIsNot503(t *testing.T) {
+	t.Setenv("APP_ENV", "prod")
+	db := setupUsers(t)
+	tok := tokenFor(t, insertUser(t, db, "gone", false))
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(database.Middleware(usersDB))
+	r.GET("/workout/x", AuthMiddleware(usersDB), func(c *gin.Context) { c.Status(http.StatusOK) })
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, "/workout/x", nil).WithContext(ctx)
+	req.AddCookie(&http.Cookie{Name: AuthTokenCookieName, Value: tok})
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != logx.StatusClientClosed {
+		t.Fatalf("status %d, want %d for a client that went away", rec.Code, logx.StatusClientClosed)
 	}
 }
 

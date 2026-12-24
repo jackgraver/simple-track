@@ -34,3 +34,10 @@ func ZerodTime(offset int) time.Time {
 	now := Now()
 	return time.Date(now.Year(), now.Month(), now.Day()-offset, 0, 0, 0, 0, now.Location())
 }
+
+// MonthStart returns local midnight on the 1st of the month offset months after this one (per Now).
+// Unlike Now().AddDate(0, offset, 0) it never overflows into the following month on the 29th-31st.
+func MonthStart(offset int) time.Time {
+	now := Now()
+	return time.Date(now.Year(), now.Month()+time.Month(offset), 1, 0, 0, 0, 0, now.Location())
+}

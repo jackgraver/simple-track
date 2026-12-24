@@ -34,7 +34,12 @@ func (c *calc) highlights(s Summary, lifts []liftState) []Highlight {
 		add("lifts", "Lifts: on the up (%s)", strings.Join(rising, ", "))
 	}
 	if len(holding) > 0 {
-		add("lifts_holding", "Strength held on the cut (%s)", strings.Join(holding, ", "))
+		add("lifts_holding", "Strength held (%s)", strings.Join(holding, ", "))
+	}
+	if c.in.Phase != nil {
+		if h := compositionHighlight(c.in.Phase.Kind, c.composition(lifts)); h != nil {
+			out = append(out, *h)
+		}
 	}
 	if len(lifts) > 0 && trained == len(lifts) {
 		add("lifts_trained", "%d/%d goal lifts trained", trained, len(lifts))

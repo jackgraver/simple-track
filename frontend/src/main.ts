@@ -7,7 +7,7 @@ import './style.css'
 import { setFeaturesChangedHandler, setUnauthorizedRedirect } from './composables/auth/session'
 import { hasFeature } from './composables/auth/features'
 import { refreshAuthSession, resolveAuthSession } from './composables/auth/useAuth'
-import { queryClient } from './api/queryClient'
+import { clearAllCaches, queryClient } from './api/queryClient'
 import './api/workout/queries'
 import { initTheme } from './composables/useTheme'
 import { clearUserStorage } from './utils/userStorage'
@@ -32,7 +32,7 @@ window.addEventListener('vite:preloadError', (event) => {
 
 setUnauthorizedRedirect(() => {
   // Session expired: drop the previous user's cached data before the sign-in page.
-  queryClient.clear()
+  clearAllCaches()
   clearUserStorage()
   if (router.currentRoute.value.name === 'signin') return
   void router.push({

@@ -43,8 +43,9 @@ func TestLookupHoldsNoDatabaseConnection(t *testing.T) {
 		io.WriteString(w, `{"results":[{"collectionId":1,"collectionName":"Album","artistName":"A","releaseDate":"2020-01-01T00:00:00Z"}]}`)
 	}))
 	defer upstream.Close()
-	svc := lookup.NewService("")
-	svc.ITunesBase = upstream.URL
+	cfg := lookup.DefaultConfig()
+	cfg.ITunesBase = upstream.URL
+	svc := lookup.NewService(cfg)
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

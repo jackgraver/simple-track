@@ -96,6 +96,7 @@ const qty = computed<number | null>({
                     :label="`${name} quantity`"
                     :min="0"
                     :step="step"
+                    :step-snapping="false"
                     :decimals="2"
                     :unit="item.food?.serving_type === 'g' ? 'g' : undefined"
                 />

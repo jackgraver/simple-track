@@ -5,6 +5,8 @@ export const dietKeys = {
         all: ['diet', 'days'] as const,
         /** Keyed by absolute local date (`YYYY-MM-DD`), never a relative offset. */
         day: (date: string) => ['diet', 'days', 'day', date] as const,
+        /** One request for several days; its response is copied into each `day` entry. */
+        range: (dates: string[]) => ['diet', 'days', 'range', ...dates] as const,
         monthPlannedSummaryAll: ['diet', 'days', 'month-planned-summary'] as const,
         monthPlannedSummary: (monthOffset: number) =>
             ['diet', 'days', 'month-planned-summary', monthOffset] as const,
@@ -21,7 +23,12 @@ export const dietKeys = {
         quickLog: () => ['diet', 'mutations', 'quick-log'] as const,
         addPlanned: () => ['diet', 'mutations', 'add-planned'] as const,
         deletePlanned: () => ['diet', 'mutations', 'delete-planned'] as const,
+        skipPlanned: () => ['diet', 'mutations', 'skip-planned'] as const,
         reorderPlanned: () => ['diet', 'mutations', 'reorder-planned'] as const,
+        copyPlannedDay: () => ['diet', 'mutations', 'copy-planned-day'] as const,
+        logEditedOnDay: () => ['diet', 'mutations', 'log-edited-on-day'] as const,
+        updateLoggedOnDay: () => ['diet', 'mutations', 'update-logged-on-day'] as const,
+        updatePlanned: () => ['diet', 'mutations', 'update-planned'] as const,
     },
     savedMeals: {
         all: ['diet', 'saved-meals'] as const,

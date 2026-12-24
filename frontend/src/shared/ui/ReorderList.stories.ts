@@ -31,7 +31,7 @@ const move = <T>(list: T[], from: number, to: number) => {
     return next;
 };
 
-const story = (initialOpen: number | null, pendingId: number | null = null): Story => ({
+const story = (initialOpen: number | null, pendingId: number | null = null, seams = false): Story => ({
     parameters: pendingId ? { a11y: { context: { exclude: ['[aria-busy="true"]'] } } } : {},
     render: () => ({
         components: { ReorderList: ReorderList as unknown as Component, Card, Button, ListRow, Plus, X },
@@ -44,6 +44,7 @@ const story = (initialOpen: number | null, pendingId: number | null = null): Sto
                 key: (l: Lift) => l.id,
                 label: (l: Lift) => l.name,
                 pending: (l: Lift) => l.id === pendingId,
+                seams,
                 onReorder: (from: number, to: number) => (items.value = move(items.value, from, to)),
                 removeItem: (l: Lift) => (items.value = items.value.filter((x) => x.id !== l.id)),
             };
@@ -53,6 +54,9 @@ const story = (initialOpen: number | null, pendingId: number | null = null): Sto
                 <template #default="{ item }">{{ item.name }}</template>
                 <template #subtitle="{ item }">{{ item.note }}</template>
                 <template #trailing="{ item }">{{ item.goal }}</template>
+                <template v-if="seams" #seam>
+                    <span class="flex items-center gap-2 py-1 text-2xs text-fg-muted"><span class="h-px flex-1 bg-line"></span>Rest 2 min<span class="h-px flex-1 bg-line"></span></span>
+                </template>
                 <template #actions="{ item }">
                     <Button variant="danger" @click="removeItem(item)"><template #icon-left><X class="size-4" /></template>Remove</Button>
                 </template>
@@ -70,3 +74,5 @@ export const Collapsed = story(null);
 export const Open = story(2);
 /** A row waiting on the server dims like any pending ListRow. */
 export const Pending = story(null, 3);
+/** `seam` puts the caller's content between rows instead of the divider (e.g. a running total). */
+export const Seams = story(null, null, true);

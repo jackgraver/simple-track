@@ -30,7 +30,8 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 }
 
 // Gate validates the JWT in the httpOnly auth_token cookie, puts the signed-in user on the
-// request context (UserID / MustUser) and refuses the route when feature is off for them.
+// request context (UserID / MustUser) and refuses the route when feature is off for them. A
+// request about someone else's data (X-Owner) goes on only to a route with Need.
 // module.Mount puts it in front of each module's group.
 //
 // Every request loads the user row by primary key, so a disabled user, a bumped
@@ -63,7 +64,7 @@ func Gate(db *gorm.DB, feature features.Key) gin.HandlerFunc {
 				rejectSession(c, err)
 				return
 			}
-			if !admit(c, user, feature) {
+			if !admit(c, user, feature) || !requestOwner(c, lookup) {
 				return
 			}
 			// Every `dev api` call takes this path, so debug, not warn. The backend refuses
@@ -91,7 +92,7 @@ func Gate(db *gorm.DB, feature features.Key) gin.HandlerFunc {
 			return
 		}
 
-		if !admit(c, user, feature) {
+		if !admit(c, user, feature) || !requestOwner(c, lookup) {
 			return
 		}
 		c.Next()
@@ -194,11 +195,15 @@ func setRequestUser(c *gin.Context, user models.User) bool {
 }
 
 func rejectSession(c *gin.Context, reason error) {
-	if errors.Is(reason, ErrInvalidToken) {
+	switch {
+	case logx.ClientGone(c.Request.Context()):
+		logx.From(c).Info("client gone", "event", "http.client_gone", "route", routePattern(c), "err", reason)
+		c.Status(logx.StatusClientClosed)
+	case errors.Is(reason, ErrInvalidToken):
 		logx.EventFrom(c).Step("auth.session_rejected")
 		logx.From(c).Warn("session rejected", "event", "auth.session_rejected", "route", routePattern(c), "err", reason)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired session"})
-	} else {
+	default:
 		// A database or config error is not the client's fault and must not sign them out.
 		logx.EventFrom(c).Step("auth.session_unverifiable")
 		logx.From(c).Error("could not verify session", "event", "auth.session_unverifiable", "route", routePattern(c), "err", reason)

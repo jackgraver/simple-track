@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
+import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import { computed, ref } from "vue";
 import Chart from "~/shared/chart/Chart.vue";
 import { AlertTriangle, ChevronRight, Landmark, Plus, RefreshCw } from "lucide-vue-next";
 import { useAccounts, useContributionTypes, useNetWorthHistory } from "~/api/money/queries";
 import type { Account, AccountKind } from "~/api/money/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
+import { ymdMonthsAgo } from "~/utils/dateUtil";
 import AccountFormDialog from "./components/AccountFormDialog.vue";
 import UpdateBalancesDialog from "./components/UpdateBalancesDialog.vue";
 import RoomCard from "./components/RoomCard.vue";
@@ -60,9 +63,7 @@ const rangeOptions: { value: Range; label: string }[] = [
 
 function cutoffFor(value: Range) {
     if (value === "all") return "";
-    const d = new Date();
-    d.setMonth(d.getMonth() - (value === "3m" ? 3 : 12));
-    return d.toISOString().slice(0, 10);
+    return ymdMonthsAgo(value === "3m" ? 3 : 12);
 }
 
 const history = computed(() => historyQuery.data.value ?? []);
@@ -148,10 +149,16 @@ function openUpdateBalances() {
     });
 }
 
-const navLinks = computed<PageLink[]>(() => [
-    { name: "Update balances", onClick: openUpdateBalances },
-    { name: "Add account", onClick: openAddAccount },
-]);
+const access = useShareAccess();
+const canWrite = computed(() => access.can("finances"));
+const switcherShown = useSwitcherShown();
+const navLinks = computed<PageLink[]>(() => {
+    if (!canWrite.value) return [];
+    return [
+        { name: "Update balances", onClick: openUpdateBalances },
+        { name: "Add account", onClick: openAddAccount },
+    ];
+});
 
 const isLoading = computed(() => accountsQuery.isPending.value);
 const showSkeleton = useDelayedFlag(isLoading);
@@ -160,6 +167,7 @@ const loadError = computed(() => accountsQuery.error.value);
 
 <template>
     <Page title="Finances" :links="navLinks" class="max-w-5xl">
+        <template v-if="switcherShown" #actions><ModuleOwnerSwitcher /></template>
         <Card v-if="loadError" padding="none">
             <ErrorState :error="loadError" title="Couldn't load accounts" @retry="accountsQuery.refetch()" />
         </Card>
@@ -178,8 +186,8 @@ const loadError = computed(() => accountsQuery.error.value);
             >
                 <template #action>
                     <div class="flex flex-wrap items-center justify-center gap-2">
-                        <Button variant="primary" @click="openAddAccount">Add your first account</Button>
-                        <Button :to="{ name: 'finance-rules' }">Set up contribution room</Button>
+                        <Button v-if="canWrite" variant="primary" @click="openAddAccount">Add your first account</Button>
+                        <Button v-if="canWrite" :to="{ name: 'finance-rules' }">Set up contribution room</Button>
                         <Button variant="ghost" @click="showArchived = true">Show archived</Button>
                     </div>
                 </template>
@@ -226,7 +234,7 @@ const loadError = computed(() => accountsQuery.error.value);
 
             <!-- Stale balances -->
             <Card
-                v-if="staleAccounts.length"
+                v-if="staleAccounts.length && canWrite"
                 as="button"
                 interactive
                 padding="sm"
@@ -303,7 +311,7 @@ const loadError = computed(() => accountsQuery.error.value);
                 <Button variant="ghost" @click="showArchived = !showArchived">
                     {{ showArchived ? "Hide archived accounts" : "Show archived accounts" }}
                 </Button>
-                <Button @click="openAddAccount">
+                <Button v-if="canWrite" @click="openAddAccount">
                     <template #icon-left><Plus aria-hidden="true" class="size-4" /></template>
                     Add account
                 </Button>
