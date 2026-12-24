@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
-import { ArrowDown, ArrowUp, Dumbbell, Ellipsis, HeartPulse, Layers, Pencil, Plus, Repeat, SearchX, StretchHorizontal, Trash2, X } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, Dumbbell, Ellipsis, Layers, Pencil, Plus, Repeat, SearchX, Trash2, X } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
 import { workoutKeys } from "~/api/workout/keys";
 import { useOnline } from "~/api/online";
@@ -46,6 +46,7 @@ import {
     useDelayedFlag,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
+import { BLOCK_KINDS, blockPickerItems } from "~/pages/gym/blocks/kinds";
 import AddExerciseDialog from "./components/AddExerciseDialog.vue";
 import CadenceEditor from "./components/CadenceEditor.vue";
 import CardioBlockEditor from "./components/CardioBlockEditor.vue";
@@ -56,7 +57,6 @@ import RoutineItemList from "./components/RoutineItemList.vue";
 import RoutineStep from "./components/RoutineStep.vue";
 import {
     type DayToggle,
-    BLOCK_TYPE_NAMES,
     blockSummary,
     blockTitle,
     dayToggles,
@@ -207,11 +207,6 @@ const updateBlock = useUpdatePlanBlock();
 const deleteBlock = useDeletePlanBlock();
 const reorderBlocks = useReorderPlanBlocks();
 
-const blockTypeItems: MenuItem[] = [
-    { key: "mobility", label: BLOCK_TYPE_NAMES.mobility, icon: StretchHorizontal },
-    { key: "lifts", label: BLOCK_TYPE_NAMES.lifts, icon: Dumbbell },
-    { key: "cardio", label: BLOCK_TYPE_NAMES.cardio, icon: HeartPulse },
-];
 const addBlock = (type: string) => {
     const p = plan.value;
     if (!p) return;
@@ -429,7 +424,7 @@ const openEdit = (exercise: Exercise) => {
                     :description="canPlan ? 'Build the session from blocks: mobility, lifts and cardio, in the order you do them.' : undefined"
                 >
                     <template v-if="canPlan" #action>
-                        <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                        <Menu :items="blockPickerItems" align="center" @select="addBlock">
                             <Button variant="primary" :loading="createBlock.isPending.value">
                                 <template #icon-left><Plus class="size-4" /></template>
                                 Add first block
@@ -531,7 +526,7 @@ const openEdit = (exercise: Exercise) => {
 
                 <div v-if="canPlan" class="grid grid-cols-[1.5rem_1fr] gap-x-2 lg:gap-x-3">
                     <div class="col-start-2 flex justify-center">
-                        <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                        <Menu :items="blockPickerItems" align="center" @select="addBlock">
                             <Button variant="primary" :loading="createBlock.isPending.value">
                                 <template #icon-left><Plus class="size-4" /></template>
                                 Add block
@@ -546,7 +541,7 @@ const openEdit = (exercise: Exercise) => {
                 title="Rename block"
                 label="Block name"
                 :initial="renamingBlock?.label ?? ''"
-                :placeholder="renamingBlock ? BLOCK_TYPE_NAMES[renamingBlock.type] : ''"
+                :placeholder="renamingBlock ? BLOCK_KINDS[renamingBlock.type].label : ''"
                 optional
                 @update:open="renameBlockOpen = $event"
                 @submit="onRenameBlock"

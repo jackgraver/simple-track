@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { ArrowDown, ArrowUp, Check, Trophy } from "lucide-vue-next";
 import type { LogBlock } from "~/api/workout/types";
 import { Badge } from "~/shared/ui";
-import { liftRows } from "~/pages/gym/logging/domain/blocks";
+import { liftRows } from "~/pages/gym/blocks/lifts/rows";
 import { buildSessionSummary, liftDelta, topSetText, type LiftGain } from "~/pages/gym/logging/domain/sessionSummary";
 
 const props = defineProps<{ block: LogBlock }>();

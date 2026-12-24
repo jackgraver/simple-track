@@ -11,12 +11,13 @@ import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import SwitchWorkoutPlanDialog from "~/pages/gym/components/SwitchWorkoutPlanDialog.vue";
 import StepMarker from "~/pages/gym/components/StepMarker.vue";
+import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import SessionSummary from "~/pages/gym/components/SessionSummary.vue";
 import BlockBreakdown from "./BlockBreakdown.vue";
 import { buildSessionSummary, lastTimeSets, minutesSoFar, workoutMinutes } from "~/pages/gym/logging/domain/sessionSummary";
 import { useWorkoutStore } from "~/pages/gym/logging/store/useWorkoutStore";
-import { blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex, type BlockStep } from "~/pages/gym/logging/domain/blocks";
+import { blockStarted, buildBlockSteps, nextBlockIndex, type BlockStep } from "~/pages/gym/logging/domain/blocks";
 import { Button, Card, ErrorState, ListRow, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
 import { weekdayLong, type useGymWeek } from "./useGymWeek";
 
@@ -124,8 +125,10 @@ const openId = computed(() => (chosen.value === undefined ? defaultOpen.value : 
 const toggle = (s: BlockStep) => {
     if (expandable(s)) chosen.value = openId.value === s.id ? null : s.id;
 };
-const stepType = (s: { type: keyof typeof blockTypeLabel; name: string }) =>
-    s.name === blockTypeLabel[s.type] ? null : blockTypeLabel[s.type];
+const stepType = (s: BlockStep) => {
+    const { label } = BLOCK_KINDS[s.type];
+    return s.name === label ? null : label;
+};
 
 const isFuture = computed(() => props.offset < 0);
 const primaryLabel = computed(() => {

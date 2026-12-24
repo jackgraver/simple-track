@@ -5,9 +5,11 @@ import type { Exercise, LogBlock } from "~/api/workout/types";
 import { useExerciseSearchPages } from "~/api/workout/queries";
 import { Button, Card, Checkbox, Combobox, Input, List, ListRow } from "~/shared/ui";
 import type { ComboboxOption, MenuItem } from "~/shared/ui";
+import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
+import { liftRows, type LiftRow } from "~/pages/gym/blocks/lifts/rows";
 import { addListItem } from "~/pages/gym/plans/domain/routine";
 import { overloadBadge, upNextSubtitle } from "../exercise/domain/upNext";
-import { blockDetail, blockDone, blockName, blockSkipped, blockStarted, blockTypeLabel, blockWorkDone, liftRows, type LiftRow } from "../domain/blocks";
+import { blockDetail, blockDone, blockName, blockSkipped, blockStarted, blockWorkDone } from "../domain/blocks";
 import SessionStepRow from "./SessionStepRow.vue";
 
 const props = defineProps<{
@@ -35,7 +37,7 @@ const done = computed(() => blockDone(props.block));
 const skipped = computed(() => blockSkipped(props.block));
 const name = computed(() => blockName(props.block));
 const subtitle = computed(() => {
-    const type = blockTypeLabel[props.block.type];
+    const type = BLOCK_KINDS[props.block.type].label;
     return [props.routine, name.value === type ? null : type, blockDetail(props.block)].filter(Boolean).join(" · ");
 });
 const statusText = computed(() => (done.value ? ", done" : skipped.value ? ", skipped" : props.current ? ", up next" : ""));
