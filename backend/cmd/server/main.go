@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -95,7 +96,12 @@ func main() {
 	router.Use(database.Middleware(db))
 	CreateFeatures(db, router)
 	// Last, after the schema check: see healthHandler.
-	router.GET("/health", healthHandler(db))
+	var draining atomic.Bool
+	plan, err := shutdownPlanFor(&draining, time.Duration(env.IntOr("SHUTDOWN_DRAIN_SEC", 0))*time.Second)
+	if err != nil {
+		fatal("config", err)
+	}
+	router.GET("/health", healthHandler(db, &draining))
 
 	addr := env.StringOr("LISTEN_ADDR", "0.0.0.0:8080")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -104,7 +110,7 @@ func main() {
 	go progress.RunCloser(ctx, db, time.Duration(max(1, env.IntOr("PROGRESS_CLOSE_INTERVAL_MINUTES", int(progress.DefaultCloseInterval/time.Minute))))*time.Minute)
 	// After the first signal, restore default handling so a second Ctrl-C/SIGTERM kills at once.
 	go func() { <-ctx.Done(); stop() }()
-	if err := serve(ctx, newHTTPServer(addr, router), db); err != nil {
+	if err := serve(ctx, newHTTPServer(addr, router), db, plan); err != nil {
 		fatal("server", err)
 	}
 }

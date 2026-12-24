@@ -1,0 +1,20 @@
+localhost:8443 {
+	tls internal
+	encode zstd gzip
+
+	handle_path /api/* {
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy backend-1:8080 backend-2:8080 {
+			lb_policy round_robin
+			lb_try_duration 5s
+			health_uri /health
+			health_interval 2s
+			header_down X-Upstream {http.reverse_proxy.upstream.hostport}
+		}
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

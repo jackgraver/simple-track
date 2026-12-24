@@ -100,7 +100,13 @@ func login(c *gin.Context, service *AuthService, cookie CookieConfig, protection
 		_, err := FindUserByUsername(c.Request.Context(), req.Username)
 		protection.LogAttempt(c.Request.Context(), outcome, clientIP, req.Username, err == nil)
 	}
-	decision := protection.Allow(clientIP, req.Username)
+	decision, err := protection.Allow(c.Request.Context(), clientIP, req.Username)
+	if err != nil {
+		logx.From(c).Error("login limiter failed", "event", "auth.login_limiter_failed", "err", err)
+		logAttempt("server_error")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+		return
+	}
 	if !decision.Allowed {
 		if decision.LogRejection {
 			outcome := "rate_limited"
@@ -129,8 +135,12 @@ func login(c *gin.Context, service *AuthService, cookie CookieConfig, protection
 		case errors.Is(err, ErrInvalidCredentials):
 			logx.EventFrom(c).Step("login.failed")
 			recordLoginFailure(c, clientIP, err)
-			sprayDecision := protection.RecordFailure(clientIP, req.Username)
-			if !sprayDecision.Allowed {
+			sprayDecision, err := protection.RecordFailure(c.Request.Context(), clientIP, req.Username)
+			if err != nil {
+				// The attempt was already counted by Allow; only its spray tracking is lost.
+				logx.From(c).Error("login limiter failed", "event", "auth.login_limiter_failed", "err", err)
+			}
+			if err == nil && !sprayDecision.Allowed {
 				if sprayDecision.LogRejection {
 					logAttempt("credential_spray_blocked")
 				}
@@ -154,7 +164,9 @@ func login(c *gin.Context, service *AuthService, cookie CookieConfig, protection
 	}
 	logx.EventFrom(c).Step("login.ok")
 	setAuthCookie(c, cookie, result.Token)
-	protection.RecordSuccess(clientIP, result.User.Username)
+	if err := protection.RecordSuccess(c.Request.Context(), clientIP, result.User.Username); err != nil {
+		logx.From(c).Error("login limiter failed", "event", "auth.login_limiter_failed", "err", err)
+	}
 	protection.LogAttempt(c.Request.Context(), "success", clientIP, result.User.Username, true)
 	c.JSON(http.StatusOK, newAuthResponse(result.User))
 }

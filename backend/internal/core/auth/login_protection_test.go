@@ -8,147 +8,203 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
+
+	"gorm.io/gorm"
 )
 
+type limiterEnv struct {
+	t        *testing.T
+	ctx      context.Context
+	p        *LoginProtection
+	now      time.Time
+	rowCount func() int
+}
+
+func (e *limiterEnv) allow(ip, username string) LoginDecision {
+	e.t.Helper()
+	d, err := e.p.Allow(e.ctx, ip, username)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return d
+}
+
+func (e *limiterEnv) failure(ip, username string) LoginDecision {
+	e.t.Helper()
+	d, err := e.p.RecordFailure(e.ctx, ip, username)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return d
+}
+
+func (e *limiterEnv) success(ip, username string) {
+	e.t.Helper()
+	if err := e.p.RecordSuccess(e.ctx, ip, username); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// eachStore runs fn on the memory store and on Postgres (skipped without TEST_DATABASE_URL), so
+// both enforce the same rules.
+func eachStore(t *testing.T, config LoginProtectionConfig, fn func(t *testing.T, e *limiterEnv)) {
+	start := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
+	t.Run("memory", func(t *testing.T) {
+		e := &limiterEnv{t: t, ctx: context.Background(), now: start}
+		store := newMemoryLimiterStore()
+		store.now = func() time.Time { return e.now }
+		e.rowCount = func() int { return len(store.rows) }
+		e.p = NewLoginProtection(config, store, nil)
+		fn(t, e)
+	})
+	t.Run("postgres", func(t *testing.T) {
+		db := limiterDB(t)
+		e := &limiterEnv{t: t, ctx: database.WithDB(context.Background(), db), now: start}
+		store := newPostgresLimiterStore("login", []byte("test secret"))
+		store.now = func() time.Time { return e.now }
+		e.rowCount = func() int { return countLimiterRows(t, db) }
+		e.p = NewLoginProtection(config, store, nil)
+		fn(t, e)
+	})
+}
+
+func limiterDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	return pgtest.OpenAsApp(t, pgtest.Migrated(t, "login_limiter"))
+}
+
+func countLimiterRows(t *testing.T, db *gorm.DB) int {
+	t.Helper()
+	var n int
+	if err := db.Raw("SELECT count(*) FROM login_limiter").Scan(&n).Error; err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func TestLoginProtectionLimitsPairAndSuppressesRepeatedRejectionLogs(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
-		Window:         time.Minute,
-		MaxPerIP:       100,
-		MaxPerUsername: 2,
-	}, nil)
-	now := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
-	protection.now = func() time.Time { return now }
-
-	for i := 0; i < 2; i++ {
-		if decision := protection.Allow("192.0.2.1", "Alice"); !decision.Allowed {
-			t.Fatalf("attempt %d unexpectedly blocked", i+1)
+	eachStore(t, LoginProtectionConfig{Window: time.Minute, MaxPerIP: 100, MaxPerUsername: 2}, func(t *testing.T, e *limiterEnv) {
+		for i := 0; i < 2; i++ {
+			if decision := e.allow("192.0.2.1", "Alice"); !decision.Allowed {
+				t.Fatalf("attempt %d unexpectedly blocked", i+1)
+			}
 		}
-	}
-	decision := protection.Allow("192.0.2.1", "alice")
-	if decision.Allowed || !decision.LogRejection || decision.RetryAfter != time.Minute {
-		t.Fatalf("unexpected first rejection: %#v", decision)
-	}
-	decision = protection.Allow("192.0.2.1", "ALICE")
-	if decision.Allowed || decision.LogRejection {
-		t.Fatalf("unexpected repeated rejection: %#v", decision)
-	}
-	// Other usernames from the same IP are unaffected by the pair block.
-	if !protection.Allow("192.0.2.1", "bob").Allowed {
-		t.Fatal("pair block leaked to another username")
-	}
+		decision := e.allow("192.0.2.1", "alice")
+		if decision.Allowed || !decision.LogRejection || decision.RetryAfter != time.Minute {
+			t.Fatalf("unexpected first rejection: %#v", decision)
+		}
+		decision = e.allow("192.0.2.1", "ALICE")
+		if decision.Allowed || decision.LogRejection {
+			t.Fatalf("unexpected repeated rejection: %#v", decision)
+		}
+		// Other usernames from the same IP are unaffected by the pair block.
+		if !e.allow("192.0.2.1", "bob").Allowed {
+			t.Fatal("pair block leaked to another username")
+		}
 
-	now = now.Add(time.Minute)
-	if decision = protection.Allow("192.0.2.1", "alice"); !decision.Allowed {
-		t.Fatalf("attempt after reset unexpectedly blocked: %#v", decision)
-	}
+		e.now = e.now.Add(time.Minute)
+		if decision = e.allow("192.0.2.1", "alice"); !decision.Allowed {
+			t.Fatalf("attempt after reset unexpectedly blocked: %#v", decision)
+		}
+	})
 }
 
 func TestLoginProtectionOneIPCannotLockUsernameForOthers(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
-		Window:         15 * time.Minute,
-		MaxPerIP:       1000,
-		MaxPerUsername: 5,
-	}, nil)
-	for i := 0; i < 200; i++ {
-		protection.Allow("192.0.2.1", "jack")
-	}
-	if protection.Allow("192.0.2.1", "jack").Allowed {
-		t.Fatal("hammering IP was not blocked")
-	}
-	d := protection.Allow("198.51.100.7", "jack")
-	if !d.Allowed {
-		t.Fatalf("owner from another IP blocked: %#v", d)
-	}
-	// Rejected attempts don't count username-wide, so one IP adds at most MaxPerUsername.
-	if d.Delay < 0 || d.Delay > usernameDelayMax {
-		t.Fatalf("unbounded delay %v", d.Delay)
-	}
-	protection.RecordSuccess("198.51.100.7", "jack")
-	if d := protection.Allow("198.51.100.7", "jack"); !d.Allowed || d.Delay != 0 {
-		t.Fatalf("success did not clear username delay: %#v", d)
-	}
+	eachStore(t, LoginProtectionConfig{Window: 15 * time.Minute, MaxPerIP: 1000, MaxPerUsername: 5}, func(t *testing.T, e *limiterEnv) {
+		for i := 0; i < 50; i++ {
+			e.allow("192.0.2.1", "jack")
+		}
+		if e.allow("192.0.2.1", "jack").Allowed {
+			t.Fatal("hammering IP was not blocked")
+		}
+		d := e.allow("198.51.100.7", "jack")
+		if !d.Allowed {
+			t.Fatalf("owner from another IP blocked: %#v", d)
+		}
+		// Rejected attempts don't count username-wide, so one IP adds at most MaxPerUsername.
+		if d.Delay < 0 || d.Delay > usernameDelayMax {
+			t.Fatalf("unbounded delay %v", d.Delay)
+		}
+		e.success("198.51.100.7", "jack")
+		if d := e.allow("198.51.100.7", "jack"); !d.Allowed || d.Delay != 0 {
+			t.Fatalf("success did not clear username delay: %#v", d)
+		}
+	})
 }
 
 func TestLoginProtectionUsernameDelayGrowsAndIsCapped(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
-		Window:         time.Hour,
-		MaxPerIP:       100000,
-		MaxPerUsername: 2,
-	}, nil)
-	now := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
-	protection.now = func() time.Time { return now }
-	var delays []time.Duration
-	for i := 0; i < 60; i++ {
-		// A distinct IP each time so only the username-wide counter grows; each client waits
-		// out its delay before the next one arrives.
-		d := protection.Allow(fmt.Sprintf("10.0.%d.%d", i/250, i%250), "jack")
-		if !d.Allowed {
-			t.Fatalf("attempt %d blocked: %#v", i, d)
+	eachStore(t, LoginProtectionConfig{Window: time.Hour, MaxPerIP: 100000, MaxPerUsername: 2}, func(t *testing.T, e *limiterEnv) {
+		var delays []time.Duration
+		for i := 0; i < 60; i++ {
+			// A distinct IP each time so only the username-wide counter grows; each client waits
+			// out its delay before the next one arrives.
+			d := e.allow(fmt.Sprintf("10.0.%d.%d", i/250, i%250), "jack")
+			if !d.Allowed {
+				t.Fatalf("attempt %d blocked: %#v", i, d)
+			}
+			delays = append(delays, d.Delay)
+			e.now = e.now.Add(d.Delay)
 		}
-		delays = append(delays, d.Delay)
-		now = now.Add(d.Delay)
-	}
-	// 2*MaxPerUsername = 4 free attempts, then 250ms doubling.
-	for i := 0; i < 4; i++ {
-		if delays[i] != 0 {
-			t.Fatalf("attempt %d delayed %v", i, delays[i])
+		// 2*MaxPerUsername = 4 free attempts, then 250ms doubling.
+		for i := 0; i < 4; i++ {
+			if delays[i] != 0 {
+				t.Fatalf("attempt %d delayed %v", i, delays[i])
+			}
 		}
-	}
-	if delays[4] != usernameDelayBase || delays[5] != 2*usernameDelayBase || delays[6] != 4*usernameDelayBase {
-		t.Fatalf("delay did not double: %v", delays[:8])
-	}
-	for i := 1; i < len(delays); i++ {
-		if delays[i] < delays[i-1] || delays[i] > usernameDelayMax {
-			t.Fatalf("delay not monotonic/capped at %d: %v", i, delays[i])
+		if delays[4] != usernameDelayBase || delays[5] != 2*usernameDelayBase || delays[6] != 4*usernameDelayBase {
+			t.Fatalf("delay did not double: %v", delays[:8])
 		}
-	}
-	if delays[len(delays)-1] != usernameDelayMax {
-		t.Fatalf("delay never reached cap: %v", delays[len(delays)-1])
-	}
+		for i := 1; i < len(delays); i++ {
+			if delays[i] < delays[i-1] || delays[i] > usernameDelayMax {
+				t.Fatalf("delay not monotonic/capped at %d: %v", i, delays[i])
+			}
+		}
+		if delays[len(delays)-1] != usernameDelayMax {
+			t.Fatalf("delay never reached cap: %v", delays[len(delays)-1])
+		}
+	})
 }
 
 // Many sources in parallel can't multiply the username-wide rate: their delays queue up one
 // slot after another, and once the queue is longer than usernameQueueMax they're turned away.
 func TestLoginProtectionUsernameBackoffSerializesParallelSources(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
-		Window:         time.Hour,
-		MaxPerIP:       100000,
-		MaxPerUsername: 2,
-	}, nil)
-	now := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
-	protection.now = func() time.Time { return now }
-	allowed, rejected := 0, 0
-	var last time.Duration
-	for i := 0; i < 200; i++ {
-		d := protection.Allow(fmt.Sprintf("10.2.%d.%d", i/250, i%250), "jack")
-		if !d.Allowed {
-			if d.Reason != "username_backoff" || d.RetryAfter <= 0 {
-				t.Fatalf("attempt %d: unexpected rejection %#v", i, d)
+	eachStore(t, LoginProtectionConfig{Window: time.Hour, MaxPerIP: 100000, MaxPerUsername: 2}, func(t *testing.T, e *limiterEnv) {
+		allowed, rejected := 0, 0
+		var last time.Duration
+		for i := 0; i < 60; i++ {
+			d := e.allow(fmt.Sprintf("10.2.%d.%d", i/250, i%250), "jack")
+			if !d.Allowed {
+				if d.Reason != "username_backoff" || d.RetryAfter <= 0 {
+					t.Fatalf("attempt %d: unexpected rejection %#v", i, d)
+				}
+				rejected++
+				continue
 			}
-			rejected++
-			continue
+			allowed++
+			if d.Delay < last {
+				t.Fatalf("attempt %d: delay %v shorter than previous %v (not serialized)", i, d.Delay, last)
+			}
+			last = d.Delay
+			if d.Delay > usernameQueueMax+usernameDelayMax {
+				t.Fatalf("attempt %d: delay %v exceeds the queue bound", i, d.Delay)
+			}
 		}
-		allowed++
-		if d.Delay < last {
-			t.Fatalf("attempt %d: delay %v shorter than previous %v (not serialized)", i, d.Delay, last)
+		if rejected == 0 || allowed > 20 {
+			t.Fatalf("parallel attempts not bounded: allowed=%d rejected=%d", allowed, rejected)
 		}
-		last = d.Delay
-		if d.Delay > usernameQueueMax+usernameDelayMax {
-			t.Fatalf("attempt %d: delay %v exceeds the queue bound", i, d.Delay)
+		// Rejected attempts don't extend the queue: once it drains, a login gets through again.
+		e.now = e.now.Add(time.Minute)
+		if d := e.allow("192.0.2.1", "jack"); !d.Allowed || d.Delay > usernameDelayMax {
+			t.Fatalf("after the queue drained: %#v", d)
 		}
-	}
-	if rejected == 0 || allowed > 20 {
-		t.Fatalf("parallel attempts not bounded: allowed=%d rejected=%d", allowed, rejected)
-	}
-	// Rejected attempts don't extend the queue: once it drains, a login gets through again.
-	now = now.Add(time.Minute)
-	if d := protection.Allow("192.0.2.1", "jack"); !d.Allowed || d.Delay > usernameDelayMax {
-		t.Fatalf("after the queue drained: %#v", d)
-	}
+	})
 }
 
 func TestLoginProtectionWaitUsesInjectedSleep(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{}, nil)
+	protection := NewLoginProtection(LoginProtectionConfig{}, newMemoryLimiterStore(), nil)
 	var slept time.Duration
 	protection.sleep = func(_ context.Context, d time.Duration) { slept += d }
 	protection.Wait(context.Background(), 0)
@@ -185,227 +241,157 @@ func TestLoginClientKeyNormalization(t *testing.T) {
 }
 
 func TestLoginProtectionIPv6SameSlash64SharesIPLimit(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{Window: time.Minute, MaxPerIP: 2, MaxPerUsername: 100}, nil)
-	if !protection.Allow("2001:db8:1:2::1", "a").Allowed || !protection.Allow("2001:db8:1:2::2", "b").Allowed {
-		t.Fatal("first attempts blocked")
-	}
-	if protection.Allow("2001:db8:1:2::3", "c").Allowed {
-		t.Fatal("rotating inside a /64 escaped the IP limit")
-	}
-	if !protection.Allow("2001:db8:1:3::1", "c").Allowed {
-		t.Fatal("different /64 was blocked")
-	}
-}
-
-func TestLoginProtectionFullLimiterEvictsOldestAndStillAccepts(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
-		Window:         time.Hour,
-		MaxPerIP:       1000000,
-		MaxPerUsername: 1000000,
-	}, nil)
-	protection.maxEntries = 100
-	now := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
-	protection.now = func() time.Time { return now }
-
-	for i := 0; i < 500; i++ {
-		now = now.Add(time.Second)
-		d := protection.Allow(fmt.Sprintf("10.1.%d.%d", i/250, i%250), fmt.Sprintf("user%d", i))
-		if !d.Allowed {
-			t.Fatalf("login %d rejected with %q when limiter full", i, d.Reason)
+	eachStore(t, LoginProtectionConfig{Window: time.Minute, MaxPerIP: 2, MaxPerUsername: 100}, func(t *testing.T, e *limiterEnv) {
+		if !e.allow("2001:db8:1:2::1", "a").Allowed || !e.allow("2001:db8:1:2::2", "b").Allowed {
+			t.Fatal("first attempts blocked")
 		}
-		if n := len(protection.entries) + len(protection.sprays); n > protection.maxEntries {
-			t.Fatalf("limiter grew to %d", n)
+		if e.allow("2001:db8:1:2::3", "c").Allowed {
+			t.Fatal("rotating inside a /64 escaped the IP limit")
 		}
-	}
-	if _, ok := protection.entries["ip:10.1.0.0"]; ok {
-		t.Fatal("oldest entry was not evicted")
-	}
-	if _, ok := protection.entries["ip:10.1.1.249"]; !ok {
-		t.Fatal("newest entry missing")
-	}
-}
-
-func TestLoginProtectionFullLimiterKeepsBlockedEntries(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
-		Window:         time.Hour,
-		MaxPerIP:       1000000,
-		MaxPerUsername: 2,
-	}, nil)
-	protection.maxEntries = 100
-	now := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
-	protection.now = func() time.Time { return now }
-
-	// The attacker's own (ip, username) pair is blocked first, so it is the oldest entry.
-	for i := 0; i < 2; i++ {
-		protection.Allow("203.0.113.9", "jack")
-	}
-	if d := protection.Allow("203.0.113.9", "jack"); d.Allowed {
-		t.Fatal("pair not blocked")
-	}
-	// Then floods the limiter with fresh keys to try to evict that block.
-	for i := 0; i < 500; i++ {
-		now = now.Add(time.Second)
-		protection.Allow(fmt.Sprintf("10.3.%d.%d", i/250, i%250), fmt.Sprintf("user%d", i))
-	}
-	if d := protection.Allow("203.0.113.9", "jack"); d.Allowed {
-		t.Fatal("flooding the limiter evicted an active block")
-	}
+		if !e.allow("2001:db8:1:3::1", "c").Allowed {
+			t.Fatal("different /64 was blocked")
+		}
+	})
 }
 
 func TestLoginProtectionLimitsIPAcrossUsernames(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
-		Window:         time.Minute,
-		MaxPerIP:       2,
-		MaxPerUsername: 100,
-	}, nil)
-	if !protection.Allow("192.0.2.1", "alice").Allowed {
-		t.Fatal("first attempt blocked")
-	}
-	if !protection.Allow("192.0.2.1", "bob").Allowed {
-		t.Fatal("second attempt blocked")
-	}
-	if protection.Allow("192.0.2.1", "carol").Allowed {
-		t.Fatal("IP limit did not block third attempt")
-	}
+	eachStore(t, LoginProtectionConfig{Window: time.Minute, MaxPerIP: 2, MaxPerUsername: 100}, func(t *testing.T, e *limiterEnv) {
+		if !e.allow("192.0.2.1", "alice").Allowed {
+			t.Fatal("first attempt blocked")
+		}
+		if !e.allow("192.0.2.1", "bob").Allowed {
+			t.Fatal("second attempt blocked")
+		}
+		if e.allow("192.0.2.1", "carol").Allowed {
+			t.Fatal("IP limit did not block third attempt")
+		}
+	})
 }
 
 func TestLoginProtectionSuccessResetsPairLimit(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
-		Window:         time.Minute,
-		MaxPerIP:       100,
-		MaxPerUsername: 1,
-	}, nil)
-	if !protection.Allow("192.0.2.1", "alice").Allowed {
-		t.Fatal("first attempt blocked")
-	}
-	protection.RecordSuccess("192.0.2.1", "Alice")
-	if !protection.Allow("192.0.2.1", "alice").Allowed {
-		t.Fatal("successful login did not reset the pair limit")
-	}
+	eachStore(t, LoginProtectionConfig{Window: time.Minute, MaxPerIP: 100, MaxPerUsername: 1}, func(t *testing.T, e *limiterEnv) {
+		if !e.allow("192.0.2.1", "alice").Allowed {
+			t.Fatal("first attempt blocked")
+		}
+		e.success("192.0.2.1", "Alice")
+		if !e.allow("192.0.2.1", "alice").Allowed {
+			t.Fatal("successful login did not reset the pair limit")
+		}
+	})
 }
 
 // A successful login doesn't hand a distributed attack a fresh, undelayed budget, but the
 // source that signed in skips the username-wide queue from then on.
 func TestLoginProtectionTrustedSourceSkipsUsernameQueue(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
-		Window:         time.Hour,
-		MaxPerIP:       100000,
-		MaxPerUsername: 2,
-	}, nil)
-	now := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
-	protection.now = func() time.Time { return now }
-
-	if !protection.Allow("198.51.100.7", "jack").Allowed {
-		t.Fatal("owner's first login blocked")
-	}
-	protection.RecordSuccess("198.51.100.7", "jack")
-
-	// Distributed attack saturates the username-wide queue.
-	saturated := false
-	for i := 0; i < 200; i++ {
-		if d := protection.Allow(fmt.Sprintf("10.4.%d.%d", i/250, i%250), "jack"); !d.Allowed && d.Reason == "username_backoff" {
-			saturated = true
+	eachStore(t, LoginProtectionConfig{Window: time.Hour, MaxPerIP: 100000, MaxPerUsername: 2}, func(t *testing.T, e *limiterEnv) {
+		if !e.allow("198.51.100.7", "jack").Allowed {
+			t.Fatal("owner's first login blocked")
 		}
-	}
-	if !saturated {
-		t.Fatal("queue never saturated")
-	}
-	// A new attacker source still queues behind it: success did not reset the backoff.
-	if d := protection.Allow("10.5.0.1", "jack"); d.Allowed && d.Delay == 0 {
-		t.Fatalf("success reset the username-wide backoff: %#v", d)
-	}
-	// The owner's usual source goes straight through.
-	if d := protection.Allow("198.51.100.7", "jack"); !d.Allowed || d.Delay != 0 {
-		t.Fatalf("trusted source delayed or blocked: %#v", d)
-	}
-	// Trust is per username: the owner's source gets no pass on another account.
-	protection.Allow("10.6.0.1", "bob")
-	if _, ok := protection.trusted["pair:198.51.100.7|bob"]; ok {
-		t.Fatal("trust leaked to another username")
-	}
-}
+		e.success("198.51.100.7", "jack")
 
-// Flooding a full limiter with fresh keys evicts single-use entries first, never the keys the
-// current request updates, so an attacker can't reset its own counters or spray window.
-func TestLoginProtectionFloodDoesNotResetCounters(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
-		Window:               time.Hour,
-		MaxPerIP:             30,
-		MaxPerUsername:       1000,
-		SprayWindow:          time.Hour,
-		MaxDistinctUsernames: 5,
-	}, nil)
-	protection.maxEntries = 200
-	now := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
-	protection.now = func() time.Time { return now }
-
-	attacker := "2001:db8:1::1"
-	for i := 0; i < 29; i++ {
-		protection.Allow(attacker, fmt.Sprintf("victim%d", i%4))
-	}
-	for i := 0; i < 4; i++ {
-		protection.RecordFailure(attacker, fmt.Sprintf("victim%d", i))
-	}
-	for i := 0; i < 1000; i++ {
-		now = now.Add(time.Millisecond)
-		protection.Allow(fmt.Sprintf("2001:db8:2:%x::1", i), fmt.Sprintf("junk%d", i))
-	}
-	ipKey := "ip:" + loginClientKey(attacker)
-	if e, ok := protection.entries[ipKey]; !ok || e.Count != 29 {
-		t.Fatalf("attacker's IP counter was evicted or reset: %#v", e)
-	}
-	if sp, ok := protection.sprays[ipKey]; !ok || len(sp.Usernames) != 4 {
-		t.Fatalf("attacker's spray window was evicted: %#v", sp)
-	}
-	// The 30th attempt counts on the existing entry rather than a fresh one.
-	protection.Allow(attacker, "victim0")
-	if d := protection.Allow(attacker, "victim1"); d.Allowed {
-		t.Fatal("per-IP limit reset by flooding")
-	}
+		saturate := func(username string, block int) {
+			t.Helper()
+			for i := 0; i < 60; i++ {
+				if d := e.allow(fmt.Sprintf("10.%d.%d.%d", block, i/250, i%250), username); !d.Allowed && d.Reason == "username_backoff" {
+					return
+				}
+			}
+			t.Fatalf("%s's queue never saturated", username)
+		}
+		saturate("jack", 4)
+		// A new attacker source still queues behind it: success did not reset the backoff.
+		if d := e.allow("10.5.0.1", "jack"); d.Allowed && d.Delay == 0 {
+			t.Fatalf("success reset the username-wide backoff: %#v", d)
+		}
+		// The owner's usual source goes straight through.
+		if d := e.allow("198.51.100.7", "jack"); !d.Allowed || d.Delay != 0 {
+			t.Fatalf("trusted source delayed or blocked: %#v", d)
+		}
+		// Trust is per username: the owner's source gets no pass on another account.
+		saturate("bob", 6)
+		if d := e.allow("198.51.100.7", "bob"); d.Allowed && d.Delay == 0 {
+			t.Fatalf("trust leaked to another username: %#v", d)
+		}
+	})
 }
 
 func TestLoginProtectionBlocksCredentialSprayForOneDay(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{
+	config := LoginProtectionConfig{
 		Window:                  time.Minute,
 		MaxPerIP:                100,
 		MaxPerUsername:          100,
 		SprayWindow:             10 * time.Minute,
 		MaxDistinctUsernames:    3,
 		CredentialSprayBlockFor: 24 * time.Hour,
-	}, nil)
-	now := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
-	protection.now = func() time.Time { return now }
-
-	for _, username := range []string{"alice", "bob"} {
-		if !protection.Allow("192.0.2.1", username).Allowed {
-			t.Fatalf("%s was blocked before spray threshold", username)
+	}
+	eachStore(t, config, func(t *testing.T, e *limiterEnv) {
+		for _, username := range []string{"alice", "bob"} {
+			if !e.allow("192.0.2.1", username).Allowed {
+				t.Fatalf("%s was blocked before spray threshold", username)
+			}
+			if !e.failure("192.0.2.1", username).Allowed {
+				t.Fatalf("%s triggered spray block too early", username)
+			}
 		}
-		if !protection.RecordFailure("192.0.2.1", username).Allowed {
-			t.Fatalf("%s triggered spray block too early", username)
+		if !e.failure("192.0.2.1", "Alice").Allowed {
+			t.Fatal("a repeated username counted as a new one")
 		}
-	}
-	if !protection.Allow("192.0.2.1", "carol").Allowed {
-		t.Fatal("triggering attempt was blocked before credential verification")
-	}
-	decision := protection.RecordFailure("192.0.2.1", "carol")
-	if decision.Allowed || decision.Reason != "credential_spray" || decision.RetryAfter != 24*time.Hour || !decision.LogRejection {
-		t.Fatalf("unexpected spray decision: %#v", decision)
-	}
-	decision = protection.Allow("192.0.2.1", "dave")
-	if decision.Allowed || decision.Reason != "credential_spray" {
-		t.Fatalf("credential spray block was not enforced: %#v", decision)
-	}
+		if !e.allow("192.0.2.1", "carol").Allowed {
+			t.Fatal("triggering attempt was blocked before credential verification")
+		}
+		decision := e.failure("192.0.2.1", "carol")
+		if decision.Allowed || decision.Reason != "credential_spray" || decision.RetryAfter != 24*time.Hour || !decision.LogRejection {
+			t.Fatalf("unexpected spray decision: %#v", decision)
+		}
+		decision = e.allow("192.0.2.1", "dave")
+		if decision.Allowed || decision.Reason != "credential_spray" {
+			t.Fatalf("credential spray block was not enforced: %#v", decision)
+		}
 
-	now = now.Add(24 * time.Hour)
-	if decision = protection.Allow("192.0.2.1", "dave"); !decision.Allowed {
-		t.Fatalf("IP remained blocked after one day: %#v", decision)
-	}
+		e.now = e.now.Add(24 * time.Hour)
+		if decision = e.allow("192.0.2.1", "dave"); !decision.Allowed {
+			t.Fatalf("IP remained blocked after one day: %#v", decision)
+		}
+	})
+}
+
+func TestLoginProtectionCleanupKeepsLiveState(t *testing.T) {
+	config := LoginProtectionConfig{Window: time.Hour, MaxPerIP: 30, MaxPerUsername: 1000, SprayWindow: time.Hour, MaxDistinctUsernames: 5}
+	eachStore(t, config, func(t *testing.T, e *limiterEnv) {
+		e.allow("192.0.2.50", "old")
+		e.now = e.now.Add(2 * time.Hour)
+		attacker := "2001:db8:1::1"
+		for i := 0; i < 29; i++ {
+			e.allow(attacker, fmt.Sprintf("victim%d", i%4))
+		}
+		for i := 0; i < 4; i++ {
+			e.failure(attacker, fmt.Sprintf("victim%d", i))
+		}
+		if err := e.p.store.cleanup(e.ctx); err != nil {
+			t.Fatal(err)
+		}
+		// Left: the attacker's IP counter, its 4 pair counters, the 4 username counters and its
+		// spray window. The old attempt's rows and any empty ones are gone.
+		if n := e.rowCount(); n != 10 {
+			t.Fatalf("cleanup left %d rows, want 10", n)
+		}
+		// The 30th attempt counts on the existing IP counter rather than a fresh one.
+		if !e.allow(attacker, "victim0").Allowed {
+			t.Fatal("30th attempt blocked")
+		}
+		if e.allow(attacker, "victim1").Allowed {
+			t.Fatal("per-IP limit reset by cleanup")
+		}
+		if d := e.failure(attacker, "victim4"); d.Allowed {
+			t.Fatal("spray window lost its usernames")
+		}
+	})
 }
 
 func TestLoginAttemptLogContainsAuditFieldsOnly(t *testing.T) {
 	var output bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
-	protection := NewLoginProtection(LoginProtectionConfig{}, logger)
+	protection := NewLoginProtection(LoginProtectionConfig{}, newMemoryLimiterStore(), logger)
 	protection.LogAttempt(context.Background(), "invalid_credentials", "192.0.2.1", "alice", true)
 	logged := output.String()
 	for _, value := range []string{"auth.login", "invalid_credentials", "192.0.2.1", "alice"} {
@@ -422,7 +408,7 @@ func TestLoginAttemptLogContainsAuditFieldsOnly(t *testing.T) {
 
 func TestLoginAttemptLogOmitsUnknownUsername(t *testing.T) {
 	var output bytes.Buffer
-	protection := NewLoginProtection(LoginProtectionConfig{}, slog.New(slog.NewJSONHandler(&output, nil)))
+	protection := NewLoginProtection(LoginProtectionConfig{}, newMemoryLimiterStore(), slog.New(slog.NewJSONHandler(&output, nil)))
 	protection.LogAttempt(context.Background(), "invalid_credentials", "192.0.2.1", "hunter2-typed-as-username", false)
 	logged := output.String()
 	if strings.Contains(logged, "hunter2") || !strings.Contains(logged, `"username":"unknown"`) {
