@@ -3,11 +3,11 @@
 // and restore, Esc, scroll lock and ARIA; the look, the sheet and swipe-to-close are ours.
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
 import { X } from "lucide-vue-next";
-import { motion, useTransform } from "motion-v";
+import { motion } from "motion-v";
 import { computed, watch } from "vue";
 import IconButton from "./IconButton.vue";
 import { sheet as sheetTuning } from "./motion";
-import { createSlideOver, slideOffset } from "./slideOver";
+import { createSlideOver, useSlideStyles } from "./slideOver";
 import { useIsDesktop } from "./useIsDesktop";
 import { createVelocityTracker, swipeCommits } from "./swipe";
 
@@ -51,10 +51,7 @@ watch(open, (v) => (panel.open.value = v), { immediate: true });
 watch(panel.open, (v) => (open.value = v));
 const mounted = computed(() => (sheet.value ? panel.present.value : open.value));
 
-const clamp = (p: number) => Math.min(1, Math.max(0, p));
-const sheetY = useTransform(panel.progress, (p) => slideOffset(panel, "bottom", p));
-const sheetOpacity = useTransform(panel.progress, (p) => (panel.fading.value ? clamp(p) : 1));
-const scrimOpacity = useTransform(panel.progress, clamp);
+const { offset, opacity, scrimOpacity } = useSlideStyles(panel, "bottom");
 
 // Drag the handle or header down to close. A pointer handler: Reka has no sheet gesture.
 let pointer: number | null = null;
@@ -125,7 +122,7 @@ function onUp(e: PointerEvent) {
                                   width[size],
                               ]
                     "
-                    :style="sheet ? { y: sheetY, opacity: sheetOpacity } : undefined"
+                    :style="sheet ? { y: offset, opacity } : undefined"
                 >
                     <div
                         v-if="sheet && dismissible"
