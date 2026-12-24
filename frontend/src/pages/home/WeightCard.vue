@@ -9,7 +9,7 @@ import { Badge, Card, EmptyState } from "~/shared/ui";
 import ChangeList from "./ChangeList.vue";
 import { changeMarkers, finishText, LOW_CONFIDENCE_TEXT, markerLabel, paceText, shortDay, toGoText, trendText, weighInsText, weightRateText } from "./domain/home";
 
-const props = defineProps<{ weight: WeightSummary; phase: PhaseInfo | null; changes?: ProgressChange[] }>();
+const props = defineProps<{ weight: WeightSummary; phase: PhaseInfo | null; composition?: string | null; changes?: ProgressChange[] }>();
 
 const series = computed(() => props.weight.series ?? []);
 const pace = computed(() => paceText(props.weight));
@@ -86,6 +86,7 @@ const chartLabel = computed(() => {
                     <dd class="m-0 text-fg tabular-nums">{{ finish }}</dd>
                 </div>
             </dl>
+            <p v-if="composition" class="m-0 text-sm text-fg">{{ composition }}</p>
             <p v-if="weight.low_confidence" class="m-0 text-sm text-fg-muted">{{ LOW_CONFIDENCE_TEXT }}</p>
             <ChangeList :markers="markers" />
         </div>

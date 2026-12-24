@@ -17,3 +17,18 @@ func TestSetAndReset(t *testing.T) {
 		t.Fatalf("after Reset Now() = %v, want real time", got)
 	}
 }
+
+func TestMonthStartOnTheLastDayOfAMonth(t *testing.T) {
+	t.Cleanup(Reset)
+	Set(time.Date(2026, 1, 31, 12, 0, 0, 0, time.Local))
+	for offset, want := range map[int]time.Time{
+		-2: time.Date(2025, 11, 1, 0, 0, 0, 0, time.Local),
+		0:  time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local),
+		1:  time.Date(2026, 2, 1, 0, 0, 0, 0, time.Local),
+		13: time.Date(2027, 2, 1, 0, 0, 0, 0, time.Local),
+	} {
+		if got := MonthStart(offset); !got.Equal(want) {
+			t.Errorf("MonthStart(%d) = %v, want %v", offset, got, want)
+		}
+	}
+}

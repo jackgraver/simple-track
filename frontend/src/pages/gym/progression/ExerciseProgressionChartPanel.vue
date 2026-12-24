@@ -14,6 +14,8 @@ const props = defineProps<{
     exerciseId: number;
     lastTimeSets?: { weight: number; reps: number }[];
     initialRange?: ProgressionRange;
+    /** Draw the chart finished instead of animating it in (it opens inside another motion). */
+    instant?: boolean;
 }>();
 
 type ViewMode = "chart" | "text";
@@ -59,11 +61,13 @@ const showSkeleton = useDelayedFlag(() => loading.value);
 
 const {
     progressionChartData,
-    progressionChartOptions,
+    progressionChartOptions: chartOptions,
     hasProgressionChartData,
     progressionDayGroups,
     hasProgressionData,
 } = useProgressionCharts(progression, range);
+
+const progressionChartOptions = computed(() => (props.instant ? { ...chartOptions.value, animation: false as const } : chartOptions.value));
 
 function formatSetKey(set: { weight: number; reps: number }): string {
     return `${roundWeightHalfLb(Number(set.weight))}x${Number(set.reps)}`;

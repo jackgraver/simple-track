@@ -1,8 +1,24 @@
 import { expect, test, waitForApi } from '../../fixtures';
-import { LAST_WEEK, LEGS, SETS, TODAY, expectReps, logButton, openExercise, saveButton, setReps, setRow, setsList } from './logger';
+import {
+  LAST_WEEK,
+  LEGS,
+  SETS,
+  TODAY,
+  expectReps,
+  logButton,
+  openExercise,
+  repsSlider,
+  saveButton,
+  scrollSettled,
+  setReps,
+  setRow,
+  setsList,
+  tapSlider,
+  wheelRuler,
+} from './logger';
 
 // Seed: "Legs" is today's plan (the epoch is a Thursday), Back Squat is exercise 9. Weight starts
-// at 0 and the slider's reps tick buttons are the only way to set reps (helpers in ./logger).
+// at 0 and the reps slider is the only way to set reps (helpers in ./logger).
 const SQUAT = LEGS.squat.id;
 const open = (page: import('@playwright/test').Page) => openExercise(page, LEGS.squat);
 
@@ -18,6 +34,47 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await expect(setRow(page, 1)).toContainText('× 8');
     const { rows } = await db.query(`SELECT count(*)::int AS n FROM logged_sets WHERE reps = 8`);
     expect(rows[0].n).toBe(1);
+  });
+
+  test('ruler: tapping a tick beside the centre line sets reps, and Log saves it', async ({ page }) => {
+    await open(page);
+    await setReps(page, 5);
+    await tapSlider(repsSlider(page), 3);
+    await expectReps(page, 8);
+    await scrollSettled(page);
+    await logButton(page, 1).click();
+    await expect(setRow(page, 1)).toContainText('× 8');
+  });
+
+  test('ruler: a tap beside the big number leaves reps alone', async ({ page }) => {
+    await open(page);
+    await setReps(page, 5);
+    await tapSlider(repsSlider(page), -3, 'top');
+    await tapSlider(repsSlider(page), 3, 'top');
+    await scrollSettled(page);
+    await expectReps(page, 5);
+  });
+
+  test('ruler: scrolling it commits the tick it snaps to, and Log saves it', async ({ page }) => {
+    await open(page);
+    await setReps(page, 5);
+    await wheelRuler(repsSlider(page), 4);
+    await scrollSettled(page);
+    await expectReps(page, 9);
+    await logButton(page, 1).click();
+    await expect(setRow(page, 1)).toContainText('× 9');
+  });
+
+  test('ruler: the pill for an off-screen marker jumps to it', async ({ page }) => {
+    await open(page);
+    await setReps(page, 40); // the seeded squat's rollover is 12, far off to the left
+    const pill = repsSlider(page).getByText('‹ Rollover 12');
+    const box = await pill.boundingBox();
+    if (!box) throw new Error('marker pill not visible');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expectReps(page, 12);
+    await scrollSettled(page);
+    await expect(pill).toBeHidden();
   });
 
   test('edit: changing a saved set persists', async ({ page, api }) => {
@@ -114,6 +171,20 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await open(page);
     const log = logButton(page, 1);
     await expect(log).toBeInViewport({ ratio: 1 });
+  });
+
+  test('header: history shows last session set by set, Back returns to the workout', async ({ page, api }) => {
+    await api.logSet({ exerciseId: SQUAT, reps: 8, weight: 100, date: LAST_WEEK });
+    await api.logSet({ exerciseId: SQUAT, reps: 6, weight: 105, date: LAST_WEEK });
+    await open(page);
+    await page.getByRole('button', { name: 'Exercise history' }).click();
+    const lastTime = page.getByRole('dialog').getByRole('region', { name: 'Last time' });
+    await expect(lastTime.getByRole('listitem')).toHaveText(['Set 1100 × 8', 'Set 2105 × 6']);
+    await page.getByRole('dialog').getByRole('button', { name: 'Show progression' }).click();
+    await expect(page.getByRole('dialog').getByRole('group', { name: 'Range' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(/\/gym\/logging(\?|$)/);
   });
 
   test('dropped response: the retry does not duplicate the set', async ({ page, e2e, db }) => {

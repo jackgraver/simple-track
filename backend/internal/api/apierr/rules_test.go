@@ -31,10 +31,9 @@ var raw4xxErrorAllowed = map[string]int{
 	"internal/core/auth/auth_route.go":          3,
 	"internal/core/diet/diet_log_route.go":      2,
 	"internal/core/diet/diet_plan_route.go":     1,
-	"internal/core/diet/meal_route.go":          4,
-	"internal/core/media/routes.go":             3,
-	"internal/core/diet/grocery/routes.go":      2,
-	"internal/core/diet/water/routes.go":        2,
+	"internal/core/diet/meal_route.go":          2,
+	"internal/core/media/routes.go":             2,
+	"internal/core/diet/grocery/routes.go":      1,
 	"internal/core/workout/weight/routes.go":    1,
 	"internal/core/workout/exercises_route.go":  1,
 	"internal/core/workout/workoutlog_route.go": 1,
@@ -49,7 +48,7 @@ func TestNoRawErrorsIn500s(t *testing.T) {
 }
 
 func TestNoRawErrorsIn4xx(t *testing.T) {
-	checkRawErrors(t, raw4xxError, raw4xxErrorAllowed, "4xx response(s) with err.Error(); send a fixed message, or map the error like workout/controller/errors.go")
+	checkRawErrors(t, raw4xxError, raw4xxErrorAllowed, "4xx response(s) with err.Error(); send a fixed message, or return an apierr.Error from the service and use apierr.Respond")
 }
 
 func TestNoRawBindErrors(t *testing.T) {

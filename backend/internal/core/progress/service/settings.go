@@ -42,7 +42,7 @@ func SaveSettings(ctx context.Context, weekStartsOn int, timezone string) (model
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET updated_at = EXCLUDED.updated_at,
 			week_starts_on = EXCLUDED.week_starts_on, timezone = EXCLUDED.timezone`,
-		id.UserID, now, now, weekStartsOn, timezone).Error
+		id.Owner(), now, now, weekStartsOn, timezone).Error
 	if err != nil {
 		return models.Settings{}, err
 	}

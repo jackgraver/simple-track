@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
@@ -102,20 +103,20 @@ func cleanSchedule(in ScheduleInput) (ScheduleInput, error) {
 	switch in.Kind {
 	case models.ScheduleWeekly, models.ScheduleEveryNDays:
 		if in.Every < 1 || in.Every > maxScheduleEvery {
-			return in, workoutrepo.Invalid("every must be between 1 and %d", maxScheduleEvery)
+			return in, apierr.Invalidf("every must be between 1 and %d", maxScheduleEvery)
 		}
 	case models.ScheduleMonthly:
 		if in.Every < 1 || in.Every > maxMonthlyOccurrence {
-			return in, workoutrepo.Invalid("every must be between 1 and %d for a monthly routine", maxMonthlyOccurrence)
+			return in, apierr.Invalidf("every must be between 1 and %d for a monthly routine", maxMonthlyOccurrence)
 		}
 	default:
-		return in, workoutrepo.Invalid("kind must be weekly, every_n_days or monthly")
+		return in, apierr.Invalid("kind must be weekly, every_n_days or monthly")
 	}
 	needsAnchor := in.Kind == models.ScheduleEveryNDays || (in.Kind == models.ScheduleWeekly && in.Every > 1)
 	if !needsAnchor {
 		in.Anchor = nil
 	} else if in.Anchor == nil || in.Anchor.IsZero() {
-		return in, workoutrepo.Invalid("anchor is required for this schedule")
+		return in, apierr.Invalid("anchor is required for this schedule")
 	}
 	return in, nil
 }
@@ -136,10 +137,10 @@ func SetPlanSchedule(ctx context.Context, planID uint, in ScheduleInput) (*model
 func ScheduleBetween(ctx context.Context, from, to clock.Day) (map[string][]uint, error) {
 	span := to.DaysSince(from)
 	if span < 0 {
-		return nil, workoutrepo.Invalid("to must not be before from")
+		return nil, apierr.Invalid("to must not be before from")
 	}
 	if span >= maxScheduleRangeDays {
-		return nil, workoutrepo.Invalid("range is limited to %d days", maxScheduleRangeDays)
+		return nil, apierr.Invalidf("range is limited to %d days", maxScheduleRangeDays)
 	}
 	plans, err := activeProgramPlans(ctx)
 	if err != nil {

@@ -24,7 +24,7 @@ Caddy is the only thing that routes. nginx does **not** sit in front of the back
 backend does not talk to nginx: Caddy sends `/api/*` to the backend and everything else to nginx.
 The frontend container never touches Postgres; only the backend does.
 
-All three services run in `docker-compose.vps.yml` on the `app-network` bridge. The backend and
+All three services run in `deploy/docker-compose.vps.yml` on the `app-network` bridge. The backend and
 frontend publish their ports on `127.0.0.1` only (for Caddy on the host); Postgres publishes
 nothing and is reachable only as `postgres:5432` from the backend container.
 
@@ -90,12 +90,9 @@ Fixed 2026-11-26: `TRUSTED_PROXIES=172.18.0.1` (the `simple-track_app-network` g
 `docker inspect simple-track-backend-1 | grep TRUSTED`; the backend logs a warning at startup if it
 is empty in production.
 
-Caveat: the gateway is assigned by Docker, not pinned. If the network is ever recreated
-(`docker compose down`, Docker upgrade) the subnet may change and the setting silently stops
-matching. Re-check with
+The subnet is pinned under `networks.app-network.ipam` in `deploy/docker-compose.vps.yml` (172.18.0.0/16, gateway
+172.18.0.1, matching `TRUSTED_PROXIES`), so change the two together. To check the live network:
 `docker network inspect simple-track_app-network --format '{{range .IPAM.Config}}{{.Gateway}}{{end}}'`.
-The subnet is now pinned under `networks.app-network.ipam` in `docker-compose.vps.yml` (172.18.0.0/16, gateway
-172.18.0.1, matching `TRUSTED_PROXIES`), so it can't drift once the multi-user deploy has recreated the network.
 
 ## nginx
 
@@ -124,14 +121,16 @@ Local dev uses neither: Vite serves the frontend on :3000 and proxies `/api` to 
 ## Backend
 
 Go (gin + gorm) in `backend/`, image `ghcr.io/jackgraver/st-backend`. Listens on `:8080`
-(`/health` for health checks). Config comes from env vars (see `docker-compose.vps.yml`);
+(`/health` for health checks). Config comes from env vars (see `deploy/docker-compose.vps.yml`);
 production refuses insecure settings (non-HTTPS CORS origins, dev auth bypass).
 The schema lives in `backend/migrations/` and the server refuses to start while any are pending.
 The image also ships `/app/migrate`, which j-cicd's VPS agent runs as the `pre_swap` step
 (`docker compose run --rm --no-deps migrate /app/migrate up`, in backend's new image, before the
 container is replaced). `migrate` is a compose service of its own (profile `tools`, so `up` never
-starts it) and the only one with `DATABASE_OWNER_URL`; the agent config names it with
-`pre_swap.service: migrate` and `image_from: backend`.
+starts it) and the only one with `DATABASE_OWNER_URL`; `deploy/agent.yaml` (the agent spec j-cicd
+ships with every release, `deploy.agent_spec`) names it with `pre_swap.service: migrate` and
+`image_from: backend`, and maps each image to its compose service. Change those there, in the same
+PR as the code; the copies in the VPS agent config only apply to releases from before the spec.
 
 - **HTTP server** (`cmd/server/serve.go`): read-header 5 s, read 30 s, write 45 s, idle 120 s.
   On SIGTERM it stops accepting connections, lets in-flight requests finish for up to 25 s,
@@ -145,9 +144,16 @@ starts it) and the only one with `DATABASE_OWNER_URL`; the agent config names it
   production: `APP_ORIGIN`). There's no default: unset means same-origin only, and requests with
   any other `Origin` get 403. The SPA always calls the API on its own origin (Caddy in prod, the
   Vite proxy in dev and for `dev phone`).
-- **Connection pool** (`internal/database/pool.go`): max 20 open, 10 idle, 30 min lifetime,
-  5 min idle time. Override with `DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`,
-  `DB_CONN_MAX_LIFETIME`, `DB_CONN_MAX_IDLE_TIME`.
+- **Connection pool** (`internal/database/pool.go`, `Open` in `database.go`): a pgxpool, handed to
+  gorm as a `*sql.DB` that keeps no idle connections of its own. The server keeps 10 connections
+  open and warm (opened at startup), grows on demand to 20, and closes connections above 10 one
+  by one after 5 min idle; every connection is recycled after 30 min plus up to 5 min jitter.
+  The warm floor exists because a page load sends ~15 parallel requests, and opening that many
+  Postgres connections at once (fork + SCRAM auth each) queued on the VPS CPU for 200-350 ms
+  (simple-track-154). The dev/ops tools on the owner DSN keep none warm. Override with
+  `DB_MIN_CONNS`, `DB_MAX_OPEN_CONNS`, `DB_CONN_MAX_LIFETIME`, `DB_CONN_MAX_IDLE_TIME`.
+  `db.pool` logs the pool every minute: at info when a burst outgrew the warm connections (a
+  request found no idle one, or extras closed as idle).
 
 ## Logging
 
@@ -208,14 +214,11 @@ Two roles, each with its own connection string in the backend container's enviro
 - Dev (`dev/env.sh`) and the e2e suite (`e2e/infra/postgres.ts`) use the same split, with fixed
   local passwords. The e2e build's `/__e2e/reset` uses its own owner connection, since
   `TRUNCATE ... RESTART IDENTITY` needs ownership.
-- The root `docker-compose.yml` `backend` service still connects as the `postgres` superuser.
-  It runs with `APP_ENV=development`, so it only gets the warning. A local production-mode copy
-  must use an app-role DSN.
 
 ## Multi-user data model
 
 Family accounts, no open sign-up: the admin creates accounts. Every personal row belongs to one user
-and nobody can read or change another user's data.
+and nobody else can read or change it, unless the owner shared that module with them ("Sharing" below).
 
 ### Identity
 
@@ -240,6 +243,12 @@ repos:      database.From(ctx).Where(...)...        // never the global
 - Begin lazily on first `From(ctx)` so requests that never hit the DB don't hold a connection.
 - Never make external HTTP calls (media/food lookup) while holding the request transaction.
   Those endpoints fetch first, then write.
+- A URL a user types is only fetched through `upstream.WebClient`: it checks the address each
+  connection resolves to (redirects included) against private networks and caps time and size.
+  `diet/restaurants/site` caps pixels and re-encodes images on top, so nothing from a site is
+  stored or served as it came. Restaurant covers
+  live in Postgres (`restaurant_covers`, about 100 KB each) so they're in the backups; move to
+  object storage if photos ever number in the thousands.
 - Nested `db.Transaction(...)` inside a request becomes a savepoint; existing code keeps working.
 
 ### Ownership
@@ -320,6 +329,102 @@ and the account pages are core: always on. Admins have every feature.
   `router/routes.test.ts` and a `featureRoutes` group.
 - Not handled: outbox writes queued before a feature was switched off get the 403 on replay.
 
+### Sharing
+
+Being built (simple-track-173). Opened so far: diet (water included), gym, media, tracking (weight,
+steps) and finances. Other modules are still owner-only.
+
+- **Grants** (`access_grants`): each module is a tree of parts, named by ltree paths (`diet`,
+  `diet.plans`, `gym`, `gym.plans`, `tracking`, `finances`, `media`). That tree is the registry in
+  `internal/sharing`, mirrored by the `sharing_nodes` table. A grant gives one person `read` or `write`
+  (the `share_access` enum) on one node and everything under it. A module is shared only while
+  its root has a grant. A grant on a part can only narrow that: the access to a node is the
+  lowest grant on its path (`sharing.Resolve`). Parts can't be hidden yet (no `none`), so reading
+  is module-wide. A new child part changes no grants, because it inherits its parent's. Only the
+  owner writes grants, and the grantee can read them. There are no groups: grants go person to person.
+  The old levels map to: view = read on the module; log = write on the module plus read on
+  `<module>.plans`; manage and edit = write on the module.
+- **Policies** compare `user_id = ANY (app_owners('<node>', '<access>'))`: the caller plus every
+  owner whose grants give them that much there. The array is computed once per statement, so the
+  user_id index still applies. `TestResolveMatchesSQL` checks that it agrees with `sharing.Resolve`.
+- **Actor and owner**: the SPA names whose data a request is about in `X-Owner` (absent means
+  your own). `database.Identity.UserID` stays the signed-in user, and RLS (`app.user_id`) always
+  checks against them. `OwnerID` is set only after a check, and `Identity.Owner()` (`OwnerID`,
+  else the user) is what `Owned`, the `Owner` stamp and `LockKey` use. Catalog `created_by` and
+  "creator or admin" checks use `UserID`.
+- **Owner in the SPA**: each person has their own QueryClient (`clientFor` in `api/queryClient.ts`),
+  so keys don't carry an owner and one person's cache can't reach another's. It runs its query and
+  mutation functions as that owner, and the api client sends `X-Owner` from that. A function that sends
+  a second request after an `await` goes through `keepOwner()`. Outbox entries and drafts
+  (`userKey(name, owner)`) carry the owner too. `meta.share` on a route names its module, `OwnerScope`
+  gives the page the person picked for it (`ModuleOwnerSwitcher`, in memory only), and dialogs keep
+  their opener's. Hide what changes data with `useShareAccess().can(node)`; a page that only changes
+  data sets `meta.shareNeeds`, and `AccessGate` stands in for it. Something saved to the signed-in
+  account (birth year, targets) shows only when `isOwn`. When a grant goes, the module returns to your own
+  data with a toast.
+- **Routes opt in** with `auth.Need(sharing.<Node>, sharing.Read|Write)`. Gate refuses `X-Owner` on a
+  route without `Need` (403 `code: "not_shared"`), so routes are owner-only by default. `Need`
+  refuses (same code, plus `node` and `access`) without enough access, or when either person has
+  the feature off. `auth.CurrentOwner(ctx)` has the owner when it isn't the actor, with
+  `Owner.Access(node)`. The routes snapshot's last column is `owner` or `<node>:<access>` for each route. Don't send `X-Owner` to
+  `/auth` or `/admin`.
+- **API** (`internal/core/share`, mounted at `/sharing`, core): `GET /people` (other live
+  accounts with their features), `GET|PUT /grants` (`{grantee_id, node, access}`, where access is
+  `read`, `write` or `inherit`, which removes the grant. Removing a module's grant removes its parts'
+  grants. A part's grant must narrow its parent's: wider is refused, and equal is stored as inherit.
+  Incoming grants say whether they're `active`), and `/grocery` (list
+  and invites, `POST /invites`, `POST /invites/:list_id/accept`, `DELETE /invites/:list_id` to
+  decline, `DELETE /members/:user_id` to cancel an invite, `POST /leave`). Grocery needs Diet on
+  for both people. Every change is an `auth_events` row (`grant_changed`, `grocery_*`).
+- **Opening a module**: its routes get `Need`, and each owned table's `owner` policy becomes
+  `share_read` plus `share_write` on the node the table belongs to. Log tables get
+  `logged_by` (who logged it for the owner, NULL when the owner did), set by the
+  `stamp_logged_by()` trigger and never by the app. A handler that needs more than its route in
+  some cases calls `auth.NeedMore` (diet's "log and save to library" needs write on `diet.plans`).
+- **Diet**: `diet` has `meals`, `meal_items`, `day_logs`, `water_logs` and checking off planned
+  meals. `diet.plans` has plans, planned meals, saved meals, recipes, drink presets and changes to `days`. Reading
+  a day creates its `days` row, and an owner with no plan gets an undated default one, so a
+  viewer may insert those two. A quick-entry food stays private to its creator unless a meal the
+  caller can see uses it. Catalog food routes need write on `diet` and act as the signed-in user.
+- **Gym**: `gym` has workout logs and what's in them (log plans, log blocks, exercises, sets,
+  cardio) and exercise settings. `gym.plans` has programs and routines, with their days, blocks and
+  exercises. Opening a day creates its log, log plans and the blocks copied from its
+  routines, so a viewer may insert those. A viewer's read skips re-copying an untouched log's
+  blocks after the routine changed (`auth.Can`); the next person who can write syncs it.
+  Catalog exercise routes need write on `gym`.
+- **Media**: `media` has the library: saves (`user_media`), comparisons and ranking moves.
+  Catalog search needs read (it marks the owner's saves), and saving needs write, which adds any
+  new catalog entry as the signed-in user. External lookups and catalog edits stay owner-only.
+- **Tracking**: `tracking` has `body_weight_logs` and `step_logs` (both with `logged_by`). Write
+  covers logging a day and the Renpho import. The profile (`/tracking/profile`) stays owner-only.
+- **Finances**: everything is on `finances` (accounts, balances, transactions, room figures), with
+  no parts. Contribution types and limits stay a catalog (editing them needs write on `finances`
+  and acts as the signed-in user); room figures and the birth year behind them are the owner's.
+  A day's balance is replaced in place, so `account_balances.logged_by` is restamped on every
+  write (`restamp_logged_by()`), not kept from the first. Finances is off by default, so both
+  people need it turned on.
+- **Features**: a grant only works while both people have the module's feature on. This is
+  checked in the app, not in RLS (feature defaults live in code). A grant whose owner has the
+  feature off is dormant, never deleted.
+- **Grocery** is shared by joining a list (`grocery_lists`, `grocery_list_members`), not by
+  grants. Any accepted member invites, the invitee accepts, and everyone in the list sees every
+  member's items (`app_grocery_members()`). A user is in at most one list. The list dissolves
+  when nobody would be left sharing it.
+  Items keep their adder's `user_id` (sent as `added_by`). Any member reads, ticks, moves and
+  deletes any item. Inserts are only ever the caller's own, and a trigger stops `user_id` changing.
+  The grocery service scopes with `onList` instead of `Owned`, so the list, dedupe on add,
+  parse matching and suggestions all cover every member's items. The routes stay owner-only:
+  the list is always the signed-in user's, with no `X-Owner`. A member who leaves takes their
+  items and their history with them.
+- **Policy helpers** that don't depend on the row (`app_owners`, `app_grocery_members`,
+  `app_grocery_list_id(s)`) are called as scalar subqueries, `(SELECT public.app_owners(...))`, so they
+  run once per statement rather than once per row. `TestPoliciesCallHelpersOnce` checks every policy.
+- **Settings > Sharing** (`frontend/src/pages/settings/sharing`) edits grants per person and
+  manages the grocery list. It reads the parts from `frontend/src/api/sharing/parts.gen.ts`,
+  generated from `sharing.All` (`TestFrontendParts` fails when they differ; rerun it with
+  `-update`). devseed adds `alice` and `sam` (password = username) with grants both ways and a
+  grocery list, so the page and the shared views have data in dev.
+
 ### Backend modules
 
 `backend/internal/core/` is grouped by domain, not by layer:
@@ -333,7 +438,15 @@ and the account pages are core: always on. Admins have every feature.
   with its prefix and feature (not auth: its sign-in routes are public). Handlers are plain
   unexported funcs; services take `ctx` and use `database.From(ctx)`. A real dependency (media
   lookup, auth limiters) is built once in `Register`.
-- Shared request helpers: `internal/api/` (`apierr`, `query`, `days`, `benchmark`).
+- Shared request helpers: `internal/api/` (`apierr`, `query`, `days`, `benchmark`, `ratelimit`).
+- Third-party JSON APIs go through `internal/upstream`: one `Client` per provider (timeout, rate
+  limit, retries, circuit breaker, errors without the API key) and a `Cache` of parsed results in
+  front, which also answers with expired entries while the provider is down. All of it is in
+  memory, per process. Search results nobody picked are never stored in the database (provider
+  terms, partial coverage). `Client` is for fixed hosts; URLs a user typed go through
+  `upstream.WebClient`. Routes that use either get `ratelimit.PerUser`.
+- Media lookup lists its providers per type in `lookup.NewService`, preferred first; the next one
+  is asked when one fails. `LOOKUP_DISABLED=itunes,...` switches providers off.
 - Moving a package doesn't move its URLs; the route snapshot catches any change.
 
 ### Rules for new code
@@ -442,7 +555,7 @@ engine: cache plus optimistic mutations give most of the speed for a fraction of
 
 `j-cicd` (`.cicd.yaml`) builds clean from `main`, runs vet/tests/lint/e2e, pushes both images to
 GHCR, and has the VPS agent pull and restart the compose stack. `deploy.compose_file` sends the
-release's `docker-compose.vps.yml` with each deploy, so compose changes ship through `main` like code,
+release's `deploy/docker-compose.vps.yml` with each deploy, so compose changes ship through `main` like code,
 and a rollback restores the compose file that went with its images (the copy at the path in the agent's
 config only fixes the compose project directory). It then checks
 `https://st.jackgraver.ca/version.json` for the new commit.

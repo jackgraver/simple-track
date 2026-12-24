@@ -34,6 +34,7 @@ type PlannedMeal struct {
 	Meal         Meal    `json:"meal"`
 	SavedMealID  *uint   `json:"saved_meal_id,omitempty" gorm:"index"`
 	Logged       bool    `json:"logged"`
+	Skipped      bool    `json:"skipped" gorm:"not null;default:false"`
 	DisplayOrder int     `json:"display_order" gorm:"not null;default:0"`
 	// ClientID is a client-generated uuid that makes creates idempotent (unique when set).
 	ClientID *string `json:"client_id,omitempty" gorm:"type:uuid"`

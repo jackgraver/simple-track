@@ -1,49 +1,55 @@
 package money
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	authmodels "be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgconn"
+)
+
+var (
+	needsRead  = auth.Need(sharing.Finances, sharing.Read)
+	needsWrite = auth.Need(sharing.Finances, sharing.Write)
 )
 
 func Register(group *gin.RouterGroup) {
 	accounts := group.Group("/accounts")
-	accounts.GET("", listAccounts)
-	accounts.POST("", createAccount)
-	accounts.GET("/:id", getAccount)
-	accounts.PUT("/:id", updateAccount)
-	accounts.DELETE("/:id", deleteAccount)
-	accounts.GET("/:id/balances", listBalances)
-	accounts.PUT("/:id/balances", putBalance)
-	accounts.DELETE("/:id/balances/:balance_id", deleteBalance)
-	accounts.GET("/:id/transactions", listTransactions)
-	accounts.POST("/:id/transactions", createTransaction)
-	accounts.DELETE("/:id/transactions/:transaction_id", deleteTransaction)
+	accounts.GET("", needsRead, listAccounts)
+	accounts.POST("", needsWrite, createAccount)
+	accounts.GET("/:id", needsRead, getAccount)
+	accounts.PUT("/:id", needsWrite, updateAccount)
+	accounts.DELETE("/:id", needsWrite, deleteAccount)
+	accounts.GET("/:id/balances", needsRead, listBalances)
+	accounts.PUT("/:id/balances", needsWrite, putBalance)
+	accounts.DELETE("/:id/balances/:balance_id", needsWrite, deleteBalance)
+	accounts.GET("/:id/transactions", needsRead, listTransactions)
+	accounts.POST("/:id/transactions", needsWrite, createTransaction)
+	accounts.DELETE("/:id/transactions/:transaction_id", needsWrite, deleteTransaction)
 
-	group.PUT("/balances", setBalances)
-	group.GET("/net-worth/history", netWorthHistory)
+	group.PUT("/balances", needsWrite, setBalances)
+	group.GET("/net-worth/history", needsRead, netWorthHistory)
 
 	types := group.Group("/contribution-types")
-	types.GET("", listContributionTypes)
-	types.POST("", createContributionType)
-	types.GET("/presets", listPresets)
-	types.POST("/presets", createFromPreset)
-	types.GET("/:id", getContributionType)
-	types.PUT("/:id", updateContributionType)
-	types.PUT("/:id/room", setContributionRoom)
-	types.DELETE("/:id", deleteContributionType)
-	types.PUT("/:id/limits/:year", upsertLimit)
-	types.DELETE("/:id/limits/:year", deleteLimit)
+	types.GET("", needsRead, listContributionTypes)
+	types.POST("", needsWrite, createContributionType)
+	types.GET("/presets", needsRead, listPresets)
+	types.POST("/presets", needsWrite, createFromPreset)
+	types.GET("/:id", needsRead, getContributionType)
+	types.PUT("/:id", needsWrite, updateContributionType)
+	types.PUT("/:id/room", needsWrite, setContributionRoom)
+	types.DELETE("/:id", needsWrite, deleteContributionType)
+	types.PUT("/:id/limits/:year", needsWrite, upsertLimit)
+	types.DELETE("/:id/limits/:year", needsWrite, deleteLimit)
 }
 
 // ---- Accounts ----
@@ -51,20 +57,20 @@ func Register(group *gin.RouterGroup) {
 func listAccounts(c *gin.Context) {
 	accounts, err := ListAccounts(c.Request.Context(), c.Query("archived") == "true")
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"accounts": accounts, "kinds": AccountKinds})
 }
 
 func getAccount(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	account, err := GetAccount(c.Request.Context(), id)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"account": account})
@@ -78,8 +84,7 @@ type createAccountBody struct {
 
 func createAccount(c *gin.Context) {
 	var body createAccountBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	date, ok := parseDate(c, body.BalanceDate)
@@ -88,37 +93,36 @@ func createAccount(c *gin.Context) {
 	}
 	account, err := CreateAccount(c.Request.Context(), body.AccountInput, body.OpeningBalance, date)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"account": account})
 }
 
 func updateAccount(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var body AccountInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	account, err := UpdateAccount(c.Request.Context(), id, body)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"account": account})
 }
 
 func deleteAccount(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	if err := DeleteAccount(c.Request.Context(), id); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -127,13 +131,13 @@ func deleteAccount(c *gin.Context) {
 // ---- Balances ----
 
 func listBalances(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	balances, err := ListBalances(c.Request.Context(), id)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"balances": balances})
@@ -145,13 +149,12 @@ type balanceBody struct {
 }
 
 func putBalance(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var body balanceBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if body.Balance == nil {
@@ -163,7 +166,7 @@ func putBalance(c *gin.Context) {
 		return
 	}
 	if err := SetBalance(c.Request.Context(), id, date, *body.Balance); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -176,8 +179,7 @@ type balancesBody struct {
 
 func setBalances(c *gin.Context) {
 	var body balancesBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	date, ok := parseDate(c, body.Date)
@@ -185,23 +187,23 @@ func setBalances(c *gin.Context) {
 		return
 	}
 	if err := SetBalances(c.Request.Context(), date, body.Balances); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
 func deleteBalance(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
-	balanceID, ok := parseUintParam(c, "balance_id")
+	balanceID, ok := bind.ID(c, "balance_id")
 	if !ok {
 		return
 	}
 	if err := DeleteBalance(c.Request.Context(), id, balanceID); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -210,7 +212,7 @@ func deleteBalance(c *gin.Context) {
 func netWorthHistory(c *gin.Context) {
 	points, err := NetWorthHistory(c.Request.Context())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"points": points})
@@ -219,13 +221,13 @@ func netWorthHistory(c *gin.Context) {
 // ---- Transactions ----
 
 func listTransactions(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	transactions, err := ListTransactions(c.Request.Context(), id)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"transactions": transactions})
@@ -237,13 +239,12 @@ type transactionBody struct {
 }
 
 func createTransaction(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var body transactionBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	date, ok := parseDate(c, body.Date)
@@ -254,23 +255,23 @@ func createTransaction(c *gin.Context) {
 	input.Date = date
 	transaction, err := CreateTransaction(c.Request.Context(), id, input)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"transaction": transaction})
 }
 
 func deleteTransaction(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
-	transactionID, ok := parseUintParam(c, "transaction_id")
+	transactionID, ok := bind.ID(c, "transaction_id")
 	if !ok {
 		return
 	}
 	if err := DeleteTransaction(c.Request.Context(), id, transactionID); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -285,14 +286,14 @@ func listContributionTypes(c *gin.Context) {
 	}
 	types, err := ListContributionTypes(c.Request.Context(), birthYear, clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"contribution_types": types, "birth_year": birthYear})
 }
 
 func getContributionType(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
@@ -302,7 +303,7 @@ func getContributionType(c *gin.Context) {
 	}
 	contributionType, err := GetContributionType(c.Request.Context(), id, birthYear, clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"contribution_type": contributionType, "birth_year": birthYear})
@@ -314,13 +315,12 @@ func listPresets(c *gin.Context) {
 
 func createFromPreset(c *gin.Context) {
 	var body PresetInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	contributionType, err := CreateContributionTypeFromPreset(c.Request.Context(), body)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"contribution_type": contributionType})
@@ -328,50 +328,47 @@ func createFromPreset(c *gin.Context) {
 
 func createContributionType(c *gin.Context) {
 	var body ContributionTypeCreateInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	contributionType, err := CreateContributionType(c.Request.Context(), body)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"contribution_type": contributionType})
 }
 
 func updateContributionType(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var body ContributionTypeInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	contributionType, err := UpdateContributionType(c.Request.Context(), id, body)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"contribution_type": contributionType})
 }
 
-// setContributionRoom saves the caller's own room figures (start year, opening room) for a type.
-// They are per user, so anyone signed in may set theirs on a shared type.
+// setContributionRoom saves the owner's room figures (start year, opening room) for a type.
+// They are per user, so anyone signed in may set theirs on a catalog type.
 func setContributionRoom(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var body RoomInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if err := SetContributionRoom(c.Request.Context(), id, body); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	birthYear, ok := currentUserBirthYear(c)
@@ -380,19 +377,19 @@ func setContributionRoom(c *gin.Context) {
 	}
 	contributionType, err := GetContributionType(c.Request.Context(), id, birthYear, clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"contribution_type": contributionType})
 }
 
 func deleteContributionType(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	if err := DeleteContributionType(c.Request.Context(), id); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -403,7 +400,7 @@ type limitBody struct {
 }
 
 func upsertLimit(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
@@ -412,8 +409,7 @@ func upsertLimit(c *gin.Context) {
 		return
 	}
 	var body limitBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if body.AnnualLimit == nil {
@@ -422,14 +418,14 @@ func upsertLimit(c *gin.Context) {
 	}
 	limit, err := UpsertContributionLimit(c.Request.Context(), id, year, *body.AnnualLimit)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"limit": limit})
 }
 
 func deleteLimit(c *gin.Context) {
-	id, ok := parseUintParam(c, "id")
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
@@ -438,22 +434,13 @@ func deleteLimit(c *gin.Context) {
 		return
 	}
 	if err := DeleteContributionLimit(c.Request.Context(), id, year); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
 // ---- Helpers ----
-
-func parseUintParam(c *gin.Context, name string) (uint, bool) {
-	value, err := strconv.ParseUint(c.Param(name), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "invalid "+name)
-		return 0, false
-	}
-	return uint(value), true
-}
 
 func parseYearParam(c *gin.Context) (int, bool) {
 	year, err := strconv.Atoi(c.Param("year"))
@@ -474,28 +461,6 @@ func parseDate(c *gin.Context, value string) (time.Time, bool) {
 	return date, true
 }
 
-// respondError maps a service error to a response: 400 for bad input, 403 for a shared row the
-// caller can see but may not change, 404 for a missing or someone else's row, else a logged 500.
-func respondError(c *gin.Context, err error) {
-	var validation ValidationError
-	switch {
-	case errors.As(err, &validation):
-		apierr.BadRequest(c, validation.Message)
-	case errors.Is(err, ErrForbidden):
-		apierr.Forbidden(c, "not allowed")
-	case isUniqueViolation(err):
-		// Two requests adding the same shared type (or first room row) at once: the loser retries.
-		apierr.Conflict(c, "already exists, reload and try again")
-	default:
-		apierr.NotFoundOrInternal(c, err)
-	}
-}
-
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
-}
-
 func currentUserBirthYear(c *gin.Context) (*int, bool) {
 	id, ok := database.CurrentIdentity(c.Request.Context())
 	if !ok {
@@ -503,7 +468,7 @@ func currentUserBirthYear(c *gin.Context) (*int, bool) {
 		return nil, false
 	}
 	var user authmodels.User
-	if err := database.From(c.Request.Context()).Select("birth_year").First(&user, id.UserID).Error; err != nil {
+	if err := database.From(c.Request.Context()).Select("birth_year").First(&user, id.Owner()).Error; err != nil {
 		if database.IsNotFound(err) {
 			return nil, true
 		}

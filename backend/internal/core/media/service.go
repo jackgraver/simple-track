@@ -2,13 +2,14 @@ package media
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"math"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/core/media/mediatype"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
@@ -25,28 +26,29 @@ import (
 // CatalogInput holds the catalog fields of a create or an edit. Omitted fields are left
 // untouched on edit; explicit nulls clear nullable fields.
 type CatalogInput struct {
-	Type        Optional[mediatype.Type] `json:"type"`
-	Title       Optional[string]         `json:"title"`
-	Creator     Optional[string]         `json:"creator"`
-	ReleaseYear Optional[int]            `json:"release_year"`
-	Genres      Optional[string]         `json:"genres"`
-	CoverURL    Optional[string]         `json:"cover_url"`
-	Synopsis    Optional[string]         `json:"synopsis"`
-	Length      Optional[int]            `json:"length"`
-	Source      Optional[string]         `json:"source"`
-	ExternalID  Optional[string]         `json:"external_id"`
+	Type        optional.Field[mediatype.Type] `json:"type"`
+	Title       optional.Field[string]         `json:"title"`
+	Creator     optional.Field[string]         `json:"creator"`
+	ReleaseYear optional.Field[int]            `json:"release_year"`
+	Genres      optional.Field[string]         `json:"genres"`
+	CoverURL    optional.Field[string]         `json:"cover_url"`
+	Synopsis    optional.Field[string]         `json:"synopsis"`
+	Length      optional.Field[int]            `json:"length"`
+	Source      optional.Field[string]         `json:"source"`
+	ExternalID  optional.Field[string]         `json:"external_id"`
 }
 
 // PersonalInput holds the caller's own fields of a save.
 type PersonalInput struct {
-	Status        Optional[MediaStatus] `json:"status"`
-	Rating        Optional[float64]     `json:"rating"`
-	Review        Optional[string]      `json:"review"`
-	Favorite      Optional[bool]        `json:"favorite"`
-	Progress      Optional[int]         `json:"progress"`
-	StartedAt     Optional[string]      `json:"started_at"`  // YYYY-MM-DD
-	FinishedAt    Optional[string]      `json:"finished_at"` // YYYY-MM-DD
-	TimesConsumed Optional[int]         `json:"times_consumed"`
+	Status        optional.Field[MediaStatus] `json:"status"`
+	Rating        optional.Field[float64]     `json:"rating"`
+	Review        optional.Field[string]      `json:"review"`
+	Favorite      optional.Field[bool]        `json:"favorite"`
+	Progress      optional.Field[int]         `json:"progress"`
+	StartedAt     optional.Field[string]      `json:"started_at"`  // YYYY-MM-DD
+	FinishedAt    optional.Field[string]      `json:"finished_at"` // YYYY-MM-DD
+	TimesConsumed optional.Field[int]         `json:"times_consumed"`
+	AnchorScore   optional.Field[int]         `json:"anchor_score"`
 }
 
 // MediaInput is the body of POST /media: a catalog entry (found by source + external_id, else
@@ -87,6 +89,7 @@ type Entry struct {
 	FinishedAt    *time.Time  `json:"finished_at"`
 	TimesConsumed int         `json:"times_consumed"`
 	Priority      *int        `json:"priority"`
+	AnchorScore   *int        `json:"anchor_score"`
 }
 
 // CatalogEntry is a catalog item as the add picker shows it: SavedID is the caller's own save of it
@@ -114,7 +117,7 @@ type CatalogEntry struct {
 
 type ListFilter struct {
 	Type     string
-	Status   string
+	Statuses []string
 	Favorite *bool
 	Sort     string
 	// Search: with text, rows come ranked (Sort is ignored); limit, offset and exclude (save
@@ -142,18 +145,14 @@ const entryColumns = `user_media.id AS id, user_media.created_at AS created_at, 
 	user_media.status AS status, user_media.rating AS rating, user_media.review AS review,
 	user_media.favorite AS favorite, user_media.progress AS progress, user_media.started_at AS started_at,
 	user_media.finished_at AS finished_at, user_media.times_consumed AS times_consumed,
-	user_media.priority AS priority`
+	user_media.priority AS priority, user_media.anchor_score AS anchor_score`
 
 var (
-	ErrInvalid = errors.New("invalid media item")
+	ErrInvalid = apierr.New(http.StatusBadRequest, "invalid media item")
 	// ErrForbidden: the catalog entry exists but the caller may not change it (not its creator,
 	// not an admin). Catalog rows are visible to everyone, so this is a 403, not a 404.
-	ErrForbidden = errors.New("not allowed to change this catalog entry")
+	ErrForbidden = apierr.New(http.StatusForbidden, "forbidden")
 )
-
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
-}
 
 // saves is the caller's live saves joined to their live catalog entries. The scope on user_media
 // is the ownership filter; media_items is a readable catalog.
@@ -176,20 +175,22 @@ func fillEntries(ctx context.Context, entries []Entry) {
 func ListMedia(ctx context.Context, f ListFilter) ([]Entry, error) {
 	order, ok := sortOrders[f.Sort]
 	if !ok {
-		return nil, invalid("unknown sort %q", f.Sort)
+		return nil, ErrInvalid.Withf("unknown sort %q", f.Sort)
 	}
 	q := saves(ctx)
 	if f.Type != "" {
 		if !slices.Contains(mediatype.All, mediatype.Type(f.Type)) {
-			return nil, invalid("unknown type %q", f.Type)
+			return nil, ErrInvalid.Withf("unknown type %q", f.Type)
 		}
 		q = q.Where("media_items.type = ?", f.Type)
 	}
-	if f.Status != "" {
-		if !slices.Contains(MediaStatuses, MediaStatus(f.Status)) {
-			return nil, invalid("unknown status %q", f.Status)
+	if len(f.Statuses) > 0 {
+		for _, st := range f.Statuses {
+			if !slices.Contains(MediaStatuses, MediaStatus(st)) {
+				return nil, ErrInvalid.Withf("unknown status %q", st)
+			}
 		}
-		q = q.Where("user_media.status = ?", f.Status)
+		q = q.Where("user_media.status IN ?", f.Statuses)
 	}
 	if f.Favorite != nil {
 		q = q.Where("user_media.favorite = ?", *f.Favorite)
@@ -261,10 +262,10 @@ func GetMedia(ctx context.Context, id uint) (*Entry, error) {
 // it saved (the existing save is returned untouched).
 func CreateMedia(ctx context.Context, in MediaInput, now time.Time) (entry *Entry, created bool, err error) {
 	if !in.Type.Set || in.Type.Value == nil {
-		return nil, false, invalid("type is required")
+		return nil, false, ErrInvalid.Withf("type is required")
 	}
 	if !in.Title.Set || in.Title.Value == nil {
-		return nil, false, invalid("title is required")
+		return nil, false, ErrInvalid.Withf("title is required")
 	}
 	item, err := findOrCreateCatalog(ctx, in.CatalogInput)
 	if err != nil {
@@ -300,7 +301,7 @@ func UpdateMedia(ctx context.Context, id uint, in PersonalInput, now time.Time) 
 		return nil, err
 	}
 	if err := database.Affected(db.Scopes(database.Owned(ctx)).Model(&UserMedia{}).Where("id = ?", save.ID).
-		Select("Status", "Rating", "Review", "Favorite", "Progress", "StartedAt", "FinishedAt", "TimesConsumed", "Priority").
+		Select("Status", "Rating", "Review", "Favorite", "Progress", "StartedAt", "FinishedAt", "TimesConsumed", "Priority", "AnchorScore").
 		Updates(&save)); err != nil {
 		return nil, err
 	}
@@ -334,7 +335,7 @@ func placePlanned(ctx context.Context, save *UserMedia, prevStatus MediaStatus) 
 // planned saves, once.
 func ReorderPlanned(ctx context.Context, ids []uint) error {
 	if len(ids) == 0 {
-		return invalid("ids is required")
+		return ErrInvalid.Withf("ids is required")
 	}
 	db := database.From(ctx)
 	var all []UserMedia
@@ -346,7 +347,7 @@ func ReorderPlanned(ctx context.Context, ids []uint) error {
 	moving := make(map[uint]bool, len(ids))
 	for _, id := range ids {
 		if moving[id] {
-			return invalid("duplicate id %d", id)
+			return ErrInvalid.Withf("duplicate id %d", id)
 		}
 		moving[id] = true
 	}
@@ -357,7 +358,7 @@ func ReorderPlanned(ctx context.Context, ids []uint) error {
 		}
 	}
 	if found != len(ids) {
-		return invalid("ids must all be your planned items")
+		return ErrInvalid.Withf("ids must all be your planned items")
 	}
 	// Walk the current order; each slot a moving save holds takes the next id of the new order.
 	next := 0
@@ -470,7 +471,7 @@ func SearchCatalog(ctx context.Context, q search.Query, mediaType string) ([]Cat
 	tx := db.Model(&MediaItem{})
 	if mediaType != "" {
 		if !slices.Contains(mediatype.All, mediatype.Type(mediaType)) {
-			return nil, invalid("unknown type %q", mediaType)
+			return nil, ErrInvalid.Withf("unknown type %q", mediaType)
 		}
 		tx = tx.Where("type = ?", mediaType)
 	}
@@ -549,7 +550,7 @@ func UpdateCatalog(ctx context.Context, id uint, in CatalogInput) (*CatalogEntry
 			return nil, err
 		}
 		if clash > 0 {
-			return nil, invalid("another catalog entry already has that source and external_id")
+			return nil, ErrInvalid.Withf("another catalog entry already has that source and external_id")
 		}
 	}
 	if err := database.Affected(db.Model(&MediaItem{}).Where("id = ?", item.ID).
@@ -573,13 +574,13 @@ func DeleteCatalog(ctx context.Context, id uint) error {
 func applyCatalog(item *MediaItem, in CatalogInput) error {
 	if in.Type.Set {
 		if in.Type.Value == nil {
-			return invalid("type cannot be null")
+			return ErrInvalid.Withf("type cannot be null")
 		}
 		item.Type = *in.Type.Value
 	}
 	if in.Title.Set {
 		if in.Title.Value == nil {
-			return invalid("title cannot be null")
+			return ErrInvalid.Withf("title cannot be null")
 		}
 		item.Title = strings.TrimSpace(*in.Title.Value)
 	}
@@ -596,26 +597,26 @@ func applyCatalog(item *MediaItem, in CatalogInput) error {
 	}
 	// Only judged when the caller sets one of them, so a legacy row with half a pair stays editable.
 	if (in.Source.Set || in.ExternalID.Set) && (item.Source == "") != (item.ExternalID == "") {
-		return invalid("source and external_id go together")
+		return ErrInvalid.Withf("source and external_id go together")
 	}
 	return nil
 }
 
 func validateCatalog(item *MediaItem) error {
 	if !slices.Contains(mediatype.All, item.Type) {
-		return invalid("unknown type %q", item.Type)
+		return ErrInvalid.Withf("unknown type %q", item.Type)
 	}
 	if item.Title == "" {
-		return invalid("title is required")
+		return ErrInvalid.Withf("title is required")
 	}
 	if y := item.ReleaseYear; y != nil && (*y < 0 || *y > 9999) {
-		return invalid("release_year out of range")
+		return ErrInvalid.Withf("release_year out of range")
 	}
 	if l := item.Length; l != nil && *l < 0 {
-		return invalid("length cannot be negative")
+		return ErrInvalid.Withf("length cannot be negative")
 	}
 	if len(item.Source) > 32 || len(item.ExternalID) > 64 {
-		return invalid("source/external_id too long")
+		return ErrInvalid.Withf("source/external_id too long")
 	}
 	return nil
 }
@@ -625,9 +626,10 @@ func applyPersonal(save *UserMedia, item *MediaItem, in PersonalInput, now time.
 	setString(&save.Review, in.Review)
 	setPtr(&save.Rating, in.Rating)
 	setPtr(&save.Progress, in.Progress)
+	setPtr(&save.AnchorScore, in.AnchorScore)
 	if in.Status.Set {
 		if in.Status.Value == nil {
-			return invalid("status cannot be null")
+			return ErrInvalid.Withf("status cannot be null")
 		}
 		save.Status = *in.Status.Value
 	}
@@ -674,26 +676,29 @@ func applyPersonal(save *UserMedia, item *MediaItem, in PersonalInput, now time.
 
 func validatePersonal(save *UserMedia) error {
 	if !slices.Contains(MediaStatuses, save.Status) {
-		return invalid("unknown status %q", save.Status)
+		return ErrInvalid.Withf("unknown status %q", save.Status)
 	}
 	if r := save.Rating; r != nil {
 		if *r < 0.5 || *r > 5 || math.Mod(*r*2, 1) != 0 {
-			return invalid("rating must be between 0.5 and 5 in steps of 0.5")
+			return ErrInvalid.Withf("rating must be between 0.5 and 5 in steps of 0.5")
 		}
 	}
+	if a := save.AnchorScore; a != nil && (*a < 1 || *a > 10) {
+		return ErrInvalid.Withf("anchor_score must be between 1 and 10")
+	}
 	if p := save.Progress; p != nil && *p < 0 {
-		return invalid("progress cannot be negative")
+		return ErrInvalid.Withf("progress cannot be negative")
 	}
 	if save.TimesConsumed < 0 {
-		return invalid("times_consumed cannot be negative")
+		return ErrInvalid.Withf("times_consumed cannot be negative")
 	}
 	if save.StartedAt != nil && save.FinishedAt != nil && save.FinishedAt.Before(*save.StartedAt) {
-		return invalid("finished_at is before started_at")
+		return ErrInvalid.Withf("finished_at is before started_at")
 	}
 	return nil
 }
 
-func setString(dst *string, o Optional[string]) {
+func setString(dst *string, o optional.Field[string]) {
 	if !o.Set {
 		return
 	}
@@ -703,13 +708,13 @@ func setString(dst *string, o Optional[string]) {
 	}
 }
 
-func setPtr[T any](dst **T, o Optional[T]) {
+func setPtr[T any](dst **T, o optional.Field[T]) {
 	if o.Set {
 		*dst = o.Value
 	}
 }
 
-func setDate(dst **time.Time, o Optional[string], field string) error {
+func setDate(dst **time.Time, o optional.Field[string], field string) error {
 	if !o.Set {
 		return nil
 	}
@@ -719,7 +724,7 @@ func setDate(dst **time.Time, o Optional[string], field string) error {
 	}
 	t, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(*o.Value), time.Local)
 	if err != nil {
-		return invalid("%s must be YYYY-MM-DD", field)
+		return ErrInvalid.Withf("%s must be YYYY-MM-DD", field)
 	}
 	*dst = &t
 	return nil
@@ -732,10 +737,17 @@ type MediaStats struct {
 	ByStatus          map[string]int64 `json:"by_status"`
 	AverageRating     *float64         `json:"average_rating"`
 	CompletedThisYear int64            `json:"completed_this_year"`
+	// CompletedByMonth counts this year's finishes by month, January first.
+	CompletedByMonth [12]int64        `json:"completed_by_month"`
+	CompletedByType  map[string]int64 `json:"completed_by_type"`
+	PlannedByType    map[string]int64 `json:"planned_by_type"`
 }
 
 func GetMediaStats(ctx context.Context, now time.Time) (*MediaStats, error) {
-	stats := MediaStats{ByType: map[string]int64{}, ByStatus: map[string]int64{}}
+	stats := MediaStats{
+		ByType: map[string]int64{}, ByStatus: map[string]int64{},
+		CompletedByType: map[string]int64{}, PlannedByType: map[string]int64{},
+	}
 	type row struct {
 		Key   string
 		Count int64
@@ -762,11 +774,34 @@ func GetMediaStats(ctx context.Context, now time.Time) (*MediaStats, error) {
 		Select("AVG(user_media.rating)").Scan(&stats.AverageRating).Error; err != nil {
 		return nil, err
 	}
+	var planned []row
+	if err := saves(ctx).
+		Where("user_media.status = ?", MediaStatusPlanned).
+		Select("media_items.type AS key, COUNT(*) AS count").
+		Group("media_items.type").Scan(&planned).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range planned {
+		stats.PlannedByType[r.Key] = r.Count
+	}
+
 	yearStart := time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location())
+	var finished []struct {
+		Type       string
+		FinishedAt time.Time
+	}
 	if err := saves(ctx).
 		Where("user_media.status = ? AND user_media.finished_at >= ?", MediaStatusCompleted, yearStart).
-		Count(&stats.CompletedThisYear).Error; err != nil {
+		Select("media_items.type AS type, user_media.finished_at AS finished_at").
+		Scan(&finished).Error; err != nil {
 		return nil, err
+	}
+	for _, f := range finished {
+		stats.CompletedThisYear++
+		stats.CompletedByType[f.Type]++
+		if m := f.FinishedAt.In(now.Location()); m.Year() == now.Year() {
+			stats.CompletedByMonth[m.Month()-1]++
+		}
 	}
 	return &stats, nil
 }

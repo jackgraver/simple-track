@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
+import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref, watch } from "vue";
 import { latestWeightLbs, useWeightLogs } from "~/api/tracking/queries";
@@ -78,6 +80,9 @@ const weightChart = computed(() => {
     );
 });
 const weightChartLabel = computed(() => trackingChartLabel("Body weight in lbs", weightSeries.value));
+const access = useShareAccess();
+const canWrite = computed(() => access.can("tracking"));
+const switcherShown = useSwitcherShown();
 const handleSave = async () => {
     const w = weightLbs.value;
     if (w <= 0) {
@@ -116,13 +121,14 @@ const metricsForDay = computed(() => {
 </script>
 <template>
     <Page title="Body weight">
-        <template #actions>
-            <Button variant="secondary" @click="openImportWeightDialog">
+        <template v-if="canWrite || switcherShown" #actions>
+            <ModuleOwnerSwitcher />
+            <Button v-if="canWrite" variant="secondary" @click="openImportWeightDialog">
                 <ClipboardList class="size-4" aria-hidden="true" />
                 Import
             </Button>
         </template>
-        <Card>
+        <Card v-if="canWrite">
             <form class="flex flex-col gap-3" @submit.prevent="handleSave">
                 <Field label="Date">
                     <Input v-model="dateStr" type="date" />

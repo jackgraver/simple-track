@@ -8,7 +8,7 @@ import { useCompleteSetup } from "~/api/account/mutations";
 import { useSetupLinkInfo } from "~/api/account/queries";
 import { passwordProblem } from "~/utils/password";
 import { getApiErrorMessage, httpStatus } from "~/api/httpError";
-import { queryClient } from "~/api/queryClient";
+import { clearAllCaches } from "~/api/queryClient";
 import { applyAuthResponse } from "~/composables/auth/useAuth";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Card, EmptyState, ErrorState, Field, Input, Skeleton, useDelayedFlag } from "~/shared/ui";
@@ -41,7 +41,7 @@ async function submit() {
     try {
         const data = await completeSetup.mutateAsync({ token: token.value, password: password.value });
         // Whoever used this device before is signed out now; drop their cached data.
-        queryClient.clear();
+        clearAllCaches();
         applyAuthResponse(data);
         toast.push(isReset.value ? "Password changed. You're signed in." : "Welcome! You're signed in.", "success");
         await router.replace("/");

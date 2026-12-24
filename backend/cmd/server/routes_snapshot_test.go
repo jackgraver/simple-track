@@ -13,7 +13,9 @@ import (
 
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
+	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -41,6 +43,12 @@ func samplePath(pattern string) string {
 //	admin       signed in, admins only
 //	core        any signed-in user
 //	<feature>   signed-in users with that feature on
+//
+// and, in the last column, what a request about someone else's data (X-Owner) may do:
+//
+//	owner           nothing: the route only serves the signed-in user's own data
+//	<node>:<access> it needs grants giving at least that access on that node (auth.Need)
+//	-               public route
 func renderRoutes(t *testing.T) string {
 	t.Helper()
 	t.Setenv("JWT_SECRET", "test-jwt-secret-32-characters!!")
@@ -48,18 +56,20 @@ func renderRoutes(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.User{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &sharing.Grant{}); err != nil {
 		t.Fatal(err)
 	}
 	allOff, allOn := features.Overrides{}, features.Overrides{}
 	for _, f := range features.All {
 		allOff[f.Key], allOn[f.Key] = false, true
 	}
+	var ownerID uint
 	token := func(name string, o features.Overrides) string {
 		u := models.User{Username: name, Password: "hash", Email: name + "@example.com", TokenVersion: models.InitialTokenVersion, FeatureOverrides: o}
 		if err := db.Create(&u).Error; err != nil {
 			t.Fatal(err)
 		}
+		ownerID = u.ID
 		tok, err := auth.GenerateToken(u)
 		if err != nil {
 			t.Fatal(err)
@@ -67,29 +77,36 @@ func renderRoutes(t *testing.T) string {
 		return tok
 	}
 	offTok, onTok := token("off", allOff), token("on", allOn)
+	token("owner", allOn)
+	forUser := fmt.Sprint(ownerID)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(gin.CustomRecovery(func(c *gin.Context, _ any) { c.AbortWithStatus(http.StatusInternalServerError) }))
+	router.Use(database.Middleware(db))
 	CreateFeatures(db, router)
 
 	type answer struct {
-		status        int
-		code, feature string
-		errMsg        string
+		status                      int
+		code, feature, node, access string
+		errMsg                      string
 	}
-	send := func(method, path, tok string) answer {
+	sendFor := func(method, path, tok, forUser string) answer {
 		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
 		req.Header.Set("Content-Type", "application/json")
 		if tok != "" {
 			req.AddCookie(&http.Cookie{Name: auth.AuthTokenCookieName, Value: tok})
 		}
+		if forUser != "" {
+			req.Header.Set(auth.OwnerHeader, forUser)
+		}
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
-		var body struct{ Code, Feature, Error string }
+		var body struct{ Code, Feature, Node, Access, Error string }
 		_ = json.Unmarshal(rec.Body.Bytes(), &body)
-		return answer{rec.Code, body.Code, body.Feature, body.Error}
+		return answer{rec.Code, body.Code, body.Feature, body.Node, body.Access, body.Error}
 	}
+	send := func(method, path, tok string) answer { return sendFor(method, path, tok, "") }
 
 	lines := make([]string, 0, len(router.Routes()))
 	for _, r := range router.Routes() {
@@ -107,7 +124,17 @@ func renderRoutes(t *testing.T) string {
 		case off.status == http.StatusForbidden && off.errMsg == "Admin only":
 			access = "admin"
 		}
-		lines = append(lines, fmt.Sprintf("%-7s %-60s %s", r.Method, r.Path, access))
+		shared := "-"
+		if access != "public" {
+			shared = "owner"
+			// No grant exists, so a route with Need refuses and names what it needs.
+			if a := sendFor(r.Method, path, onTok, forUser); a.code != auth.NotSharedCode {
+				t.Errorf("%s %s answered %d for someone else's data without a grant", r.Method, r.Path, a.status)
+			} else if a.node != "" {
+				shared = a.node + ":" + a.access
+			}
+		}
+		lines = append(lines, fmt.Sprintf("%-7s %-60s %-10s %s", r.Method, r.Path, access, shared))
 	}
 	sort.Strings(lines)
 	return strings.Join(lines, "\n") + "\n"

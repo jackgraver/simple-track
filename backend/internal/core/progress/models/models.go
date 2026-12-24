@@ -51,12 +51,31 @@ type Phase struct {
 	EndedOn         *clock.Day `json:"ended_on"`
 	TargetRateLbs   float64    `json:"target_rate_lbs"`
 	TargetWeightLbs *float64   `json:"target_weight_lbs"`
+	StrengthGoal    *string    `json:"strength_goal"`
 	Note            string     `json:"note"`
 	Reason          string     `json:"reason"`
 	EndReason       string     `json:"end_reason"`
 }
 
 func (Phase) TableName() string { return "phases" }
+
+// Strength goals of a phase: how much a lift may give while the weight moves.
+const (
+	StrengthAcceptLoss = "accept_loss"
+	StrengthHold       = "hold"
+	StrengthProgress   = "progress"
+)
+
+// Strength is the phase's strength goal, or its kind's default: hold on a cut, progress otherwise.
+func (p Phase) Strength() string {
+	if p.StrengthGoal != nil {
+		return *p.StrengthGoal
+	}
+	if p.Kind == "cut" {
+		return StrengthHold
+	}
+	return StrengthProgress
+}
 
 // LiftGoal is a weight × reps target on one exercise; one live goal per exercise.
 type LiftGoal struct {

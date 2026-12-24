@@ -88,6 +88,24 @@ export function ymdForDayOffset(offsetDays: number): string {
     return `${y}-${m}-${day}`;
 }
 
+/** Local `YYYY-MM-DD` for the same day `months` months before `from`, clamped to the end of a shorter month (Mar 31 - 1 → Feb 28). */
+export function ymdMonthsAgo(months: number, from: Date = new Date()): string {
+    const firstOfTarget = new Date(
+        from.getFullYear(),
+        from.getMonth() - months,
+        1,
+    );
+    const daysInTarget = new Date(
+        firstOfTarget.getFullYear(),
+        firstOfTarget.getMonth() + 1,
+        0,
+    ).getDate();
+    const y = firstOfTarget.getFullYear();
+    const m = String(firstOfTarget.getMonth() + 1).padStart(2, "0");
+    const day = String(Math.min(from.getDate(), daysInTarget)).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+}
+
 /** Matches backend `utils.ZerodTime(offset)`: local calendar day is today minus `offset` days (past → larger offset). */
 export function dateAtDietDayOffset(offsetDays: number): Date {
     const now = new Date();

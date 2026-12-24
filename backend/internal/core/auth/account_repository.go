@@ -18,6 +18,7 @@ import (
 type UserSummary struct {
 	ID            uint       `json:"id"`
 	Username      string     `json:"username"`
+	ProfileColor  string     `json:"profile_color"`
 	IsAdmin       bool       `json:"is_admin"`
 	HasPassword   bool       `json:"has_password"`
 	CreatedAt     time.Time  `json:"created_at"`
@@ -34,7 +35,7 @@ type UserSummary struct {
 func ListUsers(ctx context.Context, now time.Time) ([]UserSummary, error) {
 	var rows []UserSummary
 	err := database.From(ctx).Raw(`
-SELECT u.id, u.username, u.is_admin, u.password <> '' AS has_password, u.created_at, u.disabled_at, u.feature_overrides,
+SELECT u.id, u.username, u.profile_color, u.is_admin, u.password <> '' AS has_password, u.created_at, u.disabled_at, u.feature_overrides,
        t.expires_at AS link_expires_at, t.purpose AS link_purpose,
        (SELECT max(e.created_at) FROM auth_events e WHERE e.user_id = u.id AND e.event IN ?) AS last_login_at
 FROM users u

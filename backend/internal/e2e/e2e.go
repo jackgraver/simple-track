@@ -3,7 +3,7 @@
 // Package e2e is the test-only backend surface for the Playwright suite (e2e/README.md), compiled
 // only with `-tags e2e`. It adds, under /__e2e (no auth):
 //
-//	POST   /__e2e/reset                 truncate + reseed, clear clock, faults and holds
+//	POST   /__e2e/reset                 truncate + reseed, clear clock, faults, holds and module state (onreset)
 //	POST   /__e2e/seed/:profile         add a data profile on top of the seed (e.g. "large")
 //	POST   /__e2e/clock  {time}         move the server clock (RFC 3339); DELETE resets it
 //	POST   /__e2e/faults {table,op,...} make matching DB statements fail
@@ -27,6 +27,7 @@ import (
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/e2e/onreset"
 	"be-simpletracker/internal/e2e/seed"
 	"be-simpletracker/internal/env"
 )
@@ -48,7 +49,7 @@ func Install(router *gin.Engine, db *gorm.DB) {
 	if err != nil {
 		log.Fatalf("e2e: owner database: %v", err)
 	}
-	if s.seedDB, err = database.Open(owner, database.Pool{MaxOpen: 2, MaxIdle: 1, MaxLifetime: time.Hour, MaxIdleTime: time.Hour}); err != nil {
+	if s.seedDB, err = database.Open(owner, database.Pool{MinConns: 1, MaxConns: 2, MaxLifetime: time.Hour, MaxIdleTime: time.Hour}); err != nil {
 		log.Fatalf("e2e: owner database: %v", err)
 	}
 	var user string
@@ -66,6 +67,7 @@ func (s *state) routes(g *gin.RouterGroup) {
 	g.POST("/reset", func(c *gin.Context) {
 		s.clear()
 		clock.Reset()
+		onreset.Run()
 		if err := seed.Reset(s.seedDB); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return

@@ -2,30 +2,21 @@ package workout
 
 import (
 	"net/http"
-	"strconv"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/core/workout/models"
 
 	"github.com/gin-gonic/gin"
 )
 
-func parseUintParam(c *gin.Context, name, what string) (uint, bool) {
-	id, err := strconv.ParseUint(c.Param(name), 10, 32)
-	if err != nil || id == 0 {
-		apierr.BadRequest(c, "Invalid "+what)
-		return 0, false
-	}
-	return uint(id), true
-}
-
 func planAndBlock(c *gin.Context) (uint, uint, bool) {
-	planID, ok := parsePlanID(c)
+	planID, ok := bind.ID(c, "id")
 	if !ok {
 		return 0, 0, false
 	}
-	blockID, ok := parseUintParam(c, "blockId", "block ID")
+	blockID, ok := bind.ID(c, "blockId")
 	return planID, blockID, ok
 }
 
@@ -44,13 +35,12 @@ type createPlanBlockRequest struct {
 // CreatePlanBlock handles POST /workout/plans/:id/blocks. Without position the block goes last.
 // position and exercise_ids together recreate a deleted block (undo).
 func createPlanBlock(c *gin.Context) {
-	planID, ok := parsePlanID(c)
+	planID, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var req createPlanBlockRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	plan, block, err := CreatePlanBlock(c.Request.Context(), planID, BlockInput{
@@ -65,7 +55,7 @@ func createPlanBlock(c *gin.Context) {
 		ExerciseFrequency: req.ExerciseFrequency,
 	})
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"plan": plan, "block": block})
@@ -85,8 +75,7 @@ func updatePlanBlock(c *gin.Context) {
 		return
 	}
 	var req updatePlanBlockRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	plan, err := UpdatePlanBlock(c.Request.Context(), planID, blockID, BlockPatch{
@@ -97,7 +86,7 @@ func updatePlanBlock(c *gin.Context) {
 		Frequency:     req.Frequency,
 	})
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
@@ -112,7 +101,7 @@ func deletePlanBlock(c *gin.Context) {
 	}
 	plan, block, err := DeletePlanBlock(c.Request.Context(), planID, blockID)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan, "block": block})
@@ -123,18 +112,17 @@ type reorderBlocksRequest struct {
 }
 
 func reorderPlanBlocks(c *gin.Context) {
-	planID, ok := parsePlanID(c)
+	planID, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var req reorderBlocksRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	plan, err := ReorderPlanBlocks(c.Request.Context(), planID, req.BlockIDs)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
@@ -146,13 +134,12 @@ func addExerciseToPlanBlock(c *gin.Context) {
 		return
 	}
 	var req PlanExerciseRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	plan, err := AddExerciseToPlanBlock(c.Request.Context(), planID, blockID, req.ExerciseID)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
@@ -163,13 +150,13 @@ func removeExerciseFromPlanBlock(c *gin.Context) {
 	if !ok {
 		return
 	}
-	exerciseID, ok := parseUintParam(c, "exerciseId", "exercise ID")
+	exerciseID, ok := bind.ID(c, "exerciseId")
 	if !ok {
 		return
 	}
 	plan, err := RemoveExerciseFromPlanBlock(c.Request.Context(), planID, blockID, exerciseID)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
@@ -184,18 +171,17 @@ func setPlanExerciseFrequency(c *gin.Context) {
 	if !ok {
 		return
 	}
-	exerciseID, ok := parseUintParam(c, "exerciseId", "exercise ID")
+	exerciseID, ok := bind.ID(c, "exerciseId")
 	if !ok {
 		return
 	}
 	var req setPlanExerciseFrequencyRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	plan, err := SetPlanExerciseFrequency(c.Request.Context(), planID, blockID, exerciseID, *req.Frequency)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
@@ -207,13 +193,12 @@ func reorderPlanBlockExercises(c *gin.Context) {
 		return
 	}
 	var req reorderExercisesBody
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	plan, err := ReorderPlanBlockExercises(c.Request.Context(), planID, blockID, req.ExerciseIDs)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
@@ -228,8 +213,7 @@ type addLogBlockRequest struct {
 // AddLogBlock handles POST /workout/logs/blocks: a block for that day only, the plan is untouched.
 func addLogBlock(c *gin.Context) {
 	var req addLogBlockRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	block, err := AddLogBlock(c.Request.Context(), days.Offset(c), LogBlockInput{
@@ -238,7 +222,7 @@ func addLogBlock(c *gin.Context) {
 		MobilityItems: req.MobilityItems,
 	})
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"block": block})
@@ -253,13 +237,12 @@ type updateLogBlockRequest struct {
 }
 
 func updateLogBlock(c *gin.Context) {
-	blockID, ok := parseUintParam(c, "blockId", "block ID")
+	blockID, ok := bind.ID(c, "blockId")
 	if !ok {
 		return
 	}
 	var req updateLogBlockRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	block, err := UpdateLogBlock(c.Request.Context(), blockID, LogBlockPatch{
@@ -270,89 +253,86 @@ func updateLogBlock(c *gin.Context) {
 		MobilityItems:      req.MobilityItems,
 	})
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"block": block})
 }
 
 func deleteLogBlock(c *gin.Context) {
-	blockID, ok := parseUintParam(c, "blockId", "block ID")
+	blockID, ok := bind.ID(c, "blockId")
 	if !ok {
 		return
 	}
 	if err := DeleteLogBlock(c.Request.Context(), blockID); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
 func upsertLogBlockCardio(c *gin.Context) {
-	blockID, ok := parseUintParam(c, "blockId", "block ID")
+	blockID, ok := bind.ID(c, "blockId")
 	if !ok {
 		return
 	}
 	var req upsertCardioRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	cardio, err := UpsertLogBlockCardio(c.Request.Context(), blockID, req.Minutes, req.Type, req.Notes)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"cardio": cardio})
 }
 
 func setLogBlockMobility(c *gin.Context) {
-	blockID, ok := parseUintParam(c, "blockId", "block ID")
+	blockID, ok := bind.ID(c, "blockId")
 	if !ok {
 		return
 	}
 	var req upsertMobilityRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	block, err := SetLogBlockMobility(c.Request.Context(), blockID, req.Checked)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"block": block})
 }
 
 func addExerciseToLogBlock(c *gin.Context) {
-	blockID, ok := parseUintParam(c, "blockId", "block ID")
+	blockID, ok := bind.ID(c, "blockId")
 	if !ok {
 		return
 	}
 	var req PlanExerciseRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	exercise, err := AddExerciseToLogBlock(c.Request.Context(), blockID, req.ExerciseID)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"exercise": exercise})
 }
 
 func removeExerciseFromLogBlock(c *gin.Context) {
-	blockID, ok := parseUintParam(c, "blockId", "block ID")
+	blockID, ok := bind.ID(c, "blockId")
 	if !ok {
 		return
 	}
-	exerciseID, ok := parseUintParam(c, "exerciseId", "exercise ID")
+	exerciseID, ok := bind.ID(c, "exerciseId")
 	if !ok {
 		return
 	}
 	if err := RemoveExerciseFromLogBlock(c.Request.Context(), blockID, exerciseID); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})

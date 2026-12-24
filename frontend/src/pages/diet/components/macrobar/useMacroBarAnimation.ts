@@ -17,6 +17,10 @@ export function useMacroBarAnimation(getTotal: () => number) {
         }
         const fromTotal = displayTotal.value;
         if (fromTotal === targetTotal) return;
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+            displayTotal.value = targetTotal;
+            return;
+        }
 
         const start = performance.now();
         const step = (now: number) => {

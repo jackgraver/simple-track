@@ -1,10 +1,14 @@
 package workoutrepo
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
+	"net/http"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/optional"
+	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
 
@@ -89,7 +93,7 @@ func DeleteLoggedSet(ctx context.Context, setID uint) error {
 
 // ErrClientIDConflict means a set with this client_id already exists under a different
 // workout day or exercise, so the request is not a replay of the original create.
-var ErrClientIDConflict = errors.New("client_id already used for a different set")
+var ErrClientIDConflict = apierr.New(http.StatusConflict, "client_id already used for a different set")
 
 // SetRef identifies a set by server id or by its client_id (exactly one is set).
 type SetRef struct {
@@ -255,7 +259,7 @@ type SetPatch struct {
 	// PairID "" stores NULL; a uuid moves the set into that pair. Validated by the caller.
 	PairID *string
 	// PlateSetup: Set with a nil Value clears it.
-	PlateSetup models.Optional[models.PlateSetup]
+	PlateSetup optional.Field[models.PlateSetup]
 }
 
 // UpdateSet applies patch to one set and returns it. gorm.ErrRecordNotFound if it doesn't exist.

@@ -1,13 +1,13 @@
 package workout
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/clock"
@@ -18,7 +18,7 @@ import (
 func getWorkoutToday(c *gin.Context) {
 	day, err := GetOrCreateToday(c.Request.Context(), days.Offset(c))
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -32,13 +32,13 @@ func getWorkoutMonth(c *gin.Context) {
 		ErrInvalid: "monthoffset must be an integer",
 	})
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
 	data, err := GetMonthWorkoutLogs(c.Request.Context(), offset)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -49,7 +49,7 @@ func getPreviousWorkout(c *gin.Context) {
 	offset := days.Offset(c)
 	payload, err := GetPreviousWorkoutView(c.Request.Context(), offset)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -64,8 +64,7 @@ type switchPlanRequest struct {
 func switchPlan(c *gin.Context) {
 	offset := days.Offset(c)
 	var req switchPlanRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	var payload PreviousWorkoutResponse
@@ -76,7 +75,7 @@ func switchPlan(c *gin.Context) {
 		payload, err = SwitchPlan(c.Request.Context(), offset, req.PlanID)
 	}
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, payload)
@@ -94,16 +93,12 @@ func getWorkoutActivity(c *gin.Context) {
 		ErrInvalid: "weeks must be an integer",
 	})
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	data, err := GetWorkoutActivity(c.Request.Context(), mode, weeks)
 	if err != nil {
-		if errors.Is(err, ErrInvalidActivityMode) {
-			apierr.BadRequest(c, "mode must be year or rolling")
-			return
-		}
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, data)
@@ -136,7 +131,7 @@ func getWorkoutTimingStats(c *gin.Context) {
 	}
 	stats, err := GetWorkoutTimingStats(c.Request.Context(), q)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, stats)

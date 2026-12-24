@@ -23,6 +23,8 @@ defineSlots<{
     trailing?(p: { item: T; index: number }): unknown;
     panel?(p: { item: T; index: number; close: () => void }): unknown;
     actions?(p: { item: T; index: number; close: () => void }): unknown;
+    /** Between a row and the next one, in place of the divider. */
+    seam?(p: { item: T; index: number }): unknown;
     append?(): unknown;
 }>();
 
@@ -63,10 +65,10 @@ watch(
 </script>
 
 <template>
-    <List>
+    <List :plain="!!$slots.seam">
         <Sortable @reorder="(from, to) => emit('reorder', from, to)" @pickup="onPickup">
             <SortableItem v-for="(item, index) in items" :id="itemKey(item)" :key="itemKey(item)" :index as-child variant="row">
-                <ListRow :pending="pending?.(item)" :aria-expanded="open === itemKey(item)" @click="toggle(item)">
+                <ListRow :pending="pending?.(item)" :inset="!!$slots.seam" :aria-expanded="open === itemKey(item)" @click="toggle(item)">
                     <template #leading>
                         <GripVertical class="hidden size-4 cursor-grab text-fg-subtle lg:block" aria-hidden="true" />
                         <span v-if="numbered" class="w-5 text-right text-sm text-fg-muted tabular-nums">{{ index + 1 }}</span>
@@ -105,6 +107,9 @@ watch(
                                 </div>
                             </div>
                         </div>
+                    </template>
+                    <template v-if="$slots.seam && index < items.length - 1" #seam>
+                        <slot name="seam" :item :index />
                     </template>
                 </ListRow>
             </SortableItem>

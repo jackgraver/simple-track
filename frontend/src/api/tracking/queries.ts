@@ -45,6 +45,8 @@ export const trackingQueries = {
         queryOptions({
             queryKey: trackingKeys.groceryItems,
             queryFn: fetchGroceryItems,
+            // Other members of a shared list change it too, so coming back to the app always shows theirs.
+            refetchOnWindowFocus: "always",
         }),
 };
 

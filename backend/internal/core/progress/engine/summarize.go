@@ -2,6 +2,7 @@ package engine
 
 import (
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/progress/models"
 	"fmt"
 	"math"
 	"sort"
@@ -25,14 +26,17 @@ const (
 	// FlatRateLbs is the rate below which weight is described as flat.
 	FlatRateLbs = 0.15
 
-	MaxLiftReps         = 12
-	BestWindowDays      = 28
-	StallMinSessions    = 3
-	StallRecencyDays    = 28
-	StallLookbackDays   = 84
-	StallClimbSessions  = 3
-	CutStrengthLossFrac = 0.95
-	LiftSeriesWeeks     = 26
+	MaxLiftReps        = 12
+	BestWindowDays     = 28
+	StallMinSessions   = 3
+	StallRecencyDays   = 28
+	StallLookbackDays  = 84
+	StallClimbSessions = 3
+	// HoldStrengthFrac and AcceptLossStrengthFrac are the share of its recent best a stalled lift may
+	// fall to and still count as holding, for a hold and an accept_loss strength goal.
+	HoldStrengthFrac       = 0.95
+	AcceptLossStrengthFrac = 0.90
+	LiftSeriesWeeks        = 26
 
 	CompleteDayFraction = 0.6
 	MinCompleteDays     = 4
@@ -165,7 +169,27 @@ func (c *calc) phaseInfo() *PhaseInfo {
 	if n < 1 {
 		n = 1
 	}
-	return &PhaseInfo{Kind: p.Kind, StartedOn: p.StartedOn, WeekNumber: n, TargetRateLbs: p.TargetRateLbs, TargetWeightLbs: p.TargetWeightLbs}
+	return &PhaseInfo{Kind: p.Kind, StartedOn: p.StartedOn, WeekNumber: n, TargetRateLbs: p.TargetRateLbs, TargetWeightLbs: p.TargetWeightLbs, StrengthGoal: p.Strength()}
+}
+
+// strength is the phase's strength goal; with no phase lifts are expected to progress.
+func (c *calc) strength() string {
+	if c.in.Phase == nil {
+		return models.StrengthProgress
+	}
+	return c.in.Phase.Strength()
+}
+
+// holdFloor is the share of its recent best a stalled lift may fall to and count as holding, or 0
+// when the strength goal is to progress and a stall is a stall.
+func (c *calc) holdFloor() float64 {
+	switch c.strength() {
+	case models.StrengthAcceptLoss:
+		return AcceptLossStrengthFrac
+	case models.StrengthHold:
+		return HoldStrengthFrac
+	}
+	return 0
 }
 
 func epley(weight float64, reps int) float64 {
