@@ -1,3 +1,17 @@
+import type { BlockType, Frequency as GoFrequency, WorkoutLogBlock, WorkoutPlanBlock } from "./blocks.gen";
+
+export type { BlockType };
+
+/**
+ * A generated type `G` without the fields in `Drop` and with those in `Fix` retyped, for what tygo can't
+ * express. A field named here that no longer exists in Go is a type error.
+ */
+type FromGo<G, Drop extends keyof G, Fix extends { [K in keyof Fix]: K extends keyof G ? unknown : never }> = Omit<
+    G,
+    Drop | keyof Fix
+> &
+    Fix;
+
 export interface PlannedSet {
     ID: number;
     planned_exercise_id: number;
@@ -28,8 +42,7 @@ export interface WorkoutPlan {
     exercises: Exercise[];
 }
 
-export type BlockType = "mobility" | "lifts" | "cardio";
-
+/** By hand: tygo types it as string, because the Go constants (UnitWeek) don't start with the type's name. */
 export type FrequencyUnit = "session" | "week" | "month";
 
 /**
@@ -37,11 +50,7 @@ export type FrequencyUnit = "session" | "week" | "month";
  * every_offset. In weeks (Sunday to Saturday) or months, it's due on the first session of each period p
  * (counted from the epoch) where p % every_n == every_offset. A missing unit means sessions.
  */
-export interface Frequency {
-    every_n: number;
-    every_offset: number;
-    every_unit?: FrequencyUnit;
-}
+export type Frequency = FromGo<GoFrequency, never, { every_unit?: FrequencyUnit }>;
 
 /** `GET /workout/plans/:id/sessions`: the routine's next session number and when it was last trained. */
 export interface PlanSessions {
@@ -67,18 +76,11 @@ export interface ScheduleRange {
     days: Record<string, number[]>;
 }
 
-export interface PlanBlock {
-    id: number;
-    workout_plan_id: number;
-    position: number;
-    type: BlockType;
-    label: string;
-    mobility_items?: string[];
-    cardio_type?: string | null;
-    cardio_minutes?: number | null;
-    frequency?: Frequency;
-    exercises?: Exercise[];
-}
+export type PlanBlock = FromGo<
+    WorkoutPlanBlock,
+    "Owner" | "created_at" | "updated_at",
+    { frequency?: Frequency }
+>;
 
 export interface WorkoutProgram {
     ID: number;
@@ -200,18 +202,11 @@ export type ExerciseGroup = {
 };
 
 /** One block of the day's workout, in order (`GET /workout/logs/previous` -> `blocks`). */
-export type LogBlock = {
-    id: number;
-    workout_log_id: number;
-    plan_block_id: number | null;
-    position: number;
-    type: BlockType;
-    label: string;
-    mobility_items?: string[];
-    mobility_checked?: string[];
-    done_at: string | null;
-    skipped_at?: string | null;
-    skipped_exercise_ids?: number[];
+export type LogBlock = FromGo<
+    WorkoutLogBlock,
+    "Owner" | "created_at" | "updated_at",
+    { plan_block_id: number | null; done_at: string | null; skipped_at?: string | null }
+> & {
     exercises?: ExerciseGroup[];
     planned_cardio?: PlannedCardio;
     cardio?: Cardio | null;

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+#MISE description="Generate the gym block TypeScript types from the Go models (--check: fail if stale)"
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+TYGO=github.com/gzuidhof/tygo@v0.2.21
+out=frontend/src/api/workout/blocks.gen.ts
+
+# Always generated outside the tree: --check runs next to the frontend checks that read $out,
+# and tygo exits 0 when it can't write its output.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+cat >"$tmp/tygo.yaml" <<YAML
+packages:
+  - path: be-simpletracker/internal/core/workout/models
+    output_path: $tmp/blocks.gen.ts
+    include_files:
+      - frequency.go
+      - workout_plan_block_model.go
+      - workout_log_block_model.go
+    enum_style: union
+    fallback_type: unknown
+    indent: "    "
+    type_mappings:
+      time.Time: string
+    frontmatter: |
+      // Regenerate with: ./bin/dev gen-types
+      import type { Exercise } from "./types";
+YAML
+(cd backend && go run "$TYGO" generate --config "$tmp/tygo.yaml")
+
+case "${1:-}" in
+  "") cp "$tmp/blocks.gen.ts" "$out" ;;
+  --check)
+    diff -u "$out" "$tmp/blocks.gen.ts" || {
+      echo "$out is out of date with the Go models. Run ./bin/dev gen-types and commit the result." >&2
+      exit 1
+    }
+    ;;
+  *) echo "usage: gen-types [--check]" >&2; exit 2 ;;
+esac
