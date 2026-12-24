@@ -356,10 +356,6 @@ func UpdateLogBlock(ctx context.Context, blockID uint, patch LogBlockPatch) (mod
 	return workoutrepo.UpdateLogBlock(ctx, block, rp, clock.Now())
 }
 
-func DeleteLogBlock(ctx context.Context, blockID uint) error {
-	return workoutrepo.DeleteLogBlock(ctx, blockID)
-}
-
 // SetLogBlockMobility stores the ticked items of a mobility block; items it doesn't list are
 // dropped.
 func SetLogBlockMobility(ctx context.Context, blockID uint, checked []string) (models.WorkoutLogBlock, error) {

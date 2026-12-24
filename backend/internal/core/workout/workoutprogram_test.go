@@ -8,6 +8,7 @@ import (
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
 )
 
@@ -89,7 +90,7 @@ func TestWorkoutPlanCanBeAssignedToMultipleWeekdays(t *testing.T) {
 	if _, err := workout.AssignPlanToDay(ctx, plan.ID, 4); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := workout.LoadPlanWithOrderedExercises(ctx, plan.ID)
+	loaded, err := workoutrepo.LoadPlanWithOrderedExercises(ctx, plan.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

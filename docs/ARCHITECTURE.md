@@ -432,12 +432,14 @@ steps) and finances. Other modules are still owner-only.
 - One package per domain with its routes, handlers, services and models: `diet` (+ `water`,
   `grocery`), `workout` (+ `weight`, `steps`, `profile`, `missed`), `money`, `media`, `auth`.
   Other sub-packages only along real boundaries (`media/lookup`) or to break cycles
-  (`auth/models`, `workout/models`, `media/mediatype`); `workout/repository` stays because its
-  services validate before calling it.
+  (`auth/models`, `workout/models`, `media/mediatype`); `workout/repository` stays because
+  services that validate or combine calls sit on top of it.
 - Each package exports `Register(group)`; `cmd/server`'s `CreateFeatures` lists every module
   with its prefix and feature (not auth: its sign-in routes are public). Handlers are plain
   unexported funcs; services take `ctx` and use `database.From(ctx)`. A real dependency (media
   lookup, auth limiters) is built once in `Register`.
+- A service function must do something: validate, combine calls, convert input or shape a result.
+  For a plain read or write the handler calls the repository function directly.
 - Shared request helpers: `internal/api/` (`apierr`, `query`, `days`, `benchmark`, `ratelimit`).
 - Third-party JSON APIs go through `internal/upstream`: one `Client` per provider (timeout, rate
   limit, retries, circuit breaker, errors without the API key) and a `Cache` of parsed results in
