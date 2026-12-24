@@ -53,6 +53,7 @@ import {
     pairIdOf,
     pairIndexOfRow,
     pairSets,
+    planSideCorrection,
     setsForProgression,
 } from "../domain/unilateral";
 
@@ -596,24 +597,18 @@ export function useExerciseLoggingSession(options: {
         if (editingIndex != null) {
             const row = rows[editingIndex];
             if (!row) return false;
-            if (side && row.side && side !== row.side) {
-                const pairs = pairSets(rows);
-                const at = pairs.findIndex((p) => p.left?.index === editingIndex || p.right?.index === editingIndex);
-                const other = pairs[at]?.[side]?.set;
-                const before = pairs[at - 1];
-                if (!other && before && isOpen(before) && !before[side]) {
-                    // A lone side logged on the wrong side (Left twice): it completes the set before it.
-                    fields.pair_id = pairIdOf(before);
-                } else if (other) {
-                    // Moving a side of a full pair swaps the pair's sides, so it stays a pair.
-                    saveEditedSet(other, day, exerciseId, {
-                        weight: other.weight,
-                        reps: other.reps,
-                        weight_setup: other.weight_setup,
-                        plate_setup: other.plate_setup,
-                        side: row.side,
-                    });
-                }
+            const correction = planSideCorrection(rows, editingIndex, side);
+            if (correction.kind === "complete") {
+                fields.pair_id = correction.pairId;
+            } else if (correction.kind === "swap") {
+                const { other, otherNewSide } = correction;
+                saveEditedSet(other, day, exerciseId, {
+                    weight: other.weight,
+                    reps: other.reps,
+                    weight_setup: other.weight_setup,
+                    plate_setup: other.plate_setup,
+                    side: otherNewSide,
+                });
             }
             saveEditedSet(row, day, exerciseId, fields);
             // A fix to an earlier set isn't a new set: the rest clock keeps running.
