@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resist, shouldDismiss } from "./toastSwipe";
+import { resist } from "./toastSwipe";
 
 describe("resist", () => {
     it("moves 1:1 toward the dismiss edge", () => {
@@ -20,19 +20,5 @@ describe("resist", () => {
 
     it("doesn't move the wrong way with max 0", () => {
         expect(resist(-30, 0)).toBe(0);
-    });
-});
-
-describe("shouldDismiss", () => {
-    const size = 60;
-    it("a fast flick goes the way it was flicked, however short", () => {
-        expect(shouldDismiss(5, size, 800, 300, 0.5)).toBe(true);
-        expect(shouldDismiss(50, size, -800, 300, 0.5)).toBe(false);
-    });
-
-    it("a slow release goes past the share of the toast's size", () => {
-        expect(shouldDismiss(31, size, 50, 300, 0.5)).toBe(true);
-        expect(shouldDismiss(29, size, 50, 300, 0.5)).toBe(false);
-        expect(shouldDismiss(-10, size, 0, 300, 0.5)).toBe(false);
     });
 });

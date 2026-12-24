@@ -29,6 +29,7 @@ export { useDelayedFlag } from "./useDelayedFlag";
 export { default as Overlay } from "./Overlay.vue";
 export { default as Drawer } from "./Drawer.vue";
 export { createSlideOver, type SlideOver } from "./slideOver";
+export { createVelocityTracker, swipeCommits } from "./swipe";
 export { useIsDesktop } from "./useIsDesktop";
 export { default as Toaster } from "./Toaster.vue";
 export type { ToastItem, ToastTone, ToastAction } from "./toastTypes";
