@@ -1,0 +1,18 @@
+# j-cicd agent spec: the agent settings that change with the code. Sent with every deploy
+# (deploy.agent_spec in .cicd.yaml) and kept with its release, so a rollback runs the old images
+# with the settings that went with them. Host settings (compose file path, env file, backup,
+# timeouts) stay in ~/.config/j-cicd-agent.yaml on the VPS.
+services:
+  - name: backend
+    image_var: BACKEND_IMAGE
+    repository: ghcr.io/jackgraver/st-backend
+  - name: frontend
+    image_var: FRONTEND_IMAGE
+    repository: ghcr.io/jackgraver/st-frontend
+# Database migrations, run once in the NEW backend image after the backup and before any container
+# is swapped; failure or timeout aborts the deploy with nothing changed. Never undone by a rollback.
+pre_swap:
+  service: migrate
+  image_from: backend
+  command: ["/app/migrate", "up"]
+  timeout: 10m

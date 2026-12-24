@@ -7,7 +7,8 @@
     "started_on": "2026-09-01",
     "week_number": 13,
     "target_rate_lbs": 0.5,
-    "target_weight_lbs": null
+    "target_weight_lbs": null,
+    "strength_goal": "progress"
   },
   "weight": {
     "trend_lbs": 172.21,
@@ -213,6 +214,9 @@
         "date": "2026-11-24"
       },
       "percent_of_goal": 94,
+      "bodyweight_ratio": 1.31,
+      "e1rm_per_week": 0.8,
+      "projected_on": "2027-03-18",
       "achieved": false,
       "achieved_on": null,
       "stalled": true,
@@ -222,22 +226,26 @@
         {
           "date": "2026-10-13",
           "e1rm": 220,
-          "percent": 91.7
+          "percent": 91.7,
+          "bodyweight_ratio": null
         },
         {
           "date": "2026-10-27",
           "e1rm": 225.5,
-          "percent": 94
+          "percent": 94,
+          "bodyweight_ratio": 1.33
         },
         {
           "date": "2026-11-10",
           "e1rm": 225.5,
-          "percent": 94
+          "percent": 94,
+          "bodyweight_ratio": 1.32
         },
         {
           "date": "2026-11-24",
           "e1rm": 225.5,
-          "percent": 94
+          "percent": 94,
+          "bodyweight_ratio": 1.31
         }
       ]
     },
@@ -255,6 +263,9 @@
         "date": "2026-11-24"
       },
       "percent_of_goal": 88.9,
+      "bodyweight_ratio": 0.81,
+      "e1rm_per_week": 4.1,
+      "projected_on": "2026-12-26",
       "achieved": false,
       "achieved_on": null,
       "stalled": false,
@@ -264,27 +275,32 @@
         {
           "date": "2026-10-27",
           "e1rm": 122.5,
-          "percent": 77.8
+          "percent": 77.8,
+          "bodyweight_ratio": 0.72
         },
         {
           "date": "2026-11-03",
           "e1rm": 128.3,
-          "percent": 81.5
+          "percent": 81.5,
+          "bodyweight_ratio": 0.75
         },
         {
           "date": "2026-11-10",
           "e1rm": 128.3,
-          "percent": 81.5
+          "percent": 81.5,
+          "bodyweight_ratio": 0.75
         },
         {
           "date": "2026-11-17",
           "e1rm": 134.2,
-          "percent": 85.2
+          "percent": 85.2,
+          "bodyweight_ratio": 0.78
         },
         {
           "date": "2026-11-24",
           "e1rm": 140,
-          "percent": 88.9
+          "percent": 88.9,
+          "bodyweight_ratio": 0.81
         }
       ]
     }
@@ -316,6 +332,10 @@
     {
       "kind": "lifts",
       "text": "Lifts: on the up (Overhead Press)"
+    },
+    {
+      "kind": "composition",
+      "text": "Up 1.9 lb in 5 weeks with lifts up 5%"
     },
     {
       "kind": "lifts_trained",

@@ -1,24 +1,35 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { activePhase, usePhases } from "~/api/progress/queries";
+import { activePhase, usePhases, useProgressWeek } from "~/api/progress/queries";
 import { useEndPhase, useStartPhase } from "~/api/progress/mutations";
 import type { Phase, PhaseInput } from "~/api/progress/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
-    Badge,
     Button,
     Card,
-    EmptyState,
     ErrorState,
     List,
     ListRow,
+    Reveal,
     Section,
     SkeletonList,
     useDelayedFlag,
 } from "~/shared/ui";
 import PhaseForm from "./PhaseForm.vue";
-import { kindLabel, phaseSpan, rateLabel } from "./domain/setup";
+import PhaseStats from "./PhaseStats.vue";
+import {
+    browserTimezone,
+    daysBetween,
+    defaultStrengthFor,
+    kindLabel,
+    phaseSpan,
+    phaseStats,
+    planLabel,
+    rateLabel,
+    strengthLabel,
+    todayIn,
+} from "./domain/setup";
 
 const emit = defineEmits<{ started: [Phase] }>();
 
@@ -30,11 +41,37 @@ const end = useEndPhase();
 const active = computed(() => activePhase(phases.data.value));
 const past = computed(() => (phases.data.value ?? []).filter((p) => p.ended_on != null));
 const formOpen = ref(false);
-const showForm = computed(() => !active.value || formOpen.value);
 
-function detail(p: Phase): string {
+const nameOf = (p: Phase) => planLabel(p) ?? kindLabel(p.kind);
+const strengthOf = (p: Phase) => strengthLabel(p.strength_goal ?? defaultStrengthFor(p.kind));
+const week = useProgressWeek("current");
+const today = computed(() => todayIn(browserTimezone() ?? "UTC"));
+const activeName = computed(() => (active.value ? nameOf(active.value).toLowerCase() : ""));
+const article = computed(() => (/^[aeiou]/.test(activeName.value) ? "an" : "a"));
+const activeSince = computed(() => {
+    const p = active.value;
+    if (!p) return "";
+    const n = Math.floor(daysBetween(p.started_on, today.value) / 7) + 1;
+    return `${phaseSpan(p)} · week ${n}`;
+});
+const activeStats = computed(() => {
+    const p = active.value;
+    if (!p) return [];
+    const w = week.data.value?.summary.weight;
+    return phaseStats({
+        kind: p.kind,
+        rate: p.target_rate_lbs,
+        strength: p.strength_goal ?? defaultStrengthFor(p.kind),
+        trend: w?.trend_lbs != null ? Math.round(w.trend_lbs * 10) / 10 : null,
+        target: p.target_weight_lbs,
+        today: today.value,
+        finishOn: w?.finish_estimate,
+    });
+});
+
+function pastTitle(p: Phase): string {
     const weight = p.target_weight_lbs != null ? ` · target ${p.target_weight_lbs} lb` : "";
-    return `${rateLabel(p.target_rate_lbs)}${weight}`;
+    return `${nameOf(p)} · ${rateLabel(p.target_rate_lbs)}${weight}`;
 }
 
 function submit(body: PhaseInput) {
@@ -69,39 +106,41 @@ async function endActive() {
             <SkeletonList v-if="showSkeleton" :rows="2" />
         </template>
         <template v-else>
-            <Card v-if="active" class="flex flex-col gap-3">
-                <div class="flex flex-wrap items-center gap-2">
-                    <Badge tone="accent">{{ kindLabel(active.kind) }}</Badge>
-                    <span class="text-sm text-fg-muted">{{ phaseSpan(active) }}</span>
-                </div>
-                <p class="m-0 text-lg font-semibold text-fg">{{ detail(active) }}</p>
-                <div class="flex flex-wrap gap-2">
-                    <Button v-if="!formOpen" variant="secondary" @click="formOpen = true">Start new phase</Button>
-                    <Button v-else variant="ghost" @click="formOpen = false">Cancel</Button>
-                    <Button variant="danger" :loading="end.isPending.value" @click="endActive">End phase</Button>
-                </div>
-            </Card>
-            <Card v-else-if="!showForm">
-                <EmptyState title="No active phase" />
-            </Card>
-            <Card v-if="showForm">
+            <Card v-if="active">
                 <div class="flex flex-col gap-4">
-                    <p v-if="active" class="m-0 text-sm text-fg-muted">
-                        Starting a phase today ends the current {{ kindLabel(active.kind).toLowerCase() }}.
-                    </p>
-                    <p v-else class="m-0 text-sm text-fg-muted">
-                        What are you doing right now? Rates are what you aim to move per week.
-                    </p>
-                    <PhaseForm :pending="start.isPending.value" @submit="submit" />
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex min-w-0 flex-col gap-1">
+                            <p class="m-0 text-lg font-semibold text-fg">
+                                Currently on {{ article }}
+                                <span class="rounded-control bg-accent-soft px-2 py-0.5 text-accent">{{ activeName }}</span>
+                            </p>
+                            <span class="text-sm text-fg-muted">{{ activeSince }}</span>
+                        </div>
+                        <div v-if="!formOpen" class="hidden shrink-0 gap-2 lg:flex">
+                            <Button variant="ghost" :loading="end.isPending.value" @click="endActive">End phase</Button>
+                            <Button variant="secondary" @click="formOpen = true">Start new phase</Button>
+                        </div>
+                    </div>
+                    <Reveal swap>
+                        <PhaseForm v-if="formOpen" :pending="start.isPending.value" cancellable @submit="submit" @cancel="formOpen = false" />
+                        <PhaseStats v-else :stats="activeStats" />
+                    </Reveal>
+                    <div v-if="!formOpen" class="grid grid-cols-2 gap-2 lg:hidden">
+                        <Button variant="ghost" :loading="end.isPending.value" @click="endActive">End phase</Button>
+                        <Button variant="secondary" @click="formOpen = true">Start new phase</Button>
+                    </div>
                 </div>
+            </Card>
+            <Card v-else>
+                <PhaseForm :pending="start.isPending.value" @submit="submit" />
             </Card>
             <template v-if="past.length">
-                <h3 class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Past phases</h3>
+                <h3 class="m-0 mt-2 text-xs font-semibold tracking-wide text-fg-muted uppercase">Past phases</h3>
                 <Card padding="none">
                     <List>
                         <ListRow v-for="p in past" :key="p.ID">
-                            {{ kindLabel(p.kind) }} · {{ detail(p) }}
-                            <template #subtitle>{{ phaseSpan(p) }}</template>
+                            {{ pastTitle(p) }}
+                            <template #subtitle>{{ phaseSpan(p) }} · {{ strengthOf(p) }}</template>
                         </ListRow>
                     </List>
                 </Card>

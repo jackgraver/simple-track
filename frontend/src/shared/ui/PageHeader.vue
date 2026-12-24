@@ -9,9 +9,22 @@ import { pageLeadingKey } from "./pageLeading";
 
 export type PageLink = { name: string; to?: RouteLocationRaw; onClick?: () => void };
 
-const props = withDefaults(defineProps<{ title: string; links?: PageLink[] }>(), { links: () => [] });
+const props = withDefaults(
+    defineProps<{
+        title: string;
+        links?: PageLink[];
+        /** Always keep the links in the ⋯ menu, even when they would fit. */
+        linksMenu?: boolean;
+        /** With linksMenu: how many of the first links stay in the bar. */
+        pinnedLinks?: number;
+        /** No line under the header, for a page that opens with a picture. */
+        borderless?: boolean;
+    }>(),
+    { links: () => [] },
+);
 
 const router = useRouter();
+const titleClass = "m-0 truncate text-lg font-semibold tracking-tight text-fg lg:text-xl";
 const leading = inject(pageLeadingKey, null);
 
 const GAP = 16;
@@ -32,6 +45,10 @@ const menuItems = computed(() => overflowLinks.value.map((l, i) => ({ key: Strin
 function updateVisibleCount() {
     const total = props.links.length;
     const root = rootRef.value;
+    if (props.linksMenu) {
+        visibleCount.value = Math.min(props.pinnedLinks ?? 0, total);
+        return;
+    }
     if (!root || !measureRef.value || total === 0) {
         visibleCount.value = total;
         return;
@@ -62,7 +79,7 @@ function onOverflowSelect(key: string) {
 }
 
 let observer: ResizeObserver | null = null;
-watch(() => props.links, () => void nextTick(updateVisibleCount), { deep: true });
+watch([() => props.links, () => props.linksMenu, () => props.pinnedLinks], () => void nextTick(updateVisibleCount), { deep: true });
 onMounted(() => {
     observer = new ResizeObserver(updateVisibleCount);
     if (rootRef.value) observer.observe(rootRef.value);
@@ -72,10 +89,13 @@ onUnmounted(() => observer?.disconnect());
 </script>
 
 <template>
-    <header ref="rootRef" class="flex min-w-0 items-center gap-1 border-b border-line pb-3 max-lg:pt-2 lg:gap-4">
+    <header ref="rootRef" class="flex min-w-0 items-center gap-1 max-lg:pt-2 lg:gap-4" :class="{ 'border-b border-line pb-3': !borderless }">
         <div v-if="leading" ref="leadingRef" class="lg:hidden"><component :is="leading" /></div>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <h1 ref="titleRef" class="m-0 max-w-full self-start truncate text-lg font-semibold tracking-tight text-fg lg:text-xl">{{ title }}</h1>
+            <div v-if="$slots.heading" ref="titleRef" class="flex max-w-full min-w-0 items-center gap-1 self-start">
+                <slot name="heading" :title-class="titleClass" />
+            </div>
+            <h1 v-else ref="titleRef" class="m-0 max-w-full self-start" :class="titleClass">{{ title }}</h1>
             <p v-if="$slots.meta" class="m-0 text-sm text-fg-muted"><slot name="meta" /></p>
         </div>
         <div v-if="links.length" class="flex shrink-0 items-center gap-2 max-lg:ml-3">

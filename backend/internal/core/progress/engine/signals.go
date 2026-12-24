@@ -12,9 +12,14 @@ func newSignal(kind, title string) Signal {
 func (c *calc) signals(s Summary, lifts []liftState) []Signal {
 	out := []Signal{}
 	reached := c.targetReached(s)
+	offPace := false
 	if reached != nil {
 		out = append(out, *reached)
 	} else if sig := c.offPaceSignal(s); sig != nil {
+		out = append(out, *sig)
+		offPace = true
+	}
+	if sig := c.compositionSignal(s, c.composition(lifts), offPace); sig != nil {
 		out = append(out, *sig)
 	}
 	out = append(out, c.stalledSignals(lifts)...)

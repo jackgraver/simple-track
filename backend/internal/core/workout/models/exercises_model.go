@@ -14,14 +14,16 @@ type LoggedExercise struct {
 	database.Owner
 	// One live row per (log_block_id, exercise_id): idx_logged_exercises_block_exercise
 	// (migration 0021). The tags mirror it for the SQLite module tests.
-	WorkoutLogID  uint        `json:"workout_log_id"`
-	ExerciseID    uint        `json:"exercise_id" gorm:"uniqueIndex:idx_logged_exercises_block_exercise,where:deleted_at IS NULL"`
-	LogBlockID    *uint       `json:"log_block_id" gorm:"uniqueIndex:idx_logged_exercises_block_exercise,where:deleted_at IS NULL"`
-	Exercise      *Exercise   `json:"exercise"`
-	Sets          []LoggedSet `json:"sets" gorm:"constraint:OnDelete:CASCADE;"`
-	Notes         string      `json:"notes"`
-	PercentChange float32     `json:"percent_change" gorm:"-"`
-	LogDate       time.Time   `json:"log_date,omitempty" gorm:"-"`
+	WorkoutLogID uint        `json:"workout_log_id"`
+	ExerciseID   uint        `json:"exercise_id" gorm:"uniqueIndex:idx_logged_exercises_block_exercise,where:deleted_at IS NULL"`
+	LogBlockID   *uint       `json:"log_block_id" gorm:"uniqueIndex:idx_logged_exercises_block_exercise,where:deleted_at IS NULL"`
+	Exercise     *Exercise   `json:"exercise"`
+	Sets         []LoggedSet `json:"sets" gorm:"constraint:OnDelete:CASCADE;"`
+	Notes        string      `json:"notes"`
+	// LoggedBy is who logged it for the owner; nil when the owner did. Set by a trigger.
+	LoggedBy      *uint     `json:"logged_by,omitempty" gorm:"<-:false"`
+	PercentChange float32   `json:"percent_change" gorm:"-"`
+	LogDate       time.Time `json:"log_date,omitempty" gorm:"-"`
 }
 
 func (l LoggedExercise) TableName() string { return "logged_exercises" }
@@ -39,6 +41,8 @@ type LoggedSet struct {
 	Reps        uint    `json:"reps"`
 	Weight      float32 `json:"weight"`
 	WeightSetup string  `json:"weight_setup"`
+	// LoggedBy is who logged it for the owner; nil when the owner did. Set by a trigger.
+	LoggedBy *uint `json:"logged_by,omitempty" gorm:"<-:false"`
 	// Side is "left" or "right" for a set logged on one side of a unilateral exercise,
 	// nil for a bilateral set. A unilateral set number is a pair of rows, one per side.
 	Side *string `json:"side" gorm:"type:text"`
@@ -156,6 +160,8 @@ type Cardio struct {
 	Minutes      int    `json:"minutes"`
 	Type         string `json:"type"`
 	Notes        string `json:"notes"`
+	// LoggedBy is who logged it for the owner; nil when the owner did. Set by a trigger.
+	LoggedBy *uint `json:"logged_by,omitempty" gorm:"<-:false"`
 }
 
 func (c Cardio) TableName() string { return "cardios" }

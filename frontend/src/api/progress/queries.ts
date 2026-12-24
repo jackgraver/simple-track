@@ -11,7 +11,7 @@ import {
     fetchWeekNotes,
 } from './endpoints';
 import { progressKeys } from './keys';
-import type { Phase } from './types';
+import type { Phase, ProgressWeek } from './types';
 import { STALE } from '~/api/queryClient';
 
 export const progressQueries = {
@@ -70,5 +70,19 @@ export function useProgressChanges(from: MaybeRefOrGetter<string | null>, to: Ma
             const t = toValue(to);
             return { ...progressQueries.changes(f ?? '', t ?? ''), enabled: !!f && !!t };
         }),
+    );
+}
+
+/** This week's goal-lift summary for one exercise (null when it isn't a goal lift). */
+export function useCurrentLiftSummary(exerciseId: MaybeRefOrGetter<number>, enabled: MaybeRefOrGetter<boolean>) {
+    return useQuery(
+        computed(() => ({
+            ...progressQueries.week('current'),
+            enabled: toValue(enabled),
+            select: (w: ProgressWeek) => ({
+                weekStart: w.start,
+                lift: w.summary.lifts?.find((l) => l.exercise_id === toValue(exerciseId)) ?? null,
+            }),
+        })),
     );
 }

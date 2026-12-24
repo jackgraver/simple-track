@@ -6,31 +6,58 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"be-simpletracker/internal/core/media/mediatype"
+	"be-simpletracker/internal/upstream"
 )
 
-// TMDB accepts either a v3 API key (query param) or a v4 read access token
-// (bearer JWT); both are shown on the TMDB API settings page.
-func (s *Service) tmdbGet(ctx context.Context, path string, params url.Values, out any) error {
-	if s.tmdbKey == "" {
-		return newLookupError(ErrNotConfigured, "set TMDB_API_KEY to look up movies and TV")
-	}
-	if params == nil {
-		params = url.Values{}
-	}
-	header := http.Header{}
-	if strings.HasPrefix(s.tmdbKey, "eyJ") {
-		header.Set("Authorization", "Bearer "+s.tmdbKey)
-	} else {
-		params.Set("api_key", s.tmdbKey)
-	}
-	return s.getJSON(ctx, withQuery(s.TMDBBase+path, params), header, out)
+// tmdb looks up movies and TV.
+type tmdb struct {
+	api       *upstream.Client
+	key       string
+	imageBase string
 }
 
-func (s *Service) tmdbImage(size, path string) string {
+func newTMDB(cfg Config) *tmdb {
+	key := strings.TrimSpace(cfg.TMDBKey)
+	return &tmdb{
+		key:       key,
+		imageBase: cfg.TMDBImageBase,
+		api: upstream.New(upstream.Config{
+			Name: "TMDB", BaseURL: cfg.TMDBBase, Auth: tmdbAuth(key),
+			Rate: 20, Burst: 20, // they allow about 40 a second
+		}),
+	}
+}
+
+// tmdbAuth accepts either a v3 API key (query param) or a v4 read access token
+// (bearer JWT); both are shown on the TMDB API settings page.
+func tmdbAuth(key string) func(*http.Request) {
+	return func(req *http.Request) {
+		if strings.HasPrefix(key, "eyJ") {
+			req.Header.Set("Authorization", "Bearer "+key)
+			return
+		}
+		q := req.URL.Query()
+		q.Set("api_key", key)
+		req.URL.RawQuery = q.Encode()
+	}
+}
+
+func (p *tmdb) Name() string { return "tmdb" }
+
+func (p *tmdb) get(ctx context.Context, path string, params url.Values, out any) error {
+	if p.key == "" {
+		return upstream.Errorf(ErrNotConfigured, "set TMDB_API_KEY to look up movies and TV")
+	}
+	return p.api.Get(ctx, path, params, out)
+}
+
+func (p *tmdb) image(size, path string) string {
 	if path == "" {
 		return ""
 	}
-	return s.TMDBImageBase + "/" + size + path
+	return p.imageBase + "/" + size + path
 }
 
 type tmdbSearchItem struct {
@@ -43,12 +70,16 @@ type tmdbSearchItem struct {
 	PosterPath   string `json:"poster_path"`
 }
 
-func (s *Service) tmdbSearch(ctx context.Context, kind, query string) ([]Result, error) {
+func (p *tmdb) Search(ctx context.Context, mediaType mediatype.Type, query string) ([]Result, error) {
+	kind := "movie"
+	if mediaType == mediatype.TV {
+		kind = "tv"
+	}
 	var resp struct {
 		Results []tmdbSearchItem `json:"results"`
 	}
 	params := url.Values{"query": {query}, "include_adult": {"false"}}
-	if err := s.tmdbGet(ctx, "/search/"+kind, params, &resp); err != nil {
+	if err := p.get(ctx, "/search/"+kind, params, &resp); err != nil {
 		return nil, err
 	}
 	results := make([]Result, 0, len(resp.Results))
@@ -63,7 +94,7 @@ func (s *Service) tmdbSearch(ctx context.Context, kind, query string) ([]Result,
 			Title:       title,
 			ReleaseYear: yearFromDate(date),
 			Synopsis:    r.Overview,
-			CoverURL:    s.tmdbImage("w185", r.PosterPath),
+			CoverURL:    p.image("w185", r.PosterPath),
 		})
 	}
 	return results, nil
@@ -73,7 +104,7 @@ type tmdbNamed struct {
 	Name string `json:"name"`
 }
 
-func (s *Service) tmdbDetails(ctx context.Context, externalID string) (*Result, error) {
+func (p *tmdb) Details(ctx context.Context, externalID string) (*Result, error) {
 	kind, id, ok := strings.Cut(externalID, "/")
 	if !ok || (kind != "movie" && kind != "tv") || id == "" {
 		return nil, fmt.Errorf("%w: bad tmdb id %q", ErrNotFound, externalID)
@@ -95,7 +126,7 @@ func (s *Service) tmdbDetails(ctx context.Context, externalID string) (*Result, 
 	if kind == "movie" {
 		params.Set("append_to_response", "credits")
 	}
-	if err := s.tmdbGet(ctx, "/"+kind+"/"+url.PathEscape(id), params, &d); err != nil {
+	if err := p.get(ctx, "/"+kind+"/"+url.PathEscape(id), params, &d); err != nil {
 		return nil, err
 	}
 	genres := make([]string, 0, len(d.Genres))
@@ -107,7 +138,7 @@ func (s *Service) tmdbDetails(ctx context.Context, externalID string) (*Result, 
 		ExternalID: externalID,
 		Synopsis:   d.Overview,
 		Genres:     joinLimit(genres, 4),
-		CoverURL:   s.tmdbImage("w500", d.PosterPath),
+		CoverURL:   p.image("w500", d.PosterPath),
 	}
 	if kind == "movie" {
 		var directors []string

@@ -87,6 +87,11 @@ export const navGroups: NavGroup[] = [
                 alsoActiveOn: ["diet-log", "diet-edit-planned"],
             },
             {
+                label: "Saved meals",
+                description: "Saved Meals",
+                to: "diet-saved-meals",
+            },
+            {
                 label: "Targets",
                 description: "Daily Targets",
                 to: "diet-targets",
@@ -95,6 +100,11 @@ export const navGroups: NavGroup[] = [
                 label: "Water presets",
                 description: "Water Presets",
                 to: "diet-water-presets",
+            },
+            {
+                label: "Restaurants",
+                to: "diet-restaurants",
+                alsoActiveOn: ["diet-restaurant"],
             },
             {
                 label: "Grocery",
@@ -128,7 +138,7 @@ export const navGroups: NavGroup[] = [
             {
                 label: "Library",
                 to: "media",
-                alsoActiveOn: ["media-new", "media-detail"],
+                alsoActiveOn: ["media-detail"],
             },
         ],
     },

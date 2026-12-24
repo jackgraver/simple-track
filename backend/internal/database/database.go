@@ -1,15 +1,21 @@
 package database
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"log/slog"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/env"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -29,49 +35,52 @@ import (
 
 // ConnectApp opens the server's pool on the app DSN.
 func ConnectApp() (*gorm.DB, error) {
-	return connect(AppDSN)
-}
-
-// ConnectOwner opens a pool on the owner DSN. For
-// migrations, seeds and the other dev/ops tools, never the server.
-func ConnectOwner() (*gorm.DB, error) {
-	return connect(OwnerDSN)
-}
-
-func connect(dsnFn func() (string, error)) (*gorm.DB, error) {
-	if err := env.Load(); err != nil {
-		return nil, err
-	}
-	dsn, err := dsnFn()
-	if err != nil {
-		return nil, err
-	}
-	pool, err := PoolFromEnv()
+	dsn, pool, err := config(AppDSN)
 	if err != nil {
 		return nil, err
 	}
 	return Open(dsn, pool)
 }
 
-// Open connects to dsn (retrying briefly while Postgres starts) and applies pool.
+// ConnectOwner opens a pool on the owner DSN. For
+// migrations, seeds and the other dev/ops tools, never the server.
+func ConnectOwner() (*gorm.DB, error) {
+	dsn, pool, err := config(OwnerDSN)
+	if err != nil {
+		return nil, err
+	}
+	pool.MinConns = 0
+	return Open(dsn, pool)
+}
+
+func config(dsnFn func() (string, error)) (string, Pool, error) {
+	if err := env.Load(); err != nil {
+		return "", Pool{}, err
+	}
+	dsn, err := dsnFn()
+	if err != nil {
+		return "", Pool{}, err
+	}
+	pool, err := PoolFromEnv()
+	return dsn, pool, err
+}
+
+// Open connects to dsn (retrying briefly while Postgres starts) through a pgxpool. gorm's *sql.DB
+// keeps no idle connections, so pgxpool alone decides which stay open; closing the *sql.DB
+// closes the pgxpool.
 func Open(dsn string, pool Pool) (*gorm.DB, error) {
 	const maxAttempts = 3
 	const retryDelay = time.Second * 3
 
-	var err error
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	pool.apply(cfg)
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		var db *gorm.DB
-		db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
-			Logger: logger.Default.LogMode(logger.Silent),
-			// created_at/updated_at follow the server clock (moved only by the e2e suite).
-			NowFunc: func() time.Time { return clock.Now().Local() },
-		})
+		db, err = openOnce(cfg)
 		if err == nil {
-			sqlDB, derr := db.DB()
-			if derr != nil {
-				return nil, derr
-			}
-			pool.apply(sqlDB)
 			if err := Instrument(db); err != nil {
 				return nil, err
 			}
@@ -85,6 +94,55 @@ func Open(dsn string, pool Pool) (*gorm.DB, error) {
 		}
 	}
 	return nil, err
+}
+
+func openOnce(cfg *pgxpool.Config) (*gorm.DB, error) {
+	pp, err := pgxpool.NewWithConfig(context.Background(), cfg.Copy())
+	if err != nil {
+		return nil, err
+	}
+	conn := &poolConnector{Connector: stdlib.GetPoolConnector(pp), pool: pp}
+	sqlDB := sql.OpenDB(conn)
+	sqlDB.SetMaxIdleConns(0)
+	conn.db = sqlDB
+	pools.Store(sqlDB, pp)
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+		// created_at/updated_at follow the server clock (moved only by the e2e suite).
+		NowFunc: func() time.Time { return clock.Now().Local() },
+	})
+	if err != nil {
+		sqlDB.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// pools maps each *sql.DB that Open made to its pgxpool, for LogPoolStats.
+var pools sync.Map
+
+// database/sql calls Close on its connector when the *sql.DB closes; the stdlib one doesn't
+// close the pgxpool.
+type poolConnector struct {
+	driver.Connector
+	pool *pgxpool.Pool
+	db   *sql.DB
+}
+
+func (c *poolConnector) Close() error {
+	pools.Delete(c.db)
+	c.pool.Close()
+	return nil
+}
+
+func pgxPoolOf(db *gorm.DB) *pgxpool.Pool {
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil
+	}
+	p, _ := pools.Load(sqlDB)
+	pp, _ := p.(*pgxpool.Pool)
+	return pp
 }
 
 // AppDSN is the server's connection string: DATABASE_URL, else DATABASE_URL_PRODUCTION

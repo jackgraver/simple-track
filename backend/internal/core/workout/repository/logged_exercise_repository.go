@@ -1,10 +1,13 @@
 package workoutrepo
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
+	"net/http"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
 
@@ -14,7 +17,7 @@ import (
 
 // ErrLoggedExerciseExists is returned by CreateLoggedExercise when the workout log already has a
 // live row for that exercise. The exercise's ID is set to the existing row.
-var ErrLoggedExerciseExists = errors.New("exercise already logged in this workout")
+var ErrLoggedExerciseExists = apierr.New(http.StatusConflict, "Exercise already in this block")
 
 // liveLoggedExerciseConflict targets idx_logged_exercises_block_exercise (partial, live rows only).
 func liveLoggedExerciseConflict() clause.OnConflict {
@@ -310,5 +313,5 @@ func callerID(ctx context.Context) (uint, error) {
 	if !ok {
 		return 0, database.ErrNoIdentity
 	}
-	return id.UserID, nil
+	return id.Owner(), nil
 }

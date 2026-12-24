@@ -3,7 +3,7 @@ package lookup
 import "testing"
 
 func TestCoverAllowed(t *testing.T) {
-	s := NewService("")
+	s := NewService(DefaultConfig())
 	for url, want := range map[string]bool{
 		"": true,
 		"https://image.tmdb.org/t/p/w500/abc.jpg":       true,
@@ -23,7 +23,9 @@ func TestCoverAllowed(t *testing.T) {
 			t.Errorf("CoverAllowed(%q) = %v, want %v", url, got, want)
 		}
 	}
-	s.TMDBImageBase = "http://127.0.0.1:9/tmdb/img"
+	cfg := DefaultConfig()
+	cfg.TMDBImageBase = "http://127.0.0.1:9/tmdb/img"
+	s = NewService(cfg)
 	if !s.CoverAllowed("http://127.0.0.1:9/tmdb/img/w185/x.jpg") || s.CoverAllowed("http://127.0.0.1:9/other/x.jpg") {
 		t.Error("configured image base handling wrong")
 	}

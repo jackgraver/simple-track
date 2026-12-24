@@ -14,10 +14,12 @@ import (
 	"be-simpletracker/internal/core/auth"
 	diet "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/grocery"
+	"be-simpletracker/internal/core/diet/restaurants"
 	"be-simpletracker/internal/core/diet/water"
 	media "be-simpletracker/internal/core/media"
 	money "be-simpletracker/internal/core/money"
 	"be-simpletracker/internal/core/progress"
+	"be-simpletracker/internal/core/share"
 	workout "be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/missed"
 	"be-simpletracker/internal/core/workout/profile"
@@ -98,9 +100,7 @@ func main() {
 	addr := env.StringOr("LISTEN_ADDR", "0.0.0.0:8080")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	// Pool pressure (connection waits) shows up here; quiet at debug level unless requests blocked.
 	go database.LogPoolStats(ctx, db, time.Minute)
-	go progress.RunCloser(ctx, db, time.Duration(max(1, env.IntOr("PROGRESS_CLOSE_INTERVAL_MINUTES", int(progress.DefaultCloseInterval/time.Minute))))*time.Minute)
 	go progress.RunCloser(ctx, db, time.Duration(max(1, env.IntOr("PROGRESS_CLOSE_INTERVAL_MINUTES", int(progress.DefaultCloseInterval/time.Minute))))*time.Minute)
 	// After the first signal, restore default handling so a second Ctrl-C/SIGTERM kills at once.
 	go func() { <-ctx.Done(); stop() }()
@@ -156,8 +156,10 @@ func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 		module.Module{Prefix: "/diet", Feature: features.Diet, Register: diet.Register},
 		module.Module{Prefix: "/tracking/water", Feature: features.Diet, Register: water.Register},
 		module.Module{Prefix: "/tracking/grocery", Feature: features.Diet, Register: grocery.Register},
+		module.Module{Prefix: "/diet/restaurants", Feature: features.Diet, Register: restaurants.Register},
 		module.Module{Prefix: "/money", Feature: features.Finances, Register: money.Register},
 		module.Module{Prefix: "/media", Feature: features.Media, Register: media.Register},
 		module.Module{Prefix: "/progress", Feature: features.Progress, Register: progress.Register},
+		module.Module{Prefix: "/sharing", Feature: features.Core, Register: share.Register},
 	)
 }

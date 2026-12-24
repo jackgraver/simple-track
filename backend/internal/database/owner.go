@@ -53,7 +53,8 @@ func CurrentIdentity(ctx context.Context) (Identity, bool) {
 	return Identity{}, false
 }
 
-// Owned is the gorm scope for owned tables: only the current user's rows.
+// Owned is the gorm scope for owned tables: only the rows of the request's owner (the
+// shared owner when one is set, else the signed-in user).
 //
 //	database.From(ctx).Scopes(database.Owned(ctx)).First(&row, id)
 //	db.Preload("Items", database.Owned(ctx))   // preloads don't inherit scopes
@@ -70,7 +71,7 @@ func Owned(ctx context.Context) func(*gorm.DB) *gorm.DB {
 		}
 		return db.Where(clause.Eq{
 			Column: clause.Column{Table: clause.CurrentTable, Name: "user_id"},
-			Value:  id.UserID,
+			Value:  id.Owner(),
 		})
 	}
 }
@@ -85,12 +86,12 @@ type Owner struct {
 	UserID uint `json:"-" gorm:"column:user_id;not null;index"`
 }
 
-// BeforeCreate stamps the row with the current user. With no user on the context (seeds, tools on
-// the owner role) the caller must have set UserID itself; otherwise the create fails with
-// ErrNoIdentity. A UserID that differs from the current user's is refused, never overwritten:
-// it means code is trying to create a row for someone else.
+// BeforeCreate stamps the row with the request's owner (Identity.Owner). With no user on the
+// context (seeds, tools on the owner role) the caller must have set UserID itself; otherwise the
+// create fails with ErrNoIdentity. A UserID that differs from the owner's is refused, never
+// overwritten: it means code is trying to create a row for someone else.
 func (o *Owner) BeforeCreate(tx *gorm.DB) error {
-	return stamp(tx, &o.UserID, "user_id")
+	return stamp(tx, &o.UserID, "user_id", Identity.Owner)
 }
 
 // Creator is embedded in shared-catalog models (foods, exercises, ...): who added the row.
@@ -101,18 +102,19 @@ type Creator struct {
 	CreatedBy uint `json:"created_by" gorm:"column:created_by;not null;index"`
 }
 
-// BeforeCreate stamps created_by with the current user; same rules as Owner.BeforeCreate.
+// BeforeCreate stamps created_by with the signed-in user (never the shared owner: a shared catalog
+// row is added by whoever added it); same rules as Owner.BeforeCreate.
 func (c *Creator) BeforeCreate(tx *gorm.DB) error {
-	return stamp(tx, &c.CreatedBy, "created_by")
+	return stamp(tx, &c.CreatedBy, "created_by", func(i Identity) uint { return i.UserID })
 }
 
-func stamp(tx *gorm.DB, field *uint, column string) error {
+func stamp(tx *gorm.DB, field *uint, column string, who func(Identity) uint) error {
 	id, ok := CurrentIdentity(tx.Statement.Context)
 	switch {
 	case ok && *field == 0:
-		*field = id.UserID
-	case ok && *field != id.UserID:
-		return fmt.Errorf("database: %s %d set by hand on create, but the request user is %d", column, *field, id.UserID)
+		*field = who(id)
+	case ok && *field != who(id):
+		return fmt.Errorf("database: %s %d set by hand on create, but the request's is %d", column, *field, who(id))
 	case !ok && *field == 0:
 		return fmt.Errorf("%w (creating a row with %s)", ErrNoIdentity, column)
 	}

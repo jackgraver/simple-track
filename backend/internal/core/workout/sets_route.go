@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 
@@ -45,8 +47,7 @@ type logSetRequest struct {
 // with created=false. Responds with the full logged exercise so the client can reconcile.
 func logSet(c *gin.Context) {
 	var req logSetRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	clientID, ok := normalizeClientID(req.ClientID)
@@ -94,12 +95,8 @@ func logSet(c *gin.Context) {
 		Side:        side,
 		PairID:      pairID,
 	})
-	switch {
-	case errors.Is(err, ErrExerciseNotFound):
-		apierr.NotFound(c, "Exercise not found")
-		return
-	case err != nil:
-		respondError(c, err)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -119,7 +116,7 @@ type updateSetRequest struct {
 	// PairID, when present, moves a side into another set number's pair (a uuid); "" clears it.
 	PairID *string `json:"pair_id"`
 	// PlateSetup: absent leaves it alone, null clears it.
-	PlateSetup models.Optional[models.PlateSetup] `json:"plate_setup"`
+	PlateSetup optional.Field[models.PlateSetup] `json:"plate_setup"`
 }
 
 // UpdateSet handles PATCH /workout/sets/:id, where :id is the numeric set id or its client_id.
@@ -131,8 +128,7 @@ func updateSet(c *gin.Context) {
 		return
 	}
 	var req updateSetRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	if req.Side != nil {
@@ -162,7 +158,7 @@ func updateSet(c *gin.Context) {
 			apierr.NotFound(c, "not found")
 			return
 		}
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"exercise": exercise, "set": set})
@@ -178,7 +174,7 @@ func deleteSet(c *gin.Context) {
 	}
 	res, err := DeleteSet(c.Request.Context(), ref)
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

@@ -1,6 +1,7 @@
 package grocery
 
 import (
+	"encoding/json"
 	"time"
 
 	"be-simpletracker/internal/database"
@@ -8,7 +9,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// GroceryItem is owned (migration 0013): each user has their own list.
+// GroceryItem is owned by whoever added it (migration 0013). Members of a shared list see each
+// other's items (migration 0049).
 type GroceryItem struct {
 	gorm.Model
 	database.Owner
@@ -22,3 +24,12 @@ type GroceryItem struct {
 }
 
 func (GroceryItem) TableName() string { return "grocery_items" }
+
+// MarshalJSON adds added_by, the adder's user id: on a shared list the items aren't all the caller's.
+func (i GroceryItem) MarshalJSON() ([]byte, error) {
+	type plain GroceryItem
+	return json.Marshal(struct {
+		plain
+		AddedBy uint `json:"added_by"`
+	}{plain(i), i.UserID})
+}

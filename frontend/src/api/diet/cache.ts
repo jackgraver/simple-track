@@ -5,7 +5,8 @@
  * rounding or missing food data in these patches is only ever visible for one round trip.
  *
  * Logging a planned meal moves it to `loggedMeals` (the server only returns planned meals not yet
- * logged); unlogging removes the `DayLog` and, like the server, does not re-plan the meal.
+ * logged). Unlogging removes the `DayLog` and puts the planned meal it came from (`planned_meal_id`)
+ * back under Planned, whether it was logged as is or with changes.
  */
 import type { DietLogsTodayResponse } from './types';
 import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from '~/api/diet/types';
@@ -60,7 +61,7 @@ const mealIdOf = (l: DayLog) => l.meal_id || l.meal?.ID;
 
 /**
  * Log a planned meal: it moves from the planned list to the logged list, as on the server (the day
- * response only returns planned meals not yet logged, and unlogging does not bring them back).
+ * response only returns planned meals not yet logged).
  */
 export function applyLogPlanned(old: DietLogsTodayResponse, mealId: number): DietLogsTodayResponse {
     const logged = old.day.loggedMeals ?? [];
@@ -73,6 +74,8 @@ export function applyLogPlanned(old: DietLogsTodayResponse, mealId: number): Die
         day_id: old.day.ID,
         meal_id: mealId,
         meal: planned.meal,
+        planned_meal_id: planned.ID,
+        CreatedAt: new Date().toISOString(),
     };
     return shift(
         withDay(old, { loggedMeals: [...logged, row], plannedMeals: plannedList.filter((p) => p !== planned) }),
@@ -104,7 +107,18 @@ export function applyUnlog(old: DietLogsTodayResponse, mealId: number): DietLogs
     const logged = old.day.loggedMeals ?? [];
     const row = logged.find((l) => mealIdOf(l) === mealId);
     if (!row) return old;
-    return shift(withDay(old, { loggedMeals: logged.filter((l) => l !== row) }), macrosOf(row.meal), -1);
+    const plannedMeals = withPlannedBack(old.day.plannedMeals ?? [], row, old.day.ID);
+    return shift(withDay(old, { loggedMeals: logged.filter((l) => l !== row), plannedMeals }), macrosOf(row.meal), -1);
+}
+
+/**
+ * The day's planned meals with the one `row` was logged from shown again. Until the server's answer
+ * lands it carries the logged meal (with any changes), not the plan's own.
+ */
+function withPlannedBack(planned: PlannedMeal[], row: DayLog, dayId: number): PlannedMeal[] {
+    const id = row.planned_meal_id;
+    if (id == null || planned.some((p) => p.ID === id)) return planned;
+    return [...planned, { ID: id, day_id: dayId, meal_id: row.meal_id, meal: row.meal }];
 }
 
 /** Put the removed row back (from the snapshot) at its original index. */
@@ -121,7 +135,9 @@ export function revertUnlog(
     if (logged.some((l) => l.ID === row.ID)) return cur;
     const next = [...logged];
     next.splice(Math.min(idx, next.length), 0, row);
-    return shift(withDay(cur, { loggedMeals: next }), macrosOf(row.meal), 1);
+    const wasPlanned = (snapshot.day.plannedMeals ?? []).some((p) => p.ID === row.planned_meal_id);
+    const planned = (cur.day.plannedMeals ?? []).filter((p) => wasPlanned || p.ID !== row.planned_meal_id);
+    return shift(withDay(cur, { loggedMeals: next, plannedMeals: planned }), macrosOf(row.meal), 1);
 }
 
 export type QuickLogEntry = {
@@ -266,6 +282,26 @@ export function revertDeletePlanned(
     return withDay(cur, { plannedMeals: [...planned, row] });
 }
 
+export function applySkipPlanned(
+    old: DietLogsTodayResponse,
+    plannedMealId: number,
+    skipped: boolean,
+): DietLogsTodayResponse {
+    const planned = old.day.plannedMeals ?? [];
+    if (!planned.some((p) => p.ID === plannedMealId)) return old;
+    return withDay(old, { plannedMeals: planned.map((p) => (p.ID === plannedMealId ? { ...p, skipped } : p)) });
+}
+
+export function revertSkipPlanned(
+    cur: DietLogsTodayResponse,
+    plannedMealId: number,
+    snapshot: DietLogsTodayResponse,
+): DietLogsTodayResponse {
+    const before = snapshot.day.plannedMeals?.find((p) => p.ID === plannedMealId);
+    if (!before) return cur;
+    return applySkipPlanned(cur, plannedMealId, before.skipped ?? false);
+}
+
 /** Rewrite `display_order` to the index in `ids`; rows not named keep their place after the named ones. */
 export function applyReorder(old: DietLogsTodayResponse, ids: number[]): DietLogsTodayResponse {
     const planned = old.day.plannedMeals ?? [];
@@ -307,4 +343,33 @@ export function resolveLoggedMealId(
         if (id && !isTempId(id)) return id;
     }
     return null;
+}
+
+/** Copies of `rows` appended to the day, tagged `${clientId}#n` so the copy can be taken back as one. */
+export function applyCopyPlanned(
+    old: DietLogsTodayResponse,
+    rows: Pick<PlannedMeal, 'meal' | 'saved_meal_id'>[],
+    clientId: string,
+): DietLogsTodayResponse {
+    const planned = old.day.plannedMeals ?? [];
+    if (planned.some((p) => p.client_id?.startsWith(`${clientId}#`))) return old;
+    const start = nextOrder(planned);
+    const copies = rows.map((r, i): PlannedMeal => {
+        const mealId = tempId();
+        return {
+            ID: tempId(),
+            day_id: old.day.ID,
+            meal_id: mealId,
+            meal: { ...r.meal, ID: mealId, items: (r.meal.items ?? []).map((it) => ({ ...it, ID: tempId(), meal_id: mealId })) },
+            display_order: start + i,
+            saved_meal_id: r.saved_meal_id ?? null,
+            client_id: `${clientId}#${i}`,
+        };
+    });
+    return withDay(old, { plannedMeals: [...planned, ...copies] });
+}
+
+export function revertCopyPlanned(cur: DietLogsTodayResponse, clientId: string): DietLogsTodayResponse {
+    const planned = cur.day.plannedMeals ?? [];
+    return withDay(cur, { plannedMeals: planned.filter((p) => !p.client_id?.startsWith(`${clientId}#`)) });
 }

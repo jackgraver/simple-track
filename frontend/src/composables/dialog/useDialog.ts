@@ -1,4 +1,5 @@
 import { Component, shallowRef } from "vue";
+import { activeOwnerScope, type OwnerScope } from "~/composables/sharing/owners";
 
 export type DialogOptions = {
     title: string;
@@ -22,7 +23,8 @@ export type CustomDialogOptions = {
 
 type DialogState =
     | { type: "confirm"; options: DialogOptions }
-    | { type: "custom"; options: CustomDialogOptions };
+    /** `scope`: the page's when it opened, so the dialog acts on the same person's data. */
+    | { type: "custom"; options: CustomDialogOptions; scope: OwnerScope };
 
 const dialog = shallowRef<DialogState | null>(null);
 let resolver: ((value: any) => void) | null = null;
@@ -54,7 +56,7 @@ export function useDialog() {
      * @returns Promise that resolves to the result of the custom dialog
      */
     function custom<T>(options: CustomDialogOptions): Promise<T | null> {
-        dialog.value = { type: "custom", options };
+        dialog.value = { type: "custom", options, scope: activeOwnerScope() };
         return new Promise<T | null>((resolve) => {
             resolver = resolve;
         });
