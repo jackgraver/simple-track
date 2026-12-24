@@ -1,6 +1,6 @@
 /** Grocery rules for the cached list (`trackingKeys.groceryItems`); plain row patches are in `api/listCache.ts`. */
 import { tempIdFor } from "~/api/ids";
-import { addRow, removeRow, replaceRow, restoreRow } from "~/api/listCache";
+import { addRow, findRow, removeRow, replaceRow, restoreRow } from "~/api/listCache";
 import type { GroceryItem } from "~/api/tracking/types";
 
 export type AddGroceryItemVars = { client_id: string; name: string };
@@ -10,11 +10,6 @@ export type GroceryItemRef = { id: number; client_id?: string | null };
 
 export function optimisticGroceryItem(v: AddGroceryItemVars): GroceryItem {
     return { ID: tempIdFor(v.client_id), client_id: v.client_id, name: v.name, completed_at: null };
-}
-
-function findRow(list: GroceryItem[], v: GroceryItemRef): GroceryItem | undefined {
-    const others = removeRow(list, v);
-    return list.find((r) => !others.includes(r));
 }
 
 /** A repeated item moves to the end of the list. */

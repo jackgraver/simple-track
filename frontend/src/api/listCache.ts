@@ -7,6 +7,10 @@ export type RowRef = { id?: number; client_id?: string | null };
 
 const matches = (row: Row, ref: RowRef) => row.ID === ref.id || (!!ref.client_id && row.client_id === ref.client_id);
 
+export function findRow<T extends Row>(list: T[], ref: RowRef): T | undefined {
+    return list.find((r) => matches(r, ref));
+}
+
 /** Append a row. Already there by `client_id` (a retry): the same array. */
 export function addRow<T extends Row>(list: T[], row: T): T[] {
     return row.client_id && list.some((r) => r.client_id === row.client_id) ? list : [...list, row];
@@ -60,7 +64,7 @@ export function patchRow<T extends Row>(list: T[], ref: RowRef, fields: Partial<
 }
 
 export function revertRow<T extends Row>(current: T[], snapshot: T[], ref: RowRef, fields: Partial<T>): T[] {
-    const before = snapshot.find((r) => matches(r, ref));
+    const before = findRow(snapshot, ref);
     return before ? current.map((r) => (matches(r, ref) ? revertFields(r, before, fields) : r)) : current;
 }
 
