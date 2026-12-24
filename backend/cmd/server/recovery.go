@@ -32,7 +32,7 @@ func recovery() gin.HandlerFunc {
 			log.Warn("client went away during request", "event", "http.panic",
 				"method", c.Request.Method, "route", route, "panic", panicText(recovered), "client_gone", true)
 			// Nothing reaches the client, but the access-log line shouldn't read as a 200.
-			c.Status(statusClientClosed)
+			c.Status(logx.StatusClientClosed)
 			c.Abort()
 			return
 		}
@@ -67,9 +67,6 @@ func isClientGone(recovered any) bool {
 	}
 	return false
 }
-
-// statusClientClosed is nginx's 499 "client closed request", for the access log only.
-const statusClientClosed = 499
 
 // panicText is the panic value, cut short: a panic message can carry user data.
 func panicText(v any) string { return logx.Truncate(fmt.Sprint(v), 200) }

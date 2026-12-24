@@ -1,7 +1,7 @@
 import { useRouter } from "vue-router";
 import * as authApi from "~/api/account/endpoints";
 import type { AuthResponse } from "~/api/account/types";
-import { queryClient } from "~/api/queryClient";
+import { clearAllCaches } from "~/api/queryClient";
 import { getApiErrorMessage } from "~/api/httpError";
 import {
     authStatus,
@@ -102,7 +102,7 @@ export function useAuth() {
         } finally {
             const user = currentUserId.value;
             if (user !== null) void clearOutbox(user);
-            queryClient.clear();
+            clearAllCaches();
             clearUserStorage();
             markUnauthorized();
             void router.push({ name: "signin" });

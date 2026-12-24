@@ -25,6 +25,7 @@ Checked by tests: every component is exported and rendered by a story
 | `Toast` | Reka `Toast*` | The `toast.push` API is ours |
 | `Toggle`, `Checkbox` | Reka `Switch*`, `Checkbox*` | |
 | `SegmentedControl` | Reka `ToggleGroup*` | |
+| `TilePicker` | ours | Pick one picture from a small grid; the slot draws each tile, `label` names it |
 | `NumberField` | Reka `NumberField*` | |
 | `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width |
 | `Select` | native `<select>` | The OS picker wins on mobile |
@@ -38,7 +39,9 @@ Checked by tests: every component is exported and rendered by a story
 - **Button:** one `primary` per view or dialog. `secondary` for everything else, `ghost` for
   toolbars and Cancel, `danger` for a destructive action in a list or form, `danger-solid` only for
   the confirm button of a destructive confirm dialog. Mobile primary CTA = `size="lg" block` at the
-  bottom of the content; on desktop the same button sits inline, right-aligned.
+  bottom of the content; on desktop the same button sits inline, right-aligned. `done` confirms a
+  save in place (success tint + check, label says what happened): hold it ~650ms, then close or
+  move on. Use it instead of a success toast when the view goes away after saving.
 - **IconButton:** icon-only actions. `label` is required (it is the accessible name).
 - **Toggle vs Checkbox:** Toggle for settings that apply at once, Checkbox for selection or
   completion in lists.
@@ -52,7 +55,8 @@ Checked by tests: every component is exported and rendered by a story
   needs an `#end` or Menu equivalent. A clickable row never holds a button in `#trailing`.
 - **Overlay:** `auto` is a Sheet below `lg` and a centred Dialog above. Open dialogs through
   `dialogManager` (`composables/dialog/useDialog.ts`: `confirm()`, `custom()`); `confirm()` with
-  `tone: "danger"` gets a `danger-solid` confirm.
+  `tone: "danger"` gets a `danger-solid` confirm. `tall` fixes the sheet at 90dvh for content that
+  grows while it's open (search results), so the sheet doesn't jump.
 - **Toast:** for failed or undoable actions, never for load errors (those are `ErrorState`). Pass
   `action` for Undo. Prefer inline feedback where the action happened; a toast is for what can't be
   shown inline. Placement: bottom of the screen on mobile (thumb reach for Undo/Retry and the swipe
@@ -75,6 +79,15 @@ Checked by tests: every component is exported and rendered by a story
   beside a title. `tone="success"` once the target is met.
 - **Disclosure:** secondary detail a reader rarely needs (an explainer, a list behind a chart).
   Never for content someone needs to act.
+- **Reveal:** wrap a `v-if` follow-up step (the next fields after Next) so it fades up in place.
+  `swap` for `v-if`/`v-else` children that replace each other in one card (summary ↔ form); give
+  each child a `key`. Not for data loading (that's `Skeleton`) or overlays.
+- **Collapse:** `:open` content behind a toggle that is big enough to shove what's below it (a
+  chart under "Show progression"). The height eases open over 250ms (the `grid-rows-[0fr]` →
+  `[1fr]` trick, works in iOS Safari) instead of jumping, and the content mounts on first open.
+  `follow` scrolls along while it grows, so opening and bringing it into view are one motion (never a
+  scroll after it). Content inside shouldn't animate in on its own (a chart: no Chart.js intro).
+  Small follow-ups use `Reveal`.
 - **Drawer:** one `createSlideOver` per drawer, usually at module level. The edge swipe is in
   `shared/nav/mobile/useDrawerGesture.ts`.
 

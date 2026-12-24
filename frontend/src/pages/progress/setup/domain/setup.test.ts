@@ -4,12 +4,17 @@ import {
     browserTimezone,
     currentHabitTarget,
     daysBetween,
-    defaultRateFor,
+    dailyKcalFor,
+    defaultStrengthFor,
     formatDay,
     habitSummary,
     hasErrors,
+    kindForTarget,
     isValidTimezone,
     movedGoalIds,
+    PLAN_PRESETS,
+    planLabel,
+    phaseStats,
     phaseSpan,
     rateLabel,
     suggestTimezone,
@@ -19,13 +24,23 @@ import {
     validatePhase,
     weekRangeLabel,
     weekdayLabel,
+    weeksToTarget,
 } from './setup';
 
 describe('rates', () => {
-    it('defaults per kind', () => {
-        expect(defaultRateFor('cut')).toBe(-0.75);
-        expect(defaultRateFor('gain')).toBe(0.25);
-        expect(defaultRateFor('maintain')).toBe(0);
+    it('offers plans whose rate fits the kind', () => {
+        expect(PLAN_PRESETS.cut.every((p) => p.rate < 0)).toBe(true);
+        expect(PLAN_PRESETS.gain.every((p) => p.rate > 0 && p.strength === 'progress')).toBe(true);
+        expect(PLAN_PRESETS.maintain.every((p) => p.rate === 0)).toBe(true);
+        for (const kind of ['cut', 'gain', 'maintain'] as const) {
+            for (const p of PLAN_PRESETS[kind]) expect(hasErrors(validatePhase({ kind, rate: p.rate, targetWeight: null }))).toBe(false);
+        }
+    });
+    it('names a phase that matches a plan', () => {
+        expect(planLabel({ kind: 'cut', target_rate_lbs: -2, strength_goal: 'accept_loss' })).toBe('Aggressive cut');
+        expect(planLabel({ kind: 'cut', target_rate_lbs: -1.5, strength_goal: null })).toBe('Moderate cut');
+        expect(planLabel({ kind: 'maintain', target_rate_lbs: 0, strength_goal: 'progress' })).toBe('Recomp');
+        expect(planLabel({ kind: 'cut', target_rate_lbs: -0.75, strength_goal: null })).toBeNull();
     });
     it('labels with a sign', () => {
         expect(rateLabel(-0.75)).toBe('−0.75 lb/wk');
@@ -34,10 +49,53 @@ describe('rates', () => {
     });
 });
 
+describe('goal-first phase', () => {
+    it('derives the kind from the target and the trend', () => {
+        expect(kindForTarget(185, 175)).toBe('cut');
+        expect(kindForTarget(175, 185)).toBe('gain');
+        expect(kindForTarget(180, 181.5)).toBe('maintain');
+        expect(kindForTarget(180, 178)).toBe('maintain');
+        expect(kindForTarget(null, 175)).toBeNull();
+        expect(kindForTarget(180, null)).toBeNull();
+    });
+    it('converts a rate to daily calories', () => {
+        expect(dailyKcalFor(-1)).toBe(-500);
+        expect(dailyKcalFor(0.25)).toBe(130);
+    });
+    it('counts weeks only when the rate heads to the target', () => {
+        expect(weeksToTarget(185, 175, -1.5)).toBe(7);
+        expect(weeksToTarget(185, 175, 0.5)).toBeNull();
+        expect(weeksToTarget(null, 175, -1)).toBeNull();
+    });
+    it('previews the phase', () => {
+        const cut = phaseStats({ kind: 'cut', rate: -1, strength: 'hold', trend: 185, target: 175, today: '2026-12-13' });
+        expect(cut.map((x) => [x.id, x.icon, x.value, x.unit ?? null, x.label])).toEqual([
+            ['kcal', 'down', '500', 'kcal/day', 'below maintenance · 1 lb a week'],
+            ['weight', 'target', '185 → 175', 'lb', '10 lb to lose · around Feb 21'],
+            ['strength', 'strength', 'Hold', null, 'if lifts hold, the loss is mostly fat'],
+        ]);
+        const gain = phaseStats({ kind: 'gain', rate: 0.25, strength: 'progress', trend: null, target: null, today: '2026-12-13' });
+        expect(gain[0]).toMatchObject({ icon: 'up', value: '130', label: 'above maintenance · 0.25 lb a week' });
+        expect(gain[1]).toMatchObject({ value: 'No target', label: 'open-ended' });
+        const maintain = phaseStats({ kind: 'maintain', rate: 0, strength: 'hold', trend: 180, target: null, today: '2026-12-13' });
+        expect(maintain.map((x) => x.value)).toEqual(['Maintenance', '180', 'Hold']);
+        expect(phaseStats({ kind: 'cut', rate: null, strength: 'hold', trend: 185, target: 175, today: '2026-12-13' }).map((x) => x.id)).toEqual(['weight', 'strength']);
+    });
+    it('prefers the engine finish estimate for a running phase', () => {
+        const [, weight] = phaseStats({ kind: 'cut', rate: -1, strength: 'hold', trend: 180, target: 175, today: '2026-12-13', finishOn: '2027-01-10' });
+        expect(weight!.label).toBe('5 lb to lose · around Jan 10');
+    });
+    it('defaults the strength goal by kind', () => {
+        expect(defaultStrengthFor('cut')).toBe('hold');
+        expect(defaultStrengthFor('gain')).toBe('progress');
+        expect(defaultStrengthFor('maintain')).toBe('progress');
+    });
+});
+
 describe('validatePhase', () => {
     it('accepts the defaults', () => {
-        for (const kind of ['cut', 'gain', 'maintain'] as const) {
-            expect(hasErrors(validatePhase({ kind, rate: defaultRateFor(kind), targetWeight: null }))).toBe(false);
+        for (const [kind, rate] of [['cut', -1], ['gain', 0.25], ['maintain', 0]] as const) {
+            expect(hasErrors(validatePhase({ kind, rate, targetWeight: null }))).toBe(false);
         }
     });
     it('rejects a rate whose sign does not match the kind', () => {

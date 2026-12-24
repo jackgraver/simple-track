@@ -32,6 +32,11 @@ func Internal(c *gin.Context, err error) {
 	if route == "" {
 		route = "(no route)"
 	}
+	if logx.ClientGone(c.Request.Context()) {
+		logx.From(c).Info("client gone", "event", "http.client_gone", "method", c.Request.Method, "route", route, "err", err)
+		c.AbortWithStatus(logx.StatusClientClosed)
+		return
+	}
 	logx.From(c).Error("internal server error",
 		"event", "http.internal_error",
 		"method", c.Request.Method,

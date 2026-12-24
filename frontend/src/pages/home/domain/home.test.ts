@@ -29,6 +29,8 @@ import {
     stepWeek,
     weekRange,
     weighInsText,
+    compositionText,
+    trajectoryText,
 } from './home';
 
 const lift = (over: Partial<LiftSummary> = {}): LiftSummary => ({
@@ -97,7 +99,7 @@ describe('lifts', () => {
     it('markers', () => {
         expect(liftMarkers(lift({ stalled: true })).map((m) => m.label)).toEqual(['Stalled', 'Not trained this week']);
         expect(liftMarkers(lift({ achieved: true, achieved_on: '2026-12-01' })).map((m) => m.label)).toEqual(['Achieved Dec 1, 2026']);
-        expect(liftMarkers(lift({ holding: true, trained_this_week: true })).map((m) => m.label)).toEqual(['Holding on the cut']);
+        expect(liftMarkers(lift({ holding: true, trained_this_week: true })).map((m) => m.label)).toEqual(['Holding']);
     });
     it('chart data aligns series on shared dates', () => {
         const a = lift({ goal_id: 1, series: [{ date: '2026-11-01', e1rm: 1, percent: 50 }, { date: '2026-11-08', e1rm: 1, percent: 60 }] });
@@ -233,5 +235,29 @@ describe('chart markers', () => {
     it('spans the dates of several lists', () => {
         expect(dateSpan(['2026-12-03'], ['2026-12-01', '2026-12-05'])).toEqual({ from: '2026-12-01', to: '2026-12-05' });
         expect(dateSpan([], [])).toBeNull();
+    });
+});
+
+describe('trajectoryText', () => {
+    it('shows the bodyweight ratio and the projected goal date', () => {
+        expect(trajectoryText(lift({ bodyweight_ratio: 1.386, projected_on: '2027-01-10' }), 'progress')).toBe('1.39× BW · goal around Jan 10 at this rate');
+    });
+    it('follows the strength goal when there is no projection', () => {
+        expect(trajectoryText(lift({ bodyweight_ratio: 1.2 }), 'hold')).toBe('1.20× BW · aiming to hold');
+        expect(trajectoryText(lift({ bodyweight_ratio: 1.2 }), 'accept_loss')).toBe('1.20× BW · some loss is OK this phase');
+    });
+    it('says when there is no upward trend', () => {
+        expect(trajectoryText(lift({ e1rm_per_week: -1 }), 'progress')).toBe('no upward trend yet');
+    });
+    it('stays quiet for an achieved goal or a snapshot without the fields', () => {
+        expect(trajectoryText(lift({ achieved: true, projected_on: '2027-01-10' }), null)).toBeNull();
+        expect(trajectoryText(lift(), null)).toBeNull();
+    });
+});
+
+describe('compositionText', () => {
+    it('picks the composition highlight', () => {
+        expect(compositionText({ highlights: [{ kind: 'weight', text: 'x' }, { kind: 'composition', text: 'Down 2 lb' }] })).toBe('Down 2 lb');
+        expect(compositionText({ highlights: null })).toBeNull();
     });
 });

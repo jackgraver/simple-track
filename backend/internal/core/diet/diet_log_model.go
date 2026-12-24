@@ -28,6 +28,12 @@ type DayLog struct {
 	DayID  uint `json:"day_id" gorm:"not null"`
 	MealID uint `json:"meal_id" gorm:"not null"`
 	Meal   Meal `json:"meal"`
+	// PlannedMealID is the planned meal this was logged from, if any.
+	PlannedMealID *uint `json:"planned_meal_id,omitempty"`
+	// LoggedBy is who logged it for the owner; nil when the owner did. Set by a trigger.
+	LoggedBy *uint `json:"logged_by,omitempty" gorm:"<-:false"`
+	// Edited: the logged items differ from the planned meal's. Filled when a day loads, not stored.
+	Edited bool `json:"edited,omitempty" gorm:"-"`
 }
 
 func (d DayLog) TableName() string { return "day_logs" }

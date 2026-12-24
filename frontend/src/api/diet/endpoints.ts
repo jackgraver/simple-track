@@ -1,5 +1,8 @@
 import { api } from "~/api/client";
 import type {
+    CopyMode,
+    CopyPair,
+    CopyResult,
     Food,
     Meal,
     Plan,
@@ -11,6 +14,7 @@ import type {
     DietLogsTodayResponse,
     LogMealResponse,
     MealResponse,
+    MonthPlannedSummary,
     QuickLogPayload,
     SavedMealDeleteDependentsInfo,
     SavedMealItemPayload,
@@ -53,14 +57,24 @@ export async function getDietLogsToday(
     return response.data;
 }
 
+export type DietDaysEntry = DietLogsTodayResponse & { offset: number };
+
+/** Several days in one request; entries come back in the order of `offsets`. */
+export async function getDietDays(offsets: number[]): Promise<DietDaysEntry[]> {
+    const params = new URLSearchParams();
+    for (const o of offsets) params.append("offset", String(o));
+    const response = await api.get<{ days: DietDaysEntry[] }>("/diet/logs/days", { params });
+    return response.data.days;
+}
+
 export async function getMonthPlannedSummary(
     monthOffset: number,
-): Promise<number[]> {
-    const response = await api.get<{ planned_counts: number[] }>(
+): Promise<MonthPlannedSummary> {
+    const response = await api.get<{ planned_counts: number[]; meal_counts: number[] }>(
         "/diet/logs/month-planned-summary",
         { params: { monthoffset: monthOffset } },
     );
-    return response.data.planned_counts;
+    return { unlogged: response.data.planned_counts, all: response.data.meal_counts };
 }
 
 /** `dayId` is the diet day row id (`day.ID`); 0 or omitted means today. */
@@ -107,6 +121,19 @@ export async function deletePlannedMeal(
     return response.data;
 }
 
+export async function setPlannedMealSkipped(
+    plannedMealId: number,
+    skipped: boolean,
+    offset = 0,
+): Promise<DietLogsTodayResponse> {
+    const response = await api.post<DietLogsTodayResponse>("/diet/meals/planned/skip", {
+        planned_meal_id: plannedMealId,
+        skipped,
+        offset,
+    });
+    return response.data;
+}
+
 export async function addPlannedMealFromSaved(
     savedMealId: number,
     offset = 0,
@@ -119,18 +146,6 @@ export async function addPlannedMealFromSaved(
             offset,
             ...(clientId && { client_id: clientId }),
         },
-    );
-    return response.data;
-}
-
-/** Appends every planned meal of `fromOffset` to each day in `toOffsets` (after what's there). */
-export async function copyPlannedDay(
-    fromOffset: number,
-    toOffsets: number[],
-): Promise<{ copied_meals: number; days: number }> {
-    const response = await api.post<{ copied_meals: number; days: number }>(
-        "/diet/meals/planned/copy-day",
-        { from_offset: fromOffset, to_offsets: toOffsets },
     );
     return response.data;
 }
@@ -320,5 +335,32 @@ export async function createFood(
         body.related_food_id = relatedFoodId;
     }
     const response = await api.post<CreateFoodResponse>("/diet/foods", body);
+    return response.data;
+}
+
+export async function copyPlannedPairs(pairs: CopyPair[], mode: CopyMode): Promise<CopyResult> {
+    const response = await api.post<CopyResult>("/diet/meals/planned/copy", { pairs, mode });
+    return response.data;
+}
+
+export async function undoPlannedCopy(createdIds: number[], replacedIds: number[]): Promise<void> {
+    await api.post("/diet/meals/planned/copy/undo", { created_ids: createdIds, replaced_ids: replacedIds });
+}
+
+/** Change one day's planned meal (that day only; the saved meal is untouched). Returns the day. */
+export async function updatePlannedMeal(
+    plannedMealId: number,
+    meal: Pick<Meal, "name" | "items">,
+): Promise<DietLogsTodayResponse> {
+    const response = await api.put<DietLogsTodayResponse>(`/diet/meals/planned/${plannedMealId}`, {
+        name: meal.name,
+        items: meal.items.map((i) => ({
+            food_id: i.food_id,
+            amount: i.amount,
+            group_id: i.group_id ?? "",
+            group_label: i.group_label ?? "",
+            composite_food_id: i.composite_food_id ?? null,
+        })),
+    });
     return response.data;
 }
