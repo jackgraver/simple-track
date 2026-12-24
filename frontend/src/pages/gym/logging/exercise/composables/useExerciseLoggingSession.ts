@@ -40,6 +40,8 @@ import {
 } from "~/shared/plates/plates";
 import { getWeightProgression, type WeightProgression } from "../domain/weightProgression";
 import type { SetSide } from "~/api/workout/types";
+import { normalizeReps } from "../domain/normalizeReps";
+import { restAfterLog } from "../domain/restAfterLog";
 import { sideStarts } from "../domain/sideStarts";
 import {
     carriedSideWeight,
@@ -49,7 +51,6 @@ import {
     nextPairNumber,
     nextSide,
     openPairFor,
-    otherSide,
     pairIdOf,
     pairIndexOfRow,
     pairSets,
@@ -170,12 +171,6 @@ export function useExerciseLoggingSession(options: {
     } | null = null;
     const notes = ref("");
     const globalTimer = useGlobalRestTimer();
-    const MAX_REPS = 50;
-
-    const normalizeReps = (value: number) => {
-        if (!Number.isFinite(value)) return 0;
-        return Math.min(MAX_REPS, Math.max(0, Math.round(value)));
-    };
 
     const exerciseIdentity = computed(() => {
         const group = exerciseGroup.value;
@@ -626,14 +621,10 @@ export function useExerciseLoggingSession(options: {
                 ...fields,
                 ...(pairId && { pair_id: pairId }),
             });
-            if (!side) {
-                globalTimer.start(exerciseDisplayName.value);
-            } else if (open) {
-                // Second side: rest keeps counting from the first side.
-                globalTimer.endSwitch(exerciseDisplayName.value);
-            } else {
-                globalTimer.start(exerciseDisplayName.value, otherSide(side));
-            }
+            const rest = restAfterLog(side, open != null);
+            if (rest.kind === "endSwitch") globalTimer.endSwitch(exerciseDisplayName.value);
+            else if (rest.kind === "startSwitch") globalTimer.start(exerciseDisplayName.value, rest.nextSide);
+            else globalTimer.start(exerciseDisplayName.value);
         }
         syncNotes(day, exerciseId, true);
 
