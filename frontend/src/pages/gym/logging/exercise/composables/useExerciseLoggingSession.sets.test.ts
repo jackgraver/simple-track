@@ -11,6 +11,7 @@ import { createQueryClient } from "~/api/queryClient";
 import type { Exercise, LoggedExercise, LoggedSet, WorkoutLogsPreviousResponse } from "~/api/workout/types";
 import { workoutKeys } from "~/api/workout/keys";
 import { findGroup } from "~/api/workout/cache/sets";
+import { forgetUser, setUserStorageOwner } from "~/utils/userStorage";
 
 const http = vi.hoisted(() => ({ apiGET: vi.fn(), apiPOST: vi.fn(), apiPATCH: vi.fn(), apiDELETE: vi.fn() }));
 vi.mock("~/api/client", () => http);
@@ -21,10 +22,8 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
     ...(await orig<typeof import("@tanstack/vue-query")>()),
     useQueryClient: () => qcRef.qc,
 }));
-vi.mock("~/composables/useGlobalRestTimer", () => ({ useGlobalRestTimer: () => ({ start: vi.fn(), endSwitch: vi.fn(), cancelSwitch: vi.fn() }) }));
-vi.mock("~/composables/useWebStorageJsonSync", () => ({
-    useWebStorageJsonSync: () => ({ restore: () => false, setSaveEnabled: vi.fn(), clear: vi.fn() }),
-}));
+const timer = vi.hoisted(() => ({ start: vi.fn(), endSwitch: vi.fn(), cancelSwitch: vi.fn() }));
+vi.mock("~/composables/useGlobalRestTimer", () => ({ useGlobalRestTimer: () => timer }));
 
 import { useExerciseLoggingSession } from "./useExerciseLoggingSession";
 
@@ -86,6 +85,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     http.apiGET.mockReset();
     http.apiPOST.mockReset();
+    http.apiPATCH.mockReset();
     http.apiDELETE.mockReset();
     vi.stubGlobal("window", { sessionStorage: {}, localStorage: {} });
     qc = createQueryClient(vi.fn());
@@ -642,5 +642,593 @@ describe("plates follow the weight", () => {
         const body = http.apiPOST.mock.calls[0]![1];
         expect(body.weight_setup).toBe("");
         expect(body).not.toHaveProperty("plate_setup");
+    });
+});
+
+// Own ids: earlier tests leave never-settling writes queued in the bench's (module-level) scope.
+const PULLDOWN = 21;
+const pulldown: Exercise = { ...exercise, ID: PULLDOWN, name: "Pulldown", unilateral: true };
+const row: Exercise = { ...exercise, ID: 22, name: "Row" };
+
+const sided = (client_id: string, side: "left" | "right", pair_id: string, weight = 100, reps = 8): LoggedSet => ({
+    ...set(client_id.charCodeAt(0), client_id, reps),
+    weight,
+    side,
+    pair_id,
+});
+
+/** Put the exercise in the cache with today's `sets`, behind an API that saves every write. */
+function serve(ex: Exercise, sets: LoggedSet[]) {
+    let stored = sets;
+    let nextId = 500;
+    const answer = () => logged(stored, { exercise: ex, exercise_id: ex.ID });
+    const load = () =>
+        qc.setQueryData(KEY, {
+            ...day(),
+            planned_exercises: [{ planned: ex, logged: stored.length ? answer() : undefined }],
+        });
+    load();
+    http.apiPOST.mockImplementation(async (_url: string, body: LoggedSet) => {
+        const saved = { ...body, ID: nextId++, logged_exercise_id: 77, CreatedAt: "t" };
+        stored = [...stored, saved];
+        return { exercise: answer(), set: saved, created: true, first_set_of_day: false };
+    });
+    http.apiPATCH.mockImplementation(async (url: string, body: Partial<LoggedSet>) => {
+        stored = stored.map((x) => (url === `/workout/sets/${x.client_id}` ? { ...x, ...body } : x));
+        return { exercise: answer(), set: stored.find((x) => url.endsWith(`/${x.client_id}`)) };
+    });
+    http.apiDELETE.mockImplementation(async (url: string) => {
+        stored = stored.filter((x) => url !== `/workout/sets/${x.client_id}`);
+        return { ...deleteOk, deleted: true, exercise_removed: stored.length === 0 };
+    });
+    return {
+        /** The day as another device left it. */
+        replace: (next: LoggedSet[]) => {
+            stored = next;
+            load();
+        },
+    };
+}
+const settle = () => vi.advanceTimersByTimeAsync(0);
+const free = { weight_setup: "", plate_setup: null };
+const NO_TIMER_CALLS = { start: [], endSwitch: [], cancelSwitch: [] };
+const timerCalls = () => ({
+    start: timer.start.mock.calls,
+    endSwitch: timer.endSwitch.mock.calls,
+    cancelSwitch: timer.cancelSwitch.mock.calls,
+});
+
+describe("moving a logged set to the other side", () => {
+    it.each([
+        { edited: 0, to: "right", key: "a", otherKey: "b", other: { weight: 90, reps: 6, side: "left" }, weight: 100 },
+        { edited: 1, to: "left", key: "b", otherKey: "a", other: { weight: 100, reps: 8, side: "right" }, weight: 90 },
+    ] as const)("full pair, set $key: the other row is saved first, on the freed side, keeping its values", async (c) => {
+        serve(pulldown, [sided("a", "left", "a", 100, 8), sided("b", "right", "a", 90, 6)]);
+        const s = openSession(KEY, PULLDOWN);
+        s.editSet(c.edited);
+        s.setSide(c.to);
+        expect(s.currentSide).toBe(c.to);
+        s.commitRepsFromInput(9);
+        expect(s.addNextSet()).toBe(true);
+        await settle();
+
+        expect(http.apiPATCH.mock.calls).toStrictEqual([
+            [`/workout/sets/${c.otherKey}`, { ...free, ...c.other }],
+            [`/workout/sets/${c.key}`, { ...free, weight: c.weight, reps: 9, side: c.to }],
+        ]);
+        expect(s.loggedSets.map((r) => [r.key, r.side, r.pair_id])).toEqual([
+            ["a", "right", "a"],
+            ["b", "left", "a"],
+        ]);
+        expect(s.loggedSets[c.edited]).toMatchObject({ weight: c.weight, reps: 9 });
+        expect(s.currentSetNumber).toBe(2); // still one pair
+        expect(s.currentSide).toBe("right"); // set 2 starts on the side set 1 now starts with
+        expect(http.apiPOST).not.toHaveBeenCalled();
+        expect(timerCalls()).toEqual(NO_TIMER_CALLS);
+    });
+
+    it("full pair: each row keeps its own plates", async () => {
+        const plates = (n: number) => ({ base: 45, mode: "per_side" as const, plates: { 45: n } });
+        serve({ ...pulldown, load_type: "plate_loaded_with_bar" }, [
+            { ...sided("a", "left", "a", 225), weight_setup: "45 x2", plate_setup: plates(2) },
+            { ...sided("b", "right", "a", 135), weight_setup: "from b", plate_setup: plates(1) },
+        ]);
+        const s = openSession(KEY, PULLDOWN);
+        s.editSet(0);
+        s.setSide("right");
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH.mock.calls.map(([, body]) => body)).toEqual([
+            { weight: 135, reps: 8, weight_setup: "from b", plate_setup: plates(1), side: "left" },
+            expect.objectContaining({ weight: 225, reps: 8, plate_setup: plates(2), side: "right" }),
+        ]);
+    });
+
+    it("a lone side logged twice on the same side completes the open pair before it", async () => {
+        serve(pulldown, [sided("a", "left", "a"), sided("b", "left", "b", 90, 6)]);
+        const s = openSession(KEY, PULLDOWN);
+        expect(s.currentSetNumber).toBe(2);
+        s.editSet(1);
+        s.setSide("right");
+        s.addNextSet();
+        await settle();
+
+        expect(http.apiPATCH.mock.calls).toStrictEqual([
+            ["/workout/sets/b", { ...free, weight: 90, reps: 6, side: "right", pair_id: "a" }],
+        ]);
+        expect(s.loggedSets.map((r) => [r.side, r.pair_id])).toEqual([["left", "a"], ["right", "a"]]);
+        expect(s.currentSetNumber).toBe(2);
+        expect(s.currentSide).toBe("left");
+        expect(timerCalls()).toEqual(NO_TIMER_CALLS);
+    });
+
+    it.each([
+        { name: "it is the first set", before: [] },
+        { name: "the pair before it is full", before: [sided("a", "left", "a"), sided("b", "right", "a")] },
+        { name: "the pair before it already has that side", before: [sided("a", "right", "a")] },
+        { name: "the set before it is bilateral", before: [set(1, "a")] },
+    ])("a lone side only changes side when $name", async ({ before }) => {
+        serve(pulldown, [...before, sided("z", "left", "z")]);
+        const s = openSession(KEY, PULLDOWN);
+        s.editSet(before.length);
+        s.setSide("right");
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH.mock.calls).toStrictEqual([
+            ["/workout/sets/z", { ...free, weight: 100, reps: 8, side: "right" }],
+        ]);
+        expect(s.loggedSets[before.length]).toMatchObject({ side: "right", pair_id: "z" });
+    });
+
+    it.each([0, 1, 2])("saving set %i on its own side sends one PATCH and no pair_id", async (index) => {
+        const sets = [sided("a", "left", "a"), sided("b", "right", "a"), sided("c", "left", "c")];
+        serve(pulldown, sets);
+        const s = openSession(KEY, PULLDOWN);
+        s.editSet(index);
+        s.setSide("right");
+        s.setSide("left");
+        s.setSide(sets[index]!.side!);
+        s.commitRepsFromInput(9);
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH.mock.calls).toStrictEqual([
+            [`/workout/sets/${sets[index]!.client_id}`, { ...free, weight: 100, reps: 9, side: sets[index]!.side }],
+        ]);
+    });
+
+    it("a bilateral set of a unilateral exercise stays bilateral", async () => {
+        serve(pulldown, [set(1, "a")]);
+        const s = openSession(KEY, PULLDOWN);
+        s.editSet(0);
+        s.setSide("right");
+        expect(s.currentSide).toBeNull();
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH.mock.calls).toStrictEqual([["/workout/sets/a", { ...free, weight: 100, reps: 8 }]]);
+        expect(s.currentSide).toBe("left"); // the ignored pick doesn't reach the draft
+    });
+});
+
+describe("rest timer", () => {
+    it("a bilateral set starts it", () => {
+        serve(row, []);
+        openSession(KEY, row.ID).addNextSet();
+        expect(timerCalls()).toEqual({ ...NO_TIMER_CALLS, start: [["Row"]] });
+    });
+
+    it.each([
+        ["left", "right"],
+        ["right", "left"],
+    ] as const)("%s first starts it waiting for %s, which then only ends the wait", async (first, second) => {
+        serve(pulldown, []);
+        const s = openSession(KEY, PULLDOWN);
+        s.setSide(first);
+        s.addNextSet();
+        expect(timerCalls()).toEqual({ ...NO_TIMER_CALLS, start: [["Pulldown", second]] });
+        await settle();
+
+        timer.start.mockClear();
+        expect(s.currentSide).toBe(second);
+        s.addNextSet();
+        expect(timerCalls()).toEqual({ ...NO_TIMER_CALLS, endSwitch: [["Pulldown"]] });
+    });
+
+    it("the same side twice starts it again", () => {
+        serve(pulldown, [sided("a", "left", "a")]);
+        const s = openSession(KEY, PULLDOWN);
+        s.setSide("left");
+        s.addNextSet();
+        expect(timerCalls()).toEqual({ ...NO_TIMER_CALLS, start: [["Pulldown", "right"]] });
+    });
+
+    it("saving an edit leaves it alone", async () => {
+        serve(pulldown, [sided("a", "left", "a")]);
+        const s = openSession(KEY, PULLDOWN);
+        s.editSet(0);
+        s.commitRepsFromInput(9);
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH).toHaveBeenCalledTimes(1);
+        expect(timerCalls()).toEqual(NO_TIMER_CALLS);
+    });
+
+    it("deleting the only side of the open last pair ends its wait", () => {
+        serve(pulldown, [sided("a", "left", "a"), sided("b", "right", "a"), sided("c", "left", "c")]);
+        openSession(KEY, PULLDOWN).deleteSet(2);
+        expect(timerCalls()).toEqual({ ...NO_TIMER_CALLS, cancelSwitch: [["Pulldown"]] });
+    });
+
+    it.each([
+        { name: "a side of an earlier full pair", sets: [sided("a", "left", "a"), sided("b", "right", "a"), sided("c", "left", "c")], at: 0 },
+        { name: "an earlier open pair's side", sets: [sided("a", "left", "a"), sided("b", "left", "b")], at: 0 },
+        { name: "a side of the last pair when it is full", sets: [sided("a", "left", "a"), sided("b", "right", "a")], at: 1 },
+        { name: "a bilateral set", sets: [set(1, "a")], at: 0 },
+    ])("deleting $name leaves it alone", async ({ sets, at }) => {
+        serve(pulldown, sets);
+        openSession(KEY, PULLDOWN).deleteSet(at);
+        await settle();
+        expect(http.apiDELETE.mock.calls).toEqual([[`/workout/sets/${sets[at]!.client_id}`]]);
+        expect(timerCalls()).toEqual(NO_TIMER_CALLS);
+    });
+});
+
+describe("pair_id of a new set", () => {
+    const posted = () => http.apiPOST.mock.calls.map(([, body]) => body);
+
+    it("the first side's own id, shared by the second side; the next pair gets its own", async () => {
+        serve(pulldown, []);
+        const s = openSession(KEY, PULLDOWN);
+        for (let i = 0; i < 3; i++) {
+            s.addNextSet();
+            await settle();
+        }
+        const [first, second, third] = posted();
+        expect([first.side, second.side, third.side]).toEqual(["left", "right", "left"]);
+        expect(first.client_id).toEqual(expect.any(String));
+        expect(first.pair_id).toBe(first.client_id);
+        expect(second.client_id).not.toBe(first.client_id);
+        expect(second.pair_id).toBe(first.client_id);
+        expect(third.client_id).not.toBe(first.client_id);
+        expect(third.pair_id).toBe(third.client_id);
+    });
+
+    it("a side deleted and logged again joins the pair it left, not the remaining row's own id", async () => {
+        serve(pulldown, [sided("b", "right", "deleted")]);
+        openSession(KEY, PULLDOWN).addNextSet();
+        await settle();
+        expect(posted()[0]).toMatchObject({ side: "left", pair_id: "deleted" });
+    });
+
+    it("a bilateral set has neither side nor pair_id", async () => {
+        serve(row, []);
+        openSession(KEY, row.ID).addNextSet();
+        await settle();
+        expect(http.apiPOST.mock.calls[0]![0]).toBe("/workout/sets");
+        expect(posted()[0]).not.toHaveProperty("side");
+        expect(posted()[0]).not.toHaveProperty("pair_id");
+    });
+});
+
+describe("leaving edit mode", () => {
+    const draftOf = (s: ReturnType<typeof openSession>) => ({
+        editing: s.editingSetIndex,
+        side: s.currentSide,
+        weight: s.currentWeight,
+        reps: s.currentReps,
+        number: s.currentSetNumber,
+    });
+    // Set 3 is next, on the left; the lifter picks right, 80 x 5.
+    const openWithHandPickedDraft = async () => {
+        serve(pulldown, [
+            sided("a", "left", "a", 100, 12),
+            sided("b", "right", "a", 100, 11),
+            sided("c", "left", "c", 100, 10),
+            sided("d", "right", "c", 100, 9),
+        ]);
+        const s = openSession(KEY, PULLDOWN);
+        expect(s.currentSide).toBe("left");
+        s.setSide("right");
+        await nextTick();
+        s.commitWeightFromInput(80);
+        s.commitRepsFromInput(5);
+        return s;
+    };
+    const handPicked = { editing: null, side: "right", weight: 80, reps: 5, number: 3 };
+
+    it("saving goes back to the draft and the side picked by hand", async () => {
+        const s = await openWithHandPickedDraft();
+        s.editSet(0);
+        expect(draftOf(s)).toEqual({ editing: 0, side: "left", weight: 100, reps: 12, number: 1 });
+        s.addNextSet();
+        expect(draftOf(s)).toEqual(handPicked);
+        await settle();
+        expect(draftOf(s)).toEqual(handPicked);
+    });
+
+    it("cancelling goes back to the draft from before the first of several edits, and saves nothing", async () => {
+        const s = await openWithHandPickedDraft();
+        s.editSet(0);
+        s.setSide("right");
+        s.commitRepsFromInput(1);
+        s.editSet(2);
+        expect(draftOf(s)).toEqual({ editing: 2, side: "left", weight: 100, reps: 10, number: 2 });
+        s.cancelEditingSet();
+        expect(draftOf(s)).toEqual(handPicked);
+        await settle();
+        expect(draftOf(s)).toEqual(handPicked);
+        expect(http.apiPATCH).not.toHaveBeenCalled();
+    });
+
+    it("cancelling when nothing is being edited does nothing", async () => {
+        const s = await openWithHandPickedDraft();
+        s.cancelEditingSet();
+        expect(draftOf(s)).toEqual(handPicked);
+    });
+
+    it("deleting the edited set goes back to the draft", async () => {
+        const s = await openWithHandPickedDraft();
+        s.editSet(0);
+        s.deleteSet(0);
+        await settle();
+        expect(s.loggedSets.map((r) => r.key)).toEqual(["b", "c", "d"]);
+        expect(draftOf(s)).toEqual(handPicked);
+    });
+
+    it("deleting the edited set the draft follows starts the draft over, on the side picked by hand", async () => {
+        const s = await openWithHandPickedDraft();
+        s.editSet(3);
+        s.deleteSet(3);
+        await settle();
+        expect(draftOf(s)).toEqual({ editing: null, side: "right", weight: 100, reps: 11, number: 2 });
+    });
+
+    it("a side that wasn't picked by hand follows the rows instead", async () => {
+        serve(pulldown, [sided("a", "left", "a", 100, 12), sided("b", "right", "a", 100, 11)]);
+        const s = openSession(KEY, PULLDOWN);
+        expect(s.currentSide).toBe("left");
+        s.editSet(1);
+        s.deleteSet(1);
+        await settle();
+        expect(draftOf(s)).toMatchObject({ editing: null, side: "right", number: 1 });
+    });
+
+    it("logging a set clears the side picked by hand", async () => {
+        const s = await openWithHandPickedDraft();
+        s.addNextSet();
+        await settle();
+        expect(draftOf(s)).toMatchObject({ editing: null, side: "left", number: 3 });
+    });
+
+    it("deleting an earlier set keeps editing the same set, one index down", async () => {
+        const s = await openWithHandPickedDraft();
+        s.editSet(2);
+        s.commitRepsFromInput(7);
+        s.deleteSet(0);
+        await settle();
+        expect(draftOf(s)).toMatchObject({ editing: 1, side: "left", weight: 100, reps: 7 });
+
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH.mock.calls).toStrictEqual([
+            ["/workout/sets/c", { ...free, weight: 100, reps: 7, side: "left" }],
+        ]);
+        expect(draftOf(s)).toEqual(handPicked);
+    });
+
+    it("deleting a later set doesn't move the edit", async () => {
+        const s = await openWithHandPickedDraft();
+        s.editSet(1);
+        s.deleteSet(2);
+        await settle();
+        expect(draftOf(s)).toMatchObject({ editing: 1, side: "right", reps: 11 });
+    });
+
+    // Looks like a bug: the index isn't moved back up with the restored row.
+    it("when deleting an earlier set fails, the edit is left on the set before the one being edited", async () => {
+        serve(row, [set(1, "a"), set(2, "b"), set(3, "c")]);
+        http.apiDELETE.mockRejectedValue(new Error("offline"));
+        const s = openSession(KEY, row.ID);
+        s.editSet(2);
+        s.deleteSet(0);
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(s.loggedSets.map((r) => r.key)).toEqual(["a", "b", "c"]);
+        expect(s.editingSetIndex).toBe(1);
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH.mock.calls.map(([url]) => url)).toEqual(["/workout/sets/b"]);
+    });
+
+    it("finishing drops the edit unsaved and leaves its weight and reps in the draft", async () => {
+        const s = await openWithHandPickedDraft();
+        s.editSet(0);
+        s.commitRepsFromInput(3);
+        expect(s.finishLogging()).toBe(true);
+        await settle();
+        expect(draftOf(s)).toEqual({ editing: null, side: "right", weight: 100, reps: 3, number: 3 });
+        expect(http.apiPATCH).not.toHaveBeenCalled();
+        expect(push).not.toHaveBeenCalled();
+    });
+});
+
+describe("what can't be logged or finished", () => {
+    it("0 reps: a toast and nothing sent, for a new set or an edit", async () => {
+        serve(row, [set(1, "a")]);
+        const s = openSession(KEY, row.ID);
+        s.commitRepsFromInput(0);
+        expect(s.addNextSet()).toBe(false);
+        s.editSet(0);
+        s.commitRepsFromInput(0);
+        expect(s.addNextSet()).toBe(false);
+        await settle();
+
+        expect(push.mock.calls).toEqual([
+            ["Enter reps before logging the set", "error"],
+            ["Enter reps before logging the set", "error"],
+        ]);
+        expect(s.editingSetIndex).toBe(0);
+        expect(http.apiPOST).not.toHaveBeenCalled();
+        expect(http.apiPATCH).not.toHaveBeenCalled();
+        expect(timerCalls()).toEqual(NO_TIMER_CALLS);
+    });
+
+    it.each([
+        [51, 50],
+        [50, 50],
+        [7.5, 8],
+        [7.4, 7],
+        [0.4, 0],
+        [-3, 0],
+        [NaN, 0],
+    ])("reps typed as %d become %d", (typed, reps) => {
+        serve(row, []);
+        const s = openSession(KEY, row.ID);
+        s.commitRepsFromInput(typed);
+        expect(s.currentReps).toBe(reps);
+    });
+
+    it("finishing with no sets", () => {
+        serve(row, []);
+        expect(openSession(KEY, row.ID).finishLogging()).toBe(false);
+        expect(push.mock.calls).toEqual([["Log at least one set first", "error"]]);
+    });
+
+    it.each([
+        [1, "One set didn't save. Retry or delete it first."],
+        [2, "2 sets didn't save. Retry or delete them first."],
+    ])("finishing with %i failed", async (failed, message) => {
+        serve(row, [set(1, "a")]);
+        http.apiPOST.mockRejectedValue(new Error("offline"));
+        const s = openSession(KEY, row.ID);
+        for (let i = 0; i < failed; i++) s.addNextSet();
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(s.loggedSets.filter((r) => r.status === "error")).toHaveLength(failed);
+
+        push.mockClear();
+        expect(s.finishLogging()).toBe(false);
+        expect(push.mock.calls).toEqual([[message, "error"]]);
+    });
+});
+
+describe("the draft after a reload", () => {
+    const DRAFT = `st:u:1:gym-draft:v3:date:${DATE}:exercise:${PULLDOWN}:block:`;
+    let session: Map<string, string>;
+    const storage = (m: Map<string, string>) => ({
+        getItem: (k: string) => m.get(k) ?? null,
+        setItem: (k: string, v: string) => void m.set(k, v),
+        removeItem: (k: string) => void m.delete(k),
+    });
+    const stored = () => JSON.parse(session.get(DRAFT) ?? "null");
+
+    beforeEach(() => {
+        session = new Map();
+        vi.stubGlobal("window", {
+            sessionStorage: storage(session),
+            localStorage: storage(new Map([["st:owner", "1"]])),
+        });
+        setUserStorageOwner(1);
+    });
+    afterEach(() => forgetUser());
+
+    const pairAndLeft = () => [
+        sided("a", "left", "a", 100, 12),
+        sided("b", "right", "a", 100, 11),
+        sided("c", "left", "c", 100, 10),
+    ];
+    const reload = async () => {
+        await nextTick();
+        unsubscribe();
+        scope.stop();
+        scope = effectScope();
+        return openSession(KEY, PULLDOWN);
+    };
+
+    it("mid-edit: the edit, its values and the set's side come back, and it saves to the same set", async () => {
+        serve(pulldown, pairAndLeft());
+        const before = openSession(KEY, PULLDOWN);
+        before.editSet(0);
+        before.commitWeightFromInput(95);
+        before.commitRepsFromInput(6);
+
+        const s = await reload();
+        expect(s).toMatchObject({ editingSetIndex: 0, currentSide: "left", currentWeight: 95, currentReps: 6, currentSetNumber: 1 });
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH.mock.calls).toStrictEqual([
+            ["/workout/sets/a", { ...free, weight: 95, reps: 6, side: "left" }],
+        ]);
+        expect(http.apiPOST).not.toHaveBeenCalled();
+        expect(s).toMatchObject({ editingSetIndex: null, currentSide: "right", currentWeight: 100, currentReps: 11 });
+    });
+
+    it("mid-edit: a side changed but not saved goes back to the set's own", async () => {
+        serve(pulldown, pairAndLeft());
+        const before = openSession(KEY, PULLDOWN);
+        before.editSet(0);
+        before.setSide("right");
+        expect(await reload()).toMatchObject({ editingSetIndex: 0, currentSide: "left" });
+    });
+
+    it("a set that is gone: edit mode ends, with the edit's values left in the draft", async () => {
+        const server = serve(pulldown, pairAndLeft());
+        const before = openSession(KEY, PULLDOWN);
+        before.editSet(2);
+        before.commitWeightFromInput(95);
+        before.commitRepsFromInput(6);
+        await nextTick();
+        unsubscribe(); // the delete happens while the page is closed
+        server.replace(pairAndLeft().slice(0, 2));
+
+        const s = await reload();
+        expect(s).toMatchObject({ editingSetIndex: null, currentSide: "left", currentWeight: 95, currentReps: 6, currentSetNumber: 2 });
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH).not.toHaveBeenCalled();
+        expect(http.apiPOST).toHaveBeenCalledTimes(1);
+    });
+
+    it("cancelling after a reload starts the draft over from the logged sets", async () => {
+        serve(pulldown, pairAndLeft());
+        const before = openSession(KEY, PULLDOWN);
+        before.commitWeightFromInput(80);
+        before.commitRepsFromInput(5);
+        before.editSet(0);
+
+        const s = await reload();
+        s.cancelEditingSet();
+        expect(s).toMatchObject({ editingSetIndex: null, currentSide: "right", currentWeight: 100, currentReps: 11 });
+        await nextTick();
+        expect(stored()).toMatchObject({ editingSetIndex: null, dirty: true });
+    });
+
+    it.each([
+        { touched: false, leave: "save" },
+        { touched: true, leave: "save" },
+        { touched: false, leave: "cancel" },
+        { touched: true, leave: "cancel" },
+        { touched: false, leave: "delete" },
+        { touched: true, leave: "delete" },
+    ])("draft changed before the edit: $touched; after $leave it is kept for a reload only if so", async ({ touched, leave }) => {
+        serve(pulldown, pairAndLeft());
+        const s = openSession(KEY, PULLDOWN);
+        if (touched) s.commitRepsFromInput(5);
+        s.editSet(0);
+        await nextTick();
+        expect(stored()).toMatchObject({ editingSetIndex: 0, dirty: true });
+        if (leave === "save") s.addNextSet();
+        else if (leave === "cancel") s.cancelEditingSet();
+        else s.deleteSet(0);
+        await settle();
+        expect(stored()).toMatchObject({ editingSetIndex: null, dirty: touched, reps: touched ? 5 : 11 });
+    });
+
+    it("finishing mid-edit leaves nothing to restore", async () => {
+        serve(pulldown, pairAndLeft());
+        const before = openSession(KEY, PULLDOWN);
+        before.editSet(0);
+        before.commitRepsFromInput(3);
+        await nextTick();
+        expect(before.finishLogging()).toBe(true);
+        expect(stored()).toBeNull();
+        expect(await reload()).toMatchObject({ editingSetIndex: null, currentSide: "right", currentWeight: 100, currentReps: 11 });
     });
 });
