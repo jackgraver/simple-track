@@ -565,6 +565,50 @@ export function useExerciseLoggingSession(options: {
         currentReps.value = normalizeReps(value);
     };
 
+    /** Log a new set and start (or keep) the rest clock. */
+    const logNewSet = (day: string, exerciseId: number, side: SetSide | null, fields: SetFields) => {
+        const clientId = newClientId();
+        const open = side ? openPairFor(loggedSets.value, side) : undefined;
+        // Both sides of a set number carry the first side's id (stored, so pairs survive deletes).
+        const pairId = side ? ((open && pairIdOf(open)) ?? clientId) : null;
+        logSet.mutate({
+            client_id: clientId,
+            date: day,
+            exercise_id: exerciseId,
+            log_block_id: logBlockId(),
+            created_at: new Date().toISOString(),
+            ...fields,
+            ...(pairId && { pair_id: pairId }),
+        });
+        const rest = restAfterLog(side, open != null);
+        if (rest.kind === "endSwitch") globalTimer.endSwitch(exerciseDisplayName.value);
+        else if (rest.kind === "startSwitch") globalTimer.start(exerciseDisplayName.value, rest.nextSide);
+        else globalTimer.start(exerciseDisplayName.value);
+    };
+
+    /**
+     * Save the set at `index`, plus the other side of its pair when the two swap. Returns the rows with
+     * that set's edit applied (the cache catches up a tick later). The rest clock keeps running: a fix
+     * isn't a new set.
+     */
+    const saveSetAt = (index: number, day: string, exerciseId: number, side: SetSide | null, fields: SetFields) => {
+        const rows = loggedSets.value;
+        const correction = planSideCorrection(rows, index, side);
+        if (correction.kind === "swap") {
+            const { other, otherNewSide } = correction;
+            saveEditedSet(other, day, exerciseId, {
+                weight: other.weight,
+                reps: other.reps,
+                weight_setup: other.weight_setup,
+                plate_setup: other.plate_setup,
+                side: otherNewSide,
+            });
+        }
+        const edit = correction.kind === "complete" ? { ...fields, pair_id: correction.pairId } : fields;
+        saveEditedSet(rows[index]!, day, exerciseId, edit);
+        return rows.map((r, i) => (i === index ? { ...r, ...edit } : r));
+    };
+
     /**
      * Log the next set, or save the set being edited. Returns at once: the row is in the list
      * before the request leaves, and the rest clock starts on tap (not on save).
@@ -577,7 +621,8 @@ export function useExerciseLoggingSession(options: {
             return false;
         }
         const exerciseId = exerciseIdentity.value;
-        if (!exerciseId) return false;
+        const editingIndex = editingSetIndex.value;
+        if (!exerciseId || (editingIndex != null && !loggedSets.value[editingIndex])) return false;
         const day = date.value;
         const side = currentSide.value;
         const fields: SetFields = {
@@ -586,56 +631,19 @@ export function useExerciseLoggingSession(options: {
             ...setupForSave(),
             ...(side && { side }),
         };
-        const rows = loggedSets.value;
 
-        const editingIndex = editingSetIndex.value;
-        if (editingIndex != null) {
-            const row = rows[editingIndex];
-            if (!row) return false;
-            const correction = planSideCorrection(rows, editingIndex, side);
-            if (correction.kind === "complete") {
-                fields.pair_id = correction.pairId;
-            } else if (correction.kind === "swap") {
-                const { other, otherNewSide } = correction;
-                saveEditedSet(other, day, exerciseId, {
-                    weight: other.weight,
-                    reps: other.reps,
-                    weight_setup: other.weight_setup,
-                    plate_setup: other.plate_setup,
-                    side: otherNewSide,
-                });
-            }
-            saveEditedSet(row, day, exerciseId, fields);
-            // A fix to an earlier set isn't a new set: the rest clock keeps running.
-        } else {
-            const clientId = newClientId();
-            const open = side ? openPairFor(rows, side) : undefined;
-            // Both sides of a set number carry the first side's id (stored, so pairs survive deletes).
-            const pairId = side ? ((open && pairIdOf(open)) ?? clientId) : null;
-            logSet.mutate({
-                client_id: clientId,
-                date: day,
-                exercise_id: exerciseId,
-                log_block_id: logBlockId(),
-                created_at: new Date().toISOString(),
-                ...fields,
-                ...(pairId && { pair_id: pairId }),
-            });
-            const rest = restAfterLog(side, open != null);
-            if (rest.kind === "endSwitch") globalTimer.endSwitch(exerciseDisplayName.value);
-            else if (rest.kind === "startSwitch") globalTimer.start(exerciseDisplayName.value, rest.nextSide);
-            else globalTimer.start(exerciseDisplayName.value);
-        }
+        let editedRows: LoggedSetWithStatus[] | null = null;
+        if (editingIndex != null) editedRows = saveSetAt(editingIndex, day, exerciseId, side, fields);
+        else logNewSet(day, exerciseId, side, fields);
         syncNotes(day, exerciseId, true);
 
         draftDirty.value = false;
         editingSetIndex.value = null;
         editingSide.value = null;
         chosenSide.value = null;
-        // A new set leaves the draft at what was just logged. After fixing a set, go back to the next
-        // set, with the edit applied (rows update a tick later).
+        // A new set leaves the draft at what was just logged; a fixed one goes back to the next set.
         // (Unilateral: the `draftAnchor` watch moves the draft to the next side's reps and weight.)
-        if (editingIndex != null) resumeFromLastSet(rows.map((r, i) => (i === editingIndex ? { ...r, ...fields } : r)));
+        if (editedRows) resumeFromLastSet(editedRows);
         return true;
     };
 
