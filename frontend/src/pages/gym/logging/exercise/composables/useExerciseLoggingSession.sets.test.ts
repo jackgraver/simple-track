@@ -5,7 +5,6 @@
 import type { QueryClient } from "@tanstack/vue-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, effectScope, nextTick, ref, shallowRef, type EffectScope } from "vue";
-import type { Router } from "vue-router";
 
 import { createQueryClient } from "~/api/queryClient";
 import type { Exercise, LoggedExercise, LoggedSet, WorkoutLogsPreviousResponse } from "~/api/workout/types";
@@ -74,7 +73,6 @@ function openSession(key = KEY, exerciseId = BENCH) {
             exerciseGroup: computed(() => group.value),
             pending: ref(false),
             offset: computed(() => 0),
-            router: { push: vi.fn() } as unknown as Router,
         }),
     )!;
 }
@@ -572,7 +570,7 @@ describe("plates follow the weight", () => {
         s.chooseWeightProgression("stay");
         expect(s.currentPlates).toEqual({ 45: 1 });
         expect(s.weightIncrement).toBe(10);
-        s.stepWeight("plus");
+        s.commitWeightFromInput(s.currentWeight + s.weightIncrement);
         expect(s.currentWeight).toBe(145);
         expect(s.currentPlates).toEqual({ 45: 1, 5: 1 });
 

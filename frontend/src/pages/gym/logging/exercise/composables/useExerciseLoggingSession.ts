@@ -1,8 +1,6 @@
 import type { ComputedRef, Ref } from "vue";
 import { computed, reactive, ref, watch } from "vue";
-import type { Router } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
-import { buildLoggingListQuery } from "../../composables/useLoggingRouteContext";
 import type {
     ExerciseGroup,
     LoggedSetWithStatus,
@@ -69,7 +67,6 @@ type StoredDraft = {
 
 /** Plain shape for templates (refs unwrapped via reactive session object). */
 export type ExerciseLoggingSessionViewModel = {
-    exerciseGroup: ExerciseGroup | null;
     /** Set number being logged or edited. Unilateral: a set number is a left + right pair. */
     currentSetNumber: number;
     /** Logged one side at a time: the exercise's setting, or today's sets already have sides. */
@@ -86,15 +83,12 @@ export type ExerciseLoggingSessionViewModel = {
     currentPlates: PlateCounts;
     /** Base weight and per-side/total, null when the exercise isn't plate-loaded. */
     plateConfig: PlateConfig | null;
-    notes: string;
     weightProgression: WeightProgression | null;
     /** The draft's side (bilateral: the exercise) has a set today, so the go up / stay choice is closed. */
     draftSideStarted: boolean;
     editingSetIndex: number | null;
     /** The user's weight step for the exercise, else 5 lb. */
     weightIncrement: number;
-    stepWeight: (direction: "plus" | "minus") => void;
-    stepReps: (direction: "plus" | "minus") => void;
     commitWeightFromInput: (value: number) => void;
     commitRepsFromInput: (value: number) => void;
     addNextSet: () => boolean;
@@ -106,7 +100,6 @@ export type ExerciseLoggingSessionViewModel = {
     deleteSet: (setIndex: number) => void;
     editSet: (setIndex: number) => void;
     cancelEditingSet: () => void;
-    goBackToList: () => void;
     /** Set the plates (plate-loaded exercises); the weight becomes what they make. */
     updatePlates: (plates: PlateCounts) => void;
     /** Before the first set: go up to the earned weight, or stay at last session's. Reversible. */
@@ -124,14 +117,9 @@ export function useExerciseLoggingSession(options: {
     logBlockId?: ComputedRef<number | null>;
     pending: Ref<boolean>;
     offset: ComputedRef<number>;
-    router: Router;
 }): ExerciseLoggingSessionViewModel {
-    const { exerciseGroup, pending, offset, router } = options;
+    const { exerciseGroup, pending, offset } = options;
     const logBlockId = () => options.logBlockId?.value ?? null;
-    const loggingRoute = () => ({
-        name: "logging" as const,
-        query: buildLoggingListQuery(offset.value),
-    });
 
     const qc = useQueryClient();
     const logSet = useLogSet();
@@ -500,7 +488,7 @@ export function useExerciseLoggingSession(options: {
      * that weight (`initialReps`). Later sets follow the set before them, not the weight, so a weight
      * change leaves the reps where they are; so does fixing a logged set.
      */
-    const updateWeightAndDefaultReps = (value: number) => {
+    const commitWeightFromInput = (value: number) => {
         if (value === currentWeight.value) return;
         draftDirty.value = true;
         currentWeight.value = value;
@@ -536,32 +524,6 @@ export function useExerciseLoggingSession(options: {
             applyCarriedSideWeight();
         }
         seedReps(rows);
-    };
-
-
-    const stepWeight = (direction: "plus" | "minus") => {
-        if (direction === "plus") {
-            updateWeightAndDefaultReps(
-                (currentWeight.value || 0) + weightIncrement.value,
-            );
-        } else {
-            updateWeightAndDefaultReps(
-                Math.max(0, (currentWeight.value || 0) - weightIncrement.value),
-            );
-        }
-    };
-
-    const stepReps = (direction: "plus" | "minus") => {
-        draftDirty.value = true;
-        if (direction === "plus") {
-            currentReps.value = normalizeReps((currentReps.value || 0) + 1);
-        } else {
-            currentReps.value = normalizeReps((currentReps.value || 0) - 1);
-        }
-    };
-
-    const commitWeightFromInput = (value: number) => {
-        updateWeightAndDefaultReps(value);
     };
 
     const commitRepsFromInput = (value: number) => {
@@ -790,16 +752,12 @@ export function useExerciseLoggingSession(options: {
         resumeFromLastSet();
     };
 
-    const goBackToList = () => {
-        router.push(loggingRoute());
-    };
-
     const updatePlates = (plates: PlateCounts) => {
         const config = plateConfig.value;
         if (!config) return;
         currentPlates.value = canonicalPlates(plates);
         draftDirty.value = true;
-        updateWeightAndDefaultReps(loadFromPlates(config, currentPlates.value));
+        commitWeightFromInput(loadFromPlates(config, currentPlates.value));
     };
 
     // Keeps `weightProgression` so the choice can be flipped back until the first set is logged.
@@ -808,11 +766,10 @@ export function useExerciseLoggingSession(options: {
         if (!p || draftSideStarted.value) return;
         const plates = choicePlates?.[choice];
         if (plates) updatePlates(plates);
-        else updateWeightAndDefaultReps(choice === "up" ? p.nextWeight : p.previousWeight);
+        else commitWeightFromInput(choice === "up" ? p.nextWeight : p.previousWeight);
     };
 
     return reactive({
-        exerciseGroup,
         currentSetNumber,
         unilateral,
         currentSide,
@@ -822,13 +779,10 @@ export function useExerciseLoggingSession(options: {
         currentReps,
         currentPlates,
         plateConfig,
-        notes,
         weightProgression,
         draftSideStarted,
         editingSetIndex,
         weightIncrement,
-        stepWeight,
-        stepReps,
         commitWeightFromInput,
         commitRepsFromInput,
         addNextSet,
@@ -839,7 +793,6 @@ export function useExerciseLoggingSession(options: {
         deleteSet,
         editSet,
         cancelEditingSet,
-        goBackToList,
         updatePlates,
         chooseWeightProgression,
     }) as ExerciseLoggingSessionViewModel;
