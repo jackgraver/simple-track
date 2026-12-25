@@ -1,13 +1,15 @@
-package auth
+package accounts
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
-// Username and password rules.
 const (
 	PasswordMinLength = 10 // characters
 	PasswordMaxBytes  = 72 // bcrypt's input limit is in bytes, not characters
@@ -40,4 +42,12 @@ func ValidatePassword(password string) error {
 		return ErrPasswordTooLong
 	}
 	return nil
+}
+
+func hashPassword(password string) (string, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrPasswordHash, err)
+	}
+	return string(hash), nil
 }

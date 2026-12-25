@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/vue-query";
 import { getApiErrorMessage } from "~/api/httpError";
+import { patchFields, patchRow, reorderSlots, replaceRow, revertFields, revertRow } from "~/api/listCache";
 import { type CachePatch, useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import type {
     ComparisonInput,
@@ -27,16 +28,7 @@ import {
     updateCatalogItem,
     updateMedia,
 } from "./endpoints";
-import {
-    applyRankMove,
-    type MediaQuickFields,
-    patchItem,
-    patchList,
-    reorderSlots,
-    replaceInList,
-    revertItem,
-    revertList,
-} from "./cache";
+import { applyRankMove, type MediaQuickFields } from "./cache";
 import { mediaKeys, mediaMutationKeys } from "./keys";
 
 export type QuickUpdateVars = { id: number; fields: MediaQuickFields };
@@ -57,15 +49,15 @@ export function useQuickUpdateMedia() {
             const patches: CachePatch<QuickUpdateVars>[] = [
                 {
                     queryKey: mediaKeys.detail(id),
-                    apply: (old: MediaItem, v) => patchItem(old, v.fields),
-                    revert: (cur: MediaItem, v, snap: MediaItem) => revertItem(cur, v.fields, snap),
+                    apply: (old: MediaItem, v) => patchFields(old, v.fields),
+                    revert: (cur: MediaItem, v, snap: MediaItem) => revertFields(cur, snap, v.fields),
                 },
             ];
             for (const q of qc.getQueryCache().findAll({ queryKey: mediaKeys.lists })) {
                 patches.push({
                     queryKey: q.queryKey,
-                    apply: (old: MediaItem[], v) => patchList(old, v.id, v.fields),
-                    revert: (cur: MediaItem[], v, snap: MediaItem[]) => revertList(cur, v.id, v.fields, snap),
+                    apply: (old: MediaItem[], v) => patchRow(old, { id: v.id }, v.fields),
+                    revert: (cur: MediaItem[], v, snap: MediaItem[]) => revertRow(cur, snap, { id: v.id }, v.fields),
                 });
             }
             return patches;
@@ -74,7 +66,7 @@ export function useQuickUpdateMedia() {
             // Only replace wholesale when no other quick edit is in flight (it would be wiped).
             if (siblingsPending(mediaKeys.detail(id)) === 0) client.setQueryData(mediaKeys.detail(id), item);
             for (const q of client.getQueryCache().findAll({ queryKey: mediaKeys.lists })) {
-                if (siblingsPending(q.queryKey) === 0) client.setQueryData<MediaItem[]>(q.queryKey, (l) => l && replaceInList(l, item));
+                if (siblingsPending(q.queryKey) === 0) client.setQueryData<MediaItem[]>(q.queryKey, (l) => l && replaceRow(l, { id }, item));
             }
         },
         invalidate: () => [mediaKeys.stats, mediaKeys.lists, mediaKeys.preferences],

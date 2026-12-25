@@ -79,7 +79,6 @@ const { movingId, announcement, rankMenu, onRankMenu, onDragReorder } = useRanke
                             :rank="ranking ? index + 1 : undefined"
                             :show-progress="item.status === 'in_progress'"
                             :selected="selectedId === item.ID"
-                            :sortable="ranking && canWrite"
                             :actions-on-hover="isDesktop"
                             class="outline-offset-4 transition-[outline-color] duration-250"
                             :class="movingId === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent'"

@@ -13,7 +13,7 @@ func TestEnrichFoodVariants_nilSafe(t *testing.T) {
 	diet.EnrichFoodVariants(ctx, nil)
 }
 
-func TestFoodCreateAndFoodsAll_excludesQuickEntry(t *testing.T) {
+func TestFoodsSearch_excludesQuickEntry(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	f := testutil.DefaultMacros()
@@ -23,7 +23,7 @@ func TestFoodCreateAndFoodsAll_excludesQuickEntry(t *testing.T) {
 	q.QuickEntry = true
 	testutil.SeedFood(t, db, "Quick Snack [ql-1]", q)
 
-	foods, err := diet.FoodsAll(ctx, nil)
+	foods, err := diet.FoodsSearch(ctx, search.Query{})
 	if err != nil {
 		t.Fatal(err)
 	}
