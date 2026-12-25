@@ -602,6 +602,11 @@ func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) 
 }
 
 func CreateExercise(ctx context.Context, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
+	return CreateExerciseWithUnilateral(ctx, name, repRollover, cues, false, loadTypes...)
+}
+
+// CreateExerciseWithUnilateral is CreateExercise that also sets one-side-at-a-time logging.
+func CreateExerciseWithUnilateral(ctx context.Context, name string, repRollover uint, cues string, unilateral bool, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
 	loadType := models.ExerciseLoadType("")
 	if len(loadTypes) > 0 {
 		loadType = loadTypes[0]
@@ -611,6 +616,7 @@ func CreateExercise(ctx context.Context, name string, repRollover uint, cues str
 		RepRollover: repRollover,
 		Cues:        cues,
 		LoadType:    models.NormalizeExerciseLoadType(loadType),
+		Unilateral:  unilateral,
 	}
 	if err := workoutrepo.CreateExercise(ctx, &exercise); err != nil {
 		return nil, err
