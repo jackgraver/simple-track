@@ -66,6 +66,16 @@ const { data, isPending, isError, error, refetch, isSlow, isSearching, q } = use
     () => (typingFilterKey.value ? FILTER_KEY_PAUSE_MS : SEARCH_DEBOUNCE_MS),
 );
 
+// The previous rows stay on screen while a search runs, so what they matched must too.
+const resultFilters = ref(activeFilters.value);
+watch(
+    [isSearching, activeFilters],
+    () => {
+        if (!isSearching.value) resultFilters.value = activeFilters.value;
+    },
+    { flush: "post" },
+);
+
 type Row = { id?: number; ID?: number; name?: string; score?: number; entry_kind?: string };
 
 const list = computed<Row[]>(() => searchRows(data.value));
@@ -228,7 +238,7 @@ watch(isPending, (pending) => {
                     :disabled="isExisting(item)"
                     @click="handleFunctionCall(onSelect, item, rowKey(item, index))"
                 >
-                    <component :is="props.displayComponent" v-if="props.displayComponent" :item="item" />
+                    <component :is="props.displayComponent" v-if="props.displayComponent" :item="item" v-bind="filters ? { filters: resultFilters } : {}" />
                     <template v-else>{{ item.name || `#${item.id ?? item.ID}` }}</template>
                     <template #trailing>
                         <span v-if="isExisting(item)" class="text-xs">Already in list</span>

@@ -8,6 +8,8 @@ const props = withDefaults(
         fiber: number;
         fontSize?: string;
         decimals?: "two" | "none";
+        /** Macros to outline, e.g. the ones a search filters by. */
+        highlight?: readonly string[];
     }>(),
     { decimals: "two" },
 );
@@ -19,14 +21,17 @@ function round2(n: number) {
 function fmt(n: number) {
     return props.decimals === "none" ? Math.round(n) : round2(n);
 }
+
+const highlightClass = (macro: string) =>
+    props.highlight?.includes(macro) ? "rounded-control-inner bg-surface-3 px-1 inset-ring inset-ring-current" : "";
 </script>
 
 <template>
     <div class="mt-1 flex gap-2.5 font-medium">
         <span class="text-sm text-macro-calories" :style="{ fontSize: props.fontSize }">{{ fmt(props.calories) }}C</span>
-        <span class="text-sm text-macro-protein" :style="{ fontSize: props.fontSize }">{{ fmt(props.protein) }}P</span>
-        <span class="text-sm text-macro-carbs" :style="{ fontSize: props.fontSize }">{{ fmt(props.carbs) }}C</span>
-        <span class="text-sm text-macro-fat" :style="{ fontSize: props.fontSize }">{{ fmt(props.fat) }}F</span>
-        <span class="text-sm text-macro-fiber" :style="{ fontSize: props.fontSize }">{{ fmt(props.fiber) }}Fi</span>
+        <span class="text-sm text-macro-protein" :class="highlightClass('protein')" :style="{ fontSize: props.fontSize }">{{ fmt(props.protein) }}P</span>
+        <span class="text-sm text-macro-carbs" :class="highlightClass('carbs')" :style="{ fontSize: props.fontSize }">{{ fmt(props.carbs) }}C</span>
+        <span class="text-sm text-macro-fat" :class="highlightClass('fat')" :style="{ fontSize: props.fontSize }">{{ fmt(props.fat) }}F</span>
+        <span class="text-sm text-macro-fiber" :class="highlightClass('fiber')" :style="{ fontSize: props.fontSize }">{{ fmt(props.fiber) }}Fi</span>
     </div>
 </template>

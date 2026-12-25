@@ -136,7 +136,11 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(search).toHaveValue('high:protein low:carbs ');
     await expect(rows(picker).filter({ hasText: FOODS.yogurt.name })).toHaveCount(0);
 
-    await rows(picker).filter({ hasText: FOODS.chicken.name }).first().click();
+    const chicken = rows(picker).filter({ hasText: FOODS.chicken.name }).first();
+    const outlined = (text: string) => chicken.getByText(text, { exact: true }).evaluate((el) => getComputedStyle(el).boxShadow !== 'none');
+    await expect.poll(async () => [await outlined('31P'), await outlined('0C'), await outlined('3.6F')]).toEqual([true, true, false]);
+
+    await chicken.click();
     await expect(search).toHaveValue('high:protein low:carbs ');
   });
 
