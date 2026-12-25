@@ -1,5 +1,7 @@
-import type { BlockType, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
-import { DAY_NAMES, DAY_SHORT, assignedDays, plural } from "./week";
+import type { PlanBlock, WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
+import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
+import { plural } from "~/pages/gym/blocks/plural";
+import { DAY_NAMES, DAY_SHORT, assignedDays } from "./week";
 
 /**
  * The routine and its program for a route. `programId` may be null (old /gym/plans/:id links) or
@@ -90,22 +92,14 @@ export function cardioChanged(block: PlanBlock, next: { type: string; minutes: n
     return (block.cardio_type?.trim() ?? "") !== next.type || (block.cardio_minutes ?? 0) !== next.minutes;
 }
 
-export const BLOCK_TYPE_NAMES: Record<BlockType, string> = { mobility: "Mobility", lifts: "Lifts", cardio: "Cardio" };
-
 /** "Upper" when labelled, else the type name. */
 export function blockTitle(block: PlanBlock): string {
-    return block.label.trim() || BLOCK_TYPE_NAMES[block.type];
+    return block.label.trim() || BLOCK_KINDS[block.type].label;
 }
 
 /** What the block holds, with the type name first when the title is a label: "Lifts - 3 exercises". */
 export function blockSummary(block: PlanBlock): string {
-    const parts = block.label.trim() ? [BLOCK_TYPE_NAMES[block.type]] : [];
-    if (block.type === "lifts") parts.push(plural(block.exercises?.length ?? 0, "exercise"));
-    if (block.type === "mobility") parts.push(plural(block.mobility_items?.length ?? 0, "move"));
-    if (block.type === "cardio") {
-        const type = block.cardio_type?.trim();
-        const minutes = block.cardio_minutes ? `${block.cardio_minutes} min` : "";
-        parts.push([type, minutes].filter(Boolean).join(", ") || "Not set");
-    }
-    return parts.join(" - ");
+    const kind = BLOCK_KINDS[block.type];
+    const summary = kind.planSummary(block);
+    return block.label.trim() ? `${kind.label} - ${summary}` : summary;
 }

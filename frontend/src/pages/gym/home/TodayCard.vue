@@ -11,12 +11,13 @@ import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import SwitchWorkoutPlanDialog from "~/pages/gym/components/SwitchWorkoutPlanDialog.vue";
 import StepMarker from "~/pages/gym/components/StepMarker.vue";
+import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import SessionSummary from "~/pages/gym/components/SessionSummary.vue";
 import BlockBreakdown from "./BlockBreakdown.vue";
 import { buildSessionSummary, lastTimeSets, minutesSoFar, workoutMinutes } from "~/pages/gym/logging/domain/sessionSummary";
 import { useWorkoutStore } from "~/pages/gym/logging/store/useWorkoutStore";
-import { blockStarted, blockTypeLabel, buildBlockSteps, nextBlockIndex, type BlockStep } from "~/pages/gym/logging/domain/blocks";
+import { blockStarted, buildBlockSteps, nextBlockIndex, type BlockStep } from "~/pages/gym/logging/domain/blocks";
 import { Button, Card, ErrorState, ListRow, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
 import { weekdayLong, type useGymWeek } from "./useGymWeek";
 
@@ -110,7 +111,7 @@ const rowHighlight = (i: number) => (hovered.value == null ? "" : hovered.value 
 const blockById = computed(() => new Map(store.blocks.value.map((b) => [b.id, b])));
 const expandable = (s: BlockStep) => {
     const b = blockById.value.get(s.id);
-    return !!b && ((b.type === "lifts" && !!b.exercises?.length) || (b.type === "mobility" && !!b.mobility_items?.length));
+    return !!b && BLOCK_KINDS[b.type].hasBreakdown(b);
 };
 const chosen = ref<number | null | undefined>(undefined);
 watch(() => props.offset, () => (chosen.value = undefined));
@@ -118,14 +119,16 @@ const defaultOpen = computed(() => {
     if (phase.value === "fresh") return null;
     const upNext = steps.value[next.value];
     if (upNext && expandable(upNext)) return upNext.id;
-    return steps.value.find((s) => s.type === "lifts" && expandable(s))?.id ?? null;
+    return steps.value.find((s) => BLOCK_KINDS[s.type].opensByDefault && expandable(s))?.id ?? null;
 });
 const openId = computed(() => (chosen.value === undefined ? defaultOpen.value : chosen.value));
 const toggle = (s: BlockStep) => {
     if (expandable(s)) chosen.value = openId.value === s.id ? null : s.id;
 };
-const stepType = (s: { type: keyof typeof blockTypeLabel; name: string }) =>
-    s.name === blockTypeLabel[s.type] ? null : blockTypeLabel[s.type];
+const stepType = (s: BlockStep) => {
+    const { label } = BLOCK_KINDS[s.type];
+    return s.name === label ? null : label;
+};
 
 const isFuture = computed(() => props.offset < 0);
 const primaryLabel = computed(() => {

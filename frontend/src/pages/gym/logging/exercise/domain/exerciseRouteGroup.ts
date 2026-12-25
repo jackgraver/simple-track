@@ -1,7 +1,7 @@
 import type { RouteLocationNormalizedLoaded } from "vue-router";
 import type { LogBlock } from "~/api/workout/types";
 import type { ExerciseGroup } from "../../store/useWorkoutStore";
-import { exerciseIdOf } from "../../domain/blocks";
+import { exerciseIdOf } from "~/pages/gym/blocks/lifts/rows";
 
 function positiveInt(raw: unknown): number | null {
     const str = Array.isArray(raw) ? raw[0] : raw;

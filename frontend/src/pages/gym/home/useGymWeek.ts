@@ -1,8 +1,9 @@
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
 import { offsetToDate } from "~/api/workout/dates";
-import { ROLLING_YEAR_ACTIVITY, useWorkoutActivity, useWorkoutPrograms } from "~/api/workout/queries";
+import { ROLLING_YEAR_ACTIVITY, useWorkoutActivity, useWorkoutPrograms, useWorkoutSchedule } from "~/api/workout/queries";
 import type { WorkoutPlan } from "~/api/workout/types";
 import { DAY_NAMES, plansOnDay } from "~/pages/gym/plans/domain/week";
+import { scheduleOf } from "~/pages/gym/plans/domain/cadence";
 
 export type WeekDay = {
     key: string; // YYYY-MM-DD
@@ -37,6 +38,9 @@ function parseDateKey(key: string): Date {
 function addDays(d: Date, n: number): Date {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 }
+
+/** The week, plus two weeks past its end for `nextScheduled`. */
+const SCHEDULE_SPAN_DAYS = 21;
 
 /** Weeks start on Sunday, like the activity heatmap. */
 function startOfWeek(d: Date): Date {
@@ -81,10 +85,31 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
         return list.find((p) => p.is_active && p.plans?.length) ?? null;
     });
 
-    const schedule = computed(() => {
-        const plans = activeProgram.value?.plans ?? [];
-        return new Map(DAY_NAMES.map((_, d) => [d, plansOnDay(plans, d)] as const).filter(([, p]) => p.length));
+    const weekStart = computed(() => startOfWeek(selected.value));
+    const range = computed(() =>
+        activeProgram.value
+            ? { from: dateKey(weekStart.value), to: dateKey(addDays(weekStart.value, SCHEDULE_SPAN_DAYS - 1)) }
+            : null,
+    );
+    const schedule = useWorkoutSchedule(range);
+    const plansById = computed(() => new Map((activeProgram.value?.plans ?? []).map((p) => [p.ID, p])));
+
+    // Until the schedule loads, plain weekly routines are placed by weekday so the strip doesn't flash
+    // empty; routines on any other cadence wait for the server, which owns those rules.
+    const weeklyTemplate = computed(() => {
+        const plans = (activeProgram.value?.plans ?? []).filter((p) => {
+            const s = scheduleOf(p);
+            return s.kind === "weekly" && s.every === 1;
+        });
+        return new Map(DAY_NAMES.map((_, d) => [d, plansOnDay(plans, d)] as const));
     });
+
+    const scheduledOn = (date: Date): WorkoutPlan[] => {
+        if (!activeProgram.value) return [];
+        const ids = schedule.data.value?.days[dateKey(date)];
+        if (!ids) return weeklyTemplate.value.get(date.getDay()) ?? [];
+        return ids.flatMap((id) => plansById.value.get(id) ?? []);
+    };
 
     const trainedSet = computed(() => new Set(activity.data.value?.active_dates ?? []));
 
@@ -96,7 +121,7 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
         return Array.from({ length: 7 }, (_, i) => {
             const date = addDays(start, i);
             const key = dateKey(date);
-            const scheduled = schedule.value.get(date.getDay()) ?? [];
+            const scheduled = scheduledOn(date);
             const ran = key < todayKey ? logged[key] : undefined;
             return {
                 key,
@@ -116,14 +141,14 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
 
     const isCurrentWeek = computed(() => days.value.some((d) => d.isToday));
     const sessionsThisWeek = computed(() => days.value.filter((d) => d.trained).length);
-    const progress = computed(() => weekProgress(sessionsThisWeek.value, schedule.value.size));
+    const progress = computed(() => weekProgress(sessionsThisWeek.value, days.value.filter((d) => d.scheduled.length).length));
 
     /** The next scheduled training day after the selected one, within two weeks. */
     const nextScheduled = computed(() => {
         for (let i = 1; i <= 14; i++) {
             const date = addDays(selected.value, i);
-            const plans = schedule.value.get(date.getDay());
-            if (plans?.length) return { date, plans, inDays: i };
+            const plans = scheduledOn(date);
+            if (plans.length) return { date, plans, inDays: i };
         }
         return null;
     });
@@ -136,7 +161,7 @@ export function useGymWeek(offset: MaybeRefOrGetter<number>) {
         sessionsThisWeek,
         progress,
         nextScheduled,
-        scheduledFor: (d: Date) => schedule.value.get(d.getDay()) ?? [],
+        scheduledFor: scheduledOn,
         isPending: computed(() => programs.isPending.value || activity.isPending.value),
         isError: computed(() => programs.isError.value || activity.isError.value),
         error: computed(() => programs.error.value ?? activity.error.value),

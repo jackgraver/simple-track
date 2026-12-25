@@ -54,3 +54,17 @@ export async function touchSwipe(page: Page, start: Point, end: Point, steps = 1
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
 }
+
+/**
+ * A quick flick, sent in one go: touchSwipe waits a frame between events, and on a busy machine those
+ * waits make the flick too slow, or read as a finger resting (80ms) before it lifts.
+ */
+export async function touchFlick(page: Page, start: Point, end: Point) {
+  const cdp = await page.context().newCDPSession(page);
+  await Promise.all([
+    cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] }),
+    cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] }),
+    cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+  ]);
+  await cdp.detach();
+}
