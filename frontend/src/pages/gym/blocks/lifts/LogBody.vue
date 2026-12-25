@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { SkipForward, Trash2, Undo2 } from "lucide-vue-next";
 import { useExerciseSearchPages } from "~/api/workout/queries";
 import { Card, Combobox, List } from "~/shared/ui";
@@ -32,6 +32,8 @@ const onRowMenu = (l: LiftRow, key: string) => {
 
 const openExercise = (exerciseId: number) => emit("act", { type: "open-exercise", exerciseId });
 
+// Not the block's `draft`: the search box comes back empty when a collapsed block reopens.
+const search = ref("");
 const existingIds = computed(() => lifts.value.map((l) => l.exerciseId));
 const {
     items: catalog,
@@ -40,7 +42,7 @@ const {
     isFetchingNextPage,
     isPending: catalogPending,
     isSlow: catalogSlow,
-} = useExerciseSearchPages(() => props.draft);
+} = useExerciseSearchPages(search);
 const exerciseOptions = computed<ComboboxOption[]>(() => {
     const existing = new Set(existingIds.value);
     const options = catalog.value.map((ex) =>
@@ -98,7 +100,7 @@ const addExercise = (o: ComboboxOption) => {
         placeholder="Add an exercise…"
         @select="addExercise"
         @load-more="() => hasNextPage && fetchNextPage()"
-        @search="(text: string) => emit('act', { type: 'set-draft', text })"
+        @search="(text: string) => (search = text)"
     />
     <section v-if="logged.length" class="flex flex-col gap-2" aria-label="Done">
         <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h3>
