@@ -105,6 +105,23 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(page.getByRole('option', { name: /Back Squat/ })).toContainText('Already in list');
   });
 
+  test('workout logging: reopening a collapsed block starts the exercise picker over', { tag: ['@gym'] }, async ({ page, hasTouch }) => {
+    await page.goto('/gym/logging');
+    const block = page.getByRole('region', { name: 'Lifts', exact: true });
+    const toggle = block.locator('button[aria-expanded]').first();
+    const box = block.getByRole('combobox', { name: 'Add an exercise…' });
+    await box.fill('dumbell');
+    await expect(page.getByRole('option', { name: 'Dumbbell Curl' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Face Pull' })).toHaveCount(0);
+    // Collapse with the results still open: a tap unmounts the picker before it can clear its own text.
+    await (hasTouch ? toggle.tap() : toggle.click());
+    await expect(box).toHaveCount(0);
+    await toggle.click();
+    await box.click();
+    await expect(box).toHaveValue('');
+    await expect(page.getByRole('option', { name: 'Face Pull' })).toBeVisible();
+  });
+
   test('log meal: a typo finds the food', { tag: ['@diet'] }, async ({ page }) => {
     await openLog(page);
     await searchIn(foodPicker(page), 'chiken');

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { ChevronDown, ChevronUp, CircleCheck, Plus, SkipForward, Trash2, Undo2 } from "lucide-vue-next";
 import type { Exercise, LogBlock } from "~/api/workout/types";
 import { useExerciseSearchPages } from "~/api/workout/queries";
@@ -58,6 +58,11 @@ const onRowMenu = (l: LiftRow, key: string) => {
 };
 
 const exerciseSearch = ref("");
+// Collapsing unmounts the search box, which comes back empty.
+watch(
+    () => props.open,
+    () => (exerciseSearch.value = ""),
+);
 const existingIds = computed(() => lifts.value.map((l) => l.exerciseId));
 const {
     items: catalog,
