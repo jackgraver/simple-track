@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { Star } from "lucide-vue-next";
+import type { RouteLocationRaw } from "vue-router";
 import type { CoverFit, Restaurant } from "~/api/restaurants/types";
+import { CoverCard } from "~/shared/ui";
 import RestaurantCover from "./RestaurantCover.vue";
 import { placeLine, ratingNumber } from "./domain/rating";
 
 // How a restaurant looks in the list, shared by its card and the preview while adding one.
 defineProps<{
     restaurant: Pick<Restaurant, "name" | "cuisine" | "location">;
+    to?: RouteLocationRaw;
     cover?: { src: string; fit: CoverFit; background: string };
     /** Shown instead of the rating. */
     rank?: number;
@@ -16,9 +19,11 @@ defineProps<{
 </script>
 
 <template>
-    <div class="flex flex-col gap-2">
-        <div class="relative aspect-square overflow-hidden rounded-card border border-line bg-surface-2" :class="{ 'shadow-overlay': lifted }">
-            <RestaurantCover :src="cover?.src" :fit="cover?.fit" :background="cover?.background" :cuisine="restaurant.cuisine" class="transition group-hover:scale-[1.02]" />
+    <CoverCard :title="restaurant.name" :subtitle="placeLine(restaurant)" :to aspect="square" :lifted>
+        <template #cover>
+            <RestaurantCover :src="cover?.src" :fit="cover?.fit" :background="cover?.background" :cuisine="restaurant.cuisine" />
+        </template>
+        <template #badges>
             <!-- Solid, not tinted, to stay readable on any picture. -->
             <span
                 class="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-control bg-surface px-2 py-1 text-sm font-semibold text-fg tabular-nums shadow-sm"
@@ -30,10 +35,7 @@ defineProps<{
                     <template v-else><span class="sr-only">Not rated</span><span aria-hidden="true">–</span></template>
                 </template>
             </span>
-        </div>
-        <div class="min-w-0">
-            <p class="m-0 truncate text-sm font-medium text-fg">{{ restaurant.name }}</p>
-            <p class="m-0 truncate text-xs text-fg-muted">{{ placeLine(restaurant) || "\u00a0" }}</p>
-        </div>
-    </div>
+        </template>
+        <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+    </CoverCard>
 </template>

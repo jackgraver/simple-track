@@ -48,6 +48,10 @@ Checked by tests: every component is exported and rendered by a story
 - **SegmentedControl:** 2–5 mutually exclusive options.
 - **Card:** no cards inside cards; inside one, use `List` dividers or a `Section`. `class` lands on
   the outer element, so layout classes go on your own wrapper inside.
+- **CoverCard:** a picture with a title and subtitle under it, for a grid of things that have cover
+  art (media, restaurants). `Card` is for a padded surface with content. Buttons go in `#actions`
+  (over the cover) or `#footer`, never in the other slots, which are inside the link. Omit `to` for
+  a preview that isn't a link.
 - **Inline text link:** a link inside a sentence is a plain `router-link` in `text-fg` with an
   always-on `decoration-line-strong` underline, never accent-blue text.
 - **ListRow:** `#trailing` is inside the row's main element, so passive content only. Per-row
