@@ -69,7 +69,7 @@ function submit() {
                     <Field
                         label="Timezone"
                         :error="error"
-                        :hint="fromBrowser ? 'Filled in from your browser. Save to keep it.' : 'Days roll over at midnight in this zone.'"
+                        :hint="fromBrowser ? 'Filled in from your browser. Save to keep it.' : 'A new day starts at 4 a.m. in this zone.'"
                     >
                         <Select v-model="timezone" :options="zones" />
                     </Field>

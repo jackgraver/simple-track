@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	progressmodels "be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/database"
 	"context"
@@ -41,6 +42,7 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 		&models.LoggedExercise{},
 		&models.LoggedSet{},
 		&models.Cardio{},
+		&progressmodels.Settings{},
 	); err != nil {
 		t.Fatal(err)
 	}

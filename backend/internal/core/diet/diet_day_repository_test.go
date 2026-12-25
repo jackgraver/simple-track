@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"be-simpletracker/internal/api/query"
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/testutil"
+	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 )
@@ -460,8 +460,8 @@ func TestCopyPlannedMeals_appendsInOrderWithOwnMeals(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
-	src := testutil.SeedDay(t, db, clock.ZerodTime(0), plan.ID)
-	dst := testutil.SeedDay(t, db, clock.ZerodTime(-1), plan.ID)
+	src := testutil.SeedDay(t, db, userday.ServerMidnight(0), plan.ID)
+	dst := testutil.SeedDay(t, db, userday.ServerMidnight(-1), plan.ID)
 	food := testutil.SeedFood(t, db, "Oats", diet.Food{ServingAmount: 1, Calories: 100})
 	a := testutil.SeedMeal(t, db, "A", food.ID, 1)
 	b := testutil.SeedMeal(t, db, "B", food.ID, 2)

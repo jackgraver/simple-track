@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 )
@@ -20,9 +20,13 @@ const MaxDaysPerRequest = 31
 // creating days that don't exist yet, as GET /diet/logs/today does for one. The days, their meals
 // and their totals load in a fixed number of queries however many days are asked for.
 func DaysForOffsets(ctx context.Context, offsets []int) ([]DayWithTotals, error) {
+	today, err := userday.Today(ctx)
+	if err != nil {
+		return nil, err
+	}
 	dates := make([]time.Time, len(offsets))
 	for i, o := range offsets {
-		dates[i] = clock.ZerodTime(o)
+		dates[i] = today.AddDays(-o).Midnight()
 	}
 	byDate, err := existingDaysOn(ctx, dates)
 	if err != nil {

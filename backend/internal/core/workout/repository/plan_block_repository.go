@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"be-simpletracker/internal/api/apierr"
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/userday"
 
 	"be-simpletracker/internal/core/workout/models"
 
@@ -263,8 +263,12 @@ func DeletePlanBlock(ctx context.Context, planID, blockID uint) (models.WorkoutP
 // dropUntouchedCopies removes the untouched log blocks copied from a plan block being deleted:
 // once plan_block_id is nulled they count as started and the day stops following its plan.
 func dropUntouchedCopies(ctx context.Context, tx *gorm.DB, planBlockID uint) error {
+	today, err := userday.Midnight(ctx, 0)
+	if err != nil {
+		return err
+	}
 	var copies []models.WorkoutLogBlock
-	ongoing := tx.Model(&models.WorkoutLog{}).Scopes(database.Owned(ctx)).Select("id").Where("date >= ?", clock.ZerodTime(0))
+	ongoing := tx.Model(&models.WorkoutLog{}).Scopes(database.Owned(ctx)).Select("id").Where("date >= ?", today)
 	if err := tx.Scopes(database.Owned(ctx)).Where("plan_block_id = ? AND workout_log_id IN (?)", planBlockID, ongoing).
 		Order("workout_log_id ASC").Find(&copies).Error; err != nil || len(copies) == 0 {
 		return err

@@ -9,6 +9,10 @@ import (
 
 const dayLayout = time.DateOnly
 
+// DayStartHour is when a new day starts: 4 a.m., so a workout or snack past midnight still counts
+// for the day it belongs to. The SPA has the same constant (frontend/src/utils/today.ts).
+const DayStartHour = 4
+
 // Day is a calendar date with no time or zone, stored in a Postgres `date` column and sent as
 // "YYYY-MM-DD". It holds UTC midnight, so the difference between two Days is whole days.
 type Day struct{ t time.Time }
@@ -18,12 +22,28 @@ func DayOf(t time.Time) Day {
 	return Day{time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)}
 }
 
+// DayAt is the day the instant t belongs to for someone in loc, given DayStartHour.
+func DayAt(t time.Time, loc *time.Location) Day {
+	t = t.In(loc)
+	day := DayOf(t)
+	if t.Hour() < DayStartHour {
+		return day.AddDays(-1)
+	}
+	return day
+}
+
 func ParseDay(s string) (Day, error) {
 	t, err := time.Parse(dayLayout, s)
 	if err != nil {
 		return Day{}, fmt.Errorf("invalid date %q, want YYYY-MM-DD", s)
 	}
 	return Day{t}, nil
+}
+
+// Midnight is d as the per-day timestamptz columns store it: midnight in the server's zone,
+// whatever zone the user is in.
+func (d Day) Midnight() time.Time {
+	return time.Date(d.t.Year(), d.t.Month(), d.t.Day(), 0, 0, 0, 0, time.Local)
 }
 
 func (d Day) String() string               { return d.t.Format(dayLayout) }

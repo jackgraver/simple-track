@@ -10,7 +10,6 @@ import (
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/api/query"
-	"be-simpletracker/internal/clock"
 
 	"github.com/gin-gonic/gin"
 )
@@ -122,7 +121,7 @@ func getWorkoutTimingStats(c *gin.Context) {
 		}
 	}
 	if raw := c.Query("before"); raw != "" {
-		before, err := time.ParseInLocation("2006-01-02", raw, clock.Now().Location())
+		before, err := time.ParseInLocation("2006-01-02", raw, time.Local)
 		if err != nil {
 			apierr.BadRequest(c, "before must be YYYY-MM-DD")
 			return

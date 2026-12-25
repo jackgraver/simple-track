@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useHabitTargets, useProgressSettings } from "~/api/progress/queries";
+import { useHabitTargets } from "~/api/progress/queries";
 import { useDeleteHabitTarget, useSaveHabitTargets } from "~/api/progress/mutations";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -20,15 +20,15 @@ import {
     useDelayedFlag,
 } from "~/shared/ui";
 import { Trash2 } from "lucide-vue-next";
-import { currentHabitTarget, formatDay, habitDraftEqual, habitDraftOf, habitSummary, todayIn, validateHabits } from "./domain/setup";
+import { todayYmd } from "~/utils/today";
+import { currentHabitTarget, formatDay, habitDraftEqual, habitDraftOf, habitSummary, validateHabits } from "./domain/setup";
 
 const targets = useHabitTargets();
-const settings = useProgressSettings();
 const showSkeleton = useDelayedFlag(targets.isPending);
 const save = useSaveHabitTargets();
 const remove = useDeleteHabitTarget();
 
-const today = computed(() => todayIn(settings.data.value?.timezone ?? "UTC"));
+const today = computed(() => todayYmd());
 const current = computed(() => currentHabitTarget(targets.data.value ?? [], today.value));
 const saved = computed(() => habitDraftOf(current.value));
 

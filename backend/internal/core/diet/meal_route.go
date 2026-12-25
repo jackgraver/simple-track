@@ -10,7 +10,6 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/sharing"
@@ -576,7 +575,7 @@ func postNewMeal(c *gin.Context) {
 		return
 	}
 	if req.Log {
-		day, err := FindDayByDate(c.Request.Context(), clock.ZerodTime(req.Offset))
+		day, err := FindDayByOffset(c.Request.Context(), req.Offset)
 		if err != nil {
 			apierr.Respond(c, err)
 			return
@@ -780,7 +779,7 @@ func postPlannedFromSaved(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindDayByDate(c.Request.Context(), clock.ZerodTime(req.Offset))
+	day, err := FindDayByOffset(c.Request.Context(), req.Offset)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -879,7 +878,7 @@ func postPlannedReorder(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindDayByDate(c.Request.Context(), clock.ZerodTime(req.Offset))
+	day, err := FindDayByOffset(c.Request.Context(), req.Offset)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -914,7 +913,7 @@ func deletePlannedMeal(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindDayByDate(c.Request.Context(), clock.ZerodTime(req.Offset))
+	day, err := FindDayByOffset(c.Request.Context(), req.Offset)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -950,7 +949,7 @@ func postPlannedSkip(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindDayByDate(c.Request.Context(), clock.ZerodTime(req.Offset))
+	day, err := FindDayByOffset(c.Request.Context(), req.Offset)
 	if err != nil {
 		apierr.Respond(c, err)
 		return

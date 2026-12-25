@@ -106,14 +106,14 @@ func TestCloseAllDueWeeks_graceStaysUnsnapshotted(t *testing.T) {
 	}
 	var w struct{ Week service.WeekView }
 	api.Do(h.Alice, http.MethodGet, "/progress/weeks/2026-12-04", nil).Status(t, http.StatusOK).JSON(t, &w)
-	if w.Week.Status != "closing" || !w.Week.ClosesAt.Equal(time.Date(2026, 12, 12, 0, 0, 0, 0, edmonton)) {
+	if w.Week.Status != "closing" || !w.Week.ClosesAt.Equal(time.Date(2026, 12, 12, 4, 0, 0, 0, edmonton)) {
 		t.Fatalf("week: %+v", w.Week)
 	}
 	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-12-04", map[string]any{"diet_rating": 4}).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodGet, "/progress/weeks/2026-12-11", nil).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodGet, "/progress/weeks/2026-12-18", nil).Status(t, http.StatusBadRequest)
 
-	clock.Set(time.Date(2026, 12, 12, 7, 0, 0, 0, time.UTC))
+	clock.Set(time.Date(2026, 12, 12, 4, 1, 0, 0, edmonton))
 	api.Do(h.Alice, http.MethodGet, "/progress/weeks/2026-12-04", nil).Status(t, http.StatusOK).JSON(t, &w)
 	if w.Week.Status != "closed" || w.Week.Summary.Week.Diet.Rating == nil || *w.Week.Summary.Week.Diet.Rating != 4 {
 		t.Fatalf("closed: %+v", w.Week)

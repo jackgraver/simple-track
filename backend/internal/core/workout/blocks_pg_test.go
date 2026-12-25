@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database/twousers"
+	"be-simpletracker/internal/userday"
 )
 
 type planBlockJSON struct {
@@ -257,7 +257,7 @@ func logSetIn(t *testing.T, api *twousers.API, u twousers.User, exerciseID uint,
 func todaysPlan(t *testing.T, api *twousers.API, u twousers.User, name string) planJSON {
 	t.Helper()
 	plan := newPlan(t, api, u, name)
-	dow := int(clock.ZerodTime(0).Weekday())
+	dow := int(userday.ServerMidnight(0).Weekday())
 	api.Do(u, http.MethodPost, fmt.Sprintf("/workout/plans/%d/assign-day", plan.ID), map[string]any{"day_of_week": dow}).Status(t, http.StatusOK)
 	return plan
 }
@@ -448,7 +448,7 @@ func TestLogBlocks_pastDayKeepsItsBlocks(t *testing.T) {
 	_, warmup := addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "mobility", "mobility_items": []string{"Cat-cow"}})
 	addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "lifts", "label": "Main"})
 
-	past := clock.ZerodTime(7).Format("2006-01-02")
+	past := userday.ServerMidnight(7).Format("2006-01-02")
 	pastView := func() string {
 		var out struct {
 			Blocks []logBlockJSON `json:"blocks"`

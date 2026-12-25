@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/userday"
 )
 
 type SavedMealPlannedUsage struct {
@@ -25,14 +25,18 @@ func MealPlanToday(ctx context.Context, offset int) (DietDay, MealDayTotals, err
 }
 
 func MealPlanWeek(ctx context.Context) ([]DietDay, error) {
-	today := clock.Now()
-	start := today.AddDate(0, 0, -3)
-	end := today.AddDate(0, 0, 3)
-	return DaysByDateRange(ctx, start, end)
+	today, err := userday.Today(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return DaysByDateRange(ctx, today.AddDays(-3).Midnight(), today.AddDays(3).Midnight())
 }
 
 func MealPlanMonth(ctx context.Context, offset int) (days []DietDay, startOfMonth, endOfMonth time.Time, month time.Month, err error) {
-	startOfMonth = clock.MonthStart(offset)
+	startOfMonth, err = userday.MonthStart(ctx, offset)
+	if err != nil {
+		return nil, startOfMonth, endOfMonth, 0, err
+	}
 	endOfMonth = startOfMonth.AddDate(0, 1, -1)
 	days, err = DaysByDateRange(ctx, startOfMonth, endOfMonth)
 	if err != nil {
@@ -42,7 +46,10 @@ func MealPlanMonth(ctx context.Context, offset int) (days []DietDay, startOfMont
 }
 
 func MonthPlannedSummary(ctx context.Context, monthOffset int) (unlogged, all []int, err error) {
-	startOfMonth := clock.MonthStart(monthOffset)
+	startOfMonth, err := userday.MonthStart(ctx, monthOffset)
+	if err != nil {
+		return nil, nil, err
+	}
 	endOfMonth := startOfMonth.AddDate(0, 1, -1)
 	dim := endOfMonth.Day()
 	unloggedByDate, allByDate, err := CountPlannedMealsPerCalendarDay(ctx, startOfMonth, endOfMonth)
@@ -127,7 +134,7 @@ func PlanSavedMeal(ctx context.Context, offset int, savedMealID uint, clientID s
 }
 
 func ReorderPlannedMeals(ctx context.Context, offset int, orderedIDs []uint) error {
-	day, err := FindDayByDate(ctx, clock.ZerodTime(offset))
+	day, err := FindDayByOffset(ctx, offset)
 	if err != nil {
 		return err
 	}
@@ -135,7 +142,7 @@ func ReorderPlannedMeals(ctx context.Context, offset int, orderedIDs []uint) err
 }
 
 func DeletePlannedMeal(ctx context.Context, offset int, plannedMealID uint) error {
-	day, err := FindDayByDate(ctx, clock.ZerodTime(offset))
+	day, err := FindDayByOffset(ctx, offset)
 	if err != nil {
 		return err
 	}
@@ -143,7 +150,7 @@ func DeletePlannedMeal(ctx context.Context, offset int, plannedMealID uint) erro
 }
 
 func SetPlannedMealSkipped(ctx context.Context, offset int, plannedMealID uint, skipped bool) error {
-	day, err := FindDayByDate(ctx, clock.ZerodTime(offset))
+	day, err := FindDayByOffset(ctx, offset)
 	if err != nil {
 		return err
 	}
@@ -162,7 +169,7 @@ func FindMealPlanDayByRowIDOrToday(ctx context.Context, dayID uint) (*DietDay, e
 	if dayID != 0 {
 		return DayByID(ctx, int(dayID))
 	}
-	return FindDayByDate(ctx, clock.ZerodTime(0))
+	return FindDayByOffset(ctx, 0)
 }
 
 func DayWithTotalsForDay(ctx context.Context, day *DietDay) DayWithTotals {
