@@ -130,18 +130,6 @@ func enrichSavedMealFoodVariants(ctx context.Context, sm *SavedMeal) {
 	enrichFoodsVariants(ctx, foods)
 }
 
-func FoodsAll(ctx context.Context, excludeIDs []uint) ([]Food, error) {
-	var foods []Food
-	query := database.From(ctx).Model(&Food{}).Where("quick_entry = ? OR quick_entry IS NULL", false).Order("name ASC")
-	if len(excludeIDs) > 0 {
-		query = query.Where("id NOT IN ?", excludeIDs)
-	}
-	if err := query.Find(&foods).Error; err != nil {
-		return nil, err
-	}
-	return foods, nil
-}
-
 func FoodCreate(ctx context.Context, food *Food) error {
 	return database.From(ctx).Omit(clause.Associations).Create(food).Error
 }
