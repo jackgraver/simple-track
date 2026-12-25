@@ -123,6 +123,7 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await openLog(page);
     const picker = foodPicker(page);
     const search = picker.getByRole('combobox', { name: 'Search' });
+    await expect(search).toBeEnabled(); // pressSequentially doesn't wait for it
 
     await search.pressSequentially('hi');
     await page.getByRole('option', { name: 'high:' }).click();
@@ -137,6 +138,26 @@ test.describe('picker search', { tag: ['@search'] }, () => {
 
     await rows(picker).filter({ hasText: FOODS.chicken.name }).first().click();
     await expect(search).toHaveValue('high:protein low:carbs ');
+  });
+
+  test('log meal: a word that could become a filter is only searched after a pause', { tag: ['@diet'] }, async ({ page }) => {
+    await openLog(page);
+    const picker = foodPicker(page);
+    const search = picker.getByRole('combobox', { name: 'Search' });
+    await expect(search).toBeEnabled(); // pressSequentially doesn't wait for it
+    const searched: (string | null)[] = [];
+    page.on('request', (r) => {
+      const url = new URL(r.url());
+      if (url.pathname.endsWith('/food/all')) searched.push(url.searchParams.get('q'));
+    });
+
+    await search.pressSequentially('high:', { delay: 150 });
+    await expect(page.getByRole('option', { name: 'protein' })).toBeVisible();
+    expect(searched).toEqual([]);
+
+    await search.fill('');
+    await search.pressSequentially('lo');
+    await expect.poll(() => searched).toContain('lo');
   });
 
   test('log meal: tag a food, then find it by its tag', { tag: ['@diet'] }, async ({ page }) => {

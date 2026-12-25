@@ -13,10 +13,12 @@ export function useRouteSearch(
     text: MaybeRefOrGetter<string>,
     enabled: () => boolean,
     filters: MaybeRefOrGetter<Readonly<Record<string, string>>> = {},
+    debounceMs?: MaybeRefOrGetter<number>,
 ) {
     return useServerSearch({
         key: () => searchListKeys.search(toValue(path), toValue(filters)),
         text,
+        debounceMs,
         enabled,
         fetch: (query, signal) =>
             searchRoute(

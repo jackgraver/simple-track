@@ -47,6 +47,13 @@ export const plainText = (tokens: readonly QueryToken[]) =>
         .map((t) => t.raw)
         .join(" ");
 
+/** The word being typed at the end could still turn into a filter ("hi" into "high:"). */
+export function mayBecomeFilter(text: string, filters: readonly QueryFilter[]): boolean {
+    const last = tokenize(text, filters).pop();
+    if (!last || last.filter || last.end < text.length) return false;
+    return filters.some((f) => f.key.startsWith(last.raw.toLowerCase()));
+}
+
 /** Only the complete filters, ready to type after. */
 export const filtersOnly = (tokens: readonly QueryToken[]) =>
     tokens

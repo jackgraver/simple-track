@@ -3,11 +3,11 @@ import { Check, ChevronDown, Plus } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import type { Component } from "vue";
 import { useRouteSearch } from "~/api/search/queries";
-import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
+import { SEARCH_DEBOUNCE_MS, SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { usePickedFlash } from "~/composables/usePickedFlash";
 import { useListNavigation } from "~/composables/useListNavigation";
 import { EmptyState, ErrorState, FilterInput, IconButton, Input, List, ListRow, type QueryFilter, SkeletonList, useDelayedFlag } from "~/shared/ui";
-import { filterParams, filtersOnly, plainText, tokenize } from "~/shared/ui/filterQuery";
+import { filterParams, filtersOnly, mayBecomeFilter, plainText, tokenize } from "~/shared/ui/filterQuery";
 
 const props = withDefaults(defineProps<{
     route: string;
@@ -34,6 +34,8 @@ const props = withDefaults(defineProps<{
 const search = ref(props.initialSearch ?? "");
 const tokens = computed(() => tokenize(search.value, props.filters ?? []));
 const searchText = computed(() => (props.filters ? plainText(tokens.value) : search.value));
+const FILTER_KEY_PAUSE_MS = 700;
+const typingFilterKey = computed(() => mayBecomeFilter(search.value, props.filters ?? []));
 const activeFilters = computed(() => filterParams(tokens.value));
 const hasFilters = computed(() => Object.keys(activeFilters.value).length > 0);
 const searchInput = ref<{ $el: HTMLElement } | null>(null);
@@ -61,6 +63,7 @@ const { data, isPending, isError, error, refetch, isSlow, isSearching, q } = use
     searchText,
     () => !!props.route,
     activeFilters,
+    () => (typingFilterKey.value ? FILTER_KEY_PAUSE_MS : SEARCH_DEBOUNCE_MS),
 );
 
 type Row = { id?: number; ID?: number; name?: string; score?: number; entry_kind?: string };
@@ -87,7 +90,7 @@ function searchRows(value: unknown): Row[] {
 }
 
 const showCreate = computed(
-    () => !isPending.value && searchText.value.trim().length > 0 && props.onCreate,
+    () => !isPending.value && searchText.value.trim().length > 0 && !(typingFilterKey.value && isSearching.value) && props.onCreate,
 );
 
 const navigableCount = computed(
