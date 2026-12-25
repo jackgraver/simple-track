@@ -69,7 +69,6 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 	}
 }
 
-// actor is the signed-in user and client IP, for the audit log.
 func actor(c *gin.Context) Actor {
 	return Actor{UserID: auth.MustUser(c).ID, ClientIP: c.ClientIP()}
 }

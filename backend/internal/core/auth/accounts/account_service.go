@@ -122,7 +122,6 @@ func HashSetupToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// ListUsers is the admin's user list.
 func (s *AuthService) ListUsers(ctx context.Context) ([]UserSummary, error) {
 	return ListUsers(ctx, clock.Now())
 }
@@ -194,7 +193,6 @@ func (s *AuthService) SetFeature(ctx context.Context, actor Actor, userID uint, 
 	return user.FeatureOverrides, nil
 }
 
-// ListEvents is the admin's view of the audit log.
 func (s *AuthService) ListEvents(ctx context.Context, beforeID uint, limit int) ([]EventRow, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50

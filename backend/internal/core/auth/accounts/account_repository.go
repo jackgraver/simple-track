@@ -15,7 +15,6 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// UserSummary is a row of the admin's user list.
 type UserSummary struct {
 	ID            uint       `json:"id"`
 	Username      string     `json:"username"`

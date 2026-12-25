@@ -14,11 +14,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// Account handlers (lane C6): the admin's user management, setup links and the audit log, the
-// public setup-link endpoints, and changing one's own password. Tokens travel in request bodies,
-// never in API URLs, so they stay out of request logs.
+// Setup tokens travel in request bodies, never in API URLs, so they stay out of request logs.
 
-// respondAccountError maps the account services' errors to responses.
 func respondAccountError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidUsername), errors.Is(err, ErrPasswordTooShort),
@@ -66,7 +63,6 @@ type setFeatureRequest struct {
 	Value string `json:"value" binding:"required,oneof=on off default"`
 }
 
-// SetUserFeature sets one feature override for a user.
 func setUserFeature(c *gin.Context, service *AuthService, actor Actor) {
 	id, ok := pathUserID(c)
 	if !ok {
@@ -149,7 +145,7 @@ type setupTokenRequest struct {
 	Token string `json:"token" binding:"required,max=128"`
 }
 
-// InspectSetupLink tells the /setup page whose link it is, or 410 if it's dead.
+// inspectSetupLink tells the /setup page whose link it is, or 410 if it's dead.
 func inspectSetupLink(c *gin.Context, service *AuthService) {
 	setAuthResponseHeaders(c)
 	var req setupTokenRequest
@@ -175,7 +171,6 @@ type completeSetupRequest struct {
 // sources together go through the username-wide backoff.
 const setupProtectionKey = "setup-link"
 
-// CompleteSetup sets the password through a setup link and signs the user in.
 func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, protection *auth.LoginProtection) {
 	setAuthResponseHeaders(c)
 	var req completeSetupRequest
@@ -217,7 +212,7 @@ func allowAttempt(c *gin.Context, protection *auth.LoginProtection, actor Actor,
 	return waitBackoff(c, protection, decision)
 }
 
-// waitBackoff applies the limiter's username-wide backoff (S1) before a password is checked. It
+// waitBackoff applies the limiter's username-wide backoff before a password is checked. It
 // returns false if the client went away meanwhile (nothing checked, nothing logged).
 func waitBackoff(c *gin.Context, protection *auth.LoginProtection, decision auth.LoginDecision) bool {
 	protection.Wait(c.Request.Context(), decision.Delay)
@@ -233,8 +228,7 @@ type changePasswordRequest struct {
 	NewPassword     string `json:"new_password" binding:"required,max=256"`
 }
 
-// ChangePassword changes the signed-in user's password. Other sessions end; this one gets a
-// fresh cookie. Wrong current passwords are limited like logins, on their own counter.
+// changePassword ends the user's other sessions; this one gets a fresh cookie. Wrong current passwords are limited like logins, on their own counter.
 func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, protection *auth.LoginProtection, actor Actor) {
 	setAuthResponseHeaders(c)
 	var req changePasswordRequest

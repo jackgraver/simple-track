@@ -172,7 +172,6 @@ func recordLoginFailure(c *gin.Context, clientIP string, err error) {
 	auth.RecordRejection(c.Request.Context(), ev)
 }
 
-// GetCurrentUser answers /auth/me for userID (resolved by auth.AuthMiddleware).
 func getCurrentUser(c *gin.Context, service *AuthService, userID uint) {
 	setAuthResponseHeaders(c)
 	user, err := service.CurrentUser(c.Request.Context(), userID)

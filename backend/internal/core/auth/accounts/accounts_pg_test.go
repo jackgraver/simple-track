@@ -150,7 +150,7 @@ func userIDOf(t *testing.T, r resp) uint {
 	return uint(id)
 }
 
-// The C6 flow end to end: create -> link -> set password -> signed in -> link dead.
+// End to end: create -> link -> set password -> signed in -> link dead.
 func TestAccounts_createLinkSetPasswordSignIn(t *testing.T) {
 	e := newAccountsEnv(t)
 	e.seedUser("owner", "owner-password", true)
@@ -365,7 +365,6 @@ func TestAccounts_adminEventView_noAttemptedUsernames(t *testing.T) {
 	}
 }
 
-// Row-level security on C6's tables, as the app role.
 func TestAccounts_rowLevelSecurity(t *testing.T) {
 	e := newAccountsEnv(t)
 	admin := e.seedUser("owner", "owner-password", true)
@@ -480,6 +479,9 @@ func TestAccounts_setupAttemptsDontSpendTheLoginBudget(t *testing.T) {
 	e.expect(e.login("owner", "owner-password"), http.StatusOK, "login after setup attempts")
 }
 
+// httptestClientIP is the remote address httptest.NewRequest sets.
+const httptestClientIP = "192.0.2.1"
+
 // A source over the limit gets a 429 with Retry-After, and the first rejection of the window is
 // audited: without a user for setup links, about the signed-in user for password changes.
 func TestAccounts_accountLimiterRejectionIsAudited(t *testing.T) {
@@ -529,8 +531,7 @@ func TestAccounts_accountLimiterRejectionIsAudited(t *testing.T) {
 		if ev.ActorID != nil {
 			t.Errorf("%s: actor %d, want none", c.name, *ev.ActorID)
 		}
-		// httptest.NewRequest's remote address.
-		if ev.ClientIP != "192.0.2.1" {
+		if ev.ClientIP != httptestClientIP {
 			t.Errorf("%s: client IP %q", c.name, ev.ClientIP)
 		}
 	}

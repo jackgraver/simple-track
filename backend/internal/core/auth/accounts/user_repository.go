@@ -24,7 +24,7 @@ func CreateUser(ctx context.Context, user *models.User) error {
 		// NULL, not '': accounts without an email don't collide on the email unique index.
 		db = db.Omit("Email")
 	}
-	// In a savepoint: the request can still answer after the unique violation (B2 gotcha).
+	// In a savepoint: the request can still answer after the unique violation.
 	err := database.CreateInSavepoint(db, user)
 	if database.IsUniqueViolationOn(err, "idx_users_username_lower") {
 		return ErrUsernameTaken

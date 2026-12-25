@@ -21,7 +21,7 @@ import (
 
 // gorm Create/Save/FirstOrCreate/CreateInBatches without Omit(clause.Associations) in the same
 // chain: gorm would also write whatever nested structs the value carries (a food inside a saved
-// meal item). Sites that predate the rule; each module's C lane converts its own.
+// meal item). No exceptions today.
 var createWithAssociationsAllowed = map[string]int{}
 
 // Advisory locks taken without LockKey: C2 and C3 move them to database.XactLock.
@@ -41,7 +41,7 @@ var catalogRelations = map[string]bool{"Exercise": true, "Food": true, "MediaIte
 var ownerFieldWriteAllowed = map[string]int{
 	// database.Identity{UserID: ...}: the request identity itself, not a row's owner.
 	"internal/core/auth/auth_middleware.go": 1,
-	// C6: users, user_setup_tokens and auth_events are identity tables, not owned data. Their
+	// users, user_setup_tokens and auth_events are identity tables, not owned data. Their
 	// user_id names the account a link or event is about (often not the caller: an admin acts on
 	// someone else, a failed login has no caller), so the Owner hook can't stamp it. RLS guards
 	// them instead.
