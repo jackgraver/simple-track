@@ -66,6 +66,13 @@ Never run bare `./bin/dev` (it opens an interactive TUI). Use the background com
   sample gym/diet/tracking/media/money data. It does one check (any exercises?) and skips if
   data exists, so it runs on every start; `dev db:seed` runs it by hand. `dev db:drop-worktree` removes a worktree's DB.
 
+### Looking at prod data
+
+`./bin/dev prod:query "<sql>"` runs a read-only query on the production database (`--csv` or `-x` for
+other output; SQL can also come on stdin). It sees every user's rows but can't write, and can't read
+`users.password` or `user_setup_tokens`, so name the columns instead of `SELECT * FROM users`. Use
+this, not ssh + psql by hand. Any prod write still needs the user to review it first.
+
 ### Layout (plug-and-play)
 
 - `bin/dev`: entrypoint (`./bin/dev help`). `dev/env.sh`: slot/port/env computation.
@@ -116,7 +123,8 @@ server, which refuses to start while any are pending, and into `cmd/migrate`, wh
 - `./bin/dev migrate up | down [n] | redo | status | check`.
 - Migrations run as the schema owner; the server logs in as `simpletrack_app`, which gets DML on
   new tables and sequences through default privileges (migration 0010), so later migrations have no
-  GRANTs (`migrations/migrations_test.go`). A table the server must not write needs an explicit `REVOKE`.
+  GRANTs (`migrations/migrations_test.go`), except that a new `users` column needs
+  `GRANT SELECT (col) ON users TO simpletrack_readonly`. A table the server must not write needs an explicit `REVOKE`.
 - Never edit a migration that has been applied anywhere but your dev DB. Write a new one instead.
   In dev, `migrate redo` re-runs the latest one after you've edited it.
 - Tests for `internal/migrate` need `TEST_DATABASE_URL` (`dev test` sets it). Module tests
