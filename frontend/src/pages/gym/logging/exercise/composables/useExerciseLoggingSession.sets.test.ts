@@ -756,6 +756,36 @@ describe("moving a logged set to the other side", () => {
         expect(s.loggedSets.map((r) => [r.side, r.pair_id])).toEqual([["left", "a"], ["right", "a"]]);
         expect(s.currentSetNumber).toBe(2);
         expect(s.currentSide).toBe("left");
+        expect(timerCalls()).toEqual({ ...NO_TIMER_CALLS, cancelSwitch: [["Pulldown"]] });
+    });
+
+    it("the first of two lone sides joins the one after it", async () => {
+        serve(pulldown, [sided("a", "left", "a"), sided("b", "left", "b", 90, 6)]);
+        const s = openSession(KEY, PULLDOWN);
+        s.editSet(0);
+        s.setSide("right");
+        s.addNextSet();
+        await settle();
+
+        expect(http.apiPATCH.mock.calls).toStrictEqual([
+            ["/workout/sets/a", { ...free, weight: 100, reps: 8, side: "right", pair_id: "b" }],
+        ]);
+        expect(s.loggedSets.map((r) => [r.side, r.pair_id])).toEqual([["right", "b"], ["left", "b"]]);
+        expect(s.currentSetNumber).toBe(2);
+        expect(s.currentSide).toBe("right"); // set 2 starts on the side set 1 now starts with
+        expect(timerCalls()).toEqual({ ...NO_TIMER_CALLS, cancelSwitch: [["Pulldown"]] });
+    });
+
+    it("completing an earlier pair keeps the wait of the open last one", async () => {
+        serve(pulldown, [sided("a", "left", "a"), sided("b", "left", "b"), sided("c", "left", "c")]);
+        const s = openSession(KEY, PULLDOWN);
+        s.editSet(1);
+        s.setSide("right");
+        s.addNextSet();
+        await settle();
+        expect(s.loggedSets.map((r) => r.pair_id)).toEqual(["a", "a", "c"]);
+        expect(s.currentSide).toBe("right");
+        expect(timerCalls()).toEqual(NO_TIMER_CALLS);
     });
 
     it("a bilateral set of a unilateral exercise stays bilateral", async () => {

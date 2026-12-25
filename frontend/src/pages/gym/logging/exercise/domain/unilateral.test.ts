@@ -240,6 +240,29 @@ describe("planSideCorrection", () => {
         expect(planSideCorrection(rows, 1, "left")).toEqual(none);
     });
 
+    it("completes the open pair after a lone side when there's none before it", () => {
+        expect(planSideCorrection(leftTwice, 0, "right")).toEqual({ kind: "complete", pairId: "b" });
+        expect(pairsAfter(leftTwice, 0, "right")).toEqual([["b", "a"]]);
+    });
+
+    it("completes the open pair before it rather than the one after", () => {
+        const rows = [...leftTwice, side("left", "c", "c")];
+        expect(pairsAfter(rows, 1, "right")).toEqual([
+            ["a", "b"],
+            ["c", undefined],
+        ]);
+    });
+
+    it("leaves a lone side alone when the pair after it is full or already has the new side", () => {
+        expect(planSideCorrection([side("left", "a", "a"), ...later], 0, "right")).toEqual(none);
+        expect(planSideCorrection([side("left", "a", "a"), side("right", "b", "b")], 0, "right")).toEqual(none);
+    });
+
+    it("leaves a lone side alone when it's the only set or a bilateral one follows", () => {
+        expect(planSideCorrection([side("left", "a", "a")], 0, "right")).toEqual(none);
+        expect(planSideCorrection([side("left", "a", "a"), B(10)], 0, "right")).toEqual(none);
+    });
+
     it("swaps a full pair, whichever of its sides is edited", () => {
         expect(planSideCorrection(full, 0, "right")).toEqual({ kind: "swap", other: full[1], otherNewSide: "left" });
         expect(pairsAfter(full, 0, "right")).toEqual([["b", "a"]]);
@@ -273,6 +296,15 @@ describe("planSideCorrection", () => {
             ];
             expect(planSideCorrection(rows, 1, "right")).toEqual({ kind: "complete", pairId: "a" });
             expect(pairsAfter(rows, 1, "right")).toEqual([["a", "b"]]);
+        });
+
+        it("the first of two pairs by order with the second", () => {
+            const rows: SidedSet[] = [
+                { ...L(10), key: "a" },
+                { ...L(9), key: "b" },
+            ];
+            expect(planSideCorrection(rows, 0, "right")).toEqual({ kind: "complete", pairId: null });
+            expect(pairsAfter(rows, 0, "right")).toEqual([["b", "a"]]);
         });
     });
 });
