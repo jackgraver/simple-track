@@ -119,6 +119,26 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(rows(foodPicker(page)).nth(1)).toContainText(/^Protein Oats/);
   });
 
+  test('log meal: tags narrow the foods, strongest match first, and combine with the search', { tag: ['@diet'] }, async ({ page }) => {
+    await openLog(page);
+    const picker = foodPicker(page);
+    const settled = () => expect(picker.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+
+    await picker.getByRole('button', { name: 'High protein' }).click();
+    await expect(rows(picker).filter({ hasText: FOODS.rice.name })).toHaveCount(0);
+    await settled();
+    await expect(rows(picker).nth(0)).toContainText(FOODS.chicken.name);
+    await expect(rows(picker).nth(1)).toContainText(FOODS.yogurt.name);
+
+    await picker.getByRole('button', { name: 'High fiber' }).click();
+    await expect(rows(picker)).toHaveCount(1);
+    await expect(rows(picker).first()).toContainText(FOODS.broccoli.name);
+
+    await picker.getByRole('button', { name: 'High protein' }).click();
+    await searchIn(picker, 'banana');
+    await expect(rows(picker).filter({ hasText: 'kcal' })).toHaveCount(0);
+  });
+
   test('log meal: saved meals match a typo too', { tag: ['@diet'] }, async ({ page, api }) => {
     await api.createSavedMeal('Breakfast Burrito', [{ food_id: FOODS.egg.id, amount: 2 }]);
     await api.createSavedMeal('Chicken Rice Bowl', [{ food_id: FOODS.chicken.id, amount: 1 }]);

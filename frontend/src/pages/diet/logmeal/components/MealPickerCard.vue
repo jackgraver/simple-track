@@ -12,6 +12,7 @@ defineProps<{
     onCreate?: (name: string) => Promise<boolean>;
     displayComponent: Component;
     peekComponent?: Component;
+    tagOptions?: readonly { label: string; value: string }[];
 }>();
 </script>
 
@@ -26,6 +27,7 @@ defineProps<{
                 :on-create="onCreate"
                 :display-component="displayComponent"
                 :peek-component="peekComponent"
+                :tag-options="tagOptions"
             />
         </div>
     </Card>

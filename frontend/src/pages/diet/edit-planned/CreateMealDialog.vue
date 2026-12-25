@@ -11,6 +11,7 @@ import MacroValues from "~/pages/diet/logmeal/components/MacroValues.vue";
 import { itemMacros } from "~/pages/diet/logmeal/domain/mealCard";
 import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
 import { useEditableMeal } from "~/pages/diet/logmeal/useEditableMeal";
+import { FOOD_TAGS } from "~/pages/diet/foodTags";
 import SearchList from "~/shared/SearchList.vue";
 import { Button, EmptyState, Field, IconButton, Input, NumberField, Overlay } from "~/shared/ui";
 
@@ -80,6 +81,7 @@ async function save(addToTarget: boolean) {
                 <div class="flex h-80 min-h-0 flex-col lg:h-auto lg:flex-1">
                     <SearchList
                         route="diet/meals/food/all"
+                        :tag-options="FOOD_TAGS"
                         flush
                         :on-select="pickFoodOrComposite"
                         :on-create="createFood"

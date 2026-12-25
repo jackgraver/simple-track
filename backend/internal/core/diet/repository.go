@@ -287,12 +287,15 @@ var foodSpec = search.Spec{
 
 // FoodsSearch is the food picker: catalog foods (no quick entries) ranked for q (internal/search),
 // or with an empty query the foods the caller logged most recently first, then by name. Each row
-// carries its variant siblings and, for a text query, its score.
-func FoodsSearch(ctx context.Context, q search.Query) ([]FoodWithVariants, error) {
+// carries its variant siblings and, for a text query, its score. Tags keep only the foods matching
+// all of them, and an empty query then lists the strongest match for the first tag first.
+func FoodsSearch(ctx context.Context, q search.Query, tags ...FoodTag) ([]FoodWithVariants, error) {
 	base := database.From(ctx).Model(&Food{}).
 		Where("COALESCE(foods.quick_entry, false) = false").
 		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = foods.id", mealItemUsage(ctx, "food_id"))
-	res, err := search.Run(ctx, base, foodSpec, q)
+	spec := foodSpec
+	spec.Browse = browseByFoodTags("foods", tags, spec.Browse)
+	res, err := search.Run(ctx, whereFoodTags(base, "foods", tags), spec, q)
 	if err != nil {
 		return nil, err
 	}
@@ -334,11 +337,32 @@ var compositeSpec = search.Spec{
 	Browse: usageBrowse + "composite_foods.name ASC, composite_foods.id ASC",
 }
 
-// CompositeFoodsSearch is the caller's recipes ranked for q, or most recently logged first.
-func CompositeFoodsSearch(ctx context.Context, q search.Query) ([]CompositeFood, error) {
+// recipeMacros sums each of the caller's recipes. Like the recipe itself, it still counts
+// ingredients whose food was deleted.
+func recipeMacros(ctx context.Context) *gorm.DB {
+	return owned(ctx).Model(&CompositeFoodItem{}).
+		Joins("JOIN foods ON foods.id = composite_food_items.food_id").
+		Select(`composite_food_items.composite_food_id,
+			SUM(foods.calories * composite_food_items.amount) AS calories,
+			SUM(foods.protein * composite_food_items.amount) AS protein,
+			SUM(foods.fiber * composite_food_items.amount) AS fiber,
+			SUM(foods.carbs * composite_food_items.amount) AS carbs,
+			SUM(foods.fat * composite_food_items.amount) AS fat`).
+		Group("composite_food_items.composite_food_id")
+}
+
+// CompositeFoodsSearch is the caller's recipes ranked for q, or most recently logged first. Tags
+// work as in FoodsSearch, on the recipe's summed macros.
+func CompositeFoodsSearch(ctx context.Context, q search.Query, tags ...FoodTag) ([]CompositeFood, error) {
 	base := owned(ctx).Model(&CompositeFood{}).
 		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = composite_foods.id", mealItemUsage(ctx, "composite_food_id"))
-	res, err := search.Run(ctx, base, compositeSpec, q)
+	spec := compositeSpec
+	if len(tags) > 0 {
+		base = base.Joins("JOIN (?) AS recipe_macros ON recipe_macros.composite_food_id = composite_foods.id", recipeMacros(ctx))
+		base = whereFoodTags(base, "recipe_macros", tags)
+		spec.Browse = browseByFoodTags("recipe_macros", tags, spec.Browse)
+	}
+	res, err := search.Run(ctx, base, spec, q)
 	if err != nil {
 		return nil, err
 	}

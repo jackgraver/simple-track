@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FOOD_TAGS } from "~/pages/diet/foodTags";
 import MealPickerCard from "./components/MealPickerCard.vue";
 import LogMealGroupBlock from "./LogMealGroupBlock.vue";
 import LogMealItemRow from "./LogMealItemRow.vue";
@@ -405,6 +406,7 @@ const primaryAction = computed(() => {
             <MealPickerCard
                 title="Add foods"
                 route="diet/meals/food/all"
+                :tag-options="FOOD_TAGS"
                 :on-select="pickFoodOrComposite"
                 :on-create="createFood"
                 :display-component="FoodDisplay"

@@ -788,6 +788,51 @@ func TestFoodPicker_rankedSearch(t *testing.T) {
 	}
 }
 
+func TestFoodPicker_tags(t *testing.T) {
+	h, api := dietAPI(t)
+	macros := func(cal, protein, fiber, carbs, fat float64) map[string]any {
+		return map[string]any{"calories": cal, "protein": protein, "fiber": fiber, "carbs": carbs, "fat": fat}
+	}
+	chicken := food(t, api, h.Alice, "Chicken", macros(165, 31, 0, 0, 3.6))
+	food(t, api, h.Alice, "Egg", macros(72, 6.3, 0, 0.4, 4.8))
+	rice := food(t, api, h.Alice, "Rice", macros(130, 2.7, 0.4, 28, 0.3))
+	food(t, api, h.Alice, "Broccoli", macros(34, 2.8, 2.6, 7, 0.4))
+	food(t, api, h.Alice, "Water", macros(0, 0, 0, 0, 0))
+	recipe := func(u twousers.User, name string, items ...map[string]any) {
+		do(t, api, u, http.MethodPost, "/diet/meals/composite-food/new", map[string]any{"name": name, "items": items}, http.StatusCreated)
+	}
+	recipe(h.Alice, "Chicken and rice", map[string]any{"food_id": chicken, "amount": 1}, map[string]any{"food_id": rice, "amount": 2})
+	recipe(h.Alice, "Rice bowl", map[string]any{"food_id": rice, "amount": 3})
+	recipe(h.Bob, "Bob's chicken", map[string]any{"food_id": chicken, "amount": 2})
+
+	for _, tc := range []struct{ query, foods, recipes string }{
+		{"tags=high-protein", "Chicken,Egg,Broccoli", "Chicken and rice"},
+		{"tags=high-fiber", "Broccoli", ""},
+		{"tags=high-carb", "Rice,Broccoli", "Rice bowl,Chicken and rice"},
+		{"tags=low-carb", "Chicken,Water,Egg", ""},
+		{"tags=high-protein,low-carb", "Chicken,Egg", ""},
+		{"tags=high-protein&q=chicken", "Chicken", "Chicken and rice"},
+		{"tags=high-fiber&q=chicken", "", ""},
+	} {
+		var out struct {
+			Foods   []struct{ Name string } `json:"foods"`
+			Recipes []struct{ Name string } `json:"composite_foods"`
+		}
+		do(t, api, h.Alice, http.MethodGet, "/diet/meals/food/all?"+tc.query, nil, http.StatusOK).JSON(t, &out)
+		names := func(rows []struct{ Name string }) string {
+			list := make([]string, len(rows))
+			for i, r := range rows {
+				list[i] = r.Name
+			}
+			return strings.Join(list, ",")
+		}
+		if foods, recipes := names(out.Foods), names(out.Recipes); foods != tc.foods || recipes != tc.recipes {
+			t.Errorf("%s: foods %q recipes %q, want %q and %q", tc.query, foods, recipes, tc.foods, tc.recipes)
+		}
+	}
+	do(t, api, h.Alice, http.MethodGet, "/diet/meals/food/all?tags=tasty", nil, http.StatusBadRequest)
+}
+
 // GET /diet/logs/days returns, per offset and in order, what GET /diet/logs/today returns for it,
 // creating missing days the same way, and only the caller's days.
 func TestDiet_daysMatchToday(t *testing.T) {

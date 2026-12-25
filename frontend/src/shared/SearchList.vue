@@ -6,7 +6,7 @@ import { useRouteSearch } from "~/api/search/queries";
 import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { usePickedFlash } from "~/composables/usePickedFlash";
 import { useListNavigation } from "~/composables/useListNavigation";
-import { EmptyState, ErrorState, IconButton, Input, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
+import { EmptyState, ErrorState, FilterChips, IconButton, Input, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
 
 const props = defineProps<{
     route: string;
@@ -23,9 +23,12 @@ const props = defineProps<{
     initialSearch?: string;
     /** No side padding: the search box and row highlights span the full width; row text keeps its inset. */
     flush?: boolean;
+    /** Filter chips under the search box; the picked values go to the route as `tags`. */
+    tagOptions?: readonly { label: string; value: string }[];
 }>();
 
 const search = ref(props.initialSearch ?? "");
+const tags = ref<string[]>([]);
 const searchInput = ref<{ $el: HTMLElement } | null>(null);
 const hasAutoFocused = ref(false);
 const itemsContainer = ref<HTMLElement | null>(null);
@@ -50,6 +53,7 @@ const { data, isPending, isError, error, refetch, isSlow, isSearching, q } = use
     requestPath,
     search,
     () => !!props.route,
+    tags,
 );
 
 type Row = { id?: number; ID?: number; name?: string; score?: number; entry_kind?: string };
@@ -183,6 +187,7 @@ watch(isPending, (pending) => {
             @focusin="isFocused = true"
             @focusout="isFocused = false"
         />
+        <FilterChips v-if="tagOptions" v-model="tags" label="Filters" :options="tagOptions" />
         <div ref="itemsContainer" class="min-h-0 overflow-auto max-lg:max-h-[min(45dvh,20rem)] lg:flex-1">
             <ErrorState v-if="isError" :error="error" title="Couldn't load the list" compact @retry="refetch()" />
             <SkeletonList v-else-if="isPending && showSkeleton" :rows="4" :leading="false" />
@@ -236,7 +241,8 @@ watch(isPending, (pending) => {
                 </ListRow>
             </List>
             <template v-if="!isPending && !isError && !isSearching && !list.length">
-                <EmptyState v-if="!q" title="Nothing here yet" />
+                <EmptyState v-if="tags.length && !(q && onCreate)" title="Nothing matches these filters" />
+                <EmptyState v-else-if="!q" title="Nothing here yet" />
                 <EmptyState v-else-if="!onCreate" :title="`${search} does not exist`" />
             </template>
         </div>
