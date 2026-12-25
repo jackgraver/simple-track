@@ -17,7 +17,6 @@ const props = defineProps<{
     showProgress?: boolean;
     selected?: boolean;
     lifted?: boolean;
-    /** Show the actions slot only on hover or focus (a pointer is there to drag anyway). */
     actionsOnHover?: boolean;
 }>();
 

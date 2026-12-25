@@ -11,10 +11,8 @@ const props = withDefaults(
         to?: RouteLocationRaw;
         aspect?: "poster" | "square";
         selected?: boolean;
-        /** Being dragged: the cover casts a shadow. */
         lifted?: boolean;
         actionsAt?: "top" | "bottom";
-        /** Show the actions slot only on hover or focus. */
         actionsOnHover?: boolean;
     }>(),
     { aspect: "poster", actionsAt: "top" },
@@ -47,7 +45,7 @@ const aspectClass = computed(() => ({ poster: "aspect-[2/3]", square: "aspect-sq
             </div>
         </component>
         <div v-if="$slots.footer" class="mt-2"><slot name="footer" /></div>
-        <!-- Siblings of the link, not inside it: no buttons inside a link. -->
+        <!-- Outside the link: no buttons inside a link. -->
         <div
             v-if="$slots.actions"
             class="pointer-events-none absolute inset-x-0 top-0 flex justify-end p-1.5"
