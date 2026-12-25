@@ -20,11 +20,33 @@ export interface WorkoutPlan {
     day_of_week: number | null; // 0=Sunday, 1=Monday, ..., 6=Saturday, null=unassigned
     assigned_days?: number[];
     assigned_at?: Record<number, string>;
+    /** Older cached rows may lack these; treat missing as plain weekly. */
+    schedule_kind?: ScheduleKind;
+    schedule_every?: number;
+    schedule_anchor?: string | null;
     blocks?: PlanBlock[];
     exercises: Exercise[];
 }
 
 export type BlockType = "mobility" | "lifts" | "cardio";
+
+/**
+ * How often a routine comes round. weekly: on its weekdays every `every` weeks, counted from the week
+ * holding `anchor`. every_n_days: every `every` days from `anchor`, weekdays ignored. monthly: the
+ * `every`-th (1-5) of its weekdays in each month.
+ */
+export type ScheduleKind = "weekly" | "every_n_days" | "monthly";
+
+export interface PlanSchedule {
+    kind: ScheduleKind;
+    every: number;
+    anchor: string | null;
+}
+
+/** `GET /workout/schedule`: YYYY-MM-DD to the ids of the active program's routines due that day, in order. */
+export interface ScheduleRange {
+    days: Record<string, number[]>;
+}
 
 export interface PlanBlock {
     id: number;

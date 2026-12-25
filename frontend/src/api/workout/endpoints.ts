@@ -15,8 +15,10 @@ import type {
     LogSetResponse,
     PlanBlock,
     PlanBlockConfig,
+    PlanSchedule,
     ProgressionEntry,
     SavedLogBlock,
+    ScheduleRange,
     UpdateSetResponse,
     WorkoutActivityOpts,
     WorkoutActivityResponse,
@@ -52,6 +54,14 @@ export async function createWorkoutPlan(
         name,
         ...(dayOfWeek === null ? {} : { day_of_week: dayOfWeek }),
     });
+}
+
+export async function setPlanSchedule(planId: number, schedule: PlanSchedule): Promise<{ plan: WorkoutPlan }> {
+    return apiPUT<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/schedule`, schedule);
+}
+
+export async function getSchedule(from: string, to: string): Promise<ScheduleRange> {
+    return apiGET<ScheduleRange>("/workout/schedule", { params: { from, to } });
 }
 
 export async function getWorkoutPlans(): Promise<{ plans: WorkoutPlan[] }> {

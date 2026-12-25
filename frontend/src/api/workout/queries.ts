@@ -39,6 +39,12 @@ export const workoutQueries = {
             queryFn: () => endpoints.getWorkoutTiming(o),
             staleTime: STALE_COLD,
         }),
+    schedule: (from: string, to: string) =>
+        queryOptions({
+            queryKey: workoutKeys.schedule(from, to),
+            queryFn: () => endpoints.getSchedule(from, to),
+            staleTime: STALE_COLD,
+        }),
     programs: () =>
         queryOptions({
             queryKey: workoutKeys.programs,
@@ -89,6 +95,16 @@ export function useExerciseProgression(id: MaybeRefOrGetter<number>) {
         queryFn: () => endpoints.getExerciseProgression(toValue(id)),
         enabled: computed(() => Number.isFinite(toValue(id))),
     });
+}
+
+/** The active program's routines due on each day from..to (YYYY-MM-DD, at most 62 days). */
+export function useWorkoutSchedule(range: MaybeRefOrGetter<{ from: string; to: string } | null>) {
+    return useQuery(
+        computed(() => {
+            const r = toValue(range);
+            return { ...workoutQueries.schedule(r?.from ?? "", r?.to ?? ""), enabled: r !== null };
+        }),
+    );
 }
 
 export function useWorkoutPrograms() {
