@@ -1,25 +1,30 @@
 #!/usr/bin/env bash
-#MISE description="Remove containers/volumes/networks of simple-track-wt<N> slots whose last worktree is gone (--dry-run to list)"
+#MISE description="Drop dev databases of deleted worktrees and leftovers of the old per-slot Postgres containers (--dry-run to list)"
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-state="${XDG_STATE_HOME:-$HOME/.local/state}/simple-track-dev"
-# A slot's data is live while the worktree that last used it (slot-owner-N) still exists.
-live=" "
-for f in "$state"/slot-owner-*; do
-  [[ -f "$f" ]] || continue
-  p="$(cat "$f")"
-  [[ -d "$p" ]] && live+="${f##*slot-owner-} "
-done
-orphans=$(
-  { docker ps -a --format '{{.Label "com.docker.compose.project"}}'
-    docker volume ls --format '{{.Label "com.docker.compose.project"}}'; } |
+./dev/postgres prune "$@"
+
+# Checkouts from before the shared Postgres have a compose project per slot (simple-track-wt<N>),
+# last used by the path in slot-owner-<N>. It is still needed while that checkout has the old setup
+# (dev/purge-slot) or a container is running. The main checkout's old volume
+# (simple-track_postgres_data_dev) is never touched.
+label=com.docker.compose.project
+slots=$(
+  { docker ps -a --format "{{.Label \"$label\"}}"
+    docker volume ls --format "{{.Label \"$label\"}}"
+    docker network ls --format "{{.Label \"$label\"}}"; } |
     sed -n 's/^simple-track-wt\([0-9][0-9]*\)$/\1/p' | sort -un
 )
-found=0
-for n in $orphans; do
-  [[ "$live" == *" $n "* ]] && continue
-  found=1
-  if [[ "${1:-}" == --dry-run ]]; then echo "would remove slot $n (simple-track-wt$n)"
-  else "$ROOT/dev/purge-slot" "$n"; fi
+for n in $slots; do
+  owner="$(cat "${DEV_STATE:?run via dev db:gc}/slot-owner-$n" 2>/dev/null || true)"
+  [[ -n "$owner" && -e "$owner/dev/purge-slot" ]] && continue
+  filter="label=$label=simple-track-wt$n"
+  [[ -z "$(docker ps -q --filter "$filter")" ]] || continue
+  if [[ "${1:-}" == --dry-run ]]; then
+    echo "would remove simple-track-wt$n (old per-slot Postgres)"
+    continue
+  fi
+  docker ps -aq --filter "$filter" | xargs -r docker rm -f -v >/dev/null
+  docker volume ls -q --filter "$filter" | xargs -r docker volume rm >/dev/null
+  docker network ls -q --filter "$filter" | xargs -r docker network rm >/dev/null
+  echo "removed simple-track-wt$n (old per-slot Postgres)"
 done
-[[ $found == 1 ]] || echo "dev: nothing to clean"

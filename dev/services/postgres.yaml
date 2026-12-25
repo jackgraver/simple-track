@@ -1,17 +1,17 @@
-# Dev database (docker compose service `postgres-dev`, localhost:5432).
+# Dev database: this checkout's database on the Postgres shared by every checkout (dev/postgres).
 version: "0.5"
 processes:
   postgres:
-    command: docker compose up postgres-dev
-    shutdown:
-      # down (not stop) also removes the project network, whose subnet would otherwise stay
-      # allocated; the data volume is kept.
-      command: docker compose down
+    # Follows the shared server's log; stopping it leaves the server up for the other checkouts.
+    command: ./dev/postgres serve
     readiness_probe:
       exec:
-        command: docker compose exec -T postgres-dev pg_isready -U postgres -d simpletracker_dev
+        command: ./dev/postgres ready
       initial_delay_seconds: 1
       period_seconds: 2
       failure_threshold: 30
     availability:
-      restart: on_failure
+      # `docker logs -f` exits 0 when the server goes away, so on_failure wouldn't bring it back.
+      restart: always
+      backoff_seconds: 2
+      max_restarts: 5
