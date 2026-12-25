@@ -1,4 +1,4 @@
-package auth
+package accounts
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/features"
@@ -14,7 +15,6 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// UserSummary is a row of the admin's user list.
 type UserSummary struct {
 	ID            uint       `json:"id"`
 	Username      string     `json:"username"`
@@ -70,12 +70,12 @@ func bumpUser(ctx context.Context, id uint, fields map[string]any) (models.User,
 	if res.RowsAffected == 0 {
 		return models.User{}, gorm.ErrRecordNotFound
 	}
-	return FindUserByID(ctx, id)
+	return auth.FindUserByID(ctx, id)
 }
 
 // SetFeatureOverride sets the user's override for key (on or off), or removes it (nil) so the
 // default applies. One key at a time, in SQL, so concurrent changes to other keys aren't lost.
-// Sessions are untouched: AuthMiddleware reads the row on every request.
+// Sessions are untouched: auth.AuthMiddleware reads the row on every request.
 func SetFeatureOverride(ctx context.Context, id uint, key features.Key, on *bool) (models.User, error) {
 	expr := gorm.Expr("feature_overrides - ?::text", string(key))
 	if on != nil {
@@ -89,7 +89,7 @@ func SetFeatureOverride(ctx context.Context, id uint, key features.Key, on *bool
 	if res.RowsAffected == 0 {
 		return models.User{}, gorm.ErrRecordNotFound
 	}
-	return FindUserByID(ctx, id)
+	return auth.FindUserByID(ctx, id)
 }
 
 // ReplaceSetupToken revokes the user's unused links and stores a new one. Admin identity.
@@ -143,13 +143,6 @@ func MarkSetupTokenUsed(ctx context.Context, id uint, now time.Time) (bool, erro
 		Where("id = ? AND used_at IS NULL AND revoked_at IS NULL", id).
 		Update("used_at", now)
 	return res.RowsAffected == 1, res.Error
-}
-
-// InsertEvent appends to auth_events. Plain INSERT without RETURNING: under RLS anyone may
-// insert but only the admin may read, and RETURNING would need the read policy to pass.
-func InsertEvent(db *gorm.DB, ev models.AuthEvent) error {
-	return db.Exec(`INSERT INTO auth_events (created_at, event, user_id, actor_id, client_ip, detail) VALUES (?, ?, ?, ?, ?, ?)`,
-		ev.CreatedAt, ev.Event, ev.UserID, ev.ActorID, ev.ClientIP, ev.Detail).Error
 }
 
 // EventRow is an auth_events row with usernames, for the admin view.

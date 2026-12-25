@@ -71,22 +71,6 @@ func decorateAll(ctx context.Context, exercises []models.Exercise) error {
 	return DecorateExercises(ctx, ptrs...)
 }
 
-func FindAllExercises(ctx context.Context, excludeIDs []uint) ([]models.Exercise, error) {
-	var exercises []models.Exercise
-	query := database.From(ctx).Model(&models.Exercise{})
-	if len(excludeIDs) > 0 {
-		query = query.Where("id NOT IN ?", excludeIDs)
-	}
-	err := query.Find(&exercises).Error
-	if err != nil {
-		return []models.Exercise{}, err
-	}
-	if err := decorateAll(ctx, exercises); err != nil {
-		return []models.Exercise{}, err
-	}
-	return exercises, nil
-}
-
 // exerciseSpec: exercise names, boosted (and, with no query, ordered) by the caller's own use:
 // the ex_usage join that ListExercises adds.
 var exerciseSpec = search.Spec{
@@ -183,12 +167,9 @@ func loadEditable(ctx context.Context, tx *gorm.DB, id uint) (models.Exercise, e
 	return exercise, nil
 }
 
-func UpdateExercise(ctx context.Context, id uint, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
-	return UpdateExerciseWithUnilateral(ctx, id, name, repRollover, cues, nil, loadTypes...)
-}
-
-// UpdateExerciseWithUnilateral is UpdateExercise that can also turn one-side-at-a-time logging on
-// or off (nil keeps it), in the same single write. Only the creator or the admin may edit.
+// UpdateExerciseWithUnilateral edits a shared exercise in a single write. unilateral turns
+// one-side-at-a-time logging on or off (nil keeps it); logged sets keep their sides. Only the
+// creator or the admin may edit.
 func UpdateExerciseWithUnilateral(ctx context.Context, id uint, name string, repRollover uint, cues string, unilateral *bool, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
 	db := database.From(ctx).WithContext(ctx)
 	exercise, err := loadEditable(ctx, db, id)

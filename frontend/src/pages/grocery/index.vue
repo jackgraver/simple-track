@@ -8,9 +8,8 @@ import {
     useCreateGroceryItem,
     useMoveGroceryItemToBottom,
 } from "~/api/tracking/mutations";
-import { newClientId } from "~/api/ids";
+import { isTempId, newClientId } from "~/api/ids";
 import type { GroceryItem } from "~/api/tracking/types";
-import { isTempGroceryId } from "~/api/tracking/cache/grocery";
 import { ClipboardList } from "lucide-vue-next";
 import { Button, ErrorState, Input, Page, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import GroceryRow from "./GroceryRow.vue";
@@ -287,7 +286,7 @@ function onInputKeydown(event: KeyboardEvent) {
                     kind="item"
                     :checked="isChecked(item)"
                     :label="`Complete ${item.name}`"
-                    :pending="isTempGroceryId(item.ID)"
+                    :pending="isTempId(item.ID)"
                     :added-by="addedBy(item)"
                     @check="onItemCheck(item, $event)"
                 >

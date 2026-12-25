@@ -25,7 +25,7 @@ type SetupToken struct {
 func (SetupToken) TableName() string { return "user_setup_tokens" }
 
 // AuthEvent is one row of the append-only audit log (written with raw INSERTs, see
-// authrepo.InsertEvent; the gorm model is for reads and SQLite module tests).
+// auth.InsertEvent; the gorm model is for reads and SQLite module tests).
 type AuthEvent struct {
 	ID        uint      `gorm:"primaryKey"`
 	CreatedAt time.Time `gorm:"not null"`
