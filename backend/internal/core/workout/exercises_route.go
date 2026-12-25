@@ -262,6 +262,7 @@ type CreateExerciseRequest struct {
 	RepRollover uint                    `json:"rep_rollover"`
 	Cues        string                  `json:"cues"`
 	LoadType    models.ExerciseLoadType `json:"load_type"`
+	Unilateral  bool                    `json:"unilateral"`
 }
 
 func createExercise(c *gin.Context) {
@@ -279,7 +280,7 @@ func createExercise(c *gin.Context) {
 		request.RepRollover = 10
 	}
 
-	exercise, err := CreateExercise(c.Request.Context(), request.Name, request.RepRollover, request.Cues, request.LoadType)
+	exercise, err := CreateExerciseWithUnilateral(c.Request.Context(), request.Name, request.RepRollover, request.Cues, request.Unilateral, request.LoadType)
 	if err != nil {
 		apierr.Respond(c, err)
 		return

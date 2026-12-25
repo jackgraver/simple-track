@@ -267,7 +267,7 @@ export type ExerciseInput = {
     rep_rollover: number;
     cues: string;
     load_type?: ExerciseLoadType;
-    /** Update only: omitted keeps the current value. */
+    /** Omitted: false on create, the current value on update. */
     unilateral?: boolean;
 };
 
