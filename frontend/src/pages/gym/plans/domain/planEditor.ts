@@ -5,5 +5,5 @@ import type { Now } from "./frequency";
  *  props and listeners on the component's root element. */
 export type PlanEditorProps = { plan: WorkoutPlan; block: PlanBlock; now: Now; readonly: boolean };
 
-/** `save` carries the block's own fields; the page sends them and shows the save state in the heading. */
+/** The page sends `config` and shows the save state in the block heading. */
 export type PlanEditorEmits = { save: [config: PlanBlockConfig] };

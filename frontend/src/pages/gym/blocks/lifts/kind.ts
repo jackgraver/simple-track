@@ -9,7 +9,7 @@ export const liftsKind: BlockKind = {
 
     planSummary: (b) => plural(b.exercises?.length ?? 0, "exercise"),
     planFacts: () => [],
-    recreate: (b) => {
+    recreateFields: (b) => {
         const exercises = b.exercises ?? [];
         return {
             exercise_ids: exercises.map((e) => e.ID),
@@ -19,7 +19,7 @@ export const liftsKind: BlockKind = {
         };
     },
 
-    logName: () => liftsKind.label,
+    defaultLogName: () => liftsKind.label,
     logDetail: (b) => {
         const groups = b.exercises ?? [];
         if (!groups.length) return "No exercises yet";
@@ -35,7 +35,7 @@ export const liftsKind: BlockKind = {
         const rows = liftRows(b);
         return rows.some((l) => l.logged) && rows.every((l) => l.logged || l.skipped);
     },
-    unfinished: (b) => liftRows(b).filter((l) => !l.logged && !l.skipped),
+    unfinishedLifts: (b) => liftRows(b).filter((l) => !l.logged && !l.skipped),
     hasBreakdown: (b) => !!b.exercises?.length,
     opensByDefault: true,
 };

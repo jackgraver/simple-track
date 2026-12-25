@@ -9,21 +9,16 @@ export type BlockKind = {
     label: string;
     icon: Component;
 
-    /** What a plan block holds: "3 exercises", "Bike, 15 min". */
     planSummary: (b: PlanBlock) => string;
     /** Extra facts for a routine's card, beyond its exercise count. */
     planFacts: (b: PlanBlock) => string[];
-    /** This type's own fields for creating the block again after a delete. */
-    recreate: (b: PlanBlock) => Partial<CreatePlanBlockBody>;
+    recreateFields: (b: PlanBlock) => Partial<CreatePlanBlockBody>;
 
-    /** The name of an unlabelled log block. */
-    logName: (b: LogBlock) => string;
+    defaultLogName: (b: LogBlock) => string;
     logDetail: (b: LogBlock) => string | null;
     started: (b: LogBlock) => boolean;
     workDone: (b: LogBlock) => boolean;
-    /** Exercises to mark skipped when the workout is finished with this block under way. */
-    unfinished: (b: LogBlock) => UnfinishedLift[];
-    /** Whether the /gym card has rows to show under the block. */
+    unfinishedLifts: (b: LogBlock) => UnfinishedLift[];
     hasBreakdown: (b: LogBlock) => boolean;
     /** Opened on the /gym card when nothing is up next. */
     opensByDefault: boolean;

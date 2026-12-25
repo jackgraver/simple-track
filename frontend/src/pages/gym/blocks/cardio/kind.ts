@@ -17,16 +17,16 @@ export const cardioKind: BlockKind = {
         if (!type) return [];
         return [b.cardio_minutes ? `${type} ${b.cardio_minutes} min` : type];
     },
-    recreate: (b) => ({ cardio_type: b.cardio_type ?? "", cardio_minutes: b.cardio_minutes ?? 0 }),
+    recreateFields: (b) => ({ cardio_type: b.cardio_type ?? "", cardio_minutes: b.cardio_minutes ?? 0 }),
 
-    logName: (b) => b.cardio?.type || b.planned_cardio?.type || cardioKind.label,
+    defaultLogName: (b) => b.cardio?.type || b.planned_cardio?.type || cardioKind.label,
     logDetail: (b) => {
         if (isLogged(b)) return `${b.cardio?.minutes} min`;
         return b.planned_cardio?.minutes ? `${b.planned_cardio.minutes} min planned` : null;
     },
     started: isLogged,
     workDone: isLogged,
-    unfinished: () => [],
+    unfinishedLifts: () => [],
     hasBreakdown: () => false,
     opensByDefault: false,
 };

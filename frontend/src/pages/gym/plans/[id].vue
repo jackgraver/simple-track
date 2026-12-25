@@ -213,7 +213,7 @@ const removeBlock = (block: PlanBlock) => {
     if (!p) return;
     const position = blocks.value.findIndex((b) => b.id === block.id);
     const recreate: CreateBlockVars = {
-        ...BLOCK_KINDS[block.type].recreate(block),
+        ...BLOCK_KINDS[block.type].recreateFields(block),
         planId: p.ID,
         type: block.type,
         label: block.label,

@@ -15,9 +15,9 @@ export const mobilityKind: BlockKind = {
 
     planSummary: (b) => plural(b.mobility_items?.length ?? 0, "move"),
     planFacts: () => [],
-    recreate: (b) => ({ mobility_items: b.mobility_items ?? [] }),
+    recreateFields: (b) => ({ mobility_items: b.mobility_items ?? [] }),
 
-    logName: () => mobilityKind.label,
+    defaultLogName: () => mobilityKind.label,
     logDetail: (b) => {
         const { checked, total } = progress(b);
         if (!total) return "No items";
@@ -29,7 +29,7 @@ export const mobilityKind: BlockKind = {
         const { checked, total } = progress(b);
         return total > 0 && checked === total;
     },
-    unfinished: () => [],
+    unfinishedLifts: () => [],
     hasBreakdown: (b) => !!b.mobility_items?.length,
     opensByDefault: false,
 };

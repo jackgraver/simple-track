@@ -11,7 +11,7 @@ export type BlockStep = {
     detail: string | null;
 };
 
-export const blockName = (b: LogBlock): string => b.label.trim() || BLOCK_KINDS[b.type].logName(b);
+export const blockName = (b: LogBlock): string => b.label.trim() || BLOCK_KINDS[b.type].defaultLogName(b);
 
 export const blockDetail = (b: LogBlock): string | null => BLOCK_KINDS[b.type].logDetail(b);
 
@@ -33,7 +33,7 @@ function settleOf(b: LogBlock): { settle: BlockSettle; skipped: SkippedItem[] } 
     const name = blockName(b);
     const asBlock: SkippedItem = { key: `block-${b.id}`, name, kind: name === kind.label ? "" : kind.label };
     if (!blockStarted(b)) return { settle: { blockId: b.id, skipped: true }, skipped: [asBlock] };
-    const left = kind.unfinished(b);
+    const left = kind.unfinishedLifts(b);
     if (!left.length) return { settle: { blockId: b.id, done: true }, skipped: [] };
     return {
         settle: { blockId: b.id, done: true, skipExerciseIds: [...(b.skipped_exercise_ids ?? []), ...left.map((l) => l.exerciseId)] },
