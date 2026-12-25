@@ -1,4 +1,4 @@
-package auth
+package accounts
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/env"
 	"be-simpletracker/internal/features"
@@ -84,7 +85,7 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required,max=256"`
 }
 
-func login(c *gin.Context, service *AuthService, cookie CookieConfig, protection *LoginProtection) {
+func login(c *gin.Context, service *AuthService, cookie CookieConfig, protection *auth.LoginProtection) {
 	setAuthResponseHeaders(c)
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16*1024)
 	var req LoginRequest
@@ -97,7 +98,7 @@ func login(c *gin.Context, service *AuthService, cookie CookieConfig, protection
 	// Whether the username exists is only looked up when something is logged, and only the
 	// existing names are logged verbatim.
 	logAttempt := func(outcome string) {
-		_, err := FindUserByUsername(c.Request.Context(), req.Username)
+		_, err := auth.FindUserByUsername(c.Request.Context(), req.Username)
 		protection.LogAttempt(c.Request.Context(), outcome, clientIP, req.Username, err == nil)
 	}
 	decision := protection.Allow(clientIP, req.Username)
@@ -108,16 +109,13 @@ func login(c *gin.Context, service *AuthService, cookie CookieConfig, protection
 				outcome = "credential_spray_blocked"
 			}
 			logAttempt(outcome)
-			RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: decision.Reason})
+			auth.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: decision.Reason})
 		}
 		respondLoginRateLimited(c, decision.RetryAfter)
 		return
 	}
 
-	protection.Wait(c.Request.Context(), decision.Delay)
-	if c.Request.Context().Err() != nil {
-		// The client went away during the backoff: don't check the password or log a failure.
-		c.Abort()
+	if !waitBackoff(c, protection, decision) {
 		return
 	}
 	result, err := service.Login(c.Request.Context(), LoginInput{
@@ -149,7 +147,7 @@ func login(c *gin.Context, service *AuthService, cookie CookieConfig, protection
 		return
 	}
 
-	if err := RecordEvent(c.Request.Context(), models.AuthEvent{Event: models.EventLoginOK, UserID: &result.User.ID, ClientIP: clientIP}); err != nil {
+	if err := auth.RecordEvent(c.Request.Context(), models.AuthEvent{Event: models.EventLoginOK, UserID: &result.User.ID, ClientIP: clientIP}); err != nil {
 		logx.From(c).Error("login audit failed", "event", "auth.login_audit_failed", "err", err)
 	}
 	logx.EventFrom(c).Step("login.ok")
@@ -171,10 +169,9 @@ func recordLoginFailure(c *gin.Context, clientIP string, err error) {
 			ev.UserID = &id
 		}
 	}
-	RecordRejection(c.Request.Context(), ev)
+	auth.RecordRejection(c.Request.Context(), ev)
 }
 
-// GetCurrentUser answers /auth/me for userID (resolved by AuthMiddleware).
 func getCurrentUser(c *gin.Context, service *AuthService, userID uint) {
 	setAuthResponseHeaders(c)
 	user, err := service.CurrentUser(c.Request.Context(), userID)
