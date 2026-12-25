@@ -165,6 +165,40 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await expectReps(page, 12); // falls back to set 1
   });
 
+  test('draft: weight and reps changed by hand survive a cancelled edit and a reload, and are what gets logged', async ({ page, api, db }) => {
+    for (let i = 0; i < 4; i++) await api.logSet({ exerciseId: SQUAT, reps: 5, weight: 100, date: LAST_WEEK });
+    await api.logSet({ exerciseId: SQUAT, reps: 10, weight: 100, date: TODAY });
+    await api.logSet({ exerciseId: SQUAT, reps: 8, weight: 100, date: TODAY });
+    await open(page);
+    const weight = (lbs: number) => page.getByRole('button', { name: `Weight ${lbs} pounds. Change weight and setup` });
+    await weight(100).click();
+    const sheet = page.getByRole('dialog', { name: 'Weight & setup · Back Squat' });
+    await sheet.getByRole('button', { name: 'Add a 5 lb plate each side' }).click();
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    await expect(weight(110)).toBeVisible();
+    await setReps(page, 4);
+
+    await setRow(page, 1).click();
+    await expect(saveButton(page, 1)).toBeVisible();
+    await expect(weight(100)).toBeVisible();
+    await expectReps(page, 10);
+    await setReps(page, 15); // never saved
+    await setRow(page, 1).click(); // tapping the set again cancels
+    await expect(logButton(page, 3)).toBeVisible();
+    await expect(weight(110)).toBeVisible();
+    await expectReps(page, 4);
+
+    await page.reload();
+    await expect(logButton(page, 3)).toBeVisible();
+    await expect(weight(110)).toBeVisible();
+    await expectReps(page, 4);
+    const saved = waitForApi(page, SETS);
+    await logButton(page, 3).click();
+    await saved;
+    const { rows } = await db.query(`SELECT weight::float8 AS weight, reps::int AS reps FROM logged_sets ORDER BY id OFFSET 4`);
+    expect(rows).toEqual([{ weight: 100, reps: 10 }, { weight: 100, reps: 8 }, { weight: 110, reps: 4 }]);
+  });
+
   test('mobile: on a short phone the Log button is pinned inside the viewport', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'sticky bar is a phone layout');
     await page.setViewportSize({ width: 390, height: 480 });

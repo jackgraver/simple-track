@@ -13,9 +13,11 @@ component catalogue and also run as browser tests with axe.
 
 ## Data layer (`src/api/`)
 
-Each domain (`account`, `diet`, `media`, `money`, `tracking`, `workout`, `search`) uses the same file names:
+Each domain (`account`, `diet`, `media`, `money`, `progress`, `restaurants`, `search`, `sharing`, `tracking`, `workout`) uses the same file names:
 `types.ts` (wire types), `endpoints.ts` (plain fetchers, the only domain file that imports
 `~/api/client`), `keys.ts` (query and mutation keys), `queries.ts` (`queryOptions` + read hooks),
 `mutations.ts` or `mutations/` (write hooks) and `cache.ts` or `cache/` (pure cache patches, tested).
+Optimistic patches to a flat list of rows use the shared `listCache.ts` (add, remove, replace, restore, patch,
+reorder); a domain's `cache` is only for its own rules and nested documents.
 Pages use the hooks, never `endpoints` or `client`; only `client.ts` and `httpError.ts` import axios
 (inspect errors with `httpStatus` / `getApiErrorMessage`). ESLint enforces these imports. No `index.ts` barrels.

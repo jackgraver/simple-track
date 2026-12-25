@@ -1,4 +1,4 @@
-package auth
+package accounts
 
 import (
 	"bytes"
@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 
@@ -18,7 +19,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func setupLoginRouteTest(t *testing.T, config LoginProtectionConfig) (*gin.Engine, *bytes.Buffer) {
+func setupLoginRouteTest(t *testing.T, config auth.LoginProtectionConfig) (*gin.Engine, *bytes.Buffer) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -40,7 +41,7 @@ func setupLoginRouteTest(t *testing.T, config LoginProtectionConfig) (*gin.Engin
 
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	protection := NewLoginProtection(config, logger)
+	protection := auth.NewLoginProtection(config, logger)
 	cookie := CookieConfig{
 		Name:     "auth_token",
 		MaxAge:   3600,
@@ -65,7 +66,7 @@ func performLogin(router *gin.Engine, username, password string) *httptest.Respo
 }
 
 func TestLoginKeepsTokenOutOfResponseAndLogsSuccess(t *testing.T) {
-	router, logs := setupLoginRouteTest(t, LoginProtectionConfig{
+	router, logs := setupLoginRouteTest(t, auth.LoginProtectionConfig{
 		Window:         time.Minute,
 		MaxPerIP:       10,
 		MaxPerUsername: 10,
@@ -89,7 +90,7 @@ func TestLoginKeepsTokenOutOfResponseAndLogsSuccess(t *testing.T) {
 }
 
 func TestLoginRateLimitLogsFailureAndReturnsRetryAfter(t *testing.T) {
-	router, logs := setupLoginRouteTest(t, LoginProtectionConfig{
+	router, logs := setupLoginRouteTest(t, auth.LoginProtectionConfig{
 		Window:         time.Minute,
 		MaxPerIP:       10,
 		MaxPerUsername: 1,
@@ -114,7 +115,7 @@ func TestLoginRateLimitLogsFailureAndReturnsRetryAfter(t *testing.T) {
 }
 
 func TestLoginDoesNotLogUnknownUsernames(t *testing.T) {
-	router, logs := setupLoginRouteTest(t, LoginProtectionConfig{Window: time.Minute, MaxPerIP: 10, MaxPerUsername: 10})
+	router, logs := setupLoginRouteTest(t, auth.LoginProtectionConfig{Window: time.Minute, MaxPerIP: 10, MaxPerUsername: 10})
 	if recorder := performLogin(router, "not-a-user-hunter2", "wrong-password"); recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d", recorder.Code)
 	}
@@ -128,7 +129,7 @@ func TestLoginDoesNotLogUnknownUsernames(t *testing.T) {
 }
 
 func TestLoginStopsWhenClientLeavesDuringBackoff(t *testing.T) {
-	router, logs := setupLoginRouteTest(t, LoginProtectionConfig{
+	router, logs := setupLoginRouteTest(t, auth.LoginProtectionConfig{
 		Window:         time.Hour,
 		MaxPerIP:       100,
 		MaxPerUsername: 1,

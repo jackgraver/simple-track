@@ -95,6 +95,8 @@ func FindAllWorkoutPlans(ctx context.Context) ([]models.WorkoutPlan, error) {
 	return workoutPlans, nil
 }
 
+// FindAllWorkoutPrograms lists the caller's programs. A new account has none: the plans page shows
+// its "No programs yet" state and the first program created becomes the active one.
 func FindAllWorkoutPrograms(ctx context.Context) ([]models.WorkoutProgram, error) {
 	var programs []models.WorkoutProgram
 	if err := database.From(ctx).Scopes(database.Owned(ctx)).Order("id ASC").Find(&programs).Error; err != nil {
