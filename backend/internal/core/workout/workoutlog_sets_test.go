@@ -216,16 +216,16 @@ func TestDeleteSet_repeatIsSuccess(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := workout.DeleteSet(ctx, workoutrepo.SetRef{ID: a.Set.ID})
+	res, err := workoutrepo.DeleteSet(ctx, workoutrepo.SetRef{ID: a.Set.ID})
 	if err != nil || !res.Deleted || res.ExerciseRemoved {
 		t.Fatalf("first delete: %+v, %v", res, err)
 	}
-	res, err = workout.DeleteSet(ctx, workoutrepo.SetRef{ID: a.Set.ID})
+	res, err = workoutrepo.DeleteSet(ctx, workoutrepo.SetRef{ID: a.Set.ID})
 	if err != nil || res.Deleted {
 		t.Fatalf("repeat delete should succeed with deleted=false: %+v, %v", res, err)
 	}
 	// Last set, by client_id: the parent goes too (legacy behaviour).
-	res, err = workout.DeleteSet(ctx, workoutrepo.SetRef{ClientID: clientID(2)})
+	res, err = workoutrepo.DeleteSet(ctx, workoutrepo.SetRef{ClientID: clientID(2)})
 	if err != nil || !res.Deleted || !res.ExerciseRemoved || res.LoggedExerciseID != a.Exercise.ID {
 		t.Fatalf("last delete: %+v, %v", res, err)
 	}
@@ -245,11 +245,11 @@ func TestLogExercise_secondCreateReportsExisting(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := models.LoggedExercise{WorkoutLogID: wl.ID, ExerciseID: ex.ID, Sets: []models.LoggedSet{{Reps: 5}}}
-	if err := workout.LogExercise(ctx, &first); err != nil {
+	if err := workoutrepo.CreateLoggedExercise(ctx, &first); err != nil {
 		t.Fatal(err)
 	}
 	second := models.LoggedExercise{WorkoutLogID: wl.ID, ExerciseID: ex.ID, Sets: []models.LoggedSet{{Reps: 5}}}
-	err = workout.LogExercise(ctx, &second)
+	err = workoutrepo.CreateLoggedExercise(ctx, &second)
 	if !errors.Is(err, workoutrepo.ErrLoggedExerciseExists) || second.ID != first.ID {
 		t.Fatalf("want ErrLoggedExerciseExists pointing at %d, got %v (id %d)", first.ID, err, second.ID)
 	}

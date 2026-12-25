@@ -164,7 +164,7 @@ func updateSet(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"exercise": exercise, "set": set})
 }
 
-// DeleteSet handles DELETE /workout/sets/:id (numeric id or client_id). A set that is already
+// deleteSet handles DELETE /workout/sets/:id (numeric id or client_id). A set that is already
 // gone returns 200 with deleted=false, so retries and double taps are safe.
 func deleteSet(c *gin.Context) {
 	ref, ok := parseSetRef(c.Param("id"))
@@ -172,7 +172,7 @@ func deleteSet(c *gin.Context) {
 		apierr.BadRequest(c, "id must be a set id or client_id")
 		return
 	}
-	res, err := DeleteSet(c.Request.Context(), ref)
+	res, err := workoutrepo.DeleteSet(c.Request.Context(), ref)
 	if err != nil {
 		apierr.Respond(c, err)
 		return

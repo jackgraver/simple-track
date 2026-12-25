@@ -7,6 +7,7 @@ import (
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
 
 	"github.com/gin-gonic/gin"
 )
@@ -264,7 +265,7 @@ func deleteLogBlock(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := DeleteLogBlock(c.Request.Context(), blockID); err != nil {
+	if err := workoutrepo.DeleteLogBlock(c.Request.Context(), blockID); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
