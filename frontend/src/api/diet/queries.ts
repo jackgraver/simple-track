@@ -1,6 +1,6 @@
 import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { computed, type MaybeRefOrGetter, onScopeDispose, toValue, watch } from "vue";
-import { type DietDaysEntry, getAllPlans, getDietDays, getDietLogsToday, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals } from "./endpoints";
+import { type DietDaysEntry, getAllPlans, getDietDays, getDietLogsToday, getFoodTags, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals } from "./endpoints";
 import { dietKeys } from "./keys";
 import type { DietLogsTodayResponse } from "./types";
 import { siblingCount } from "~/api/optimistic";
@@ -173,4 +173,8 @@ export function useMonthPlannedSummaries(monthOffsets: MaybeRefOrGetter<number[]
             toValue(monthOffsets).map((m) => ({ ...dietQueries.monthPlannedSummary(m), enabled: toValue(enabled) })),
         ),
     });
+}
+
+export function useFoodTags() {
+    return useQuery({ queryKey: dietKeys.foodTags, queryFn: getFoodTags, staleTime: DETAIL_STALE_MS });
 }

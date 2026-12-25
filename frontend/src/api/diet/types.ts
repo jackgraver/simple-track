@@ -71,6 +71,8 @@ export interface Food {
     variant_group_id?: number | null;
     variants?: Food[];
     quick_entry?: boolean;
+    /** The user's own tags; only on food picker rows. */
+    tags?: string[];
 }
 
 export interface SavedMeal {

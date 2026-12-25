@@ -80,7 +80,7 @@ test.describe('diet: new saved meal', { tag: ['@diet'] }, () => {
 test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
   test('search, "Create", fill the dialog: added to the meal and in the catalogue after a reload', async ({ page, api }) => {
     await openLog(page);
-    await foodPicker(page).getByRole('textbox', { name: 'Search' }).fill('Protein Bar');
+    await foodPicker(page).getByRole('combobox', { name: 'Search' }).fill('Protein Bar');
     await foodPicker(page).getByRole('button', { name: 'Create "Protein Bar"' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Create Protein Bar' });
@@ -104,7 +104,7 @@ test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
     await expect(page.getByRole('region', { name: 'This meal' })).toContainText(/200\s*kcal/);
 
     await page.reload();
-    await foodPicker(page).getByRole('textbox', { name: 'Search' }).fill('Protein');
+    await foodPicker(page).getByRole('combobox', { name: 'Search' }).fill('Protein');
     await expect(foodPicker(page).getByRole('button', { name: /^Protein Bar 200C 20P 15C 7.5F 3Fi/ })).toBeVisible();
     const bars = (await api.allFoods()).foods.filter((f) => f.name === 'Protein Bar');
     expect(bars).toHaveLength(1);
@@ -118,7 +118,7 @@ test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
 
     test('is refused with a readable message, the dialog stays open, no second food', async ({ page, api }) => {
       await openLog(page);
-      await foodPicker(page).getByRole('textbox', { name: 'Search' }).fill(FOODS.egg.name);
+      await foodPicker(page).getByRole('combobox', { name: 'Search' }).fill(FOODS.egg.name);
       await foodPicker(page).getByRole('button', { name: `Create "${FOODS.egg.name}"` }).click();
 
       const dialog = page.getByRole('dialog', { name: `Create ${FOODS.egg.name}` });

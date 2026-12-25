@@ -25,5 +25,8 @@ const isComposite = computed(() => props.item.entry_kind === "composite");
             :carbs="item.carbs"
             :fiber="item.fiber"
         />
+        <span v-if="item.tags?.length" class="flex flex-wrap gap-1">
+            <Badge v-for="tag in item.tags" :key="tag" tone="success">{{ tag }}</Badge>
+        </span>
     </div>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from "vue";
 import SearchList from "~/shared/SearchList.vue";
-import { Card } from "~/shared/ui";
+import { Card, type QueryFilter } from "~/shared/ui";
 
 // The side-column picker on the log meal page: one card shape for both the
 // food list and the saved-meal list, so they look and behave the same.
@@ -12,7 +12,9 @@ defineProps<{
     onCreate?: (name: string) => Promise<boolean>;
     displayComponent: Component;
     peekComponent?: Component;
-    tagOptions?: readonly { label: string; value: string }[];
+    filters?: readonly QueryFilter[];
+    searchPlaceholder?: string;
+    rowAction?: InstanceType<typeof SearchList>["$props"]["rowAction"];
 }>();
 </script>
 
@@ -27,7 +29,9 @@ defineProps<{
                 :on-create="onCreate"
                 :display-component="displayComponent"
                 :peek-component="peekComponent"
-                :tag-options="tagOptions"
+                :filters="filters"
+                :search-placeholder="searchPlaceholder"
+                :row-action="rowAction"
             />
         </div>
     </Card>

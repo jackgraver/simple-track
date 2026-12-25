@@ -376,7 +376,7 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
     await expect(dialog.getByText('Give it a name')).toBeVisible();
 
     await dialog.getByLabel('Name').fill('Egg toast');
-    await dialog.getByRole('textbox', { name: 'Search' }).fill('Egg');
+    await dialog.getByRole('combobox', { name: 'Search' }).fill('Egg');
     await dialog.getByRole('button', { name: /^Egg\b/ }).first().click();
     const amount = dialog.getByRole('spinbutton', { name: 'Egg servings' });
     await amount.fill('3');

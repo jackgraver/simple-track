@@ -1,7 +1,8 @@
 // Pages import from here only, never from "reka-ui".
 export { default as Toggle } from "./Toggle.vue";
 export { default as TilePicker } from "./TilePicker.vue";
-export { default as FilterChips } from "./FilterChips.vue";
+export { default as FilterInput } from "./FilterInput.vue";
+export type { QueryFilter } from "./filterQuery";
 export { default as SegmentedControl } from "./SegmentedControl.vue";
 export { default as Button } from "./Button.vue";
 export { default as IconButton } from "./IconButton.vue";

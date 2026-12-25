@@ -37,6 +37,8 @@ func Register(group *gin.RouterGroup) {
 			foods.POST("", needsWrite, postFood)
 			foods.PUT("/:id", needsWrite, putFood)
 			foods.DELETE("/:id", needsWrite, deleteFood)
+			foods.GET("/tags", needsRead, getFoodTags)
+			foods.PUT("/:id/tags", needsPlans, putFoodTags)
 		}
 		meals := group.Group("/meals")
 		{

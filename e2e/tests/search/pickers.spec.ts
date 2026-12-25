@@ -25,12 +25,12 @@ async function openAddExercise(page: Page, day = LEGS, name = 'Legs') {
 
 /** Type into a SearchList and wait until its rows are for that query. */
 async function searchIn(scope: Locator, text: string) {
-  await scope.getByRole('textbox', { name: 'Search' }).fill(text);
+  await scope.getByLabel('Search', { exact: true }).fill(text);
   await expect(scope.getByRole('list')).toHaveAttribute('aria-busy', 'false');
 }
 
-/** A SearchList's rows (their buttons), in display order. */
-const rows = (scope: Locator) => scope.getByRole('list').getByRole('listitem').getByRole('button');
+/** A SearchList's rows (their main buttons), in display order. */
+const rows = (scope: Locator) => scope.getByRole('list').getByRole('listitem').getByRole('button', { name: /^(?!Edit tags for )/ });
 
 test.describe('picker search', { tag: ['@search'] }, () => {
   test('add exercise: a typo finds the exercise, and picking it adds it', { tag: ['@smoke', '@gym'] }, async ({ page }) => {
@@ -119,24 +119,46 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(rows(foodPicker(page)).nth(1)).toContainText(/^Protein Oats/);
   });
 
-  test('log meal: tags narrow the foods, strongest match first, and combine with the search', { tag: ['@diet'] }, async ({ page }) => {
+  test('log meal: typed filters narrow the foods, strongest match first', { tag: ['@diet'] }, async ({ page }) => {
     await openLog(page);
     const picker = foodPicker(page);
-    const settled = () => expect(picker.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+    const search = picker.getByRole('combobox', { name: 'Search' });
 
-    await picker.getByRole('button', { name: 'High protein' }).click();
-    await expect(rows(picker).filter({ hasText: FOODS.rice.name })).toHaveCount(0);
-    await settled();
+    await search.pressSequentially('hi');
+    await page.getByRole('option', { name: 'high:' }).click();
+    await page.getByRole('option', { name: 'protein' }).click();
+    await expect(search).toHaveValue('high:protein ');
     await expect(rows(picker).nth(0)).toContainText(FOODS.chicken.name);
-    await expect(rows(picker).nth(1)).toContainText(FOODS.yogurt.name);
 
-    await picker.getByRole('button', { name: 'High fiber' }).click();
-    await expect(rows(picker)).toHaveCount(1);
-    await expect(rows(picker).first()).toContainText(FOODS.broccoli.name);
+    await search.pressSequentially('low:');
+    await search.press('Enter');
+    await expect(search).toHaveValue('high:protein low:carbs ');
+    await expect(rows(picker).filter({ hasText: FOODS.yogurt.name })).toHaveCount(0);
 
-    await picker.getByRole('button', { name: 'High protein' }).click();
-    await searchIn(picker, 'banana');
-    await expect(rows(picker).filter({ hasText: 'kcal' })).toHaveCount(0);
+    await rows(picker).filter({ hasText: FOODS.chicken.name }).first().click();
+    await expect(search).toHaveValue('high:protein low:carbs ');
+  });
+
+  test('log meal: tag a food, then find it by its tag', { tag: ['@diet'] }, async ({ page }) => {
+    await openLog(page);
+    const picker = foodPicker(page);
+    await picker.getByRole('button', { name: `Edit tags for ${FOODS.oats.name}` }).click();
+    const dialog = page.getByRole('dialog', { name: `Tags for ${FOODS.oats.name}` });
+    const newTag = dialog.getByRole('textbox', { name: 'New tag' });
+    await newTag.fill('Cereal');
+    await newTag.press('Enter');
+    await newTag.fill('meal prep');
+    const saved = waitForApi(page, 'PUT /diet/foods/:id/tags');
+    await dialog.getByRole('button', { name: 'Save tags' }).click();
+    await saved;
+    await expect(dialog).toHaveCount(0);
+
+    const foodRows = rows(picker).filter({ hasText: FOODS.oats.name });
+    await searchIn(picker, 'tag:"meal prep" ');
+    await expect(foodRows.first()).toContainText('cereal');
+    await expect(rows(picker).filter({ hasText: FOODS.rice.name })).toHaveCount(0);
+    await searchIn(picker, 'cereal');
+    await expect(foodRows.first()).toBeVisible();
   });
 
   test('log meal: saved meals match a typo too', { tag: ['@diet'] }, async ({ page, api }) => {

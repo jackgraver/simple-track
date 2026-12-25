@@ -6,5 +6,5 @@ export const searchListKeys = {
     all: ['searchList'] as const,
     path: (route: string) => ['searchList', route] as const,
     /** Base key of one route + filter set; `useServerSearch` appends the query. */
-    search: (route: string, tags: readonly string[] = []) => ['searchList', route, tags] as const,
+    search: (route: string, filters: Readonly<Record<string, string>> = {}) => ['searchList', route, filters] as const,
 };

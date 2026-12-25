@@ -364,3 +364,12 @@ export async function updatePlannedMeal(
     });
     return response.data;
 }
+
+export async function getFoodTags(): Promise<string[]> {
+    return (await api.get<{ tags: string[] }>("/diet/foods/tags")).data.tags;
+}
+
+/** Replaces the user's tags on a food. */
+export async function setFoodTags(foodId: number, tags: string[]): Promise<string[]> {
+    return (await api.put<{ tags: string[] }>(`/diet/foods/${foodId}/tags`, { tags })).data.tags;
+}

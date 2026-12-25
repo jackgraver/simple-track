@@ -12,6 +12,7 @@ import {
     undoPlannedCopy,
     createCompositeFood,
     createFood,
+    setFoodTags,
     createMeal,
     createSavedMeal,
     deleteLoggedMeal,
@@ -503,6 +504,19 @@ export function useCreateFood() {
             void queryClient.invalidateQueries({ queryKey: searchListKeys.all });
             toast.push("Food Created Successfully!", "success");
         },
+    });
+}
+
+export function useSetFoodTags() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS,
+        mutationFn: (vars: { foodId: number; tags: string[] }) => setFoodTags(vars.foodId, vars.tags),
+        onSuccess: () =>
+            Promise.all([
+                queryClient.invalidateQueries({ queryKey: searchListKeys.all }),
+                queryClient.invalidateQueries({ queryKey: dietKeys.foodTags }),
+            ]),
     });
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -287,15 +288,21 @@ var foodSpec = search.Spec{
 
 // FoodsSearch is the food picker: catalog foods (no quick entries) ranked for q (internal/search),
 // or with an empty query the foods the caller logged most recently first, then by name. Each row
-// carries its variant siblings and, for a text query, its score. Tags keep only the foods matching
-// all of them, and an empty query then lists the strongest match for the first tag first.
-func FoodsSearch(ctx context.Context, q search.Query, tags ...FoodTag) ([]FoodWithVariants, error) {
+// carries its variant siblings and, for a text query, its score. A text query also matches the caller's
+// tags. With nutrient filters, an empty query lists the strongest match for the first one first.
+func FoodsSearch(ctx context.Context, q search.Query, filter FoodFilter) ([]FoodWithVariants, error) {
 	base := database.From(ctx).Model(&Food{}).
 		Where("COALESCE(foods.quick_entry, false) = false").
 		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = foods.id", mealItemUsage(ctx, "food_id"))
 	spec := foodSpec
-	spec.Browse = browseByFoodTags("foods", tags, spec.Browse)
-	res, err := search.Run(ctx, whereFoodTags(base, "foods", tags), spec, q)
+	spec.Browse = browseByNutrient("foods", filter.Nutrients, spec.Browse)
+	base = whereNutrients(base, "foods", filter.Nutrients)
+	base = whereFoodTags(ctx, base, filter.Tags)
+	if q.HasText() {
+		base = base.Joins("LEFT JOIN (?) AS food_tag_text ON food_tag_text.food_id = foods.id", foodTagText(ctx))
+		spec.Fields = append(slices.Clone(spec.Fields), search.Field{Column: "food_tag_text.names", Weight: 0.5})
+	}
+	res, err := search.Run(ctx, base, spec, q)
 	if err != nil {
 		return nil, err
 	}
@@ -310,10 +317,14 @@ func FoodsSearch(ctx context.Context, q search.Query, tags ...FoodTag) ([]FoodWi
 	if err != nil {
 		return nil, err
 	}
+	tags, err := foodTagsByFood(ctx, res.IDs())
+	if err != nil {
+		return nil, err
+	}
 	scores := res.Scores()
 	out := make([]FoodWithVariants, 0, len(foods))
 	for _, f := range foods {
-		row := FoodWithVariants{Food: f, Score: scores[f.ID]}
+		row := FoodWithVariants{Food: f, Score: scores[f.ID], Tags: tags[f.ID]}
 		NormalizeQuickLogFoodNameForResponse(&row.Food)
 		if f.VariantGroupID != nil {
 			for _, s := range byGroup[*f.VariantGroupID] {
@@ -351,16 +362,19 @@ func recipeMacros(ctx context.Context) *gorm.DB {
 		Group("composite_food_items.composite_food_id")
 }
 
-// CompositeFoodsSearch is the caller's recipes ranked for q, or most recently logged first. Tags
-// work as in FoodsSearch, on the recipe's summed macros.
-func CompositeFoodsSearch(ctx context.Context, q search.Query, tags ...FoodTag) ([]CompositeFood, error) {
+// CompositeFoodsSearch is the caller's recipes ranked for q, or most recently logged first.
+// Nutrient filters use the recipe's summed macros; only foods have tags, so a tag filter matches none.
+func CompositeFoodsSearch(ctx context.Context, q search.Query, filter FoodFilter) ([]CompositeFood, error) {
 	base := owned(ctx).Model(&CompositeFood{}).
 		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = composite_foods.id", mealItemUsage(ctx, "composite_food_id"))
+	if len(filter.Tags) > 0 {
+		return []CompositeFood{}, nil
+	}
 	spec := compositeSpec
-	if len(tags) > 0 {
+	if len(filter.Nutrients) > 0 {
 		base = base.Joins("JOIN (?) AS recipe_macros ON recipe_macros.composite_food_id = composite_foods.id", recipeMacros(ctx))
-		base = whereFoodTags(base, "recipe_macros", tags)
-		spec.Browse = browseByFoodTags("recipe_macros", tags, spec.Browse)
+		base = whereNutrients(base, "recipe_macros", filter.Nutrients)
+		spec.Browse = browseByNutrient("recipe_macros", filter.Nutrients, spec.Browse)
 	}
 	res, err := search.Run(ctx, base, spec, q)
 	if err != nil {

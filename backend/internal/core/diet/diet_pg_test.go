@@ -788,7 +788,7 @@ func TestFoodPicker_rankedSearch(t *testing.T) {
 	}
 }
 
-func TestFoodPicker_tags(t *testing.T) {
+func TestFoodPicker_nutrients(t *testing.T) {
 	h, api := dietAPI(t)
 	macros := func(cal, protein, fiber, carbs, fat float64) map[string]any {
 		return map[string]any{"calories": cal, "protein": protein, "fiber": fiber, "carbs": carbs, "fat": fat}
@@ -806,13 +806,13 @@ func TestFoodPicker_tags(t *testing.T) {
 	recipe(h.Bob, "Bob's chicken", map[string]any{"food_id": chicken, "amount": 2})
 
 	for _, tc := range []struct{ query, foods, recipes string }{
-		{"tags=high-protein", "Chicken,Egg,Broccoli", "Chicken and rice"},
-		{"tags=high-fiber", "Broccoli", ""},
-		{"tags=high-carb", "Rice,Broccoli", "Rice bowl,Chicken and rice"},
-		{"tags=low-carb", "Chicken,Water,Egg", ""},
-		{"tags=high-protein,low-carb", "Chicken,Egg", ""},
-		{"tags=high-protein&q=chicken", "Chicken", "Chicken and rice"},
-		{"tags=high-fiber&q=chicken", "", ""},
+		{"nutrients=high-protein", "Chicken", ""},
+		{"nutrients=high-fiber", "Broccoli", ""},
+		{"nutrients=high-carbs", "Rice,Broccoli", "Rice bowl,Chicken and rice"},
+		{"nutrients=low-carbs", "Chicken,Water,Egg", ""},
+		{"nutrients=low-fat,low-carbs", "Water,Chicken", ""},
+		{"nutrients=high-protein&q=chicken", "Chicken", ""},
+		{"nutrients=high-fiber&q=chicken", "", ""},
 	} {
 		var out struct {
 			Foods   []struct{ Name string } `json:"foods"`
@@ -830,7 +830,67 @@ func TestFoodPicker_tags(t *testing.T) {
 			t.Errorf("%s: foods %q recipes %q, want %q and %q", tc.query, foods, recipes, tc.foods, tc.recipes)
 		}
 	}
-	do(t, api, h.Alice, http.MethodGet, "/diet/meals/food/all?tags=tasty", nil, http.StatusBadRequest)
+	do(t, api, h.Alice, http.MethodGet, "/diet/meals/food/all?nutrients=tasty", nil, http.StatusBadRequest)
+}
+
+// Tags are each user's own: they filter the picker, a plain search finds them, and nobody else sees them.
+func TestFoodTags(t *testing.T) {
+	h, api := dietAPI(t)
+	oats := food(t, api, h.Alice, "Oats", nil)
+	flakes := food(t, api, h.Alice, "Corn Flakes", nil)
+	food(t, api, h.Alice, "Rice", nil)
+	setTags := func(u twousers.User, id uint, want int, tags ...string) {
+		t.Helper()
+		do(t, api, u, http.MethodPut, fmt.Sprintf("/diet/foods/%d/tags", id), map[string]any{"tags": tags}, want)
+	}
+	find := func(u twousers.User, query string) string {
+		t.Helper()
+		var out struct {
+			Foods []struct {
+				Name string
+				Tags []string
+			}
+		}
+		do(t, api, u, http.MethodGet, "/diet/meals/food/all?"+query, nil, http.StatusOK).JSON(t, &out)
+		rows := make([]string, len(out.Foods))
+		for i, f := range out.Foods {
+			rows[i] = f.Name + "[" + strings.Join(f.Tags, " ") + "]"
+		}
+		return strings.Join(rows, ",")
+	}
+	setTags(h.Alice, oats, http.StatusOK, "Cereal", " meal  prep ", "cereal")
+	setTags(h.Alice, flakes, http.StatusOK, "cereal")
+	setTags(h.Bob, oats, http.StatusOK, "bland")
+
+	for query, want := range map[string]string{
+		"tags=cereal":             "Corn Flakes[cereal],Oats[cereal meal prep]",
+		"tags=cereal,meal%20prep": "Oats[cereal meal prep]",
+		"tags=cereal&q=oat":       "Oats[cereal meal prep]",
+		"q=cereal%20flakes":       "Corn Flakes[cereal]",
+		"tags=bland":              "",
+		"q=bland":                 "",
+	} {
+		if got := find(h.Alice, query); got != want {
+			t.Errorf("Alice %s: %q, want %q", query, got, want)
+		}
+	}
+	if got := find(h.Bob, "q=oats"); got != "Oats[bland]" {
+		t.Errorf("Bob: %q", got)
+	}
+
+	setTags(h.Alice, oats, http.StatusOK, "breakfast")
+	var list struct{ Tags []string }
+	do(t, api, h.Alice, http.MethodGet, "/diet/foods/tags", nil, http.StatusOK).JSON(t, &list)
+	if got := strings.Join(list.Tags, ","); got != "breakfast,cereal" {
+		t.Errorf("Alice's tags after replacing: %q", got)
+	}
+	setTags(h.Alice, oats, http.StatusOK)
+	if got := find(h.Alice, "q=oats"); got != "Oats[]" {
+		t.Errorf("after clearing: %q", got)
+	}
+	setTags(h.Alice, oats, http.StatusBadRequest, "a,b")
+	setTags(h.Alice, oats, http.StatusBadRequest, strings.Repeat("x", 31))
+	setTags(h.Alice, 999999, http.StatusNotFound, "cereal")
 }
 
 // GET /diet/logs/days returns, per offset and in order, what GET /diet/logs/today returns for it,

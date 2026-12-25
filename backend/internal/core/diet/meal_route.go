@@ -294,19 +294,21 @@ func parseExcludeIDs(c *gin.Context) []uint {
 // composite foods. Search params are internal/search's (q, limit, offset, exclude; exclude is
 // food IDs). With q, both lists are ranked together: limit/offset apply to the merged ranking
 // and every row has a score. Without q, each list is in recent-use order and limit/offset apply
-// to each; no q and no limit returns everything. tags is a comma-separated list of FoodTags that
-// rows must all match; without q the strongest match for the first tag comes first.
+// to each; no q and no limit returns everything. nutrients (NutrientFilters)
+// and tags (the caller's own) are comma-separated lists that rows must match in full; without q
+// the strongest match for the first nutrient filter comes first.
 func getAllFoods(c *gin.Context) {
 	q, err := search.FromRequest(c)
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	tags, err := ParseFoodTags(c.Query("tags"))
+	nutrients, err := ParseNutrientFilters(c.Query("nutrients"))
 	if err != nil {
-		apierr.BadRequest(c, "unknown food tag")
+		apierr.Respond(c, err)
 		return
 	}
+	filter := FoodFilter{Nutrients: nutrients, Tags: parseTagList(c.Query("tags"))}
 	ctx := c.Request.Context()
 	foodQ, compositeQ := q, q
 	compositeQ.Exclude = nil
@@ -315,12 +317,12 @@ func getAllFoods(c *gin.Context) {
 		foodQ.Limit, foodQ.Offset = limit+offset, 0
 		compositeQ.Limit, compositeQ.Offset = limit+offset, 0
 	}
-	foods, err := FoodsSearch(ctx, foodQ, tags...)
+	foods, err := FoodsSearch(ctx, foodQ, filter)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	composites, err := CompositeFoodsSearch(ctx, compositeQ, tags...)
+	composites, err := CompositeFoodsSearch(ctx, compositeQ, filter)
 	if err != nil {
 		apierr.Respond(c, err)
 		return

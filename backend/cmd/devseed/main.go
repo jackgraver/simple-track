@@ -343,6 +343,17 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 		return err
 	}
 
+	const oats, toast, yogurt, whey = 3, 10, 5, 9
+	var tags []dietm.FoodTag
+	for name, tagged := range map[string][]int{"breakfast": {oats, toast, yogurt}, "cereal": {oats}, "post workout": {whey, yogurt}} {
+		for _, i := range tagged {
+			tags = append(tags, dietm.FoodTag{Owner: own, FoodID: foods[i].ID, Name: name})
+		}
+	}
+	if err := tx.Create(&tags).Error; err != nil {
+		return err
+	}
+
 	cf := dietm.CompositeFood{Owner: own, Name: "Protein Oats", Items: []dietm.CompositeFoodItem{
 		{Owner: own, FoodID: foods[3].ID, Amount: 1}, {Owner: own, FoodID: foods[9].ID, Amount: 1}, {Owner: own, FoodID: foods[4].ID, Amount: 1},
 	}}
