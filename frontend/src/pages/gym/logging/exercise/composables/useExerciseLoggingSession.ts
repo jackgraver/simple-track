@@ -62,7 +62,7 @@ type StoredDraft = {
     plates: PlateCounts;
     notes: string;
     dirty: boolean;
-    editingSetIndex: number | null;
+    editingSetKey: string | null;
 };
 
 /** Plain shape for templates (refs unwrapped via reactive session object). */
@@ -141,7 +141,8 @@ export function useExerciseLoggingSession(options: {
     const weightProgression = ref<WeightProgression | null>(null);
     /** Each side's own opening weight when last session's sides differed (see `sideStarts`), else null. */
     const startsBySide = ref<ReturnType<typeof sideStarts>>(null);
-    const editingSetIndex = ref<number | null>(null);
+    /** The set being edited, by key: its index moves when an earlier set is deleted or a failed delete restores one. */
+    const editingSetKey = ref<string | null>(null);
 
     const draftDirty = ref(false);
     /**
@@ -177,6 +178,12 @@ export function useExerciseLoggingSession(options: {
             log_block_id: logBlockId(),
         }),
     );
+    /** Where the edited set is now; null when not editing, or when the set is gone. */
+    const editingSetIndex = computed<number | null>(() => {
+        if (editingSetKey.value == null) return null;
+        const index = loggedSets.value.findIndex((row) => row.key === editingSetKey.value);
+        return index < 0 ? null : index;
+    });
 
     /* ---------- unilateral ---------- */
     const unilateral = computed(() => {
@@ -190,7 +197,7 @@ export function useExerciseLoggingSession(options: {
     const editingSide = ref<SetSide | null>(null);
     /** Only which set is being edited: the draft stays as it is (see `resumeFromLastSet`). */
     const leaveEditMode = () => {
-        editingSetIndex.value = null;
+        editingSetKey.value = null;
         editingSide.value = null;
     };
     /** Side of the next log (the draft's), whether or not a logged set is being edited. */
@@ -298,7 +305,7 @@ export function useExerciseLoggingSession(options: {
     const draftStorageKey = computed(
         () =>
             userKey(
-                `gym-draft:v3:date:${date.value}:exercise:${exerciseIdentity.value}:block:${logBlockId() ?? ""}`,
+                `gym-draft:v4:date:${date.value}:exercise:${exerciseIdentity.value}:block:${logBlockId() ?? ""}`,
                 owner,
             ) ?? "",
     );
@@ -312,7 +319,7 @@ export function useExerciseLoggingSession(options: {
             currentPlates,
             notes,
             draftDirty,
-            editingSetIndex,
+            editingSetKey,
         ],
         getSnapshot: () => ({
             weight: currentWeight.value,
@@ -320,7 +327,7 @@ export function useExerciseLoggingSession(options: {
             plates: currentPlates.value,
             notes: notes.value,
             dirty: draftDirty.value,
-            editingSetIndex: editingSetIndex.value,
+            editingSetKey: editingSetKey.value,
         }),
         canPersist: () => exerciseIdentity.value !== 0,
         tryRestore: (parsed, { remove }) => {
@@ -336,12 +343,7 @@ export function useExerciseLoggingSession(options: {
                 notes.value = parsed.notes;
             }
             draftDirty.value = true;
-            editingSetIndex.value =
-                typeof parsed.editingSetIndex === "number" &&
-                Number.isInteger(parsed.editingSetIndex) &&
-                parsed.editingSetIndex >= 0
-                    ? parsed.editingSetIndex
-                    : null;
+            editingSetKey.value = typeof parsed.editingSetKey === "string" ? parsed.editingSetKey : null;
             return true;
         },
     });
@@ -418,10 +420,8 @@ export function useExerciseLoggingSession(options: {
             const stillChoosing =
                 p != null && !draftSideStarted.value && [p.previousWeight, p.nextWeight].includes(currentWeight.value);
             if (!stillChoosing) weightProgression.value = null;
-            if (editingSetIndex.value != null && !loggedSets.value[editingSetIndex.value]) {
-                leaveEditMode();
-            }
-            if (editingSetIndex.value != null) editingSide.value = loggedSets.value[editingSetIndex.value]?.side ?? null;
+            if (editingSetIndex.value == null) leaveEditMode();
+            else editingSide.value = loggedSets.value[editingSetIndex.value]?.side ?? null;
         }
         draftStorage.setSaveEnabled(true);
     };
@@ -588,7 +588,7 @@ export function useExerciseLoggingSession(options: {
         }
         const exerciseId = exerciseIdentity.value;
         const editingIndex = editingSetIndex.value;
-        if (!exerciseId || (editingIndex != null && !loggedSets.value[editingIndex])) return false;
+        if (!exerciseId) return false;
         const day = date.value;
         const side = currentSide.value;
         const fields: SetFields = {
@@ -711,9 +711,8 @@ export function useExerciseLoggingSession(options: {
                 globalTimer.cancelSwitch(exerciseDisplayName.value);
             }
         }
-        const wasEditing = editingSetIndex.value === setIndex;
+        const wasEditing = editingSetKey.value === row.key;
         if (wasEditing) leaveEditMode();
-        else if (editingSetIndex.value != null && editingSetIndex.value > setIndex) editingSetIndex.value--;
         deleteSetMutation.mutate({ client_id: row.key, date: date.value, exercise_id: exerciseId, log_block_id: logBlockId() });
         if (wasEditing) {
             // Leave the deleted set's values behind: go back to this session's last set, as on cancel.
@@ -742,7 +741,7 @@ export function useExerciseLoggingSession(options: {
         takePlates(platesOfSet(set));
         draftDirty.value = true;
 
-        editingSetIndex.value = setIndex;
+        editingSetKey.value = set.key;
         editingSide.value = set.side ?? null;
     };
 
