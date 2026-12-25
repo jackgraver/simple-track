@@ -1,10 +1,11 @@
-package auth
+package accounts
 
 import (
 	"context"
 	"slices"
 	"testing"
 
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 
@@ -26,7 +27,7 @@ func TestUserRepositoryFindsUserByUsername(t *testing.T) {
 	if err := CreateUser(ctx, &expected); err != nil {
 		t.Fatal(err)
 	}
-	actual, err := FindUserByUsername(ctx, "wanda")
+	actual, err := auth.FindUserByUsername(ctx, "wanda")
 	if err != nil {
 		t.Fatal(err)
 	}

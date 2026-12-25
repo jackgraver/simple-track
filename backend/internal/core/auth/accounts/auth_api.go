@@ -1,8 +1,9 @@
-package auth
+package accounts
 
 import (
 	"net/http"
 
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/env"
 
 	"github.com/gin-gonic/gin"
@@ -12,51 +13,51 @@ import (
 func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 	group := router.Group("/")
 	registerEnabled := !env.IsProduction() && env.StringOr("REGISTER_ENABLED", "false") == "true"
-	service := NewAuthService(GenerateToken)
-	loginProtection := NewLoginProtection(LoginProtectionConfigFromEnv(), nil)
+	service := NewAuthService(auth.GenerateToken)
+	loginProtection := auth.NewLoginProtection(auth.LoginProtectionConfigFromEnv(), nil)
 	// Setup links and password changes have their own limiter, so their attempts never use up a
 	// source's sign-in budget (family members share one home IP).
-	accountProtection := NewLoginProtection(LoginProtectionConfigFromEnv(), nil)
+	accountProtection := auth.NewLoginProtection(auth.LoginProtectionConfigFromEnv(), nil)
 	cookie := CookieConfig{
-		Name:     AuthTokenCookieName,
-		MaxAge:   CookieMaxAgeSeconds(),
-		Secure:   CookieSecure(),
-		SameSite: CookieSameSite(),
+		Name:     auth.AuthTokenCookieName,
+		MaxAge:   auth.CookieMaxAgeSeconds(),
+		Secure:   auth.CookieSecure(),
+		SameSite: auth.CookieSameSite(),
 	}
 
-	auth := group.Group("/auth")
+	authGroup := group.Group("/auth")
 	{
 		if registerEnabled {
-			auth.POST("/register", OutsideRequestTx(db), func(c *gin.Context) {
+			authGroup.POST("/register", auth.OutsideRequestTx(db), func(c *gin.Context) {
 				register(c, service, cookie)
 			})
 		}
-		auth.POST("/login", OutsideRequestTx(db), func(c *gin.Context) {
+		authGroup.POST("/login", auth.OutsideRequestTx(db), func(c *gin.Context) {
 			login(c, service, cookie, loginProtection)
 		})
-		auth.POST("/logout", func(c *gin.Context) {
+		authGroup.POST("/logout", func(c *gin.Context) {
 			logout(c, cookie)
 		})
-		auth.GET("/me", AuthMiddleware(db), func(c *gin.Context) {
-			getCurrentUser(c, service, MustUser(c).ID)
+		authGroup.GET("/me", auth.AuthMiddleware(db), func(c *gin.Context) {
+			getCurrentUser(c, service, auth.MustUser(c).ID)
 		})
-		auth.PATCH("/me", AuthMiddleware(db), func(c *gin.Context) {
-			updateCurrentUser(c, service, MustUser(c).ID)
+		authGroup.PATCH("/me", auth.AuthMiddleware(db), func(c *gin.Context) {
+			updateCurrentUser(c, service, auth.MustUser(c).ID)
 		})
-		auth.POST("/password", AuthMiddleware(db), func(c *gin.Context) {
+		authGroup.POST("/password", auth.AuthMiddleware(db), func(c *gin.Context) {
 			changePassword(c, service, cookie, accountProtection, actor(c))
 		})
 		// Setup links: no session yet. They run in the request transaction (the token's row is
 		// visible only through app.setup_token_hash) and hash the new password before it begins.
-		auth.POST("/setup/inspect", func(c *gin.Context) {
+		authGroup.POST("/setup/inspect", func(c *gin.Context) {
 			inspectSetupLink(c, service)
 		})
-		auth.POST("/setup", func(c *gin.Context) {
+		authGroup.POST("/setup", func(c *gin.Context) {
 			completeSetup(c, service, cookie, accountProtection)
 		})
 	}
 
-	admin := group.Group("/admin", AuthMiddleware(db), RequireAdmin)
+	admin := group.Group("/admin", auth.AuthMiddleware(db), RequireAdmin)
 	{
 		admin.GET("/users", func(c *gin.Context) { listUsers(c, service) })
 		admin.POST("/users", func(c *gin.Context) { createUser(c, service, actor(c)) })
@@ -70,12 +71,12 @@ func RegisterRoutes(router *gin.Engine, db *gorm.DB) {
 
 // actor is the signed-in user and client IP, for the audit log.
 func actor(c *gin.Context) Actor {
-	return Actor{UserID: MustUser(c).ID, ClientIP: c.ClientIP()}
+	return Actor{UserID: auth.MustUser(c).ID, ClientIP: c.ClientIP()}
 }
 
-// RequireAdmin answers 403 unless the signed-in user is the admin. Use after AuthMiddleware.
+// RequireAdmin answers 403 unless the signed-in user is the admin. Use after auth.AuthMiddleware.
 func RequireAdmin(c *gin.Context) {
-	if user, ok := CurrentUser(c); !ok || !user.IsAdmin {
+	if user, ok := auth.CurrentUser(c); !ok || !user.IsAdmin {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Admin only"})
 		return
 	}

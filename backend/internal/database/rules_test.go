@@ -22,9 +22,7 @@ import (
 // gorm Create/Save/FirstOrCreate/CreateInBatches without Omit(clause.Associations) in the same
 // chain: gorm would also write whatever nested structs the value carries (a food inside a saved
 // meal item). Sites that predate the rule; each module's C lane converts its own.
-var createWithAssociationsAllowed = map[string]int{
-	"internal/core/auth/user_repository.go": 1, // C6 (users: no associations)
-}
+var createWithAssociationsAllowed = map[string]int{}
 
 // Advisory locks taken without LockKey: C2 and C3 move them to database.XactLock.
 var rawAdvisoryLockAllowed = map[string]int{}
@@ -47,11 +45,11 @@ var ownerFieldWriteAllowed = map[string]int{
 	// user_id names the account a link or event is about (often not the caller: an admin acts on
 	// someone else, a failed login has no caller), so the Owner hook can't stamp it. RLS guards
 	// them instead.
-	"internal/core/auth/auth_api.go":        1,
-	"internal/core/auth/account_route.go":   1,
-	"internal/core/auth/auth_route.go":      2,
-	"internal/core/auth/account_service.go": 11,
-	"internal/core/auth/auth_service.go":    3,
+	"internal/core/auth/accounts/auth_api.go":        1,
+	"internal/core/auth/accounts/account_route.go":   1,
+	"internal/core/auth/accounts/auth_route.go":      2,
+	"internal/core/auth/accounts/account_service.go": 11,
+	"internal/core/auth/accounts/auth_service.go":    3,
 	// The audit event of a sharing change (auth_events, as above).
 	"internal/core/share/service.go": 1,
 }

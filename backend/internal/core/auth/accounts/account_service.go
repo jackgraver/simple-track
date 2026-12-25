@@ -1,4 +1,4 @@
-package auth
+package accounts
 
 import (
 	"context"
@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
-	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/features"
 
 	"golang.org/x/crypto/bcrypt"
@@ -53,21 +53,6 @@ type SetupLink struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-// RecordEvent writes an audit event inside the request transaction, so it commits or rolls back
-// with the change it describes (a "password changed" row for a change that was rolled back would
-// be false). Use RecordRejection for attempts that fail.
-func RecordEvent(ctx context.Context, ev models.AuthEvent) error {
-	ev.CreatedAt = clock.Now()
-	return InsertEvent(database.From(ctx), ev)
-}
-
-// RecordRejection writes an audit event for a rejected attempt through database.Always, so it
-// survives the request's rollback. Its failure is logged, never returned.
-func RecordRejection(ctx context.Context, ev models.AuthEvent) {
-	ev.CreatedAt = clock.Now()
-	database.Always(ctx, func(db *gorm.DB) error { return InsertEvent(db, ev) })
-}
-
 func uintPtr(v uint) *uint { return &v }
 
 // CreateUser creates an account with a username only (no password, so it can't sign in) and
@@ -77,7 +62,7 @@ func (s *AuthService) CreateUser(ctx context.Context, actor Actor, username stri
 	if err != nil {
 		return models.User{}, SetupLink{}, err
 	}
-	if _, err := FindUserByUsername(ctx, username); err == nil {
+	if _, err := auth.FindUserByUsername(ctx, username); err == nil {
 		return models.User{}, SetupLink{}, ErrUsernameExists
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.User{}, SetupLink{}, err
@@ -88,7 +73,7 @@ func (s *AuthService) CreateUser(ctx context.Context, actor Actor, username stri
 	} else if err != nil {
 		return models.User{}, SetupLink{}, fmt.Errorf("%w: %v", ErrUserCreation, err)
 	}
-	if err := RecordEvent(ctx, models.AuthEvent{Event: models.EventUserCreated, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP}); err != nil {
+	if err := auth.RecordEvent(ctx, models.AuthEvent{Event: models.EventUserCreated, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP}); err != nil {
 		return models.User{}, SetupLink{}, err
 	}
 	link, err := s.CreateSetupLink(ctx, actor, user.ID)
@@ -102,7 +87,7 @@ func (s *AuthService) CreateUser(ctx context.Context, actor Actor, username stri
 // CreateSetupLink makes a new one-time link for userID ("setup" if it has no password yet,
 // "reset" otherwise) and revokes the user's older unused links.
 func (s *AuthService) CreateSetupLink(ctx context.Context, actor Actor, userID uint) (SetupLink, error) {
-	user, err := FindUserByID(ctx, userID)
+	user, err := auth.FindUserByID(ctx, userID)
 	if err != nil {
 		return SetupLink{}, err
 	}
@@ -130,7 +115,7 @@ func (s *AuthService) CreateSetupLink(ctx context.Context, actor Actor, userID u
 	if err := ReplaceSetupToken(ctx, &row, now); err != nil {
 		return SetupLink{}, err
 	}
-	if err := RecordEvent(ctx, models.AuthEvent{Event: models.EventSetupLinkCreated, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP, Detail: purpose}); err != nil {
+	if err := auth.RecordEvent(ctx, models.AuthEvent{Event: models.EventSetupLinkCreated, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP, Detail: purpose}); err != nil {
 		return SetupLink{}, err
 	}
 	return SetupLink{Path: "/setup/" + token, Purpose: purpose, ExpiresAt: row.ExpiresAt}, nil
@@ -153,7 +138,7 @@ func (s *AuthService) SetDisabled(ctx context.Context, actor Actor, userID uint,
 	if disabled && userID == actor.UserID {
 		return models.User{}, ErrSelfDisable
 	}
-	current, err := FindUserByID(ctx, userID)
+	current, err := auth.FindUserByID(ctx, userID)
 	if err != nil {
 		return models.User{}, err
 	}
@@ -176,7 +161,7 @@ func (s *AuthService) SetDisabled(ctx context.Context, actor Actor, userID uint,
 	if err != nil {
 		return models.User{}, err
 	}
-	if err := RecordEvent(ctx, models.AuthEvent{Event: event, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP}); err != nil {
+	if err := auth.RecordEvent(ctx, models.AuthEvent{Event: event, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP}); err != nil {
 		return models.User{}, err
 	}
 	user.Password = ""
@@ -189,7 +174,7 @@ func (s *AuthService) SetFeature(ctx context.Context, actor Actor, userID uint, 
 	if _, ok := features.Lookup(key); !ok {
 		return nil, ErrUnknownFeature
 	}
-	current, err := FindUserByID(ctx, userID)
+	current, err := auth.FindUserByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +193,7 @@ func (s *AuthService) SetFeature(ctx context.Context, actor Actor, userID uint, 
 		state = "off"
 	}
 	ev := models.AuthEvent{Event: models.EventFeatureChanged, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP, Detail: string(key) + ":" + state}
-	if err := RecordEvent(ctx, ev); err != nil {
+	if err := auth.RecordEvent(ctx, ev); err != nil {
 		return nil, err
 	}
 	return user.FeatureOverrides, nil
@@ -242,7 +227,7 @@ func liveSetupToken(ctx context.Context, token string, forUpdate bool) (models.S
 	if err != nil {
 		return models.SetupToken{}, models.User{}, "", err
 	}
-	user, err := FindUserByID(ctx, row.UserID)
+	user, err := auth.FindUserByID(ctx, row.UserID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return row, models.User{}, "user_gone", ErrSetupLinkInvalid
 	}
@@ -289,7 +274,7 @@ func (s *AuthService) CompleteSetup(ctx context.Context, actor Actor, token, pas
 		if user.ID != 0 {
 			ev.UserID = uintPtr(user.ID)
 		}
-		RecordRejection(ctx, ev)
+		auth.RecordRejection(ctx, ev)
 		return AuthResult{}, err
 	}
 	if err != nil {
@@ -300,14 +285,14 @@ func (s *AuthService) CompleteSetup(ctx context.Context, actor Actor, token, pas
 	} else if !ok {
 		// Used by a concurrent request between our read and the update (FOR UPDATE makes this
 		// unreachable on Postgres; kept for SQLite).
-		RecordRejection(ctx, models.AuthEvent{Event: models.EventSetupLinkRejected, UserID: uintPtr(user.ID), ClientIP: actor.ClientIP, Detail: "used"})
+		auth.RecordRejection(ctx, models.AuthEvent{Event: models.EventSetupLinkRejected, UserID: uintPtr(user.ID), ClientIP: actor.ClientIP, Detail: "used"})
 		return AuthResult{}, ErrSetupLinkInvalid
 	}
 	user, err = SetUserPassword(ctx, user.ID, string(hash))
 	if err != nil {
 		return AuthResult{}, err
 	}
-	if err := RecordEvent(ctx, models.AuthEvent{Event: models.EventSetupLinkUsed, UserID: uintPtr(user.ID), ClientIP: actor.ClientIP, Detail: row.Purpose}); err != nil {
+	if err := auth.RecordEvent(ctx, models.AuthEvent{Event: models.EventSetupLinkUsed, UserID: uintPtr(user.ID), ClientIP: actor.ClientIP, Detail: row.Purpose}); err != nil {
 		return AuthResult{}, err
 	}
 	tok, err := s.generateToken(user)
@@ -333,19 +318,19 @@ func (s *AuthService) ChangePassword(ctx context.Context, actor Actor, current, 
 	if err != nil {
 		return AuthResult{}, fmt.Errorf("%w: %v", ErrPasswordHash, err)
 	}
-	user, err := FindUserByID(ctx, actor.UserID)
+	user, err := auth.FindUserByID(ctx, actor.UserID)
 	if err != nil {
 		return AuthResult{}, err
 	}
 	if bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(current)) != nil {
-		RecordRejection(ctx, models.AuthEvent{Event: models.EventPasswordChangeFailed, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP, Detail: "wrong_password"})
+		auth.RecordRejection(ctx, models.AuthEvent{Event: models.EventPasswordChangeFailed, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP, Detail: "wrong_password"})
 		return AuthResult{}, ErrWrongPassword
 	}
 	user, err = SetUserPassword(ctx, user.ID, string(hash))
 	if err != nil {
 		return AuthResult{}, err
 	}
-	if err := RecordEvent(ctx, models.AuthEvent{Event: models.EventPasswordChanged, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP}); err != nil {
+	if err := auth.RecordEvent(ctx, models.AuthEvent{Event: models.EventPasswordChanged, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP}); err != nil {
 		return AuthResult{}, err
 	}
 	tok, err := s.generateToken(user)

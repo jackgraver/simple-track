@@ -1,4 +1,4 @@
-package auth
+package accounts
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/features"
 
@@ -175,7 +176,7 @@ type completeSetupRequest struct {
 const setupProtectionKey = "setup-link"
 
 // CompleteSetup sets the password through a setup link and signs the user in.
-func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, protection *LoginProtection) {
+func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, protection *auth.LoginProtection) {
 	setAuthResponseHeaders(c)
 	var req completeSetupRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -192,7 +193,7 @@ func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, pr
 	decision := protection.Allow(clientIP, key)
 	if !decision.Allowed {
 		if decision.LogRejection {
-			RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: "setup_link:" + decision.Reason})
+			auth.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: "setup_link:" + decision.Reason})
 		}
 		respondLoginRateLimited(c, decision.RetryAfter)
 		return
@@ -212,7 +213,7 @@ func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, pr
 
 // waitBackoff applies the limiter's username-wide backoff (S1) before a password is checked. It
 // returns false if the client went away meanwhile (nothing checked, nothing logged).
-func waitBackoff(c *gin.Context, protection *LoginProtection, decision LoginDecision) bool {
+func waitBackoff(c *gin.Context, protection *auth.LoginProtection, decision auth.LoginDecision) bool {
 	protection.Wait(c.Request.Context(), decision.Delay)
 	if c.Request.Context().Err() != nil {
 		c.Abort()
@@ -228,7 +229,7 @@ type changePasswordRequest struct {
 
 // ChangePassword changes the signed-in user's password. Other sessions end; this one gets a
 // fresh cookie. Wrong current passwords are limited like logins, on their own counter.
-func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, protection *LoginProtection, actor Actor) {
+func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, protection *auth.LoginProtection, actor Actor) {
 	setAuthResponseHeaders(c)
 	var req changePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -243,7 +244,7 @@ func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, p
 	decision := protection.Allow(actor.ClientIP, key)
 	if !decision.Allowed {
 		if decision.LogRejection {
-			RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, UserID: &actor.UserID, ClientIP: actor.ClientIP, Detail: "password_change:" + decision.Reason})
+			auth.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, UserID: &actor.UserID, ClientIP: actor.ClientIP, Detail: "password_change:" + decision.Reason})
 		}
 		respondLoginRateLimited(c, decision.RetryAfter)
 		return

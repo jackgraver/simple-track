@@ -1,4 +1,4 @@
-package auth
+package accounts
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 
 	"golang.org/x/crypto/bcrypt"
@@ -70,7 +71,7 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (AuthRe
 	if err := ValidatePassword(input.Password); err != nil {
 		return AuthResult{}, err
 	}
-	_, err = FindUserByUsername(ctx, input.Username)
+	_, err = auth.FindUserByUsername(ctx, input.Username)
 	if err == nil {
 		return AuthResult{}, ErrUsernameExists
 	}
@@ -114,7 +115,7 @@ func (f *LoginFailure) Error() string { return ErrInvalidCredentials.Error() + "
 func (f *LoginFailure) Unwrap() error { return ErrInvalidCredentials }
 
 func (s *AuthService) Login(ctx context.Context, input LoginInput) (AuthResult, error) {
-	user, err := FindUserByUsername(ctx, input.Username)
+	user, err := auth.FindUserByUsername(ctx, input.Username)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(input.Password))
@@ -148,7 +149,7 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (AuthResult, 
 }
 
 func (s *AuthService) CurrentUser(ctx context.Context, userID uint) (models.User, error) {
-	user, err := FindUserByID(ctx, userID)
+	user, err := auth.FindUserByID(ctx, userID)
 	if err != nil {
 		return models.User{}, err
 	}

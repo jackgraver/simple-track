@@ -1,4 +1,4 @@
-package auth
+package accounts
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/pgtest"
@@ -80,14 +81,14 @@ func (e *accountsEnv) do(method, path, cookie string, body any) resp {
 	req := httptest.NewRequest(method, path, &buf)
 	req.Header.Set("Content-Type", "application/json")
 	if cookie != "" {
-		req.AddCookie(&http.Cookie{Name: AuthTokenCookieName, Value: cookie})
+		req.AddCookie(&http.Cookie{Name: auth.AuthTokenCookieName, Value: cookie})
 	}
 	rec := httptest.NewRecorder()
 	e.router.ServeHTTP(rec, req)
 	out := resp{Code: rec.Code, Raw: rec.Body.String()}
 	_ = json.Unmarshal(rec.Body.Bytes(), &out.Body)
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == AuthTokenCookieName && c.Value != "" {
+		if c.Name == auth.AuthTokenCookieName && c.Value != "" {
 			out.Cookie = c.Value
 		}
 	}
