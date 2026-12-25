@@ -239,7 +239,6 @@ const upNextHint = computed(() =>
                                         :subtitle="activeType ? item.creator || ' ' : MEDIA_TYPE_LABELS[item.type]"
                                         :selected="selectedId === item.ID"
                                         :lifted="dragging"
-                                        :sortable="canWrite"
                                         actions-on-hover
                                         class="outline-offset-4 transition-[outline-color] duration-250"
                                         :class="movingId === item.ID ? 'outline-2 outline-accent' : 'outline-0 outline-transparent'"
