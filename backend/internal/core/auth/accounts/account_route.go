@@ -1,4 +1,4 @@
-package auth
+package accounts
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/features"
 
@@ -13,11 +14,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// Account handlers (lane C6): the admin's user management, setup links and the audit log, the
-// public setup-link endpoints, and changing one's own password. Tokens travel in request bodies,
-// never in API URLs, so they stay out of request logs.
-
-// respondAccountError maps the account services' errors to responses.
 func respondAccountError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidUsername), errors.Is(err, ErrPasswordTooShort),
@@ -65,7 +61,6 @@ type setFeatureRequest struct {
 	Value string `json:"value" binding:"required,oneof=on off default"`
 }
 
-// SetUserFeature sets one feature override for a user.
 func setUserFeature(c *gin.Context, service *AuthService, actor Actor) {
 	id, ok := pathUserID(c)
 	if !ok {
@@ -144,11 +139,12 @@ func listAuthEvents(c *gin.Context, service *AuthService) {
 	c.JSON(http.StatusOK, gin.H{"events": events})
 }
 
+// Setup tokens travel in request bodies, never in API URLs, so they stay out of request logs.
 type setupTokenRequest struct {
 	Token string `json:"token" binding:"required,max=128"`
 }
 
-// InspectSetupLink tells the /setup page whose link it is, or 410 if it's dead.
+// inspectSetupLink tells the /setup page whose link it is, or 410 if it's dead.
 func inspectSetupLink(c *gin.Context, service *AuthService) {
 	setAuthResponseHeaders(c)
 	var req setupTokenRequest
@@ -174,8 +170,7 @@ type completeSetupRequest struct {
 // sources together go through the username-wide backoff.
 const setupProtectionKey = "setup-link"
 
-// CompleteSetup sets the password through a setup link and signs the user in.
-func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, protection *LoginProtection) {
+func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, protection *auth.LoginProtection) {
 	setAuthResponseHeaders(c)
 	var req completeSetupRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -187,32 +182,38 @@ func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, pr
 		respondAccountError(c, err)
 		return
 	}
-	clientIP := c.ClientIP()
-	key := setupProtectionKey
-	decision := protection.Allow(clientIP, key)
-	if !decision.Allowed {
-		if decision.LogRejection {
-			RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: "setup_link:" + decision.Reason})
-		}
-		respondLoginRateLimited(c, decision.RetryAfter)
+	actor := Actor{ClientIP: c.ClientIP()}
+	if !allowAttempt(c, protection, actor, setupProtectionKey, "setup_link") {
 		return
 	}
-	if !waitBackoff(c, protection, decision) {
-		return
-	}
-	result, err := service.CompleteSetup(c.Request.Context(), Actor{ClientIP: clientIP}, req.Token, req.Password)
+	result, err := service.CompleteSetup(c.Request.Context(), actor, req.Token, req.Password)
 	if err != nil {
 		respondAccountError(c, err)
 		return
 	}
-	protection.RecordSuccess(clientIP, key)
+	protection.RecordSuccess(actor.ClientIP, setupProtectionKey)
 	setAuthCookie(c, cookie, result.Token)
 	c.JSON(http.StatusOK, newAuthResponse(result.User))
 }
 
-// waitBackoff applies the limiter's username-wide backoff (S1) before a password is checked. It
+// allowAttempt checks actor's attempt against the account limiter's key and waits out its backoff.
+// It returns false if the attempt must stop: over the limit (answered 429, audited as
+// "<action>:<reason>") or the client went away.
+func allowAttempt(c *gin.Context, protection *auth.LoginProtection, actor Actor, key, action string) bool {
+	decision := protection.Allow(actor.ClientIP, key)
+	if !decision.Allowed {
+		if decision.LogRejection {
+			auth.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, UserID: actor.id(), ClientIP: actor.ClientIP, Detail: action + ":" + decision.Reason})
+		}
+		respondLoginRateLimited(c, decision.RetryAfter)
+		return false
+	}
+	return waitBackoff(c, protection, decision)
+}
+
+// waitBackoff applies the limiter's username-wide backoff before a password is checked. It
 // returns false if the client went away meanwhile (nothing checked, nothing logged).
-func waitBackoff(c *gin.Context, protection *LoginProtection, decision LoginDecision) bool {
+func waitBackoff(c *gin.Context, protection *auth.LoginProtection, decision auth.LoginDecision) bool {
 	protection.Wait(c.Request.Context(), decision.Delay)
 	if c.Request.Context().Err() != nil {
 		c.Abort()
@@ -226,9 +227,9 @@ type changePasswordRequest struct {
 	NewPassword     string `json:"new_password" binding:"required,max=256"`
 }
 
-// ChangePassword changes the signed-in user's password. Other sessions end; this one gets a
-// fresh cookie. Wrong current passwords are limited like logins, on their own counter.
-func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, protection *LoginProtection, actor Actor) {
+// changePassword ends the user's other sessions; this one gets a fresh cookie. Wrong current
+// passwords are limited like logins, on their own counter.
+func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, protection *auth.LoginProtection, actor Actor) {
 	setAuthResponseHeaders(c)
 	var req changePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -240,15 +241,7 @@ func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, p
 		return
 	}
 	key := "password-change:" + strconv.FormatUint(uint64(actor.UserID), 10)
-	decision := protection.Allow(actor.ClientIP, key)
-	if !decision.Allowed {
-		if decision.LogRejection {
-			RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, UserID: &actor.UserID, ClientIP: actor.ClientIP, Detail: "password_change:" + decision.Reason})
-		}
-		respondLoginRateLimited(c, decision.RetryAfter)
-		return
-	}
-	if !waitBackoff(c, protection, decision) {
+	if !allowAttempt(c, protection, actor, key, "password_change") {
 		return
 	}
 	result, err := service.ChangePassword(c.Request.Context(), actor, req.CurrentPassword, req.NewPassword)

@@ -12,6 +12,7 @@ import (
 
 	"be-simpletracker/internal/api/benchmark"
 	"be-simpletracker/internal/core/auth"
+	"be-simpletracker/internal/core/auth/accounts"
 	diet "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/grocery"
 	"be-simpletracker/internal/core/diet/restaurants"
@@ -144,7 +145,7 @@ func checkSchema(db *gorm.DB) error {
 }
 
 func CreateFeatures(db *gorm.DB, router *gin.Engine) {
-	auth.RegisterRoutes(router, db)
+	accounts.RegisterRoutes(router, db)
 
 	gate := func(key features.Key) gin.HandlerFunc { return auth.Gate(db, key) }
 	module.Mount(router, gate,

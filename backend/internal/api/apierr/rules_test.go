@@ -27,17 +27,17 @@ var raw4xxError = regexp.MustCompile(`(apierr\.(BadRequest|NotFound|Conflict|Una
 // Reviewed sites that pass our own messages through, as a count per file. A file may go below its
 // count, never above.
 var raw4xxErrorAllowed = map[string]int{
-	"internal/core/auth/account_route.go":       1,
-	"internal/core/auth/auth_route.go":          3,
-	"internal/core/diet/diet_log_route.go":      2,
-	"internal/core/diet/diet_plan_route.go":     1,
-	"internal/core/diet/meal_route.go":          2,
-	"internal/core/media/routes.go":             2,
-	"internal/core/diet/grocery/routes.go":      1,
-	"internal/core/workout/weight/routes.go":    1,
-	"internal/core/workout/exercises_route.go":  1,
-	"internal/core/workout/workoutlog_route.go": 1,
-	"internal/api/days/offset.go":               1,
+	"internal/core/auth/accounts/account_route.go": 1,
+	"internal/core/auth/accounts/auth_route.go":    3,
+	"internal/core/diet/diet_log_route.go":         2,
+	"internal/core/diet/diet_plan_route.go":        1,
+	"internal/core/diet/meal_route.go":             2,
+	"internal/core/media/routes.go":                2,
+	"internal/core/diet/grocery/routes.go":         1,
+	"internal/core/workout/weight/routes.go":       1,
+	"internal/core/workout/exercises_route.go":     1,
+	"internal/core/workout/workoutlog_route.go":    1,
+	"internal/api/days/offset.go":                  1,
 }
 
 // A request body that fails to bind is always answered with a fixed message.
