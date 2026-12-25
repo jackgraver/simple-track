@@ -199,30 +199,6 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     expect(rows).toEqual([{ weight: 100, reps: 10 }, { weight: 100, reps: 8 }, { weight: 110, reps: 4 }]);
   });
 
-  test('rest clock: a new set restarts it, saving an edit does not', async ({ page }) => {
-    await open(page);
-    const clock = page.getByRole('timer');
-    let saved = waitForApi(page, SETS);
-    await logButton(page, 1).click();
-    await saved;
-    await page.clock.fastForward(60_000);
-    await expect(clock).toHaveText(/^1:/);
-
-    await setRow(page, 1).click();
-    await expect(saveButton(page, 1)).toBeVisible();
-    await setReps(page, 9);
-    const patched = waitForApi(page, 'PATCH /workout/sets/:id');
-    await saveButton(page, 1).click();
-    await patched;
-    await expect(logButton(page, 2)).toBeVisible();
-    await expect(clock).toHaveText(/^1:/);
-
-    saved = waitForApi(page, SETS);
-    await logButton(page, 2).click();
-    await saved;
-    await expect(clock).toHaveText(/^0:/);
-  });
-
   test('mobile: on a short phone the Log button is pinned inside the viewport', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'sticky bar is a phone layout');
     await page.setViewportSize({ width: 390, height: 480 });

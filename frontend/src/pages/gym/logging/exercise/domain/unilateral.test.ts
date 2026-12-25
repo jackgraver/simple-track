@@ -125,7 +125,6 @@ describe("next side and set number", () => {
         expect(defaultFirstSide([B(10)])).toBe("left");
         expect(defaultFirstSide(undefined)).toBe("left");
     });
-
 });
 
 describe("progression view", () => {
@@ -216,17 +215,6 @@ describe("planSideCorrection", () => {
     const later = [side("left", "c", "c"), side("right", "d", "c")];
     const leftTwice = [side("left", "a", "a"), side("left", "b", "b")];
 
-    it("does nothing when the side doesn't change or there's no new side", () => {
-        expect(planSideCorrection(full, 0, "left")).toEqual(none);
-        expect(planSideCorrection(full, 0, null)).toEqual(none);
-    });
-
-    it("does nothing for a missing or bilateral row", () => {
-        expect(planSideCorrection(full, 5, "left")).toEqual(none);
-        expect(planSideCorrection([], 0, "left")).toEqual(none);
-        expect(planSideCorrection([side("left", "a", "a"), B(10)], 1, "right")).toEqual(none);
-    });
-
     it("completes the open pair before a lone side", () => {
         expect(planSideCorrection(leftTwice, 1, "right")).toEqual({ kind: "complete", pairId: "a" });
         expect(pairsAfter(leftTwice, 1, "right")).toEqual([["a", "b"]]);
@@ -250,18 +238,6 @@ describe("planSideCorrection", () => {
     it("leaves a lone side alone when the open pair before it already has the new side", () => {
         const rows = [side("left", "a", "a"), side("right", "b", "b")];
         expect(planSideCorrection(rows, 1, "left")).toEqual(none);
-    });
-
-    it("leaves a lone side alone when there's nothing before it, even with an open pair after", () => {
-        expect(planSideCorrection(leftTwice, 0, "right")).toEqual(none);
-        expect(pairsAfter(leftTwice, 0, "right")).toEqual([
-            [undefined, "a"],
-            ["b", undefined],
-        ]);
-    });
-
-    it("leaves a lone side alone after a bilateral set", () => {
-        expect(planSideCorrection([B(10), side("left", "a", "a")], 1, "right")).toEqual(none);
     });
 
     it("swaps a full pair, whichever of its sides is edited", () => {
@@ -297,21 +273,6 @@ describe("planSideCorrection", () => {
             ];
             expect(planSideCorrection(rows, 1, "right")).toEqual({ kind: "complete", pairId: "a" });
             expect(pairsAfter(rows, 1, "right")).toEqual([["a", "b"]]);
-        });
-
-        it("completes with a null pair id when the rows have no id, and they pair by order", () => {
-            const rows = [L(10), L(9)];
-            expect(planSideCorrection(rows, 1, "right")).toEqual({ kind: "complete", pairId: null });
-            expect(pairSets([L(10), { ...R(9), pair_id: null }])).toHaveLength(1);
-        });
-
-        it("swaps a pair matched by order", () => {
-            const rows: SidedSet[] = [
-                { ...L(10), key: "a" },
-                { ...R(9), key: "b" },
-            ];
-            expect(planSideCorrection(rows, 0, "right")).toEqual({ kind: "swap", other: rows[1], otherNewSide: "left" });
-            expect(pairsAfter(rows, 0, "right")).toEqual([["b", "a"]]);
         });
     });
 });

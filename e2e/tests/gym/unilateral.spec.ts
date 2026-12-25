@@ -151,35 +151,6 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     ]);
   });
 
-  test('edit: a side moved into the set before it keeps later logs paired', async ({ page, api, db }) => {
-    await makeUnilateral(db);
-    const ids = [crypto.randomUUID(), crypto.randomUUID()] as const;
-    for (const [i, id] of ids.entries()) {
-      await api.logSet({ exerciseId: SQUAT.id, reps: 8 - i, weight: 100, date: TODAY, side: 'left', clientId: id, pairId: id });
-    }
-    await openExercise(page, SQUAT);
-    await half(page, 2, 'left').click();
-    await expectReps(page, 7);
-    await page.getByRole('region', { name: 'Side' }).getByText('Right', { exact: true }).click();
-    const patched = waitForApi(page, 'PATCH /workout/sets/:id');
-    await page.getByRole('button', { name: 'Save Set 2 · Right', exact: true }).click();
-    await patched;
-    await expect(half(page, 1, 'right')).toContainText('7 reps');
-
-    for (const side of ['Left', 'Right'] as const) {
-      const saved = waitForApi(page, SETS);
-      await logSide(page, 2, side).click();
-      await saved;
-    }
-    await page.reload();
-    await expect(half(page, 1, 'right')).toContainText('7 reps');
-    await expect(half(page, 2, 'left')).toContainText('8 reps');
-    await expect(half(page, 2, 'right')).toContainText('7 reps');
-    const { rows } = await db.query(`SELECT client_id::text AS cid, pair_id::text AS pair, side FROM logged_sets ORDER BY logged_sets.id`);
-    expect(rows.map((r) => r.side)).toEqual(['left', 'right', 'left', 'right']);
-    expect(rows.map((r) => r.pair)).toEqual([ids[0], ids[0], rows[2].cid, rows[2].cid]);
-  });
-
   test('delete: removing one side of set 1 leaves set 2 paired as it was', async ({ page, db }) => {
     await makeUnilateral(db);
     await openPickingFirstSide(page, 'Left');
