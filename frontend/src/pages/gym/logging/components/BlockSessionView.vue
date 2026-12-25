@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
-import { Dumbbell, HeartPulse, Layers, PartyPopper, Plus, StretchHorizontal } from "lucide-vue-next";
+import { Layers, PartyPopper, Plus } from "lucide-vue-next";
 import type { BlockType, Exercise, LogBlock, NotDueItem } from "~/api/workout/types";
-import { Button, Card, EmptyState, Menu, type MenuItem } from "~/shared/ui";
+import { Button, Card, EmptyState, Menu } from "~/shared/ui";
+import { blockPickerItems } from "~/pages/gym/blocks/kinds";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
-import { blockSettled, blockStarted, blockTypeLabel, blockWorkDone, buildBlockSteps, nextBlockIndex, onlyBlock } from "../domain/blocks";
+import { blockSettled, blockStarted, blockWorkDone, buildBlockSteps, nextBlockIndex, onlyBlock } from "../domain/blocks";
 import LogBlockSection from "./LogBlockSection.vue";
 import { notDueLine } from "~/pages/gym/plans/domain/frequency";
 
@@ -95,11 +96,6 @@ const setSkipped = (id: number, skipped: boolean) => {
     settle(id, skipped);
 };
 
-const blockTypeItems: MenuItem[] = [
-    { key: "mobility", label: blockTypeLabel.mobility, icon: StretchHorizontal },
-    { key: "lifts", label: blockTypeLabel.lifts, icon: Dumbbell },
-    { key: "cardio", label: blockTypeLabel.cardio, icon: HeartPulse },
-];
 const addBlock = (key: string) => emit("add-block", key as BlockType);
 
 const emptyTitle = computed(() => (props.setupRoute ? `${props.workoutName || "This plan"} isn't set up yet` : "Nothing planned"));
@@ -152,7 +148,7 @@ const finishLabel = computed(() => (started.value && !allDone.value ? "Finish wo
             <EmptyState :icon="Layers" :title="emptyTitle" :description="emptyDescription">
                 <template #action>
                     <div class="flex flex-wrap justify-center gap-2">
-                        <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                        <Menu :items="blockPickerItems" align="center" @select="addBlock">
                             <Button variant="primary" :loading="addingBlock">
                                 <template #icon-left><Plus class="size-4" /></template>
                                 Add first block
@@ -185,7 +181,7 @@ const finishLabel = computed(() => (started.value && !allDone.value ? "Finish wo
             />
             <p v-if="notDue?.length" class="m-0 pt-3 text-sm text-fg-subtle">Not this session: {{ notDueLine(notDue, date) }}</p>
             <div class="flex justify-center pt-3">
-                <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                <Menu :items="blockPickerItems" align="center" @select="addBlock">
                     <Button variant="ghost" :loading="addingBlock">
                         <template #icon-left><Plus class="size-4" /></template>
                         Add to this workout

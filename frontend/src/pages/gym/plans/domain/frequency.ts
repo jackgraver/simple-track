@@ -1,9 +1,9 @@
-import type { BlockType, Frequency, FrequencyUnit, NotDueItem, PlanSessions } from "~/api/workout/types";
+import type { Frequency, FrequencyUnit, NotDueItem, PlanSessions } from "~/api/workout/types";
+import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
 
 export const EVERY_SESSION: Frequency = { every_n: 1, every_offset: 0, every_unit: "session" };
 export const MAX_EVERY_N: Record<FrequencyUnit, number> = { session: 12, week: 12, month: 12 };
 
-const BLOCK_NAMES: Record<BlockType, string> = { mobility: "Mobility", lifts: "Lifts", cardio: "Cardio" };
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export function frequencyOf(f: Frequency | undefined | null): Frequency {
@@ -164,7 +164,7 @@ export function withRule(unit: FrequencyUnit, n: number, now: Now): Frequency {
 export function notDueLine(items: NotDueItem[], today: string): string {
     return items
         .map((i) => {
-            const name = i.name.trim() || (i.block_type ? BLOCK_NAMES[i.block_type] : "Block");
+            const name = i.name.trim() || (i.block_type ? BLOCK_KINDS[i.block_type].label : "Block");
             const unit = i.every_unit ?? "session";
             let when: string;
             if (unit === "session" || !i.next_on) when = sessionText((i.next_in ?? 1) - 1);
