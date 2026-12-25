@@ -321,3 +321,21 @@ func getSchedule(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"days": days})
 }
+
+func getPlanSessions(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	date, err := clock.ParseDay(c.Query("date"))
+	if err != nil {
+		apierr.BadRequest(c, "date must be YYYY-MM-DD")
+		return
+	}
+	info, err := PlanSessionsAsOf(c.Request.Context(), id, date)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, info)
+}

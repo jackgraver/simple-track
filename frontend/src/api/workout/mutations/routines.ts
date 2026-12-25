@@ -15,6 +15,7 @@ import {
     removeBlock,
     removeBlockExercise,
     reorderBlockExercises,
+    setBlockExerciseFrequency,
     reorderBlocks,
     restoreFields,
     unassignDay,
@@ -26,6 +27,7 @@ import type {
     Exercise,
     ExerciseInput,
     ExerciseSettings,
+    Frequency,
     PlanBlockConfig,
     PlanSchedule,
     WorkoutPlan,
@@ -144,6 +146,22 @@ export function useUpdatePlanBlock() {
         invalidate: settleKeys,
         scope,
         errorMessage: () => "Couldn’t save the block",
+    });
+}
+
+type ExerciseFrequencyVars = { planId: number; blockId: number; exerciseId: number; frequency: Frequency };
+
+export function useSetPlanExerciseFrequency() {
+    return useOptimisticMutation({
+        mutationKey: ["workout", "mutations", "setPlanExerciseFrequency"],
+        mutationFn: ({ planId, blockId, exerciseId, frequency }: ExerciseFrequencyVars) =>
+            endpoints.setPlanExerciseFrequency(planId, blockId, exerciseId, frequency),
+        optimistic: (v) => [
+            routinePatch(v, (p, x) => setBlockExerciseFrequency(p, x.blockId, x.exerciseId, x.frequency), BLOCK_FIELDS),
+        ],
+        invalidate: settleKeys,
+        scope,
+        errorMessage: () => "Couldn’t change how often the exercise comes up",
     });
 }
 
