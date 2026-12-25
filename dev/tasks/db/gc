@@ -4,8 +4,8 @@ set -euo pipefail
 ./dev/postgres prune "$@"
 
 # Checkouts from before the shared Postgres have a compose project per slot (simple-track-wt<N>),
-# last used by the path in slot-owner-<N>. It is still needed while that checkout has the old setup
-# (dev/purge-slot) or a container is running. The main checkout's old volume
+# last used by the path in slot-owner-<N>. It is still needed while that checkout exists without
+# dev/postgres (so on the old setup) or a container is running. The main checkout's old volume
 # (simple-track_postgres_data_dev) is never touched.
 label=com.docker.compose.project
 slots=$(
@@ -16,7 +16,7 @@ slots=$(
 )
 for n in $slots; do
   owner="$(cat "${DEV_STATE:?run via dev db:gc}/slot-owner-$n" 2>/dev/null || true)"
-  [[ -n "$owner" && -e "$owner/dev/purge-slot" ]] && continue
+  [[ -d "$owner" && ! -e "$owner/dev/postgres" ]] && continue
   filter="label=$label=simple-track-wt$n"
   [[ -z "$(docker ps -q --filter "$filter")" ]] || continue
   if [[ "${1:-}" == --dry-run ]]; then
