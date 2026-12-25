@@ -184,6 +184,35 @@ export function closesPair(today: readonly SidedSet[] | null | undefined, side: 
     return openPairFor(today, side) != null;
 }
 
+/** What else changes when a logged side moves to the other side. */
+export type SideCorrection<T> =
+    | { kind: "none" }
+    /** The edited row joins the pair before it. `pairId` is null when that pair's rows have no id. */
+    | { kind: "complete"; pairId: string | null }
+    /** `other`, the row already on the new side, moves to `otherNewSide` (the edited row's old side). */
+    | { kind: "swap"; other: T; otherNewSide: SetSide };
+
+/**
+ * Keeps pairs whole when the row at `index` moves to `newSide`; `rows` are as they were before the
+ * edit. A lone side logged on the wrong side (Left twice) completes the set before it; moving a side
+ * of a full pair swaps the pair's sides.
+ */
+export function planSideCorrection<T extends SidedSet>(
+    rows: readonly T[],
+    index: number,
+    newSide: SetSide | null | undefined,
+): SideCorrection<T> {
+    const oldSide = rows[index]?.side;
+    if (!newSide || !oldSide || newSide === oldSide) return { kind: "none" };
+    const pairs = pairSets(rows);
+    const at = pairs.findIndex((p) => p[oldSide]?.index === index);
+    const other = pairs[at]?.[newSide]?.set;
+    if (other) return { kind: "swap", other, otherNewSide: oldSide };
+    const before = pairs[at - 1];
+    if (before && isOpen(before) && !before[newSide]) return { kind: "complete", pairId: pairIdOf(before) };
+    return { kind: "none" };
+}
+
 /** "L10 R9" style reps of a pair; uneven weights spell out each side. */
 export function formatPair(pair: SetPair<SidedSet>): { weight: number | null; text: string } {
     if (pair.both) return { weight: pair.both.set.weight, text: String(pair.both.set.reps) };

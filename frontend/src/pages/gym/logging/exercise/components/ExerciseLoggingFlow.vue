@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { History } from "lucide-vue-next";
@@ -41,7 +41,6 @@ const ExerciseInfoSheet = defineAsyncComponent(() => import("../dialog/ExerciseI
 // One screen for the whole lift → log → rest loop.
 // Top to bottom: rest clock, weight + setup, the set just logged, reps slider, one primary action.
 const route = useRoute();
-const router = useRouter();
 const { offset, goBackToLogging } = useLoggingRouteContext();
 const store = useWorkoutStore(offset);
 const { blocks, pending } = store;
@@ -53,15 +52,15 @@ const found = computed(() => {
 });
 const exerciseGroup = computed(() => found.value?.group ?? null);
 const logBlockId = computed(() => found.value?.block.id ?? null);
-const session = useExerciseLoggingSession({ exerciseGroup, logBlockId, pending, offset, router });
+const session = useExerciseLoggingSession({ exerciseGroup, logBlockId, pending, offset });
 
 /* ---------- exercise facts ---------- */
-const exercise = computed(() => session.exerciseGroup?.planned ?? session.exerciseGroup?.logged?.exercise ?? null);
+const exercise = computed(() => exerciseGroup.value?.planned ?? exerciseGroup.value?.logged?.exercise ?? null);
 const exerciseName = computed(() => exercise.value?.name ?? "");
 const cues = computed(() => exercise.value?.cues ?? "");
 const machineSettings = computed(() => visibleMachineSettings(exercise.value?.machine_settings));
 const previousSets = computed(() =>
-    (session.exerciseGroup?.previous?.sets ?? []).map((set) => ({
+    (exerciseGroup.value?.previous?.sets ?? []).map((set) => ({
         weight: set.weight,
         reps: set.reps,
         side: set.side ?? null,
@@ -72,7 +71,7 @@ const previousSets = computed(() =>
 // Unilateral sets count one per pair (its weaker side) for targets, overload and the verdict.
 const previousForProgression = computed(() => setsForProgression(previousSets.value));
 const repRollover = computed(() => {
-    const g = session.exerciseGroup;
+    const g = exerciseGroup.value;
     const rollover = g?.planned?.rep_rollover ?? g?.logged?.exercise?.rep_rollover ?? g?.previous?.exercise?.rep_rollover;
     return typeof rollover === "number" && Number.isFinite(rollover) && rollover > 0 ? rollover : undefined;
 });

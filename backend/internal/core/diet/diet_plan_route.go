@@ -40,7 +40,7 @@ func getAllPlans(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	result, err := GetAllPlans(ctx, params)
+	result, err := PlansGetAll(ctx, params)
 	if err != nil {
 		apierr.Respond(c, err)
 		return

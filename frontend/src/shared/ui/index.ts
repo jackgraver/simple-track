@@ -22,6 +22,7 @@ export { default as ListRow } from "./ListRow.vue";
 export { default as PendingSave } from "./PendingSave.vue";
 export { default as EmptyState } from "./EmptyState.vue";
 export { default as ErrorState } from "./ErrorState.vue";
+export { default as CoverCard } from "./CoverCard.vue";
 export { default as CoverImage } from "./CoverImage.vue";
 export { default as Skeleton } from "./Skeleton.vue";
 export { default as SkeletonList } from "./SkeletonList.vue";
