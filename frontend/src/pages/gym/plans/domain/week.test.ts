@@ -34,6 +34,13 @@ const ppl = [plan(1, "Push", [1]), plan(2, "Pull", [3], 4, {
         ],
     }), plan(3, "Legs", [5])];
 
+describe("every-N-days routines", () => {
+    it("stay off the week board even with weekday rows", () => {
+        const days = plan(9, "Conditioning", [1], 2, { schedule_kind: "every_n_days", schedule_every: 3 });
+        expect(plansOnDay([...ppl, days], 1).map((p) => p.ID)).toEqual([1]);
+    });
+});
+
 describe("assignedDays", () => {
     it("prefers assigned_days and falls back to day_of_week", () => {
         expect(assignedDays(plan(1, "A", [2, 4]))).toEqual([2, 4]);

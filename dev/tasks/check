@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="Vet backend, lint dev services, type-check and lint frontend and e2e"
+#MISE description="Vet backend, lint dev services, check generated types, type-check and lint frontend and e2e"
 set -euo pipefail
 (cd backend && go vet ./... && go vet -tags e2e ./...)
 ./dev/lint-services.sh
+./dev/tasks/gen-types --check
 if [[ -d e2e/node_modules ]]; then (cd e2e && npm run --silent lint); fi
 (cd frontend && npm run type-check && npm run lint)

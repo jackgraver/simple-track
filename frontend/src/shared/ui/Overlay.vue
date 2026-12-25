@@ -3,11 +3,12 @@
 // and restore, Esc, scroll lock and ARIA; the look, the sheet and swipe-to-close are ours.
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
 import { X } from "lucide-vue-next";
-import { motion, useTransform } from "motion-v";
+import { motion } from "motion-v";
 import { computed, watch } from "vue";
 import IconButton from "./IconButton.vue";
 import { sheet as sheetTuning } from "./motion";
-import { createSlideOver, slideOffset } from "./slideOver";
+import { createSlideOver, useSlideStyles } from "./slideOver";
+import { createVelocityTracker, swipeCommits } from "./swipe";
 import { useIsDesktop } from "./useIsDesktop";
 
 const open = defineModel<boolean>("open", { required: true });
@@ -50,19 +51,14 @@ watch(open, (v) => (panel.open.value = v), { immediate: true });
 watch(panel.open, (v) => (open.value = v));
 const mounted = computed(() => (sheet.value ? panel.present.value : open.value));
 
-const clamp = (p: number) => Math.min(1, Math.max(0, p));
-const sheetY = useTransform(panel.progress, (p) => slideOffset(panel, "bottom", p));
-const sheetOpacity = useTransform(panel.progress, (p) => (panel.fading.value ? clamp(p) : 1));
-const scrimOpacity = useTransform(panel.progress, clamp);
+const { offset, opacity, scrimOpacity } = useSlideStyles(panel, "bottom");
 
 // Drag the handle or header down to close. A pointer handler: Reka has no sheet gesture.
 let pointer: number | null = null;
 let dragging = false;
 let startY = 0;
 let startShown = 0;
-let lastY = 0;
-let lastT = 0;
-let velocity = 0; // px per s, positive = downwards
+const tracker = createVelocityTracker(); // positive = downwards
 // Capture the pointer only once it moves, so a plain tap on the ✕ still clicks.
 function onDown(e: PointerEvent) {
     if (!sheet.value || !props.dismissible || pointer !== null) return;
@@ -71,9 +67,8 @@ function onDown(e: PointerEvent) {
     pointer = e.pointerId;
     height = content.offsetHeight;
     startShown = panel.progress.get() * height;
-    startY = lastY = e.clientY;
-    lastT = e.timeStamp;
-    velocity = 0;
+    startY = e.clientY;
+    tracker.start(e.clientY, e.timeStamp);
 }
 function onMove(e: PointerEvent) {
     if (e.pointerId !== pointer) return;
@@ -82,9 +77,7 @@ function onMove(e: PointerEvent) {
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     }
     if (!dragging) return;
-    velocity = ((e.clientY - lastY) / Math.max(1, e.timeStamp - lastT)) * 1000;
-    lastY = e.clientY;
-    lastT = e.timeStamp;
+    tracker.move(e.clientY, e.timeStamp);
     panel.follow(startShown - (e.clientY - startY));
 }
 function onUp(e: PointerEvent) {
@@ -92,10 +85,8 @@ function onUp(e: PointerEvent) {
     pointer = null;
     if (!dragging) return;
     dragging = false;
-    // A finger that rested before lifting is not a fling: ignore the last move's speed.
-    const v = e.timeStamp - lastT < 80 ? velocity : 0;
-    const close =
-        Math.abs(v) > sheetTuning.flingVelocity ? v > 0 : panel.progress.get() < 1 - sheetTuning.closeShare;
+    const v = tracker.release(e.timeStamp);
+    const close = swipeCommits(1 - panel.progress.get(), 1, v, sheetTuning.flingVelocity, sheetTuning.closeShare);
     panel.settle(!close, -v);
 }
 </script>
@@ -131,7 +122,7 @@ function onUp(e: PointerEvent) {
                                   width[size],
                               ]
                     "
-                    :style="sheet ? { y: sheetY, opacity: sheetOpacity } : undefined"
+                    :style="sheet ? { y: offset, opacity } : undefined"
                 >
                     <div
                         v-if="sheet && dismissible"

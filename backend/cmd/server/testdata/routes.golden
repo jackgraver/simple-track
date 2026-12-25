@@ -99,8 +99,10 @@ GET     /workout/logs/month                                          core       
 GET     /workout/logs/previous                                       core       gym:read
 GET     /workout/logs/timing                                         core       gym:read
 GET     /workout/logs/today                                          core       gym:read
+GET     /workout/plans/:id/sessions                                  core       gym:read
 GET     /workout/plans/all                                           core       gym:read
 GET     /workout/programs                                            core       gym:read
+GET     /workout/schedule                                            core       gym:read
 PATCH   /auth/me                                                     core       owner
 PATCH   /diet/restaurants/:id                                        diet       owner
 PATCH   /diet/restaurants/:id/dishes/:dishId                         diet       owner
@@ -209,3 +211,4 @@ PUT     /workout/logs/blocks/:blockId/mobility                       core       
 PUT     /workout/plans/:id/blocks/:blockId/exercises/reorder         core       gym.plans:write
 PUT     /workout/plans/:id/blocks/reorder                            core       gym.plans:write
 PUT     /workout/plans/:id/exercises/reorder                         core       gym.plans:write
+PUT     /workout/plans/:id/schedule                                  core       gym.plans:write

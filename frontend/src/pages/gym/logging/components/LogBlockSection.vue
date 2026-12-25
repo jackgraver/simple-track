@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { ChevronDown, ChevronUp, CircleCheck, Plus, SkipForward, Trash2, Undo2 } from "lucide-vue-next";
-import type { Exercise, LogBlock } from "~/api/workout/types";
-import { useExerciseSearchPages } from "~/api/workout/queries";
-import { Button, Card, Checkbox, Combobox, Input, List, ListRow } from "~/shared/ui";
-import type { ComboboxOption, MenuItem } from "~/shared/ui";
-import { addListItem } from "~/pages/gym/plans/domain/routine";
-import { overloadBadge, upNextSubtitle } from "../exercise/domain/upNext";
-import { blockDetail, blockDone, blockName, blockSkipped, blockStarted, blockTypeLabel, blockWorkDone, liftRows, type LiftRow } from "../domain/blocks";
-import SessionStepRow from "./SessionStepRow.vue";
+import { computed, ref, type Component } from "vue";
+import { ChevronDown, ChevronUp, CircleCheck, SkipForward } from "lucide-vue-next";
+import type { BlockType, Exercise, LogBlock } from "~/api/workout/types";
+import { Button, List, ListRow } from "~/shared/ui";
+import CardioLogBody from "~/pages/gym/blocks/cardio/LogBody.vue";
+import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
+import LiftsLogBody from "~/pages/gym/blocks/lifts/LogBody.vue";
+import type { LogBodyAction } from "~/pages/gym/blocks/logBody";
+import MobilityLogBody from "~/pages/gym/blocks/mobility/LogBody.vue";
+import { blockDetail, blockDone, blockName, blockSkipped, blockStarted, blockWorkDone } from "../domain/blocks";
+
+const LOG_BODIES: Record<BlockType, Component> = {
+    mobility: MobilityLogBody,
+    lifts: LiftsLogBody,
+    cardio: CardioLogBody,
+};
 
 const props = defineProps<{
     block: LogBlock;
@@ -35,78 +41,37 @@ const done = computed(() => blockDone(props.block));
 const skipped = computed(() => blockSkipped(props.block));
 const name = computed(() => blockName(props.block));
 const subtitle = computed(() => {
-    const type = blockTypeLabel[props.block.type];
+    const type = BLOCK_KINDS[props.block.type].label;
     return [props.routine, name.value === type ? null : type, blockDetail(props.block)].filter(Boolean).join(" · ");
 });
 const statusText = computed(() => (done.value ? ", done" : skipped.value ? ", skipped" : props.current ? ", up next" : ""));
 const toggleIcon = computed(() => (props.open ? ChevronUp : ChevronDown));
 
-const lifts = computed(() => (props.block.type === "lifts" ? liftRows(props.block) : []));
-const left = computed(() => lifts.value.filter((l) => !l.logged && !l.skipped));
-const skippedLifts = computed(() => lifts.value.filter((l) => l.skipped));
-const upNext = computed(() => (props.current ? (left.value[0] ?? null) : null));
-const others = computed(() => (upNext.value ? left.value.slice(1) : left.value));
-const othersHeading = computed(() => (upNext.value ? "Or pick another" : "Exercises"));
-const logged = computed(() => lifts.value.filter((l) => l.logged));
-
-const removeItem: MenuItem = { key: "remove", label: "Remove from this workout", icon: Trash2, tone: "danger" };
-const rowMenu: MenuItem[] = [{ key: "skip", label: "Skip today", icon: SkipForward }, removeItem];
-const skippedMenu: MenuItem[] = [{ key: "unskip", label: "Don't skip", icon: Undo2 }, removeItem];
-const onRowMenu = (l: LiftRow, key: string) => {
-    if (key === "remove") emit("remove-exercise", l.exerciseId);
-    if (key === "skip" || key === "unskip") emit("set-exercise-skipped", l.exerciseId, key === "skip");
+const draft = ref("");
+const onAct = (action: LogBodyAction) => {
+    switch (action.type) {
+        case "open-exercise":
+            return emit("open-exercise", action.exerciseId);
+        case "add-exercise":
+            return emit("add-exercise", action.exerciseId, action.exercise);
+        case "remove-exercise":
+            return emit("remove-exercise", action.exerciseId);
+        case "set-exercise-skipped":
+            return emit("set-exercise-skipped", action.exerciseId, action.skipped);
+        case "open-cardio":
+            return emit("open-cardio");
+        case "set-mobility":
+            return emit("set-mobility", action.checked);
+        case "set-mobility-items":
+            return emit("set-mobility-items", action.items);
+        case "set-draft":
+            draft.value = action.text;
+    }
 };
 
-const exerciseSearch = ref("");
-// Collapsing unmounts the search box, which comes back empty.
-watch(
-    () => props.open,
-    () => (exerciseSearch.value = ""),
-);
-const existingIds = computed(() => lifts.value.map((l) => l.exerciseId));
-const {
-    items: catalog,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isPending: catalogPending,
-    isSlow: catalogSlow,
-} = useExerciseSearchPages(exerciseSearch);
-const exerciseOptions = computed<ComboboxOption[]>(() => {
-    const existing = new Set(existingIds.value);
-    const options = catalog.value.map((ex) =>
-        existing.has(ex.ID)
-            ? { label: ex.name, value: ex.ID, disabled: true, note: "Already in list" }
-            : { label: ex.name, value: ex.ID },
-    );
-    return [...options.filter((o) => !o.disabled), ...options.filter((o) => o.disabled)];
-});
-const addExercise = (o: ComboboxOption) => {
-    const id = o.value as number;
-    emit("add-exercise", id, catalog.value.find((ex) => ex.ID === id));
-};
-
-const mobilityItems = computed(() => props.block.mobility_items ?? []);
-const checked = computed(() => new Set(props.block.mobility_checked ?? []));
-const toggleItem = (item: string) => {
-    const next = new Set(checked.value);
-    if (next.has(item)) next.delete(item);
-    else next.add(item);
-    emit("set-mobility", mobilityItems.value.filter((i) => next.has(i)));
-};
-
-const moveDraft = ref("");
-const addMove = () => {
-    const next = addListItem(mobilityItems.value, moveDraft.value);
-    moveDraft.value = "";
-    if (next !== mobilityItems.value) emit("set-mobility-items", next);
-};
-
-const cardioLogged = computed(() => (props.block.cardio?.minutes ?? 0) > 0);
 const doneVariant = computed(() => (blockWorkDone(props.block) ? "primary" : "secondary"));
 const started = computed(() => blockStarted(props.block));
 const bodyClass = computed(() => (props.open ? "pt-1 pb-4" : ""));
-const cardioSubtitle = computed(() => blockDetail(props.block));
 </script>
 
 <template>
@@ -128,139 +93,7 @@ const cardioSubtitle = computed(() => blockDetail(props.block));
 
         <div class="flex min-w-0 flex-col gap-4 px-2" :class="bodyClass">
             <template v-if="open">
-                <template v-if="block.type === 'lifts'">
-                    <section v-if="upNext" class="flex flex-col gap-2" aria-label="Up next">
-                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">Up next</h3>
-                        <Card padding="none" class="overflow-hidden ring-2 ring-accent">
-                            <List>
-                                <SessionStepRow
-                                    :name="upNext.name"
-                                    :subtitle="upNextSubtitle(upNext)"
-                                    :badge="overloadBadge(upNext)"
-                                    :menu="rowMenu"
-                                    featured
-                                    @select="emit('open-exercise', upNext.exerciseId)"
-                                    @menu="onRowMenu(upNext, $event)"
-                                />
-                            </List>
-                        </Card>
-                    </section>
-                    <section v-if="others.length" class="flex flex-col gap-2" aria-label="Also left">
-                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">{{ othersHeading }}</h3>
-                        <Card padding="none" class="overflow-hidden">
-                            <List>
-                                <SessionStepRow
-                                    v-for="l in others"
-                                    :key="l.key"
-                                    :name="l.name"
-                                    :subtitle="upNextSubtitle(l)"
-                                    :menu="rowMenu"
-                                    @select="emit('open-exercise', l.exerciseId)"
-                                    @menu="onRowMenu(l, $event)"
-                                />
-                            </List>
-                        </Card>
-                    </section>
-                    <Combobox
-                        :options="exerciseOptions"
-                        :filter="false"
-                        :has-more="hasNextPage ?? false"
-                        :loading="isFetchingNextPage || (catalogPending && !exerciseOptions.length)"
-                        :stale="catalogSlow"
-                        placeholder="Add an exercise…"
-                        @select="addExercise"
-                        @load-more="() => hasNextPage && fetchNextPage()"
-                        @search="(q: string) => (exerciseSearch = q)"
-                    />
-                    <section v-if="logged.length" class="flex flex-col gap-2" aria-label="Done">
-                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h3>
-                        <Card padding="none" class="overflow-hidden">
-                            <List>
-                                <SessionStepRow
-                                    v-for="l in logged"
-                                    :key="l.key"
-                                    :name="l.name"
-                                    :subtitle="l.detail"
-                                    done
-                                    @select="emit('open-exercise', l.exerciseId)"
-                                />
-                            </List>
-                        </Card>
-                    </section>
-                    <section v-if="skippedLifts.length" class="flex flex-col gap-2" aria-label="Skipped">
-                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Skipped</h3>
-                        <Card padding="none" class="overflow-hidden">
-                            <List>
-                                <SessionStepRow
-                                    v-for="l in skippedLifts"
-                                    :key="l.key"
-                                    :name="l.name"
-                                    :subtitle="upNextSubtitle(l)"
-                                    :menu="skippedMenu"
-                                    skipped
-                                    @select="emit('open-exercise', l.exerciseId)"
-                                    @menu="onRowMenu(l, $event)"
-                                />
-                            </List>
-                        </Card>
-                    </section>
-                </template>
-
-                <Card v-else-if="block.type === 'mobility'" padding="none" class="overflow-hidden">
-                    <List>
-                        <li v-for="item in mobilityItems" :key="item" class="px-3 lg:px-4">
-                            <Checkbox :model-value="checked.has(item)" :label="item" @update:model-value="toggleItem(item)" />
-                        </li>
-                        <li>
-                            <form
-                                class="flex min-h-touch items-center gap-3 px-3 py-2 lg:min-h-row lg:px-4"
-                                @submit.prevent="addMove"
-                                @focusout="moveDraft.trim() && addMove()"
-                            >
-                                <Plus class="size-4 shrink-0 text-fg-muted" aria-hidden="true" />
-                                <div class="min-w-0 flex-1">
-                                    <Input
-                                        v-model="moveDraft"
-                                        variant="plain"
-                                        :aria-label="`Add a move to ${name}`"
-                                        placeholder="Add a move…"
-                                        autocomplete="off"
-                                        enterkeyhint="done"
-                                    />
-                                </div>
-                            </form>
-                        </li>
-                    </List>
-                </Card>
-
-                <template v-else>
-                    <section v-if="cardioLogged" class="flex flex-col gap-2" aria-label="Done">
-                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">Done</h3>
-                        <Card padding="none" class="overflow-hidden">
-                            <List>
-                                <SessionStepRow :name="name" :subtitle="cardioSubtitle" done @select="emit('open-cardio')" />
-                            </List>
-                        </Card>
-                    </section>
-                    <Card v-else-if="skipped" padding="none" class="overflow-hidden">
-                        <List>
-                            <SessionStepRow :name="name" :subtitle="cardioSubtitle" skipped @select="emit('open-cardio')" />
-                        </List>
-                    </Card>
-                    <section v-else-if="current" class="flex flex-col gap-2" aria-label="Up next">
-                        <h3 class="m-0 text-xs font-semibold uppercase tracking-wide text-accent">Up next</h3>
-                        <Card padding="none" class="overflow-hidden ring-2 ring-accent">
-                            <List>
-                                <SessionStepRow :name="name" :subtitle="cardioSubtitle" featured @select="emit('open-cardio')" />
-                            </List>
-                        </Card>
-                    </section>
-                    <Card v-else padding="none" class="overflow-hidden">
-                        <List>
-                            <SessionStepRow :name="name" :subtitle="cardioSubtitle" @select="emit('open-cardio')" />
-                        </List>
-                    </Card>
-                </template>
+                <component :is="LOG_BODIES[block.type]" :block="block" :current="current" :draft="draft" @act="onAct" />
 
                 <Button v-if="done" variant="ghost" size="sm" class="self-start" @click="emit('set-done', false)">Not done yet</Button>
                 <Button v-else-if="skipped" variant="ghost" size="sm" class="self-start" @click="emit('set-skipped', false)">
