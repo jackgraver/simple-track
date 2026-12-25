@@ -111,7 +111,7 @@ const rowHighlight = (i: number) => (hovered.value == null ? "" : hovered.value 
 const blockById = computed(() => new Map(store.blocks.value.map((b) => [b.id, b])));
 const expandable = (s: BlockStep) => {
     const b = blockById.value.get(s.id);
-    return !!b && ((b.type === "lifts" && !!b.exercises?.length) || (b.type === "mobility" && !!b.mobility_items?.length));
+    return !!b && BLOCK_KINDS[b.type].hasBreakdown(b);
 };
 const chosen = ref<number | null | undefined>(undefined);
 watch(() => props.offset, () => (chosen.value = undefined));
@@ -119,7 +119,7 @@ const defaultOpen = computed(() => {
     if (phase.value === "fresh") return null;
     const upNext = steps.value[next.value];
     if (upNext && expandable(upNext)) return upNext.id;
-    return steps.value.find((s) => s.type === "lifts" && expandable(s))?.id ?? null;
+    return steps.value.find((s) => BLOCK_KINDS[s.type].opensByDefault && expandable(s))?.id ?? null;
 });
 const openId = computed(() => (chosen.value === undefined ? defaultOpen.value : chosen.value));
 const toggle = (s: BlockStep) => {
