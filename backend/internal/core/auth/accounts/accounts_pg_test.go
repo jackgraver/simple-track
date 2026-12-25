@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -67,6 +68,7 @@ type resp struct {
 	Code   int
 	Body   map[string]any
 	Raw    string
+	Header http.Header
 	Cookie string // auth cookie set by the response, if any
 }
 
@@ -85,7 +87,7 @@ func (e *accountsEnv) do(method, path, cookie string, body any) resp {
 	}
 	rec := httptest.NewRecorder()
 	e.router.ServeHTTP(rec, req)
-	out := resp{Code: rec.Code, Raw: rec.Body.String()}
+	out := resp{Code: rec.Code, Raw: rec.Body.String(), Header: rec.Header()}
 	_ = json.Unmarshal(rec.Body.Bytes(), &out.Body)
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == auth.AuthTokenCookieName && c.Value != "" {
@@ -476,4 +478,60 @@ func TestAccounts_setupAttemptsDontSpendTheLoginBudget(t *testing.T) {
 		e.do(http.MethodPost, "/auth/setup", "", map[string]string{"token": fmt.Sprintf("bad-%d", i), "password": "some-password-1"})
 	}
 	e.expect(e.login("owner", "owner-password"), http.StatusOK, "login after setup attempts")
+}
+
+// A source over the limit gets a 429 with Retry-After, and the first rejection of the window is
+// audited: without a user for setup links, about the signed-in user for password changes.
+func TestAccounts_accountLimiterRejectionIsAudited(t *testing.T) {
+	t.Setenv("LOGIN_RATE_LIMIT_MAX_USERNAME", "1")
+	e := newAccountsEnv(t)
+	bob := e.seedUser("bob", "bob-password-1", false)
+	cookie := e.expect(e.login("bob", "bob-password-1"), http.StatusOK, "login").Cookie
+
+	setup := func() resp {
+		return e.do(http.MethodPost, "/auth/setup", "", map[string]string{"token": "bad", "password": "some-password-1"})
+	}
+	change := func() resp {
+		return e.do(http.MethodPost, "/auth/password", cookie, map[string]string{"current_password": "wrong-password", "new_password": "bob-password-2"})
+	}
+	for _, c := range []struct {
+		name      string
+		attempt   func() resp
+		firstCode int
+		detail    string
+		userID    *uint
+	}{
+		{"setup", setup, http.StatusGone, "setup_link:rate_limit", nil},
+		{"password change", change, http.StatusBadRequest, "password_change:rate_limit", &bob.ID},
+	} {
+		e.expect(c.attempt(), c.firstCode, c.name+" within the limit")
+		for range 2 {
+			r := e.expect(c.attempt(), http.StatusTooManyRequests, c.name+" over the limit")
+			if seconds, err := strconv.Atoi(r.Header.Get("Retry-After")); err != nil || seconds < 1 {
+				t.Errorf("%s: Retry-After %q", c.name, r.Header.Get("Retry-After"))
+			}
+			if want := `{"error":"Too many login attempts. Try again later"}`; r.Raw != want {
+				t.Errorf("%s: body %s, want %s", c.name, r.Raw, want)
+			}
+		}
+
+		var rows []models.AuthEvent
+		if err := e.owner.Where("event = ? AND detail = ?", models.EventLoginRateLimited, c.detail).Find(&rows).Error; err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 1 {
+			t.Fatalf("%s: %d audit rows with detail %q, want 1", c.name, len(rows), c.detail)
+		}
+		ev := rows[0]
+		if (ev.UserID == nil) != (c.userID == nil) || (ev.UserID != nil && *ev.UserID != *c.userID) {
+			t.Errorf("%s: audited about the wrong user", c.name)
+		}
+		if ev.ActorID != nil {
+			t.Errorf("%s: actor %d, want none", c.name, *ev.ActorID)
+		}
+		// httptest.NewRequest's remote address.
+		if ev.ClientIP != "192.0.2.1" {
+			t.Errorf("%s: client IP %q", c.name, ev.ClientIP)
+		}
+	}
 }

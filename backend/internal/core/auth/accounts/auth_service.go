@@ -71,35 +71,57 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (AuthRe
 	if err := ValidatePassword(input.Password); err != nil {
 		return AuthResult{}, err
 	}
-	_, err = auth.FindUserByUsername(ctx, input.Username)
-	if err == nil {
-		return AuthResult{}, ErrUsernameExists
-	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := checkUsernameFree(ctx, input.Username); err != nil {
 		return AuthResult{}, err
 	}
 
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
+	hash, err := hashPassword(input.Password)
 	if err != nil {
-		return AuthResult{}, fmt.Errorf("%w: %v", ErrPasswordHash, err)
+		return AuthResult{}, err
 	}
 
 	user := models.User{
 		Username: input.Username,
-		Password: string(hashedPassword),
+		Password: hash,
 		Email:    input.Email,
 	}
-	if err := CreateUser(ctx, &user); errors.Is(err, ErrUsernameTaken) {
-		return AuthResult{}, ErrUsernameExists
-	} else if err != nil {
-		return AuthResult{}, fmt.Errorf("%w: %v", ErrUserCreation, err)
+	if err := createNewUser(ctx, &user); err != nil {
+		return AuthResult{}, err
 	}
 
+	return s.issueSession(user)
+}
+
+// checkUsernameFree returns ErrUsernameExists if a user has that name. Separate from
+// createNewUser so Register can refuse a taken name before it spends a bcrypt.
+func checkUsernameFree(ctx context.Context, username string) error {
+	_, err := auth.FindUserByUsername(ctx, username)
+	if err == nil {
+		return ErrUsernameExists
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	return nil
+}
+
+func createNewUser(ctx context.Context, user *models.User) error {
+	err := CreateUser(ctx, user)
+	if errors.Is(err, ErrUsernameTaken) {
+		return ErrUsernameExists
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrUserCreation, err)
+	}
+	return nil
+}
+
+// issueSession signs a token for user and returns both, without the password hash.
+func (s *AuthService) issueSession(user models.User) (AuthResult, error) {
 	token, err := s.generateToken(user)
 	if err != nil {
 		return AuthResult{}, fmt.Errorf("%w: %v", ErrTokenGeneration, err)
 	}
-
 	user.Password = ""
 	return AuthResult{Token: token, User: user}, nil
 }
@@ -139,13 +161,7 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (AuthResult, 
 		return AuthResult{}, &LoginFailure{UserID: user.ID, Reason: "disabled"}
 	}
 
-	token, err := s.generateToken(user)
-	if err != nil {
-		return AuthResult{}, fmt.Errorf("%w: %v", ErrTokenGeneration, err)
-	}
-
-	user.Password = ""
-	return AuthResult{Token: token, User: user}, nil
+	return s.issueSession(user)
 }
 
 func (s *AuthService) CurrentUser(ctx context.Context, userID uint) (models.User, error) {

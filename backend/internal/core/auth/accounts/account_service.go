@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"time"
 
 	"be-simpletracker/internal/clock"
@@ -62,16 +61,12 @@ func (s *AuthService) CreateUser(ctx context.Context, actor Actor, username stri
 	if err != nil {
 		return models.User{}, SetupLink{}, err
 	}
-	if _, err := auth.FindUserByUsername(ctx, username); err == nil {
-		return models.User{}, SetupLink{}, ErrUsernameExists
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := checkUsernameFree(ctx, username); err != nil {
 		return models.User{}, SetupLink{}, err
 	}
 	user := models.User{Username: username}
-	if err := CreateUser(ctx, &user); errors.Is(err, ErrUsernameTaken) {
-		return models.User{}, SetupLink{}, ErrUsernameExists
-	} else if err != nil {
-		return models.User{}, SetupLink{}, fmt.Errorf("%w: %v", ErrUserCreation, err)
+	if err := createNewUser(ctx, &user); err != nil {
+		return models.User{}, SetupLink{}, err
 	}
 	if err := auth.RecordEvent(ctx, models.AuthEvent{Event: models.EventUserCreated, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP}); err != nil {
 		return models.User{}, SetupLink{}, err
@@ -264,9 +259,9 @@ func (s *AuthService) CompleteSetup(ctx context.Context, actor Actor, token, pas
 	if err := ValidatePassword(password); err != nil {
 		return AuthResult{}, err
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := hashPassword(password)
 	if err != nil {
-		return AuthResult{}, fmt.Errorf("%w: %v", ErrPasswordHash, err)
+		return AuthResult{}, err
 	}
 	row, user, reason, err := liveSetupToken(ctx, token, true)
 	if errors.Is(err, ErrSetupLinkInvalid) {
@@ -288,19 +283,14 @@ func (s *AuthService) CompleteSetup(ctx context.Context, actor Actor, token, pas
 		auth.RecordRejection(ctx, models.AuthEvent{Event: models.EventSetupLinkRejected, UserID: uintPtr(user.ID), ClientIP: actor.ClientIP, Detail: "used"})
 		return AuthResult{}, ErrSetupLinkInvalid
 	}
-	user, err = SetUserPassword(ctx, user.ID, string(hash))
+	user, err = SetUserPassword(ctx, user.ID, hash)
 	if err != nil {
 		return AuthResult{}, err
 	}
 	if err := auth.RecordEvent(ctx, models.AuthEvent{Event: models.EventSetupLinkUsed, UserID: uintPtr(user.ID), ClientIP: actor.ClientIP, Detail: row.Purpose}); err != nil {
 		return AuthResult{}, err
 	}
-	tok, err := s.generateToken(user)
-	if err != nil {
-		return AuthResult{}, fmt.Errorf("%w: %v", ErrTokenGeneration, err)
-	}
-	user.Password = ""
-	return AuthResult{Token: tok, User: user}, nil
+	return s.issueSession(user)
 }
 
 // ChangePassword changes the signed-in user's own password. Every other session ends; the
@@ -314,9 +304,9 @@ func (s *AuthService) ChangePassword(ctx context.Context, actor Actor, current, 
 	}
 	// Hash the new password before the first query, so the request transaction holds its
 	// connection for one bcrypt (checking the current password), not two.
-	hash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+	hash, err := hashPassword(next)
 	if err != nil {
-		return AuthResult{}, fmt.Errorf("%w: %v", ErrPasswordHash, err)
+		return AuthResult{}, err
 	}
 	user, err := auth.FindUserByID(ctx, actor.UserID)
 	if err != nil {
@@ -326,17 +316,12 @@ func (s *AuthService) ChangePassword(ctx context.Context, actor Actor, current, 
 		auth.RecordRejection(ctx, models.AuthEvent{Event: models.EventPasswordChangeFailed, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP, Detail: "wrong_password"})
 		return AuthResult{}, ErrWrongPassword
 	}
-	user, err = SetUserPassword(ctx, user.ID, string(hash))
+	user, err = SetUserPassword(ctx, user.ID, hash)
 	if err != nil {
 		return AuthResult{}, err
 	}
 	if err := auth.RecordEvent(ctx, models.AuthEvent{Event: models.EventPasswordChanged, UserID: uintPtr(user.ID), ActorID: actor.id(), ClientIP: actor.ClientIP}); err != nil {
 		return AuthResult{}, err
 	}
-	tok, err := s.generateToken(user)
-	if err != nil {
-		return AuthResult{}, fmt.Errorf("%w: %v", ErrTokenGeneration, err)
-	}
-	user.Password = ""
-	return AuthResult{Token: tok, User: user}, nil
+	return s.issueSession(user)
 }

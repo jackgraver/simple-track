@@ -2,9 +2,12 @@ package accounts
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Username and password rules.
@@ -40,4 +43,12 @@ func ValidatePassword(password string) error {
 		return ErrPasswordTooLong
 	}
 	return nil
+}
+
+func hashPassword(password string) (string, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrPasswordHash, err)
+	}
+	return string(hash), nil
 }

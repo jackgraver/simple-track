@@ -188,27 +188,33 @@ func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, pr
 		respondAccountError(c, err)
 		return
 	}
-	clientIP := c.ClientIP()
-	key := setupProtectionKey
-	decision := protection.Allow(clientIP, key)
-	if !decision.Allowed {
-		if decision.LogRejection {
-			auth.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, ClientIP: clientIP, Detail: "setup_link:" + decision.Reason})
-		}
-		respondLoginRateLimited(c, decision.RetryAfter)
+	actor := Actor{ClientIP: c.ClientIP()}
+	if !allowAttempt(c, protection, actor, setupProtectionKey, "setup_link") {
 		return
 	}
-	if !waitBackoff(c, protection, decision) {
-		return
-	}
-	result, err := service.CompleteSetup(c.Request.Context(), Actor{ClientIP: clientIP}, req.Token, req.Password)
+	result, err := service.CompleteSetup(c.Request.Context(), actor, req.Token, req.Password)
 	if err != nil {
 		respondAccountError(c, err)
 		return
 	}
-	protection.RecordSuccess(clientIP, key)
+	protection.RecordSuccess(actor.ClientIP, setupProtectionKey)
 	setAuthCookie(c, cookie, result.Token)
 	c.JSON(http.StatusOK, newAuthResponse(result.User))
+}
+
+// allowAttempt checks actor's attempt against the account limiter's key and waits out its backoff.
+// It returns false if the attempt must stop: over the limit (answered 429, audited as
+// "<action>:<reason>") or the client went away.
+func allowAttempt(c *gin.Context, protection *auth.LoginProtection, actor Actor, key, action string) bool {
+	decision := protection.Allow(actor.ClientIP, key)
+	if !decision.Allowed {
+		if decision.LogRejection {
+			auth.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, UserID: actor.id(), ClientIP: actor.ClientIP, Detail: action + ":" + decision.Reason})
+		}
+		respondLoginRateLimited(c, decision.RetryAfter)
+		return false
+	}
+	return waitBackoff(c, protection, decision)
 }
 
 // waitBackoff applies the limiter's username-wide backoff (S1) before a password is checked. It
@@ -241,15 +247,7 @@ func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, p
 		return
 	}
 	key := "password-change:" + strconv.FormatUint(uint64(actor.UserID), 10)
-	decision := protection.Allow(actor.ClientIP, key)
-	if !decision.Allowed {
-		if decision.LogRejection {
-			auth.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, UserID: &actor.UserID, ClientIP: actor.ClientIP, Detail: "password_change:" + decision.Reason})
-		}
-		respondLoginRateLimited(c, decision.RetryAfter)
-		return
-	}
-	if !waitBackoff(c, protection, decision) {
+	if !allowAttempt(c, protection, actor, key, "password_change") {
 		return
 	}
 	result, err := service.ChangePassword(c.Request.Context(), actor, req.CurrentPassword, req.NewPassword)

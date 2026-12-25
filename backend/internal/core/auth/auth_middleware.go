@@ -189,8 +189,6 @@ func setRequestUser(c *gin.Context, user models.User) bool {
 		Features: user.Features(),
 	}))
 	logx.EventFrom(c).SetUser(user.ID, user.Username, user.IsAdmin)
-	// Kept for handlers that still read the gin key; new code uses UserID(ctx).
-	c.Set("username", user.Username)
 	return true
 }
 

@@ -115,10 +115,7 @@ func login(c *gin.Context, service *AuthService, cookie CookieConfig, protection
 		return
 	}
 
-	protection.Wait(c.Request.Context(), decision.Delay)
-	if c.Request.Context().Err() != nil {
-		// The client went away during the backoff: don't check the password or log a failure.
-		c.Abort()
+	if !waitBackoff(c, protection, decision) {
 		return
 	}
 	result, err := service.Login(c.Request.Context(), LoginInput{
