@@ -27,8 +27,11 @@ async function addItem(page: Page, name: string) {
 
 test.describe('grocery add: failure modes', { tag: ['@examples', '@grocery'] }, () => {
   test.beforeEach(async ({ page }) => {
+    // The input is usable before the page's reads finish; going offline mid-read logs a console error.
+    const reads = Promise.all([waitForApi(page, 'GET /sharing/grocery'), waitForApi(page, 'GET /tracking/grocery/items')]);
     await page.goto('/grocery');
     await expect(page.getByRole('textbox', { name: 'Add grocery item' })).toBeVisible();
+    for (const read of await reads) await read.finished();
   });
 
   test('golden path: the item persists across a reload', async ({ page }) => {
