@@ -19,3 +19,6 @@ Each domain (`account`, `diet`, `media`, `money`, `tracking`, `workout`, `search
 `mutations.ts` or `mutations/` (write hooks) and `cache.ts` or `cache/` (pure cache patches, tested).
 Pages use the hooks, never `endpoints` or `client`; only `client.ts` and `httpError.ts` import axios
 (inspect errors with `httpStatus` / `getApiErrorMessage`). ESLint enforces these imports. No `index.ts` barrels.
+
+`workout/blocks.gen.ts` (gym block types) is generated from the Go models: after changing those, run
+`./bin/dev gen-types`. `workout/types.ts` adapts it under the names the app uses; import from there.
