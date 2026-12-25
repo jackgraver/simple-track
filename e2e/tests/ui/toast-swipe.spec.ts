@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../fixtures';
-import { touchSwipe } from '../../fixtures/drag';
+import { touchFlick, touchSwipe } from '../../fixtures/drag';
 import { openLog, primary, toast } from '../diet/logmeal-helpers';
 
 const MESSAGE = 'Add a name and at least one food.';
@@ -20,7 +20,7 @@ test.describe('toast: swipe down to dismiss', { tag: ['@ui'] }, () => {
 
   test('a short fast flick down dismisses it', async ({ page }) => {
     const at = await showToast(page);
-    await touchSwipe(page, at, { x: at.x, y: at.y + 24 }, 1);
+    await touchFlick(page, at, { x: at.x, y: at.y + 24 });
     await expect(toast(page, MESSAGE)).toHaveCount(0);
   });
 

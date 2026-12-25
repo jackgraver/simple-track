@@ -1,21 +1,13 @@
 import { animate, motionValue } from "motion-v";
 import { ref } from "vue";
 import { toast as tuning, toastSpring } from "./motion";
+import { createVelocityTracker, swipeCommits } from "./swipe";
 
 /** Past the dismiss edge `d` moves 1:1; the wrong way it gives at most `max` px, ever more slowly. */
 export function resist(d: number, max: number): number {
     if (d >= 0) return d;
     if (max <= 0) return 0;
     return -max * (1 - Math.exp(d / max));
-}
-
-/**
- * `out` is the px dragged toward the dismiss edge, `v` the release speed along it (px/s, positive =
- * toward the edge). A fling goes its way; a slow release leaves past `share` of the toast's `size`.
- */
-export function shouldDismiss(out: number, size: number, v: number, fling: number, share: number): boolean {
-    if (Math.abs(v) > fling) return v > 0;
-    return out > size * share;
 }
 
 const LOCK = 10;
@@ -35,9 +27,7 @@ export function createToastSwipe(dismiss: () => void) {
     let axis: "x" | "y" = "y";
     let startX = 0;
     let startY = 0;
-    let last = 0;
-    let lastT = 0;
-    let velocity = 0;
+    const tracker = createVelocityTracker(); // positive = toward the dismiss edge
     let anim: ReturnType<typeof animate> | null = null;
 
     const along = (e: PointerEvent) => axis === "x" ? e.clientX - startX : e.clientY - startY;
@@ -51,9 +41,7 @@ export function createToastSwipe(dismiss: () => void) {
         anim?.stop();
         startX = e.clientX - (axis === "x" ? x.get() : 0);
         startY = e.clientY - (axis === "y" ? y.get() : 0);
-        last = along(e);
-        lastT = e.timeStamp;
-        velocity = 0;
+        tracker.start(along(e), e.timeStamp);
     }
 
     function onMove(e: PointerEvent) {
@@ -68,9 +56,7 @@ export function createToastSwipe(dismiss: () => void) {
             dragging = true;
             (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         }
-        velocity = ((d - last) / Math.max(1, e.timeStamp - lastT)) * 1000;
-        last = d;
-        lastT = e.timeStamp;
+        tracker.move(d, e.timeStamp);
         value().jump(resist(d, tuning.resistance));
     }
 
@@ -83,12 +69,11 @@ export function createToastSwipe(dismiss: () => void) {
         const el = e.currentTarget as HTMLElement;
         el.addEventListener("click", (c) => (c.preventDefault(), c.stopPropagation()), { capture: true, once: true });
 
-        // A finger that rested before lifting is not a fling: ignore the last move's speed.
-        const v = e.timeStamp - lastT < 80 ? velocity : 0;
+        const v = tracker.release(e.timeStamp);
         const rect = el.getBoundingClientRect();
         const size = axis === "x" ? rect.width : rect.height;
         const out = value().get();
-        if (!shouldDismiss(out, size, v, tuning.flingVelocity, tuning.dismissShare)) {
+        if (!swipeCommits(out, size, v, tuning.flingVelocity, tuning.dismissShare)) {
             anim = animate(value(), 0, toastSpring(v));
             return;
         }
