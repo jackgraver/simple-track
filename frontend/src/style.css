@@ -197,6 +197,10 @@
         0 0 1px color-mix(in oklab, currentColor 60%, transparent),
         0 0 6px color-mix(in oklab, currentColor 75%, transparent),
         0 0 14px color-mix(in oklab, currentColor 55%, transparent);
+    /* Dark colours on a light surface smudge at full strength. */
+    :root[data-theme="light"] & {
+        text-shadow: 0 0 8px color-mix(in oklab, currentColor 45%, transparent);
+    }
 }
 
 @utility bg-skipped {
