@@ -8,8 +8,8 @@ import { computed, watch } from "vue";
 import IconButton from "./IconButton.vue";
 import { sheet as sheetTuning } from "./motion";
 import { createSlideOver, useSlideStyles } from "./slideOver";
-import { useIsDesktop } from "./useIsDesktop";
 import { createVelocityTracker, swipeCommits } from "./swipe";
+import { useIsDesktop } from "./useIsDesktop";
 
 const open = defineModel<boolean>("open", { required: true });
 const props = withDefaults(
