@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { newClientId } from "./ids";
+import { isTempId, newClientId, tempIdFor } from "./ids";
 
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -39,5 +39,15 @@ describe("newClientId", () => {
         const b = newClientId();
         expect(a).toMatch(V4);
         expect(a).not.toBe(b);
+    });
+});
+
+describe("tempIdFor", () => {
+    it("is stable, negative and distinct per client_id", () => {
+        expect(tempIdFor("a")).toBe(tempIdFor("a"));
+        expect(tempIdFor("a")).not.toBe(tempIdFor("b"));
+        expect(tempIdFor("")).toBeLessThan(0);
+        expect(isTempId(tempIdFor("a"))).toBe(true);
+        expect(isTempId(1)).toBe(false);
     });
 });

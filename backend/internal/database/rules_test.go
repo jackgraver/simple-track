@@ -21,7 +21,7 @@ import (
 
 // gorm Create/Save/FirstOrCreate/CreateInBatches without Omit(clause.Associations) in the same
 // chain: gorm would also write whatever nested structs the value carries (a food inside a saved
-// meal item). No exceptions today.
+// meal item).
 var createWithAssociationsAllowed = map[string]int{}
 
 // Advisory locks taken without LockKey: C2 and C3 move them to database.XactLock.

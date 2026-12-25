@@ -433,7 +433,7 @@ steps) and finances. Other modules are still owner-only.
   `grocery`), `workout` (+ `weight`, `steps`, `profile`, `missed`), `money`, `media`, `auth`.
   Other sub-packages only along real boundaries (`media/lookup`, `auth/accounts`) or to break
   cycles (`auth/models`, `workout/models`, `media/mediatype`); `workout/repository` stays because
-  its services validate before calling it.
+  services that validate or combine calls sit on top of it.
 - `auth` is what every request needs (the gate, the signed-in user, tokens, audit writes);
   `auth/accounts` is sign-in, own profile and password, setup links and the admin routes.
   `accounts` imports `auth`, never the other way round.
@@ -441,6 +441,8 @@ steps) and finances. Other modules are still owner-only.
   with its prefix and feature (not auth: its sign-in routes are public). Handlers are plain
   unexported funcs; services take `ctx` and use `database.From(ctx)`. A real dependency (media
   lookup, auth limiters) is built once in `Register`.
+- A service function must do something: validate, combine calls, convert input or shape a result.
+  For a plain read or write the handler calls the repository function directly.
 - Shared request helpers: `internal/api/` (`apierr`, `query`, `days`, `benchmark`, `ratelimit`).
 - Third-party JSON APIs go through `internal/upstream`: one `Client` per provider (timeout, rate
   limit, retries, circuit breaker, errors without the API key) and a `Cache` of parsed results in

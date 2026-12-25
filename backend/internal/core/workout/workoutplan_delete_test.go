@@ -6,6 +6,7 @@ import (
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
 )
 
@@ -50,7 +51,7 @@ func TestDeleteAndRestoreWorkoutPlanKeepsExercisesAndDays(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := workout.AddExerciseToPlan(ctx, push.ID, bench.ID); err != nil {
+	if err := workoutrepo.AddExerciseToPlan(ctx, push.ID, bench.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range []int{1, 4} {
@@ -59,10 +60,10 @@ func TestDeleteAndRestoreWorkoutPlanKeepsExercisesAndDays(t *testing.T) {
 		}
 	}
 
-	if err := workout.DeleteWorkoutPlan(ctx, push.ID); err != nil {
+	if err := workoutrepo.SoftDeleteWorkoutPlan(ctx, push.ID); err != nil {
 		t.Fatal(err)
 	}
-	plans, err := workout.GetAllWorkoutPlans(ctx)
+	plans, err := workoutrepo.FindAllWorkoutPlans(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,14 +105,14 @@ func TestLogKeepsRoutineAfterDelete(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := workout.AddExerciseToPlan(ctx, plan.ID, squat.ID); err != nil {
+	if err := workoutrepo.AddExerciseToPlan(ctx, plan.ID, squat.ID); err != nil {
 		t.Fatal(err)
 	}
 	past := models.WorkoutLog{Date: clock.ZerodTime(3), WorkoutPlanID: &plan.ID}
 	if err := db.Create(&past).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := workout.DeleteWorkoutPlan(ctx, plan.ID); err != nil {
+	if err := workoutrepo.SoftDeleteWorkoutPlan(ctx, plan.ID); err != nil {
 		t.Fatal(err)
 	}
 	got, err := workout.GetOrCreateToday(ctx, 3)

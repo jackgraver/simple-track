@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reorderSlots, upsertRow } from "./cache";
+import { upsertRow } from "./cache";
 import type { Restaurant, RestaurantDetail } from "./types";
 
 const row = (ID: number, name = `R${ID}`): Restaurant => ({
@@ -19,13 +19,6 @@ const row = (ID: number, name = `R${ID}`): Restaurant => ({
     rated_count: 0,
     website: "",
     cover: null,
-});
-
-describe("reorderSlots", () => {
-    it("swaps the given rows among their own places and leaves the rest", () => {
-        const list = [row(1), row(2), row(3), row(4)];
-        expect(reorderSlots(list, [3, 1]).map((r) => r.ID)).toEqual([3, 2, 1, 4]);
-    });
 });
 
 describe("upsertRow", () => {

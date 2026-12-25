@@ -14,8 +14,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// Setup tokens travel in request bodies, never in API URLs, so they stay out of request logs.
-
 func respondAccountError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidUsername), errors.Is(err, ErrPasswordTooShort),
@@ -141,6 +139,7 @@ func listAuthEvents(c *gin.Context, service *AuthService) {
 	c.JSON(http.StatusOK, gin.H{"events": events})
 }
 
+// Setup tokens travel in request bodies, never in API URLs, so they stay out of request logs.
 type setupTokenRequest struct {
 	Token string `json:"token" binding:"required,max=128"`
 }
@@ -228,7 +227,8 @@ type changePasswordRequest struct {
 	NewPassword     string `json:"new_password" binding:"required,max=256"`
 }
 
-// changePassword ends the user's other sessions; this one gets a fresh cookie. Wrong current passwords are limited like logins, on their own counter.
+// changePassword ends the user's other sessions; this one gets a fresh cookie. Wrong current
+// passwords are limited like logins, on their own counter.
 func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, protection *auth.LoginProtection, actor Actor) {
 	setAuthResponseHeaders(c)
 	var req changePasswordRequest
