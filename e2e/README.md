@@ -39,7 +39,10 @@ recreates it. Overriding the reporter (`--reporter=dot`) also drops the failure 
 ```
 
 Node comes from mise: prefix with `mise exec --` if `node` is not on PATH. One run per checkout at a
-time (a lock in `.cache/`); different worktrees can run at once. The suite never touches the dev
+time (a lock in `.cache/`). Different worktrees can run at once, up to a machine-wide budget of workers
+(half the cores, 12 on the dev machine, so two default runs); a run beyond that prints `waiting for
+other e2e runs` and starts when there is room. A run claims its configured workers, however few tests
+it has, so `--workers=1` or `2` gets a single spec in sooner. The suite never touches the dev
 stack, so it runs whether or not `dev start` is up.
 
 Timings on the dev machine (24 cores, 6 workers): setup is ~60ms when everything is cached, ~3s for a
@@ -92,6 +95,14 @@ One container (`simple-track-e2e`, its own port and volume, never the dev DB) st
 so a run doesn't pay container boot. Its data lives on tmpfs (RAM) with `fsync`, `synchronous_commit`
 and `full_page_writes` off: Postgres stops forcing writes to disk, which makes cloning, resets and
 every write fast. Safe only because the data is disposable. Never use these settings elsewhere.
+
+Its 300 connections are shared by every run, so two things keep usage bounded:
+
+- **Worker slots** (`infra/slots.ts`): setup takes one advisory lock per worker and queues when the
+  budget is used up. This covers CI (`merge` and `check`) and `dev e2e` alike, and Postgres frees the
+  slots of a run that is killed.
+- **Small pools, no leaked backends** (`infra/backend.ts`): each backend gets at most 10 pooled
+  connections and exits when its Playwright worker does, even on SIGKILL (its stdin closes).
 
 ### Test-only backend surface (`-tags e2e`)
 

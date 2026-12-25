@@ -99,12 +99,15 @@ export const test = base.extend<Fixtures & Options, { stack: WorkerStack }>({
         LOOKUP_ITUNES_URL: `${upstream.url}/itunes`,
       });
       const sql = new Client({ connectionString: dbUrl });
-      await sql.connect();
-      const tables = await tablesWithId(sql);
-      await use({ db, dbUrl, backend, upstream, sql, tables });
-      await sql.end();
-      await backend.stop();
-      await upstream.stop();
+      try {
+        await sql.connect();
+        const tables = await tablesWithId(sql);
+        await use({ db, dbUrl, backend, upstream, sql, tables });
+      } finally {
+        await sql.end().catch(() => {});
+        await backend.stop();
+        await upstream.stop();
+      }
       if (process.env.E2E_KEEP !== '1') await dropDatabase(PG_PORT(), db);
     },
     { scope: 'worker', timeout: 60_000 },
