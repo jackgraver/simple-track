@@ -24,9 +24,9 @@ func TestExerciseExists(t *testing.T) {
 	}
 }
 
-func TestUpdateExercise_notFound(t *testing.T) {
+func TestUpdateExerciseWithUnilateral_notFound(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	_, err := workoutrepo.UpdateExercise(ctx, 9999, "Missing", 10, "")
+	_, err := workoutrepo.UpdateExerciseWithUnilateral(ctx, 9999, "Missing", 10, "", nil)
 	if err != gorm.ErrRecordNotFound {
 		t.Fatalf("expected not found, got %v", err)
 	}
@@ -37,26 +37,5 @@ func TestUpdateExerciseCues_notFound(t *testing.T) {
 	_, err := workoutrepo.UpdateExerciseCues(ctx, 9999, "cue")
 	if err != gorm.ErrRecordNotFound {
 		t.Fatalf("expected not found, got %v", err)
-	}
-}
-
-func TestFindAllExercises_withExclude(t *testing.T) {
-	db := testutil.SetupTestDB(t)
-	ctx := testutil.Ctx(db)
-	for _, name := range []string{"One", "Two"} {
-		if err := db.Create(&models.Exercise{Name: name}).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	var second models.Exercise
-	if err := db.Where("name = ?", "Two").First(&second).Error; err != nil {
-		t.Fatal(err)
-	}
-	all, err := workoutrepo.FindAllExercises(ctx, []uint{second.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(all) != 1 || all[0].Name != "One" {
-		t.Fatalf("got %+v", all)
 	}
 }

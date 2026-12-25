@@ -1,64 +1,28 @@
 import { describe, expect, it } from "vitest";
-import type { BodyWeightLog, WaterLog } from "~/api/tracking/types";
+import { tempIdFor } from "~/api/ids";
+import type { BodyWeightLog } from "~/api/tracking/types";
 import {
-    addWaterPatch,
-    deleteWaterPatch,
+    optimisticWaterLog,
     reconcileByDay,
-    reconcileWater,
-    revertAddWater,
-    revertDeleteWater,
-    waterPathRef,
     revertUpsertByDay,
     saveStepsPatch,
     saveWeightPatch,
-    tempWaterId,
-    type AddWaterVars,
+    waterPathRef,
 } from "./logs";
 
-const w = (ID: number, oz: number, client_id?: string): WaterLog => ({ ID, date: "2026-11-22", amount_oz: oz, preset_id: null, client_id });
-const add = (id: string, oz = 16): AddWaterVars => ({ client_id: id, date: "2026-11-22", amountOz: oz });
-const A = "aaaaaaaa-0000-4000-8000-000000000001";
-const B = "bbbbbbbb-0000-4000-8000-000000000002";
-
-describe("water add", () => {
-    it("appends a row with a negative temp id, and is idempotent per client_id", () => {
-        const once = addWaterPatch([w(1, 8)], add(A));
-        expect(once).toHaveLength(2);
-        expect(once[1]).toMatchObject({ client_id: A, amount_oz: 16, ID: tempWaterId(A) });
-        expect(once[1].ID).toBeLessThan(0);
-        expect(addWaterPatch(once, add(A))).toBe(once);
-        expect(tempWaterId(A)).not.toBe(tempWaterId(B));
+describe("water", () => {
+    it("builds a row on a temp id, with the preset only when given", () => {
+        const now = new Date("2026-11-22T10:00:00Z");
+        const row = { ID: tempIdFor("c1"), client_id: "c1", date: "2026-11-22", amount_oz: 16, CreatedAt: now.toISOString() };
+        const vars = { client_id: "c1", date: "2026-11-22", amountOz: 16 };
+        expect(optimisticWaterLog(vars, now)).toEqual({ ...row, preset_id: null, preset: null });
+        const preset = { ID: 3, name: "Bottle", amount_oz: 16 };
+        expect(optimisticWaterLog({ ...vars, presetId: 3, preset }, now)).toEqual({ ...row, preset_id: 3, preset });
     });
 
-    it("revert removes only its own row, leaving a sibling's", () => {
-        const both = addWaterPatch(addWaterPatch([], add(A)), add(B));
-        expect(revertAddWater(both, add(A)).map((r) => r.client_id)).toEqual([B]);
-    });
-
-    it("reconcile swaps the temp row for the server row and keeps siblings", () => {
-        const both = addWaterPatch(addWaterPatch([w(1, 8)], add(A)), add(B));
-        const next = reconcileWater(both, add(A), w(42, 16));
-        expect(next.map((r) => r.ID)).toEqual([1, 42, tempWaterId(B)]);
-        expect(next[1].client_id).toBe(A);
-    });
-
-    it("reconcile does not bring back a row deleted while its create was in flight", () => {
-        // The settle-time refetch of the day has the final say.
-        expect(reconcileWater([w(1, 8)], add(A), w(42, 16)).map((r) => r.ID)).toEqual([1]);
-        // Refetch already brought the server row: no duplicate.
-        expect(reconcileWater([w(1, 8), w(42, 16, A)], add(A), w(42, 16)).map((r) => r.ID)).toEqual([1, 42]);
-    });
-});
-
-describe("water delete", () => {
-    it("removes by id and revert restores from the snapshot without wiping other changes", () => {
-        const snap = [w(1, 8), w(2, 12)];
-        const patched = deleteWaterPatch(snap, { id: 2, date: "d" });
-        expect(patched.map((r) => r.ID)).toEqual([1]);
-        const withSibling = addWaterPatch(patched, add(A));
-        expect(revertDeleteWater(withSibling, { id: 2, date: "d" }, snap).map((r) => r.ID)).toEqual([1, tempWaterId(A), 2]);
-        // Already back (refetch): unchanged.
-        expect(revertDeleteWater(snap, { id: 2, date: "d" }, snap)).toBe(snap);
+    it("addresses an entry by client_id when it has one, else by id", () => {
+        expect(waterPathRef({ id: -5, date: "d", client_id: "c1" })).toBe("c1");
+        expect(waterPathRef({ id: 7, date: "d" })).toBe("7");
     });
 });
 
@@ -93,14 +57,5 @@ describe("weight / steps upsert by day", () => {
         const optimistic = saveWeightPatch([], { date: "2026-11-22", weightLbs: 179 });
         const next = reconcileByDay(optimistic, wt("2026-11-22T00:00:00Z", 179, 77));
         expect(next).toEqual([wt("2026-11-22T00:00:00Z", 179, 77)]);
-    });
-    it("an entry still being saved is deleted and restored by client_id", () => {
-        const withTemp = addWaterPatch([w(1, 8)], add(A));
-        const v = { id: tempWaterId(A), date: "d", client_id: A };
-        const patched = deleteWaterPatch(withTemp, v);
-        expect(patched.map((r) => r.ID)).toEqual([1]);
-        expect(revertDeleteWater(patched, v, withTemp)).toEqual(withTemp);
-        expect(waterPathRef(v)).toBe(A);
-        expect(waterPathRef({ id: 7, date: "d" })).toBe("7");
     });
 });

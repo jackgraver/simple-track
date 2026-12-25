@@ -6,48 +6,43 @@ import (
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
 	"be-simpletracker/internal/search"
 
 	"gorm.io/gorm"
 )
 
-func TestCreateExercise_andGetAllExercises(t *testing.T) {
+func TestCreateExercise_andListExercises(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
 	created, err := workout.CreateExercise(ctx, "Bench Press", 12, "squeeze")
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, err := workout.GetAllExercises(ctx, nil)
+	res, err := workoutrepo.ListExercises(ctx, search.Query{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 1 || all[0].ID != created.ID {
-		t.Fatalf("got %+v", all)
-	}
-	excluded, err := workout.GetAllExercises(ctx, []uint{created.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(excluded) != 0 {
-		t.Fatalf("expected empty list, got %+v", excluded)
+	if len(res.Exercises) != 1 || res.Exercises[0].ID != created.ID {
+		t.Fatalf("got %+v", res.Exercises)
 	}
 	if created.LoadType != models.ExerciseLoadTypePlateLoadedWithBar {
 		t.Fatalf("expected default load type, got %q", created.LoadType)
 	}
 }
 
-func TestUpdateExercise_andUpdateExerciseCues(t *testing.T) {
+func TestUpdateExerciseWithUnilateral_andUpdateExerciseCues(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
 	created, err := workout.CreateExercise(ctx, "Row", 10, "old")
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated, err := workout.UpdateExercise(ctx,
+	updated, err := workoutrepo.UpdateExerciseWithUnilateral(ctx,
 		created.ID,
 		"Barbell Row",
 		8,
 		"pull elbows back",
+		nil,
 		models.ExerciseLoadTypePlateLoadedWithoutBar,
 	)
 	if err != nil {
@@ -58,11 +53,12 @@ func TestUpdateExercise_andUpdateExerciseCues(t *testing.T) {
 		updated.LoadType != models.ExerciseLoadTypePlateLoadedWithoutBar {
 		t.Fatalf("got %+v", updated)
 	}
-	updated, err = workout.UpdateExercise(ctx,
+	updated, err = workoutrepo.UpdateExerciseWithUnilateral(ctx,
 		created.ID,
 		"Barbell Row",
 		8,
 		"pull elbows back",
+		nil,
 		models.ExerciseLoadTypeFreeWeights,
 	)
 	if err != nil {
@@ -71,11 +67,12 @@ func TestUpdateExercise_andUpdateExerciseCues(t *testing.T) {
 	if updated.LoadType != models.ExerciseLoadTypeFreeWeights {
 		t.Fatalf("expected free weights load type, got %q", updated.LoadType)
 	}
-	updated, err = workout.UpdateExercise(ctx,
+	updated, err = workoutrepo.UpdateExerciseWithUnilateral(ctx,
 		created.ID,
 		"Barbell Row",
 		8,
 		"pull elbows back",
+		nil,
 		models.ExerciseLoadTypePlateLoadedTotal,
 	)
 	if err != nil {
@@ -84,7 +81,7 @@ func TestUpdateExercise_andUpdateExerciseCues(t *testing.T) {
 	if updated.LoadType != models.ExerciseLoadTypePlateLoadedTotal {
 		t.Fatalf("expected total plate load type, got %q", updated.LoadType)
 	}
-	cued, err := workout.UpdateExerciseCues(ctx, created.ID, "new cue")
+	cued, err := workoutrepo.UpdateExerciseCues(ctx, created.ID, "new cue")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +97,7 @@ func TestListExercises_paginates(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	res, err := workout.ListExercises(ctx, search.Query{Limit: 2})
+	res, err := workoutrepo.ListExercises(ctx, search.Query{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +119,7 @@ func TestLogExercise_UpdateLoggedExercise_DeleteLoggedSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	le := models.LoggedExercise{WorkoutLogID: wl.ID, ExerciseID: ex.ID, Sets: []models.LoggedSet{{Reps: 10, Weight: 20}}}
-	if err := workout.LogExercise(ctx, &le); err != nil {
+	if err := workoutrepo.CreateLoggedExercise(ctx, &le); err != nil {
 		t.Fatal(err)
 	}
 	if len(le.Sets) != 1 || le.Sets[0].ID == 0 {
@@ -131,20 +128,20 @@ func TestLogExercise_UpdateLoggedExercise_DeleteLoggedSet(t *testing.T) {
 	setID := le.Sets[0].ID
 	le.Sets[0].Reps = 12
 	le.Sets[0].Weight = 22.5
-	if err := workout.UpdateLoggedExercise(ctx, le); err != nil {
+	if err := workoutrepo.UpdateLoggedExerciseWithSets(ctx, le); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := workout.LoadLoggedExercise(ctx, le.ID)
+	loaded, err := workoutrepo.LoadLoggedExercise(ctx, le.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if loaded.Sets[0].Reps != 12 || loaded.Sets[0].Weight != 22.5 {
 		t.Fatalf("update failed: %+v", loaded.Sets)
 	}
-	if err := workout.DeleteLoggedSet(ctx, setID); err != nil {
+	if err := workoutrepo.DeleteLoggedSet(ctx, setID); err != nil {
 		t.Fatal(err)
 	}
-	_, err = workout.LoadLoggedExercise(ctx, le.ID)
+	_, err = workoutrepo.LoadLoggedExercise(ctx, le.ID)
 	if err != gorm.ErrRecordNotFound {
 		t.Fatalf("expected logged exercise removed, got %v", err)
 	}
@@ -163,13 +160,13 @@ func TestRemoveLoggedExerciseForDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	le := models.LoggedExercise{WorkoutLogID: wl.ID, ExerciseID: ex.ID}
-	if err := workout.LogExercise(ctx, &le); err != nil {
+	if err := workoutrepo.CreateLoggedExercise(ctx, &le); err != nil {
 		t.Fatal(err)
 	}
 	if err := workout.RemoveLoggedExerciseForDay(ctx, 0, ex.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, err = workout.LoadLoggedExercise(ctx, le.ID)
+	_, err = workoutrepo.LoadLoggedExercise(ctx, le.ID)
 	if err != gorm.ErrRecordNotFound {
 		t.Fatalf("expected removal, got %v", err)
 	}
@@ -201,7 +198,7 @@ func TestGetExerciseProgression(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entries, err := workout.GetExerciseProgression(ctx, ex.ID)
+	entries, err := workoutrepo.GetExerciseProgression(ctx, ex.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

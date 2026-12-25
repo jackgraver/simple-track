@@ -226,14 +226,14 @@ func putFood(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"food": food})
 }
 
-// DeleteFood removes a food from the shared catalog: admin only (403 for anyone else). Meals that
+// deleteFood removes a food from the shared catalog: admin only (403 for anyone else). Meals that
 // used it keep showing it.
 func deleteFood(c *gin.Context) {
 	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
-	if err := DeleteFood(c.Request.Context(), id); err != nil {
+	if err := FoodDelete(c.Request.Context(), id); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
@@ -309,12 +309,12 @@ func getAllFoods(c *gin.Context) {
 		foodQ.Limit, foodQ.Offset = limit+offset, 0
 		compositeQ.Limit, compositeQ.Offset = limit+offset, 0
 	}
-	foods, err := AllFoodsForPicker(ctx, foodQ)
+	foods, err := FoodsSearch(ctx, foodQ)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	composites, err := AllCompositeFoods(ctx, compositeQ)
+	composites, err := CompositeFoodsSearch(ctx, compositeQ)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -383,7 +383,7 @@ func postNewCompositeFood(c *gin.Context) {
 	for _, it := range body.Items {
 		cf.Items = append(cf.Items, CompositeFoodItem{FoodID: it.FoodID, Amount: it.Amount})
 	}
-	id, err := CreateCompositeFood(c.Request.Context(), &cf)
+	id, err := CompositeFoodCreate(c.Request.Context(), &cf)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -397,7 +397,7 @@ func postNewCompositeFood(c *gin.Context) {
 }
 
 func getAllMeals(c *gin.Context) {
-	meals, err := AllMeals(c.Request.Context(), parseExcludeIDs(c))
+	meals, err := MealsAll(c.Request.Context(), parseExcludeIDs(c))
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -411,7 +411,7 @@ func getAllSavedMeals(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	saved, err := AllSavedMeals(c.Request.Context(), q)
+	saved, err := SavedMealsSearch(c.Request.Context(), q)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -425,7 +425,7 @@ func postNewSavedMeal(c *gin.Context) {
 		return
 	}
 	sm := body.toModel()
-	id, err := CreateSavedMeal(c.Request.Context(), &sm)
+	id, err := SavedMealCreate(c.Request.Context(), &sm)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -504,7 +504,7 @@ func putSavedMeal(c *gin.Context) {
 		return
 	}
 	body := req.toModel()
-	if err := ReplaceSavedMeal(c.Request.Context(), id64, &body); err != nil {
+	if err := SavedMealReplace(c.Request.Context(), id64, &body); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "saved meal not found")
 			return
@@ -570,13 +570,13 @@ func postNewMeal(c *gin.Context) {
 		return
 	}
 	meal := req.Meal.toModel(clientID)
-	mealID, err := CreateMeal(c.Request.Context(), &meal)
+	mealID, err := MealCreate(c.Request.Context(), &meal)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
 	if req.Log {
-		day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+		day, err := FindDayByDate(c.Request.Context(), clock.ZerodTime(req.Offset))
 		if err != nil {
 			apierr.Respond(c, err)
 			return
@@ -595,7 +595,7 @@ func postNewMeal(c *gin.Context) {
 	}
 	if req.Log && req.SaveToLibrary {
 		sm := savedMealFromMealTemplate(&meal)
-		if _, err := CreateSavedMeal(c.Request.Context(), sm); err != nil {
+		if _, err := SavedMealCreate(c.Request.Context(), sm); err != nil {
 			apierr.Respond(c, err)
 			return
 		}
@@ -660,7 +660,7 @@ func postLogEdited(c *gin.Context) {
 		return
 	}
 	meal := req.Meal.toModel(clientID)
-	newMealID, err := CreateMeal(c.Request.Context(), &meal)
+	newMealID, err := MealCreate(c.Request.Context(), &meal)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -780,7 +780,7 @@ func postPlannedFromSaved(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+	day, err := FindDayByDate(c.Request.Context(), clock.ZerodTime(req.Offset))
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -879,7 +879,7 @@ func postPlannedReorder(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+	day, err := FindDayByDate(c.Request.Context(), clock.ZerodTime(req.Offset))
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -914,7 +914,7 @@ func deletePlannedMeal(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+	day, err := FindDayByDate(c.Request.Context(), clock.ZerodTime(req.Offset))
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -950,7 +950,7 @@ func postPlannedSkip(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+	day, err := FindDayByDate(c.Request.Context(), clock.ZerodTime(req.Offset))
 	if err != nil {
 		apierr.Respond(c, err)
 		return

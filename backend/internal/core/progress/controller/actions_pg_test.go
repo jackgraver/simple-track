@@ -34,7 +34,7 @@ func dayPlanID(t *testing.T, h *twousers.Harness, u twousers.User, date time.Tim
 	t.Helper()
 	var id uint
 	err := h.Run(u, func(ctx context.Context) error {
-		day, err := diet.FindMealPlanDay(ctx, date)
+		day, err := diet.FindDayByDate(ctx, date)
 		if err == nil {
 			id = day.PlanID
 		}

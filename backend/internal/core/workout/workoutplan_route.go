@@ -9,6 +9,7 @@ import (
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
 
 	"github.com/gin-gonic/gin"
 )
@@ -23,7 +24,7 @@ type createWorkoutPlanRequest struct {
 }
 
 func getAllWorkoutPrograms(c *gin.Context) {
-	programs, err := GetAllWorkoutPrograms(c.Request.Context())
+	programs, err := workoutrepo.FindAllWorkoutPrograms(c.Request.Context())
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -94,7 +95,7 @@ func activateWorkoutProgram(c *gin.Context) {
 }
 
 func getAllWorkoutPlans(c *gin.Context) {
-	workoutPlans, err := GetAllWorkoutPlans(c.Request.Context())
+	workoutPlans, err := workoutrepo.FindAllWorkoutPlans(c.Request.Context())
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -118,7 +119,7 @@ func addExerciseToPlan(c *gin.Context) {
 		return
 	}
 
-	plan, err := LoadPlanWithOrderedExercises(c.Request.Context(), planID)
+	plan, err := workoutrepo.LoadPlanWithOrderedExercises(c.Request.Context(), planID)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -130,12 +131,12 @@ func addExerciseToPlan(c *gin.Context) {
 		}
 	}
 
-	if err := AddExerciseToPlan(c.Request.Context(), planID, request.ExerciseID); err != nil {
+	if err := workoutrepo.AddExerciseToPlan(c.Request.Context(), planID, request.ExerciseID); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
 
-	plan, err = LoadPlanWithOrderedExercises(c.Request.Context(), planID)
+	plan, err = workoutrepo.LoadPlanWithOrderedExercises(c.Request.Context(), planID)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -160,7 +161,7 @@ func removeExerciseFromPlan(c *gin.Context) {
 		return
 	}
 
-	plan, err := LoadPlanWithOrderedExercises(c.Request.Context(), planID)
+	plan, err := workoutrepo.LoadPlanWithOrderedExercises(c.Request.Context(), planID)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -182,11 +183,11 @@ func reorderPlanExercises(c *gin.Context) {
 	if !bind.JSON(c, &body) {
 		return
 	}
-	if err := ReorderPlanExercises(c.Request.Context(), planID, body.ExerciseIDs); err != nil {
+	if err := workoutrepo.ReorderPlanExercises(c.Request.Context(), planID, body.ExerciseIDs); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	plan, err := LoadPlanWithOrderedExercises(c.Request.Context(), planID)
+	plan, err := workoutrepo.LoadPlanWithOrderedExercises(c.Request.Context(), planID)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -268,7 +269,7 @@ func deleteWorkoutPlan(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := DeleteWorkoutPlan(c.Request.Context(), id); err != nil {
+	if err := workoutrepo.SoftDeleteWorkoutPlan(c.Request.Context(), id); err != nil {
 		apierr.Respond(c, err)
 		return
 	}

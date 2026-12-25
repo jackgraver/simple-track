@@ -15,7 +15,6 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/database"
-	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/sharing"
 
 	"gorm.io/gorm"
@@ -321,14 +320,6 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	}, nil
 }
 
-func LogExercise(ctx context.Context, exercise *models.LoggedExercise) error {
-	return workoutrepo.CreateLoggedExercise(ctx, exercise)
-}
-
-func UpdateLoggedExercise(ctx context.Context, exercise models.LoggedExercise) error {
-	return workoutrepo.UpdateLoggedExerciseWithSets(ctx, exercise)
-}
-
 func RemoveLoggedExerciseForDay(ctx context.Context, offset int, exerciseID uint) error {
 	return workoutrepo.RemoveLoggedExerciseForDay(ctx, clock.ZerodTime(offset), exerciseID)
 }
@@ -421,20 +412,6 @@ func UpdateSet(ctx context.Context, ref workoutrepo.SetRef, patch workoutrepo.Se
 	return set, exercise, nil
 }
 
-// DeleteSet removes one set; a missing set is reported as Deleted=false, not an error.
-func DeleteSet(ctx context.Context, ref workoutrepo.SetRef) (workoutrepo.DeleteSetResult, error) {
-	return workoutrepo.DeleteSet(ctx, ref)
-}
-
-func DeleteLoggedSet(ctx context.Context, setID uint) error {
-	return workoutrepo.DeleteLoggedSet(ctx, setID)
-}
-
-// DeleteExercise soft-deletes a shared exercise (admin only).
-func DeleteExercise(ctx context.Context, id uint) error {
-	return workoutrepo.DeleteExercise(ctx, id)
-}
-
 // ExerciseSettingsInput is a change to the caller's own settings for a shared exercise. A nil
 // MachineSettings leaves them alone; an unset Optional leaves that weight alone, a null one resets
 // it to the default.
@@ -480,35 +457,6 @@ func cleanMachineSettings(settings []models.MachineSetting) ([]models.MachineSet
 		return nil, apierr.Invalidf("at most 20 machine settings per exercise")
 	}
 	return clean, nil
-}
-
-func GetAllExercises(ctx context.Context, excludeIDs []uint) ([]models.Exercise, error) {
-	return workoutrepo.FindAllExercises(ctx, excludeIDs)
-}
-
-var (
-	ErrForbidden     = workoutrepo.ErrForbidden
-	ErrExerciseInUse = workoutrepo.ErrExerciseInUse
-)
-
-type ExerciseProgressionEntry = workoutrepo.ExerciseProgressionEntry
-
-func GetExerciseProgression(ctx context.Context, exerciseID uint) ([]ExerciseProgressionEntry, error) {
-	return workoutrepo.GetExerciseProgression(ctx, exerciseID)
-}
-
-func LoadPlanWithOrderedExercises(ctx context.Context, planID uint) (*models.WorkoutPlan, error) {
-	return workoutrepo.LoadPlanWithOrderedExercises(ctx, planID)
-}
-
-func GetAllWorkoutPlans(ctx context.Context) ([]models.WorkoutPlan, error) {
-	return workoutrepo.FindAllWorkoutPlans(ctx)
-}
-
-// GetAllWorkoutPrograms lists the caller's programs. A new account has none: the plans page shows
-// its "No programs yet" state and the first program created becomes the active one.
-func GetAllWorkoutPrograms(ctx context.Context) ([]models.WorkoutProgram, error) {
-	return workoutrepo.FindAllWorkoutPrograms(ctx)
 }
 
 func CreateWorkoutProgram(ctx context.Context, name string) (*models.WorkoutProgram, error) {
@@ -585,10 +533,6 @@ func ActivateWorkoutProgram(ctx context.Context, id uint) (*models.WorkoutProgra
 	return &program, nil
 }
 
-func AddExerciseToPlan(ctx context.Context, planID uint, exerciseID uint) error {
-	return workoutrepo.AddExerciseToPlan(ctx, planID, exerciseID)
-}
-
 func RemoveExerciseFromPlan(ctx context.Context, planID uint, exerciseID uint) error {
 	// The plan first, so someone else's plan answers like a missing one ("not found"), apart from
 	// "that exercise isn't in your plan".
@@ -596,10 +540,6 @@ func RemoveExerciseFromPlan(ctx context.Context, planID uint, exerciseID uint) e
 		return err
 	}
 	return workoutrepo.RemoveExerciseFromPlan(ctx, planID, exerciseID)
-}
-
-func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) error {
-	return workoutrepo.ReorderPlanExercises(ctx, planID, exerciseIDs)
 }
 
 func CreateExercise(ctx context.Context, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
@@ -617,16 +557,6 @@ func CreateExercise(ctx context.Context, name string, repRollover uint, cues str
 		return nil, err
 	}
 	return &exercise, nil
-}
-
-func UpdateExercise(ctx context.Context, id uint, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
-	return workoutrepo.UpdateExercise(ctx, id, name, repRollover, cues, loadTypes...)
-}
-
-// UpdateExerciseWithUnilateral is UpdateExercise that can also turn one-side-at-a-time logging on
-// or off (nil keeps it) in the same write. Logged sets keep their sides.
-func UpdateExerciseWithUnilateral(ctx context.Context, id uint, name string, repRollover uint, cues string, unilateral *bool, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
-	return workoutrepo.UpdateExerciseWithUnilateral(ctx, id, name, repRollover, cues, unilateral, loadTypes...)
 }
 
 func AssignPlanToDay(ctx context.Context, planID uint, dayOfWeek int) (*models.WorkoutPlan, error) {
@@ -708,20 +638,6 @@ func activeProgramPlans(ctx context.Context) ([]models.WorkoutPlan, error) {
 	return workoutrepo.FindWorkoutPlansByProgram(ctx, program.ID)
 }
 
-func UpdateExerciseCues(ctx context.Context, exerciseID uint, cues string) (*models.Exercise, error) {
-	return workoutrepo.UpdateExerciseCues(ctx, exerciseID, cues)
-}
-
-type ExerciseListResult = workoutrepo.ExerciseListResult
-
-func ListExercises(ctx context.Context, q search.Query) (ExerciseListResult, error) {
-	return workoutrepo.ListExercises(ctx, q)
-}
-
-func LoadLoggedExercise(ctx context.Context, id uint) (models.LoggedExercise, error) {
-	return workoutrepo.LoadLoggedExercise(ctx, id)
-}
-
 func RenameWorkoutPlan(ctx context.Context, id uint, name string) (*models.WorkoutPlan, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -731,10 +647,6 @@ func RenameWorkoutPlan(ctx context.Context, id uint, name string) (*models.Worko
 		return nil, err
 	}
 	return workoutrepo.LoadPlanWithOrderedExercises(ctx, id)
-}
-
-func DeleteWorkoutPlan(ctx context.Context, id uint) error {
-	return workoutrepo.SoftDeleteWorkoutPlan(ctx, id)
 }
 
 func RestoreWorkoutPlan(ctx context.Context, id uint) (*models.WorkoutPlan, error) {

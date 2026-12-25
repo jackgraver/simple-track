@@ -1,7 +1,8 @@
 import type { QueryClient } from "@tanstack/vue-query";
 import { getApiErrorMessage } from "~/api/httpError";
+import { removeRow, reorderSlots } from "~/api/listCache";
 import { useOptimisticMutation, useServerMutation } from "~/api/optimistic";
-import { reorderSlots, upsertRow } from "./cache";
+import { upsertRow } from "./cache";
 import { addDish, createRestaurant, deleteDish, deleteRestaurant, reorderWantToTry, setCover, updateDish, updateRestaurant } from "./endpoints";
 import { restaurantKeys, restaurantMutationKeys } from "./keys";
 import type { Dish, DishInput, Restaurant, RestaurantDetail, RestaurantInput } from "./types";
@@ -47,7 +48,7 @@ export function useDeleteRestaurant() {
         mutationFn: deleteRestaurant,
         reconcile: (_d, id, qc) => {
             qc.removeQueries({ queryKey: restaurantKeys.detail(id), exact: true });
-            qc.setQueryData<Restaurant[]>(restaurantKeys.list, (old) => old?.filter((r) => r.ID !== id));
+            qc.setQueryData<Restaurant[]>(restaurantKeys.list, (old) => old && removeRow(old, { id }));
         },
         invalidate: () => [restaurantKeys.list],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't delete the restaurant"),
