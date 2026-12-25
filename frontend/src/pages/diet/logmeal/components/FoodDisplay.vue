@@ -32,7 +32,7 @@ const matchedTags = computed(() => props.filters?.tags?.split(",") ?? []);
             :highlight="matchedMacros"
         />
         <span v-if="item.tags?.length" class="flex flex-wrap gap-1">
-            <Badge v-for="tag in item.tags" :key="tag" tone="success" :class="matchedTags.includes(tag) ? 'inset-ring inset-ring-current' : ''">{{ tag }}</Badge>
+            <Badge v-for="tag in item.tags" :key="tag" tone="success" :class="matchedTags.includes(tag) ? 'text-glow' : ''">{{ tag }}</Badge>
         </span>
     </div>
 </template>

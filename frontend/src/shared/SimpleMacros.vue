@@ -8,7 +8,7 @@ const props = withDefaults(
         fiber: number;
         fontSize?: string;
         decimals?: "two" | "none";
-        /** Macros to outline, e.g. the ones a search filters by. */
+        /** Macros to light up, e.g. the ones a search filters by. */
         highlight?: readonly string[];
     }>(),
     { decimals: "two" },
@@ -23,7 +23,7 @@ function fmt(n: number) {
 }
 
 const highlightClass = (macro: string) =>
-    props.highlight?.includes(macro) ? "rounded-control-inner bg-surface-3 px-1 inset-ring inset-ring-current" : "";
+    props.highlight?.includes(macro) ? "text-glow" : "";
 </script>
 
 <template>

@@ -137,8 +137,8 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(rows(picker).filter({ hasText: FOODS.yogurt.name })).toHaveCount(0);
 
     const chicken = rows(picker).filter({ hasText: FOODS.chicken.name }).first();
-    const outlined = (text: string) => chicken.getByText(text, { exact: true }).evaluate((el) => getComputedStyle(el).boxShadow !== 'none');
-    await expect.poll(async () => [await outlined('31P'), await outlined('0C'), await outlined('3.6F')]).toEqual([true, true, false]);
+    const glows = (text: string) => chicken.getByText(text, { exact: true }).evaluate((el) => getComputedStyle(el).textShadow !== 'none');
+    await expect.poll(async () => [await glows('31P'), await glows('0C'), await glows('3.6F')]).toEqual([true, true, false]);
 
     await chicken.click();
     await expect(search).toHaveValue('high:protein low:carbs ');
