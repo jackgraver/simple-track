@@ -29,6 +29,18 @@ func TestMealPlanToday_returnsDayAndTotals(t *testing.T) {
 	}
 }
 
+func TestMealPlanToday_pastMidnightIsStillTheDayBefore(t *testing.T) {
+	ctx := testutil.Ctx(testutil.SetupTestDB(t))
+	t.Cleanup(clock.Reset)
+	for hour, want := range map[int]string{2: "2026-01-15", 5: "2026-01-16"} {
+		clock.Set(time.Date(2026, 1, 16, hour, 0, 0, 0, time.Local))
+		day, _, err := diet.MealPlanToday(ctx, 0)
+		if err != nil || day.Date.Format(time.DateOnly) != want {
+			t.Errorf("at %d:00 today = %v, %v, want %s", hour, day.Date, err, want)
+		}
+	}
+}
+
 func TestMealPlanWeek_andMonth(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)

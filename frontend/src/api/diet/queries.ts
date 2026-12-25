@@ -15,7 +15,7 @@ export const apiOffset = (date: string) => dateToOffset(date);
 
 /**
  * Query options for one day. The cache key is the absolute date the offset resolves to now, and the
- * request derives its offset from that date when it runs, so a refetch after midnight (page left open,
+ * request derives its offset from that date when it runs, so a refetch after the day changes (page left open,
  * PWA resumed) still fetches the day under that key rather than the new "today".
  */
 export const dietQueries = {

@@ -9,9 +9,9 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/query"
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
+	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -718,7 +718,7 @@ func MealCreate(ctx context.Context, meal *Meal) (uint, error) {
 func calendarDayRange(t time.Time) (start, end time.Time) {
 	loc := t.Location()
 	start = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
-	end = start.Add(24 * time.Hour)
+	end = start.AddDate(0, 0, 1)
 	return start, end
 }
 
@@ -817,7 +817,7 @@ func loadDietDayWithPreloads(ctx context.Context, id uint) (DietDay, error) {
 }
 
 func DayMealPlanToday(ctx context.Context, offset int) (DietDay, error) {
-	d, err := findOrCreateDietDayForCalendarDate(ctx, clock.ZerodTime(offset))
+	d, err := FindDayByOffset(ctx, offset)
 	if err != nil {
 		return DietDay{}, err
 	}
@@ -909,7 +909,7 @@ func AllMealDays(ctx context.Context) ([]DietDay, error) {
 }
 
 func GoalsToday(ctx context.Context) (*Plan, error) {
-	todayDay, err := findOrCreateDietDayForCalendarDate(ctx, clock.ZerodTime(0))
+	todayDay, err := FindDayByOffset(ctx, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -918,6 +918,15 @@ func GoalsToday(ctx context.Context) (*Plan, error) {
 		return nil, err
 	}
 	return &plan, nil
+}
+
+// FindDayByOffset is FindDayByDate for the day offset days before the user's today.
+func FindDayByOffset(ctx context.Context, offset int) (*DietDay, error) {
+	date, err := userday.Midnight(ctx, offset)
+	if err != nil {
+		return nil, err
+	}
+	return FindDayByDate(ctx, date)
 }
 
 func FindDayByDate(ctx context.Context, date time.Time) (*DietDay, error) {
@@ -1048,7 +1057,10 @@ func CompositeFoodByID(ctx context.Context, id uint) (*CompositeFood, error) {
 }
 
 func UpdatePlanMacros(ctx context.Context, id uint, calories, protein, fiber, carbs, fat float32) (*Plan, error) {
-	effectiveStart, _ := calendarDayRange(clock.ZerodTime(0))
+	effectiveStart, err := userday.Midnight(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
 	var plan Plan
 
 	if err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
@@ -1173,8 +1185,12 @@ func nilIfEmpty(s string) *string {
 // AddPlannedMealFromSavedMeal appends a planned copy of a saved meal. A non-empty clientID makes it
 // idempotent: when a planned meal with that id exists, nothing is created.
 func AddPlannedMealFromSavedMeal(ctx context.Context, offset int, savedMealID uint, meal *Meal, clientID string) error {
+	date, err := userday.Midnight(ctx, offset)
+	if err != nil {
+		return err
+	}
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, clock.ZerodTime(offset))
+		day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, date)
 		if err != nil {
 			return err
 		}
@@ -1263,8 +1279,12 @@ type QuickLogParams struct {
 }
 
 func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err error) {
+	date, err := userday.Midnight(ctx, params.Offset)
+	if err != nil {
+		return 0, err
+	}
 	err = database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		day, derr := findOrCreateDietDayForCalendarDateInTx(ctx, tx, clock.ZerodTime(params.Offset))
+		day, derr := findOrCreateDietDayForCalendarDateInTx(ctx, tx, date)
 		if derr != nil {
 			return derr
 		}
@@ -1376,8 +1396,12 @@ func deleteMealIfUnusedTx(ctx context.Context, tx *gorm.DB, mealID uint) error {
 // meals the source day had.
 func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int, error) {
 	var n int
-	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		src, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, clock.ZerodTime(fromOffset))
+	today, err := userday.Today(ctx)
+	if err != nil {
+		return 0, err
+	}
+	err = database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		src, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, today.AddDays(-fromOffset).Midnight())
 		if err != nil {
 			return err
 		}
@@ -1395,7 +1419,7 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 				continue
 			}
 			seen[off] = true
-			day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, clock.ZerodTime(off))
+			day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, today.AddDays(-off).Midnight())
 			if err != nil {
 				return err
 			}

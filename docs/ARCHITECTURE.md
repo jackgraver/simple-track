@@ -454,6 +454,21 @@ steps) and finances. Other modules are still owner-only.
   is asked when one fails. `LOOKUP_DISABLED=itunes,...` switches providers off.
 - Moving a package doesn't move its URLs; the route snapshot catches any change.
 
+### What day it is
+
+One rule for gym, diet, tracking and progress, on both sides: the day in the signed-in user's time
+zone, starting at 4 a.m., so a workout or snack past midnight counts for the day before.
+
+- The zone is `progress_settings.timezone`, or the server's (`TZ`) until the user saves one.
+  `/auth/me` sends it to the SPA, which also applies it on saving the settings.
+- Request code gets today from `internal/userday`, never from `clock.Now()`'s date. The SPA uses
+  `frontend/src/utils/today.ts`. A day `offset` counts from this today, so the two must agree.
+- When acting on someone else's data (sharing), the day is still the signed-in user's.
+- `clock.Day` is a calendar day. Progress tables store it in `date` columns; gym, diet and tracking
+  still store a `timestamptz` at the server's midnight (`Day.Midnight()`), whatever the user's zone,
+  so changing the server's `TZ` would shift every stored day.
+- Money and media dates are plain calendar dates the user picks; they don't follow the 4 a.m. rule.
+
 ### Rules for new code
 
 Enforced by tests (`internal/database/{guard,rules,ownerkit_pg}_test.go`,

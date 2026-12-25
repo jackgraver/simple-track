@@ -6,11 +6,11 @@ import (
 	"sync"
 	"testing"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
+	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 )
@@ -32,7 +32,7 @@ func TestLogSet_createsDayAndParent(t *testing.T) {
 	ex := setsTestExercise(t, db, "Squat")
 
 	res, err := workout.LogSet(ctx, workout.LogSetInput{
-		ClientID: clientID(1), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 5, Weight: 100,
+		ClientID: clientID(1), Day: userday.ServerMidnight(0), ExerciseID: ex.ID, Reps: 5, Weight: 100,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestLogSet_createsDayAndParent(t *testing.T) {
 	}
 
 	res2, err := workout.LogSet(ctx, workout.LogSetInput{
-		ClientID: clientID(2), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 5, Weight: 105,
+		ClientID: clientID(2), Day: userday.ServerMidnight(0), ExerciseID: ex.ID, Reps: 5, Weight: 105,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestLogSet_offTodayUsesThatDay(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	ex := setsTestExercise(t, db, "Row")
-	yesterday := clock.ZerodTime(1)
+	yesterday := userday.ServerMidnight(1)
 	res, err := workout.LogSet(ctx, workout.LogSetInput{
 		ClientID: clientID(1), Day: yesterday, ExerciseID: ex.ID, Reps: 8, Weight: 60,
 	})
@@ -84,7 +84,7 @@ func TestLogSet_replayIsIdempotent(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	ex := setsTestExercise(t, db, "Bench")
-	in := workout.LogSetInput{ClientID: clientID(7), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 5, Weight: 80}
+	in := workout.LogSetInput{ClientID: clientID(7), Day: userday.ServerMidnight(0), ExerciseID: ex.ID, Reps: 5, Weight: 80}
 
 	first, err := workout.LogSet(ctx, in)
 	if err != nil {
@@ -115,10 +115,10 @@ func TestLogSet_clientIDReusedForOtherExerciseConflicts(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	a := setsTestExercise(t, db, "Curl")
 	b := setsTestExercise(t, db, "Press")
-	if _, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(3), Day: clock.ZerodTime(0), ExerciseID: a.ID, Reps: 10}); err != nil {
+	if _, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(3), Day: userday.ServerMidnight(0), ExerciseID: a.ID, Reps: 10}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(3), Day: clock.ZerodTime(0), ExerciseID: b.ID, Reps: 10})
+	_, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(3), Day: userday.ServerMidnight(0), ExerciseID: b.ID, Reps: 10})
 	if !errors.Is(err, workoutrepo.ErrClientIDConflict) {
 		t.Fatalf("want ErrClientIDConflict, got %v", err)
 	}
@@ -126,7 +126,7 @@ func TestLogSet_clientIDReusedForOtherExerciseConflicts(t *testing.T) {
 
 func TestLogSet_unknownExercise(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	_, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(1), Day: clock.ZerodTime(0), ExerciseID: 999})
+	_, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(1), Day: userday.ServerMidnight(0), ExerciseID: 999})
 	if !errors.Is(err, workout.ErrExerciseNotFound) {
 		t.Fatalf("want ErrExerciseNotFound, got %v", err)
 	}
@@ -155,7 +155,7 @@ func TestLogSet_concurrentFirstSets(t *testing.T) {
 			defer wg.Done()
 			// 6 distinct sets, each sent twice (a double tap / retry of the same create).
 			_, err := workout.LogSet(ctx, workout.LogSetInput{
-				ClientID: clientID(100 + i%6), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 5, Weight: 140,
+				ClientID: clientID(100 + i%6), Day: userday.ServerMidnight(0), ExerciseID: ex.ID, Reps: 5, Weight: 140,
 			})
 			errs <- err
 		}(i)
@@ -179,7 +179,7 @@ func TestUpdateSet_patchByIDAndClientID(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	ex := setsTestExercise(t, db, "Dip")
-	res, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(5), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 8, Weight: 20, WeightSetup: "belt"})
+	res, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(5), Day: userday.ServerMidnight(0), ExerciseID: ex.ID, Reps: 8, Weight: 20, WeightSetup: "belt"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,11 +208,11 @@ func TestDeleteSet_repeatIsSuccess(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	ex := setsTestExercise(t, db, "Lunge")
-	a, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(1), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 8})
+	a, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(1), Day: userday.ServerMidnight(0), ExerciseID: ex.ID, Reps: 8})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(2), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 8}); err != nil {
+	if _, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(2), Day: userday.ServerMidnight(0), ExerciseID: ex.ID, Reps: 8}); err != nil {
 		t.Fatal(err)
 	}
 

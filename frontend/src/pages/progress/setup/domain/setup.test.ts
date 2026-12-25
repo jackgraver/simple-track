@@ -18,7 +18,6 @@ import {
     phaseSpan,
     rateLabel,
     suggestTimezone,
-    todayIn,
     validateGoal,
     validateHabits,
     validatePhase,
@@ -200,10 +199,5 @@ describe('dates', () => {
     });
     it('counts days', () => {
         expect(daysBetween('2026-12-01', '2026-12-08')).toBe(7);
-    });
-    it('finds today in a zone', () => {
-        const now = new Date('2026-12-07T03:00:00Z');
-        expect(todayIn('UTC', now)).toBe('2026-12-07');
-        expect(todayIn('America/Toronto', now)).toBe('2026-12-06');
     });
 });

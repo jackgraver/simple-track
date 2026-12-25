@@ -114,16 +114,11 @@ func decodeParams(raw json.RawMessage, into any) error {
 	return nil
 }
 
-func dietDate(day clock.Day) time.Time {
-	t := day.Time()
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, clock.Now().Location())
-}
-
 func applyCalories(ctx context.Context, settings models.Settings, delta *int, reason string) (string, error) {
 	if delta == nil || *delta == 0 || *delta < -maxActionKcal || *delta > maxActionKcal {
 		return "", apierr.Invalid("delta_kcal must be a non-zero whole number between -2000 and 2000")
 	}
-	at := dietDate(settings.Today())
+	at := settings.Today().Midnight()
 	cur, err := diet.PlanInForce(ctx, at)
 	if err != nil {
 		return "", err
@@ -290,7 +285,7 @@ func fmtNum(n float64) string {
 }
 
 func actionChange(settings models.Settings, a models.Action) ChangeItem {
-	return ChangeItem{Date: clock.DayOf(a.CreatedAt.In(settings.Location())), Kind: a.Kind, Text: a.Summary, Reason: a.Reason, Source: SourceAction}
+	return ChangeItem{Date: settings.DayAt(a.CreatedAt), Kind: a.Kind, Text: a.Summary, Reason: a.Reason, Source: SourceAction}
 }
 
 // actionsForWeek is the week's actions: those it prompted, and the unattributed ones taken during it.

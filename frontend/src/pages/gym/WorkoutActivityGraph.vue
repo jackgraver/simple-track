@@ -5,6 +5,7 @@ import { ROLLING_YEAR_ACTIVITY, useWorkoutActivity } from "~/api/workout/queries
 import type { WorkoutActivityOpts } from "~/api/workout/types";
 import { ErrorState, SegmentedControl, Skeleton, useDelayedFlag } from "~/shared/ui";
 import { formatDateLong, withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { todayDate, todayYmd } from "~/utils/today";
 
 const router = useRouter();
 
@@ -65,10 +66,7 @@ const activeSet = computed(() => {
     return s;
 });
 
-const todayKey = computed(() => {
-    const n = new Date();
-    return dateKey(new Date(n.getFullYear(), n.getMonth(), n.getDate()));
-});
+const todayKey = computed(() => todayYmd());
 
 const gridCells = computed(() => {
     const res = data.value;
@@ -142,12 +140,7 @@ function titleForKey(k: string): string {
 /** Matches gym `offset` query: 0 = today, positive = that many days in the past, negative = future. */
 function offsetForDateKey(dateKeyStr: string): number {
     const clicked = parseDateOnly(dateKeyStr);
-    const today = new Date();
-    const t0 = new Date(
-        today.getFullYear(),
-        today.getMonth(),
-        today.getDate(),
-    ).getTime();
+    const t0 = todayDate().getTime();
     const t1 = new Date(
         clicked.getFullYear(),
         clicked.getMonth(),

@@ -16,12 +16,17 @@ import (
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/sharing"
+	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 )
 
 func GetOrCreateToday(ctx context.Context, offset int) (models.WorkoutLog, error) {
-	return GetOrCreateDay(ctx, clock.ZerodTime(offset))
+	day, err := userday.Midnight(ctx, offset)
+	if err != nil {
+		return models.WorkoutLog{}, err
+	}
+	return GetOrCreateDay(ctx, day)
 }
 
 // GetOrCreateDay loads the workout log for day (local midnight), creating it with the routines
@@ -129,7 +134,10 @@ func filterCheckedToItems(items []string, checked []string) []string {
 
 func GetMonthWorkoutLogs(ctx context.Context, monthOffset int) (MonthWorkoutLogsResponse, error) {
 	today := clock.Now()
-	startOfMonth := clock.MonthStart(monthOffset)
+	startOfMonth, err := userday.MonthStart(ctx, monthOffset)
+	if err != nil {
+		return MonthWorkoutLogsResponse{}, err
+	}
 	endOfMonth := startOfMonth.AddDate(0, 1, -1)
 	start := startOfMonth.AddDate(0, 0, -int(startOfMonth.Weekday()))
 	end := endOfMonth.AddDate(0, 0, 7-int(endOfMonth.Weekday()))
@@ -164,14 +172,16 @@ func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutAct
 	if mode != "year" && mode != "rolling" {
 		return WorkoutActivityResponse{}, ErrInvalidActivityMode
 	}
-	now := clock.Now()
-	loc := now.Location()
-	end := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	end, err := userday.Midnight(ctx, 0)
+	if err != nil {
+		return WorkoutActivityResponse{}, err
+	}
+	loc := end.Location()
 	var start time.Time
 
 	switch mode {
 	case "year":
-		y := now.Year()
+		y := end.Year()
 		start = time.Date(y, 1, 1, 0, 0, 0, 0, loc)
 		end = time.Date(y, 12, 31, 0, 0, 0, 0, loc)
 	case "rolling":
@@ -251,7 +261,7 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 		return PreviousWorkoutResponse{}, err
 	}
 	// A viewer sees the log as it is; the next person who can log syncs it.
-	if len(today.WorkoutPlans) > 0 && !today.Date.Before(clock.ZerodTime(0)) && auth.Can(ctx, sharing.Gym, sharing.Write) {
+	if len(today.WorkoutPlans) > 0 && offset <= 0 && auth.Can(ctx, sharing.Gym, sharing.Write) {
 		planIDs := make([]uint, 0, len(today.WorkoutPlans))
 		for _, p := range today.WorkoutPlans {
 			planIDs = append(planIDs, p.ID)
@@ -320,7 +330,11 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 }
 
 func RemoveLoggedExerciseForDay(ctx context.Context, offset int, exerciseID uint) error {
-	return workoutrepo.RemoveLoggedExerciseForDay(ctx, clock.ZerodTime(offset), exerciseID)
+	day, err := userday.Midnight(ctx, offset)
+	if err != nil {
+		return err
+	}
+	return workoutrepo.RemoveLoggedExerciseForDay(ctx, day, exerciseID)
 }
 
 // ErrExerciseNotFound is returned when a set is logged for an exercise id that doesn't exist.

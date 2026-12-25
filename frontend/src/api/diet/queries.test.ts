@@ -113,10 +113,10 @@ describe("useDietDays", () => {
         expect(res.days.value.map((d) => d?.totalCalories)).toEqual([100, 101]);
     });
 
-    it("sends each day's offset as of the request, so a refetch after midnight keeps its days", async () => {
+    it("sends each day's offset as of the request, so a refetch after the day changes keeps its days", async () => {
         mount(() => useDietDays([0, 1]));
         await flushPromises();
-        vi.setSystemTime(new Date(2026, 11, 15, 0, 1, 0));
+        vi.setSystemTime(new Date(2026, 11, 15, 4, 1, 0));
         await qc.refetchQueries({ queryKey: dietKeys.days.range(["2026-12-14", "2026-12-13"]) });
         expect(api.getDietDays).toHaveBeenLastCalledWith([1, 2]);
     });

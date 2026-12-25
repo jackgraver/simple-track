@@ -47,6 +47,7 @@ import {
     weekSummary,
 } from "./domain/week";
 import { parseId } from "./domain/routine";
+import { todayDate } from "~/utils/today";
 
 const router = useRouter();
 const route = useRoute();
@@ -83,7 +84,7 @@ const programOptions = computed(() =>
 );
 
 const plans = computed(() => program.value?.plans ?? []);
-const week = computed(() => buildWeek(plans.value, new Date().getDay()));
+const week = computed(() => buildWeek(plans.value, todayDate().getDay()));
 const summary = computed(() => formatWeekSummary(weekSummary(week.value)));
 
 const failToast = (what: string, err: unknown) =>

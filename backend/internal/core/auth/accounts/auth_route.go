@@ -6,11 +6,13 @@ import (
 	"strconv"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/env"
 	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/logx"
+	"be-simpletracker/internal/userday"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -72,6 +74,9 @@ type AuthResponse struct {
 	// Features are the user's enabled features (features.Key), for the SPA to hide what the
 	// server would refuse anyway.
 	Features []features.Key `json:"features"`
+	// Timezone decides the user's day (userday.Zone). Only /auth/me sends it: the other responses
+	// are written before there is a session to read the setting with.
+	Timezone string `json:"timezone,omitempty"`
 }
 
 func newAuthResponse(user models.User) AuthResponse {
@@ -179,7 +184,14 @@ func getCurrentUser(c *gin.Context, service *AuthService, userID uint) {
 		respondUserLookupError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, newAuthResponse(user))
+	zone, err := userday.Zone(c.Request.Context())
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	res := newAuthResponse(user)
+	res.Timezone = zone.String()
+	c.JSON(http.StatusOK, res)
 }
 
 // updateProfileRequest: send any of the fields; each one present is updated.

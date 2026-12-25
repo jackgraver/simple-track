@@ -5,8 +5,8 @@ import (
 	"sort"
 	"time"
 
-	"be-simpletracker/internal/clock"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
+	"be-simpletracker/internal/userday"
 )
 
 const (
@@ -61,7 +61,10 @@ func GetWorkoutTimingStats(ctx context.Context, q TimingQuery) (WorkoutTimingSta
 	if days > maxTimingDays {
 		days = maxTimingDays
 	}
-	end := zeroedDay(clock.Now())
+	end, err := userday.Midnight(ctx, 0)
+	if err != nil {
+		return WorkoutTimingStats{}, err
+	}
 	if q.Before != nil {
 		end = zeroedDay(*q.Before)
 	}

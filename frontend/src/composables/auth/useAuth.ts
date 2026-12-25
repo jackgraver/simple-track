@@ -14,12 +14,14 @@ import {
 } from "~/composables/auth/session";
 import { clearOutbox } from "~/api/outbox";
 import { clearUserStorage, currentUserId } from "~/utils/userStorage";
+import { setDayZone } from "~/utils/today";
 
 /** Applies a successful /auth/me, /auth/login or /auth/setup response to the session. */
 export function applyAuthResponse(data: AuthResponse): boolean {
     const name = data.username ?? data.user?.username;
     if (!name) return false;
     setEnvironment(data.environment);
+    if (data.timezone) setDayZone(data.timezone);
     markAuthenticated(
         name,
         data.user?.ID,
@@ -77,6 +79,7 @@ export function useAuth() {
         try {
             const data = await authApi.login(usernameInput, password);
             if (!applyAuthResponse(data)) throw new Error("No user in login response");
+            await refreshAuthSession(); // only /auth/me sends the time zone
         } catch (error) {
             throw new Error(getApiErrorMessage(error, "Login failed"));
         }
@@ -86,6 +89,7 @@ export function useAuth() {
         try {
             const data = await authApi.register(usernameInput, password, email);
             if (!applyAuthResponse(data)) throw new Error("No user in registration response");
+            await refreshAuthSession();
         } catch (error) {
             throw new Error(getApiErrorMessage(error, "Registration failed"));
         }

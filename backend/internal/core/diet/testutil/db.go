@@ -5,9 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/diet"
+	progressmodels "be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/userday"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -46,6 +47,7 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 		&diet.Food{},
 		&diet.CompositeFood{},
 		&diet.CompositeFoodItem{},
+		&progressmodels.Settings{},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +156,7 @@ func SeedPlannedMeal(t *testing.T, db *gorm.DB, dayID, mealID uint, order int, l
 }
 
 func Today() time.Time {
-	return clock.ZerodTime(0)
+	return userday.ServerMidnight(0)
 }
 
 func DefaultMacros() diet.Food {

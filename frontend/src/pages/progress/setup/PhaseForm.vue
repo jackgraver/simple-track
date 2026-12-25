@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useProgressWeek } from "~/api/progress/queries";
 import type { PhaseInput, PhaseKind, StrengthGoal } from "~/api/progress/types";
 import { Button, Field, NumberField, Reveal, SegmentedControl } from "~/shared/ui";
+import { todayYmd } from "~/utils/today";
 import PhaseStats from "./PhaseStats.vue";
 import {
     MAX_RATE,
@@ -11,12 +12,10 @@ import {
     STRENGTH_GOALS,
     STRENGTH_OPTIONS,
     defaultPlan,
-    browserTimezone,
     hasErrors,
     kindForTarget,
     kindLabel,
     phaseStats,
-    todayIn,
     validatePhase,
 } from "./domain/setup";
 
@@ -87,7 +86,7 @@ const stats = computed(() =>
         strength: strength.value,
         trend: trend.value,
         target: targetWeight.value,
-        today: todayIn(browserTimezone() ?? "UTC"),
+        today: todayYmd(),
     }),
 );
 const planLegend = computed(() => `${kindLabel(kind.value)} plan`);
