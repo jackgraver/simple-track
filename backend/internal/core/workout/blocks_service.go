@@ -12,14 +12,7 @@ import (
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 )
 
-const (
-	defaultCardioType   = "Cardio"
-	maxBlockLabel       = 60
-	maxCardioType       = 60
-	maxCardioMinutes    = 600
-	maxMobilityItems    = 50
-	maxMobilityItemText = 100
-)
+const maxBlockLabel = 60
 
 type BlockInput struct {
 	Type          models.BlockType
@@ -44,6 +37,20 @@ type BlockPatch struct {
 	Frequency     *models.Frequency
 }
 
+func (in BlockInput) typeFields() []blockField {
+	var fields []blockField
+	if len(in.MobilityItems) > 0 {
+		fields = append(fields, mobilityItemsField)
+	}
+	if strings.TrimSpace(in.CardioType) != "" || in.CardioMinutes != 0 {
+		fields = append(fields, cardioField)
+	}
+	if len(in.ExerciseIDs) > 0 {
+		fields = append(fields, exercisesField)
+	}
+	return fields
+}
+
 func cleanFrequency(f *models.Frequency) (models.Frequency, error) {
 	if f == nil {
 		return models.EverySession, nil
@@ -65,53 +72,10 @@ func cleanLabel(label string) (string, error) {
 	return label, nil
 }
 
-// normalizeMobilityItems trims, drops blanks and case-insensitive repeats.
-func normalizeMobilityItems(items []string) ([]string, error) {
-	result := make([]string, 0, len(items))
-	seen := make(map[string]struct{}, len(items))
-	for _, item := range items {
-		item = strings.TrimSpace(item)
-		if item == "" {
-			continue
-		}
-		if len([]rune(item)) > maxMobilityItemText {
-			return nil, apierr.Invalidf("mobility items are at most %d characters", maxMobilityItemText)
-		}
-		key := strings.ToLower(item)
-		if _, exists := seen[key]; exists {
-			continue
-		}
-		seen[key] = struct{}{}
-		result = append(result, item)
-	}
-	if len(result) > maxMobilityItems {
-		return nil, apierr.Invalidf("a mobility block has at most %d items", maxMobilityItems)
-	}
-	return result, nil
-}
-
-func cleanCardio(cardioType string, minutes int) (*string, *int, error) {
-	cardioType = strings.TrimSpace(cardioType)
-	if len([]rune(cardioType)) > maxCardioType {
-		return nil, nil, apierr.Invalidf("cardio type is at most %d characters", maxCardioType)
-	}
-	if minutes < 0 || minutes > maxCardioMinutes {
-		return nil, nil, apierr.Invalidf("cardio minutes must be between 0 and %d", maxCardioMinutes)
-	}
-	var t *string
-	if cardioType != "" {
-		t = &cardioType
-	}
-	var m *int
-	if minutes > 0 {
-		m = &minutes
-	}
-	return t, m, nil
-}
-
 func CreatePlanBlock(ctx context.Context, planID uint, in BlockInput) (*models.WorkoutPlan, models.WorkoutPlanBlock, error) {
-	if !in.Type.Valid() {
-		return nil, models.WorkoutPlanBlock{}, apierr.Invalidf("type must be mobility, lifts or cardio")
+	kind, err := kindOf(in.Type)
+	if err != nil {
+		return nil, models.WorkoutPlanBlock{}, err
 	}
 	label, err := cleanLabel(in.Label)
 	if err != nil {
@@ -122,32 +86,11 @@ func CreatePlanBlock(ctx context.Context, planID uint, in BlockInput) (*models.W
 		return nil, models.WorkoutPlanBlock{}, err
 	}
 	nb := workoutrepo.NewPlanBlock{Type: in.Type, Label: label, Position: in.Position, Frequency: frequency}
-	switch in.Type {
-	case models.BlockTypeMobility:
-		if nb.MobilityItems, err = normalizeMobilityItems(in.MobilityItems); err != nil {
-			return nil, models.WorkoutPlanBlock{}, err
-		}
-	case models.BlockTypeCardio:
-		if nb.CardioType, nb.CardioMinutes, err = cleanCardio(in.CardioType, in.CardioMinutes); err != nil {
-			return nil, models.WorkoutPlanBlock{}, err
-		}
-	case models.BlockTypeLifts:
-		nb.ExerciseIDs = in.ExerciseIDs
-		nb.ExerciseFrequency = make(map[uint]models.Frequency, len(in.ExerciseFrequency))
-		for id, f := range in.ExerciseFrequency {
-			if nb.ExerciseFrequency[id], err = cleanFrequency(&f); err != nil {
-				return nil, models.WorkoutPlanBlock{}, err
-			}
-		}
+	if err := kind.cleanPlan(in, &nb); err != nil {
+		return nil, models.WorkoutPlanBlock{}, err
 	}
-	if in.Type != models.BlockTypeMobility && len(in.MobilityItems) > 0 {
-		return nil, models.WorkoutPlanBlock{}, apierr.Invalidf("only a mobility block has mobility items")
-	}
-	if in.Type != models.BlockTypeCardio && (strings.TrimSpace(in.CardioType) != "" || in.CardioMinutes != 0) {
-		return nil, models.WorkoutPlanBlock{}, apierr.Invalidf("only a cardio block has a cardio type and minutes")
-	}
-	if in.Type != models.BlockTypeLifts && len(in.ExerciseIDs) > 0 {
-		return nil, models.WorkoutPlanBlock{}, apierr.Invalidf("only a lifts block has exercises")
+	if err := checkFields(in.Type, in.typeFields()...); err != nil {
+		return nil, models.WorkoutPlanBlock{}, err
 	}
 	block, err := workoutrepo.CreatePlanBlock(ctx, planID, nb)
 	if err != nil {
@@ -171,8 +114,8 @@ func UpdatePlanBlock(ctx context.Context, planID, blockID uint, patch BlockPatch
 		updates["label"] = label
 	}
 	if patch.MobilityItems != nil {
-		if block.Type != models.BlockTypeMobility {
-			return nil, apierr.Invalidf("only a mobility block has mobility items")
+		if err := checkFields(block.Type, mobilityItemsField); err != nil {
+			return nil, err
 		}
 		items, err := normalizeMobilityItems(*patch.MobilityItems)
 		if err != nil {
@@ -182,8 +125,8 @@ func UpdatePlanBlock(ctx context.Context, planID, blockID uint, patch BlockPatch
 		updates["mobility_items"] = block.MobilityItems
 	}
 	if patch.CardioType != nil || patch.CardioMinutes != nil {
-		if block.Type != models.BlockTypeCardio {
-			return nil, apierr.Invalidf("only a cardio block has a cardio type and minutes")
+		if err := checkFields(block.Type, cardioField); err != nil {
+			return nil, err
 		}
 		cardioType, minutes := "", 0
 		if block.CardioType != nil {
@@ -281,20 +224,22 @@ type LogBlockInput struct {
 
 // AddLogBlock adds a block to one day's workout only; the plan is never changed.
 func AddLogBlock(ctx context.Context, offset int, in LogBlockInput) (models.WorkoutLogBlock, error) {
-	if !in.Type.Valid() {
-		return models.WorkoutLogBlock{}, apierr.Invalidf("type must be mobility, lifts or cardio")
+	kind, err := kindOf(in.Type)
+	if err != nil {
+		return models.WorkoutLogBlock{}, err
 	}
 	label, err := cleanLabel(in.Label)
 	if err != nil {
 		return models.WorkoutLogBlock{}, err
 	}
 	nb := workoutrepo.NewLogBlock{Type: in.Type, Label: label}
-	if in.Type == models.BlockTypeMobility {
-		if nb.MobilityItems, err = normalizeMobilityItems(in.MobilityItems); err != nil {
+	if err := kind.cleanLog(in, &nb); err != nil {
+		return models.WorkoutLogBlock{}, err
+	}
+	if len(in.MobilityItems) > 0 {
+		if err := checkFields(in.Type, mobilityItemsField); err != nil {
 			return models.WorkoutLogBlock{}, err
 		}
-	} else if len(in.MobilityItems) > 0 {
-		return models.WorkoutLogBlock{}, apierr.Invalidf("only a mobility block has mobility items")
 	}
 	day, err := GetOrCreateToday(ctx, offset)
 	if err != nil {
@@ -330,8 +275,8 @@ func UpdateLogBlock(ctx context.Context, blockID uint, patch LogBlockPatch) (mod
 	}
 	rp := workoutrepo.LogBlockPatch{Done: patch.Done, Skipped: patch.Skipped}
 	if patch.SkippedExerciseIDs != nil {
-		if block.Type != models.BlockTypeLifts {
-			return models.WorkoutLogBlock{}, apierr.Invalidf("only a lifts block has exercises to skip")
+		if err := checkFields(block.Type, exerciseSkipsField); err != nil {
+			return models.WorkoutLogBlock{}, err
 		}
 		ids := uniqueIDs(*patch.SkippedExerciseIDs)
 		rp.SkippedExerciseIDs = &ids
@@ -344,8 +289,8 @@ func UpdateLogBlock(ctx context.Context, blockID uint, patch LogBlockPatch) (mod
 		rp.Label = &label
 	}
 	if patch.MobilityItems != nil {
-		if block.Type != models.BlockTypeMobility {
-			return models.WorkoutLogBlock{}, apierr.Invalidf("only a mobility block has mobility items")
+		if err := checkFields(block.Type, mobilityItemsField); err != nil {
+			return models.WorkoutLogBlock{}, err
 		}
 		items, err := normalizeMobilityItems(*patch.MobilityItems)
 		if err != nil {
@@ -480,74 +425,14 @@ func logBlockViews(day *models.WorkoutLog, pm *prevMax, sessions planSessions) (
 				continue
 			}
 		}
-		switch b.Type {
-		case models.BlockTypeLifts:
-			var skipped []NotDueItem
-			v.Exercises, skipped = liftsGroups(plan, loggedIn[b.ID], pm, sessions)
-			notDue = append(notDue, skipped...)
-		case models.BlockTypeCardio:
-			if plan != nil && (plan.CardioType != nil || plan.CardioMinutes != nil) {
-				pc := PlannedCardio{Type: defaultCardioType}
-				if plan.CardioType != nil {
-					pc.Type = *plan.CardioType
-				}
-				if plan.CardioMinutes != nil {
-					pc.Minutes = *plan.CardioMinutes
-				}
-				v.PlannedCardio = &pc
-			}
-			v.Cardio = cardioIn[b.ID]
-		case models.BlockTypeMobility:
-			if v.MobilityItems == nil {
-				v.MobilityItems = []string{}
-			}
-			if v.MobilityChecked == nil {
-				v.MobilityChecked = []string{}
-			}
+		if kind, ok := blockKinds[b.Type]; ok {
+			notDue = append(notDue, kind.fillView(&v, blockDay{
+				plan: plan, logged: loggedIn[b.ID], cardio: cardioIn[b.ID], prevMax: pm, sessions: sessions,
+			})...)
 		}
 		views = append(views, v)
 	}
 	return views, notDue
-}
-
-func liftsGroups(plan *models.WorkoutPlanBlock, logged []models.LoggedExercise, pm *prevMax, sessions planSessions) ([]ExerciseGroup, []NotDueItem) {
-	byExercise := make(map[uint]int, len(logged))
-	for i, l := range logged {
-		byExercise[l.ExerciseID] = i
-	}
-	used := make([]bool, len(logged))
-	groups := []ExerciseGroup{}
-	notDue := []NotDueItem{}
-	if plan != nil {
-		for i := range plan.Exercises {
-			p := plan.Exercises[i]
-			g := ExerciseGroup{Planned: &p}
-			j, isLogged := byExercise[p.ID]
-			if next := sessions.exerciseNextIn(plan.WorkoutPlanID, p); next > 0 && !isLogged {
-				notDue = append(notDue, NotDueItem{PlanID: plan.WorkoutPlanID, ExerciseID: p.ID, Name: p.Name, NextIn: next})
-				continue
-			}
-			if isLogged {
-				l := logged[j]
-				g.Logged = &l
-				used[j] = true
-			}
-			g.Previous, g.Max = pm.get(p.Name)
-			groups = append(groups, g)
-		}
-	}
-	for j := range logged {
-		if used[j] {
-			continue
-		}
-		l := logged[j]
-		g := ExerciseGroup{Logged: &l}
-		if l.Exercise != nil {
-			g.Previous, g.Max = pm.get(l.Exercise.Name)
-		}
-		groups = append(groups, g)
-	}
-	return groups, notDue
 }
 
 type prevMaxEntry struct{ previous, max *models.LoggedExercise }
