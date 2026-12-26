@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi, type User } from '../../fixtures';
+import { expect, pageSettled, test, waitForApi, type User } from '../../fixtures';
 
 // Looking at and changing someone else's data: dev (`api`, `db`) shares, bob switches to them. The
 // person picked lives in memory, so tests move between pages in the app instead of reloading.
@@ -106,7 +106,7 @@ test.describe('person switcher', { tag: ['@sharing'] }, () => {
       await expect(page.getByRole('button', { name: /^Showing dev’s .* Switch person$/ })).toBeVisible();
       for (const path of [start, ...others]) {
         await visit(page, path);
-        await page.waitForLoadState('networkidle');
+        await pageSettled(page);
         // Every page says whose data it is: the switcher, or a line above pages without one.
         await expect(switcher(page).or(page.getByRole('main').getByText(/^dev’s /)), path).toBeVisible();
         await expect(page.getByRole('main').getByRole('button', { name: change }), path).toHaveCount(0);

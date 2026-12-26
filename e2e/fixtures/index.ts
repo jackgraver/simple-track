@@ -220,6 +220,12 @@ async function prepareContext(context: BrowserContext, stack: WorkerStack, baseU
   if (authToken) cookies.push({ name: AUTH_COOKIE, value: authToken, url: baseURL });
   await context.addCookies(cookies);
 
+  // The app skips preloading other pages' code on Save-Data connections (preloadChunks.ts, unit
+  // tested). Without this every page load fetches ~100 chunks the test never uses.
+  await context.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true }),
+  );
+
   // Hermetic: nothing leaves the front door. External stylesheets/fonts get an empty 200 so the
   // page doesn't log load errors for them.
   await context.route(
@@ -271,6 +277,49 @@ function watchConsole(page: Page): string[] {
     if (r.status() >= 500) out.push(`HTTP ${r.status()} ${r.request().method()} ${r.url()}`);
   });
   return out;
+}
+
+/**
+ * Wait until the opened page has its data: the route is resolved, no query is loading (retries
+ * included, so a 5xx is seen) and the result is rendered. Faster than `networkidle`, which adds
+ * 500ms of silence. Call it once the app is on screen.
+ */
+export async function pageSettled(page: Page) {
+  await page.evaluate(async () => {
+    type App = {
+      config: { globalProperties: { $router: { isReady(): Promise<void> } } };
+      _context: { provides: { VUE_QUERY_CLIENT: { isFetching(): number } } };
+    };
+    const app = (document.querySelector('#app') as unknown as { __vue_app__: App }).__vue_app__;
+    const queries = app._context.provides.VUE_QUERY_CLIENT;
+    const frame = () => new Promise(requestAnimationFrame);
+    await app.config.globalProperties.$router.isReady();
+    await document.fonts.ready;
+    // Several idle frames in a row: a finished query can start the next one when it renders.
+    for (let idle = 0; idle < 3; ) {
+      await frame();
+      idle = queries.isFetching() ? 0 : idle + 1;
+    }
+  });
+}
+
+/** Tries a query makes before its error shows (shouldRetryQuery in frontend/src/api/queryClient.ts). */
+export const QUERY_ATTEMPTS = 3;
+
+/**
+ * Count failed GETs to `path` and skip the retry backoff after each one, until every automatic
+ * attempt failed. Arm the fault with `times: QUERY_ATTEMPTS`, so the page's Retry then succeeds.
+ */
+export async function failAllAttempts(page: Page, path: RegExp, open: () => Promise<unknown>) {
+  let failures = 0;
+  page.on('response', (r) => {
+    if (r.request().method() === 'GET' && path.test(new URL(r.url()).pathname) && r.status() === 500) failures++;
+  });
+  await open();
+  for (let i = 1; i <= QUERY_ATTEMPTS; i++) {
+    await expect.poll(() => failures).toBe(i);
+    if (i < QUERY_ATTEMPTS) await page.clock.runFor(5_000);
+  }
 }
 
 /**

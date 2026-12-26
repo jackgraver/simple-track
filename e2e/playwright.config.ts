@@ -3,6 +3,9 @@ import { TZ } from './infra/paths';
 
 const CI = !!process.env.CI;
 
+/** Folders whose tests don't depend on layout: desktop only (README "Desktop, mobile or both"). */
+const DESKTOP_ONLY = /\/tests\/(examples|finances|optimistic|scale|search)\//;
+
 export default defineConfig({
   testDir: './tests',
   globalSetup: './global-setup.ts',
@@ -27,11 +30,12 @@ export default defineConfig({
     locale: 'en-CA',
     serviceWorkers: 'block',
     contextOptions: { reducedMotion: 'reduce' },
-    trace: 'retain-on-failure',
+    // Every test records and a pass throws it away, so leave out the costly extras (filmstrip, sources).
+    trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true, sources: false },
     screenshot: 'only-on-failure',
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, testIgnore: DESKTOP_ONLY },
   ],
 });

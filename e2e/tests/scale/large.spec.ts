@@ -1,4 +1,4 @@
-import { expect, test } from '../../fixtures';
+import { expect, pageSettled, test } from '../../fixtures';
 
 // Every top-level page still renders, without errors, against two years of history and awkward
 // values (seed profile "large"). A first line of defence for the performance work; timing budgets
@@ -11,7 +11,7 @@ for (const route of routes) {
   test(`${route} renders with the large profile`, { tag: ['@scale'] }, async ({ page }) => {
     await page.goto(route);
     await expect(page.getByRole('main')).toBeVisible();
-    await page.waitForLoadState('networkidle');
+    await pageSettled(page);
     await expect(page).toHaveURL(new RegExp(route.replace(/\//g, '\\/') + '(\\?|$)'));
   });
 }

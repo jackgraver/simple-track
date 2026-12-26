@@ -2,7 +2,8 @@ import { expect, test, waitForApi } from '../../fixtures';
 
 // One worked example per way of producing a failure for real (README, "Trigger the real cause").
 // They double as specs for grocery's optimistic add: it shows the row at once, retries twice by
-// itself (TanStack retry: 2, ~1s then ~2s backoff), and the server de-duplicates by client_id.
+// itself (TanStack retry: 2, ~1s then ~2s backoff), and the server de-duplicates by client_id. Holding a request to see
+// the state before the server answers: tests/optimistic/instant-state.spec.ts.
 
 const CREATE = 'POST /tracking/grocery/items';
 
@@ -34,15 +35,6 @@ test.describe('grocery add: failure modes', { tag: ['@examples', '@grocery'] }, 
     for (const read of await reads) await read.finished();
   });
 
-  test('golden path: the item persists across a reload', async ({ page }) => {
-    const saved = created(page);
-    await addItem(page, 'Milk');
-    await expect(page.getByText('Milk', { exact: true })).toBeVisible();
-    await saved;
-    await page.reload();
-    await expect(page.getByText('Milk', { exact: true })).toBeVisible();
-  });
-
   test('DB fault, transient: one failed insert is retried and saved', async ({ page, e2e, db }) => {
     await e2e.fault({ table: 'grocery_items', op: 'create', times: 1 });
     const saved = created(page);
@@ -70,18 +62,6 @@ test.describe('grocery add: failure modes', { tag: ['@examples', '@grocery'] }, 
 
     const saved = created(page);
     await toast.click();
-    await saved;
-    await page.reload();
-    await expect(page.getByText('Milk', { exact: true })).toBeVisible();
-  });
-
-  test('hold before: the row shows while the request is in flight', async ({ page, e2e }) => {
-    const gate = await e2e.hold(CREATE);
-    await addItem(page, 'Milk');
-    await gate.arrived();
-    await expect(page.getByText('Milk', { exact: true })).toBeVisible(); // before the server answered
-    const saved = created(page);
-    await gate.release();
     await saved;
     await page.reload();
     await expect(page.getByText('Milk', { exact: true })).toBeVisible();
