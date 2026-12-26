@@ -120,6 +120,7 @@ test.describe('diet: edit a logged meal', { tag: ['@diet'] }, () => {
       const saved = waitForApi(page, MEAL_EDIT_LOGGED);
       await primary(page, 'Update').click();
       await saved;
+      await expect(page).toHaveURL(/\/diet$/);
       await page.reload();
       await expect(loggedRegion(page).getByRole('button', { name: /^Dinner 460 kcal/ })).toBeVisible();
       await expect(dayRow(page, 'Dinner')).toHaveCount(1);
