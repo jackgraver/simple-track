@@ -51,7 +51,8 @@ Never run bare `./bin/dev` (it opens an interactive TUI). Use the background com
   creates the account on every start. Browser/e2e flows can log in through
   `POST <frontend>/api/auth/login` with that account.
 - **e2e:** `./bin/dev e2e` (args go to `playwright test`, e.g. `--grep @smoke` or `tests/gym`). It is
-  self-contained (own Postgres container, DBs and backends), so it doesn't need `dev start`. How to
+  self-contained (own Postgres container, DBs and backends), so it doesn't need `dev start`. For a spec
+  or two add `--workers=2`, which skips the queue behind merges and full runs. How to
   run, write and debug specs: `e2e/README.md`.
 - **Phone (home LAN):** when asked to make a checkout phone accessible / show it on the phone, run
   `./bin/dev phone` from that checkout and give the user the `phone` URL it prints. It starts the
