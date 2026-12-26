@@ -63,6 +63,12 @@ func (b foodBody) validate() string {
 type CreateFoodRequest struct {
 	foodBody
 	RelatedFoodID *uint `json:"related_food_id,omitempty"`
+	IsGlobal      *bool `json:"is_global,omitempty"`
+}
+
+type updateFoodRequest struct {
+	foodBody
+	IsGlobal *bool `json:"is_global,omitempty"`
 }
 
 type mealItemBody struct {
@@ -193,7 +199,7 @@ func postFood(c *gin.Context) {
 		Name: strings.TrimSpace(req.Name), ServingType: req.ServingType, ServingAmount: req.ServingAmount,
 		Calories: req.Calories, Protein: req.Protein, Fiber: req.Fiber, Carbs: req.Carbs, Fat: req.Fat,
 	}
-	createdFood, err := CreateFood(c.Request.Context(), &food, req.RelatedFoodID)
+	createdFood, err := CreateFood(c.Request.Context(), &food, req.RelatedFoodID, req.IsGlobal)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -201,13 +207,29 @@ func postFood(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"food": createdFood})
 }
 
-// PutFood edits a catalog food: its creator or an admin (403 for anyone else).
+// listMyFoods is the "My foods" page: the foods the caller may edit, searchable and paged.
+func listMyFoods(c *gin.Context) {
+	q, err := search.FromRequest(c)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	foods, total, err := FoodsEditable(c.Request.Context(), q)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"foods": foods, "total": total})
+}
+
+// putFood edits a food: the admin a global one, a creator their own private one (403 for anyone
+// else). is_global is admin-only, and a global food someone else has used can't go private (409).
 func putFood(c *gin.Context) {
 	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
-	var req foodBody
+	var req updateFoodRequest
 	if !bind.JSON(c, &req) {
 		return
 	}
@@ -218,6 +240,7 @@ func putFood(c *gin.Context) {
 	food, err := UpdateFood(c.Request.Context(), id, FoodFields{
 		Name: strings.TrimSpace(req.Name), ServingType: req.ServingType, ServingAmount: req.ServingAmount,
 		Calories: req.Calories, Protein: req.Protein, Fiber: req.Fiber, Carbs: req.Carbs, Fat: req.Fat,
+		IsGlobal: req.IsGlobal,
 	})
 	if err != nil {
 		apierr.Respond(c, err)
@@ -226,8 +249,8 @@ func putFood(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"food": food})
 }
 
-// deleteFood removes a food from the shared catalog: admin only (403 for anyone else). Meals that
-// used it keep showing it.
+// deleteFood removes a food: the admin a global one, a creator their own private one (403 for
+// anyone else). Meals that used it keep showing it.
 func deleteFood(c *gin.Context) {
 	id, ok := bind.ID(c, "id")
 	if !ok {

@@ -188,7 +188,7 @@ func seedDiet(tx *gorm.DB) error {
 	}
 	foods := make([]dietm.Food, len(defs))
 	for i, d := range defs {
-		foods[i] = dietm.Food{Creator: added, Name: d.name, ServingType: d.serving, ServingAmount: d.amt, Calories: d.cal, Protein: d.p, Fiber: d.fib, Carbs: d.c, Fat: d.fat}
+		foods[i] = dietm.Food{Creator: added, IsGlobal: true, Name: d.name, ServingType: d.serving, ServingAmount: d.amt, Calories: d.cal, Protein: d.p, Fiber: d.fib, Carbs: d.c, Fat: d.fat}
 	}
 	if err := tx.Create(&foods).Error; err != nil {
 		return err

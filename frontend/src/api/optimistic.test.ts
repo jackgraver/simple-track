@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/vue-query";
+import { type QueryClient, QueryObserver } from "@tanstack/vue-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
 
@@ -369,6 +369,58 @@ describe("reconcile", () => {
 });
 
 describe("settle-time invalidation", () => {
+    it("restarts a first load that began before the write, so its old answer is dropped", async () => {
+        const loads: ReturnType<typeof deferred<string>>[] = [];
+        const observer = new QueryObserver(qc, {
+            queryKey: ["derived"],
+            queryFn: () => {
+                const d = deferred<string>();
+                loads.push(d);
+                return d.promise;
+            },
+        });
+        const stop = observer.subscribe(() => undefined);
+        const save = scope.run(() =>
+            useServerMutation({
+                queryClient: qc,
+                mutationKey: ["save"],
+                mutationFn: async (_: string) => undefined,
+                invalidate: () => [["derived"]],
+            }),
+        )!;
+        await save.mutateAsync("x");
+        expect(loads).toHaveLength(2);
+        loads[1].resolve("new");
+        loads[0].resolve("old");
+        await flush();
+        expect(observer.getCurrentResult()).toMatchObject({ status: "success", data: "new", fetchStatus: "idle" });
+        stop();
+    });
+
+    it("restarts the first load of the entry it patches, for a write replayed while the page opens", async () => {
+        const srv = server();
+        const m = useAdd(srv);
+        m.mutate({ client_id: "a", name: "A" });
+        await flush();
+        const loads: ReturnType<typeof deferred<Row[]>>[] = [];
+        const opened = qc.fetchQuery({
+            queryKey: LIST,
+            queryFn: () => {
+                const d = deferred<Row[]>();
+                loads.push(d);
+                return d.promise;
+            },
+        });
+        const saved = { client_id: "a", ID: 10, name: "A" };
+        srv.calls[0].d.resolve(saved);
+        await flush();
+        expect(loads).toHaveLength(2);
+        loads[0].resolve([]);
+        loads[1].resolve([saved]);
+        await expect(opened).resolves.toEqual([saved]);
+        expect(qc.getQueryData(LIST)).toEqual([saved]);
+    });
+
     const OTHER = ["rows", "stats"] as const;
 
     it("is skipped while a sibling on the key is pending, and runs once when the last settles", async () => {

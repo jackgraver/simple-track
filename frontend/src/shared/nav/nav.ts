@@ -92,6 +92,11 @@ export const navGroups: NavGroup[] = [
                 to: "diet-saved-meals",
             },
             {
+                label: "My foods",
+                description: "My Foods",
+                to: "diet-foods",
+            },
+            {
                 label: "Targets",
                 description: "Daily Targets",
                 to: "diet-targets",

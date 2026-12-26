@@ -17,8 +17,10 @@ func TestRecovery_logsPanicAndAnswers500(t *testing.T) {
 	r.Use(requestLogger(), recovery())
 	r.GET("/media/:id", func(c *gin.Context) { panic("boom") })
 
+	// The logged stack includes file paths, so the markers must not be words a checkout path could contain.
+	const idMarker, queryMarker = "leaked-id-7f3a9c", "leaked-query-7f3a9c"
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/media/42?q=private+search", nil))
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/media/"+idMarker+"?q="+queryMarker, nil))
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", w.Code)
@@ -47,7 +49,7 @@ func TestRecovery_logsPanicAndAnswers500(t *testing.T) {
 		t.Errorf("stack missing or lacks the panic site: %v", panicLine["stack"])
 	}
 	raw, _ := json.Marshal(lines())
-	for _, leak := range []string{"private", "search", "/media/42"} {
+	for _, leak := range []string{idMarker, queryMarker} {
 		if strings.Contains(string(raw), leak) {
 			t.Errorf("log contains %q:\n%s", leak, raw)
 		}

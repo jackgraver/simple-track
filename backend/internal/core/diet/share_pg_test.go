@@ -1,7 +1,9 @@
 package diet_test
 
 import (
+	"context"
 	"net/http"
+	"reflect"
 	"testing"
 	"time"
 
@@ -193,5 +195,47 @@ func TestDietShared(t *testing.T) {
 		map[string]any{"a": A.ID}).Scan(&visible)
 	if visible != 0 {
 		t.Fatalf("bob still sees %d of alice's diet rows after the revoke", visible)
+	}
+}
+
+// A private food in a meal, saved meal or recipe shows to everyone who can see that meal, but
+// stays out of the reader's own picker.
+func TestDietShared_privateFoods(t *testing.T) {
+	h, api := dietAPI(t)
+	A, B := h.Alice, h.Bob
+	h.Share(A, B, sharing.Diet, map[sharing.Node]sharing.Access{sharing.Diet: sharing.Write})
+
+	logged := food(t, api, A, "Alice's granola", nil)
+	cooked := food(t, api, A, "Alice's stock", nil)
+	food(t, api, A, "Alice's secret", nil)
+	bobs := food(t, api, B, "Bob's bread", nil)
+	api.Do(A, http.MethodPost, "/diet/meals/meal/new", map[string]any{"meal": mealBody("Breakfast", logged, nil)}).Status(t, http.StatusCreated)
+	api.Do(A, http.MethodPost, "/diet/meals/composite-food/new",
+		map[string]any{"name": "Soup", "items": []map[string]any{{"food_id": cooked, "amount": 1}}}).Status(t, http.StatusCreated)
+
+	visible := func(u twousers.User) []string {
+		t.Helper()
+		var names []string
+		if err := h.Run(u, func(ctx context.Context) error {
+			return database.From(ctx).Raw("SELECT name FROM foods ORDER BY name").Scan(&names).Error
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return names
+	}
+	if got, want := visible(B), []string{"Alice's granola", "Alice's stock", "Bob's bread"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("bob can read %v, want %v", got, want)
+	}
+	if foods, _ := foodNames(t, api, B); !reflect.DeepEqual(foods, []string{"Bob's bread"}) {
+		t.Fatalf("bob's own picker offers %v", foods)
+	}
+
+	// Bob logs his private food in Alice's diet: she can read it there.
+	api.DoFor(B, A, http.MethodPost, "/diet/meals/meal/new", map[string]any{"meal": mealBody("Toast", bobs, nil)}).Status(t, http.StatusCreated)
+	if got := visible(A); !contains(got, "Bob's bread") {
+		t.Fatalf("alice can't read the food bob logged for her: %v", got)
+	}
+	if foods, _ := foodNames(t, api, A); contains(foods, "Bob's bread") {
+		t.Fatalf("alice's picker offers bob's food: %v", foods)
 	}
 }

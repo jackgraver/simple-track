@@ -18,7 +18,7 @@ dev db:psql      # any task in dev/tasks
 Log in locally as **dev / dev**. The account is created automatically on start.
 
 Each git worktree gets its own ports (+100 per worktree), database and process-compose instance,
-so several can run at once. `dev env` shows the URLs.
+so several can run at once (one Postgres container serves them all). `dev env` shows the URLs.
 
 - **Add a service:** drop a process-compose YAML in `dev/services/`. **Remove:** delete it, or `dev off <name>`.
 - **Add a task:** drop an executable script in `dev/tasks/` (subfolders become `group:name`).

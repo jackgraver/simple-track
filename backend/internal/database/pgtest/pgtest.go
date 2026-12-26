@@ -3,7 +3,7 @@
 // Without TEST_DATABASE_URL (or with it unreachable) the tests that need Postgres are skipped,
 // unless TEST_DATABASE_REQUIRED=1, which turns the skip into a failure. The j-cicd backend-test
 // step sets both (dev/ci/backend-test.sh), so Postgres-only tests can't silently stop
-// running in CI. `./bin/dev test` sets TEST_DATABASE_URL to the slot's Postgres (owner role).
+// running in CI. `./bin/dev test` sets TEST_DATABASE_URL to the shared dev Postgres (owner role).
 //
 // Migrated databases are copied from a template that is built once per migration set (named by
 // a hash of the migrations), so a test costs a CREATE DATABASE, not a full migrate.
@@ -132,6 +132,7 @@ func createDB(t testing.TB, prefix, tpl string) string {
 var (
 	tplMu   sync.Mutex
 	tplName string
+	tplHold *pgx.Conn // see holdTemplate
 )
 
 // templateLockKey guards templates across test processes (go test runs packages in parallel):
@@ -141,7 +142,8 @@ const templateLockKey int64 = 0x70_67_74_70_6c // "pgtpl"
 
 // template returns the name of a fully migrated template database for the current migration
 // set, building it if needed. A template is only marked IS_TEMPLATE once migrated, so a build
-// that died halfway is rebuilt. Templates for older migration sets are dropped.
+// that died halfway is rebuilt. Templates of other migration sets are dropped unless a running test
+// process (another checkout, on the same server) is using them.
 func template(t testing.TB) string {
 	t.Helper()
 	tplMu.Lock()
@@ -181,6 +183,9 @@ func template(t testing.TB) string {
 			t.Fatalf("build template %s: %v", name, err)
 		}
 	}
+	if err := holdTemplate(ctx, u, name); err != nil {
+		t.Fatalf("hold template %s: %v", name, err)
+	}
 	dropOldTemplates(ctx, conn, name)
 	tplName = name
 	return name
@@ -212,6 +217,21 @@ func buildTemplate(ctx context.Context, conn *sql.Conn, u *url.URL, name string)
 	return err
 }
 
+// holdTemplate marks the template as in use until this process exits: a shared advisory lock on a
+// connection that is deliberately never closed. dropOldTemplates skips templates it can't lock.
+func holdTemplate(ctx context.Context, u *url.URL, name string) error {
+	conn, err := pgx.Connect(ctx, u.String())
+	if err != nil {
+		return err
+	}
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock_shared(hashtextextended($1, 0))", name); err != nil {
+		conn.Close(ctx)
+		return err
+	}
+	tplHold = conn
+	return nil
+}
+
 func dropOldTemplates(ctx context.Context, conn *sql.Conn, keep string) {
 	rows, err := conn.QueryContext(ctx, `SELECT datname FROM pg_database WHERE datname LIKE 'pgtest\_tpl\_%' AND datname <> $1`, keep)
 	if err != nil {
@@ -226,9 +246,14 @@ func dropOldTemplates(ctx context.Context, conn *sql.Conn, keep string) {
 	}
 	rows.Close()
 	for _, n := range old {
+		var free bool
+		if err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock(hashtextextended($1, 0))", n).Scan(&free); err != nil || !free {
+			continue
+		}
 		q := pgx.Identifier{n}.Sanitize()
 		conn.ExecContext(ctx, "ALTER DATABASE "+q+" IS_TEMPLATE false")
 		conn.ExecContext(ctx, "DROP DATABASE IF EXISTS "+q+" WITH (FORCE)")
+		conn.ExecContext(ctx, "SELECT pg_advisory_unlock(hashtextextended($1, 0))", n)
 	}
 }
 

@@ -2,23 +2,18 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
 import { FOODS, foodPicker, openLog, savedPicker } from '../diet/logmeal-helpers';
 
-// Server-side picker search (simple-track-16): every picker sends what's typed to the server, which
-// ranks fuzzy matches (typos, word order; prefix before fuzzy) and lists recently used rows for an
-// empty query. The pickers debounce and keep the previous results on screen while the next query
-// loads, so a SearchList is read only once its list stops being aria-busy (the results are then for
-// what's typed). Seed: Legs (plan 3, today's routine) has Back Squat, Romanian Deadlift, Leg Press,
-// Leg Curl; the other seeded exercises include Barbell Bench Press, Dumbbell Curl, Face Pull, Lat
-// Pulldown. Push (plan 1) has none of the Legs or Curl exercises.
+// Server-side picker search (simple-track-16): each picker sends what's typed to the server and shows
+// its fuzzy matches; one typo per picker here. Matching and ranking are tested in Go
+// (backend/internal/search/search_pg_test.go), recently logged exercises first in workout_pg_test.go.
+// The pickers debounce and keep the previous results on screen while the next query loads, so a
+// SearchList is read only once its list stops being aria-busy (the results are then for what's
+// typed). Seed: Legs (plan 3, today's routine) has Back Squat, Romanian Deadlift, Leg Press, Leg
+// Curl; the other seeded exercises include Dumbbell Curl and Face Pull.
 
-const PUSH = 1;
-const LEGS = 3;
-const FACE_PULL = 8;
-const LAT_PULLDOWN = 6;
-
-/** A routine's "Add to Lifts" dialog (AddExerciseDialog, a SearchList); Legs by default. */
-async function openAddExercise(page: Page, day = LEGS, name = 'Legs') {
-  await page.goto(`/gym/plans/1/days/${day}`);
-  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+/** The Legs routine's "Add to Lifts" dialog (AddExerciseDialog, a SearchList). */
+async function openAddExercise(page: Page) {
+  await page.goto('/gym/plans/1/days/3');
+  await expect(page.getByRole('heading', { level: 1, name: 'Legs' })).toBeVisible();
   await page.getByRole('button', { name: 'Add exercise' }).click();
   return page.getByRole('dialog', { name: 'Add to Lifts' });
 }
@@ -47,25 +42,6 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     ).toContainText('Dumbbell Curl');
   });
 
-  test('add exercise: words in any order find the exercise', { tag: ['@gym'] }, async ({ page }) => {
-    const dialog = await openAddExercise(page);
-    await searchIn(dialog, 'press bench');
-    await expect(rows(dialog).first()).toHaveText('Barbell Bench Press');
-  });
-
-  test('add exercise: an abbreviation finds the exercise, shorter names first', { tag: ['@gym'] }, async ({ page }) => {
-    const dialog = await openAddExercise(page, PUSH, 'Push');
-    await searchIn(dialog, 'crl');
-    await expect(rows(dialog).nth(0)).toHaveText('Leg Curl');
-    await expect(rows(dialog).nth(1)).toHaveText('Dumbbell Curl');
-  });
-
-  test('add exercise: a typo in a short word finds the exercise', { tag: ['@gym'] }, async ({ page }) => {
-    const dialog = await openAddExercise(page, PUSH, 'Push');
-    await searchIn(dialog, 'sqat');
-    await expect(rows(dialog).first()).toHaveText('Back Squat');
-  });
-
   test('add exercise: exercises already in the routine show muted and cannot be picked', { tag: ['@gym'] }, async ({ page }) => {
     const dialog = await openAddExercise(page);
     await expect(dialog.getByRole('list')).toHaveAttribute('aria-busy', 'false');
@@ -74,22 +50,6 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     const squat = rows(dialog).filter({ hasText: /^Back Squat/ });
     await expect(squat).toContainText('Already in list');
     await expect(squat).toBeDisabled();
-  });
-
-  test('add exercise: the empty query lists recently logged exercises first', { tag: ['@gym'] }, async ({ page, api }) => {
-    // Alphabetically Face Pull comes before Lat Pulldown; logged later, Lat Pulldown comes first.
-    await api.logSet({ exerciseId: FACE_PULL, reps: 10, weight: 30, date: '2026-01-12' });
-    await api.logSet({ exerciseId: LAT_PULLDOWN, reps: 10, weight: 100, date: '2026-01-13' });
-    const dialog = await openAddExercise(page);
-    await expect(dialog.getByRole('list')).toHaveAttribute('aria-busy', 'false');
-    await expect(rows(dialog).nth(0)).toHaveText('Lat Pulldown');
-    await expect(rows(dialog).nth(1)).toHaveText('Face Pull');
-  });
-
-  test('add exercise: "%" is a character, not a wildcard', { tag: ['@gym'] }, async ({ page }) => {
-    const dialog = await openAddExercise(page);
-    await searchIn(dialog, '%');
-    await expect(rows(dialog)).toHaveText(['Create and add "%"']);
   });
 
   test('workout logging: "Add an exercise…" matches a typo and mutes exercises in the workout', { tag: ['@gym'] }, async ({ page }) => {
@@ -109,14 +69,6 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await openLog(page);
     await searchIn(foodPicker(page), 'chiken');
     await expect(rows(foodPicker(page)).first()).toContainText(FOODS.chicken.name);
-  });
-
-  test('log meal: an exact name ranks before a longer match', { tag: ['@diet'] }, async ({ page, api }) => {
-    await api.createFood({ name: 'Protein Oats' });
-    await openLog(page);
-    await searchIn(foodPicker(page), 'oat');
-    await expect(rows(foodPicker(page)).nth(0)).toContainText(/^Oats/);
-    await expect(rows(foodPicker(page)).nth(1)).toContainText(/^Protein Oats/);
   });
 
   test('log meal: typed filters narrow the foods, strongest match first', { tag: ['@diet'] }, async ({ page }) => {

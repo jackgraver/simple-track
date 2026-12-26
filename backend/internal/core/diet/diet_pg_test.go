@@ -17,7 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Two-user tests for diet: foods are a shared catalog;
+// Two-user tests for diet: foods are global (the admin's) or private to their creator;
 // days, meals, saved meals, recipes, plans and everything under them are each user's own.
 // Postgres only (TEST_DATABASE_URL), so row-level security applies.
 
@@ -112,58 +112,130 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-func TestDiet_foodCatalog(t *testing.T) {
+type foodRow struct {
+	ID        uint   `json:"ID"`
+	Name      string `json:"name"`
+	CreatedBy uint   `json:"created_by"`
+	IsGlobal  bool   `json:"is_global"`
+	CanEdit   bool   `json:"can_edit"`
+}
+
+func createFood(t *testing.T, api *twousers.API, u twousers.User, body map[string]any, want int) foodRow {
+	t.Helper()
+	full := map[string]any{"serving_type": "g", "serving_amount": 100, "calories": 100}
+	for k, v := range body {
+		full[k] = v
+	}
+	var out struct {
+		Food foodRow `json:"food"`
+	}
+	r := do(t, api, u, http.MethodPost, "/diet/foods", full, want)
+	if want == http.StatusCreated {
+		r.JSON(t, &out)
+	}
+	return out.Food
+}
+
+func myFoods(t *testing.T, api *twousers.API, u twousers.User) []string {
+	t.Helper()
+	var out struct {
+		Foods []foodRow `json:"foods"`
+		Total int64     `json:"total"`
+	}
+	do(t, api, u, http.MethodGet, "/diet/foods", nil, http.StatusOK).JSON(t, &out)
+	names := []string{}
+	for _, f := range out.Foods {
+		if !f.CanEdit {
+			t.Errorf("My foods lists %q, which %s can't edit", f.Name, u.Username)
+		}
+		names = append(names, f.Name)
+	}
+	if int(out.Total) != len(names) {
+		t.Errorf("total %d, listed %d", out.Total, len(names))
+	}
+	return names
+}
+
+func editFood(name string, extra map[string]any) map[string]any {
+	m := map[string]any{"name": name, "serving_type": "g", "serving_amount": 40, "calories": 160}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return m
+}
+
+// A user's foods are private to them; the admin's are the global catalog everyone sees.
+func TestDiet_personalFoods(t *testing.T) {
 	h, api := dietAPI(t)
 
-	// Anyone adds; created_by is the caller whatever the body says.
-	var created struct {
-		Food struct {
-			ID        uint `json:"ID"`
-			CreatedBy uint `json:"created_by"`
-		} `json:"food"`
+	// created_by is the caller whatever the body says; a user's food is private.
+	oj := createFood(t, api, h.Alice, map[string]any{"name": "Local OJ", "created_by": h.Bob.ID, "user_id": h.Bob.ID}, http.StatusCreated)
+	if oj.CreatedBy != h.Alice.ID || oj.IsGlobal || !oj.CanEdit {
+		t.Fatalf("Alice's food %+v: want hers, private, editable", oj)
 	}
-	do(t, api, h.Alice, http.MethodPost, "/diet/foods", map[string]any{
-		"name": "Oats", "serving_type": "g", "serving_amount": 40, "calories": 150,
-		"created_by": h.Bob.ID, "user_id": h.Bob.ID,
-	}, http.StatusCreated).JSON(t, &created)
-	if created.Food.CreatedBy != h.Alice.ID {
-		t.Fatalf("created_by %d, want Alice (%d): a forged value must be ignored", created.Food.CreatedBy, h.Alice.ID)
-	}
-	oats := created.Food.ID
+	createFood(t, api, h.Alice, map[string]any{"name": "Forged global", "is_global": true}, http.StatusForbidden)
 
-	// Everyone reads it.
+	// Bob neither sees nor uses it, and to him it doesn't exist.
+	if foods, _ := foodNames(t, api, h.Bob); contains(foods, "Local OJ") {
+		t.Fatalf("Bob's picker %v has Alice's private food", foods)
+	}
+	do(t, api, h.Bob, http.MethodPost, "/diet/meals/meal/new", map[string]any{"meal": mealBody("Brunch", oj.ID, nil)}, http.StatusBadRequest)
+	do(t, api, h.Bob, http.MethodPut, fmt.Sprintf("/diet/foods/%d", oj.ID), editFood("Mine now", nil), http.StatusNotFound)
+	do(t, api, h.Bob, http.MethodDelete, fmt.Sprintf("/diet/foods/%d", oj.ID), nil, http.StatusNotFound)
+
+	// Names are unique per user among private foods, and among global foods.
+	createFood(t, api, h.Bob, map[string]any{"name": "Local OJ"}, http.StatusCreated)
+	createFood(t, api, h.Alice, map[string]any{"name": "Local OJ"}, http.StatusConflict)
+	oats := createFood(t, api, h.Admin, map[string]any{"name": "Oats"}, http.StatusCreated)
+	if !oats.IsGlobal || !oats.CanEdit {
+		t.Fatalf("admin's food %+v: want global, editable", oats)
+	}
+	createFood(t, api, h.Admin, map[string]any{"name": "Oats"}, http.StatusConflict)
+	createFood(t, api, h.Alice, map[string]any{"name": "Oats"}, http.StatusCreated)
+
+	// Everyone reads a global food; only the admin edits or deletes it.
 	if foods, _ := foodNames(t, api, h.Bob); !contains(foods, "Oats") {
-		t.Fatalf("Bob's picker %v lacks Alice's food", foods)
+		t.Fatalf("Bob's picker %v lacks the global food", foods)
 	}
+	do(t, api, h.Alice, http.MethodPut, fmt.Sprintf("/diet/foods/%d", oats.ID), editFood("Rolled oats", nil), http.StatusForbidden)
+	do(t, api, h.Alice, http.MethodDelete, fmt.Sprintf("/diet/foods/%d", oats.ID), nil, http.StatusForbidden)
+	do(t, api, h.Admin, http.MethodPut, fmt.Sprintf("/diet/foods/%d", oats.ID), editFood("Rolled oats", nil), http.StatusOK)
+	do(t, api, h.Bob, http.MethodPut, "/diet/foods/999999", editFood("x", nil), http.StatusNotFound)
 
-	// Only the creator or an admin edits; the row is visible, so it's a 403, and a missing one a 404.
-	edit := map[string]any{"name": "Rolled oats", "serving_type": "g", "serving_amount": 40, "calories": 160}
-	do(t, api, h.Bob, http.MethodPut, fmt.Sprintf("/diet/foods/%d", oats), edit, http.StatusForbidden)
-	do(t, api, h.Bob, http.MethodPut, "/diet/foods/999999", edit, http.StatusNotFound)
-	do(t, api, h.Alice, http.MethodPut, fmt.Sprintf("/diet/foods/%d", oats), edit, http.StatusOK)
-	edit["name"] = "Oats (admin)"
-	do(t, api, h.Admin, http.MethodPut, fmt.Sprintf("/diet/foods/%d", oats), edit, http.StatusOK)
+	// A creator edits and deletes their own private food.
+	do(t, api, h.Alice, http.MethodPut, fmt.Sprintf("/diet/foods/%d", oj.ID), editFood("Local OJ (pulp)", nil), http.StatusOK)
 	var calories float64
-	if err := h.Owner.Raw("SELECT calories FROM foods WHERE id = ?", oats).Scan(&calories).Error; err != nil || calories != 160 {
+	if err := h.Owner.Raw("SELECT calories FROM foods WHERE id = ?", oj.ID).Scan(&calories).Error; err != nil || calories != 160 {
 		t.Fatalf("calories %v (%v), want the edit's 160", calories, err)
 	}
 
-	// Renaming onto another food's name is a 409, not a 500.
-	food(t, api, h.Bob, "Rice", nil)
-	edit["name"] = "Rice"
-	do(t, api, h.Alice, http.MethodPut, fmt.Sprintf("/diet/foods/%d", oats), edit, http.StatusConflict)
-
-	// Only the admin deletes. Creator and others get 403, and the food is still listed.
-	do(t, api, h.Alice, http.MethodDelete, fmt.Sprintf("/diet/foods/%d", oats), nil, http.StatusForbidden)
-	do(t, api, h.Bob, http.MethodDelete, fmt.Sprintf("/diet/foods/%d", oats), nil, http.StatusForbidden)
-	do(t, api, h.Bob, http.MethodDelete, "/diet/foods/999999", nil, http.StatusNotFound)
-	if foods, _ := foodNames(t, api, h.Alice); !contains(foods, "Oats (admin)") {
-		t.Fatalf("food vanished after refused deletes: %v", foods)
+	// My foods: a user's own private foods; the admin's global and own ones.
+	if got := myFoods(t, api, h.Alice); !reflect.DeepEqual(got, []string{"Local OJ (pulp)", "Oats"}) {
+		t.Fatalf("Alice's foods %v", got)
 	}
-	// A saved meal using it before the delete.
-	do(t, api, h.Alice, http.MethodPost, "/diet/meals/saved-meal/new", map[string]any{
-		"name": "Breakfast", "items": []map[string]any{{"food_id": oats, "amount": 1}}}, http.StatusCreated)
-	do(t, api, h.Admin, http.MethodDelete, fmt.Sprintf("/diet/foods/%d", oats), nil, http.StatusNoContent)
+	if got := myFoods(t, api, h.Admin); !reflect.DeepEqual(got, []string{"Rolled oats"}) {
+		t.Fatalf("admin's foods %v", got)
+	}
+
+	// Only the admin moves a food between global and private.
+	do(t, api, h.Alice, http.MethodPut, fmt.Sprintf("/diet/foods/%d", oj.ID), editFood("Local OJ (pulp)", map[string]any{"is_global": true}), http.StatusForbidden)
+	snack := createFood(t, api, h.Admin, map[string]any{"name": "Admin snack"}, http.StatusCreated)
+	do(t, api, h.Admin, http.MethodPut, fmt.Sprintf("/diet/foods/%d", snack.ID), editFood("Admin snack", map[string]any{"is_global": false}), http.StatusOK)
+	if foods, _ := foodNames(t, api, h.Bob); contains(foods, "Admin snack") {
+		t.Fatalf("a food made private is still in Bob's picker: %v", foods)
+	}
+	do(t, api, h.Admin, http.MethodPut, fmt.Sprintf("/diet/foods/%d", snack.ID), editFood("Admin snack", map[string]any{"is_global": true}), http.StatusOK)
+	if foods, _ := foodNames(t, api, h.Bob); !contains(foods, "Admin snack") {
+		t.Fatalf("a food made global is missing from Bob's picker: %v", foods)
+	}
+
+	// Once another user has used a global food, it stays global.
+	do(t, api, h.Bob, http.MethodPost, "/diet/meals/saved-meal/new", map[string]any{
+		"name": "Breakfast", "items": []map[string]any{{"food_id": oats.ID, "amount": 1}}}, http.StatusCreated)
+	do(t, api, h.Admin, http.MethodPut, fmt.Sprintf("/diet/foods/%d", oats.ID), editFood("Rolled oats", map[string]any{"is_global": false}), http.StatusConflict)
+
+	// Deleting keeps history: the saved meal still shows the food, plans and edits with it.
+	do(t, api, h.Admin, http.MethodDelete, fmt.Sprintf("/diet/foods/%d", oats.ID), nil, http.StatusNoContent)
 	var saved struct {
 		Saved []struct {
 			ID    uint `json:"ID"`
@@ -172,23 +244,26 @@ func TestDiet_foodCatalog(t *testing.T) {
 			} `json:"items"`
 		} `json:"saved_meals"`
 	}
-	do(t, api, h.Alice, http.MethodGet, "/diet/meals/saved-meal/all", nil, http.StatusOK).JSON(t, &saved)
+	do(t, api, h.Bob, http.MethodGet, "/diet/meals/saved-meal/all", nil, http.StatusOK).JSON(t, &saved)
 	if len(saved.Saved) != 1 || saved.Saved[0].Items[0].Food.Name == "" {
 		t.Fatalf("history lost the deleted food: %+v", saved.Saved)
 	}
-	// ...and it can still be planned and edited.
-	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": saved.Saved[0].ID}, http.StatusOK)
-	do(t, api, h.Alice, http.MethodPut, fmt.Sprintf("/diet/meals/saved-meal/%d", saved.Saved[0].ID), map[string]any{
-		"name": "Breakfast", "items": []map[string]any{{"food_id": oats, "amount": 2}}}, http.StatusOK)
-	if foods, _ := foodNames(t, api, h.Bob); contains(foods, "Oats (admin)") {
+	do(t, api, h.Bob, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": saved.Saved[0].ID}, http.StatusOK)
+	do(t, api, h.Bob, http.MethodPut, fmt.Sprintf("/diet/meals/saved-meal/%d", saved.Saved[0].ID), map[string]any{
+		"name": "Breakfast", "items": []map[string]any{{"food_id": oats.ID, "amount": 2}}}, http.StatusOK)
+	if foods, _ := foodNames(t, api, h.Bob); contains(foods, "Rolled oats") {
 		t.Fatalf("deleted food still in the picker: %v", foods)
+	}
+	do(t, api, h.Alice, http.MethodDelete, fmt.Sprintf("/diet/foods/%d", oj.ID), nil, http.StatusNoContent)
+	if got := myFoods(t, api, h.Alice); !reflect.DeepEqual(got, []string{"Oats"}) {
+		t.Fatalf("Alice's foods after deleting one: %v", got)
 	}
 }
 
 // A body that carries a nested food never creates or edits a catalog food.
 func TestDiet_nestedFoodIsIgnored(t *testing.T) {
 	h, api := dietAPI(t)
-	rice := food(t, api, h.Alice, "Rice", nil)
+	rice := food(t, api, h.Admin, "Rice", nil)
 	nested := map[string]any{"ID": 0, "name": "Smuggled", "calories": 1, "serving_type": "g", "serving_amount": 1}
 	item := map[string]any{"food_id": rice, "amount": 1, "food": nested}
 
@@ -208,18 +283,23 @@ func TestDiet_nestedFoodIsIgnored(t *testing.T) {
 
 func TestDiet_variantLinks(t *testing.T) {
 	h, api := dietAPI(t)
-	lean := food(t, api, h.Alice, "Ground beef 90/10", nil)
+	lean := food(t, api, h.Admin, "Ground beef 90/10", nil)
+	alices := food(t, api, h.Alice, "Alice's mince", nil)
 
-	// Bob can't start a group on Alice's food (that edits her catalog row), and nothing is created.
+	// Bob can't start a group on a global food (that edits the admin's row), nor link to a food
+	// he can't see, and nothing is created.
 	do(t, api, h.Bob, http.MethodPost, "/diet/foods", map[string]any{
 		"name": "Ground beef 80/20", "serving_type": "g", "serving_amount": 100, "calories": 250, "related_food_id": lean,
 	}, http.StatusForbidden)
+	do(t, api, h.Bob, http.MethodPost, "/diet/foods", map[string]any{
+		"name": "Ground beef 80/20", "serving_type": "g", "serving_amount": 100, "calories": 250, "related_food_id": alices,
+	}, http.StatusBadRequest)
 	if foods, _ := foodNames(t, api, h.Bob); contains(foods, "Ground beef 80/20") {
 		t.Fatalf("a refused food was created anyway: %v", foods)
 	}
 
-	// Alice can, and once the group exists anyone can join it without touching her row.
-	food(t, api, h.Alice, "Ground beef 85/15", map[string]any{"related_food_id": lean})
+	// The admin can, and once the group exists anyone can join it without touching the admin's row.
+	food(t, api, h.Admin, "Ground beef 85/15", map[string]any{"related_food_id": lean})
 	var before, after struct {
 		VariantGroupID *uint
 		UpdatedAt      time.Time
@@ -228,7 +308,7 @@ func TestDiet_variantLinks(t *testing.T) {
 	bobs := food(t, api, h.Bob, "Ground beef 80/20", map[string]any{"related_food_id": lean})
 	h.Owner.Raw("SELECT variant_group_id, updated_at FROM foods WHERE id = ?", lean).Scan(&after)
 	if before.VariantGroupID == nil || after.VariantGroupID == nil || *after.VariantGroupID != *before.VariantGroupID || !after.UpdatedAt.Equal(before.UpdatedAt) {
-		t.Fatalf("Alice's food changed when Bob joined its group: %+v -> %+v", before, after)
+		t.Fatalf("the admin's food changed when Bob joined its group: %+v -> %+v", before, after)
 	}
 	var group *uint
 	h.Owner.Raw("SELECT variant_group_id FROM foods WHERE id = ?", bobs).Scan(&group)
@@ -289,7 +369,7 @@ func TestDiet_daysAndPlansArePerUser(t *testing.T) {
 
 func TestDiet_mealsAreInvisibleToOthers(t *testing.T) {
 	h, api := dietAPI(t)
-	rice := food(t, api, h.Alice, "Rice", nil)
+	rice := food(t, api, h.Admin, "Rice", nil)
 	aliceDay, _ := today(t, api, h.Alice)
 	today(t, api, h.Bob)
 
@@ -388,7 +468,7 @@ func TestDiet_forgedOwnerIsIgnored(t *testing.T) {
 
 func TestDiet_savedMealsAndPlannedMeals(t *testing.T) {
 	h, api := dietAPI(t)
-	rice := food(t, api, h.Alice, "Rice", nil)
+	rice := food(t, api, h.Admin, "Rice", nil)
 	today(t, api, h.Alice)
 	today(t, api, h.Bob)
 
@@ -507,7 +587,7 @@ func TestDiet_savedMealsAndPlannedMeals(t *testing.T) {
 
 func TestDiet_recipesArePerUser(t *testing.T) {
 	h, api := dietAPI(t)
-	rice := food(t, api, h.Alice, "Rice", nil)
+	rice := food(t, api, h.Admin, "Rice", nil)
 	body := map[string]any{"name": "Pico", "items": []map[string]any{{"food_id": rice, "amount": 1}}}
 
 	do(t, api, h.Alice, http.MethodPost, "/diet/meals/composite-food/new", body, http.StatusCreated)
@@ -546,7 +626,7 @@ func TestDiet_clientIDsArePerUser(t *testing.T) {
 	}
 
 	// Planned meals too.
-	rice := food(t, api, h.Alice, "Rice", nil)
+	rice := food(t, api, h.Admin, "Rice", nil)
 	var created struct {
 		ID uint `json:"saved_meal_id"`
 	}
@@ -653,44 +733,64 @@ func TestDiet_rlsBackstop(t *testing.T) {
 		t.Error("Bob inserted a plan for Alice")
 	}
 
-	// Foods: catalog rows are readable, but only the creator or an admin changes them, and only an
-	// admin deletes; a quick-entry food is visible to its creator alone (not even to the admin).
+	// Foods: Alice's (and her quick-entry ones) are hers alone, not even the admin's to read.
+	// A global food is read by all and changed only by the admin; only the admin flips is_global.
+	global := food(t, api, h.Admin, "Oats", nil)
 	err = h.Run(h.Bob, func(ctx context.Context) error {
 		db := database.From(ctx)
 		var seen int64
-		db.Raw("SELECT count(*) FROM foods WHERE id = ?", rice).Scan(&seen)
-		if seen != 1 {
-			t.Errorf("Bob can't read the catalog food (%d)", seen)
-		}
-		db.Raw("SELECT count(*) FROM foods WHERE quick_entry").Scan(&seen)
+		db.Raw("SELECT count(*) FROM foods WHERE created_by = ?", h.Alice.ID).Scan(&seen)
 		if seen != 0 {
-			t.Errorf("Bob sees %d of Alice's quick-entry foods", seen)
+			t.Errorf("Bob sees %d of Alice's foods", seen)
 		}
-		if res := db.Exec("UPDATE foods SET calories = 1 WHERE id = ?", rice); res.RowsAffected != 0 {
-			t.Errorf("Bob edited Alice's catalog food (%d rows)", res.RowsAffected)
+		db.Raw("SELECT count(*) FROM foods WHERE id = ?", global).Scan(&seen)
+		if seen != 1 {
+			t.Errorf("Bob can't read the global food (%d)", seen)
 		}
-		if res := db.Exec("UPDATE foods SET deleted_at = now() WHERE id = ?", rice); res.Error == nil && res.RowsAffected != 0 {
-			t.Errorf("Bob soft-deleted Alice's food (%d rows)", res.RowsAffected)
+		for _, id := range []uint{rice, global} {
+			if res := db.Exec("UPDATE foods SET calories = 1 WHERE id = ?", id); res.Error == nil && res.RowsAffected != 0 {
+				t.Errorf("Bob edited food %d (%d rows)", id, res.RowsAffected)
+			}
+			if res := db.Exec("UPDATE foods SET deleted_at = now() WHERE id = ?", id); res.Error == nil && res.RowsAffected != 0 {
+				t.Errorf("Bob soft-deleted food %d (%d rows)", id, res.RowsAffected)
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	for name, stmt := range map[string]string{
+		"a food as Alice": fmt.Sprintf("INSERT INTO foods (name, serving_type, serving_amount, calories, created_by) VALUES ('Forged', 'g', 1, 1, %d)", h.Alice.ID),
+		"a global food":   fmt.Sprintf("INSERT INTO foods (name, serving_type, serving_amount, calories, created_by, is_global) VALUES ('Forged', 'g', 1, 1, %d, true)", h.Bob.ID),
+	} {
+		if err := h.Run(h.Bob, func(ctx context.Context) error { return database.From(ctx).Exec(stmt).Error }); err == nil {
+			t.Errorf("Bob added %s", name)
+		}
+	}
+	bobs := food(t, api, h.Bob, "Bread", nil)
 	err = h.Run(h.Bob, func(ctx context.Context) error {
-		return database.From(ctx).Exec("INSERT INTO foods (name, serving_type, serving_amount, calories, created_by) VALUES ('Forged', 'g', 1, 1, ?)", h.Alice.ID).Error
+		return database.From(ctx).Exec("UPDATE foods SET is_global = true WHERE id = ?", bobs).Error
 	})
 	if err == nil {
-		t.Error("Bob added a catalog food as Alice")
+		t.Error("Bob made his own food global")
 	}
 	_ = h.Run(h.Admin, func(ctx context.Context) error {
 		var seen int64
-		database.From(ctx).Raw("SELECT count(*) FROM foods WHERE quick_entry").Scan(&seen)
+		database.From(ctx).Raw("SELECT count(*) FROM foods WHERE created_by = ?", h.Alice.ID).Scan(&seen)
 		if seen != 0 {
-			t.Errorf("the admin sees %d of Alice's quick-entry foods", seen)
+			t.Errorf("the admin sees %d of Alice's private foods", seen)
 		}
 		return nil
 	})
+	// The trigger is the backstop for "a global food someone else uses stays global".
+	do(t, api, h.Bob, http.MethodPost, "/diet/meals/meal/new", map[string]any{"meal": mealBody("Porridge", global, nil)}, http.StatusCreated)
+	err = h.Run(h.Admin, func(ctx context.Context) error {
+		return database.From(ctx).Exec("UPDATE foods SET is_global = false WHERE id = ?", global).Error
+	})
+	if err == nil {
+		t.Error("the admin made a food other users have logged private")
+	}
 
 	// FK checks bypass RLS, so the composite FKs are what stop a row pointing at someone else's
 	// parent. As the schema owner (no RLS) each of these must still be refused.
@@ -710,7 +810,7 @@ func TestDiet_rlsBackstop(t *testing.T) {
 // GET /diet/logs/month-planned-summary counts only the caller's unlogged planned meals.
 func TestDiet_monthPlannedSummaryIsPerUser(t *testing.T) {
 	h, api := dietAPI(t)
-	rice := food(t, api, h.Alice, "Rice", nil)
+	rice := food(t, api, h.Admin, "Rice", nil)
 	today(t, api, h.Alice)
 	today(t, api, h.Bob)
 	var created struct {
@@ -744,9 +844,9 @@ func TestDiet_monthPlannedSummaryIsPerUser(t *testing.T) {
 // q and no limit it is still the full list (non-picker callers rely on that).
 func TestFoodPicker_rankedSearch(t *testing.T) {
 	h, api := dietAPI(t)
-	chicken := food(t, api, h.Alice, "Chicken Breast", nil)
-	food(t, api, h.Alice, "Chickpeas", nil)
-	food(t, api, h.Alice, "Rice", nil)
+	chicken := food(t, api, h.Admin, "Chicken Breast", nil)
+	food(t, api, h.Admin, "Chickpeas", nil)
+	food(t, api, h.Admin, "Rice", nil)
 	do(t, api, h.Alice, http.MethodPost, "/diet/meals/composite-food/new",
 		map[string]any{"name": "Chicken Curry", "items": []map[string]any{{"food_id": chicken, "amount": 1}}}, http.StatusCreated)
 	do(t, api, h.Bob, http.MethodPost, "/diet/meals/composite-food/new",
@@ -793,11 +893,11 @@ func TestFoodPicker_nutrients(t *testing.T) {
 	macros := func(cal, protein, fiber, carbs, fat float64) map[string]any {
 		return map[string]any{"calories": cal, "protein": protein, "fiber": fiber, "carbs": carbs, "fat": fat}
 	}
-	chicken := food(t, api, h.Alice, "Chicken", macros(165, 31, 0, 0, 3.6))
-	food(t, api, h.Alice, "Egg", macros(72, 6.3, 0, 0.4, 4.8))
-	rice := food(t, api, h.Alice, "Rice", macros(130, 2.7, 0.4, 28, 0.3))
-	food(t, api, h.Alice, "Broccoli", macros(34, 2.8, 2.6, 7, 0.4))
-	food(t, api, h.Alice, "Water", macros(0, 0, 0, 0, 0))
+	chicken := food(t, api, h.Admin, "Chicken", macros(165, 31, 0, 0, 3.6))
+	food(t, api, h.Admin, "Egg", macros(72, 6.3, 0, 0.4, 4.8))
+	rice := food(t, api, h.Admin, "Rice", macros(130, 2.7, 0.4, 28, 0.3))
+	food(t, api, h.Admin, "Broccoli", macros(34, 2.8, 2.6, 7, 0.4))
+	food(t, api, h.Admin, "Water", macros(0, 0, 0, 0, 0))
 	recipe := func(u twousers.User, name string, items ...map[string]any) {
 		do(t, api, u, http.MethodPost, "/diet/meals/composite-food/new", map[string]any{"name": name, "items": items}, http.StatusCreated)
 	}
@@ -836,9 +936,9 @@ func TestFoodPicker_nutrients(t *testing.T) {
 // Tags are each user's own: they filter the picker, a plain search finds them, and nobody else sees them.
 func TestFoodTags(t *testing.T) {
 	h, api := dietAPI(t)
-	oats := food(t, api, h.Alice, "Oats", nil)
-	flakes := food(t, api, h.Alice, "Corn Flakes", nil)
-	food(t, api, h.Alice, "Rice", nil)
+	oats := food(t, api, h.Admin, "Oats", nil)
+	flakes := food(t, api, h.Admin, "Corn Flakes", nil)
+	food(t, api, h.Admin, "Rice", nil)
 	setTags := func(u twousers.User, id uint, want int, tags ...string) {
 		t.Helper()
 		do(t, api, u, http.MethodPut, fmt.Sprintf("/diet/foods/%d/tags", id), map[string]any{"tags": tags}, want)
@@ -861,6 +961,15 @@ func TestFoodTags(t *testing.T) {
 	setTags(h.Alice, oats, http.StatusOK, "Cereal", " meal  prep ", "cereal")
 	setTags(h.Alice, flakes, http.StatusOK, "cereal")
 	setTags(h.Bob, oats, http.StatusOK, "bland")
+	mine := food(t, api, h.Alice, "Alice's granola", nil)
+	setTags(h.Bob, mine, http.StatusNotFound, "cereal")
+	setTags(h.Alice, mine, http.StatusOK, "homemade")
+	var editable struct{ Foods []struct{ Tags []string } }
+	do(t, api, h.Alice, http.MethodGet, "/diet/foods", nil, http.StatusOK).JSON(t, &editable)
+	if len(editable.Foods) != 1 || !reflect.DeepEqual(editable.Foods[0].Tags, []string{"homemade"}) {
+		t.Errorf("Alice's My foods: %+v, want her granola with its tag", editable.Foods)
+	}
+	setTags(h.Alice, mine, http.StatusOK)
 
 	for query, want := range map[string]string{
 		"tags=cereal":             "Corn Flakes[cereal],Oats[cereal meal prep]",

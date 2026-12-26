@@ -153,7 +153,7 @@ func TestFoodAndCompositeServices(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
 	created, err := diet.CreateFood(ctx, &diet.Food{
 		Name: "Broccoli", ServingType: "g", ServingAmount: 100, Calories: 34,
-	}, nil)
+	}, nil, nil)
 	if err != nil || created.ID == 0 {
 		t.Fatalf("food %+v err %v", created, err)
 	}
