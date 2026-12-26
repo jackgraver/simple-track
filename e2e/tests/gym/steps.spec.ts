@@ -63,6 +63,22 @@ test.describe('gym steps', { tag: ['@gym'] }, () => {
     expect(rows).toEqual([{ steps: 5000 }]);
   });
 
+  test('Save is disabled until the logs load, so it cannot skip the overwrite prompt', async ({ page, api, e2e }) => {
+    await api.post('/tracking/steps', { date: '2026-01-15', steps: 5000 });
+    const logs = await e2e.hold('GET /tracking/steps');
+    await page.goto('/gym/steps');
+    await logs.arrived();
+    await stepsInput(page).fill('7000');
+    await expect(saveButton(page)).toBeDisabled();
+
+    await logs.release();
+    await saveButton(page).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('You already logged 5,000 steps');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(stepsInput(page)).toHaveValue('7000');
+  });
+
   test('an invalid count is refused without a request', async ({ page, db }) => {
     await page.goto('/gym/steps');
     await stepsInput(page).fill('lots');
