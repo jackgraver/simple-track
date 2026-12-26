@@ -47,14 +47,14 @@ stack, so it runs whether or not `dev start` is up.
 
 Timings on the dev machine (24 cores, 6 workers): setup is ~60ms when everything is cached, ~3s for a
 frontend rebuild, ~1.3s for a cold Postgres container + template. Each test costs ~1s of
-worker time (reset ~60ms included). The full suite (589 tests, December 2026) takes ~107s, ~84s with
-10 workers; the smoke set takes ~14s.
+worker time (reset ~60ms included). The full suite (589 tests, December 2026) takes ~107s, and
+~77s with 12 workers, as in CI; 16 is no faster. The smoke set takes ~14s.
 
 Environment knobs:
 
 | Var | Effect |
 |---|---|
-| `E2E_WORKERS` | Parallel workers (default 6 locally, 2 in CI). |
+| `E2E_WORKERS` | Parallel workers (default 6 locally, so two runs fit in the budget; 12 in CI). Use 12 for a full local run. |
 | `E2E_FRONTEND=dev` | Serve the frontend from a vite dev server instead of the cached production build. Skips the ~3s rebuild after frontend edits, but every page load is slower (unbundled modules): measured ~2.5x slower per test. It rarely pays off; the production build is the default. |
 | `E2E_KEEP=1` | Leave the per-worker databases in place after the run, for poking with psql. |
 | `E2E_REBUILD=1` | Ignore build caches (frontend, Go binaries, template DB). |

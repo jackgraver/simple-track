@@ -317,7 +317,8 @@ export async function failAllAttempts(page: Page, path: RegExp, open: () => Prom
   });
   await open();
   for (let i = 1; i <= QUERY_ATTEMPTS; i++) {
-    await expect.poll(() => failures).toBe(i);
+    // At least: on a busy machine a retry can run on real time before the poll looks.
+    await expect.poll(() => failures).toBeGreaterThanOrEqual(i);
     if (i < QUERY_ATTEMPTS) await page.clock.runFor(5_000);
   }
 }

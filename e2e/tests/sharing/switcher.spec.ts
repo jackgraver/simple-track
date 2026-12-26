@@ -102,6 +102,8 @@ test.describe('person switcher', { tag: ['@sharing'] }, () => {
     ];
     for (const [start, others, change] of pages) {
       await visitOrOpen(page, start);
+      await expect(switcher(page)).toBeVisible();
+      await pageSettled(page); // a menu opened while the page is still changing closes with the old header
       await switchTo(page, 'dev');
       await expect(page.getByRole('button', { name: /^Showing dev’s .* Switch person$/ })).toBeVisible();
       for (const path of [start, ...others]) {
