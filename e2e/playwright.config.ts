@@ -6,6 +6,12 @@ const CI = !!process.env.CI;
 /** Folders whose tests don't depend on layout: desktop only (README "Desktop, mobile or both"). */
 const DESKTOP_ONLY = /\/tests\/(examples|finances|optimistic|scale|search)\//;
 
+/** Gym and diet specs whose pages work the same on desktop: phone only, where they're used most. */
+const MOBILE_ONLY = [
+  /\/tests\/gym\/(?!(home|logging|plans)\.spec)/,
+  /\/tests\/diet\/(logmeal-edit|logmeal-saved-foods|quick-log|saved-meals|water-presets)\.spec/,
+];
+
 export default defineConfig({
   testDir: './tests',
   globalSetup: './global-setup.ts',
@@ -35,7 +41,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: MOBILE_ONLY },
     { name: 'mobile', use: { ...devices['Pixel 7'] }, testIgnore: DESKTOP_ONLY },
   ],
 });

@@ -47,7 +47,7 @@ stack, so it runs whether or not `dev start` is up.
 
 Timings on the dev machine (24 cores, 6 workers): setup is ~60ms when everything is cached, ~3s for a
 frontend rebuild, ~1.3s for a cold Postgres container + template. Each test costs ~1s of
-worker time (reset ~60ms included). The full suite (691 tests, December 2026) takes ~125s, ~97s with
+worker time (reset ~60ms included). The full suite (589 tests, December 2026) takes ~107s, ~84s with
 10 workers; the smoke set takes ~14s.
 
 Environment knobs:
@@ -267,6 +267,11 @@ Tests run on both projects by default. Folders whose tests don't depend on layou
 `finances`, `optimistic`, `scale`, `search`) run on desktop only: `DESKTOP_ONLY` in
 `playwright.config.ts`. A phone-only check for one of those modules goes in a folder that runs on both,
 or take the folder off the list.
+
+Gym and diet specs for pages that work the same on desktop run on mobile only (`MOBILE_ONLY`). For
+gym that is every spec except `home`, `logging` and `plans`, so a new gym spec is phone only unless
+it's added there. Keep a spec on both when its page has separate desktop controls (`useIsDesktop`, e.g.
+the Save button on diet targets): the other project never clicks them.
 
 ### Keeping it fast
 
