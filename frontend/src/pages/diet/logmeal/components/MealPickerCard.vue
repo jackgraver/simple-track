@@ -14,7 +14,6 @@ defineProps<{
     peekComponent?: Component;
     filters?: readonly QueryFilter[];
     searchPlaceholder?: string;
-    rowAction?: InstanceType<typeof SearchList>["$props"]["rowAction"];
 }>();
 </script>
 
@@ -31,7 +30,6 @@ defineProps<{
                 :peek-component="peekComponent"
                 :filters="filters"
                 :search-placeholder="searchPlaceholder"
-                :row-action="rowAction"
             />
         </div>
     </Card>

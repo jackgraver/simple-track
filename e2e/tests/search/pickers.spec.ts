@@ -29,8 +29,8 @@ async function searchIn(scope: Locator, text: string) {
   await expect(scope.getByRole('list')).toHaveAttribute('aria-busy', 'false');
 }
 
-/** A SearchList's rows (their main buttons), in display order. */
-const rows = (scope: Locator) => scope.getByRole('list').getByRole('listitem').getByRole('button', { name: /^(?!Edit tags for )/ });
+/** A SearchList's rows (their buttons), in display order. */
+const rows = (scope: Locator) => scope.getByRole('list').getByRole('listitem').getByRole('button');
 
 test.describe('picker search', { tag: ['@search'] }, () => {
   test('add exercise: a typo finds the exercise, and picking it adds it', { tag: ['@smoke', '@gym'] }, async ({ page }) => {
@@ -164,10 +164,11 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect.poll(() => searched).toContain('lo');
   });
 
-  test('log meal: tag a food, then find it by its tag', { tag: ['@diet'] }, async ({ page }) => {
-    await openLog(page);
-    const picker = foodPicker(page);
-    await picker.getByRole('button', { name: `Edit tags for ${FOODS.oats.name}` }).click();
+  test('create meal: tag a food, then find it by its tag on log meal', { tag: ['@diet'] }, async ({ page, isMobile }) => {
+    await page.goto('/diet/edit-planned?view=day');
+    if (isMobile) await page.getByRole('button', { name: 'Add meals' }).click();
+    await page.getByRole('button', { name: 'Create meal' }).first().click();
+    await page.getByRole('dialog', { name: 'Create meal' }).getByRole('button', { name: `Edit tags for ${FOODS.oats.name}` }).click();
     const dialog = page.getByRole('dialog', { name: `Tags for ${FOODS.oats.name}` });
     const newTag = dialog.getByRole('textbox', { name: 'New tag' });
     await newTag.fill('Cereal');
@@ -178,6 +179,9 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await saved;
     await expect(dialog).toHaveCount(0);
 
+    await openLog(page);
+    const picker = foodPicker(page);
+    await expect(picker.getByRole('button', { name: /^Edit tags for / })).toHaveCount(0);
     const foodRows = rows(picker).filter({ hasText: FOODS.oats.name });
     await searchIn(picker, 'tag:"meal prep" ');
     await expect(foodRows.first()).toContainText('cereal');

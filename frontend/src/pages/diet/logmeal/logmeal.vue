@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useFoodFilters } from "~/pages/diet/useFoodFilters";
-import { useFoodTagAction } from "~/pages/diet/useFoodTagAction";
 import MealPickerCard from "./components/MealPickerCard.vue";
 import LogMealGroupBlock from "./LogMealGroupBlock.vue";
 import LogMealItemRow from "./LogMealItemRow.vue";
@@ -42,7 +41,6 @@ import { useLogMealSubmit } from "./useLogMealSubmit";
 import { useShareAccess } from "~/composables/sharing/owners";
 
 const foodFilters = useFoodFilters();
-const foodTagAction = useFoodTagAction();
 
 const access = useShareAccess();
 
@@ -412,7 +410,6 @@ const primaryAction = computed(() => {
                 route="diet/meals/food/all"
                 :filters="foodFilters"
                 search-placeholder="Search, or try high:protein"
-                :row-action="foodTagAction"
                 :on-select="pickFoodOrComposite"
                 :on-create="createFood"
                 :display-component="FoodDisplay"
