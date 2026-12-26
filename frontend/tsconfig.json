@@ -12,6 +12,10 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
+
+    /* Recheck only what changed since the last run */
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/vue-tsc.tsbuildinfo",
     "jsx": "preserve",
 
     /* Linting */
