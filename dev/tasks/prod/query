@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+#MISE description="Run a read-only SQL query on the production database"
+#
+#   dev prod:query "SELECT count(*) FROM workout_logs"
+#   dev prod:query --csv < query.sql
+#
+# Connects as simpletrack_readonly (migration 0056: SELECT only, 15s statement timeout), which is
+# what makes writes impossible. The transaction alone wouldn't: a COMMIT in the query ends it.
+set -euo pipefail
+
+usage() {
+  echo 'usage: dev prod:query [--csv | -x] "<sql>"   (or SQL on stdin)' >&2
+  exit 2
+}
+
+# Single-quotes $1 for any POSIX shell (printf %q emits bash-only $'...').
+quote() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
+
+format=""
+case "${1:-}" in
+  --csv|-x) format="$1"; shift ;;
+  -[a-z]*|--[a-z]*) usage ;;
+esac
+case $# in
+  0) [[ ! -t 0 ]] || usage; sql="$(cat)" ;;
+  1) sql="$1" ;;
+  *) usage ;;
+esac
+[[ -n "${sql//[[:space:]]/}" ]] || usage
+
+# The SQL travels on stdin, so no shell on the way parses it. The space before $sql keeps psql from
+# running a leading backslash as a meta-command (\! is a shell, \c reconnects as another role).
+in_container='sql="$(cat)"
+exec psql -X -q -v ON_ERROR_STOP=1 -U simpletrack_readonly -d "$POSTGRES_DB" '"$format"' \
+  -c "BEGIN READ ONLY" -c " $sql" -c "ROLLBACK"'
+
+on_vps='set -eu
+id="$(docker ps -q --filter label=com.docker.compose.project=simple-track --filter label=com.docker.compose.service=postgres)"
+[ -n "$id" ] || { echo "prod:query: the prod postgres container is not running" >&2; exit 1; }
+exec docker exec -i "$id" sh -c '"$(quote "$in_container")"
+
+printf '%s' "$sql" | ssh -T -o BatchMode=yes -o ConnectTimeout=10 st-vps "sh -c $(quote "$on_vps")"
