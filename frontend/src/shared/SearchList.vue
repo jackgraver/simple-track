@@ -3,12 +3,13 @@ import { Check, ChevronDown, Plus } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import type { Component } from "vue";
 import { useRouteSearch } from "~/api/search/queries";
-import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
+import { SEARCH_DEBOUNCE_MS, SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { usePickedFlash } from "~/composables/usePickedFlash";
 import { useListNavigation } from "~/composables/useListNavigation";
-import { EmptyState, ErrorState, IconButton, Input, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
+import { EmptyState, ErrorState, FilterInput, IconButton, Input, List, ListRow, type QueryFilter, SkeletonList, useDelayedFlag } from "~/shared/ui";
+import { filterParams, filtersOnly, mayBecomeFilter, plainText, tokenize } from "~/shared/ui/filterQuery";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     route: string;
     onSelect: (item: any) => Promise<boolean>;
     onCreate?: (name: string) => Promise<boolean>;
@@ -23,9 +24,20 @@ const props = defineProps<{
     initialSearch?: string;
     /** No side padding: the search box and row highlights span the full width; row text keeps its inset. */
     flush?: boolean;
-}>();
+    /** Filters that can be typed in the search box, e.g. `high:protein`. */
+    filters?: readonly QueryFilter[];
+    searchPlaceholder?: string;
+    /** An extra button at the end of the rows it `shows` for. */
+    rowAction?: { icon: Component; label: (item: any) => string; shows: (item: any) => boolean; run: (item: any) => void };
+}>(), { searchPlaceholder: "Search" });
 
 const search = ref(props.initialSearch ?? "");
+const tokens = computed(() => tokenize(search.value, props.filters ?? []));
+const searchText = computed(() => (props.filters ? plainText(tokens.value) : search.value));
+const FILTER_KEY_PAUSE_MS = 700;
+const typingFilterKey = computed(() => mayBecomeFilter(search.value, props.filters ?? []));
+const activeFilters = computed(() => filterParams(tokens.value));
+const hasFilters = computed(() => Object.keys(activeFilters.value).length > 0);
 const searchInput = ref<{ $el: HTMLElement } | null>(null);
 const hasAutoFocused = ref(false);
 const itemsContainer = ref<HTMLElement | null>(null);
@@ -48,8 +60,20 @@ const requestPath = computed(() =>
 
 const { data, isPending, isError, error, refetch, isSlow, isSearching, q } = useRouteSearch(
     requestPath,
-    search,
+    searchText,
     () => !!props.route,
+    activeFilters,
+    () => (typingFilterKey.value ? FILTER_KEY_PAUSE_MS : SEARCH_DEBOUNCE_MS),
+);
+
+// The previous rows stay on screen while a search runs, so what they matched must too.
+const resultFilters = ref(activeFilters.value);
+watch(
+    [isSearching, activeFilters],
+    () => {
+        if (!isSearching.value) resultFilters.value = activeFilters.value;
+    },
+    { flush: "post" },
 );
 
 type Row = { id?: number; ID?: number; name?: string; score?: number; entry_kind?: string };
@@ -76,7 +100,7 @@ function searchRows(value: unknown): Row[] {
 }
 
 const showCreate = computed(
-    () => !isPending.value && search.value.trim().length > 0 && props.onCreate,
+    () => !isPending.value && searchText.value.trim().length > 0 && !(typingFilterKey.value && isSearching.value) && props.onCreate,
 );
 
 const navigableCount = computed(
@@ -103,7 +127,7 @@ const handleFunctionCall = async <T extends (arg: any) => Promise<boolean>>(
     if (isUnmounted()) return;
     if (success) {
         if (key) flashPicked(key, args?.name ?? "");
-        search.value = "";
+        search.value = filtersOnly(tokens.value);
         reset();
     }
 };
@@ -118,7 +142,7 @@ const createIsOnlyRow = computed(() => !!showCreate.value && !isSearching.value 
 
 function selectActive() {
     if (activeIndex.value === -1) {
-        if (createIsOnlyRow.value) handleFunctionCall(props.onCreate, search.value);
+        if (createIsOnlyRow.value) handleFunctionCall(props.onCreate, searchText.value);
         return;
     }
     const createIdx = list.value.length;
@@ -129,7 +153,7 @@ function selectActive() {
             rowKey(list.value[activeIndex.value], activeIndex.value),
         );
     } else if (showCreate.value) {
-        handleFunctionCall(props.onCreate, search.value);
+        handleFunctionCall(props.onCreate, searchText.value);
     }
 }
 
@@ -172,10 +196,23 @@ watch(isPending, (pending) => {
         @mouseleave="isHovering = false"
     >
         <span class="sr-only" role="status" aria-live="polite">{{ ariaAnnouncement }}</span>
-        <Input
+        <FilterInput
+            v-if="filters"
             ref="searchInput"
             v-model="search"
-            placeholder="Search"
+            :filters="filters"
+            :placeholder="searchPlaceholder"
+            aria-label="Search"
+            :disabled="isPending && !isError"
+            @keydown="onInputKeydown"
+            @focusin="isFocused = true"
+            @focusout="isFocused = false"
+        />
+        <Input
+            v-else
+            ref="searchInput"
+            v-model="search"
+            :placeholder="searchPlaceholder"
             aria-label="Search"
             autocomplete="off"
             :disabled="isPending && !isError"
@@ -201,15 +238,19 @@ watch(isPending, (pending) => {
                     :disabled="isExisting(item)"
                     @click="handleFunctionCall(onSelect, item, rowKey(item, index))"
                 >
-                    <component :is="props.displayComponent" v-if="props.displayComponent" :item="item" />
+                    <component :is="props.displayComponent" v-if="props.displayComponent" :item="item" v-bind="filters ? { filters: resultFilters } : {}" />
                     <template v-else>{{ item.name || `#${item.id ?? item.ID}` }}</template>
                     <template #trailing>
                         <span v-if="isExisting(item)" class="text-xs">Already in list</span>
                         <Check v-else-if="isPicked(rowKey(item, index))" aria-hidden="true" class="size-4 text-success" />
                         <Plus v-else aria-hidden="true" class="size-4" />
                     </template>
-                    <template v-if="peekComponent" #end>
+                    <template v-if="peekComponent || rowAction?.shows(item)" #end>
+                        <IconButton v-if="rowAction?.shows(item)" :label="rowAction.label(item)" @click="rowAction.run(item)">
+                            <component :is="rowAction.icon" class="size-4" />
+                        </IconButton>
                         <IconButton
+                            v-if="peekComponent"
                             class="ml-2"
                             :label="expandedKeys.has(rowKey(item, index)) ? 'Hide items' : 'Show items'"
                             :aria-expanded="expandedKeys.has(rowKey(item, index))"
@@ -229,14 +270,15 @@ watch(isPending, (pending) => {
                     v-if="showCreate"
                     :selected="activeIndex === list.length || createIsOnlyRow"
                     :flush="flush"
-                    @click="handleFunctionCall(onCreate, search)"
+                    @click="handleFunctionCall(onCreate, searchText)"
                 >
                     <template #leading><Plus aria-hidden="true" class="size-4" /></template>
-                    {{ createLabel ?? "Create" }} "{{ search }}"
+                    {{ createLabel ?? "Create" }} "{{ searchText }}"
                 </ListRow>
             </List>
             <template v-if="!isPending && !isError && !isSearching && !list.length">
-                <EmptyState v-if="!q" title="Nothing here yet" />
+                <EmptyState v-if="hasFilters && !(q && onCreate)" title="Nothing matches these filters" />
+                <EmptyState v-else-if="!q" title="Nothing here yet" />
                 <EmptyState v-else-if="!onCreate" :title="`${search} does not exist`" />
             </template>
         </div>

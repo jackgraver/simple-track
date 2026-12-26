@@ -71,6 +71,8 @@ export interface Food {
     variant_group_id?: number | null;
     variants?: Food[];
     quick_entry?: boolean;
+    /** The user's own tags; only on food picker and My foods rows. */
+    tags?: string[];
     created_by?: number;
     /** In the catalog everyone sees (kept by the admin); otherwise private to its creator. */
     is_global?: boolean;

@@ -43,17 +43,18 @@ export function searchParams(o: {
  * `text` normalized and settled: it follows `text` once typing has paused for `ms`. Clearing the
  * box applies at once (the empty query is the recent list, usually cached).
  */
-export function useDebouncedSearchText(text: MaybeRefOrGetter<string>, ms = SEARCH_DEBOUNCE_MS): Readonly<Ref<string>> {
+export function useDebouncedSearchText(text: MaybeRefOrGetter<string>, ms: MaybeRefOrGetter<number> = SEARCH_DEBOUNCE_MS): Readonly<Ref<string>> {
     const current = () => normalizeSearchText(toValue(text));
     const settled = ref(current());
     let timer: ReturnType<typeof setTimeout> | undefined;
     watch(current, (q) => {
         clearTimeout(timer);
-        if (!q || ms <= 0) {
+        const wait = toValue(ms);
+        if (!q || wait <= 0) {
             settled.value = q;
             return;
         }
-        timer = setTimeout(() => (settled.value = q), ms);
+        timer = setTimeout(() => (settled.value = q), wait);
     });
     onScopeDispose(() => clearTimeout(timer));
     return settled;
@@ -68,7 +69,7 @@ type SearchOptions = {
     /** Don't search until the settled query has this many characters (0: the empty query is a search too). */
     minLength?: number;
     staleTime?: number;
-    debounceMs?: number;
+    debounceMs?: MaybeRefOrGetter<number>;
 };
 
 function useSearchState(opts: SearchOptions) {

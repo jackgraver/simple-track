@@ -157,7 +157,7 @@ func TestFoodAndCompositeServices(t *testing.T) {
 	if err != nil || created.ID == 0 {
 		t.Fatalf("food %+v err %v", created, err)
 	}
-	picker, err := diet.FoodsSearch(ctx, search.Query{})
+	picker, err := diet.FoodsSearch(ctx, search.Query{}, diet.FoodFilter{})
 	if err != nil || len(picker) != 1 {
 		t.Fatalf("picker %+v err %v", picker, err)
 	}
@@ -175,7 +175,7 @@ func TestFoodAndCompositeServices(t *testing.T) {
 	if err != nil || cf.Name != "Mix" {
 		t.Fatalf("cf %+v err %v", cf, err)
 	}
-	composites, err := diet.CompositeFoodsSearch(ctx, search.Query{})
+	composites, err := diet.CompositeFoodsSearch(ctx, search.Query{}, diet.FoodFilter{})
 	if err != nil || len(composites) != 1 {
 		t.Fatalf("composites %+v err %v", composites, err)
 	}

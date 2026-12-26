@@ -25,6 +25,7 @@ Checked by tests: every component is exported and rendered by a story
 | `Toast` | Reka `Toast*` | The `toast.push` API is ours |
 | `Toggle`, `Checkbox` | Reka `Switch*`, `Checkbox*` | |
 | `SegmentedControl` | Reka `ToggleGroup*` | |
+| `FilterInput` | Reka `Popover*` | A real input; a mirror behind it draws the coloured text |
 | `TilePicker` | ours | Pick one picture from a small grid; the slot draws each tile, `label` names it |
 | `NumberField` | Reka `NumberField*` | |
 | `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width |
@@ -46,6 +47,8 @@ Checked by tests: every component is exported and rendered by a story
 - **Toggle vs Checkbox:** Toggle for settings that apply at once, Checkbox for selection or
   completion in lists.
 - **SegmentedControl:** 2–5 mutually exclusive options.
+- **FilterInput:** a list's search box when rows can also be filtered by typed `key:value` filters
+  (`high:protein`). `SearchList` uses it when given `filters`.
 - **Card:** no cards inside cards; inside one, use `List` dividers or a `Section`. `class` lands on
   the outer element, so layout classes go on your own wrapper inside.
 - **CoverCard:** a picture with a title and subtitle under it, for a grid of things that have cover

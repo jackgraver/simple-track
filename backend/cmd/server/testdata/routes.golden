@@ -37,6 +37,7 @@ GET     /admin/auth-events                                           admin      
 GET     /admin/users                                                 admin      owner
 GET     /auth/me                                                     core       owner
 GET     /diet/foods                                                  diet       owner
+GET     /diet/foods/tags                                             diet       diet:read
 GET     /diet/logs/day/:id                                           diet       diet:read
 GET     /diet/logs/days                                              diet       diet:read
 GET     /diet/logs/goals/today                                       diet       diet:read
@@ -186,6 +187,7 @@ POST    /workout/programs/:id/plans                                  core       
 POST    /workout/sets                                                core       gym:write
 PUT     /admin/users/:id/features/:feature                           admin      owner
 PUT     /diet/foods/:id                                              diet       diet:write
+PUT     /diet/foods/:id/tags                                         diet       diet.plans:write
 PUT     /diet/meals/planned/:id                                      diet       diet.plans:write
 PUT     /diet/meals/saved-meal/:id                                   diet       diet.plans:write
 PUT     /diet/plans/plan/:id                                         diet       diet.plans:write

@@ -6,10 +6,15 @@ import { Badge } from "~/shared/ui";
 
 const props = defineProps<{
     item: Food & { entry_kind?: string };
+    /** The filters these results are for, as sent to the server. */
+    filters?: Readonly<Record<string, string>>;
 }>();
 
 const isComposite = computed(() => props.item.entry_kind === "composite");
 const isMine = computed(() => !isComposite.value && props.item.is_global === false && props.item.can_edit === true);
+
+const matchedMacros = computed(() => (props.filters?.nutrients?.split(",") ?? []).map((n) => n.replace(/^(high|low)-/, "")));
+const matchedTags = computed(() => props.filters?.tags?.split(",") ?? []);
 </script>
 
 <template>
@@ -26,6 +31,10 @@ const isMine = computed(() => !isComposite.value && props.item.is_global === fal
             :fat="item.fat"
             :carbs="item.carbs"
             :fiber="item.fiber"
+            :highlight="matchedMacros"
         />
+        <span v-if="item.tags?.length" class="flex flex-wrap gap-1">
+            <Badge v-for="tag in item.tags" :key="tag" tone="success" :class="matchedTags.includes(tag) ? 'text-glow' : ''">{{ tag }}</Badge>
+        </span>
     </div>
 </template>

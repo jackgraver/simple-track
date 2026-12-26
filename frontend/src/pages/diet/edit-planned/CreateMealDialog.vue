@@ -11,8 +11,13 @@ import MacroValues from "~/pages/diet/logmeal/components/MacroValues.vue";
 import { itemMacros } from "~/pages/diet/logmeal/domain/mealCard";
 import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
 import { useEditableMeal } from "~/pages/diet/logmeal/useEditableMeal";
+import { useFoodFilters } from "~/pages/diet/useFoodFilters";
+import { useFoodTagAction } from "~/pages/diet/useFoodTagAction";
 import SearchList from "~/shared/SearchList.vue";
 import { Button, EmptyState, Field, IconButton, Input, NumberField, Overlay } from "~/shared/ui";
+
+const foodFilters = useFoodFilters();
+const foodTagAction = useFoodTagAction();
 
 const open = defineModel<boolean>("open", { required: true });
 /** The day "Save and add" adds to; null offers Save only. */
@@ -80,6 +85,9 @@ async function save(addToTarget: boolean) {
                 <div class="flex h-80 min-h-0 flex-col lg:h-auto lg:flex-1">
                     <SearchList
                         route="diet/meals/food/all"
+                        :filters="foodFilters"
+                        search-placeholder="Search, or try high:protein"
+                        :row-action="foodTagAction"
                         flush
                         :on-select="pickFoodOrComposite"
                         :on-create="createFood"

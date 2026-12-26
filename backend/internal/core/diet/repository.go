@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -357,8 +358,8 @@ var editableFoodSpec = search.Spec{
 }
 
 // FoodsEditable is the "My foods" list: the foods the caller may edit (canEditFood), ranked for q
-// or by name, with the total for paging. Quick entries are left out.
-func FoodsEditable(ctx context.Context, q search.Query) ([]Food, int64, error) {
+// or by name, with the caller's tags and the total for paging. Quick entries are left out.
+func FoodsEditable(ctx context.Context, q search.Query) ([]FoodWithVariants, int64, error) {
 	base := database.From(ctx).Model(&Food{}).Where("COALESCE(foods.quick_entry, false) = false")
 	if who, ok := database.CurrentIdentity(ctx); !ok {
 		return nil, 0, database.ErrNoIdentity
@@ -379,20 +380,35 @@ func FoodsEditable(ctx context.Context, q search.Query) ([]Food, int64, error) {
 		}
 		foods = search.InOrder(foods, ids, func(f Food) uint { return f.ID })
 	}
-	for i := range foods {
-		foods[i].CanEdit = true
+	tags, err := foodTagsByFood(ctx, res.IDs())
+	if err != nil {
+		return nil, 0, err
 	}
-	return foods, res.Total, nil
+	out := make([]FoodWithVariants, len(foods))
+	for i, f := range foods {
+		f.CanEdit = true
+		out[i] = FoodWithVariants{Food: f, Tags: tags[f.ID]}
+	}
+	return out, res.Total, nil
 }
 
 // FoodsSearch is the food picker: catalog foods (no quick entries) ranked for q (internal/search),
 // or with an empty query the foods the caller logged most recently first, then by name. Each row
-// carries its variant siblings and, for a text query, its score.
-func FoodsSearch(ctx context.Context, q search.Query) ([]FoodWithVariants, error) {
+// carries its variant siblings and, for a text query, its score. A text query also matches the caller's
+// tags. With nutrient filters, an empty query lists the strongest match for the first one first.
+func FoodsSearch(ctx context.Context, q search.Query, filter FoodFilter) ([]FoodWithVariants, error) {
 	base := database.From(ctx).Model(&Food{}).Scopes(pickableFoods(ctx)).
 		Where("COALESCE(foods.quick_entry, false) = false").
 		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = foods.id", mealItemUsage(ctx, "food_id"))
-	res, err := search.Run(ctx, base, foodSpec, q)
+	spec := foodSpec
+	spec.Browse = browseByNutrient("foods", filter.Nutrients, spec.Browse)
+	base = whereNutrients(base, "foods", filter.Nutrients)
+	base = whereFoodTags(ctx, base, filter.Tags)
+	if q.HasText() {
+		base = base.Joins("LEFT JOIN (?) AS food_tag_text ON food_tag_text.food_id = foods.id", foodTagText(ctx))
+		spec.Fields = append(slices.Clone(spec.Fields), search.Field{Column: "food_tag_text.names", Weight: 0.5})
+	}
+	res, err := search.Run(ctx, base, spec, q)
 	if err != nil {
 		return nil, err
 	}
@@ -407,10 +423,14 @@ func FoodsSearch(ctx context.Context, q search.Query) ([]FoodWithVariants, error
 	if err != nil {
 		return nil, err
 	}
+	tags, err := foodTagsByFood(ctx, res.IDs())
+	if err != nil {
+		return nil, err
+	}
 	scores := res.Scores()
 	out := make([]FoodWithVariants, 0, len(foods))
 	for _, f := range foods {
-		row := FoodWithVariants{Food: f, Score: scores[f.ID]}
+		row := FoodWithVariants{Food: f, Score: scores[f.ID], Tags: tags[f.ID]}
 		NormalizeQuickLogFoodNameForResponse(&row.Food)
 		row.CanEdit = canEditFood(ctx, &row.Food)
 		if f.VariantGroupID != nil {
@@ -435,11 +455,35 @@ var compositeSpec = search.Spec{
 	Browse: usageBrowse + "composite_foods.name ASC, composite_foods.id ASC",
 }
 
+// recipeMacros sums each of the caller's recipes. Like the recipe itself, it still counts
+// ingredients whose food was deleted.
+func recipeMacros(ctx context.Context) *gorm.DB {
+	return owned(ctx).Model(&CompositeFoodItem{}).
+		Joins("JOIN foods ON foods.id = composite_food_items.food_id").
+		Select(`composite_food_items.composite_food_id,
+			SUM(foods.calories * composite_food_items.amount) AS calories,
+			SUM(foods.protein * composite_food_items.amount) AS protein,
+			SUM(foods.fiber * composite_food_items.amount) AS fiber,
+			SUM(foods.carbs * composite_food_items.amount) AS carbs,
+			SUM(foods.fat * composite_food_items.amount) AS fat`).
+		Group("composite_food_items.composite_food_id")
+}
+
 // CompositeFoodsSearch is the caller's recipes ranked for q, or most recently logged first.
-func CompositeFoodsSearch(ctx context.Context, q search.Query) ([]CompositeFood, error) {
+// Nutrient filters use the recipe's summed macros; only foods have tags, so a tag filter matches none.
+func CompositeFoodsSearch(ctx context.Context, q search.Query, filter FoodFilter) ([]CompositeFood, error) {
 	base := owned(ctx).Model(&CompositeFood{}).
 		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = composite_foods.id", mealItemUsage(ctx, "composite_food_id"))
-	res, err := search.Run(ctx, base, compositeSpec, q)
+	if len(filter.Tags) > 0 {
+		return []CompositeFood{}, nil
+	}
+	spec := compositeSpec
+	if len(filter.Nutrients) > 0 {
+		base = base.Joins("JOIN (?) AS recipe_macros ON recipe_macros.composite_food_id = composite_foods.id", recipeMacros(ctx))
+		base = whereNutrients(base, "recipe_macros", filter.Nutrients)
+		spec.Browse = browseByNutrient("recipe_macros", filter.Nutrients, spec.Browse)
+	}
+	res, err := search.Run(ctx, base, spec, q)
 	if err != nil {
 		return nil, err
 	}

@@ -110,6 +110,8 @@ func NormalizeQuickLogFoodNameForResponse(f *Food) {
 type FoodWithVariants struct {
 	Food
 	Variants []Food `json:"variants,omitempty"`
+	// Tags are the caller's own names for the food (FoodTag).
+	Tags []string `json:"tags,omitempty"`
 	// Score is the search rank (internal/search) when the list answers a text query.
 	Score float64 `json:"score,omitempty"`
 }

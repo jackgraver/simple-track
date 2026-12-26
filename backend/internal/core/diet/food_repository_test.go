@@ -23,7 +23,7 @@ func TestFoodsSearch_excludesQuickEntry(t *testing.T) {
 	q.QuickEntry = true
 	testutil.SeedFood(t, db, "Quick Snack [ql-1]", q)
 
-	foods, err := diet.FoodsSearch(ctx, search.Query{})
+	foods, err := diet.FoodsSearch(ctx, search.Query{}, diet.FoodFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestFoodsSearch_variantSiblingsAndExclude(t *testing.T) {
 	if err := db.Model(&b).Update("variant_group_id", gid).Error; err != nil {
 		t.Fatal(err)
 	}
-	rows, err := diet.FoodsSearch(ctx, search.Query{Exclude: []uint{a.ID}})
+	rows, err := diet.FoodsSearch(ctx, search.Query{Exclude: []uint{a.ID}}, diet.FoodFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestCompositeFoodCreateAndByID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all, err := diet.CompositeFoodsSearch(ctx, search.Query{})
+	all, err := diet.CompositeFoodsSearch(ctx, search.Query{}, diet.FoodFilter{})
 	if err != nil || len(all) != 1 {
 		t.Fatalf("all %+v err %v", all, err)
 	}
