@@ -122,7 +122,7 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await page.getByRole('button', { name: 'Create meal' }).first().click();
     await page.getByRole('dialog', { name: 'Create meal' }).getByRole('button', { name: `Edit tags for ${FOODS.oats.name}` }).click();
     const dialog = page.getByRole('dialog', { name: `Tags for ${FOODS.oats.name}` });
-    const newTag = dialog.getByRole('textbox', { name: 'New tag' });
+    const newTag = dialog.getByRole('combobox', { name: 'Add a tag' });
     await newTag.fill('Cereal');
     await newTag.press('Enter');
     await newTag.fill('meal prep');

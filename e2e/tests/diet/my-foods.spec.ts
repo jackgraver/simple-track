@@ -74,7 +74,7 @@ test('tags set while editing a food are kept, and find it on log meal', { tag: [
   await openMyFoods(page);
   await row(page, FOODS.oats.name).getByRole('button').first().click();
   const dialog = page.getByRole('dialog', { name: `Edit ${FOODS.oats.name}` });
-  const newTag = dialog.getByRole('textbox', { name: 'New tag' });
+  const newTag = dialog.getByRole('combobox', { name: 'Add a tag' });
   await newTag.fill('Cereal');
   await newTag.press('Enter');
   await expect(dialog.getByRole('button', { name: 'Remove cereal' })).toBeVisible();
@@ -91,6 +91,16 @@ test('tags set while editing a food are kept, and find it on log meal', { tag: [
   const removed = waitForApi(page, 'PUT /diet/foods/:id/tags');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await removed;
+
+  // The tag is now offered on another food, by searching for it.
+  await expect(dialog).toHaveCount(0);
+  await row(page, FOODS.rice.name).getByRole('button').first().click();
+  const rice = page.getByRole('dialog', { name: `Edit ${FOODS.rice.name}` });
+  await rice.getByRole('combobox', { name: 'Add a tag' }).fill('prep');
+  await page.getByRole('option', { name: 'meal prep' }).click();
+  await expect(rice.getByRole('button', { name: 'Remove meal prep' })).toBeVisible();
+  await expect(rice.getByRole('combobox', { name: 'Add a tag' })).toHaveValue('');
+  await page.keyboard.press('Escape');
 
   await openLog(page);
   await foodPicker(page).getByRole('combobox', { name: 'Search' }).fill('tag:"meal prep" ');

@@ -20,7 +20,7 @@ import {
     ComboboxRoot,
     ComboboxViewport,
 } from "reka-ui";
-import { Search } from "lucide-vue-next";
+import { Plus, Search } from "lucide-vue-next";
 import { useField } from "./fieldContext";
 import Spinner from "./Spinner.vue";
 
@@ -37,11 +37,14 @@ const props = withDefaults(
         filter?: boolean;
         /** Dim the options: a search for the latest text is slow to come back. */
         stale?: boolean;
+        /** Offer the typed text as a new entry (`create`) when no option has that name. */
+        creatable?: boolean;
     }>(),
-    { placeholder: "Search…", hasMore: false, loading: false, emptyText: "No matches", filter: true, stale: false },
+    { placeholder: "Search…", hasMore: false, loading: false, emptyText: "No matches", filter: true, stale: false, creatable: false },
 );
 const emit = defineEmits<{
     select: [option: ComboboxOption];
+    create: [text: string];
     search: [query: string];
     "load-more": [];
 }>();
@@ -55,10 +58,18 @@ const filtered = computed(() => {
     return q && props.filter ? props.options.filter((o) => o.label.toLowerCase().includes(q)) : props.options;
 });
 
+const CREATE = { create: true };
+const newText = computed(() => {
+    const text = term.value.trim().replace(/\s+/g, " ");
+    const taken = props.options.some((o) => o.label.toLowerCase() === text.toLowerCase());
+    return props.creatable && !taken ? text : "";
+});
+
 function onPick(value: unknown) {
     const option = props.options.find((o) => o.value === value);
-    if (!option) return;
-    emit("select", option);
+    if (option) emit("select", option);
+    else if (value === CREATE && newText.value) emit("create", newText.value);
+    else return;
     term.value = "";
     open.value = false;
 }
@@ -70,6 +81,9 @@ function onScroll(e: Event) {
 }
 
 watch(term, (q) => emit("search", q));
+
+// Reka keeps pointing at the last highlighted option after the list closes and it's gone.
+const NO_ACTIVE_OPTION = { "aria-activedescendant": undefined };
 
 const control =
     "min-w-0 flex-1 text-base text-fg outline-none placeholder:text-fg-subtle lg:text-sm";
@@ -84,6 +98,7 @@ const itemClass =
         ignore-filter
         open-on-focus
         open-on-click
+        :reset-search-term-on-blur="!creatable"
         :disabled="disabled"
         @update:model-value="onPick"
     >
@@ -97,7 +112,9 @@ const itemClass =
                 :id="field?.id"
                 :placeholder="placeholder"
                 :aria-label="ariaLabel ?? placeholder"
+                :aria-describedby="field?.describedBy()"
                 autocomplete="off"
+                v-bind="open ? {} : NO_ACTIVE_OPTION"
                 :class="control"
             />
         </ComboboxAnchor>
@@ -114,7 +131,7 @@ const itemClass =
                     :aria-busy="stale"
                     @scroll="onScroll"
                 >
-                    <ComboboxEmpty v-if="!filtered.length && !loading" class="px-3 py-3 text-sm text-fg-muted">
+                    <ComboboxEmpty v-if="!filtered.length && !newText && !loading" class="px-3 py-3 text-sm text-fg-muted">
                         {{ emptyText }}
                     </ComboboxEmpty>
                     <ComboboxItem
@@ -127,8 +144,12 @@ const itemClass =
                         <span class="min-w-0 flex-1 truncate">{{ o.label }}</span>
                         <span v-if="o.note" class="ml-2 shrink-0 text-xs text-fg-muted">{{ o.note }}</span>
                     </ComboboxItem>
+                    <ComboboxItem v-if="newText" :value="CREATE" :class="itemClass">
+                        <Plus aria-hidden="true" class="mr-2 size-4 shrink-0 text-fg-muted" />
+                        <span class="min-w-0 flex-1 truncate">Create "{{ newText }}"</span>
+                    </ComboboxItem>
                     <div v-if="loading" class="flex justify-center py-3"><Spinner size="sm" /></div>
-                    <p v-else-if="!hasMore && filtered.length" class="m-0 px-3 py-2 text-center text-xs text-fg-subtle">
+                    <p v-else-if="!creatable && !hasMore && filtered.length" class="m-0 px-3 py-2 text-center text-xs text-fg-subtle">
                         No more results
                     </p>
                 </ComboboxViewport>

@@ -1,30 +1,26 @@
 <script setup lang="ts">
-import { Plus, X } from "lucide-vue-next";
+import { X } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { useFoodTags } from "~/api/diet/queries";
-import { Button, Field, Input } from "~/shared/ui";
+import { Button, Combobox, type ComboboxOption, Field } from "~/shared/ui";
 
 const tags = defineModel<string[]>({ required: true });
-const draft = ref("");
+const typed = ref("");
 const { data: known } = useFoodTags();
-const unused = computed(() => (known.value ?? []).filter((t) => !tags.value.includes(t)));
+
+const options = computed<ComboboxOption[]>(() => [
+    ...(known.value ?? []).filter((t) => !tags.value.includes(t)).map((t) => ({ label: t, value: t })),
+    ...tags.value.map((t) => ({ label: t, value: t, disabled: true, note: "Already added" })),
+]);
 
 function add(raw: string) {
-    const typed = raw.split(",").map((t) => t.trim().replace(/\s+/g, " ").toLowerCase());
-    tags.value = [...new Set([...tags.value, ...typed.filter(Boolean)])];
+    const names = raw.split(",").map((t) => t.trim().replace(/\s+/g, " ").toLowerCase());
+    tags.value = [...new Set([...tags.value, ...names.filter(Boolean)])];
 }
 
-/** Adds what is still in the input; a form calls it before saving. */
+/** Adds what is still typed in the input; a form calls it before saving. */
 function commitDraft() {
-    if (draft.value.trim()) add(draft.value);
-    draft.value = "";
-}
-
-/** Enter adds the typed tag; with nothing typed it submits the form as usual. */
-function onEnter(e: KeyboardEvent) {
-    if (!draft.value.trim()) return;
-    e.preventDefault();
-    commitDraft();
+    add(typed.value);
 }
 
 defineExpose({ commitDraft });
@@ -39,16 +35,17 @@ defineExpose({ commitDraft });
                 </Button>
             </li>
         </ul>
-        <Field label="New tag" hint="Tags are your own, not everyone’s. Find foods by typing tag: in the food search.">
-            <Input v-model="draft" autocomplete="off" autocapitalize="none" placeholder="e.g. cereal" @keydown.enter="onEnter" />
+        <Field label="Add a tag" hint="Tags are your own, not everyone’s. Find foods by typing tag: in the food search.">
+            <Combobox
+                :options="options"
+                creatable
+                placeholder="Search or create a tag"
+                aria-label="Add a tag"
+                empty-text="No tags yet. Type to create one."
+                @select="(o) => add(o.label)"
+                @create="add"
+                @search="(text) => (typed = text)"
+            />
         </Field>
-        <div v-if="unused.length" class="flex flex-col gap-2">
-            <h3 class="m-0 text-sm font-medium text-fg-muted">Your other tags</h3>
-            <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
-                <li v-for="t in unused" :key="t">
-                    <Button variant="ghost" :aria-label="`Add ${t}`" @click="add(t)"><Plus class="size-4" aria-hidden="true" /> {{ t }}</Button>
-                </li>
-            </ul>
-        </div>
     </div>
 </template>

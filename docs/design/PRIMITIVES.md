@@ -28,7 +28,7 @@ Checked by tests: every component is exported and rendered by a story
 | `FilterInput` | Reka `Popover*` | A real input; a mirror behind it draws the coloured text |
 | `TilePicker` | ours | Pick one picture from a small grid; the slot draws each tile, `label` names it |
 | `NumberField` | Reka `NumberField*` | |
-| `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width |
+| `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width. `Combobox` with `creatable` also offers what was typed as a new entry |
 | `Select` | native `<select>` | The OS picker wins on mobile |
 | `WeekCarousel`, `SlidingHighlight` | motion-v | |
 | `Drawer` | Reka `Dialog*` + motion-v | Slide via `createSlideOver` + `useSlideStyles` |
