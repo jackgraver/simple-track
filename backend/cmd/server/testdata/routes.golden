@@ -1,181 +1,215 @@
-DELETE  /diet/foods/:id                                              diet
-DELETE  /diet/meals/meal/logged                                      diet
-DELETE  /diet/meals/planned                                          diet
-DELETE  /diet/meals/saved-meal/:id                                   diet
-DELETE  /media/:id                                                   media
-DELETE  /media/catalog/:id                                           media
-DELETE  /money/accounts/:id                                          finances
-DELETE  /money/accounts/:id/balances/:balance_id                     finances
-DELETE  /money/accounts/:id/transactions/:transaction_id             finances
-DELETE  /money/contribution-types/:id                                finances
-DELETE  /money/contribution-types/:id/limits/:year                   finances
-DELETE  /progress/goals/:id                                          progress
-DELETE  /progress/habit-targets/:id                                  progress
-DELETE  /progress/phases/:id                                         progress
-DELETE  /tracking/grocery/items/:id                                  diet
-DELETE  /tracking/water/:id                                          diet
-DELETE  /tracking/water/presets/:id                                  diet
-DELETE  /workout/exercises/:id                                       core
-DELETE  /workout/exercises/remove                                    core
-DELETE  /workout/exercises/sets/:id                                  core
-DELETE  /workout/logs/blocks/:blockId                                core
-DELETE  /workout/logs/blocks/:blockId/exercises/:exerciseId          core
-DELETE  /workout/plans/:id                                           core
-DELETE  /workout/plans/:id/assign-day                                core
-DELETE  /workout/plans/:id/blocks/:blockId                           core
-DELETE  /workout/plans/:id/blocks/:blockId/exercises/:exerciseId     core
-DELETE  /workout/plans/:id/exercises/remove                          core
-DELETE  /workout/sets/:id                                            core
-GET     /admin/auth-events                                           admin
-GET     /admin/users                                                 admin
-GET     /auth/me                                                     core
-GET     /diet/foods                                                  diet
-GET     /diet/logs/day/:id                                           diet
-GET     /diet/logs/days                                              diet
-GET     /diet/logs/goals/today                                       diet
-GET     /diet/logs/month                                             diet
-GET     /diet/logs/month-planned-summary                             diet
-GET     /diet/logs/today                                             diet
-GET     /diet/logs/week                                              diet
-GET     /diet/meals/food/all                                         diet
-GET     /diet/meals/meal/:id                                         diet
-GET     /diet/meals/meal/all                                         diet
-GET     /diet/meals/saved-meal/:id                                   diet
-GET     /diet/meals/saved-meal/all                                   diet
-GET     /diet/plans/plan/all                                         diet
-GET     /media                                                       media
-GET     /media/:id                                                   media
-GET     /media/catalog                                               media
-GET     /media/lookup                                                media
-GET     /media/lookup/details                                        media
-GET     /media/meta                                                  media
-GET     /media/stats                                                 media
-GET     /money/accounts                                              finances
-GET     /money/accounts/:id                                          finances
-GET     /money/accounts/:id/balances                                 finances
-GET     /money/accounts/:id/transactions                             finances
-GET     /money/contribution-types                                    finances
-GET     /money/contribution-types/:id                                finances
-GET     /money/contribution-types/presets                            finances
-GET     /money/net-worth/history                                     finances
-GET     /progress/changes                                            progress
-GET     /progress/goals                                              progress
-GET     /progress/habit-targets                                      progress
-GET     /progress/phases                                             progress
-GET     /progress/settings                                           progress
-GET     /progress/week-notes                                         progress
-GET     /progress/week-notes/:start                                  progress
-GET     /progress/weeks/:start                                       progress
-GET     /progress/weeks/current                                      progress
-GET     /tracking/grocery/items                                      diet
-GET     /tracking/grocery/suggestions                                diet
-GET     /tracking/missed                                             core
-GET     /tracking/profile                                            core
-GET     /tracking/steps                                              core
-GET     /tracking/water                                              diet
-GET     /tracking/water/presets                                      diet
-GET     /tracking/weight                                             core
-GET     /workout/exercises/all                                       core
-GET     /workout/exercises/progression/:id                           core
-GET     /workout/logs/activity                                       core
-GET     /workout/logs/month                                          core
-GET     /workout/logs/previous                                       core
-GET     /workout/logs/timing                                         core
-GET     /workout/logs/today                                          core
-GET     /workout/plans/all                                           core
-GET     /workout/programs                                            core
-PATCH   /auth/me                                                     core
-PATCH   /media/:id                                                   media
-PATCH   /media/catalog/:id                                           media
-PATCH   /progress/goals/:id                                          progress
-PATCH   /progress/phases/:id                                         progress
-PATCH   /tracking/grocery/items/:id/complete                         diet
-PATCH   /tracking/grocery/items/:id/move-to-bottom                   diet
-PATCH   /workout/logs/blocks/:blockId                                core
-PATCH   /workout/logs/switch-plan                                    core
-PATCH   /workout/plans/:id                                           core
-PATCH   /workout/plans/:id/blocks/:blockId                           core
-PATCH   /workout/plans/:id/blocks/:blockId/exercises/:exerciseId     core
-PATCH   /workout/programs/:id                                        core
-PATCH   /workout/sets/:id                                            core
-POST    /admin/users                                                 admin
-POST    /admin/users/:id/disable                                     admin
-POST    /admin/users/:id/enable                                      admin
-POST    /admin/users/:id/setup-link                                  admin
-POST    /auth/login                                                  public
-POST    /auth/logout                                                 public
-POST    /auth/password                                               core
-POST    /auth/setup                                                  public
-POST    /auth/setup/inspect                                          public
-POST    /diet/foods                                                  diet
-POST    /diet/meals/composite-food/new                               diet
-POST    /diet/meals/meal/editlogged                                  diet
-POST    /diet/meals/meal/log-planned                                 diet
-POST    /diet/meals/meal/logedited                                   diet
-POST    /diet/meals/meal/new                                         diet
-POST    /diet/meals/planned/copy                                     diet
-POST    /diet/meals/planned/copy-day                                 diet
-POST    /diet/meals/planned/copy/undo                                diet
-POST    /diet/meals/planned/from-saved                               diet
-POST    /diet/meals/planned/reorder                                  diet
-POST    /diet/meals/planned/skip                                     diet
-POST    /diet/meals/quick-log                                        diet
-POST    /diet/meals/saved-meal/new                                   diet
-POST    /media                                                       media
-POST    /media/catalog/:id/save                                      media
-POST    /money/accounts                                              finances
-POST    /money/accounts/:id/transactions                             finances
-POST    /money/contribution-types                                    finances
-POST    /money/contribution-types/presets                            finances
-POST    /progress/actions                                            progress
-POST    /progress/goals                                              progress
-POST    /progress/habit-targets                                      progress
-POST    /progress/phases                                             progress
-POST    /progress/phases/:id/end                                     progress
-POST    /tracking/grocery/items                                      diet
-POST    /tracking/grocery/items/bulk                                 diet
-POST    /tracking/grocery/items/parse                                diet
-POST    /tracking/steps                                              core
-POST    /tracking/water                                              diet
-POST    /tracking/water/presets                                      diet
-POST    /tracking/weight                                             core
-POST    /tracking/weight/import                                      core
-POST    /workout/exercises                                           core
-POST    /workout/exercises/add                                       core
-POST    /workout/exercises/log                                       core
-POST    /workout/logs/blocks                                         core
-POST    /workout/logs/blocks/:blockId/exercises                      core
-POST    /workout/plans/:id/assign-day                                core
-POST    /workout/plans/:id/blocks                                    core
-POST    /workout/plans/:id/blocks/:blockId/exercises                 core
-POST    /workout/plans/:id/exercises/add                             core
-POST    /workout/plans/:id/restore                                   core
-POST    /workout/programs                                            core
-POST    /workout/programs/:id/activate                               core
-POST    /workout/programs/:id/plans                                  core
-POST    /workout/sets                                                core
-PUT     /admin/users/:id/features/:feature                           admin
-PUT     /diet/foods/:id                                              diet
-PUT     /diet/meals/planned/:id                                      diet
-PUT     /diet/meals/saved-meal/:id                                   diet
-PUT     /diet/plans/plan/:id                                         diet
-PUT     /media/planned/order                                         media
-PUT     /money/accounts/:id                                          finances
-PUT     /money/accounts/:id/balances                                 finances
-PUT     /money/balances                                              finances
-PUT     /money/contribution-types/:id                                finances
-PUT     /money/contribution-types/:id/limits/:year                   finances
-PUT     /money/contribution-types/:id/room                           finances
-PUT     /progress/goals/order                                        progress
-PUT     /progress/settings                                           progress
-PUT     /progress/week-notes/:start                                  progress
-PUT     /tracking/profile                                            core
-PUT     /tracking/water/presets/:id                                  diet
-PUT     /workout/exercises/:id                                       core
-PUT     /workout/exercises/:id/cues                                  core
-PUT     /workout/exercises/:id/settings                              core
-PUT     /workout/logs/blocks/:blockId/cardio                         core
-PUT     /workout/logs/blocks/:blockId/mobility                       core
-PUT     /workout/plans/:id/blocks/:blockId/exercises/reorder         core
-PUT     /workout/plans/:id/blocks/reorder                            core
-PUT     /workout/plans/:id/exercises/reorder                         core
+DELETE  /diet/foods/:id                                              diet       diet:write
+DELETE  /diet/meals/meal/logged                                      diet       diet:write
+DELETE  /diet/meals/planned                                          diet       diet.plans:write
+DELETE  /diet/meals/saved-meal/:id                                   diet       diet.plans:write
+DELETE  /diet/restaurants/:id                                        diet       owner
+DELETE  /diet/restaurants/:id/cover                                  diet       owner
+DELETE  /diet/restaurants/:id/dishes/:dishId                         diet       owner
+DELETE  /media/:id                                                   media      media:write
+DELETE  /media/catalog/:id                                           media      owner
+DELETE  /media/comparisons/:id                                       media      media:write
+DELETE  /media/ranking/moves/:id                                     media      media:write
+DELETE  /money/accounts/:id                                          finances   finances:write
+DELETE  /money/accounts/:id/balances/:balance_id                     finances   finances:write
+DELETE  /money/accounts/:id/transactions/:transaction_id             finances   finances:write
+DELETE  /money/contribution-types/:id                                finances   finances:write
+DELETE  /money/contribution-types/:id/limits/:year                   finances   finances:write
+DELETE  /progress/goals/:id                                          progress   owner
+DELETE  /progress/habit-targets/:id                                  progress   owner
+DELETE  /progress/phases/:id                                         progress   owner
+DELETE  /sharing/grocery/invites/:list_id                            core       owner
+DELETE  /sharing/grocery/members/:user_id                            core       owner
+DELETE  /tracking/grocery/items/:id                                  diet       owner
+DELETE  /tracking/water/:id                                          diet       diet:write
+DELETE  /tracking/water/presets/:id                                  diet       diet.plans:write
+DELETE  /workout/exercises/:id                                       core       gym:write
+DELETE  /workout/exercises/remove                                    core       gym:write
+DELETE  /workout/exercises/sets/:id                                  core       gym:write
+DELETE  /workout/logs/blocks/:blockId                                core       gym:write
+DELETE  /workout/logs/blocks/:blockId/exercises/:exerciseId          core       gym:write
+DELETE  /workout/plans/:id                                           core       gym.plans:write
+DELETE  /workout/plans/:id/assign-day                                core       gym.plans:write
+DELETE  /workout/plans/:id/blocks/:blockId                           core       gym.plans:write
+DELETE  /workout/plans/:id/blocks/:blockId/exercises/:exerciseId     core       gym.plans:write
+DELETE  /workout/plans/:id/exercises/remove                          core       gym.plans:write
+DELETE  /workout/sets/:id                                            core       gym:write
+GET     /admin/auth-events                                           admin      owner
+GET     /admin/users                                                 admin      owner
+GET     /auth/me                                                     core       owner
+GET     /diet/foods                                                  diet       owner
+GET     /diet/logs/day/:id                                           diet       diet:read
+GET     /diet/logs/days                                              diet       diet:read
+GET     /diet/logs/goals/today                                       diet       diet:read
+GET     /diet/logs/month                                             diet       diet:read
+GET     /diet/logs/month-planned-summary                             diet       diet:read
+GET     /diet/logs/today                                             diet       diet:read
+GET     /diet/logs/week                                              diet       diet:read
+GET     /diet/meals/food/all                                         diet       diet:read
+GET     /diet/meals/meal/:id                                         diet       diet:read
+GET     /diet/meals/meal/all                                         diet       diet:read
+GET     /diet/meals/saved-meal/:id                                   diet       diet:read
+GET     /diet/meals/saved-meal/all                                   diet       diet:read
+GET     /diet/plans/plan/all                                         diet       diet:read
+GET     /diet/restaurants                                            diet       owner
+GET     /diet/restaurants/:id                                        diet       owner
+GET     /diet/restaurants/:id/cover                                  diet       owner
+GET     /diet/restaurants/site                                       diet       owner
+GET     /media                                                       media      media:read
+GET     /media/:id                                                   media      media:read
+GET     /media/catalog                                               media      media:read
+GET     /media/compare/next                                          media      media:read
+GET     /media/compare/place                                         media      media:read
+GET     /media/comparisons                                           media      media:read
+GET     /media/lookup                                                media      owner
+GET     /media/lookup/details                                        media      owner
+GET     /media/meta                                                  media      media:read
+GET     /media/ranking                                               media      media:read
+GET     /media/stats                                                 media      media:read
+GET     /money/accounts                                              finances   finances:read
+GET     /money/accounts/:id                                          finances   finances:read
+GET     /money/accounts/:id/balances                                 finances   finances:read
+GET     /money/accounts/:id/transactions                             finances   finances:read
+GET     /money/contribution-types                                    finances   finances:read
+GET     /money/contribution-types/:id                                finances   finances:read
+GET     /money/contribution-types/presets                            finances   finances:read
+GET     /money/net-worth/history                                     finances   finances:read
+GET     /progress/changes                                            progress   owner
+GET     /progress/goals                                              progress   owner
+GET     /progress/habit-targets                                      progress   owner
+GET     /progress/phases                                             progress   owner
+GET     /progress/settings                                           progress   owner
+GET     /progress/week-notes                                         progress   owner
+GET     /progress/week-notes/:start                                  progress   owner
+GET     /progress/weeks/:start                                       progress   owner
+GET     /progress/weeks/current                                      progress   owner
+GET     /sharing/grants                                              core       owner
+GET     /sharing/grocery                                             core       owner
+GET     /sharing/people                                              core       owner
+GET     /tracking/grocery/items                                      diet       owner
+GET     /tracking/grocery/suggestions                                diet       owner
+GET     /tracking/missed                                             core       owner
+GET     /tracking/profile                                            core       owner
+GET     /tracking/steps                                              core       tracking:read
+GET     /tracking/water                                              diet       diet:read
+GET     /tracking/water/presets                                      diet       diet:read
+GET     /tracking/weight                                             core       tracking:read
+GET     /workout/exercises/all                                       core       gym:read
+GET     /workout/exercises/progression/:id                           core       gym:read
+GET     /workout/logs/activity                                       core       gym:read
+GET     /workout/logs/month                                          core       gym:read
+GET     /workout/logs/previous                                       core       gym:read
+GET     /workout/logs/timing                                         core       gym:read
+GET     /workout/logs/today                                          core       gym:read
+GET     /workout/plans/:id/sessions                                  core       gym:read
+GET     /workout/plans/all                                           core       gym:read
+GET     /workout/programs                                            core       gym:read
+GET     /workout/schedule                                            core       gym:read
+PATCH   /auth/me                                                     core       owner
+PATCH   /diet/restaurants/:id                                        diet       owner
+PATCH   /diet/restaurants/:id/dishes/:dishId                         diet       owner
+PATCH   /media/:id                                                   media      media:write
+PATCH   /media/catalog/:id                                           media      owner
+PATCH   /media/comparisons/:id                                       media      media:write
+PATCH   /progress/goals/:id                                          progress   owner
+PATCH   /progress/phases/:id                                         progress   owner
+PATCH   /tracking/grocery/items/:id/complete                         diet       owner
+PATCH   /tracking/grocery/items/:id/move-to-bottom                   diet       owner
+PATCH   /workout/logs/blocks/:blockId                                core       gym:write
+PATCH   /workout/logs/switch-plan                                    core       gym:write
+PATCH   /workout/plans/:id                                           core       gym.plans:write
+PATCH   /workout/plans/:id/blocks/:blockId                           core       gym.plans:write
+PATCH   /workout/plans/:id/blocks/:blockId/exercises/:exerciseId     core       gym.plans:write
+PATCH   /workout/programs/:id                                        core       gym.plans:write
+PATCH   /workout/sets/:id                                            core       gym:write
+POST    /admin/users                                                 admin      owner
+POST    /admin/users/:id/disable                                     admin      owner
+POST    /admin/users/:id/enable                                      admin      owner
+POST    /admin/users/:id/setup-link                                  admin      owner
+POST    /auth/login                                                  public     -
+POST    /auth/logout                                                 public     -
+POST    /auth/password                                               core       owner
+POST    /auth/setup                                                  public     -
+POST    /auth/setup/inspect                                          public     -
+POST    /diet/foods                                                  diet       diet:write
+POST    /diet/meals/composite-food/new                               diet       diet.plans:write
+POST    /diet/meals/meal/editlogged                                  diet       diet:write
+POST    /diet/meals/meal/log-planned                                 diet       diet:write
+POST    /diet/meals/meal/logedited                                   diet       diet:write
+POST    /diet/meals/meal/new                                         diet       diet:write
+POST    /diet/meals/planned/copy                                     diet       diet.plans:write
+POST    /diet/meals/planned/copy-day                                 diet       diet.plans:write
+POST    /diet/meals/planned/copy/undo                                diet       diet.plans:write
+POST    /diet/meals/planned/from-saved                               diet       diet.plans:write
+POST    /diet/meals/planned/reorder                                  diet       diet.plans:write
+POST    /diet/meals/planned/skip                                     diet       diet:write
+POST    /diet/meals/quick-log                                        diet       diet:write
+POST    /diet/meals/saved-meal/new                                   diet       diet.plans:write
+POST    /diet/restaurants                                            diet       owner
+POST    /diet/restaurants/:id/dishes                                 diet       owner
+POST    /media                                                       media      media:write
+POST    /media/catalog/:id/save                                      media      media:write
+POST    /media/comparisons                                           media      media:write
+POST    /media/ranking/moves                                         media      media:write
+POST    /money/accounts                                              finances   finances:write
+POST    /money/accounts/:id/transactions                             finances   finances:write
+POST    /money/contribution-types                                    finances   finances:write
+POST    /money/contribution-types/presets                            finances   finances:write
+POST    /progress/actions                                            progress   owner
+POST    /progress/goals                                              progress   owner
+POST    /progress/habit-targets                                      progress   owner
+POST    /progress/phases                                             progress   owner
+POST    /progress/phases/:id/end                                     progress   owner
+POST    /sharing/grocery/invites                                     core       owner
+POST    /sharing/grocery/invites/:list_id/accept                     core       owner
+POST    /sharing/grocery/leave                                       core       owner
+POST    /tracking/grocery/items                                      diet       owner
+POST    /tracking/grocery/items/bulk                                 diet       owner
+POST    /tracking/grocery/items/parse                                diet       owner
+POST    /tracking/steps                                              core       tracking:write
+POST    /tracking/water                                              diet       diet:write
+POST    /tracking/water/presets                                      diet       diet.plans:write
+POST    /tracking/weight                                             core       tracking:write
+POST    /tracking/weight/import                                      core       tracking:write
+POST    /workout/exercises                                           core       gym:write
+POST    /workout/exercises/add                                       core       gym:write
+POST    /workout/exercises/log                                       core       gym:write
+POST    /workout/logs/blocks                                         core       gym:write
+POST    /workout/logs/blocks/:blockId/exercises                      core       gym:write
+POST    /workout/plans/:id/assign-day                                core       gym.plans:write
+POST    /workout/plans/:id/blocks                                    core       gym.plans:write
+POST    /workout/plans/:id/blocks/:blockId/exercises                 core       gym.plans:write
+POST    /workout/plans/:id/exercises/add                             core       gym.plans:write
+POST    /workout/plans/:id/restore                                   core       gym.plans:write
+POST    /workout/programs                                            core       gym.plans:write
+POST    /workout/programs/:id/activate                               core       gym.plans:write
+POST    /workout/programs/:id/plans                                  core       gym.plans:write
+POST    /workout/sets                                                core       gym:write
+PUT     /admin/users/:id/features/:feature                           admin      owner
+PUT     /diet/foods/:id                                              diet       diet:write
+PUT     /diet/meals/planned/:id                                      diet       diet.plans:write
+PUT     /diet/meals/saved-meal/:id                                   diet       diet.plans:write
+PUT     /diet/plans/plan/:id                                         diet       diet.plans:write
+PUT     /diet/restaurants/:id/cover                                  diet       owner
+PUT     /diet/restaurants/want-to-try/order                          diet       owner
+PUT     /media/planned/order                                         media      media:write
+PUT     /money/accounts/:id                                          finances   finances:write
+PUT     /money/accounts/:id/balances                                 finances   finances:write
+PUT     /money/balances                                              finances   finances:write
+PUT     /money/contribution-types/:id                                finances   finances:write
+PUT     /money/contribution-types/:id/limits/:year                   finances   finances:write
+PUT     /money/contribution-types/:id/room                           finances   finances:write
+PUT     /progress/goals/order                                        progress   owner
+PUT     /progress/settings                                           progress   owner
+PUT     /progress/week-notes/:start                                  progress   owner
+PUT     /sharing/grants                                              core       owner
+PUT     /tracking/profile                                            core       owner
+PUT     /tracking/water/presets/:id                                  diet       diet.plans:write
+PUT     /workout/exercises/:id                                       core       gym:write
+PUT     /workout/exercises/:id/cues                                  core       gym:write
+PUT     /workout/exercises/:id/settings                              core       gym:write
+PUT     /workout/logs/blocks/:blockId/cardio                         core       gym:write
+PUT     /workout/logs/blocks/:blockId/mobility                       core       gym:write
+PUT     /workout/plans/:id/blocks/:blockId/exercises/reorder         core       gym.plans:write
+PUT     /workout/plans/:id/blocks/reorder                            core       gym.plans:write
+PUT     /workout/plans/:id/exercises/reorder                         core       gym.plans:write
+PUT     /workout/plans/:id/schedule                                  core       gym.plans:write

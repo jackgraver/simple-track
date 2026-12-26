@@ -39,13 +39,13 @@ func EpochDay() time.Time {
 	return time.Date(e.Year(), e.Month(), e.Day(), 0, 0, 0, 0, time.Local)
 }
 
-// Reset truncates every table except schema_migrations (restarting ID sequences) and reseeds,
-// in one transaction.
+// Reset truncates every table except those migrations fill (schema_migrations, sharing_nodes),
+// restarting ID sequences, and reseeds, in one transaction.
 func Reset(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		var tables []string
 		if err := tx.Raw(`SELECT quote_ident(tablename) FROM pg_tables
-			WHERE schemaname = 'public' AND tablename <> 'schema_migrations' ORDER BY tablename`).
+			WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', 'sharing_nodes') ORDER BY tablename`).
 			Scan(&tables).Error; err != nil {
 			return err
 		}

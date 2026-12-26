@@ -19,6 +19,7 @@ import (
 	authm "be-simpletracker/internal/core/auth/models"
 	dietm "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/grocery"
+	"be-simpletracker/internal/core/diet/restaurants"
 	"be-simpletracker/internal/core/diet/water"
 	mediam "be-simpletracker/internal/core/media"
 	"be-simpletracker/internal/core/media/mediatype"
@@ -29,7 +30,10 @@ import (
 	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/env"
+	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/sharing"
 
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -105,7 +109,8 @@ func seed(tx *gorm.DB, owner uint) error {
 	gym := func(tx *gorm.DB) error { return seedGym(tx, owner) }
 	diet := func(tx *gorm.DB) error { return seedDiet(tx, owner) }
 	prog := func(tx *gorm.DB) error { return seedProgress(tx, owner) }
-	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money, prog} {
+	share := func(tx *gorm.DB) error { return seedSharing(tx, owner) }
+	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money, prog, share} {
 		if err := f(tx); err != nil {
 			return err
 		}
@@ -479,6 +484,9 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 	if err := tx.Create(&profile.UserProfile{Owner: own, HeightIn: 70, Age: 30, Sex: "male", ActivityLevel: "moderately_active"}).Error; err != nil {
 		return err
 	}
+	if err := seedRestaurants(tx, own); err != nil {
+		return err
+	}
 	done := today().Add(-time.Hour)
 	for _, it := range []grocery.GroceryItem{{Owner: own, Name: "Eggs"}, {Owner: own, Name: "Greek yogurt"}, {Owner: own, Name: "Bananas", CompletedAt: &done}} {
 		if err := tx.Create(&it).Error; err != nil {
@@ -555,8 +563,16 @@ func seedMedia(tx *gorm.DB, owner uint) error {
 		{mediam.MediaItem{Type: mediatype.Movie, Title: "Dune: Part Two", CoverURL: cover("9780441172719"), Author: "Denis Villeneuve", ReleaseYear: year(2024), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned, Priority: rank(2)}},
 		{mediam.MediaItem{Type: mediatype.Book, Title: "The Left Hand of Darkness", CoverURL: cover("9780441478125"), Author: "Ursula K. Le Guin", ReleaseYear: year(1969), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned, Priority: rank(3)}},
 		{mediam.MediaItem{Type: mediatype.Game, Title: "Outer Wilds", CoverURL: cover("9780553418026"), Author: "Mobius Digital", ReleaseYear: year(2019), Genres: "Adventure"}, mediam.UserMedia{Status: mediam.MediaStatusPlanned, Priority: rank(4)}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "Heat", Author: "Michael Mann", ReleaseYear: year(1995), Genres: "Crime"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(4.5)}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "Arrival", Author: "Denis Villeneuve", ReleaseYear: year(2016), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(4)}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "Mad Max: Fury Road", Author: "George Miller", ReleaseYear: year(2015), Genres: "Action"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(4.5)}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "The Thing", Author: "John Carpenter", ReleaseYear: year(1982), Genres: "Horror"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted, Rating: rating(3.5)}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "Parasite", Author: "Bong Joon-ho", ReleaseYear: year(2019), Genres: "Thriller"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "No Country for Old Men", Author: "Joel Coen, Ethan Coen", ReleaseYear: year(2007), Genres: "Crime"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted}},
+		{mediam.MediaItem{Type: mediatype.Movie, Title: "Everything Everywhere All at Once", Author: "Daniels", ReleaseYear: year(2022), Genres: "Sci-Fi"}, mediam.UserMedia{Status: mediam.MediaStatusCompleted}},
 		{mediam.MediaItem{Type: mediatype.Album, Title: "In Rainbows", CoverURL: cover("0000000000"), Author: "Radiohead", ReleaseYear: year(2007), Genres: "Rock"}, mediam.UserMedia{Status: mediam.MediaStatusDropped}},
 	}
+	saved := map[string]uint{}
 	for _, r := range rows {
 		r.item.CreatedBy = owner
 		if err := tx.Omit(clause.Associations).Create(&r.item).Error; err != nil {
@@ -566,8 +582,21 @@ func seedMedia(tx *gorm.DB, owner uint) error {
 		if err := tx.Omit(clause.Associations).Create(&r.save).Error; err != nil {
 			return err
 		}
+		saved[r.item.Title] = r.save.ID
 	}
-	return nil
+	// A ranked run of movies, Everything Everywhere put under Parasite by hand; Heat stays unranked, to place.
+	ranked := []string{"Blade Runner 2049", "Parasite", "Arrival", "No Country for Old Men", "Mad Max: Fury Road", "The Thing"}
+	for k := range len(ranked) - 1 {
+		for _, below := range ranked[k+1 : min(k+3, len(ranked))] {
+			c := mediam.MediaComparison{Owner: database.Owner{UserID: owner}, LeftID: saved[ranked[k]], RightID: saved[below], Outcome: mediam.OutcomeLeft}
+			if err := tx.Omit(clause.Associations).Create(&c).Error; err != nil {
+				return err
+			}
+		}
+	}
+	parasite := saved["Parasite"]
+	move := mediam.MediaRankMove{Owner: database.Owner{UserID: owner}, MovedID: saved["Everything Everywhere All at Once"], AboveID: &parasite}
+	return tx.Omit(clause.Associations).Create(&move).Error
 }
 
 func seedMoney(tx *gorm.DB, owner uint) error {
@@ -604,4 +633,93 @@ func seedMoney(tx *gorm.DB, owner uint) error {
 	}
 	openYear, openRoom := today().Year(), 14000.0
 	return tx.Create(&moneym.ContributionRoom{Owner: own, ContributionTypeID: tfsa.ID, OpeningRoomYear: &openYear, OpeningRoom: &openRoom}).Error
+}
+
+func seedRestaurants(tx *gorm.DB, own database.Owner) error {
+	rating := func(v float64) *float64 { return &v }
+	price := rating
+	priority := func(v int) *int { return &v }
+	places := []struct {
+		r      restaurants.Restaurant
+		dishes []restaurants.Dish
+	}{
+		{r: restaurants.Restaurant{Name: "Sushi Taro", Cuisine: "Japanese", Location: "Downtown", Status: restaurants.StatusTried},
+			dishes: []restaurants.Dish{{Name: "Salmon nigiri", Rating: rating(5), Price: price(9.5)}, {Name: "Spicy tuna roll", Rating: rating(4.5), Price: price(14)}, {Name: "Miso soup", Rating: rating(2.5)}}},
+		{r: restaurants.Restaurant{Name: "Nonna's Kitchen", Cuisine: "Italian", Location: "Little Italy", Status: restaurants.StatusTried, Notes: "Book ahead on weekends"},
+			dishes: []restaurants.Dish{{Name: "Cacio e pepe", Rating: rating(4), Price: price(24)}, {Name: "Tiramisu", Rating: rating(3.5), Notes: "A bit too sweet"}}},
+		{r: restaurants.Restaurant{Name: "Taqueria El Sol", Cuisine: "Mexican", Location: "Mission", Status: restaurants.StatusWantToTry, Priority: priority(1)}},
+		{r: restaurants.Restaurant{Name: "Pho Saigon", Cuisine: "Vietnamese", Status: restaurants.StatusWantToTry, Priority: priority(2)}},
+	}
+	for _, p := range places {
+		r := p.r
+		r.Owner = own
+		if err := tx.Omit(clause.Associations).Create(&r).Error; err != nil {
+			return err
+		}
+		for _, d := range p.dishes {
+			d.Owner, d.RestaurantID = own, r.ID
+			if err := tx.Omit(clause.Associations).Create(&d).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// seedSharing adds two more accounts (password = username) to share with: alice shares a grocery
+// list with the dev login, and sam is invited to it. sam has Finances off (the default) and Media
+// off, so grants on those show as waiting for it, both ways.
+func seedSharing(tx *gorm.DB, owner uint) error {
+	person := func(name, color string, overrides features.Overrides) (uint, error) {
+		hash, err := bcrypt.GenerateFromPassword([]byte(name), bcrypt.MinCost)
+		if err != nil {
+			return 0, err
+		}
+		u := authm.User{Username: name, Password: string(hash), Email: name + "@localhost", ProfileColor: color,
+			TokenVersion: authm.InitialTokenVersion, FeatureOverrides: overrides}
+		err = tx.Where(authm.User{Username: name}).FirstOrCreate(&u).Error
+		return u.ID, err
+	}
+	alice, err := person("alice", "#f472b6", features.Overrides{})
+	if err != nil {
+		return err
+	}
+	sam, err := person("sam", "#34d399", features.Overrides{features.Media: false})
+	if err != nil {
+		return err
+	}
+
+	now := clock.Now()
+	grants := []sharing.Grant{
+		{OwnerID: owner, GranteeID: alice, Node: sharing.Diet, Access: sharing.Write},
+		{OwnerID: owner, GranteeID: alice, Node: sharing.DietPlans, Access: sharing.Read},
+		{OwnerID: owner, GranteeID: alice, Node: sharing.Gym, Access: sharing.Read},
+		{OwnerID: owner, GranteeID: sam, Node: sharing.Tracking, Access: sharing.Read},
+		{OwnerID: owner, GranteeID: sam, Node: sharing.Finances, Access: sharing.Read},
+		{OwnerID: alice, GranteeID: owner, Node: sharing.Diet, Access: sharing.Read},
+		{OwnerID: alice, GranteeID: owner, Node: sharing.Gym, Access: sharing.Write},
+		{OwnerID: sam, GranteeID: owner, Node: sharing.Media, Access: sharing.Read},
+	}
+	for i := range grants {
+		grants[i].CreatedAt, grants[i].UpdatedAt = now, now
+	}
+	if err := tx.Create(&grants).Error; err != nil {
+		return err
+	}
+
+	var list struct{ ID uint }
+	if err := tx.Raw(`INSERT INTO grocery_lists (created_by, created_at) VALUES (?, ?) RETURNING id`, owner, now).Scan(&list).Error; err != nil {
+		return err
+	}
+	if err := tx.Exec(`INSERT INTO grocery_list_members (list_id, user_id, status, invited_by, created_at, accepted_at) VALUES
+		(?, ?, 'accepted', NULL, ?, ?), (?, ?, 'accepted', ?, ?, ?), (?, ?, 'pending', ?, ?, NULL)`,
+		list.ID, owner, now, now, list.ID, alice, owner, now, now, list.ID, sam, alice, now).Error; err != nil {
+		return err
+	}
+	for _, name := range []string{"Oat milk", "Spinach"} {
+		if err := tx.Create(&grocery.GroceryItem{Owner: database.Owner{UserID: alice}, Name: name}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -19,7 +19,8 @@ test.describe('mobile nav drawer: swipe to open', { tag: ['@nav'] }, () => {
     await expect(drawer(page)).toBeVisible();
     await expect(drawer(page).getByRole('navigation', { name: 'Main' })).toBeVisible();
 
-    await touchSwipe(page, { x: 250, y: height / 2 }, { x: 40, y: height / 2 });
+    // Far enough to close by distance: on a busy machine the swipe is too slow to count as a flick.
+    await touchSwipe(page, { x: 280, y: height / 2 }, { x: 10, y: height / 2 });
     await expect(drawer(page)).toBeHidden();
   });
 

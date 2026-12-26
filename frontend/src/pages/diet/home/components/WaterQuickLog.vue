@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from "vue";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { useRouter } from "vue-router";
 import { List as ListIcon, Pencil, Plus } from "lucide-vue-next";
 import { newClientId } from "~/api/ids";
@@ -44,57 +46,65 @@ function openEntries() {
         componentProps: { dateStr: props.dateStr, dayLabel: props.dayLabel },
     });
 }
+const access = useShareAccess();
+const canLog = computed(() => access.can("diet"));
+const canPlan = computed(() => access.can("diet.plans"));
+const otherLabel = computed(() => ((presets.value ?? []).length ? "Other amount" : "Log water"));
 </script>
 
 <template>
     <div v-if="compact" class="flex flex-wrap items-center gap-1">
-        <template v-if="isPending">
-            <Skeleton v-for="n in showSkeleton ? 2 : 0" :key="n" shape="block" width="3rem" height="2rem" />
-        </template>
-        <template v-else-if="!isError && (presets ?? []).length">
-            <Button
-                v-for="p in (presets ?? []).slice(0, 2)"
-                :key="p.ID"
-                variant="secondary"
-                size="sm"
-                :aria-label="`Log ${p.name}, ${vol(p.amount_oz)} of water`"
-                @click="logPreset(p)"
-            >
-                +{{ formatVolumeFromOz(p.amount_oz).value }}
+        <template v-if="canLog">
+            <template v-if="isPending">
+                <Skeleton v-for="n in showSkeleton ? 2 : 0" :key="n" shape="block" width="3rem" height="2rem" />
+            </template>
+            <template v-else-if="!isError && (presets ?? []).length">
+                <Button
+                    v-for="p in (presets ?? []).slice(0, 2)"
+                    :key="p.ID"
+                    variant="secondary"
+                    size="sm"
+                    :aria-label="`Log ${p.name}, ${vol(p.amount_oz)} of water`"
+                    @click="logPreset(p)"
+                >
+                    +{{ formatVolumeFromOz(p.amount_oz).value }}
+                </Button>
+            </template>
+            <Button v-else-if="!isError && canPlan" variant="ghost" size="sm" @click="router.push({ name: 'diet-water-presets' })">
+                Add drink sizes
             </Button>
+            <IconButton size="sm" :label="otherLabel" @click="openCustom"><Pencil /></IconButton>
         </template>
-        <Button v-else-if="!isError" variant="ghost" size="sm" @click="router.push({ name: 'diet-water-presets' })">
-            Add drink sizes
-        </Button>
-        <IconButton size="sm" :label="(presets ?? []).length ? 'Other amount' : 'Log water'" @click="openCustom"><Pencil /></IconButton>
         <IconButton size="sm" :label="`Water entries for ${dayLabel}`" @click="openEntries"><ListIcon /></IconButton>
     </div>
     <div v-else class="flex flex-wrap items-center gap-2">
-        <template v-if="isPending">
-            <Skeleton v-for="n in showSkeleton ? 3 : 0" :key="n" shape="block" width="5rem" height="2.75rem" />
-        </template>
-        <template v-else-if="!isError && (presets ?? []).length">
-            <Button
-                v-for="p in presets"
-                :key="p.ID"
-                variant="secondary"
-                size="sm"
-                :aria-label="`Log ${p.name}, ${vol(p.amount_oz)} of water`"
-                @click="logPreset(p)"
-            >
-                <template #icon-left><Plus class="size-4" /></template>
-                {{ vol(p.amount_oz) }}
-            </Button>
-            <Button variant="ghost" size="sm" @click="openCustom">Other</Button>
-        </template>
-        <template v-else>
-            <Button variant="secondary" size="sm" @click="openCustom">
-                <template #icon-left><Plus class="size-4" /></template>
-                Log water
-            </Button>
-            <Button v-if="!isError" variant="ghost" size="sm" @click="router.push({ name: 'diet-water-presets' })">
-                Add drink sizes
-            </Button>
+        <template v-if="canLog">
+            <template v-if="isPending">
+                <Skeleton v-for="n in showSkeleton ? 3 : 0" :key="n" shape="block" width="5rem" height="2.75rem" />
+            </template>
+            <template v-else-if="!isError && (presets ?? []).length">
+                <Button
+                    v-for="p in presets"
+                    :key="p.ID"
+                    variant="secondary"
+                    size="sm"
+                    :aria-label="`Log ${p.name}, ${vol(p.amount_oz)} of water`"
+                    @click="logPreset(p)"
+                >
+                    <template #icon-left><Plus class="size-4" /></template>
+                    {{ vol(p.amount_oz) }}
+                </Button>
+                <Button variant="ghost" size="sm" @click="openCustom">Other</Button>
+            </template>
+            <template v-else>
+                <Button variant="secondary" size="sm" @click="openCustom">
+                    <template #icon-left><Plus class="size-4" /></template>
+                    Log water
+                </Button>
+                <Button v-if="!isError && canPlan" variant="ghost" size="sm" @click="router.push({ name: 'diet-water-presets' })">
+                    Add drink sizes
+                </Button>
+            </template>
         </template>
         <IconButton class="ml-auto" size="sm" :label="`Water entries for ${dayLabel}`" @click="openEntries">
             <ListIcon />

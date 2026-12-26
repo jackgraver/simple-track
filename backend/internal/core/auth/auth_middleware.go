@@ -30,7 +30,8 @@ func AuthMiddleware(db *gorm.DB) gin.HandlerFunc {
 }
 
 // Gate validates the JWT in the httpOnly auth_token cookie, puts the signed-in user on the
-// request context (UserID / MustUser) and refuses the route when feature is off for them.
+// request context (UserID / MustUser) and refuses the route when feature is off for them. A
+// request about someone else's data (X-Owner) goes on only to a route with Need.
 // module.Mount puts it in front of each module's group.
 //
 // Every request loads the user row by primary key, so a disabled user, a bumped
@@ -63,7 +64,7 @@ func Gate(db *gorm.DB, feature features.Key) gin.HandlerFunc {
 				rejectSession(c, err)
 				return
 			}
-			if !admit(c, user, feature) {
+			if !admit(c, user, feature) || !requestOwner(c, lookup) {
 				return
 			}
 			// Every `dev api` call takes this path, so debug, not warn. The backend refuses
@@ -91,7 +92,7 @@ func Gate(db *gorm.DB, feature features.Key) gin.HandlerFunc {
 			return
 		}
 
-		if !admit(c, user, feature) {
+		if !admit(c, user, feature) || !requestOwner(c, lookup) {
 			return
 		}
 		c.Next()
@@ -188,8 +189,6 @@ func setRequestUser(c *gin.Context, user models.User) bool {
 		Features: user.Features(),
 	}))
 	logx.EventFrom(c).SetUser(user.ID, user.Username, user.IsAdmin)
-	// Kept for handlers that still read the gin key; new code uses UserID(ctx).
-	c.Set("username", user.Username)
 	return true
 }
 

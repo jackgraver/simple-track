@@ -1,9 +1,11 @@
 package workoutrepo
 
 import (
+	"context"
+
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
-	"context"
 
 	"be-simpletracker/internal/core/workout/models"
 
@@ -121,7 +123,7 @@ func CreatePlanBlock(ctx context.Context, planID uint, in NewPlanBlock) (models.
 			return err
 		}
 		if len(existing) >= MaxBlocks {
-			return Invalid("a plan can have at most %d blocks", MaxBlocks)
+			return apierr.Invalidf("a plan can have at most %d blocks", MaxBlocks)
 		}
 		pos := len(existing)
 		if in.Position != nil && *in.Position >= 0 && *in.Position < pos {
@@ -168,7 +170,7 @@ func insertPlanExercise(ctx context.Context, tx *gorm.DB, planID, blockID, exerc
 		return err
 	}
 	if n > 0 {
-		return Invalid("exercise already in plan")
+		return apierr.Invalidf("exercise already in plan")
 	}
 	return tx.Omit(clause.Associations).Create(&models.WorkoutPlanExercise{
 		WorkoutPlanID: planID,
@@ -189,7 +191,7 @@ func frequencyOr(byExercise map[uint]models.Frequency, exerciseID uint) models.F
 func UpdatePlanExerciseFrequency(ctx context.Context, planID, blockID, exerciseID uint, f models.Frequency) error {
 	return database.Affected(database.From(ctx).Model(&models.WorkoutPlanExercise{}).Scopes(database.Owned(ctx)).
 		Where("workout_plan_id = ? AND block_id = ? AND exercise_id = ?", planID, blockID, exerciseID).
-		Updates(map[string]any{"every_n": f.EveryN, "every_offset": f.EveryOffset}))
+		Updates(map[string]any{"every_n": f.EveryN, "every_offset": f.EveryOffset, "every_unit": f.EveryUnit}))
 }
 
 // FindPlanBlock returns one block of the caller's plan.
@@ -308,7 +310,7 @@ func ReorderPlanBlocks(ctx context.Context, planID uint, ids []uint) error {
 			return err
 		}
 		if !samePermutation(existing, ids, func(b models.WorkoutPlanBlock) uint { return b.ID }) {
-			return Invalid("block_ids must list every block of the plan once")
+			return apierr.Invalidf("block_ids must list every block of the plan once")
 		}
 		for i, id := range ids {
 			if err := tx.Model(&models.WorkoutPlanBlock{}).Scopes(database.Owned(ctx)).
@@ -343,7 +345,7 @@ func requireLiftsBlock(ctx context.Context, tx *gorm.DB, planID, blockID uint) e
 		return err
 	}
 	if block.Type != models.BlockTypeLifts {
-		return Invalid("exercises go in a lifts block")
+		return apierr.Invalidf("exercises go in a lifts block")
 	}
 	return nil
 }
@@ -403,7 +405,7 @@ func ReorderPlanBlockExercises(ctx context.Context, planID, blockID uint, ids []
 			return err
 		}
 		if !samePermutation(rows, ids, func(r models.WorkoutPlanExercise) uint { return r.ExerciseID }) {
-			return Invalid("exercise_ids must list every exercise of the block once")
+			return apierr.Invalidf("exercise_ids must list every exercise of the block once")
 		}
 		for i, eid := range ids {
 			if err := tx.Model(&models.WorkoutPlanExercise{}).Scopes(database.Owned(ctx)).
@@ -458,7 +460,7 @@ func firstOrNewLiftsBlock(ctx context.Context, tx *gorm.DB, planID uint) (uint, 
 	}
 	if blockID == 0 {
 		if len(blocks) >= MaxBlocks {
-			return 0, Invalid("a plan can have at most %d blocks", MaxBlocks)
+			return 0, apierr.Invalidf("a plan can have at most %d blocks", MaxBlocks)
 		}
 		block := models.WorkoutPlanBlock{WorkoutPlanID: planID, Position: len(blocks), Type: models.BlockTypeLifts}
 		if err := tx.Omit(clause.Associations).Create(&block).Error; err != nil {

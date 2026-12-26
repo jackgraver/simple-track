@@ -8,7 +8,7 @@
 # comes back once its stack stops (see _dev_slot), so numbers stay small instead of climbing
 # with every new worktree. Leases live in $DEV_STATE/leases ("<slot> <epoch> <path>" per line).
 
-DEV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export DEV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export DEV_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/simple-track-dev"
 mkdir -p "$DEV_STATE" "${XDG_CONFIG_HOME:-$HOME/.config}/process-compose"  # latter silences a process-compose debug warning
 
@@ -34,18 +34,7 @@ _dev_slot() {
     flock 9
     local file="$DEV_STATE/leases" tmp slot ts path n now own=""
     now="$(date +%s)"
-    if [[ ! -f "$file" ]]; then
-      # First run after the move from sticky "slots" to leases: keep what is already assigned.
-      if [[ -f "$DEV_STATE/slots" ]]; then
-        while read -r slot path; do
-          [[ -n "${path:-}" ]] || continue
-          echo "$slot $now $path"
-          echo "$path" > "$DEV_STATE/slot-owner-$slot"
-        done < "$DEV_STATE/slots" > "$file"
-      else
-        : > "$file"
-      fi
-    fi
+    [[ -f "$file" ]] || : > "$file"
     # Drop leases whose worktree is gone, or whose stack is stopped and past the grace period.
     tmp="$(mktemp)"
     while read -r slot ts path; do
@@ -73,13 +62,6 @@ _dev_slot() {
       echo "$slot $now $root"; } > "$tmp.new"
     mv "$tmp.new" "$file"
     rm -f "$tmp"
-    # A slot last used by another worktree may still have that one's database; drop it so
-    # this worktree starts empty and applies migrations cleanly. The same worktree getting
-    # its slot back keeps its data.
-    if [[ "$(cat "$DEV_STATE/slot-owner-$slot" 2>/dev/null)" != "$root" ]]; then
-      "$DEV_ROOT/dev/purge-slot" "$slot" >&2
-      echo "$root" > "$DEV_STATE/slot-owner-$slot"
-    fi
     echo "$slot"
   ) 9> "$DEV_STATE/slots.lock"
 }
@@ -90,23 +72,27 @@ _off=$((DEV_SLOT * 100))
 export DEV_FRONTEND_PORT=$((3000 + _off))
 export DEV_BACKEND_PORT=$((8080 + _off))
 export DEV_PGWEB_PORT=$((8081 + _off))
-export DEV_PG_PORT=$((5432 + _off))
 export DEV_FRONTEND_URL="http://localhost:$DEV_FRONTEND_PORT"
 export DEV_BACKEND_URL="http://127.0.0.1:$DEV_BACKEND_PORT"
 # Shared by every slot: `dev phone` serves whichever checkout last ran it on this fixed port.
 export DEV_PHONE_PORT="${DEV_PHONE_PORT:-2999}"
 
-# Separate docker compose project => separate postgres container + volume.
+# One Postgres serves every checkout (dev/postgres), each with its own database, so neither the
+# port nor the data depends on the slot. Not 5432+N*100: checkouts from before this used those.
+export DEV_PG_PORT=5430
 if [[ "$DEV_SLOT" == 0 ]]; then
-  export COMPOSE_PROJECT_NAME="simple-track"
+  export DEV_DB_NAME="simpletracker_dev"
 else
-  export COMPOSE_PROJECT_NAME="simple-track-wt$DEV_SLOT"
+  # Folder name for people, path hash for uniqueness.
+  _name="$(basename "$DEV_ROOT" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9\n' _ | cut -c1-40)"
+  export DEV_DB_NAME="dev_${_name}_$(printf %s "$DEV_ROOT" | sha1sum | cut -c1-6)"
+  unset _name
 fi
 
 # process-compose control API: per-slot unix socket (its TCP default is 8080).
 export PC_SOCKET_PATH="${XDG_RUNTIME_DIR:-/tmp}/simple-track-dev-$DEV_SLOT.sock"
 export PC_LOG_FILE="$DEV_STATE/process-compose-$DEV_SLOT.log"
-# Don't let process-compose inject the root .env (docker compose vars) into processes.
+# Don't let process-compose inject the root .env into processes.
 export PC_DISABLE_DOTENV=1
 
 # Backend (env vars take precedence over backend/.env).
@@ -114,8 +100,11 @@ export LISTEN_ADDR="0.0.0.0:$DEV_BACKEND_PORT"
 # Two roles, as in production (docs/ARCHITECTURE.md, "Database roles"): the server connects as
 # simpletrack_app (DML only, so RLS applies); migrate, devseed, devuser, tests and pgweb use the
 # owner. `migrate up` gives simpletrack_app this password. Local-only, like postgres/postgres.
-export DATABASE_URL="postgresql://simpletrack_app:simpletrack_app@localhost:$DEV_PG_PORT/simpletracker_dev?sslmode=disable"
-export DATABASE_OWNER_URL="postgresql://postgres:postgres@localhost:$DEV_PG_PORT/simpletracker_dev?sslmode=disable"
+export DATABASE_URL="postgresql://simpletrack_app:simpletrack_app@localhost:$DEV_PG_PORT/$DEV_DB_NAME?sslmode=disable"
+export DATABASE_OWNER_URL="postgresql://postgres:postgres@localhost:$DEV_PG_PORT/$DEV_DB_NAME?sslmode=disable"
+# Backend tests create throwaway databases from here. The same database for every checkout, because
+# pgtest guards its shared templates with advisory locks, which only work within one database.
+export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgresql://postgres:postgres@localhost:$DEV_PG_PORT/postgres?sslmode=disable}"
 # Also allow this machine's LAN addresses (phone testing via http://<lan-ip>:<port>).
 # Override with DEV_LAN_HOST="ip1 ip2" (space separated); default is every private IPv4.
 # The phone proxy's origins (http://<host>.local:$DEV_PHONE_PORT and the LAN IPs) are allowed too.

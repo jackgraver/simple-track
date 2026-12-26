@@ -107,6 +107,11 @@ export const navGroups: NavGroup[] = [
                 to: "diet-water-presets",
             },
             {
+                label: "Restaurants",
+                to: "diet-restaurants",
+                alsoActiveOn: ["diet-restaurant"],
+            },
+            {
                 label: "Grocery",
                 description: "Grocery List",
                 to: "grocery",
@@ -138,7 +143,7 @@ export const navGroups: NavGroup[] = [
             {
                 label: "Library",
                 to: "media",
-                alsoActiveOn: ["media-new", "media-detail"],
+                alsoActiveOn: ["media-detail"],
             },
         ],
     },

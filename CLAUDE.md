@@ -14,18 +14,19 @@ pgweb; Go comes from the system). mise may not be activated in the shell, so cal
 `mise exec -- <cmd>`. If mise refuses the config in a new worktree, run `mise trust`.
 
 Every checkout gets a **slot**: the main checkout is slot 0 (default ports), and each git worktree gets
-slot N with every port shifted by N*100, its own docker compose project (separate Postgres
-container + volume) and its own process-compose socket. Several worktrees can run stacks at
-the same time. Slots are leased: a worktree gets the lowest free N and the number is released when
-its stack stops, so they stay small and fall back to 1 once everything is down. A worktree that gets a
-different slot than last time starts with an empty, re-seeded DB. **Never hardcode ports; ask `./bin/dev env`.**
+slot N with its app ports shifted by N*100 and its own process-compose socket. Several worktrees can
+run stacks at the same time. Slots are leased: a worktree gets the lowest free N and the number is released when
+its stack stops, so they stay small and fall back to 1 once everything is down. **Never hardcode ports; ask `./bin/dev env`.**
+
+All checkouts share one Postgres (container and volume `simple-track-dev-pg`, port 5430,
+postgres/postgres; the backend logs in as `simpletrack_app`), each with its own database named from its
+path, so a worktree keeps its data whatever slot it gets. The main checkout's is `simpletracker_dev`.
 
 | | slot 0 | slot N |
 |---|---|---|
 | frontend (vite, proxies `/api` -> backend) | 3000 | 3000+N*100 |
 | backend (`/health`) | 8080 | 8080+N*100 |
 | pgweb | 8081 | 8081+N*100 |
-| postgres (`simpletracker_dev`, postgres/postgres; the backend logs in as `simpletrack_app`) | 5432 | 5432+N*100 |
 
 ### Verifying changes as an agent
 
@@ -100,10 +101,10 @@ j-cicd pipeline.
   Env vars exported by `dev/env.sh` take precedence over it.
 - `cmd/devuser` creates or resets the dev login and refuses to run in production.
 - `dev db:reset` and `dev db:drop-worktree` are destructive to dev data.
-- A slot handed to a different worktree than its last user has its leftover containers, volumes and
-  network purged automatically (`dev/purge-slot`). `dev db:gc [--dry-run]` removes slots whose last
-  worktree is gone. Stopping a stack runs `docker compose down` (keeps the volume, frees the network's
-  subnet: Docker only has ~29, and running out gives "all predefined address pools have been fully subnetted").
+- The shared Postgres (`dev/postgres`) is started by the first `dev start` and keeps running when stacks
+  stop; never stop or remove the container, other checkouts use it. Databases of deleted worktrees are
+  dropped on the next `dev start` in any checkout. `dev db:gc [--dry-run]` does that by hand and also
+  removes what the old per-slot containers (`simple-track-wt<N>`) left behind.
 
 ### Database migrations
 
@@ -126,7 +127,7 @@ server, which refuses to start while any are pending, and into `cmd/migrate`, wh
 
 Prod deployments go through j-cicd (config in `.cicd.yaml`): read `j-cicd guide` before
 previewing, deploying or rolling back; it matches the installed version. Don't build images or
-SSH to the VPS by hand. `docker-compose.vps.yml` is only the compose file j-cicd's VPS agent uses, not
+SSH to the VPS by hand. `deploy/docker-compose.vps.yml` is only the compose file j-cicd's VPS agent uses, not
 a deploy path.
 
 - Changes reach `main` through a PR merged with `j-cicd merge` (it runs the pipeline's checks on the

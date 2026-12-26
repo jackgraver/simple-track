@@ -59,6 +59,8 @@ export class Api {
     clientId?: string;
     /** One side of a unilateral exercise; omitted for a bilateral set. */
     side?: 'left' | 'right';
+    /** The first side's clientId, on both sides of a set number (as the logger stores it). */
+    pairId?: string;
     /** Plates per side on a 45 lb bar, e.g. { 45: 1, 10: 2 }. */
     platesPerSide?: Record<string, number>;
   }) {
@@ -70,6 +72,7 @@ export class Api {
       weight: set.weight,
       weight_setup: '',
       ...(set.side && { side: set.side }),
+      ...(set.pairId && { pair_id: set.pairId }),
       ...(set.platesPerSide && { plate_setup: { base: 45, mode: 'per_side', plates: set.platesPerSide } }),
     });
   }
@@ -110,6 +113,31 @@ export class Api {
 
   deleteGroceryItem(id: number) {
     return this.delete(`/tracking/grocery/items/${id}`);
+  }
+
+  // --- sharing ---
+
+  /** The signed-in user's id. */
+  async myId() {
+    return (await this.get<{ user: { ID: number } }>('/auth/me')).user.ID;
+  }
+
+  groceryMembership() {
+    return this.get<GroceryMembership>('/sharing/grocery');
+  }
+
+  /** Share a part of this user's data ("diet", "gym.plans") with `granteeId`; inherit takes it back. */
+  setGrant(granteeId: number, node: string, access: 'read' | 'write' | 'inherit') {
+    return this.put('/sharing/grants', { grantee_id: granteeId, node, access });
+  }
+
+  /** Invites `userId` to this user's grocery list (starting one); returns the list's id. */
+  async inviteToGrocery(userId: number) {
+    return (await this.post<GroceryMembership>('/sharing/grocery/invites', { user_id: userId })).list!.id;
+  }
+
+  acceptGroceryInvite(listId: number) {
+    return this.post<GroceryMembership>(`/sharing/grocery/invites/${listId}/accept`);
   }
 
   // --- tracking ---
@@ -282,4 +310,9 @@ export interface DietDayResponse {
   totalProtein: number;
   totalCarbs: number;
   totalFat: number;
+}
+
+export interface GroceryMembership {
+  list: { id: number; members: { user_id: number; username: string; status: 'pending' | 'accepted' }[] } | null;
+  invites: { id: number }[];
 }

@@ -4,9 +4,14 @@ import { effectScope, type EffectScope } from "vue";
 
 import { createQueryClient } from "~/api/queryClient";
 import { trackingKeys } from "./keys";
-import type { GroceryItem } from "./types";
+import type { GroceryItem, WaterLog } from "./types";
 
-const api = vi.hoisted(() => ({ createGroceryItem: vi.fn(), completeGroceryItem: vi.fn() }));
+const api = vi.hoisted(() => ({
+    createGroceryItem: vi.fn(),
+    completeGroceryItem: vi.fn(),
+    saveWater: vi.fn(),
+    deleteWater: vi.fn(),
+}));
 vi.mock("~/api/tracking/endpoints", () => api);
 vi.mock("~/composables/toast/useToast", () => ({ toast: { push: vi.fn() } }));
 const qcRef = vi.hoisted(() => ({ qc: null as unknown }));
@@ -15,7 +20,7 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
     useQueryClient: () => qcRef.qc,
 }));
 
-import { useCompleteGroceryItem, useCreateGroceryItem } from "./mutations";
+import { useCompleteGroceryItem, useCreateGroceryItem, useDeleteWater, useSaveWater } from "./mutations";
 
 const row = (ID: number, name: string, client_id?: string): GroceryItem => ({ ID, name, completed_at: null, client_id });
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -48,6 +53,18 @@ describe("useCreateGroceryItem", () => {
         await flush();
         const list = qc.getQueryData<GroceryItem[]>(trackingKeys.groceryItems)!;
         expect(list.filter((r) => r.client_id === "c1")).toEqual([row(7, "rice", "c1")]);
+    });
+
+    it("swaps in the server row by id when the listed row has no client_id", async () => {
+        let resolve!: (r: GroceryItem) => void;
+        api.createGroceryItem.mockReturnValue(new Promise((r) => (resolve = r)));
+        const m = scope.run(() => useCreateGroceryItem())!;
+        m.mutate({ client_id: "c1", name: "eggs" });
+        await flush();
+        qc.setQueryData(trackingKeys.groceryItems, [row(1, "milk"), row(2, "eggs")]);
+        resolve(row(2, "eggs", "c1"));
+        await flush();
+        expect(qc.getQueryData(trackingKeys.groceryItems)).toEqual([row(1, "milk"), row(2, "eggs", "c1")]);
     });
 
     it("rolls back on failure", async () => {
@@ -113,5 +130,48 @@ describe("useCompleteGroceryItem", () => {
         complete.mutate({ id: temp.ID, client_id: "c1" });
         await vi.advanceTimersByTimeAsync(20_000);
         expect(qc.getQueryData<GroceryItem[]>(trackingKeys.groceryItems)!.map((r) => r.ID)).toEqual([1, 2]);
+    });
+});
+
+describe("water", () => {
+    const DATE = "2026-11-22";
+    const water = (ID: number, client_id?: string): WaterLog => ({ ID, date: DATE, amount_oz: 16, preset_id: null, client_id });
+    const cached = () => qc.getQueryData<WaterLog[]>(trackingKeys.water(DATE))!;
+    const add = { client_id: "c1", date: DATE, amountOz: 16 };
+    beforeEach(() => {
+        qc.setQueryData(trackingKeys.water(DATE), [water(1), water(2), water(3)]);
+    });
+
+    it("swaps in the server row, keeping the client_id the response lacks", async () => {
+        let resolve!: (r: WaterLog) => void;
+        api.saveWater.mockReturnValue(new Promise((r) => (resolve = r)));
+        scope.run(() => useSaveWater())!.mutate(add);
+        await flush();
+        expect(cached()).toHaveLength(4);
+        expect(cached()[3]).toMatchObject({ client_id: "c1", amount_oz: 16 });
+        resolve(water(42));
+        await flush();
+        expect(cached()).toEqual([water(1), water(2), water(3), water(42, "c1")]);
+    });
+
+    it("a failed add removes only its own row", async () => {
+        api.saveWater.mockRejectedValue(new Error("boom"));
+        scope.run(() => useSaveWater())!.mutate(add);
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(cached().map((r) => r.ID)).toEqual([1, 2, 3]);
+    });
+
+    it("a failed delete puts the entry back in place, keeping an entry added meanwhile", async () => {
+        let reject!: (e: Error) => void;
+        api.deleteWater.mockReturnValue(new Promise((_, r) => (reject = r)));
+        api.saveWater.mockReturnValue(new Promise(() => {}));
+        scope.run(() => useDeleteWater())!.mutate({ id: 2, date: DATE });
+        await flush();
+        expect(cached().map((r) => r.ID)).toEqual([1, 3]);
+        scope.run(() => useSaveWater())!.mutate(add);
+        await flush();
+        reject(new Error("boom"));
+        await flush();
+        expect(cached().map((r) => r.client_id ?? r.ID)).toEqual([1, 2, 3, "c1"]);
     });
 });

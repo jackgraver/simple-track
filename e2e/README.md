@@ -21,7 +21,7 @@ button. 30-50 well-chosen tests beat 300 shallow ones.
 
 cd e2e
 npm ci && npx playwright install chromium     # once (no --with-deps: it needs sudo)
-npm test                                       # full suite, desktop + mobile
+npm test                                       # full suite (desktop, and mobile where layout matters)
 npm run smoke                                  # @smoke only: the after-every-change check
 npx playwright test tests/gym                  # one module ("lane")
 npx playwright test --grep @gym                # same, by tag
@@ -39,18 +39,22 @@ recreates it. Overriding the reporter (`--reporter=dot`) also drops the failure 
 ```
 
 Node comes from mise: prefix with `mise exec --` if `node` is not on PATH. One run per checkout at a
-time (a lock in `.cache/`); different worktrees can run at once. The suite never touches the dev
+time (a lock in `.cache/`). Different worktrees can run at once, up to a machine-wide budget of workers
+(half the cores, 12 on the dev machine, so two default runs); a run beyond that prints `waiting for
+other e2e runs` and starts when there is room. A run claims its configured workers, however few tests
+it has, so `--workers=1` or `2` gets a single spec in sooner. The suite never touches the dev
 stack, so it runs whether or not `dev start` is up.
 
 Timings on the dev machine (24 cores, 6 workers): setup is ~60ms when everything is cached, ~3s for a
-frontend rebuild, ~1.3s for a cold Postgres container + template. Each test costs ~0.5s (reset
-~60ms included). The smoke set takes ~2.5s, and 280 tests take ~28s (~21s with 12 workers).
+frontend rebuild, ~1.3s for a cold Postgres container + template. Each test costs ~1s of
+worker time (reset ~60ms included). The full suite (589 tests, December 2026) takes ~107s, and
+~77s with 12 workers, as in CI; 16 is no faster. The smoke set takes ~14s.
 
 Environment knobs:
 
 | Var | Effect |
 |---|---|
-| `E2E_WORKERS` | Parallel workers (default 6 locally, 2 in CI). |
+| `E2E_WORKERS` | Parallel workers (default 6 locally, so two runs fit in the budget; 12 in CI). Use 12 for a full local run. |
 | `E2E_FRONTEND=dev` | Serve the frontend from a vite dev server instead of the cached production build. Skips the ~3s rebuild after frontend edits, but every page load is slower (unbundled modules): measured ~2.5x slower per test. It rarely pays off; the production build is the default. |
 | `E2E_KEEP=1` | Leave the per-worker databases in place after the run, for poking with psql. |
 | `E2E_REBUILD=1` | Ignore build caches (frontend, Go binaries, template DB). |
@@ -92,6 +96,14 @@ One container (`simple-track-e2e`, its own port and volume, never the dev DB) st
 so a run doesn't pay container boot. Its data lives on tmpfs (RAM) with `fsync`, `synchronous_commit`
 and `full_page_writes` off: Postgres stops forcing writes to disk, which makes cloning, resets and
 every write fast. Safe only because the data is disposable. Never use these settings elsewhere.
+
+Its 300 connections are shared by every run, so two things keep usage bounded:
+
+- **Worker slots** (`infra/slots.ts`): setup takes one advisory lock per worker and queues when the
+  budget is used up. This covers CI (`merge` and `check`) and `dev e2e` alike, and Postgres frees the
+  slots of a run that is killed.
+- **Small pools, no leaked backends** (`infra/backend.ts`): each backend gets at most 10 pooled
+  connections and exits when its Playwright worker does, even on SIGKILL (its stdin closes).
 
 ### Test-only backend surface (`-tags e2e`)
 
@@ -159,7 +171,8 @@ selectors) and 9 (no `waitForTimeout`), plus a module tag on every test.
 `.cicd.yaml` runs `e2e/ci.sh` after the unit tests: the whole suite with `CI=1` (retries 1,
 `--fail-on-flaky-tests`, dot + JSON reporters). Each run appends a line to
 `~/.local/state/simple-track-e2e/ci-history.jsonl`, and a failed run's `test-results/` and
-`playwright-report/` are kept next to it in `runs/` (the pipeline's checkout is thrown away).
+`playwright-report/` are kept next to it in `runs/` (the pipeline's checkout is thrown away; only the
+last 10 failed runs are kept).
 
 The step is **blocking** (`E2E_BLOCKING=1` on it): a failed or flaky suite stops the deploy. It was
 promoted after 20 clean runs. `npm run ci:history` prints the record. If the step goes red without
@@ -196,6 +209,7 @@ test('…', { tag: ['@gym'] }, async ({ page, api, e2e, db }) => {
   // e2e:  e2e.fault({ table, op, times? , code? }), e2e.hold('POST /path', { phase }), e2e.setClock(date)
   // upstream: fake third-party lookup API, e.g. upstream.setAniList([...]), upstream.failAniList(500)
   // db:   pg Client on this worker's DB (narrow use)
+  // users: more accounts, e.g. const bob = await users.create('bob') → { id, username, api, page }
 });
 test.use({ now: new Date('…') });         // a different "now" (null = real time)
 test.use({ allowedErrors: [/…/] });       // tolerate specific browser errors
@@ -204,6 +218,15 @@ test.use({ authenticated: false });       // no auth cookie (login UI tests)
 
 Worked examples of every failure mode: `tests/examples/failure-modes.spec.ts`. Self-tests that prove
 the guards still fail tests: `tests/examples/guards.spec.ts` (`@examples @infra`).
+
+### Several users
+
+The seed has one account, `dev` (an admin), and `page`/`api` act as it. Tests about sharing get more
+from the `users` fixture: `users.create('bob')` makes the account the way an admin does (`POST
+/admin/users`, then its setup link sets the password), and returns its id, an `api` signed in with
+the real session cookie and a `page` in its own browser context. That context gets the same device,
+clock, hermetic routing and console guard as `page`. `api.myId()` gives the dev user's id. Example:
+`tests/grocery/shared-list.spec.ts`.
 
 ## Reading a failure
 
@@ -236,4 +259,26 @@ objects (`pages/` is only for complex screens like gym logging).
 3. `npm run lint` and `npm run flake -- <spec>` before committing.
 
 A new page route needs nothing here: `tests/smoke/routes.spec.ts` fails until it's in its list, and
-then renders it on both projects and at 360px.
+then renders it on desktop and on a phone at 360px.
+
+### Desktop, mobile or both
+
+Tests run on both projects by default. Folders whose tests don't depend on layout (`examples`,
+`finances`, `optimistic`, `scale`, `search`) run on desktop only: `DESKTOP_ONLY` in
+`playwright.config.ts`. A phone-only check for one of those modules goes in a folder that runs on both,
+or take the folder off the list.
+
+Gym and diet specs for pages that work the same on desktop run on mobile only (`MOBILE_ONLY`). For
+gym that is every spec except `home`, `logging` and `plans`, so a new gym spec is phone only unless
+it's added there. Keep a spec on both when its page has separate desktop controls (`useIsDesktop`, e.g.
+the Save button on diet targets): the other project never clicks them.
+
+### Keeping it fast
+
+- Wait for a page's data with `pageSettled(page)`, not `networkidle` (which adds 500ms of silence).
+- Show a query's error state with `failAllAttempts`, which skips the ~3s of retry backoff.
+- Server logic (search ranking, validation, permissions) belongs in Go tests. Keep one browser test
+  that the UI is wired to it.
+- The fixtures turn off the app's idle preloading of other pages' code, and traces leave out the
+  filmstrip and sources. Together
+  that nearly halved the CPU time of a gym + finances + media run.

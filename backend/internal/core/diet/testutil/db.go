@@ -49,7 +49,7 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 	); err != nil {
 		t.Fatal(err)
 	}
-	// The food name uniques of migration 0039: partial indexes gorm tags can't express.
+	// The food name uniques of migration 0056: partial indexes gorm tags can't express.
 	for _, stmt := range []string{
 		"CREATE UNIQUE INDEX uq_foods_global_name ON foods (name) WHERE is_global AND deleted_at IS NULL",
 		"CREATE UNIQUE INDEX uq_foods_private_name ON foods (created_by, name) WHERE NOT is_global AND deleted_at IS NULL",

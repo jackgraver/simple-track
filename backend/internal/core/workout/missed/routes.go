@@ -12,7 +12,7 @@ func Register(group *gin.RouterGroup) {
 	group.GET("", func(c *gin.Context) {
 		date, missingWeight, missingSteps, err := GetMissedYesterday(c.Request.Context())
 		if err != nil {
-			apierr.Internal(c, err)
+			apierr.Respond(c, err)
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{

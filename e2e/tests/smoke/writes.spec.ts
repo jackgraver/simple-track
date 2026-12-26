@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../fixtures';
 
-// B1: one minimal write per module, verified after a reload. Deep scenarios live in tests/<module>/.
+// B1: one minimal write per module, verified after a reload. Deep scenarios live in tests/<module>/
+// (grocery's own add test is its smoke write).
 // Each write waits for its own successful response (by URL suffix) before reloading, because
 // optimistic rows show before the request is sent.
 const saved = (page: Page, method: string, pathRe: RegExp) =>
@@ -43,24 +44,15 @@ test('finances: add an account', { tag: ['@smoke', '@finances'] }, async ({ page
 });
 
 test('media: add an item', { tag: ['@smoke', '@media'] }, async ({ page }) => {
-  await page.goto('/media/new');
-  await page.getByLabel('Title').fill('Smoke Movie');
+  await page.goto('/media?add');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /Add by hand/ }).click();
+  await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill('Smoke Movie');
   const done = saved(page, 'POST', /\/media$/);
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add to Want to' }).click();
   await done;
-  await page.goto('/media');
+  await expect(dialog).toBeHidden();
   await expect(page.getByText('Smoke Movie').first()).toBeVisible();
-});
-
-test('grocery: add an item', { tag: ['@smoke', '@grocery'] }, async ({ page }) => {
-  await page.goto('/grocery');
-  const input = page.getByRole('textbox', { name: 'Add grocery item' });
-  const done = saved(page, 'POST', /\/grocery\/items$/);
-  await input.fill('Smoke eggs');
-  await input.press('Enter');
-  await done;
-  await page.reload();
-  await expect(page.getByText('Smoke eggs', { exact: true })).toBeVisible();
 });
 
 test('settings: save the body profile', { tag: ['@smoke', '@settings'] }, async ({ page }) => {

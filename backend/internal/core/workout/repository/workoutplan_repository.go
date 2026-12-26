@@ -3,8 +3,11 @@ package workoutrepo
 import (
 	"time"
 
-	"be-simpletracker/internal/database"
 	"context"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
 
@@ -92,6 +95,8 @@ func FindAllWorkoutPlans(ctx context.Context) ([]models.WorkoutPlan, error) {
 	return workoutPlans, nil
 }
 
+// FindAllWorkoutPrograms lists the caller's programs. A new account has none: the plans page shows
+// its "No programs yet" state and the first program created becomes the active one.
 func FindAllWorkoutPrograms(ctx context.Context) ([]models.WorkoutProgram, error) {
 	var programs []models.WorkoutProgram
 	if err := database.From(ctx).Scopes(database.Owned(ctx)).Order("id ASC").Find(&programs).Error; err != nil {
@@ -249,7 +254,7 @@ func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) 
 		return err
 	}
 	if len(exerciseIDs) != len(existing) {
-		return Invalid("exercise list must include all plan exercises")
+		return apierr.Invalidf("exercise list must include all plan exercises")
 	}
 	existingSet := make(map[uint]struct{}, len(existing))
 	for _, e := range existing {
@@ -257,12 +262,12 @@ func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) 
 	}
 	for _, id := range exerciseIDs {
 		if _, ok := existingSet[id]; !ok {
-			return Invalid("invalid exercise id for plan")
+			return apierr.Invalidf("invalid exercise id for plan")
 		}
 		delete(existingSet, id)
 	}
 	if len(existingSet) != 0 {
-		return Invalid("exercise list must include all plan exercises")
+		return apierr.Invalidf("exercise list must include all plan exercises")
 	}
 	return database.From(ctx).Scopes(database.Owned(ctx)).Transaction(func(tx *gorm.DB) error {
 		for i, eid := range exerciseIDs {
@@ -278,6 +283,18 @@ func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) 
 
 func UpdateWorkoutPlanName(ctx context.Context, id uint, name string) error {
 	res := database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).Where("id = ?", id).Update("name", name)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func UpdateWorkoutPlanSchedule(ctx context.Context, id uint, kind models.ScheduleKind, every int, anchor *clock.Day) error {
+	res := database.From(ctx).Scopes(database.Owned(ctx)).Model(&models.WorkoutPlan{}).Where("id = ?", id).
+		Updates(map[string]any{"schedule_kind": kind, "schedule_every": every, "schedule_anchor": anchor})
 	if res.Error != nil {
 		return res.Error
 	}

@@ -2,7 +2,6 @@ package diet
 
 import (
 	"context"
-	"fmt"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
@@ -47,18 +46,18 @@ func (m CopyMode) valid() bool { return m == CopySkip || m == CopyReplace }
 func CopyPlannedPairs(ctx context.Context, pairs []CopyPair, mode CopyMode) (CopyResult, error) {
 	res := CopyResult{CreatedIDs: []uint{}, ReplacedIDs: []uint{}}
 	if !mode.valid() {
-		return res, fmt.Errorf("%w: mode must be skip or replace", ErrInvalidRequest)
+		return res, ErrInvalidRequest.Withf("mode must be skip or replace")
 	}
 	if len(pairs) == 0 || len(pairs) > MaxCopyPairs {
-		return res, fmt.Errorf("%w: between 1 and %d pairs", ErrInvalidRequest, MaxCopyPairs)
+		return res, ErrInvalidRequest.Withf("between 1 and %d pairs", MaxCopyPairs)
 	}
 	targets := make(map[int]bool, len(pairs))
 	for _, p := range pairs {
 		if p.From == p.To {
-			return res, fmt.Errorf("%w: a day can't be copied onto itself", ErrInvalidRequest)
+			return res, ErrInvalidRequest.Withf("a day can't be copied onto itself")
 		}
 		if targets[p.To] {
-			return res, fmt.Errorf("%w: each target day may appear once", ErrInvalidRequest)
+			return res, ErrInvalidRequest.Withf("each target day may appear once")
 		}
 		targets[p.To] = true
 	}
@@ -164,7 +163,7 @@ func copyMeal(src Meal) Meal {
 // undo never takes away a log. Ids that aren't the caller's are ignored.
 func UndoPlannedCopy(ctx context.Context, createdIDs, replacedIDs []uint) error {
 	if len(createdIDs)+len(replacedIDs) > MaxCopyUndoIDs {
-		return fmt.Errorf("%w: at most %d ids", ErrInvalidRequest, MaxCopyUndoIDs)
+		return ErrInvalidRequest.Withf("at most %d ids", MaxCopyUndoIDs)
 	}
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		if len(createdIDs) > 0 {

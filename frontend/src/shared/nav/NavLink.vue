@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useRouter, type RouteLocationRaw } from "vue-router";
-import { queryClient } from "~/api/queryClient";
-import { prefetchRoute } from "~/router/prefetch";
+import { prefetchRoute, routeClient } from "~/router/prefetch";
 import { loadRouteComponents } from "~/router/preloadChunks";
 
 /**
@@ -15,7 +14,7 @@ function warm() {
     try {
         const target = router.resolve(props.to);
         loadRouteComponents(target);
-        prefetchRoute(queryClient, target);
+        prefetchRoute(routeClient(target), target);
     } catch {
         // an unresolvable target is the link's problem, not prefetch's
     }

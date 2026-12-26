@@ -1,6 +1,7 @@
 package workoutrepo
 
 import (
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/database"
 	"context"
 	"time"
@@ -70,22 +71,6 @@ func decorateAll(ctx context.Context, exercises []models.Exercise) error {
 	return DecorateExercises(ctx, ptrs...)
 }
 
-func FindAllExercises(ctx context.Context, excludeIDs []uint) ([]models.Exercise, error) {
-	var exercises []models.Exercise
-	query := database.From(ctx).Model(&models.Exercise{})
-	if len(excludeIDs) > 0 {
-		query = query.Where("id NOT IN ?", excludeIDs)
-	}
-	err := query.Find(&exercises).Error
-	if err != nil {
-		return []models.Exercise{}, err
-	}
-	if err := decorateAll(ctx, exercises); err != nil {
-		return []models.Exercise{}, err
-	}
-	return exercises, nil
-}
-
 // exerciseSpec: exercise names, boosted (and, with no query, ordered) by the caller's own use:
 // the ex_usage join that ListExercises adds.
 var exerciseSpec = search.Spec{
@@ -138,9 +123,9 @@ func GetExerciseProgression(ctx context.Context, exerciseID uint) ([]ExercisePro
 	err := database.From(ctx).
 		Table("logged_exercises").
 		Select("workout_logs.date, logged_sets.weight, logged_sets.reps, logged_sets.side, logged_sets.pair_id, logged_sets.client_id").
-		Joins("JOIN workout_logs ON workout_logs.id = logged_exercises.workout_log_id AND workout_logs.user_id = ?", id.UserID).
-		Joins("JOIN logged_sets ON logged_sets.logged_exercise_id = logged_exercises.id AND logged_sets.user_id = ?", id.UserID).
-		Where("logged_exercises.user_id = ?", id.UserID).
+		Joins("JOIN workout_logs ON workout_logs.id = logged_exercises.workout_log_id AND workout_logs.user_id = ?", id.Owner()).
+		Joins("JOIN logged_sets ON logged_sets.logged_exercise_id = logged_exercises.id AND logged_sets.user_id = ?", id.Owner()).
+		Where("logged_exercises.user_id = ?", id.Owner()).
 		Where("logged_exercises.exercise_id = ?", exerciseID).
 		Where("logged_sets.weight > 0 AND logged_sets.reps > 0").
 		Order("workout_logs.date ASC, logged_sets.id ASC").
@@ -182,12 +167,9 @@ func loadEditable(ctx context.Context, tx *gorm.DB, id uint) (models.Exercise, e
 	return exercise, nil
 }
 
-func UpdateExercise(ctx context.Context, id uint, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
-	return UpdateExerciseWithUnilateral(ctx, id, name, repRollover, cues, nil, loadTypes...)
-}
-
-// UpdateExerciseWithUnilateral is UpdateExercise that can also turn one-side-at-a-time logging on
-// or off (nil keeps it), in the same single write. Only the creator or the admin may edit.
+// UpdateExerciseWithUnilateral edits a shared exercise in a single write. unilateral turns
+// one-side-at-a-time logging on or off (nil keeps it); logged sets keep their sides. Only the
+// creator or the admin may edit.
 func UpdateExerciseWithUnilateral(ctx context.Context, id uint, name string, repRollover uint, cues string, unilateral *bool, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
 	db := database.From(ctx).WithContext(ctx)
 	exercise, err := loadEditable(ctx, db, id)
@@ -273,8 +255,8 @@ func DeleteExercise(ctx context.Context, id uint) error {
 // null one clears it.
 type SettingsPatch struct {
 	MachineSettings *[]models.MachineSetting
-	BaseWeight      models.Optional[float32]
-	WeightStep      models.Optional[float32]
+	BaseWeight      optional.Field[float32]
+	WeightStep      optional.Field[float32]
 }
 
 // SaveExerciseSettings applies patch to the caller's settings for an exercise and returns the

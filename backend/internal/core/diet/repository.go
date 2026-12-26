@@ -3,10 +3,11 @@ package diet
 import (
 	"context"
 	"errors"
-	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
@@ -16,13 +17,12 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Errors the handlers translate: a food ID the caller can't use, and a catalog change only the
-// creator or an admin may make.
+// A food ID the caller can't use, a catalog change only the creator or an admin may make, and
+// bad input (with a detail via Withf).
 var (
-	ErrUnknownFood = errors.New("unknown food")
-	ErrForbidden   = errors.New("not allowed")
-	// ErrInvalidRequest wraps validation failures whose message is safe to show.
-	ErrInvalidRequest = errors.New("invalid request")
+	ErrUnknownFood    = apierr.New(http.StatusBadRequest, "unknown food or recipe in the request")
+	ErrForbidden      = apierr.New(http.StatusForbidden, "only the person who added this, or an admin, can do that")
+	ErrInvalidRequest = apierr.New(http.StatusBadRequest, "invalid request")
 )
 
 // owned is the caller's own rows of whatever table the query ends up on.
@@ -55,6 +55,20 @@ func canEditFood(ctx context.Context, f *Food) bool {
 		return id.IsAdmin
 	}
 	return f.CreatedBy == id.UserID
+}
+
+// pickableFoods is the global catalog plus the private foods of the caller and of whoever's data
+// they act on. Row-level security also shows other people's private foods in meals shared with
+// the caller, which must not be offered as foods to pick.
+func pickableFoods(ctx context.Context) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		id, ok := database.CurrentIdentity(ctx)
+		if !ok {
+			_ = db.AddError(database.ErrNoIdentity)
+			return db
+		}
+		return db.Where("(foods.is_global OR foods.created_by IN ?)", []uint{id.UserID, id.Owner()})
+	}
 }
 
 func isAdmin(ctx context.Context) bool {
@@ -95,7 +109,7 @@ func enrichFoodsVariants(ctx context.Context, foods []*Food) {
 	}
 	var members []Food
 	if err := database.Optional(ctx, func() error {
-		return database.From(ctx).Where("variant_group_id IN ?", groups).Order("name ASC, id ASC").Find(&members).Error
+		return database.From(ctx).Scopes(pickableFoods(ctx)).Where("variant_group_id IN ?", groups).Order("name ASC, id ASC").Find(&members).Error
 	}); err != nil {
 		return
 	}
@@ -146,18 +160,6 @@ func enrichSavedMealFoodVariants(ctx context.Context, sm *SavedMeal) {
 		}
 	}
 	enrichFoodsVariants(ctx, foods)
-}
-
-func FoodsAll(ctx context.Context, excludeIDs []uint) ([]Food, error) {
-	var foods []Food
-	query := database.From(ctx).Model(&Food{}).Where("quick_entry = ? OR quick_entry IS NULL", false).Order("name ASC")
-	if len(excludeIDs) > 0 {
-		query = query.Where("id NOT IN ?", excludeIDs)
-	}
-	if err := query.Find(&foods).Error; err != nil {
-		return nil, err
-	}
-	return foods, nil
 }
 
 func FoodCreate(ctx context.Context, food *Food) error {
@@ -251,9 +253,9 @@ func FoodDelete(ctx context.Context, id uint) error {
 // FoodCreateWithOptionalRelated inserts a food and, if set, links it to a related food's variant group.
 // ErrFoodNameTaken: another live food in the same scope (global, or the caller's private foods)
 // has the name.
-var ErrFoodNameTaken = errors.New("a food with this name already exists")
+var ErrFoodNameTaken = apierr.New(http.StatusConflict, "a food with this name already exists")
 
-var ErrFoodInUse = errors.New("other people use this food, so it stays global")
+var ErrFoodInUse = apierr.New(http.StatusConflict, "other people use this food, so it stays global")
 
 func FoodCreateWithOptionalRelated(ctx context.Context, food *Food, relatedFoodID *uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
@@ -314,7 +316,7 @@ func linkNewFoodToRelatedInTx(ctx context.Context, tx *gorm.DB, food *Food, rela
 
 func foodsByVariantGroup(ctx context.Context) (map[uint][]Food, error) {
 	var list []Food
-	if err := database.From(ctx).Model(&Food{}).Where("variant_group_id IS NOT NULL").Order("name ASC").Find(&list).Error; err != nil {
+	if err := database.From(ctx).Model(&Food{}).Scopes(pickableFoods(ctx)).Where("variant_group_id IS NOT NULL").Order("name ASC").Find(&list).Error; err != nil {
 		return nil, err
 	}
 	m := make(map[uint][]Food)
@@ -387,7 +389,7 @@ func FoodsEditable(ctx context.Context, q search.Query) ([]Food, int64, error) {
 // or with an empty query the foods the caller logged most recently first, then by name. Each row
 // carries its variant siblings and, for a text query, its score.
 func FoodsSearch(ctx context.Context, q search.Query) ([]FoodWithVariants, error) {
-	base := database.From(ctx).Model(&Food{}).
+	base := database.From(ctx).Model(&Food{}).Scopes(pickableFoods(ctx)).
 		Where("COALESCE(foods.quick_entry, false) = false").
 		Joins("LEFT JOIN (?) AS item_usage ON item_usage.key_id = foods.id", mealItemUsage(ctx, "food_id"))
 	res, err := search.Run(ctx, base, foodSpec, q)
@@ -462,7 +464,7 @@ func CompositeFoodsSearch(ctx context.Context, q search.Query) ([]CompositeFood,
 }
 
 // ErrCompositeNameTaken: the caller already has a recipe with this name.
-var ErrCompositeNameTaken = errors.New("you already have a recipe with this name")
+var ErrCompositeNameTaken = apierr.New(http.StatusConflict, "you already have a recipe with this name")
 
 // CompositeFoodCreate saves a recipe and its ingredient lines. Ingredients reference catalog foods
 // by FoodID only; nothing nested is written.
@@ -767,15 +769,15 @@ func PlannedMealReorder(ctx context.Context, dayID uint, orderedIDs []uint) erro
 			if len(orderedIDs) == 0 {
 				return nil
 			}
-			return fmt.Errorf("%w: no planned meals to reorder", ErrInvalidRequest)
+			return ErrInvalidRequest.Withf("no planned meals to reorder")
 		}
 		if int(count) != len(orderedIDs) {
-			return fmt.Errorf("%w: planned meal count mismatch: expected %d ids, got %d", ErrInvalidRequest, count, len(orderedIDs))
+			return ErrInvalidRequest.Withf("planned meal count mismatch: expected %d ids, got %d", count, len(orderedIDs))
 		}
 		seen := make(map[uint]struct{}, len(orderedIDs))
 		for _, id := range orderedIDs {
 			if _, dup := seen[id]; dup {
-				return fmt.Errorf("%w: duplicate planned meal id in reorder list", ErrInvalidRequest)
+				return ErrInvalidRequest.Withf("duplicate planned meal id in reorder list")
 			}
 			seen[id] = struct{}{}
 			var pm PlannedMeal
@@ -1413,7 +1415,7 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 				return cerr
 			}
 			if cnt != 1 {
-				return fmt.Errorf("%w: replace_meal_id does not match a log on this day", ErrInvalidRequest)
+				return ErrInvalidRequest.Withf("replace_meal_id does not match a log on this day")
 			}
 			var log DayLog
 			if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, params.ReplaceMealID).First(&log).Error; err != nil {
@@ -1526,7 +1528,7 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 	return n, err
 }
 
-var ErrPlannedMealLogged = errors.New("this planned meal is already logged")
+var ErrPlannedMealLogged = apierr.New(http.StatusConflict, "this planned meal is already logged")
 
 // UpdatePlannedMealItems gives one day's planned meal new items (and a new name when given) by
 // pointing it at a fresh Meal row, so nothing else that shares the old row changes. The saved meal

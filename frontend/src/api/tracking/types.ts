@@ -62,6 +62,8 @@ export type GroceryItem = {
     CreatedAt?: string;
     /** Set on rows created through the optimistic add; stable across the temp -> server swap. */
     client_id?: string;
+    /** Who added it; on a shared list some rows are other members'. Unset on an optimistic row (yours). */
+    added_by?: number;
 };
 
 export type ParsedGroceryLine = {

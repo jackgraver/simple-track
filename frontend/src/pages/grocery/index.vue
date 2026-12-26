@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from "vue";
+import { RouterLink } from "vue-router";
 import { useGroceryItems, useGrocerySuggestions } from "~/api/tracking/queries";
+import { useGroceryMembership } from "~/api/sharing/queries";
 import {
     useCompleteGroceryItem,
     useCreateGroceryItem,
     useMoveGroceryItemToBottom,
 } from "~/api/tracking/mutations";
-import { newClientId } from "~/api/ids";
+import { isTempId, newClientId } from "~/api/ids";
 import type { GroceryItem } from "~/api/tracking/types";
-import { isTempGroceryId } from "~/api/tracking/cache/grocery";
 import { ClipboardList } from "lucide-vue-next";
 import { Button, ErrorState, Input, Page, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import GroceryRow from "./GroceryRow.vue";
+import GroceryInvites from "./GroceryInvites.vue";
 import { openAddListDialog } from "./dialog/useListDialog";
+import { currentUserId } from "~/utils/userStorage";
 
 // A ticked row stays on the list (struck through) until this long after the last tick, then every
 // ticked row is saved and leaves together. Unticking inside that window just takes the mark off.
@@ -31,6 +34,18 @@ const completeMutation = useCompleteGroceryItem();
 const moveMutation = useMoveGroceryItemToBottom();
 
 const items = computed(() => data.value ?? []);
+
+const membership = useGroceryMembership();
+const otherMembers = computed(() =>
+    (membership.data.value?.list?.members ?? []).filter((m) => m.status === "accepted" && m.user_id !== currentUserId.value),
+);
+const sharedWith = computed(() => otherMembers.value.map((m) => m.username).join(", "));
+
+function addedBy(item: GroceryItem) {
+    if (item.added_by == null || item.added_by === currentUserId.value) return null;
+    const member = otherMembers.value.find((m) => m.user_id === item.added_by);
+    return member ? { name: member.username, color: member.profile_color } : null;
+}
 
 // Ticked rows, keyed by client_id (stable when a created row gets its real id). Nothing is saved or
 // removed from the list until the batch clears, so the list keeps its order while rows are ticked.
@@ -238,6 +253,13 @@ function onInputKeydown(event: KeyboardEvent) {
                 Paste list
             </Button>
         </template>
+        <template v-if="sharedWith" #meta>
+            <RouterLink to="/settings/sharing" class="text-fg-muted underline-offset-2 hover:text-fg hover:underline">
+                Shared with {{ sharedWith }}
+            </RouterLink>
+        </template>
+
+        <GroceryInvites v-if="membership.data.value?.invites.length" :membership="membership.data.value" />
 
         <ErrorState
             v-if="isError"
@@ -264,7 +286,8 @@ function onInputKeydown(event: KeyboardEvent) {
                     kind="item"
                     :checked="isChecked(item)"
                     :label="`Complete ${item.name}`"
-                    :pending="isTempGroceryId(item.ID)"
+                    :pending="isTempId(item.ID)"
+                    :added-by="addedBy(item)"
                     @check="onItemCheck(item, $event)"
                 >
                     {{ item.name }}

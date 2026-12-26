@@ -216,7 +216,7 @@ func calculateTotalsForDays(ctx context.Context, dayIDs []uint) map[uint]MealDay
         AND mi.user_id = dl.user_id
         AND dl.deleted_at IS NULL
         GROUP BY dl.day_id
-    `, dayIDs, who.UserID).Scan(&rows).Error
+    `, dayIDs, who.Owner()).Scan(&rows).Error
 	}); err != nil {
 		return out
 	}

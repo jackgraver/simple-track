@@ -9,6 +9,7 @@ import { startFrontDoor } from './infra/frontdoor';
 import { CACHE_DIR, DIST_DIR, FRONTEND_DIR } from './infra/paths';
 import { ensurePostgres, ensureTemplate, pruneOrphans } from './infra/postgres';
 import { freePort } from './infra/backend';
+import { takeWorkerSlots } from './infra/slots';
 
 const LOCK = path.join(CACHE_DIR, 'run.lock');
 
@@ -45,17 +46,18 @@ async function startViteDev(): Promise<{ url: string; stop: () => void }> {
   throw new Error('vite dev server did not start');
 }
 
-export default async function globalSetup(_config: FullConfig) {
-  const t0 = Date.now();
+export default async function globalSetup(config: FullConfig) {
   takeLock();
+  const pgPort = await ensurePostgres();
+  const releaseSlots = await takeWorkerSlots(pgPort, config.workers);
+  const t0 = Date.now();
   process.env.E2E_AUTH_TOKEN ??= randomBytes(24).toString('hex');
   process.env.E2E_JWT_SECRET ??= randomBytes(32).toString('hex');
 
   const devMode = process.env.E2E_FRONTEND === 'dev';
-  const [backend, frontend, pgPort] = await Promise.all([
+  const [backend, frontend] = await Promise.all([
     buildBackend(),
     devMode ? startViteDev() : buildFrontend(),
-    ensurePostgres(),
   ]);
   await pruneOrphans(pgPort);
   const templateRebuilt = await ensureTemplateTimed(pgPort, backend.key);
@@ -73,6 +75,7 @@ export default async function globalSetup(_config: FullConfig) {
   return async () => {
     await door.close();
     if ('stop' in frontend) frontend.stop();
+    await releaseSlots();
     fs.rmSync(LOCK, { force: true });
   };
 }

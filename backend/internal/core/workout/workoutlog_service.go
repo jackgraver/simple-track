@@ -4,14 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/database"
-	"be-simpletracker/internal/search"
+	"be-simpletracker/internal/sharing"
 
 	"gorm.io/gorm"
 )
@@ -147,7 +151,7 @@ const (
 	maxActivityWeeks       = 104
 )
 
-var ErrInvalidActivityMode = errors.New("invalid activity mode")
+var ErrInvalidActivityMode = apierr.Invalid("mode must be year or rolling")
 
 type WorkoutActivityResponse struct {
 	ActiveDates []string            `json:"active_dates"`
@@ -246,7 +250,8 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
-	if len(today.WorkoutPlans) > 0 && !today.Date.Before(clock.ZerodTime(0)) {
+	// A viewer sees the log as it is; the next person who can log syncs it.
+	if len(today.WorkoutPlans) > 0 && !today.Date.Before(clock.ZerodTime(0)) && auth.Can(ctx, sharing.Gym, sharing.Write) {
 		planIDs := make([]uint, 0, len(today.WorkoutPlans))
 		for _, p := range today.WorkoutPlans {
 			planIDs = append(planIDs, p.ID)
@@ -277,7 +282,8 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	plannedNames := map[string]bool{}
 	for _, p := range today.WorkoutPlans {
 		for _, e := range p.Exercises {
-			if _, isLogged := loggedMap[e.Name]; !isLogged && sessions.exerciseNextIn(p.ID, e) > 0 {
+			_, isLogged := loggedMap[e.Name]
+			if _, off := sessions.exerciseNotDue(p.ID, e); off && !isLogged {
 				continue
 			}
 			if !plannedNames[e.Name] {
@@ -314,20 +320,12 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	}, nil
 }
 
-func LogExercise(ctx context.Context, exercise *models.LoggedExercise) error {
-	return workoutrepo.CreateLoggedExercise(ctx, exercise)
-}
-
-func UpdateLoggedExercise(ctx context.Context, exercise models.LoggedExercise) error {
-	return workoutrepo.UpdateLoggedExerciseWithSets(ctx, exercise)
-}
-
 func RemoveLoggedExerciseForDay(ctx context.Context, offset int, exerciseID uint) error {
 	return workoutrepo.RemoveLoggedExerciseForDay(ctx, clock.ZerodTime(offset), exerciseID)
 }
 
 // ErrExerciseNotFound is returned when a set is logged for an exercise id that doesn't exist.
-var ErrExerciseNotFound = errors.New("exercise not found")
+var ErrExerciseNotFound = apierr.New(http.StatusNotFound, "Exercise not found")
 
 type LogSetInput struct {
 	ClientID    string
@@ -354,7 +352,7 @@ func validatePlateSetup(setup *models.PlateSetup) error {
 		return nil
 	}
 	if err := setup.Validate(); err != nil {
-		return workoutrepo.Invalid("%s", err.Error())
+		return apierr.Invalidf("%s", err.Error())
 	}
 	return nil
 }
@@ -414,27 +412,13 @@ func UpdateSet(ctx context.Context, ref workoutrepo.SetRef, patch workoutrepo.Se
 	return set, exercise, nil
 }
 
-// DeleteSet removes one set; a missing set is reported as Deleted=false, not an error.
-func DeleteSet(ctx context.Context, ref workoutrepo.SetRef) (workoutrepo.DeleteSetResult, error) {
-	return workoutrepo.DeleteSet(ctx, ref)
-}
-
-func DeleteLoggedSet(ctx context.Context, setID uint) error {
-	return workoutrepo.DeleteLoggedSet(ctx, setID)
-}
-
-// DeleteExercise soft-deletes a shared exercise (admin only).
-func DeleteExercise(ctx context.Context, id uint) error {
-	return workoutrepo.DeleteExercise(ctx, id)
-}
-
 // ExerciseSettingsInput is a change to the caller's own settings for a shared exercise. A nil
 // MachineSettings leaves them alone; an unset Optional leaves that weight alone, a null one resets
 // it to the default.
 type ExerciseSettingsInput struct {
 	MachineSettings *[]models.MachineSetting
-	BaseWeight      models.Optional[float32]
-	WeightStep      models.Optional[float32]
+	BaseWeight      optional.Field[float32]
+	WeightStep      optional.Field[float32]
 }
 
 // SaveExerciseSettings stores the caller's own settings for a shared exercise. Blank machine
@@ -449,7 +433,7 @@ func SaveExerciseSettings(ctx context.Context, exerciseID uint, in ExerciseSetti
 		patch.MachineSettings = &clean
 	}
 	if err := models.ValidateExerciseWeights(in.BaseWeight.Value, in.WeightStep.Value); err != nil {
-		return nil, workoutrepo.Invalid("%s", err.Error())
+		return nil, apierr.Invalidf("%s", err.Error())
 	}
 	return workoutrepo.SaveExerciseSettings(ctx, exerciseID, patch)
 }
@@ -462,55 +446,23 @@ func cleanMachineSettings(settings []models.MachineSetting) ([]models.MachineSet
 			continue
 		}
 		if m.Label == "" {
-			return nil, workoutrepo.Invalid("every machine setting needs a label")
+			return nil, apierr.Invalidf("every machine setting needs a label")
 		}
 		if len(m.Label) > 60 || len(m.Value) > 60 {
-			return nil, workoutrepo.Invalid("machine setting labels and values are at most 60 characters")
+			return nil, apierr.Invalidf("machine setting labels and values are at most 60 characters")
 		}
 		clean = append(clean, m)
 	}
 	if len(clean) > 20 {
-		return nil, workoutrepo.Invalid("at most 20 machine settings per exercise")
+		return nil, apierr.Invalidf("at most 20 machine settings per exercise")
 	}
 	return clean, nil
-}
-
-func GetAllExercises(ctx context.Context, excludeIDs []uint) ([]models.Exercise, error) {
-	return workoutrepo.FindAllExercises(ctx, excludeIDs)
-}
-
-// ValidationError and ErrForbidden come from the repository; handlers map them to 400 and 403.
-type ValidationError = workoutrepo.ValidationError
-
-var (
-	ErrForbidden     = workoutrepo.ErrForbidden
-	ErrExerciseInUse = workoutrepo.ErrExerciseInUse
-)
-
-type ExerciseProgressionEntry = workoutrepo.ExerciseProgressionEntry
-
-func GetExerciseProgression(ctx context.Context, exerciseID uint) ([]ExerciseProgressionEntry, error) {
-	return workoutrepo.GetExerciseProgression(ctx, exerciseID)
-}
-
-func LoadPlanWithOrderedExercises(ctx context.Context, planID uint) (*models.WorkoutPlan, error) {
-	return workoutrepo.LoadPlanWithOrderedExercises(ctx, planID)
-}
-
-func GetAllWorkoutPlans(ctx context.Context) ([]models.WorkoutPlan, error) {
-	return workoutrepo.FindAllWorkoutPlans(ctx)
-}
-
-// GetAllWorkoutPrograms lists the caller's programs. A new account has none: the plans page shows
-// its "No programs yet" state and the first program created becomes the active one.
-func GetAllWorkoutPrograms(ctx context.Context) ([]models.WorkoutProgram, error) {
-	return workoutrepo.FindAllWorkoutPrograms(ctx)
 }
 
 func CreateWorkoutProgram(ctx context.Context, name string) (*models.WorkoutProgram, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, workoutrepo.Invalid("program name is required")
+		return nil, apierr.Invalidf("program name is required")
 	}
 	program := &models.WorkoutProgram{Name: name}
 	// Any other lookup error is ignored, as before; Optional keeps it from aborting the request.
@@ -529,13 +481,13 @@ func CreateWorkoutProgram(ctx context.Context, name string) (*models.WorkoutProg
 func CreateWorkoutPlan(ctx context.Context, programID uint, name string, dayOfWeek *int) (*models.WorkoutPlan, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, workoutrepo.Invalid("plan name is required")
+		return nil, apierr.Invalidf("plan name is required")
 	}
 	if _, err := workoutrepo.FindWorkoutProgramByID(ctx, programID); err != nil {
 		return nil, fmt.Errorf("program not found: %w", err)
 	}
 	if dayOfWeek != nil && (*dayOfWeek < 0 || *dayOfWeek > 6) {
-		return nil, workoutrepo.Invalid("day_of_week must be between 0 and 6")
+		return nil, apierr.Invalidf("day_of_week must be between 0 and 6")
 	}
 	plan := &models.WorkoutPlan{Name: name, WorkoutProgramID: &programID, ScheduleKind: models.ScheduleWeekly, ScheduleEvery: 1}
 	if err := workoutrepo.CreateWorkoutPlan(ctx, plan); err != nil {
@@ -552,7 +504,7 @@ func CreateWorkoutPlan(ctx context.Context, programID uint, name string, dayOfWe
 func RenameWorkoutProgram(ctx context.Context, id uint, name string) (*models.WorkoutProgram, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, workoutrepo.Invalid("program name is required")
+		return nil, apierr.Invalidf("program name is required")
 	}
 	if err := workoutrepo.UpdateWorkoutProgramName(ctx, id, name); err != nil {
 		return nil, err
@@ -581,10 +533,6 @@ func ActivateWorkoutProgram(ctx context.Context, id uint) (*models.WorkoutProgra
 	return &program, nil
 }
 
-func AddExerciseToPlan(ctx context.Context, planID uint, exerciseID uint) error {
-	return workoutrepo.AddExerciseToPlan(ctx, planID, exerciseID)
-}
-
 func RemoveExerciseFromPlan(ctx context.Context, planID uint, exerciseID uint) error {
 	// The plan first, so someone else's plan answers like a missing one ("not found"), apart from
 	// "that exercise isn't in your plan".
@@ -594,11 +542,12 @@ func RemoveExerciseFromPlan(ctx context.Context, planID uint, exerciseID uint) e
 	return workoutrepo.RemoveExerciseFromPlan(ctx, planID, exerciseID)
 }
 
-func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) error {
-	return workoutrepo.ReorderPlanExercises(ctx, planID, exerciseIDs)
+func CreateExercise(ctx context.Context, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
+	return CreateExerciseWithUnilateral(ctx, name, repRollover, cues, false, loadTypes...)
 }
 
-func CreateExercise(ctx context.Context, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
+// CreateExerciseWithUnilateral is CreateExercise that also sets one-side-at-a-time logging.
+func CreateExerciseWithUnilateral(ctx context.Context, name string, repRollover uint, cues string, unilateral bool, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
 	loadType := models.ExerciseLoadType("")
 	if len(loadTypes) > 0 {
 		loadType = loadTypes[0]
@@ -608,6 +557,7 @@ func CreateExercise(ctx context.Context, name string, repRollover uint, cues str
 		RepRollover: repRollover,
 		Cues:        cues,
 		LoadType:    models.NormalizeExerciseLoadType(loadType),
+		Unilateral:  unilateral,
 	}
 	if err := workoutrepo.CreateExercise(ctx, &exercise); err != nil {
 		return nil, err
@@ -615,19 +565,9 @@ func CreateExercise(ctx context.Context, name string, repRollover uint, cues str
 	return &exercise, nil
 }
 
-func UpdateExercise(ctx context.Context, id uint, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
-	return workoutrepo.UpdateExercise(ctx, id, name, repRollover, cues, loadTypes...)
-}
-
-// UpdateExerciseWithUnilateral is UpdateExercise that can also turn one-side-at-a-time logging on
-// or off (nil keeps it) in the same write. Logged sets keep their sides.
-func UpdateExerciseWithUnilateral(ctx context.Context, id uint, name string, repRollover uint, cues string, unilateral *bool, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
-	return workoutrepo.UpdateExerciseWithUnilateral(ctx, id, name, repRollover, cues, unilateral, loadTypes...)
-}
-
 func AssignPlanToDay(ctx context.Context, planID uint, dayOfWeek int) (*models.WorkoutPlan, error) {
 	if dayOfWeek < 0 || dayOfWeek > 6 {
-		return nil, workoutrepo.Invalid("day_of_week must be between 0 (Sunday) and 6 (Saturday)")
+		return nil, apierr.Invalidf("day_of_week must be between 0 (Sunday) and 6 (Saturday)")
 	}
 	plan, err := workoutrepo.FindWorkoutPlanByID(ctx, planID)
 	if err != nil {
@@ -659,7 +599,7 @@ func UnassignPlanFromDay(ctx context.Context, planID uint) (*models.WorkoutPlan,
 
 func UnassignPlanFromSpecificDay(ctx context.Context, planID uint, dayOfWeek int) (*models.WorkoutPlan, error) {
 	if dayOfWeek < 0 || dayOfWeek > 6 {
-		return nil, workoutrepo.Invalid("day_of_week must be between 0 (Sunday) and 6 (Saturday)")
+		return nil, apierr.Invalidf("day_of_week must be between 0 (Sunday) and 6 (Saturday)")
 	}
 	return clearPlanDay(ctx, planID, &dayOfWeek)
 }
@@ -686,6 +626,14 @@ func clearPlanDay(ctx context.Context, planID uint, dayOfWeek *int) (*models.Wor
 
 // PlansForDate lists the active program's routines due on day, in the order the day runs them.
 func PlansForDate(ctx context.Context, day clock.Day) ([]models.WorkoutPlan, error) {
+	plans, err := activeProgramPlans(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return duePlansInOrder(plans, day), nil
+}
+
+func activeProgramPlans(ctx context.Context) ([]models.WorkoutPlan, error) {
 	program, err := workoutrepo.FindActiveWorkoutProgram(ctx)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -693,40 +641,18 @@ func PlansForDate(ctx context.Context, day clock.Day) ([]models.WorkoutPlan, err
 	if err != nil {
 		return nil, err
 	}
-	plans, err := workoutrepo.FindWorkoutPlansByProgram(ctx, program.ID)
-	if err != nil {
-		return nil, err
-	}
-	return duePlansInOrder(plans, day), nil
-}
-
-func UpdateExerciseCues(ctx context.Context, exerciseID uint, cues string) (*models.Exercise, error) {
-	return workoutrepo.UpdateExerciseCues(ctx, exerciseID, cues)
-}
-
-type ExerciseListResult = workoutrepo.ExerciseListResult
-
-func ListExercises(ctx context.Context, q search.Query) (ExerciseListResult, error) {
-	return workoutrepo.ListExercises(ctx, q)
-}
-
-func LoadLoggedExercise(ctx context.Context, id uint) (models.LoggedExercise, error) {
-	return workoutrepo.LoadLoggedExercise(ctx, id)
+	return workoutrepo.FindWorkoutPlansByProgram(ctx, program.ID)
 }
 
 func RenameWorkoutPlan(ctx context.Context, id uint, name string) (*models.WorkoutPlan, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, workoutrepo.Invalid("routine name is required")
+		return nil, apierr.Invalidf("routine name is required")
 	}
 	if err := workoutrepo.UpdateWorkoutPlanName(ctx, id, name); err != nil {
 		return nil, err
 	}
 	return workoutrepo.LoadPlanWithOrderedExercises(ctx, id)
-}
-
-func DeleteWorkoutPlan(ctx context.Context, id uint) error {
-	return workoutrepo.SoftDeleteWorkoutPlan(ctx, id)
 }
 
 func RestoreWorkoutPlan(ctx context.Context, id uint) (*models.WorkoutPlan, error) {

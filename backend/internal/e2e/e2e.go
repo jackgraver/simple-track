@@ -3,7 +3,7 @@
 // Package e2e is the test-only backend surface for the Playwright suite (e2e/README.md), compiled
 // only with `-tags e2e`. It adds, under /__e2e (no auth):
 //
-//	POST   /__e2e/reset                 truncate + reseed, clear clock, faults and holds
+//	POST   /__e2e/reset                 truncate + reseed, clear clock, faults, holds and module state (onreset)
 //	POST   /__e2e/seed/:profile         add a data profile on top of the seed (e.g. "large")
 //	POST   /__e2e/clock  {time}         move the server clock (RFC 3339); DELETE resets it
 //	POST   /__e2e/faults {table,op,...} make matching DB statements fail
@@ -16,9 +16,11 @@
 package e2e
 
 import (
+	"io"
 	"log"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -27,6 +29,7 @@ import (
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/e2e/onreset"
 	"be-simpletracker/internal/e2e/seed"
 	"be-simpletracker/internal/env"
 )
@@ -39,6 +42,9 @@ const Enabled = true
 func Install(router *gin.Engine, db *gorm.DB) {
 	if env.IsProduction() {
 		log.Fatal("e2e: this binary was built with -tags e2e and must not run in production")
+	}
+	if env.StringOr("E2E_EXIT_WITH_PARENT", "") == "1" {
+		go exitOnEOF(os.Stdin)
 	}
 	slog.Warn("e2e test-only endpoints enabled under /__e2e", "event", "e2e.enabled")
 	s := newState(router, db)
@@ -62,10 +68,19 @@ func Install(router *gin.Engine, db *gorm.DB) {
 	s.routes(router.Group("/__e2e"))
 }
 
+// exitOnEOF ends the process once r closes. The suite holds the other end of stdin, so a Playwright
+// worker that crashes or is killed can't leave its backend running.
+func exitOnEOF(r io.Reader) {
+	_, _ = io.Copy(io.Discard, r)
+	slog.Warn("e2e: parent process is gone, exiting", "event", "e2e.parent_gone")
+	os.Exit(0)
+}
+
 func (s *state) routes(g *gin.RouterGroup) {
 	g.POST("/reset", func(c *gin.Context) {
 		s.clear()
 		clock.Reset()
+		onreset.Run()
 		if err := seed.Reset(s.seedDB); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return

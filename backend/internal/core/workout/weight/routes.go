@@ -4,23 +4,27 @@ import (
 	"net/http"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/core/auth"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 )
 
 func Register(group *gin.RouterGroup) {
-	group.GET("", getWeights)
-	group.POST("", postWeight)
-	group.POST("/import", importWeights)
+	needsRead, needsWrite := auth.Need(sharing.Tracking, sharing.Read), auth.Need(sharing.Tracking, sharing.Write)
+	group.GET("", needsRead, getWeights)
+	group.POST("", needsWrite, postWeight)
+	group.POST("/import", needsWrite, importWeights)
 }
 
 func getWeights(c *gin.Context) {
 	limit := query.Limit(c)
 	rows, err := ListBodyWeights(c.Request.Context(), limit)
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"logs": rows})
@@ -33,8 +37,7 @@ type postWeightBody struct {
 
 func postWeight(c *gin.Context) {
 	var body postWeightBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	date, err := days.Parse(body.Date)
@@ -56,8 +59,7 @@ type importWeightsBody struct {
 
 func importWeights(c *gin.Context) {
 	var body importWeightsBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	logs, err := ParseRenphoCSV(body.CSV)
@@ -68,7 +70,7 @@ func importWeights(c *gin.Context) {
 	}
 	created, updated, err := ImportBodyWeights(c.Request.Context(), logs)
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"created": created, "updated": updated})

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
+import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { CalendarDays, ChevronRight, Ellipsis, GripVertical, Pencil, Plus } from "lucide-vue-next";
@@ -23,7 +25,8 @@ import {
     useDelayedFlag,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
-import { useWorkoutPrograms } from "~/api/workout/queries";
+import { offsetToDate } from "~/api/workout/dates";
+import { useWorkoutPrograms, useWorkoutSchedule } from "~/api/workout/queries";
 import {
     useActivateWorkoutProgram,
     useAssignPlanDay,
@@ -41,9 +44,9 @@ import {
     formatWeekSummary,
     isPlanSetUp,
     pickDefaultProgram,
-    planMeta,
     weekSummary,
 } from "./domain/week";
+import { cadenceLabel, isWeekdayRoutine, nextDue, routineFacts } from "./domain/cadence";
 import { parseId } from "./domain/routine";
 
 const router = useRouter();
@@ -82,6 +85,27 @@ const programOptions = computed(() =>
 
 const plans = computed(() => program.value?.plans ?? []);
 const week = computed(() => buildWeek(plans.value, new Date().getDay()));
+const weekdayPlans = computed(() => plans.value.filter(isWeekdayRoutine));
+const dayCountPlans = computed(() => plans.value.filter((p) => !isWeekdayRoutine(p)));
+
+const today = computed(() => offsetToDate(0));
+const scheduleRange = computed(() =>
+    program.value?.is_active && dayCountPlans.value.length ? { from: today.value, to: offsetToDate(-61) } : null,
+);
+const schedule = useWorkoutSchedule(scheduleRange);
+const NEXT = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
+const nextText = (plan: WorkoutPlan) => {
+    if (!scheduleRange.value) return "";
+    const key = nextDue(schedule.data.value?.days, plan.ID, today.value);
+    if (!key) return "";
+    if (key === today.value) return "today";
+    const [y, m, d] = key.split("-").map(Number);
+    return NEXT.format(new Date(y, m - 1, d));
+};
+const dayCountMeta = (plan: WorkoutPlan) => {
+    const next = nextText(plan);
+    return [cadenceLabel(plan), next && `next ${next}`].filter(Boolean).join(" · ");
+};
 const summary = computed(() => formatWeekSummary(weekSummary(week.value)));
 
 const failToast = (what: string, err: unknown) =>
@@ -180,13 +204,16 @@ const moveDay = (plan: WorkoutPlan, from: number, to: number) => {
 
 const onDay = (slot: DaySlot, plan: WorkoutPlan) => slot.plans.some((p) => p.ID === plan.ID);
 const slotTitle = (slot: DaySlot) => slot.plans.map((p) => p.name).join(" + ");
-const slotMeta = (slot: DaySlot) => slot.plans.flatMap(planMeta).join(" · ");
+const slotMeta = (slot: DaySlot) => slot.plans.flatMap(routineFacts).join(" · ");
 const slotNeedsSetup = (slot: DaySlot) => slot.plans.some((p) => !isPlanSetUp(p));
-const slotLabel = (slot: DaySlot) => `${slot.name}: ${slot.plans.length ? slotTitle(slot) : "rest day"}. Choose routine`;
+const slotLabel = (slot: DaySlot) => `${slot.name}: ${slot.plans.length ? slotTitle(slot) : "rest day"}${canPlan.value ? ". Choose routine" : ""}`;
 
 // The picker stays open so a day can take several routines.
 const pickerDow = ref<number | null>(null);
 const pickerSlot = computed(() => (pickerDow.value === null ? null : (week.value[pickerDow.value] ?? null)));
+const openPicker = (dow: number) => {
+    if (canPlan.value) pickerDow.value = dow;
+};
 const pickerOpen = computed({
     get: () => pickerDow.value !== null,
     set: (v: boolean) => {
@@ -231,6 +258,10 @@ const onDropDay = (dow: number) => {
     const d = dragging.value;
     onDragEnd();
     if (!d || d.from === dow) return;
+    if (!isWeekdayRoutine(d.plan)) {
+        toast.push(`${d.plan.name} runs ${cadenceLabel(d.plan).toLowerCase()}. Change that in the routine to put it on a weekday.`);
+        return;
+    }
     const target = week.value[dow];
     if (target && onDay(target, d.plan)) return;
     void (d.from === null ? putOnDay(d.plan, dow) : moveDay(d.plan, d.from, dow));
@@ -242,13 +273,17 @@ const onDropPool = () => {
 };
 
 const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
+const access = useShareAccess();
+const canPlan = computed(() => access.can("gym.plans"));
+const switcherShown = useSwitcherShown();
 </script>
 
 <template>
     <Page title="Schedule" class="pb-8">
         <template v-if="program" #meta>{{ summary }}</template>
-        <template v-if="program" #actions>
-            <Button variant="primary" class="max-lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
+        <template v-if="switcherShown || (program && canPlan)" #actions>
+            <ModuleOwnerSwitcher />
+            <Button v-if="program && canPlan" variant="primary" class="max-lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
                 <template #icon-left><Plus class="size-4" /></template>
                 New routine
             </Button>
@@ -272,7 +307,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
             title="No programs yet"
             description="A program is a set of routines laid out over the week, like Push Pull Legs."
         >
-            <template #action>
+            <template v-if="canPlan" #action>
                 <Button variant="primary" @click="nameDialog = { mode: 'new-program', dow: null }">Create a program</Button>
             </template>
         </EmptyState>
@@ -284,8 +319,8 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                     <Select v-model="programModel" :options="programOptions" aria-label="Program" />
                 </div>
                 <Badge v-if="program.is_active" tone="success" size="md">Active</Badge>
-                <Button v-else :loading="activateProgram.isPending.value" @click="makeActive">Make active</Button>
-                <Menu :items="programMenu" align="end" @select="onProgramMenu">
+                <Button v-else-if="canPlan" :loading="activateProgram.isPending.value" @click="makeActive">Make active</Button>
+                <Menu v-if="canPlan" :items="programMenu" align="end" @select="onProgramMenu">
                     <IconButton label="Program actions"><Ellipsis /></IconButton>
                 </Menu>
             </div>
@@ -296,7 +331,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                         <ListRow
                             v-for="slot in week"
                             :key="slot.dow"
-                            @click="pickerDow = slot.dow"
+                            v-on="canPlan ? { click: () => (pickerDow = slot.dow) } : {}"
                         >
                             <template #leading>
                                 <span
@@ -312,8 +347,8 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                             </template>
                             <template #trailing>
                                 <Badge v-if="slot.isToday" tone="accent">Today</Badge>
-                                <ChevronRight v-if="slot.plans.length" class="size-4 text-fg-subtle" aria-hidden="true" />
-                                <Plus v-else class="size-4 text-fg-subtle" aria-hidden="true" />
+                                <ChevronRight v-if="canPlan && slot.plans.length" class="size-4 text-fg-subtle" aria-hidden="true" />
+                                <Plus v-else-if="canPlan" class="size-4 text-fg-subtle" aria-hidden="true" />
                             </template>
                         </ListRow>
                     </List>
@@ -325,17 +360,18 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                         :key="slot.dow"
                         padding="sm"
                         fill
-                        role="button"
-                        tabindex="0"
+                        :role="canPlan ? 'button' : 'group'"
+                        :tabindex="canPlan ? 0 : undefined"
                         :aria-label="slotLabel(slot)"
-                        class="min-h-36 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        class="min-h-36 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                         :class="[
+                            canPlan ? 'cursor-pointer' : '',
                             slot.plans.length ? '' : 'border-dashed',
                             dropTarget === slot.dow ? 'outline-2 outline-accent' : '',
                         ]"
-                        @click="pickerDow = slot.dow"
-                        @keydown.enter.prevent="pickerDow = slot.dow"
-                        @keydown.space.prevent="pickerDow = slot.dow"
+                        @click="openPicker(slot.dow)"
+                        @keydown.enter.prevent="openPicker(slot.dow)"
+                        @keydown.space.prevent="openPicker(slot.dow)"
                         @dragover="onDragOver($event, slot.dow)"
                         @dragleave="dropTarget === slot.dow && (dropTarget = null)"
                         @drop.prevent="onDropDay(slot.dow)"
@@ -350,18 +386,21 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                             <div
                                 v-for="p in slot.plans"
                                 :key="p.ID"
-                                draggable="true"
-                                class="-mx-1.5 flex cursor-grab items-start gap-1.5 rounded-control px-1.5 py-1 transition-colors duration-100 hover:bg-surface-3 active:cursor-grabbing"
-                                :class="dragging?.plan.ID === p.ID && dragging.from === slot.dow ? 'opacity-60' : ''"
+                                :draggable="canPlan"
+                                class="-mx-1.5 flex items-start gap-1.5 rounded-control px-1.5 py-1 transition-colors duration-100"
+                                :class="[
+                                    canPlan ? 'cursor-grab hover:bg-surface-3 active:cursor-grabbing' : '',
+                                    dragging?.plan.ID === p.ID && dragging.from === slot.dow ? 'opacity-60' : '',
+                                ]"
                                 @dragstart.stop="onDragStart($event, p, slot.dow)"
                                 @dragend="onDragEnd"
                             >
-                                <GripVertical class="mt-0.5 size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
+                                <GripVertical v-if="canPlan" class="mt-0.5 size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
                                 <div class="flex min-w-0 flex-col gap-1">
                                     <span class="text-sm font-semibold break-words text-fg">{{ p.name }}</span>
                                     <Badge v-if="!isPlanSetUp(p)" tone="warn" class="self-start">Not set up</Badge>
                                     <span v-else class="flex flex-col gap-0.5 text-xs text-fg-muted">
-                                        <span v-for="m in planMeta(p)" :key="m">{{ m }}</span>
+                                        <span v-for="m in routineFacts(p)" :key="m">{{ m }}</span>
                                     </span>
                                 </div>
                             </div>
@@ -371,10 +410,29 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                 </div>
             </Section>
 
+            <Section v-if="dayCountPlans.length" title="Every few days">
+                <Card padding="none">
+                    <List>
+                        <ListRow v-for="p in dayCountPlans" :key="p.ID" @click="goDetail(p)">
+                            <span class="font-medium">{{ p.name }}</span>
+                            <template #subtitle>
+                                <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <Badge v-if="!isPlanSetUp(p)" tone="warn">Not set up</Badge>
+                                    <span>{{ dayCountMeta(p) }}</span>
+                                </span>
+                            </template>
+                            <template #trailing>
+                                <ChevronRight class="size-4 text-fg-subtle" aria-hidden="true" />
+                            </template>
+                        </ListRow>
+                    </List>
+                </Card>
+            </Section>
+
             <!-- The program's routine library. A routine can be on several days: drag one onto a day to add
                  that day (desktop), or pick it from a day's sheet. Drop a day here to clear that day. -->
             <Section title="Routines">
-                <template v-if="plans.length" #actions>
+                <template v-if="plans.length && canPlan" #actions>
                     <span class="text-xs text-fg-subtle max-lg:hidden">Drag onto a day to add it</span>
                 </template>
                 <Card
@@ -390,32 +448,35 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
                             :key="p.ID"
                             role="button"
                             tabindex="0"
-                            draggable="true"
+                            :draggable="canPlan"
                             :aria-label="`Open ${p.name}`"
-                            class="flex min-h-touch min-w-36 cursor-pointer items-start gap-2 rounded-control border border-line bg-surface-2 px-3 py-2 text-left transition-colors duration-100 hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:cursor-grab lg:active:cursor-grabbing"
-                            :class="dragging?.plan.ID === p.ID && dragging.from === null ? 'opacity-60' : ''"
+                            class="flex min-h-touch min-w-36 cursor-pointer items-start gap-2 rounded-control border border-line bg-surface-2 px-3 py-2 text-left transition-colors duration-100 hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                            :class="[
+                                canPlan ? 'lg:cursor-grab lg:active:cursor-grabbing' : '',
+                                dragging?.plan.ID === p.ID && dragging.from === null ? 'opacity-60' : '',
+                            ]"
                             @click="goDetail(p)"
                             @keydown.enter.prevent="goDetail(p)"
                             @dragstart="onDragStart($event, p, null)"
                             @dragend="onDragEnd"
                         >
-                            <GripVertical class="mt-0.5 hidden size-4 shrink-0 text-fg-subtle lg:block" aria-hidden="true" />
+                            <GripVertical v-if="canPlan" class="mt-0.5 hidden size-4 shrink-0 text-fg-subtle lg:block" aria-hidden="true" />
                             <span class="flex min-w-0 flex-col items-start gap-0.5">
                                 <span class="max-w-full truncate text-sm font-medium text-fg">{{ p.name }}</span>
                                 <Badge v-if="!isPlanSetUp(p)" tone="warn">Not set up</Badge>
-                                <span v-else class="text-xs text-fg-muted">{{ planMeta(p).join(" · ") }}</span>
+                                <span v-else class="text-xs text-fg-muted">{{ routineFacts(p).join(" · ") }}</span>
                             </span>
                         </div>
                     </div>
                     <EmptyState
                         v-else
                         title="No routines in this program"
-                        description="Create a routine, then put it on a day."
+                        :description="canPlan ? 'Create a routine, then put it on a day.' : undefined"
                     />
                 </Card>
             </Section>
 
-            <Button variant="primary" size="lg" block class="lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
+            <Button v-if="canPlan" variant="primary" size="lg" block class="lg:hidden" @click="nameDialog = { mode: 'new-routine', dow: null }">
                 <template #icon-left><Plus class="size-4" /></template>
                 New routine
             </Button>
@@ -424,7 +485,7 @@ const goDetail = (plan: WorkoutPlan) => router.push(detailRoute(plan));
         <DayPicker
             v-model:open="pickerOpen"
             :day="pickerSlot"
-            :plans="plans"
+            :plans="weekdayPlans"
             :program-id="program?.ID ?? null"
             @toggle="onPickToggle"
             @rest="onPickRest"

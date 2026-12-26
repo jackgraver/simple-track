@@ -44,6 +44,8 @@ type BodyWeightLog struct {
 	TargetOptimalMuscleMassLbs *float64 `json:"target_optimal_muscle_mass_lbs"`
 	TargetOptimalFatMassLbs    *float64 `json:"target_optimal_fat_mass_lbs"`
 	Remarks                    *string  `json:"remarks"`
+	// LoggedBy is who logged it for the owner; nil when the owner did. Set by a trigger.
+	LoggedBy *uint `json:"logged_by,omitempty" gorm:"<-:false"`
 }
 
 func (BodyWeightLog) TableName() string { return "body_weight_logs" }

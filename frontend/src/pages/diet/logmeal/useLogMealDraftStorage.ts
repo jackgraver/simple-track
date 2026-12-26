@@ -1,6 +1,7 @@
 import type { ComputedRef, Ref } from "vue";
 import { computed } from "vue";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
+import { useOwnerScope } from "~/composables/sharing/owners";
 import { userKey } from "~/utils/userStorage";
 import type { Food, Meal, MealItem } from "~/api/diet/types";
 import { PAGE_MODE, type LogMealPageMode } from "./logmealMode";
@@ -145,6 +146,7 @@ export function useLogMealDraftStorage(options: {
     pageMode: ComputedRef<LogMealPageMode>;
     routeMealId: ComputedRef<number>;
 }) {
+    const { owner } = useOwnerScope();
     const storageKey = computed(() => {
         if (
             (options.pageMode.value !== PAGE_MODE.log &&
@@ -154,9 +156,9 @@ export function useLogMealDraftStorage(options: {
             return "";
         }
         if (options.pageMode.value === PAGE_MODE.log) {
-            return userKey("diet:logmeal-draft:v2:log") ?? "";
+            return userKey("diet:logmeal-draft:v2:log", owner) ?? "";
         }
-        return userKey("diet:logmeal-draft:v2:create") ?? "";
+        return userKey("diet:logmeal-draft:v2:create", owner) ?? "";
     });
 
     const sync = useWebStorageJsonSync<LogMealDraftSnapshot>({

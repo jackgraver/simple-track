@@ -1,12 +1,5 @@
-import type { BlockType, ExerciseGroup, LogBlock } from "~/api/workout/types";
-import { liftPreview, type LiftPreview } from "../exercise/domain/upNext";
-import { formatSets } from "./formatSets";
-
-export const blockTypeLabel: Record<BlockType, string> = {
-    mobility: "Mobility",
-    lifts: "Lifts",
-    cardio: "Cardio",
-};
+import type { BlockType, LogBlock } from "~/api/workout/types";
+import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
 
 export type BlockStep = {
     key: string;
@@ -18,82 +11,17 @@ export type BlockStep = {
     detail: string | null;
 };
 
-export type LiftRow = LiftPreview & {
-    key: string;
-    exerciseId: number;
-    name: string;
-    logged: boolean;
-    skipped: boolean;
-};
+export const blockName = (b: LogBlock): string => b.label.trim() || BLOCK_KINDS[b.type].defaultLogName(b);
 
-export const exerciseIdOf = (g: ExerciseGroup): number | null => g.planned?.ID ?? g.logged?.exercise_id ?? null;
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-export function blockName(b: LogBlock): string {
-    const label = b.label.trim();
-    if (label) return label;
-    if (b.type === "cardio") return b.cardio?.type || b.planned_cardio?.type || blockTypeLabel.cardio;
-    return blockTypeLabel[b.type];
-}
-
-export function mobilityProgress(b: LogBlock): { checked: number; total: number } {
-    const items = b.mobility_items ?? [];
-    const ticked = new Set(b.mobility_checked ?? []);
-    return { checked: items.filter((i) => ticked.has(i)).length, total: items.length };
-}
-
-export function blockDetail(b: LogBlock): string | null {
-    switch (b.type) {
-        case "lifts": {
-            const groups = b.exercises ?? [];
-            if (!groups.length) return "No exercises yet";
-            const logged = groups.filter((g) => (g.logged?.sets.length ?? 0) > 0);
-            const skipped = liftRows(b).filter((l) => l.skipped).length;
-            if (!logged.length && !skipped) return plural(groups.length, "exercise");
-            const parts = [`${logged.length} of ${groups.length} done`];
-            if (skipped) parts.push(`${skipped} skipped`);
-            return parts.join(" · ");
-        }
-        case "cardio": {
-            const minutes = b.cardio?.minutes ?? 0;
-            if (minutes > 0) return `${minutes} min`;
-            return b.planned_cardio?.minutes ? `${b.planned_cardio.minutes} min planned` : null;
-        }
-        case "mobility": {
-            const { checked, total } = mobilityProgress(b);
-            if (!total) return "No items";
-            if (checked > 0) return `${checked} of ${total} done`;
-            return b.done_at ? "Done" : plural(total, "item");
-        }
-    }
-}
+export const blockDetail = (b: LogBlock): string | null => BLOCK_KINDS[b.type].logDetail(b);
 
 export const blockDone = (b: LogBlock): boolean => b.done_at != null;
 export const blockSkipped = (b: LogBlock): boolean => !blockDone(b) && b.skipped_at != null;
 export const blockSettled = (b: LogBlock): boolean => blockDone(b) || blockSkipped(b);
 
-export function blockStarted(b: LogBlock): boolean {
-    if (b.done_at != null) return true;
-    if (b.type === "lifts") return (b.exercises ?? []).some((g) => (g.logged?.sets.length ?? 0) > 0);
-    if (b.type === "cardio") return (b.cardio?.minutes ?? 0) > 0;
-    return mobilityProgress(b).checked > 0;
-}
+export const blockStarted = (b: LogBlock): boolean => blockDone(b) || BLOCK_KINDS[b.type].started(b);
 
-export function blockWorkDone(b: LogBlock): boolean {
-    switch (b.type) {
-        case "lifts": {
-            const rows = liftRows(b);
-            return rows.some((l) => l.logged) && rows.every((l) => l.logged || l.skipped);
-        }
-        case "mobility": {
-            const { checked, total } = mobilityProgress(b);
-            return total > 0 && checked === total;
-        }
-        case "cardio":
-            return (b.cardio?.minutes ?? 0) > 0;
-    }
-}
+export const blockWorkDone = (b: LogBlock): boolean => BLOCK_KINDS[b.type].workDone(b);
 
 export const onlyBlock = (blocks: readonly LogBlock[]): LogBlock | null => (blocks.length === 1 ? blocks[0]! : null);
 
@@ -101,11 +29,11 @@ export type BlockSettle = { blockId: number; done?: true; skipped?: true; skipEx
 export type FinishPlan = { confirm: SkippedSummary | null; settle: BlockSettle[] };
 
 function settleOf(b: LogBlock): { settle: BlockSettle; skipped: SkippedItem[] } {
+    const kind = BLOCK_KINDS[b.type];
     const name = blockName(b);
-    const asBlock: SkippedItem = { key: `block-${b.id}`, name, kind: name === blockTypeLabel[b.type] ? "" : blockTypeLabel[b.type] };
+    const asBlock: SkippedItem = { key: `block-${b.id}`, name, kind: name === kind.label ? "" : kind.label };
     if (!blockStarted(b)) return { settle: { blockId: b.id, skipped: true }, skipped: [asBlock] };
-    if (b.type !== "lifts") return { settle: { blockId: b.id, done: true }, skipped: [] };
-    const left = liftRows(b).filter((l) => !l.logged && !l.skipped);
+    const left = kind.unfinishedLifts(b);
     if (!left.length) return { settle: { blockId: b.id, done: true }, skipped: [] };
     return {
         settle: { blockId: b.id, done: true, skipExerciseIds: [...(b.skipped_exercise_ids ?? []), ...left.map((l) => l.exerciseId)] },
@@ -138,27 +66,6 @@ export function nextBlockIndex(steps: readonly { done: boolean; skipped?: boolea
     return steps.findIndex((s) => !s.done && !s.skipped);
 }
 
-export function liftRows(b: LogBlock): LiftRow[] {
-    const skippedIds = new Set(b.skipped_exercise_ids ?? []);
-    return (b.exercises ?? []).flatMap((g, i) => {
-        const exerciseId = exerciseIdOf(g);
-        if (exerciseId == null) return [];
-        const sets = g.logged?.sets ?? [];
-        const preview = liftPreview(g);
-        return [
-            {
-                key: `lift-${b.id}-${exerciseId}-${i}`,
-                exerciseId,
-                name: g.planned?.name || g.logged?.exercise?.name || "Exercise",
-                logged: sets.length > 0,
-                skipped: sets.length === 0 && skippedIds.has(exerciseId),
-                ...preview,
-                detail: sets.length ? formatSets(sets) : preview.detail,
-            },
-        ];
-    });
-}
-
 export type SkippedItem = { key: string; name: string; kind: string };
 export type SkippedSummary = { heading: string; items: SkippedItem[] };
 
@@ -175,4 +82,3 @@ export function blockRoutines(
     }
     return out;
 }
-

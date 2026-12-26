@@ -2,12 +2,16 @@
 import { computed, nextTick, ref, useId, watch } from "vue";
 import { Pencil } from "lucide-vue-next";
 import { Button, Card, EmptyState, List, SkeletonList, useDelayedFlag, useIsDesktop } from "~/shared/ui";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { EDIT_LOGGED_TYPE, EDIT_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { useDietDayMealHandlers } from "../composables/useDietDayMealHandlers";
 import type { ChecklistRow as Row } from "../domain/dietToday";
 import { kcalAfter, toEat } from "../domain/dietToday";
 import ChecklistRow from "./ChecklistRow.vue";
 import MealDetailPanel from "./MealDetailPanel.vue";
+
+const access = useShareAccess();
+const canPlan = computed(() => access.can("diet.plans"));
 
 const props = defineProps<{
     dateOffset: number;
@@ -83,7 +87,7 @@ function onKeydown(e: KeyboardEvent) {
                 <h2 :id="headingId" class="m-0 text-base font-semibold text-fg lg:text-sm">
                     Meals<span v-if="toGo" class="font-normal text-fg-muted"> · {{ toGo }} to go</span>
                 </h2>
-                <Button variant="ghost" size="sm" :to="editPlanRoute">
+                <Button v-if="canPlan" variant="ghost" size="sm" :to="editPlanRoute">
                     <template #icon-left><Pencil class="size-4" /></template>
                     Edit plan
                 </Button>
@@ -92,9 +96,9 @@ function onKeydown(e: KeyboardEvent) {
             <EmptyState
                 v-else-if="rows.length === 0"
                 title="Nothing planned"
-                description="Plan meals for this day and tick them off here as you eat."
+                :description="canPlan ? 'Plan meals for this day and tick them off here as you eat.' : undefined"
             >
-                <template #action>
+                <template v-if="canPlan" #action>
                     <Button variant="secondary" size="sm" :to="editPlanRoute">Plan meals</Button>
                 </template>
             </EmptyState>

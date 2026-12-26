@@ -15,6 +15,7 @@ export interface AuthResponse {
 export interface AdminUser {
     id: number;
     username: string;
+    profile_color: string;
     is_admin: boolean;
     has_password: boolean;
     created_at: string;
