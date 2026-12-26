@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi, waitForApiCount } from '../../fixtures';
+import { QUERY_ATTEMPTS, expect, failAllAttempts, test, waitForApi, waitForApiCount } from '../../fixtures';
 import type { E2E } from '../../fixtures/e2e';
 import { LEGS_PLAN } from './logger';
 
@@ -280,15 +280,13 @@ test.describe('gym home: week strip', { tag: ['@gym'] }, () => {
 });
 
 test.describe('gym home: load failures', { tag: ['@gym'] }, () => {
-  // Queries retry twice (shouldRetryQuery: 3 attempts, 1s + 2s backoff in browser time), so a fault
-  // that fires 3 times exhausts them and the error state shows; Retry's 4th attempt succeeds.
   test('week fails to load, Retry recovers', async ({ page, e2e, api }) => {
     await api.logSet({ exerciseId: 1, reps: 8, weight: 100, date: MONDAY });
     // The activity query is the only raw statement on logged_sets.
-    await e2e.fault({ table: 'logged_sets', op: 'row', times: 3 });
-    await page.goto('/gym');
+    await e2e.fault({ table: 'logged_sets', op: 'row', times: QUERY_ATTEMPTS });
+    await failAllAttempts(page, /\/api\/workout\/logs\/activity$/, () => page.goto('/gym'));
     const alert = page.getByRole('alert').filter({ hasText: "Couldn't load your week" });
-    await expect(alert).toBeVisible({ timeout: 10_000 });
+    await expect(alert).toBeVisible();
     await expect(planHeading(page, 'Legs')).toBeVisible(); // the Today card is unaffected
     await alert.getByRole('button', { name: 'Retry' }).click();
     await expect(tile(page, 'Monday')).toHaveAccessibleName(/, Push, trained$/);
@@ -296,10 +294,10 @@ test.describe('gym home: load failures', { tag: ['@gym'] }, () => {
   });
 
   test('day fails to load, Retry recovers', async ({ page, e2e }) => {
-    await e2e.fault({ table: 'workout_logs', op: 'query', times: 3 });
-    await page.goto('/gym');
+    await e2e.fault({ table: 'workout_logs', op: 'query', times: QUERY_ATTEMPTS });
+    await failAllAttempts(page, /\/api\/workout\/logs\/previous$/, () => page.goto('/gym'));
     const alert = page.getByRole('alert').filter({ hasText: "Couldn't load this day's workout" });
-    await expect(alert).toBeVisible({ timeout: 10_000 });
+    await expect(alert).toBeVisible();
     await expect(tile(page, 'Thursday')).toBeVisible(); // the week strip is unaffected
     await alert.getByRole('button', { name: 'Retry' }).click();
     await expect(planHeading(page, 'Legs')).toBeVisible();

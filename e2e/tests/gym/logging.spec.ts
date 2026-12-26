@@ -199,6 +199,23 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     expect(rows).toEqual([{ weight: 100, reps: 10 }, { weight: 100, reps: 8 }, { weight: 110, reps: 4 }]);
   });
 
+  test('reopening a collapsed block starts the exercise picker over', async ({ page, hasTouch }) => {
+    await page.goto('/gym/logging');
+    const block = page.getByRole('region', { name: 'Lifts', exact: true });
+    const toggle = block.locator('button[aria-expanded]').first();
+    const box = block.getByRole('combobox', { name: 'Add an exercise…' });
+    await box.fill('dumbell');
+    await expect(page.getByRole('option', { name: 'Dumbbell Curl' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Face Pull' })).toHaveCount(0);
+    // Collapse with the results still open: a tap unmounts the picker before it can clear its own text.
+    await (hasTouch ? toggle.tap() : toggle.click());
+    await expect(box).toHaveCount(0);
+    await toggle.click();
+    await box.click();
+    await expect(box).toHaveValue('');
+    await expect(page.getByRole('option', { name: 'Face Pull' })).toBeVisible();
+  });
+
   test('mobile: on a short phone the Log button is pinned inside the viewport', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'sticky bar is a phone layout');
     await page.setViewportSize({ width: 390, height: 480 });

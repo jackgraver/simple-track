@@ -282,7 +282,8 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	plannedNames := map[string]bool{}
 	for _, p := range today.WorkoutPlans {
 		for _, e := range p.Exercises {
-			if _, isLogged := loggedMap[e.Name]; !isLogged && sessions.exerciseNextIn(p.ID, e) > 0 {
+			_, isLogged := loggedMap[e.Name]
+			if _, off := sessions.exerciseNotDue(p.ID, e); off && !isLogged {
 				continue
 			}
 			if !plannedNames[e.Name] {

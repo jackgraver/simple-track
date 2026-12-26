@@ -137,7 +137,7 @@ test.describe('diet home: load error', { tag: ['@diet'] }, () => {
     });
     await page.goto('/diet');
     for (let round = 1; round <= ATTEMPTS; round++) {
-      await expect.poll(() => failures).toBe(round * REQUESTS);
+      await expect.poll(() => failures).toBeGreaterThanOrEqual(round * REQUESTS); // a retry may beat the poll
       if (round < ATTEMPTS) await page.clock.runFor(5_000);
     }
 

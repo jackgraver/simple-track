@@ -17,7 +17,8 @@ npx playwright install chromium >/dev/null || exit 1
 npm run lint || exit 1
 
 start=$(date +%s)
-CI=1 E2E_WORKERS="${E2E_WORKERS:-6}" npx playwright test
+# The whole machine budget (infra/slots.ts): one worker per physical core on the dev machine.
+CI=1 E2E_WORKERS="${E2E_WORKERS:-12}" npx playwright test
 status=$?
 secs=$(( $(date +%s) - start ))
 

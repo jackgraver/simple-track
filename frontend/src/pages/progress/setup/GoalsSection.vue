@@ -51,6 +51,8 @@ function pick(o: ComboboxOption) {
     const ex = catalog.items.value.find((e) => e.ID === o.value);
     picked.value = { id: o.value as number, name: o.label, load_type: ex?.load_type, base_weight: ex?.base_weight };
     weight.value = null;
+    // Picking unmounts the search box before it can report that it was cleared.
+    search.value = "";
 }
 
 function add() {
@@ -64,7 +66,6 @@ function add() {
                 weight.value = null;
                 reps.value = 5;
                 tried.value = false;
-                search.value = "";
             },
         },
     );

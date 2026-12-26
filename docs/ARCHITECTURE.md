@@ -509,8 +509,9 @@ a nullable `group_id` on tables that should be shareable, and the rule becomes
 - **Locks live until the request ends**. A repository's `Transaction` inside a request is a
   savepoint, so its row and advisory locks are released at the request's commit, not when the
   block returns.
-- **`dev test` points `TEST_DATABASE_URL` at the owner** (`DATABASE_OWNER_URL`), since the app role
-  can't create databases.
+- **`dev test` points `TEST_DATABASE_URL` at the owner role** (`dev/env.sh`), since the app role can't
+  create databases. It is the `postgres` database, the same one for every checkout: `pgtest` guards
+  its shared templates with advisory locks, and those only work within one database.
 - **FK checks bypass RLS**. A plain `REFERENCES parent (id)` accepts another user's parent
   ID. Children and anything pointing at an owned row use a composite FK on `(id, user_id)`.
 - **gorm soft delete is an UPDATE**, so catalog "only admin deletes" needs the
