@@ -70,8 +70,7 @@ const onFocusOut = (e: FocusEvent) => {
     saveNumbers();
 };
 
-// Loaded even for weekly routines: a first fetch started by switching away from weekly would race the
-// save, and invalidating a query that has no data yet joins that fetch instead of starting over.
+// Loaded even for weekly routines, so the line is there as soon as the routine isn't weekly.
 const range = computed(() => (props.active ? { from: today.value, to: offsetToDate(-61) } : null));
 const schedule = useWorkoutSchedule(range);
 const NEXT = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
