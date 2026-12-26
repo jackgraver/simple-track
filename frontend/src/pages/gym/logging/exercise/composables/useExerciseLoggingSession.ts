@@ -141,7 +141,7 @@ export function useExerciseLoggingSession(options: {
     const weightProgression = ref<WeightProgression | null>(null);
     /** Each side's own opening weight when last session's sides differed (see `sideStarts`), else null. */
     const startsBySide = ref<ReturnType<typeof sideStarts>>(null);
-    /** The set being edited, by key: its index moves when an earlier set is deleted or a failed delete restores one. */
+    /** A key, not an index: deleting an earlier set, or a failed delete restoring it, moves the index. */
     const editingSetKey = ref<string | null>(null);
 
     const draftDirty = ref(false);
@@ -178,7 +178,7 @@ export function useExerciseLoggingSession(options: {
             log_block_id: logBlockId(),
         }),
     );
-    /** Where the edited set is now; null when not editing, or when the set is gone. */
+    /** Null when not editing, or when the edited set is gone. */
     const editingSetIndex = computed<number | null>(() => {
         if (editingSetKey.value == null) return null;
         const index = loggedSets.value.findIndex((row) => row.key === editingSetKey.value);
