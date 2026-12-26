@@ -9,7 +9,7 @@ import (
 
 // Migration 0010 gives simpletrack_app DML on future tables and sequences through default
 // privileges, so later migrations need no GRANT. A table the server must not write gets a REVOKE.
-// Grants to simpletrack_readonly (0054) are fine: new users columns need one.
+// Grants to simpletrack_readonly (0056) are fine: new users columns need one.
 func TestNoGrantsAfterAppRole(t *testing.T) {
 	all, err := migrate.Load(FS)
 	if err != nil {

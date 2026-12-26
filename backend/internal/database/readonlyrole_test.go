@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// simpletrack_readonly (migration 0054) is what keeps `dev prod:query` from writing, so its
+// simpletrack_readonly (migration 0056) is what keeps `dev prod:query` from writing, so its
 // privileges are checked in a read-write transaction.
 func TestReadonlyRole(t *testing.T) {
 	db := migratedDB(t)

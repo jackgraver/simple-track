@@ -4,7 +4,7 @@
 #   dev prod:query "SELECT count(*) FROM workout_logs"
 #   dev prod:query --csv < query.sql
 #
-# Connects as simpletrack_readonly (migration 0054: SELECT only, 15s statement timeout), which is
+# Connects as simpletrack_readonly (migration 0056: SELECT only, 15s statement timeout), which is
 # what makes writes impossible. The transaction alone wouldn't: a COMMIT in the query ends it.
 set -euo pipefail
 

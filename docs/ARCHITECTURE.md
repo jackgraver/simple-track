@@ -215,7 +215,7 @@ Three roles; the first two have their own connection strings:
 - Dev (`dev/env.sh`) and the e2e suite (`e2e/infra/postgres.ts`) use the same split, with fixed
   local passwords. The e2e build's `/__e2e/reset` uses its own owner connection, since
   `TRUNCATE ... RESTART IDENTITY` needs ownership.
-- `simpletrack_readonly` (migration `0054_readonly_role.sql`) has `LOGIN` but no password, so it only
+- `simpletrack_readonly` (migration `0056_readonly_role.sql`) has `LOGIN` but no password, so it only
   works where `pg_hba.conf` trusts the connection: inside the Postgres container. `prod:query` gets
   there with ssh + `docker exec`. Its missing write privileges are the safeguard; read-only
   transactions and the 15s `statement_timeout` are role defaults a query could change. New tables are
