@@ -75,9 +75,16 @@ func DayWithTotalsByID(ctx context.Context, id int) (DayWithTotals, error) {
 	return DayWithTotals{Day: day, Totals: CalculateTotals(ctx, day.ID)}, nil
 }
 
-func CreateFood(ctx context.Context, food *Food, relatedFoodID *uint) (*Food, error) {
+// CreateFood adds a food: global when the admin adds it (unless isGlobal is false), otherwise
+// private to the caller. Only the admin may ask for a global one.
+func CreateFood(ctx context.Context, food *Food, relatedFoodID *uint, isGlobal *bool) (*Food, error) {
+	admin := isAdmin(ctx)
+	if isGlobal != nil && *isGlobal && !admin {
+		return nil, ErrForbidden
+	}
 	food.ID = 0
 	food.VariantGroupID = nil
+	food.IsGlobal = admin && (isGlobal == nil || *isGlobal)
 	if err := FoodCreateWithOptionalRelated(ctx, food, relatedFoodID); err != nil {
 		return nil, err
 	}

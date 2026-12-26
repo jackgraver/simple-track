@@ -122,6 +122,12 @@ export const appRoutes: RouteRecordRaw[] = [
                 meta: { breadcrumb: "Targets", shareNeeds: "own", wide: false, fill: false },
             },
             {
+                path: "foods",
+                name: "diet-foods",
+                component: () => import("~/pages/diet/foods/index.vue"),
+                meta: { breadcrumb: "My foods", wide: false, fill: false },
+            },
+            {
                 path: "water-presets",
                 name: "diet-water-presets",
                 component: () => import("~/pages/diet/water-presets/index.vue"),

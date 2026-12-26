@@ -67,7 +67,7 @@ func side(w float32, reps uint, side, id, pair string) workm.LoggedSet {
 }
 
 func (s seeder) food(name string, cal, protein float32) uint {
-	f := dietm.Food{Creator: database.Creator{CreatedBy: s.h.Admin.ID}, Name: name, ServingType: "g", ServingAmount: 100, Calories: cal, Protein: protein}
+	f := dietm.Food{Creator: database.Creator{CreatedBy: s.h.Admin.ID}, IsGlobal: true, Name: name, ServingType: "g", ServingAmount: 100, Calories: cal, Protein: protein}
 	s.create(&f)
 	return f.ID
 }
