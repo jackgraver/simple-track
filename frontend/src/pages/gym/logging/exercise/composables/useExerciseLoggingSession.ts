@@ -552,8 +552,7 @@ export function useExerciseLoggingSession(options: {
         else globalTimer.start(exerciseDisplayName.value);
     };
 
-    /** Does the last set number still miss a side? */
-    const endsOpen = (rows: readonly LoggedSetWithStatus[]) => {
+    const lastPairIsOpen = (rows: readonly LoggedSetWithStatus[]) => {
         const pairs = pairSets(rows);
         const last = pairs[pairs.length - 1];
         return last != null && isOpen(last);
@@ -562,7 +561,7 @@ export function useExerciseLoggingSession(options: {
     /**
      * Save the set at `index`, plus the other side of its pair when the two swap. Returns the rows with
      * that set's edit applied (the cache catches up a tick later). The rest clock keeps counting: a fix
-     * isn't a new set. Completing the open last pair only ends its switch wait.
+     * isn't a new set.
      */
     const saveSetAt = (index: number, day: string, exerciseId: number, side: SetSide | null, fields: SetFields) => {
         const rows = loggedSets.value;
@@ -580,7 +579,7 @@ export function useExerciseLoggingSession(options: {
         const edit = correction.kind === "complete" ? { ...fields, pair_id: correction.pairId } : fields;
         saveEditedSet(rows[index]!, day, exerciseId, edit);
         const edited = rows.map((r, i) => (i === index ? { ...r, ...edit } : r));
-        if (correction.kind === "complete" && endsOpen(rows) && !endsOpen(edited)) {
+        if (correction.kind === "complete" && lastPairIsOpen(rows) && !lastPairIsOpen(edited)) {
             globalTimer.cancelSwitch(exerciseDisplayName.value);
         }
         return edited;
