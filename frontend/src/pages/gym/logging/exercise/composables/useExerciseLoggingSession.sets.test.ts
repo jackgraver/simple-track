@@ -943,6 +943,23 @@ describe("leaving edit mode", () => {
         ]);
         expect(draftOf(s)).toEqual(handPicked);
     });
+
+    it("when deleting an earlier set fails, the edit stays on the same set", async () => {
+        serve(row, [set(1, "a"), set(2, "b"), set(3, "c")]);
+        http.apiDELETE.mockRejectedValue(new Error("offline"));
+        const s = openSession(KEY, row.ID);
+        s.editSet(2);
+        s.deleteSet(0);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.loggedSets.map((r) => r.key)).toEqual(["b", "c"]);
+        expect(s.editingSetIndex).toBe(1);
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(s.loggedSets.map((r) => r.key)).toEqual(["a", "b", "c"]);
+        expect(s.editingSetIndex).toBe(2);
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH.mock.calls.map(([url]) => url)).toEqual(["/workout/sets/c"]);
+    });
 });
 
 describe("what can't be logged", () => {
@@ -968,7 +985,7 @@ describe("what can't be logged", () => {
 });
 
 describe("the draft after a reload", () => {
-    const DRAFT = `st:u:1:gym-draft:v3:date:${DATE}:exercise:${PULLDOWN}:block:`;
+    const DRAFT = `st:u:1:gym-draft:v4:date:${DATE}:exercise:${PULLDOWN}:block:`;
     let session: Map<string, string>;
     const storage = (m: Map<string, string>) => ({
         getItem: (k: string) => m.get(k) ?? null,
@@ -1016,6 +1033,22 @@ describe("the draft after a reload", () => {
         ]);
         expect(http.apiPOST).not.toHaveBeenCalled();
         expect(s).toMatchObject({ editingSetIndex: null, currentSide: "right", currentWeight: 100, currentReps: 11 });
+    });
+
+    it("mid-edit: an earlier set deleted while the page is closed doesn't move the edit", async () => {
+        const server = serve(pulldown, pairAndLeft());
+        const before = openSession(KEY, PULLDOWN);
+        before.editSet(1);
+        before.commitRepsFromInput(6);
+        await nextTick();
+        unsubscribe();
+        server.replace(pairAndLeft().slice(1));
+
+        const s = await reload();
+        expect(s).toMatchObject({ editingSetIndex: 0, currentSide: "right", currentReps: 6 });
+        s.addNextSet();
+        await settle();
+        expect(http.apiPATCH.mock.calls.map(([url]) => url)).toEqual(["/workout/sets/b"]);
     });
 
     it("mid-edit, the set gone: edit mode ends, and the next save logs a new set", async () => {
