@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
 
-// /gym/steps has no history list (a 14-day canvas bar chart) and the input is not prefilled. The text
-// the page exposes for a saved day is the overwrite prompt ("You already logged 8,420 steps for …"),
-// so persistence is asserted through it, plus the DB for "exactly one row".
+// /gym/steps has no history list (a 14-day canvas bar chart). What the page shows for a saved day is the
+// prefilled input and the overwrite prompt ("You already logged 8,420 steps for …"), so persistence is
+// asserted through those, plus the DB for "exactly one row".
 const SAVE = 'POST /tracking/steps';
 const TODAY_LABEL = 'Thursday January 15th, 2026';
 
@@ -18,9 +18,10 @@ test.describe('gym steps', { tag: ['@gym'] }, () => {
     const first = waitForApi(page, SAVE);
     await saveButton(page).click();
     await first;
-    await expect(stepsInput(page)).toHaveValue(''); // the form clears after a save
+    await expect(stepsInput(page)).toHaveValue('8420');
 
     await page.reload();
+    await expect(stepsInput(page)).toHaveValue('8420');
     await stepsInput(page).fill('9 000'); // spaces are stripped
     await saveButton(page).click();
     const dialog = page.getByRole('dialog');
@@ -28,8 +29,10 @@ test.describe('gym steps', { tag: ['@gym'] }, () => {
     const second = waitForApi(page, SAVE);
     await dialog.getByRole('button', { name: 'Overwrite' }).click();
     await second;
+    await expect(stepsInput(page)).toHaveValue('9000');
 
     await page.reload();
+    await expect(stepsInput(page)).toHaveValue('9000');
     await stepsInput(page).fill('1');
     await saveButton(page).click();
     await expect(dialog).toContainText(`You already logged 9,000 steps for ${TODAY_LABEL}`);
@@ -77,6 +80,61 @@ test.describe('gym steps', { tag: ['@gym'] }, () => {
     await expect(dialog).toContainText('You already logged 5,000 steps');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(stepsInput(page)).toHaveValue('7000');
+  });
+
+  test('picking a day shows its saved count, or nothing', async ({ page, api }) => {
+    await api.post('/tracking/steps', { date: '2026-01-15', steps: 5000 });
+    await api.post('/tracking/steps', { date: '2026-01-13', steps: 7200 });
+    await page.goto('/gym/steps');
+    await expect(stepsInput(page)).toHaveValue('5000');
+    await page.getByLabel('Date').fill('2026-01-14');
+    await expect(stepsInput(page)).toHaveValue(''); // no log: no other day's count
+    await page.getByLabel('Date').fill('2026-01-13');
+    await expect(stepsInput(page)).toHaveValue('7200');
+  });
+
+  test('a refetch updates an untouched count but keeps a typed one', async ({ page, api }) => {
+    const refetch = async (steps: number) => {
+      await api.post('/tracking/steps', { date: '2026-01-15', steps }); // logged on another device
+      const refetched = waitForApi(page, 'GET /tracking/steps');
+      await page.clock.runFor(2 * 60_000); // past the stale time, so focus refetches
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+      await refetched;
+    };
+    await api.post('/tracking/steps', { date: '2026-01-15', steps: 5000 });
+    await page.goto('/gym/steps');
+    await expect(stepsInput(page)).toHaveValue('5000');
+    await refetch(6000);
+    await expect(stepsInput(page)).toHaveValue('6000');
+
+    await stepsInput(page).fill('7000');
+    await refetch(6500);
+    await saveButton(page).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('You already logged 6,500 steps'); // the refetch did land
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(stepsInput(page)).toHaveValue('7000');
+  });
+
+  test.describe('save fails', () => {
+    test.use({ allowedErrors: [/status of 500/] });
+
+    test('the field goes back to the saved count, and Retry saves the new one', async ({ page, api, e2e }) => {
+      await api.post('/tracking/steps', { date: '2026-01-15', steps: 5000 });
+      await page.goto('/gym/steps');
+      await expect(stepsInput(page)).toHaveValue('5000');
+      await e2e.fault({ table: 'step_logs', op: 'update', times: 1 });
+      await stepsInput(page).fill('7000');
+      await saveButton(page).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Overwrite' }).click();
+      const retry = page.getByRole('button', { name: 'Retry' });
+      await expect(retry).toBeVisible();
+      await expect(stepsInput(page)).toHaveValue('5000');
+      const saved = waitForApi(page, SAVE);
+      await retry.click();
+      await saved;
+      await expect(stepsInput(page)).toHaveValue('7000');
+    });
   });
 
   test('an invalid count is refused without a request', async ({ page, db }) => {

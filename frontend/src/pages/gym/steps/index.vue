@@ -2,7 +2,7 @@
 import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
 import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import Chart from "~/shared/chart/Chart.vue";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useStepLogs } from "~/api/tracking/queries";
 import { useSaveSteps } from "~/api/tracking/mutations";
 import {
@@ -28,7 +28,6 @@ const dateStr = computed({
         if (next !== null) offset.value = next;
     },
 });
-const stepsInput = ref("");
 const { data: logs, isPending, isError, error, refetch } = useStepLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveSteps();
@@ -36,6 +35,13 @@ const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
     rows.value.find((r) => r.date === dateStr.value),
 );
+const savedSteps = computed(() => existingLogForDate.value?.steps.toString() ?? "");
+const stepsInput = ref(savedSteps.value);
+// Picking another day loads its count. When the logs change under the same day (a late load, a
+// refetch, midnight), a count the user has typed stays.
+watch([offset, savedSteps], ([day, saved], [previousDay, previousSaved]) => {
+    if (day !== previousDay || stepsInput.value === previousSaved) stepsInput.value = saved;
+});
 const stepSeries = computed(() =>
     seriesLastDaysThroughSelectedDay(
         rows.value.map((r) => ({ date: r.date, value: r.steps })),
@@ -71,7 +77,7 @@ const handleSave = async () => {
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
     saveMutation.mutate({ date, steps: n });
     toast.push("Saved", "success");
-    stepsInput.value = "";
+    stepsInput.value = n.toString();
 };
 </script>
 <template>
