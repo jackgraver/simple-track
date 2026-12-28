@@ -7,10 +7,12 @@ import { pickSliderValue } from './logger';
 // day (only from an import), and the overwrite prompt, which quotes the saved value. Specs assert those.
 // The overwrite prompt's optimistic path is in tests/optimistic/instant-state.spec.ts.
 const SAVE = 'POST /tracking/weight';
+const DELETE = 'DELETE /tracking/weight/:date';
 const IMPORT = 'POST /tracking/weight/import';
 
 const weightSlider = (page: Page) => page.getByRole('slider', { name: 'Weight (lbs)' });
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
+const deleteButton = (page: Page) => page.getByRole('main').getByRole('button', { name: 'Delete', exact: true });
 
 const pickWeight = (page: Page, value: string) => pickSliderValue(page, page.getByRole('main'), value);
 
@@ -102,6 +104,75 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await page.goto('/gym/weight?offset=2');
     await expect(weightSlider(page)).toHaveValue('182'); // the overwritten day carries the import's value
     await expect(page.getByText('18%', { exact: true })).toBeVisible();
+  });
+
+  test('delete a day: confirmed, gone after a reload, and the day can be logged again', async ({ page, api, db }) => {
+    await api.saveWeight('2026-01-10', 180);
+    await api.saveWeight('2026-01-15', 181);
+    const days = async () => (await db.query(`SELECT date::text AS day FROM body_weight_logs ORDER BY date`)).rows.map((r) => r.day);
+    await page.goto('/gym/weight');
+    await expect(weightSlider(page)).toHaveValue('181');
+
+    const dialog = page.getByRole('dialog');
+    await deleteButton(page).click();
+    await expect(dialog).toContainText('This deletes 181 lbs for Thursday January 15th, 2026.');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await days()).toEqual(['2026-01-10', '2026-01-15']);
+
+    await deleteButton(page).click();
+    const deleted = waitForApi(page, DELETE);
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect(deleteButton(page)).toHaveCount(0);
+    await expect(weightSlider(page)).toHaveValue('180'); // the latest log left
+    await deleted;
+    expect(await days()).toEqual(['2026-01-10']);
+
+    await page.reload();
+    await expect(weightSlider(page)).toHaveValue('180');
+    await expect(deleteButton(page)).toHaveCount(0);
+    const saved = waitForApi(page, SAVE);
+    await saveButton(page).click(); // no overwrite prompt: the day is free
+    await saved;
+    await expect(deleteButton(page)).toBeVisible();
+    expect(await days()).toEqual(['2026-01-10', '2026-01-15']);
+  });
+
+  test('deleting an imported day says its metrics go too; with no log left Save asks for a weight', async ({ page, api }) => {
+    await api.post('/tracking/weight/import', { csv: 'Date,Weight(lb),Body Fat Percentage(%)\n2026.01.15,181.6,17.9' });
+    await page.goto('/gym/weight');
+    await expect(page.getByText('17.9%', { exact: true })).toBeVisible();
+    await deleteButton(page).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('and the body metrics imported with it');
+    const deleted = waitForApi(page, DELETE);
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await deleted;
+    await expect(page.getByText('17.9%', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('No history through this day yet.')).toBeVisible();
+    await saveButton(page).click();
+    await expect(page.getByText('Enter a valid weight (lbs)', { exact: true })).toBeVisible();
+  });
+
+  test.describe('delete fails', () => {
+    test.use({ allowedErrors: [/status of 500/] });
+
+    test('the day comes back with a Retry that deletes it', async ({ page, api, e2e }) => {
+      await api.saveWeight('2026-01-15', 181);
+      await page.goto('/gym/weight');
+      await e2e.fault({ table: 'body_weight_logs', op: 'delete', times: 1 });
+      await deleteButton(page).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+      const retry = page.getByRole('button', { name: 'Retry' });
+      await expect(retry).toBeVisible();
+      await expect(deleteButton(page)).toBeVisible();
+      await expect(weightSlider(page)).toHaveValue('181');
+
+      const deleted = waitForApi(page, DELETE);
+      await retry.click();
+      await deleted;
+      await expect(deleteButton(page)).toHaveCount(0);
+    });
   });
 
   test.describe('import errors', () => {

@@ -423,7 +423,7 @@ steps) and finances. Other modules are still owner-only.
   Catalog search needs read (it marks the owner's saves), and saving needs write, which adds any
   new catalog entry as the signed-in user. External lookups and catalog edits stay owner-only.
 - **Tracking**: `tracking` has `body_weight_logs` and `step_logs` (both with `logged_by`). Write
-  covers logging a day and the Renpho import. The profile (`/tracking/profile`) stays owner-only.
+  covers logging a day, deleting a weigh-in and the Renpho import. The profile (`/tracking/profile`) stays owner-only.
 - **Finances**: everything is on `finances` (accounts, balances, transactions, room figures), with
   no parts. Contribution types and limits stay a catalog (editing them needs write on `finances`
   and acts as the signed-in user); room figures and the birth year behind them are the owner's.
