@@ -42,6 +42,10 @@ export async function renameWorkoutProgram(id: number, name: string): Promise<{ 
     return apiPATCH<{ program: WorkoutProgram }>(`/workout/programs/${id}`, { name });
 }
 
+export async function deleteWorkoutProgram(id: number): Promise<void> {
+    await apiDELETE(`/workout/programs/${id}`);
+}
+
 export async function activateWorkoutProgram(id: number): Promise<{ program: WorkoutProgram }> {
     return apiPOST<{ program: WorkoutProgram }>(`/workout/programs/${id}/activate`);
 }

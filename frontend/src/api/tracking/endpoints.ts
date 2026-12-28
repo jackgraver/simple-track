@@ -47,6 +47,10 @@ export async function saveWeight(date: string, weightLbs: number): Promise<BodyW
     return res.log;
 }
 
+export async function deleteWeight(date: BodyWeightLog['date']): Promise<void> {
+    await apiDELETE(`/tracking/weight/${date}`);
+}
+
 export async function fetchStepLogs(limit?: number): Promise<StepLog[]> {
     const params = limit != null && limit > 0 ? { limit } : undefined;
     const res = await apiGET<{ logs: StepLog[] }>('/tracking/steps', { params });

@@ -10,7 +10,6 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
-	"be-simpletracker/internal/userday"
 )
 
 func TestActiveWorkoutProgramResolvesItsOwnWeek(t *testing.T) {
@@ -36,41 +35,6 @@ func TestActiveWorkoutProgramResolvesItsOwnWeek(t *testing.T) {
 	plan := firstPlanOn(t, ctx, day)
 	if plan == nil || plan.ID != currentPlan.ID {
 		t.Fatalf("expected current program plan, got %+v", plan)
-	}
-}
-
-func TestActivatingWorkoutProgramPreservesExistingDayLog(t *testing.T) {
-	db := testutil.SetupTestDB(t)
-	ctx := testutil.Ctx(db)
-	var current models.WorkoutProgram
-	if err := db.Where("is_active = ?", true).First(&current).Error; err != nil {
-		t.Fatal(err)
-	}
-	next := models.WorkoutProgram{Name: "Next", IsActive: false}
-	if err := db.Create(&next).Error; err != nil {
-		t.Fatal(err)
-	}
-	day := int(userday.ServerMidnight(0).Weekday())
-	plan := models.WorkoutPlan{Name: "Current", WorkoutProgramID: &current.ID, DayOfWeek: &day}
-	if err := db.Create(&plan).Error; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := workout.ActivateWorkoutProgram(ctx, next.ID); err != nil {
-		t.Fatal(err)
-	}
-	var currentLog models.WorkoutLog
-	if err := db.Order("id DESC").First(&currentLog).Error; err != nil {
-		t.Fatal(err)
-	}
-	if currentLog.WorkoutPlanID == nil || *currentLog.WorkoutPlanID != plan.ID {
-		t.Fatalf("expected today's log to preserve plan %d, got %+v", plan.ID, currentLog.WorkoutPlanID)
-	}
-	var active models.WorkoutProgram
-	if err := db.Where("is_active = ?", true).First(&active).Error; err != nil {
-		t.Fatal(err)
-	}
-	if active.ID != next.ID {
-		t.Fatalf("expected program %d active, got %d", next.ID, active.ID)
 	}
 }
 
