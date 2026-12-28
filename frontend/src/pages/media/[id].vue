@@ -349,7 +349,7 @@ async function remove() {
                             :title="canLookup ? 'Search online for this title and fill in the details' : `No lookup source for ${MEDIA_TYPE_LABELS[form.type]} yet`"
                             @click="runLookup"
                         >
-                            {{ isLookingUp ? "Looking up…" : "Look up" }}
+                            Look up
                         </Button>
                     </div>
                 </div>
@@ -431,8 +431,8 @@ async function remove() {
                     <Button variant="danger" :loading="isDeleting" @click="remove">Remove from my list</Button>
                     <div class="flex flex-col gap-2 lg:flex-row">
                         <Button @click="leave">Back</Button>
-                        <Button type="submit" variant="primary" :loading="isSaving" :done="saved.isSaved()" :disabled="!form.title.trim()">
-                            {{ saved.isSaved() ? "Saved" : "Save" }}
+                        <Button type="submit" variant="primary" :loading="isSaving" :done="saved.isSaved()" done-label="Saved" :disabled="!form.title.trim()">
+                            Save
                         </Button>
                     </div>
                 </div>

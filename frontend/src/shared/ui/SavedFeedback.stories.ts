@@ -37,7 +37,7 @@ export const InPlace: Story = {
         setup: () => useSavedFlash(),
         template: `<div class="flex max-w-md flex-col gap-4">
             <Announcer />
-            <Button variant="primary" :done="isSaved('button')" @click="flash('Targets saved', 'button')">{{ isSaved('button') ? 'Saved' : 'Save targets' }}</Button>
+            <Button variant="primary" :done="isSaved('button')" done-label="Saved" @click="flash('Targets saved', 'button')">Save targets</Button>
             <div class="flex items-center gap-3"><Button variant="ghost" @click="flash('Saved as a food', 'note')">Save as food</Button><SavedNote :show="isSaved('note')">Saved as a food</SavedNote></div>
             <Card padding="none"><List><ListRow :saved="isSaved('row')" @click="flash('Large bottle saved', 'row')">Large bottle</ListRow></List></Card>
         </div>`,

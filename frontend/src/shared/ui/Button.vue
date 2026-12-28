@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { RouterLink, type RouteLocationRaw } from "vue-router";
-import { Check, Loader2 } from "lucide-vue-next";
+import ButtonContent from "./button/ButtonContent.vue";
+import { useButtonPhase } from "./useButtonPhase";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-solid";
 
@@ -9,15 +10,18 @@ const props = withDefaults(
     defineProps<{
         variant?: ButtonVariant;
         size?: "sm" | "md" | "lg";
+        /** Inert at once; the spinner shows only if it lasts (`useButtonPhase`). Don't swap the label for "Saving…". */
         loading?: boolean;
         /** The action just succeeded: a success tint and a check, inert. Hold it briefly, then move on. */
         done?: boolean;
+        /** Label while `done` ("Saved"). Pass it here, not in the slot, so it changes together with the check. */
+        doneLabel?: string;
         disabled?: boolean;
         block?: boolean;
         to?: RouteLocationRaw;
         type?: "button" | "submit" | "reset";
     }>(),
-    { variant: "secondary", size: "md", type: "button" },
+    { variant: "secondary", size: "md", type: "button", loading: undefined, done: undefined },
 );
 
 const base =
@@ -39,15 +43,22 @@ const sizes = {
     lg: "min-h-14 px-6 text-base lg:min-h-touch",
 } as const;
 
-const inert = computed(() => props.disabled || props.loading || props.done);
+const phase = useButtonPhase(() => !!props.loading, () => !!props.done);
+// A button that is never given either keeps its plain markup.
+const stateful = computed(() => props.loading !== undefined || props.done !== undefined);
+const busy = computed(() => props.loading || phase.value === "pending");
+const settled = computed(() => !busy.value && !props.done && phase.value === "idle");
+const inert = computed(() => props.disabled || !settled.value);
+const dimmed = computed(() => props.disabled && settled.value);
 const classes = computed(() => [
     base,
-    props.done ? "border-transparent bg-success-soft text-success" : variants[props.variant][0],
-    inert.value ? "" : variants[props.variant][1],
+    phase.value === "done" ? "border-transparent bg-success-soft text-success" : variants[props.variant][0],
+    props.disabled || phase.value !== "idle" ? "" : variants[props.variant][1],
     sizes[props.size],
     props.block ? "w-full" : "",
-    props.disabled ? "cursor-not-allowed opacity-50" : "",
-    props.loading ? "cursor-progress" : "",
+    dimmed.value ? "cursor-not-allowed opacity-50" : "",
+    phase.value === "pending" ? "cursor-progress" : "",
+    stateful.value ? "overflow-clip" : "",
 ]);
 </script>
 
@@ -65,15 +76,19 @@ const classes = computed(() => [
         v-else
         :type="type"
         :disabled="disabled"
-        :aria-busy="loading || undefined"
-        :aria-disabled="loading || done || undefined"
+        :aria-busy="busy || undefined"
+        :aria-disabled="!settled || undefined"
         :class="classes"
         @click="(e) => inert && e.preventDefault()"
     >
-        <Loader2 v-if="loading" aria-hidden="true" class="size-4 animate-spin" />
-        <Check v-else-if="done" aria-hidden="true" class="size-4" />
-        <slot v-else name="icon-left" />
-        <slot />
+        <ButtonContent v-if="stateful" :phase :done-label>
+            <template v-if="$slots['icon-left']" #icon-left><slot name="icon-left" /></template>
+            <slot />
+        </ButtonContent>
+        <template v-else>
+            <slot name="icon-left" />
+            <slot />
+        </template>
         <slot name="icon-right" />
     </button>
 </template>

@@ -50,8 +50,9 @@ closest existing screen to the target on mobile. No desktop screen is there yet.
 - Subtle and quick: 100ms for hover and press, 150ms for state changes, 250ms for enter and
   exit (toast). The nav drawer and sheets slide on their own tuned curve (`motion.ts`).
 - Ease-out both ways, never ease-in: a user-triggered exit has to answer at once, not wind up.
-- Animate opacity and transform only. Never animate layout on data load. The one exception is
-  `Collapse`: content the user opens that pushes the layout below it eases its height open.
+- Animate opacity and transform only. Never animate layout on data load. Two exceptions:
+  `Collapse` (content the user opens that pushes the layout below it eases its height open) and
+  `Button`, whose width eases when it goes between idle, pending and done.
 - Respect `prefers-reduced-motion`: transitions drop to ~0 and nothing slides (panels fade).
 - **Follow-ups appear in place.** A next step grows the same card below what the user just
   answered, which stays put and editable; it doesn't replace the screen. Editing something shown
@@ -84,7 +85,7 @@ Every view that loads data shows all of these. A primitive exists for each one.
 | Refetching | Nothing, or a quiet spinner in the header | Blank the existing data |
 | Empty | `EmptyState`: one line of what this is + the action that fills it | "No data", an empty card |
 | Error | Inline `ErrorState` with a short message + Retry. Toast only for failed *actions* | Raw `error.message` dumps, silent failure |
-| Pending action | The button shows a spinner and disables itself. For an optimistic write, the row renders now and dims (`opacity-60`) until confirmed | Double submits, a frozen UI |
+| Pending action | The button goes inert at once and shows a spinner if it takes longer than 200ms. For an optimistic write, the row renders now and dims (`opacity-60`) until confirmed | Double submits, a frozen UI |
 | Saved | Confirm in place: the button or row says so (`useSavedFlash`), and it is read out | A success toast for something already on screen |
 | Offline | Optimistic writes queue and the row says "Waiting for connection"; actions that can't queue fail at once with a toast | Pretending a save succeeded |
 

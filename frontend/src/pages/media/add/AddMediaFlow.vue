@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Pencil, Search } from "lucide-vue-next";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { MEDIA_TYPES, type MediaInput, type MediaItem, type MediaPersonalInput, type MediaStatus, type MediaType } from "~/api/media/types";
 import { mediaQueries, useCatalogSearch, useLookupSearch, useMediaStats } from "~/api/media/queries";
@@ -8,7 +8,7 @@ import { useCreateMedia, useSaveCatalogItem, useUpdateMedia } from "~/api/media/
 import { getApiErrorMessage } from "~/api/httpError";
 import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
 import { localYmd } from "~/utils/day";
-import { Button, Card, CoverImage, EmptyState, Field, IconButton, Input, List, ListRow, Reveal, SegmentedControl, Select, useIsDesktop } from "~/shared/ui";
+import { Button, Card, CoverImage, EmptyState, Field, IconButton, Input, List, ListRow, Reveal, SegmentedControl, Select, useIsDesktop, useSavedFlash } from "~/shared/ui";
 import { LOOKUP_TYPES, LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "../labels";
 import {
     type AddDraft,
@@ -38,7 +38,6 @@ const emit = defineEmits<{ added: [item: MediaItem] }>();
 const queryClient = useQueryClient();
 const isDesktop = useIsDesktop();
 
-const HOLD_MS = 650;
 // A search handed in (from the find box) is a fresh start, not a reopen.
 const storageKey = draftKey(useOwnerScope().owner);
 const draft = props.q ? null : loadDraft(sessionStorage, undefined, storageKey);
@@ -145,8 +144,7 @@ const createMut = useCreateMedia();
 const saveCatalogMut = useSaveCatalogItem();
 const updateMut = useUpdateMedia();
 const saving = ref(false);
-let hold: ReturnType<typeof setTimeout> | undefined;
-onBeforeUnmount(() => clearTimeout(hold));
+const saved = useSavedFlash();
 
 async function add() {
     if (saving.value || done.value) return;
@@ -156,7 +154,7 @@ async function add() {
         if (!item) return;
         done.value = true;
         clearDraft(sessionStorage, storageKey);
-        hold = setTimeout(() => emit("added", item), HOLD_MS);
+        if (await saved.hold("Added")) emit("added", item);
     } catch {
         // The mutation helpers toast their own errors; the form keeps what you entered.
     } finally {
@@ -338,9 +336,10 @@ const lookupError = computed(() => (online.isError.value ? getApiErrorMessage(on
                     class="lg:self-end"
                     :loading="saving"
                     :done="done"
+                    done-label="Added"
                     :disabled="step.kind === 'manual' && !manual.title.trim()"
                 >
-                    {{ done ? "Added" : addLabel(status) }}
+                    {{ addLabel(status) }}
                 </Button>
             </form>
         </div>

@@ -68,8 +68,8 @@ async function save() {
                         @update:sex="sex = $event"
                     />
                 </Card>
-                <Button type="submit" variant="primary" size="lg" block :loading="saving" :done="saved.isSaved()" :disabled="!profileValid">
-                    {{ saved.isSaved() ? 'Profile saved' : 'Save profile' }}
+                <Button type="submit" variant="primary" size="lg" block :loading="saving" :done="saved.isSaved()" done-label="Profile saved" :disabled="!profileValid">
+                    Save profile
                 </Button>
             </form>
         </section>

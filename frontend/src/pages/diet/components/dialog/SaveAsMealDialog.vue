@@ -52,7 +52,7 @@ async function submit() {
         </p>
         <div class="flex flex-col-reverse gap-2 lg:flex-row lg:justify-end">
             <Button variant="ghost" @click="props.onCancel?.()">Cancel</Button>
-            <Button type="submit" variant="primary" :loading="create.isPending.value" :done="saved.isSaved()">{{ saved.isSaved() ? "Saved" : "Save meal" }}</Button>
+            <Button type="submit" variant="primary" :loading="create.isPending.value" :done="saved.isSaved()" done-label="Saved">Save meal</Button>
         </div>
     </form>
 </template>

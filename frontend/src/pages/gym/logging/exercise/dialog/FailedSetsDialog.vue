@@ -21,10 +21,10 @@ const sets = computed(() => setsWithKeys(props.rows(), props.keys));
 const compact = computed(() => sets.value.length > MAX_FAILED_ROWS);
 const numbersLabel = computed(() => setNumbersLabel(sets.value.map((s) => s.number)));
 const status = computed(() => combinedStatus(sets.value));
-const failedCount = computed(() => sets.value.filter((s) => s.status === "error").length);
+const unsavedCount = computed(() => sets.value.filter((s) => s.status !== "success").length);
 const retryLabel = computed(() => {
-    if (status.value === "pending") return online.value ? "Saving…" : "Waiting for connection…";
-    return failedCount.value === 1 ? "Retry set" : `Retry ${failedCount.value} sets`;
+    if (status.value === "pending" && !online.value) return "Waiting for connection…";
+    return unsavedCount.value > 1 ? `Retry ${unsavedCount.value} sets` : "Retry set";
 });
 
 watch(status, (now) => {

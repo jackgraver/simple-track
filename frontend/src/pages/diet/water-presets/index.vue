@@ -197,8 +197,8 @@ function displayAmountLabel(amountOz: number): string {
                         </Input>
                     </Field>
                     <div>
-                        <Button variant="secondary" :done="saved.isSaved(GOAL)" @click="applyGoalFromInput">
-                            {{ saved.isSaved(GOAL) ? "Goal saved" : "Save goal" }}
+                        <Button variant="secondary" :done="saved.isSaved(GOAL)" done-label="Goal saved" @click="applyGoalFromInput">
+                            Save goal
                         </Button>
                     </div>
                 </div>

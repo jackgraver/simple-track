@@ -56,9 +56,9 @@ async function share() {
                     <template #icon-left><Share2 class="size-4" /></template>
                     Share
                 </Button>
-                <Button :variant="canShare ? 'secondary' : 'primary'" block :done="copied.isSaved()" @click="copy">
+                <Button :variant="canShare ? 'secondary' : 'primary'" block :done="copied.isSaved()" done-label="Copied" @click="copy">
                     <template #icon-left><Copy class="size-4" /></template>
-                    {{ copied.isSaved() ? "Copied" : "Copy link" }}
+                    Copy link
                 </Button>
             </div>
         </div>

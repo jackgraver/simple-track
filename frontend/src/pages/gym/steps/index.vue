@@ -86,7 +86,7 @@ const handleSave = async () => {
                 <Field label="Steps">
                     <Input v-model="stepsInput" inputmode="numeric" autocomplete="off" placeholder="e.g. 8420" />
                 </Field>
-                <Button type="submit" variant="primary" :disabled="isPending" :done="saved.isSaved()">{{ saved.isSaved() ? "Saved" : "Save" }}</Button>
+                <Button type="submit" variant="primary" :disabled="isPending" :done="saved.isSaved()" done-label="Saved">Save</Button>
             </form>
         </Card>
         <ErrorState v-if="isError" :error="error" title="Couldn't load your step history" @retry="refetch()" />

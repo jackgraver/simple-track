@@ -154,9 +154,7 @@ const submit = async () => {
             </div>
         </div>
         <div class="flex flex-col gap-2 lg:flex-row lg:justify-end">
-            <Button type="submit" variant="primary" :loading="submitting" :done="saved.isSaved()">
-                {{ saved.isSaved() ? "Saved" : submitting ? "Saving…" : "Save" }}
-            </Button>
+            <Button type="submit" variant="primary" :loading="submitting" :done="saved.isSaved()" done-label="Saved">Save</Button>
         </div>
     </form>
 </template>

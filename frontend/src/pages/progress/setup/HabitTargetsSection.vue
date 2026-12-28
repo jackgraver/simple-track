@@ -124,8 +124,8 @@ function del(target: HabitTarget) {
                         <Input v-model="reason" placeholder="e.g. new job, more walking" />
                     </Field>
                     <div class="flex lg:justify-end">
-                        <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="save.isPending.value" :done="saved.isSaved()" :disabled="!dirty && !saved.isSaved()">
-                            {{ saved.isSaved() ? "Targets saved" : "Save targets" }}
+                        <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="save.isPending.value" :done="saved.isSaved()" done-label="Targets saved" :disabled="!dirty && !saved.isSaved()">
+                            Save targets
                         </Button>
                     </div>
                 </form>

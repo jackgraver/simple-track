@@ -82,9 +82,10 @@ function submit() {
                         class="max-lg:w-full"
                         :loading="save.isPending.value"
                         :done="saved.isSaved()"
+                        done-label="Settings saved"
                         :disabled="!!error"
                     >
-                        {{ saved.isSaved() ? "Settings saved" : "Save settings" }}
+                        Save settings
                     </Button>
                 </div>
             </form>
