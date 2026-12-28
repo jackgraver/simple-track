@@ -368,6 +368,9 @@ export function useCreateWorkoutPlan() {
         meta: CALLER_TOASTS,
         mutationFn: ({ programId, name, dayOfWeek }: { programId: number; name: string; dayOfWeek: number | null }) =>
             endpoints.createWorkoutPlan(programId, name, dayOfWeek),
-        onSuccess: () => invalidateWorkoutPrograms(queryClient),
+        onSuccess: () => {
+            invalidateWorkoutPrograms(queryClient);
+            void queryClient.invalidateQueries({ queryKey: workoutKeys.days.all });
+        },
     });
 }

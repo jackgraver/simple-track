@@ -148,11 +148,7 @@ func ScheduleBetween(ctx context.Context, from, to clock.Day) (map[string][]uint
 	}
 	out := make(map[string][]uint, span+1)
 	for d := from; !d.After(to); d = d.AddDays(1) {
-		ids := []uint{}
-		for _, p := range duePlansInOrder(plans, d) {
-			ids = append(ids, p.ID)
-		}
-		out[d.String()] = ids
+		out[d.String()] = duePlanIDs(plans, d)
 	}
 	return out, nil
 }
