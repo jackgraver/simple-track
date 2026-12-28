@@ -28,7 +28,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const AlignStart: Story = { args: { align: "start" } };
 
-/** Groups with and without a label. "Archive to" has no items, so it doesn't show. */
+/** "Archive to" has no items, so it doesn't show. */
 export const Grouped: Story = {
     args: {
         onSelect: fn(),
