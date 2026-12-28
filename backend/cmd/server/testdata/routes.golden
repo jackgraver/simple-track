@@ -32,6 +32,7 @@ DELETE  /workout/plans/:id/assign-day                                core       
 DELETE  /workout/plans/:id/blocks/:blockId                           core       gym.plans:write
 DELETE  /workout/plans/:id/blocks/:blockId/exercises/:exerciseId     core       gym.plans:write
 DELETE  /workout/plans/:id/exercises/remove                          core       gym.plans:write
+DELETE  /workout/programs/:id                                        core       gym.plans:write
 DELETE  /workout/sets/:id                                            core       gym:write
 GET     /admin/auth-events                                           admin      owner
 GET     /admin/users                                                 admin      owner
