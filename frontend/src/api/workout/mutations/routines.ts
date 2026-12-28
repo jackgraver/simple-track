@@ -14,6 +14,7 @@ import {
     type ProgramsData,
     removeBlock,
     removeBlockExercise,
+    removeProgram,
     reorderBlockExercises,
     setBlockExerciseFrequency,
     reorderBlocks,
@@ -347,6 +348,18 @@ export function useRenameWorkoutProgram() {
         meta: CALLER_TOASTS,
         mutationFn: ({ id, name }: { id: number; name: string }) => endpoints.renameWorkoutProgram(id, name),
         onSuccess: () => invalidateWorkoutPrograms(queryClient),
+    });
+}
+
+export function useDeleteWorkoutProgram() {
+    return useServerMutation({
+        mutationKey: ["workout", "mutations", "deleteWorkoutProgram"],
+        mutationFn: (id: number) => endpoints.deleteWorkoutProgram(id),
+        reconcile: (_data, id, qc) => {
+            qc.setQueryData<ProgramsData>(PROGRAMS, (old) => old && removeProgram(old, id));
+        },
+        invalidate: settleKeys,
+        errorMessage: false,
     });
 }
 
