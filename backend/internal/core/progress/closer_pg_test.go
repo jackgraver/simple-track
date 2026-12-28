@@ -40,7 +40,7 @@ func TestCloseAllDueWeeks(t *testing.T) {
 	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "cut", "started_on": "2026-11-13", "target_rate_lbs": -0.5}).Status(t, http.StatusOK)
 	api.Do(h.Bob, http.MethodPost, "/progress/phases", map[string]any{"kind": "gain", "started_on": "2026-11-27", "target_rate_lbs": 0.25}).Status(t, http.StatusOK)
 	for i, w := range []float64{184, 183.8} {
-		row := weight.BodyWeightLog{Owner: database.Owner{UserID: h.Alice.ID}, Date: time.Date(2026, 11, 14+i, 0, 0, 0, 0, time.Local), WeightLbs: w}
+		row := weight.BodyWeightLog{Owner: database.Owner{UserID: h.Alice.ID}, Date: clock.DayOf(time.Date(2026, 11, 14+i, 0, 0, 0, 0, time.UTC)), WeightLbs: w}
 		if err := h.Owner.Omit(clause.Associations).Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +64,7 @@ func TestCloseAllDueWeeks(t *testing.T) {
 	if before.Week.Status != "closed" || before.Week.Summary.Weight.WeighIns != 2 {
 		t.Fatalf("closed week: %+v", before.Week)
 	}
-	row := weight.BodyWeightLog{Owner: database.Owner{UserID: h.Alice.ID}, Date: time.Date(2026, 11, 16, 0, 0, 0, 0, time.Local), WeightLbs: 190}
+	row := weight.BodyWeightLog{Owner: database.Owner{UserID: h.Alice.ID}, Date: clock.DayOf(time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)), WeightLbs: 190}
 	if err := h.Owner.Omit(clause.Associations).Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -106,14 +106,14 @@ func TestCloseAllDueWeeks_graceStaysUnsnapshotted(t *testing.T) {
 	}
 	var w struct{ Week service.WeekView }
 	api.Do(h.Alice, http.MethodGet, "/progress/weeks/2026-12-04", nil).Status(t, http.StatusOK).JSON(t, &w)
-	if w.Week.Status != "closing" || !w.Week.ClosesAt.Equal(time.Date(2026, 12, 12, 0, 0, 0, 0, edmonton)) {
+	if w.Week.Status != "closing" || !w.Week.ClosesAt.Equal(time.Date(2026, 12, 12, 4, 0, 0, 0, edmonton)) {
 		t.Fatalf("week: %+v", w.Week)
 	}
 	api.Do(h.Alice, http.MethodPut, "/progress/week-notes/2026-12-04", map[string]any{"diet_rating": 4}).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodGet, "/progress/weeks/2026-12-11", nil).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodGet, "/progress/weeks/2026-12-18", nil).Status(t, http.StatusBadRequest)
 
-	clock.Set(time.Date(2026, 12, 12, 7, 0, 0, 0, time.UTC))
+	clock.Set(time.Date(2026, 12, 12, 4, 1, 0, 0, edmonton))
 	api.Do(h.Alice, http.MethodGet, "/progress/weeks/2026-12-04", nil).Status(t, http.StatusOK).JSON(t, &w)
 	if w.Week.Status != "closed" || w.Week.Summary.Week.Diet.Rating == nil || *w.Week.Summary.Week.Diet.Rating != 4 {
 		t.Fatalf("closed: %+v", w.Week)

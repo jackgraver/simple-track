@@ -1,7 +1,7 @@
 import { getApiErrorMessage } from "~/api/httpError";
+import { removeRow, restoreRow } from "~/api/listCache";
 import { useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import * as endpoints from "./endpoints";
-import { compareBalances, compareTransactions, removeById, restoreById } from "./cache";
 import { moneyKeys } from "./keys";
 import type {
     AccountBalance,
@@ -44,9 +44,9 @@ export function useDeleteTransaction() {
         optimistic: ({ accountId }) => [
             {
                 queryKey: moneyKeys.transactions(accountId),
-                apply: (old: AccountTransaction[], v: DeleteRowVars) => removeById(old, v.id),
+                apply: (old: AccountTransaction[], v: DeleteRowVars) => removeRow(old, { id: v.id }),
                 revert: (cur: AccountTransaction[], v: DeleteRowVars, snap: AccountTransaction[]) =>
-                    restoreById(cur, snap, v.id, compareTransactions),
+                    restoreRow(cur, snap, { id: v.id }),
             },
         ],
         errorMessage: (err) => getApiErrorMessage(err, "Failed to delete transaction"),
@@ -62,9 +62,9 @@ export function useDeleteBalance() {
         optimistic: ({ accountId }) => [
             {
                 queryKey: moneyKeys.balances(accountId),
-                apply: (old: AccountBalance[], v: DeleteRowVars) => removeById(old, v.id),
+                apply: (old: AccountBalance[], v: DeleteRowVars) => removeRow(old, { id: v.id }),
                 revert: (cur: AccountBalance[], v: DeleteRowVars, snap: AccountBalance[]) =>
-                    restoreById(cur, snap, v.id, compareBalances),
+                    restoreRow(cur, snap, { id: v.id }),
             },
         ],
         errorMessage: (err) => getApiErrorMessage(err, "Failed to delete balance"),

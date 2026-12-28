@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
 )
 
@@ -25,19 +25,19 @@ func TestAddExerciseToPlan_RemoveExerciseFromPlan_Reorder(t *testing.T) {
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := workout.AddExerciseToPlan(ctx, plan.ID, ex1.ID); err != nil {
+	if err := workoutrepo.AddExerciseToPlan(ctx, plan.ID, ex1.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := workout.AddExerciseToPlan(ctx, plan.ID, ex2.ID); err != nil {
+	if err := workoutrepo.AddExerciseToPlan(ctx, plan.ID, ex2.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := workout.AddExerciseToPlan(ctx, plan.ID, ex1.ID); err == nil || !strings.Contains(err.Error(), "already in plan") {
+	if err := workoutrepo.AddExerciseToPlan(ctx, plan.ID, ex1.ID); err == nil || !strings.Contains(err.Error(), "already in plan") {
 		t.Fatalf("expected duplicate error, got %v", err)
 	}
-	if err := workout.ReorderPlanExercises(ctx, plan.ID, []uint{ex2.ID, ex1.ID}); err != nil {
+	if err := workoutrepo.ReorderPlanExercises(ctx, plan.ID, []uint{ex2.ID, ex1.ID}); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := workout.LoadPlanWithOrderedExercises(ctx, plan.ID)
+	loaded, err := workoutrepo.LoadPlanWithOrderedExercises(ctx, plan.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestAddExerciseToPlan_RemoveExerciseFromPlan_Reorder(t *testing.T) {
 	if err := workout.RemoveExerciseFromPlan(ctx, plan.ID, ex2.ID); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err = workout.LoadPlanWithOrderedExercises(ctx, plan.ID)
+	loaded, err = workoutrepo.LoadPlanWithOrderedExercises(ctx, plan.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestAssignPlanToDay_andUnassign(t *testing.T) {
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
 	}
-	today := clock.ZerodTime(0)
+	today := testutil.Day(0)
 	dow := int(today.Weekday())
 	assigned, err := workout.AssignPlanToDay(ctx, plan.ID, dow)
 	if err != nil {
@@ -101,7 +101,7 @@ func TestGetAllWorkoutPlans(t *testing.T) {
 	if err := db.Create(&models.WorkoutPlan{Name: "Two"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	plans, err := workout.GetAllWorkoutPlans(ctx)
+	plans, err := workoutrepo.FindAllWorkoutPlans(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

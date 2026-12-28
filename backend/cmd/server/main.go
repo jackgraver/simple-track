@@ -12,12 +12,15 @@ import (
 
 	"be-simpletracker/internal/api/benchmark"
 	"be-simpletracker/internal/core/auth"
+	"be-simpletracker/internal/core/auth/accounts"
 	diet "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/grocery"
+	"be-simpletracker/internal/core/diet/restaurants"
 	"be-simpletracker/internal/core/diet/water"
 	media "be-simpletracker/internal/core/media"
 	money "be-simpletracker/internal/core/money"
 	"be-simpletracker/internal/core/progress"
+	"be-simpletracker/internal/core/share"
 	workout "be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/missed"
 	"be-simpletracker/internal/core/workout/profile"
@@ -142,7 +145,7 @@ func checkSchema(db *gorm.DB) error {
 }
 
 func CreateFeatures(db *gorm.DB, router *gin.Engine) {
-	auth.RegisterRoutes(router, db)
+	accounts.RegisterRoutes(router, db)
 
 	gate := func(key features.Key) gin.HandlerFunc { return auth.Gate(db, key) }
 	module.Mount(router, gate,
@@ -154,8 +157,10 @@ func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 		module.Module{Prefix: "/diet", Feature: features.Diet, Register: diet.Register},
 		module.Module{Prefix: "/tracking/water", Feature: features.Diet, Register: water.Register},
 		module.Module{Prefix: "/tracking/grocery", Feature: features.Diet, Register: grocery.Register},
+		module.Module{Prefix: "/diet/restaurants", Feature: features.Diet, Register: restaurants.Register},
 		module.Module{Prefix: "/money", Feature: features.Finances, Register: money.Register},
 		module.Module{Prefix: "/media", Feature: features.Media, Register: media.Register},
 		module.Module{Prefix: "/progress", Feature: features.Progress, Register: progress.Register},
+		module.Module{Prefix: "/sharing", Feature: features.Core, Register: share.Register},
 	)
 }

@@ -1,9 +1,11 @@
 package workoutrepo
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
 
@@ -345,7 +347,7 @@ func AddLogBlock(ctx context.Context, logID uint, in NewLogBlock) (models.Workou
 			return err
 		}
 		if len(existing) >= MaxBlocks {
-			return Invalid("a workout can have at most %d blocks", MaxBlocks)
+			return apierr.Invalidf("a workout can have at most %d blocks", MaxBlocks)
 		}
 		block = models.WorkoutLogBlock{
 			WorkoutLogID:  logID,
@@ -463,7 +465,7 @@ func liftsBlockFor(ctx context.Context, tx *gorm.DB, logID, exerciseID uint, req
 			return 0, err
 		}
 		if block.Type != models.BlockTypeLifts {
-			return 0, Invalid("exercises are logged in a lifts block")
+			return 0, apierr.Invalidf("exercises are logged in a lifts block")
 		}
 		return block.ID, adoptBlocklessRow(ctx, tx, logID, exerciseID, block.ID)
 	}
@@ -535,7 +537,7 @@ func firstOrNewLogBlock(ctx context.Context, tx *gorm.DB, logID uint, t models.B
 		}
 	}
 	if len(blocks) >= MaxBlocks {
-		return 0, Invalid("a workout can have at most %d blocks", MaxBlocks)
+		return 0, apierr.Invalidf("a workout can have at most %d blocks", MaxBlocks)
 	}
 	block := models.WorkoutLogBlock{WorkoutLogID: logID, Position: len(blocks), Type: t}
 	if err := tx.Omit(clause.Associations).Create(&block).Error; err != nil {

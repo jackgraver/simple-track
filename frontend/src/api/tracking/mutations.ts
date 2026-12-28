@@ -18,27 +18,21 @@ import {
 } from "~/api/tracking/endpoints";
 import { getApiErrorMessage, httpStatus } from "~/api/httpError";
 import { useOptimisticMutation } from "~/api/optimistic";
+import { addRow, removeRow, replaceRow, restoreRow } from "~/api/listCache";
 import {
-    addGroceryItem,
-    completeGroceryItemInList,
+    type AddGroceryItemVars,
     type GroceryItemRef,
     groceryPathRef,
     moveGroceryItemToBottomInList,
-    reconcileGroceryItem,
-    removeGroceryItemByClientId,
-    restoreGroceryItem,
+    optimisticGroceryItem,
     revertMoveToBottom,
 } from "~/api/tracking/cache/grocery";
 import { CALLER_TOASTS } from "~/api/queryClient";
 import {
-    addWaterPatch,
     type AddWaterVars,
-    deleteWaterPatch,
     type DeleteWaterVars,
+    optimisticWaterLog,
     reconcileByDay,
-    reconcileWater,
-    revertAddWater,
-    revertDeleteWater,
     revertUpsertByDay,
     saveStepsPatch,
     saveWeightPatch,
@@ -116,7 +110,7 @@ const groceryScope = (clientId: string) => "grocery:" + clientId;
 
 /** Optimistic add: appends a temp row (client_id), swaps in the server row on success. */
 export function useCreateGroceryItem() {
-    return useOptimisticMutation<{ client_id: string; name: string }, GroceryItem>({
+    return useOptimisticMutation<AddGroceryItemVars, GroceryItem>({
         mutationKey: trackingKeys.mutations.groceryCreate,
         mutationFn: ({ client_id, name }) => createGroceryItem(name, client_id),
         // Safe to retry: the server de-duplicates by client_id.
@@ -126,13 +120,13 @@ export function useCreateGroceryItem() {
         optimistic: () => [
             {
                 queryKey: trackingKeys.groceryItems,
-                apply: (old: GroceryItem[], vars) => addGroceryItem(old, vars),
-                revert: (cur: GroceryItem[], vars) => removeGroceryItemByClientId(cur, vars),
+                apply: (old: GroceryItem[], vars) => addRow(old, optimisticGroceryItem(vars)),
+                revert: (cur: GroceryItem[], vars) => removeRow(cur, { client_id: vars.client_id }),
             },
         ],
         reconcile: (item, v, qc) =>
             qc.setQueryData<GroceryItem[]>(trackingKeys.groceryItems, (cur) =>
-                cur ? reconcileGroceryItem(cur, item, v.client_id) : cur,
+                cur && replaceRow(cur, { id: item.ID, client_id: v.client_id }, item),
             ),
         invalidate: () => [trackingKeys.groceryItems],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn’t add item"),
@@ -177,9 +171,9 @@ export function useCompleteGroceryItem() {
         optimistic: () => [
             {
                 queryKey: trackingKeys.groceryItems,
-                apply: (old: GroceryItem[], v) => completeGroceryItemInList(old, v),
-                revert: (cur: GroceryItem[], v, snapshot) =>
-                    createFailed(v.client_id) ? cur : restoreGroceryItem(cur, v, snapshot),
+                apply: (old: GroceryItem[], v) => removeRow(old, v),
+                revert: (cur: GroceryItem[], v, snapshot: GroceryItem[]) =>
+                    createFailed(v.client_id) ? cur : restoreRow(cur, snapshot, v),
                 alwaysRevert: true,
             },
         ],
@@ -230,12 +224,14 @@ export function useSaveWater() {
         optimistic: (v) => [
             {
                 queryKey: trackingKeys.water(v.date),
-                apply: (old: WaterLog[], vars) => addWaterPatch(old, vars),
-                revert: (cur: WaterLog[], vars) => revertAddWater(cur, vars),
+                apply: (old: WaterLog[], vars) => addRow(old, optimisticWaterLog(vars)),
+                revert: (cur: WaterLog[], vars) => removeRow(cur, { client_id: vars.client_id }),
             },
         ],
         reconcile: (saved, v, qc) =>
-            qc.setQueryData<WaterLog[]>(trackingKeys.water(v.date), (cur) => cur && reconcileWater(cur, v, saved)),
+            qc.setQueryData<WaterLog[]>(trackingKeys.water(v.date), (cur) =>
+                cur && replaceRow(cur, { client_id: v.client_id }, { ...saved, client_id: v.client_id }),
+            ),
         invalidate: (v) => [trackingKeys.water(v.date)],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't log water"),
     });
@@ -258,8 +254,8 @@ export function useDeleteWater() {
         optimistic: (v) => [
             {
                 queryKey: trackingKeys.water(v.date),
-                apply: (old: WaterLog[], vars) => deleteWaterPatch(old, vars),
-                revert: (cur: WaterLog[], vars, snap: WaterLog[]) => revertDeleteWater(cur, vars, snap),
+                apply: (old: WaterLog[], vars) => removeRow(old, vars),
+                revert: (cur: WaterLog[], vars, snap: WaterLog[]) => restoreRow(cur, snap, vars),
             },
         ],
         invalidate: (v) => [trackingKeys.water(v.date)],

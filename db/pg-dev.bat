@@ -1,1 +1,1 @@
-pgcli postgres://postgres:postgres@localhost:5432/simpletracker_dev
+pgcli postgres://postgres:postgres@localhost:5430/simpletracker_dev

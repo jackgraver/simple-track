@@ -42,13 +42,26 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await expect(weightSlider(page)).toHaveValue('180.5'); // today's log, not the Jan 10 one
     expect(await overwritePrompt(page)).toContain('You already logged 180.5 lbs for Thursday January 15th, 2026');
     const { rows } = await db.query(
-      `SELECT to_char(date AT TIME ZONE 'America/Toronto', 'YYYY-MM-DD') AS day, weight_lbs::float AS w
+      `SELECT date::text AS day, weight_lbs::float AS w
        FROM body_weight_logs WHERE deleted_at IS NULL ORDER BY date`,
     );
     expect(rows).toEqual([
       { day: '2026-01-10', w: 180 },
       { day: '2026-01-15', w: 180.5 },
     ]);
+  });
+
+  test('Save is disabled until the logs load, so it cannot skip the overwrite prompt', async ({ page, api, e2e }) => {
+    await api.saveWeight('2026-01-15', 180);
+    const logs = await e2e.hold('GET /tracking/weight');
+    await page.goto('/gym/weight');
+    await logs.arrived();
+    await expect(saveButton(page)).toBeDisabled();
+
+    await logs.release();
+    await expect(saveButton(page)).toBeEnabled();
+    await expect(weightSlider(page)).toHaveValue('180');
+    expect(await overwritePrompt(page)).toContain('You already logged 180 lbs');
   });
 
   test('import: pasted Renpho rows are created and updated, and show on their day', async ({ page, api, db }) => {
@@ -71,7 +84,7 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await expect(dialog).toHaveCount(0);
 
     const { rows } = await db.query(
-      `SELECT to_char(date AT TIME ZONE 'America/Toronto', 'YYYY-MM-DD') AS day, weight_lbs::float AS w, body_fat_pct::float AS bf
+      `SELECT date::text AS day, weight_lbs::float AS w, body_fat_pct::float AS bf
        FROM body_weight_logs WHERE deleted_at IS NULL ORDER BY date`,
     );
     expect(rows).toEqual([
@@ -138,10 +151,10 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
       await saved;
 
       const { rows } = await db.query(
-        `SELECT to_char(date AT TIME ZONE 'America/Toronto', 'YYYY-MM-DD HH24:MI') AS at
+        `SELECT date::text AS at
          FROM body_weight_logs WHERE deleted_at IS NULL ORDER BY date`,
       );
-      expect(rows.map((r) => r.at)).toEqual(['2026-01-10 00:00', '2026-01-14 00:00']);
+      expect(rows.map((r) => r.at)).toEqual(['2026-01-10', '2026-01-14']);
 
       await page.reload();
       expect(await overwritePrompt(page)).toContain('You already logged 180 lbs for Wednesday January 14th, 2026');

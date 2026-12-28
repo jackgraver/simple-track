@@ -157,7 +157,7 @@ async function onMenu(u: AdminUser, key: string) {
             <Card v-else padding="none">
                 <List>
                     <ListRow v-for="u in users.data.value" :key="u.id" :pending="busyId === u.id">
-                        <template #leading><Avatar :name="u.username" size="sm" /></template>
+                        <template #leading><Avatar :name="u.username" :color="u.profile_color" size="sm" /></template>
                         <span class="font-medium">{{ u.username }}</span>
                         <template #subtitle>
                             {{ status(u) }}<template v-if="featureNote(u)"> · {{ featureNote(u) }}</template>

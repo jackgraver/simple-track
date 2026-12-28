@@ -3,11 +3,12 @@ package testutil
 import (
 	"context"
 	"testing"
-	"time"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/diet"
+	progressmodels "be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/userday"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -46,6 +47,7 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 		&diet.Food{},
 		&diet.CompositeFood{},
 		&diet.CompositeFoodItem{},
+		&progressmodels.Settings{},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +84,7 @@ func SeedFood(t *testing.T, db *gorm.DB, name string, macros diet.Food) diet.Foo
 	return f
 }
 
-func SeedDay(t *testing.T, db *gorm.DB, date time.Time, planID uint) diet.DietDay {
+func SeedDay(t *testing.T, db *gorm.DB, date clock.Day, planID uint) diet.DietDay {
 	t.Helper()
 	d := diet.DietDay{
 		Owner:  owner,
@@ -153,9 +155,10 @@ func SeedPlannedMeal(t *testing.T, db *gorm.DB, dayID, mealID uint, order int, l
 	return pm
 }
 
-func Today() time.Time {
-	return clock.ZerodTime(0)
-}
+// Day is offset days before today for a user with no saved zone.
+func Day(offset int) clock.Day { return clock.DayOf(userday.ServerMidnight(offset)) }
+
+func Today() clock.Day { return Day(0) }
 
 func DefaultMacros() diet.Food {
 	return diet.Food{

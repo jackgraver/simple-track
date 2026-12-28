@@ -1,19 +1,9 @@
 package service
 
 import (
-	"errors"
+	"net/http"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"be-simpletracker/internal/api/apierr"
 )
 
-// ConflictError is a write that clashes with existing data (answered as 409).
-type ConflictError struct{ Msg string }
-
-func (e *ConflictError) Error() string { return e.Msg }
-
-func conflict(msg string) error { return &ConflictError{msg} }
-
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
-}
+func conflict(msg string) error { return apierr.New(http.StatusConflict, msg) }

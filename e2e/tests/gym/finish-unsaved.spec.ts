@@ -59,7 +59,7 @@ test.describe('gym finish with unsaved sets', { tag: ['@gym'] }, () => {
     await expectPersisted(page, db);
   });
 
-  async function failDuringFinish(page: Page, e2e: E2E) {
+  async function logFailedSet(page: Page, e2e: E2E) {
     await e2e.fault({ table: 'logged_sets', op: 'create', times: 3 }); // the first try and both auto-retries
     const failedSet = () =>
       page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/workout/sets') && r.status() === 500);
@@ -74,6 +74,10 @@ test.describe('gym finish with unsaved sets', { tag: ['@gym'] }, () => {
       await retried;
     }
     await expect(setsList(page)).toContainText("Didn't save");
+  }
+
+  async function failDuringFinish(page: Page, e2e: E2E) {
+    await logFailedSet(page, e2e);
     await finishButton(page).click();
 
     const dialog = page.getByRole('dialog', { name: "1 set didn't save" });
@@ -81,6 +85,29 @@ test.describe('gym finish with unsaved sets', { tag: ['@gym'] }, () => {
     await expect(page).toHaveURL(/\/gym\/logging\/9/);
     return dialog;
   }
+
+  /** Set writes run in order, so a replayed create would reach the DB before the set logged here. */
+  async function expectNotReplayed(page: Page, db: Client) {
+    await page.reload();
+    const saved = waitForApi(page, SETS);
+    await logButton(page, 1).click();
+    await saved;
+    await expect(setRow(page, 1)).toBeVisible();
+    await expect(setRow(page, 2)).toHaveCount(0);
+    const { rows } = await db.query(`SELECT count(*)::int AS n FROM logged_sets`);
+    expect(rows[0].n).toBe(2); // last week's set + the one just logged
+  }
+
+  test('a failed set deleted from the list stays deleted after a reload', async ({ page, e2e, db }) => {
+    await logFailedSet(page, e2e);
+
+    const deleted = waitForApi(page, 'DELETE /workout/sets/:id');
+    await page.getByRole('button', { name: 'Delete set 1' }).click();
+    await page.getByRole('dialog', { name: 'Confirm Delete Set 1' }).getByRole('button', { name: 'Delete', exact: true }).click();
+    await deleted;
+    await expect(setsList(page)).toHaveCount(0);
+    await expectNotReplayed(page, db);
+  });
 
   test('Discard unsaved deletes the failed set and stays when no set is left', async ({ page, e2e, db }) => {
     const dialog = await failDuringFinish(page, e2e);
@@ -94,6 +121,7 @@ test.describe('gym finish with unsaved sets', { tag: ['@gym'] }, () => {
     await expect(page).toHaveURL(/\/gym\/logging\/9/);
     const { rows } = await db.query(`SELECT count(*)::int AS n FROM logged_sets`);
     expect(rows[0].n).toBe(1); // last week's set only
+    await expectNotReplayed(page, db);
   });
 
   test('Retry keeps the dialog open while the set saves, then finishes', async ({ page, e2e, db }) => {

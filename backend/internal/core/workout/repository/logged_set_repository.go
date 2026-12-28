@@ -1,10 +1,14 @@
 package workoutrepo
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
-	"time"
+	"net/http"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/optional"
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
 
@@ -12,13 +16,13 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func DatesWithLoggedSets(ctx context.Context, start, end time.Time) ([]time.Time, error) {
+func DatesWithLoggedSets(ctx context.Context, start, end clock.Day) ([]clock.Day, error) {
 	uid, err := callerID(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var rows []struct {
-		D time.Time `gorm:"column:d"`
+		D clock.Day `gorm:"column:d"`
 	}
 	err = database.From(ctx).WithContext(ctx).Raw(`
 		SELECT workout_logs.date AS d
@@ -32,7 +36,7 @@ func DatesWithLoggedSets(ctx context.Context, start, end time.Time) ([]time.Time
 	if err != nil {
 		return nil, err
 	}
-	out := make([]time.Time, 0, len(rows))
+	out := make([]clock.Day, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, row.D)
 	}
@@ -40,13 +44,13 @@ func DatesWithLoggedSets(ctx context.Context, start, end time.Time) ([]time.Time
 }
 
 // Deleted routines still name their logs.
-func LogPlanNames(ctx context.Context, start, end time.Time) (map[time.Time][]string, error) {
+func LogPlanNames(ctx context.Context, start, end clock.Day) (map[clock.Day][]string, error) {
 	uid, err := callerID(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var rows []struct {
-		D    time.Time `gorm:"column:d"`
+		D    clock.Day `gorm:"column:d"`
 		Name *string   `gorm:"column:name"`
 	}
 	err = database.From(ctx).WithContext(ctx).Raw(`
@@ -62,7 +66,7 @@ func LogPlanNames(ctx context.Context, start, end time.Time) (map[time.Time][]st
 	if err != nil {
 		return nil, err
 	}
-	out := map[time.Time][]string{}
+	out := map[clock.Day][]string{}
 	for _, row := range rows {
 		names := out[row.D]
 		if names == nil {
@@ -89,7 +93,7 @@ func DeleteLoggedSet(ctx context.Context, setID uint) error {
 
 // ErrClientIDConflict means a set with this client_id already exists under a different
 // workout day or exercise, so the request is not a replay of the original create.
-var ErrClientIDConflict = errors.New("client_id already used for a different set")
+var ErrClientIDConflict = apierr.New(http.StatusConflict, "client_id already used for a different set")
 
 // SetRef identifies a set by server id or by its client_id (exactly one is set).
 type SetRef struct {
@@ -255,7 +259,7 @@ type SetPatch struct {
 	// PairID "" stores NULL; a uuid moves the set into that pair. Validated by the caller.
 	PairID *string
 	// PlateSetup: Set with a nil Value clears it.
-	PlateSetup models.Optional[models.PlateSetup]
+	PlateSetup optional.Field[models.PlateSetup]
 }
 
 // UpdateSet applies patch to one set and returns it. gorm.ErrRecordNotFound if it doesn't exist.

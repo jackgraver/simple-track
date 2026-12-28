@@ -1,4 +1,13 @@
-import { MutationCache, QueryCache, QueryClient } from "@tanstack/vue-query";
+import {
+    MutationCache,
+    QueryCache,
+    QueryClient,
+    type MutationFunctionContext,
+    type QueryClientConfig,
+    type QueryFunctionContext,
+} from "@tanstack/vue-query";
+import { runAs, type Owner } from "~/api/owner";
+import { resetOwners } from "~/composables/sharing/selection";
 import { getApiErrorMessage, httpStatus } from "~/api/httpError";
 import { toast } from "~/composables/toast/useToast";
 
@@ -29,9 +38,51 @@ export function shouldRetryQuery(failureCount: number, err: unknown): boolean {
 
 type Notify = (message: string) => void;
 
+type QueryFn = (ctx: QueryFunctionContext) => unknown;
+type MutationFn = (vars: unknown, ctx: MutationFunctionContext) => Promise<unknown>;
+const wrapped = new WeakSet<object>();
+
+function asOwner<F extends (...args: never[]) => unknown>(owner: Owner, fn: F): F {
+    if (wrapped.has(fn)) return fn;
+    const out = ((...args: Parameters<F>) => runAs(owner, () => fn(...args))) as F;
+    wrapped.add(out);
+    return out;
+}
+
+/**
+ * A cache for one person's data: every query and mutation function it runs is about `owner`
+ * (owner.ts). Keeping each person in their own client, rather than adding the owner to every key,
+ * means a prefix invalidation or `setQueriesData` can never reach another person's entries.
+ */
+export class OwnerQueryClient extends QueryClient {
+    constructor(
+        readonly owner: Owner,
+        config?: QueryClientConfig,
+    ) {
+        super(config);
+        const queryOptions = this.defaultQueryOptions.bind(this);
+        const mutationOptions = this.defaultMutationOptions.bind(this);
+        this.defaultQueryOptions = ((options) => {
+            const out = queryOptions(options);
+            if (typeof out.queryFn === "function") out.queryFn = asOwner(owner, out.queryFn as QueryFn) as never;
+            return out;
+        }) as QueryClient["defaultQueryOptions"];
+        this.defaultMutationOptions = ((options) => {
+            const out = mutationOptions(options);
+            if (out.mutationFn) out.mutationFn = asOwner(owner, out.mutationFn as MutationFn) as never;
+            return out;
+        }) as QueryClient["defaultMutationOptions"];
+    }
+}
+
+/** Whose data `qc` holds. A plain QueryClient (tests) holds the signed-in user's. */
+export function ownerOf(qc: QueryClient): Owner {
+    return qc instanceof OwnerQueryClient ? qc.owner : null;
+}
+
 /** Factory so tests can inject a notifier. The app uses the `queryClient` singleton below. */
-export function createQueryClient(notifyError: Notify = (m) => toast.push(m, "error")): QueryClient {
-    return new QueryClient({
+export function createQueryClient(notifyError: Notify = (m) => toast.push(m, "error"), owner: Owner = null): OwnerQueryClient {
+    return new OwnerQueryClient(owner, {
         queryCache: new QueryCache({
             onError: (err, query) => {
                 // A failed background refetch with cached data on screen gets a quiet toast. A cold-load
@@ -62,4 +113,44 @@ export function createQueryClient(notifyError: Notify = (m) => toast.push(m, "er
     });
 }
 
+/** The signed-in user's own data, and everything that isn't anyone's (auth, settings, sharing). */
 export const queryClient = createQueryClient();
+
+const owners = new Map<number, OwnerQueryClient>();
+
+/**
+ * The cache for `owner`'s data, made on first use and kept while signed in so switching back to
+ * someone shows their data at once.
+ */
+export function clientFor(owner: Owner): OwnerQueryClient {
+    if (owner === null) return queryClient;
+    let qc = owners.get(owner);
+    if (!qc) {
+        qc = createQueryClient(undefined, owner);
+        qc.mount();
+        owners.set(owner, qc);
+    }
+    return qc;
+}
+
+/** Drop other people's caches: on sign-out, or for one person once they stop sharing. */
+export function dropOwnerClients(owner?: number): void {
+    for (const [id, qc] of owners) {
+        if (owner !== undefined && id !== owner) continue;
+        qc.clear();
+        qc.unmount();
+        owners.delete(id);
+    }
+}
+
+/** Every cache, own first. */
+export function allClients(): OwnerQueryClient[] {
+    return [queryClient, ...owners.values()];
+}
+
+/** Sign-out: forget everyone's cached data and go back to your own in every module. */
+export function clearAllCaches(): void {
+    resetOwners();
+    dropOwnerClients();
+    queryClient.clear();
+}

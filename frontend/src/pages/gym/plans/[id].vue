@@ -1,55 +1,50 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { type Component, computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useQueryClient } from "@tanstack/vue-query";
-import { ArrowDown, ArrowUp, Dumbbell, Ellipsis, HeartPulse, Layers, Pencil, Plus, SearchX, StretchHorizontal, Trash2, X } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, Ellipsis, Layers, Pencil, Plus, Repeat, SearchX, Trash2 } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
-import { workoutKeys } from "~/api/workout/keys";
 import { useOnline } from "~/api/online";
-import { useWorkoutPrograms } from "~/api/workout/queries";
+import { offsetToDate } from "~/api/workout/dates";
+import { usePlanSessions, useWorkoutPrograms } from "~/api/workout/queries";
 import {
-    useAddBlockExercise,
     useAssignPlanDay,
     useCreatePlanBlock,
     useDeletePlanBlock,
     useDeleteRoutine,
-    useRemoveBlockExercise,
-    useReorderBlockExercises,
     useReorderPlanBlocks,
     useRenameRoutine,
     useRestoreRoutine,
+    useSetRoutineSchedule,
     useUnassignPlanDay,
     useUpdatePlanBlock,
     type CreateBlockVars,
 } from "~/api/workout/mutations/routines";
-import { isAdmin } from "~/composables/auth/session";
-import { dialogManager } from "~/composables/dialog/useDialog";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { toast } from "~/composables/toast/useToast";
-import type { BlockType, Exercise, PlanBlock } from "~/api/workout/types";
+import type { BlockType, PlanBlock, PlanBlockConfig, PlanSchedule } from "~/api/workout/types";
 import {
     Button,
     Card,
     EmptyState,
     ErrorState,
     IconButton,
-    ListRow,
     Menu,
     PageHeader,
-    ReorderList,
     Skeleton,
     SkeletonList,
     useDelayedFlag,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
-import AddExerciseDialog from "./components/AddExerciseDialog.vue";
-import CardioBlockEditor from "./components/CardioBlockEditor.vue";
-import EditExerciseDialog from "./components/EditExerciseDialog.vue";
+import CardioPlanEditor from "~/pages/gym/blocks/cardio/PlanEditor.vue";
+import { BLOCK_KINDS, blockPickerItems } from "~/pages/gym/blocks/kinds";
+import LiftsPlanEditor from "~/pages/gym/blocks/lifts/PlanEditor.vue";
+import MobilityPlanEditor from "~/pages/gym/blocks/mobility/PlanEditor.vue";
+import CadenceEditor from "./components/CadenceEditor.vue";
+import FrequencyPicker from "./components/FrequencyPicker.vue";
 import NameDialog from "./components/NameDialog.vue";
-import RoutineItemList from "./components/RoutineItemList.vue";
 import RoutineStep from "./components/RoutineStep.vue";
 import {
     type DayToggle,
-    BLOCK_TYPE_NAMES,
     blockSummary,
     blockTitle,
     dayToggles,
@@ -60,10 +55,14 @@ import {
     parseId,
     routineMeta,
 } from "./domain/routine";
+import { cadenceLabel, isWeekdayRoutine } from "./domain/cadence";
+import { type Now, frequencySummary } from "./domain/frequency";
+
+const access = useShareAccess();
+const canPlan = computed(() => access.can("gym.plans"));
 
 const route = useRoute();
 const router = useRouter();
-const queryClient = useQueryClient();
 
 // --- data -------------------------------------------------------------------------------------
 const { data, isPending, isError, error, refetch } = useWorkoutPrograms();
@@ -73,13 +72,14 @@ const planId = computed(() => parseId(route.params.id));
 const programId = computed(() => parseId(route.params.programId));
 const found = computed(() => findRoutine(data.value?.programs ?? [], programId.value, planId.value));
 const plan = computed(() => found.value?.plan ?? null);
+const planSessions = usePlanSessions(() => plan.value?.ID);
+const now = computed<Now>(() => ({ today: offsetToDate(0), sessions: planSessions.data.value }));
 const program = computed(() => found.value?.program ?? null);
 const toggles = computed(() => (plan.value && program.value ? dayToggles(plan.value, program.value.plans) : []));
 const otherDays = computed(() => otherDaysLine(toggles.value));
 
 const failToast = (what: string, err: unknown) =>
     toast.push(`${what}: ${getApiErrorMessage(err, "Something went wrong")}`, "error");
-const refreshPrograms = () => queryClient.invalidateQueries({ queryKey: workoutKeys.programs });
 
 // Quiet per-block save state ("Saving…" then "Saved" for a moment), shown in the block heading.
 type SaveState = "saving" | "saved";
@@ -115,7 +115,7 @@ const online = useOnline();
 const blockMeta = (block: PlanBlock) => {
     const s = saveState.value[block.id];
     if (s === "saving") return online.value ? "Saving…" : "Waiting for connection";
-    return s === "saved" ? "Saved" : blockSummary(block);
+    return s === "saved" ? "Saved" : [blockSummary(block), frequencySummary(block.frequency, now.value)].filter(Boolean).join(" · ");
 };
 
 // --- header: rename / delete --------------------------------------------------------------------
@@ -177,6 +177,12 @@ const toggleDay = (t: DayToggle) => {
     if (t.on) unassign.mutate({ planId: p.ID, dayOfWeek: t.dow });
     else assign.mutate({ planId: p.ID, dayOfWeek: t.dow });
 };
+const setSchedule = useSetRoutineSchedule();
+const saveSchedule = (schedule: PlanSchedule) => {
+    const p = plan.value;
+    if (p) setSchedule.mutate({ planId: p.ID, schedule });
+};
+
 const dayLabel = (t: DayToggle, sep: string) =>
     t.others.length ? `${t.name}${sep}${t.others.map((o) => o.name).join(", ")}` : t.name;
 
@@ -187,11 +193,6 @@ const updateBlock = useUpdatePlanBlock();
 const deleteBlock = useDeletePlanBlock();
 const reorderBlocks = useReorderPlanBlocks();
 
-const blockTypeItems: MenuItem[] = [
-    { key: "mobility", label: BLOCK_TYPE_NAMES.mobility, icon: StretchHorizontal },
-    { key: "lifts", label: BLOCK_TYPE_NAMES.lifts, icon: Dumbbell },
-    { key: "cardio", label: BLOCK_TYPE_NAMES.cardio, icon: HeartPulse },
-];
 const addBlock = (type: string) => {
     const p = plan.value;
     if (!p) return;
@@ -211,13 +212,14 @@ const removeBlock = (block: PlanBlock) => {
     const p = plan.value;
     if (!p) return;
     const position = blocks.value.findIndex((b) => b.id === block.id);
-    const recreate: CreateBlockVars = { planId: p.ID, type: block.type, label: block.label, position };
-    if (block.type === "lifts") recreate.exercise_ids = (block.exercises ?? []).map((e) => e.ID);
-    if (block.type === "mobility") recreate.mobility_items = block.mobility_items ?? [];
-    if (block.type === "cardio") {
-        recreate.cardio_type = block.cardio_type ?? "";
-        recreate.cardio_minutes = block.cardio_minutes ?? 0;
-    }
+    const recreate: CreateBlockVars = {
+        ...BLOCK_KINDS[block.type].recreateFields(block),
+        planId: p.ID,
+        type: block.type,
+        label: block.label,
+        position,
+    };
+    if (block.frequency) recreate.frequency = block.frequency;
     deleteBlock.mutate({ planId: p.ID, blockId: block.id });
     toast.push({
         message: `Deleted ${blockTitle(block)}`,
@@ -242,81 +244,32 @@ const onRenameBlock = (label: string) => {
 
 const blockMenu = (index: number): MenuItem[] => [
     { key: "rename", label: "Rename block", icon: Pencil },
+    { key: "frequency", label: "How often", icon: Repeat },
     { key: "up", label: "Move up", icon: ArrowUp, disabled: index === 0 },
     { key: "down", label: "Move down", icon: ArrowDown, disabled: index === blocks.value.length - 1 },
     { key: "delete", label: "Delete block", icon: Trash2, tone: "danger" },
 ];
 const onBlockMenu = (key: string, block: PlanBlock, index: number) => {
     if (key === "rename") renamingBlock.value = block;
+    if (key === "frequency") frequencyBlockId.value = frequencyBlockId.value === block.id ? null : block.id;
     if (key === "up") moveBlock(index, index - 1);
     if (key === "down") moveBlock(index, index + 1);
     if (key === "delete") removeBlock(block);
 };
 
-const saveMobility = (block: PlanBlock, items: string[]) => {
+const PLAN_EDITORS: Record<BlockType, Component> = {
+    mobility: MobilityPlanEditor,
+    lifts: LiftsPlanEditor,
+    cardio: CardioPlanEditor,
+};
+
+const saveBlock = (block: PlanBlock, config: PlanBlockConfig) => {
     const p = plan.value;
     if (!p) return;
-    saving(block.id, () => updateBlock.mutateAsync({ planId: p.ID, blockId: block.id, mobility_items: items }));
+    saving(block.id, () => updateBlock.mutateAsync({ planId: p.ID, blockId: block.id, ...config }));
 };
 
-const saveCardio = (block: PlanBlock, cardio: { type: string; minutes: number }) => {
-    const p = plan.value;
-    if (!p) return;
-    saving(block.id, () =>
-        updateBlock.mutateAsync({ planId: p.ID, blockId: block.id, cardio_type: cardio.type, cardio_minutes: cardio.minutes }),
-    );
-};
-
-// --- exercises in a lifts block -----------------------------------------------------------------
-const reorderExercises = useReorderBlockExercises();
-const removeExercise = useRemoveBlockExercise();
-const addExercise = useAddBlockExercise();
-
-const moveExercise = (block: PlanBlock, from: number, to: number) => {
-    const p = plan.value;
-    const list = block.exercises ?? [];
-    if (!p) return;
-    const next = moveItem(list, from, to);
-    if (next === list) return;
-    reorderExercises.mutate({ planId: p.ID, blockId: block.id, exerciseIds: next.map((e) => e.ID) });
-};
-
-/**
- * Remove now, with Undo straight away (not on success: offline the request waits, and per-call
- * callbacks only fire for the latest call). Undo queues behind the remove (same routine scope) and
- * puts the exercise back in its place. A failed remove rolls back with its own toast.
- */
-const remove = (block: PlanBlock, exercise: Exercise) => {
-    const p = plan.value;
-    if (!p) return;
-    const index = (block.exercises ?? []).findIndex((e) => e.ID === exercise.ID);
-    removeExercise.mutate({ planId: p.ID, blockId: block.id, exerciseId: exercise.ID });
-    toast.push({
-        message: `Removed ${exercise.name}`,
-        action: {
-            label: "Undo",
-            onClick: () => addExercise.mutate({ planId: p.ID, blockId: block.id, exercise, index }),
-        },
-    });
-};
-
-const openAdd = (block: PlanBlock) => {
-    const p = plan.value;
-    if (!p) return;
-    void dialogManager.custom<boolean>({
-        title: `Add to ${blockTitle(block)}`,
-        component: AddExerciseDialog,
-        componentProps: { plan: p, blockId: block.id },
-    });
-};
-const openEdit = (exercise: Exercise) => {
-    void dialogManager
-        .custom<boolean>({ title: `Edit ${exercise.name}`, component: EditExerciseDialog, componentProps: { exercise } })
-        .then((ok) => {
-            if (ok) void refreshPrograms();
-        });
-};
-
+const frequencyBlockId = ref<number | null>(null);
 </script>
 
 <template>
@@ -345,45 +298,49 @@ const openEdit = (exercise: Exercise) => {
         <template v-else>
             <PageHeader :title="plan.name">
                 <template #meta>{{ routineMeta(program, plan) }}</template>
-                <template #actions>
+                <template v-if="canPlan" #actions>
                     <Menu :items="routineMenu" align="end" @select="onRoutineMenu">
                         <IconButton label="Routine actions"><Ellipsis /></IconButton>
                     </Menu>
                 </template>
             </PageHeader>
 
-            <!-- Days: which weekdays this routine is on. -->
-            <section aria-labelledby="routine-days" class="flex flex-col gap-2">
-                <div class="flex items-baseline justify-between gap-3">
-                    <h2 id="routine-days" class="m-0 text-sm font-medium text-fg-muted">Days</h2>
-                    <span class="text-sm text-fg-muted">{{ formatDays(toggles) }}</span>
+            <section aria-label="Schedule" class="flex flex-col gap-4">
+                <CadenceEditor v-if="canPlan" :plan="plan" :active="program.is_active" @save="saveSchedule" />
+                <p v-else-if="cadenceLabel(plan)" class="m-0 text-sm text-fg-muted">{{ cadenceLabel(plan) }}</p>
+                <div v-if="isWeekdayRoutine(plan)" class="flex flex-col gap-2">
+                    <div class="flex items-baseline justify-between gap-3">
+                        <h2 id="routine-days" class="m-0 text-sm font-medium text-fg-muted">Days</h2>
+                        <span class="text-sm text-fg-muted">{{ formatDays(toggles) }}</span>
+                    </div>
+                    <div class="grid grid-cols-7 gap-1 lg:flex lg:gap-2">
+                        <Button
+                            v-for="t in toggles"
+                            :key="t.dow"
+                            size="sm"
+                            :variant="t.on ? 'secondary' : 'ghost'"
+                            :aria-pressed="t.on"
+                            :disabled="!canPlan"
+                            :aria-label="dayLabel(t, ', also ')"
+                            :title="dayLabel(t, ': also ')"
+                            class="px-0 aria-pressed:border-accent aria-pressed:text-accent lg:w-14"
+                            @click="toggleDay(t)"
+                        >
+                            {{ t.short }}
+                        </Button>
+                    </div>
+                    <p v-if="otherDays" class="m-0 text-xs text-fg-subtle">Other routines: {{ otherDays }}</p>
                 </div>
-                <div class="grid grid-cols-7 gap-1 lg:flex lg:gap-2">
-                    <Button
-                        v-for="t in toggles"
-                        :key="t.dow"
-                        size="sm"
-                        :variant="t.on ? 'secondary' : 'ghost'"
-                        :aria-pressed="t.on"
-                        :aria-label="dayLabel(t, ', also ')"
-                        :title="dayLabel(t, ': also ')"
-                        class="px-0 aria-pressed:border-accent aria-pressed:text-accent lg:w-14"
-                        @click="toggleDay(t)"
-                    >
-                        {{ t.short }}
-                    </Button>
-                </div>
-                <p v-if="otherDays" class="m-0 text-xs text-fg-subtle">Other routines: {{ otherDays }}</p>
             </section>
 
             <Card v-if="!blocks.length" padding="none">
                 <EmptyState
                     :icon="Layers"
                     title="No blocks yet"
-                    description="Build the session from blocks: mobility, lifts and cardio, in the order you do them."
+                    :description="canPlan ? 'Build the session from blocks: mobility, lifts and cardio, in the order you do them.' : undefined"
                 >
-                    <template #action>
-                        <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                    <template v-if="canPlan" #action>
+                        <Menu :items="blockPickerItems" align="center" @select="addBlock">
                             <Button variant="primary" :loading="createBlock.isPending.value">
                                 <template #icon-left><Plus class="size-4" /></template>
                                 Add first block
@@ -403,68 +360,35 @@ const openEdit = (exercise: Exercise) => {
                         :meta="blockMeta(block)"
                         :last="blockIndex === blocks.length - 1"
                     >
-                        <template #actions>
+                        <template v-if="canPlan" #actions>
                             <Menu :items="blockMenu(blockIndex)" align="end" @select="onBlockMenu($event, block, blockIndex)">
                                 <IconButton :label="`${blockTitle(block)} block actions`" size="sm"><Ellipsis /></IconButton>
                             </Menu>
                         </template>
 
-                        <RoutineItemList
-                            v-if="block.type === 'mobility'"
-                            :items="block.mobility_items ?? []"
-                            :label="blockTitle(block)"
-                            @change="saveMobility(block, $event)"
-                        />
-
-                        <CardioBlockEditor v-else-if="block.type === 'cardio'" :block="block" @save="saveCardio(block, $event)" />
-
-                        <Card v-else padding="none">
-                            <ReorderList
-                                v-if="block.exercises?.length"
-                                :items="block.exercises"
-                                :item-key="(e) => e.ID"
-                                :item-label="(e) => e.name"
-                                numbered
-                                @reorder="(from, to) => moveExercise(block, from, to)"
-                            >
-                                <template #default="{ item }">{{ item.name }}</template>
-                                <template #actions="{ item }">
-                                    <Button v-if="isAdmin" @click="openEdit(item)">
-                                        <template #icon-left><Pencil class="size-4" /></template>
-                                        Edit exercise
-                                    </Button>
-                                    <Button variant="danger" @click="remove(block, item)">
-                                        <template #icon-left><X class="size-4" /></template>
-                                        Remove
-                                    </Button>
-                                </template>
-                                <template #append>
-                                    <ListRow @click="openAdd(block)">
-                                        <template #leading><Plus class="size-4" aria-hidden="true" /></template>
-                                        <span class="text-fg-muted">Add exercise</span>
-                                    </ListRow>
-                                </template>
-                            </ReorderList>
-                            <EmptyState
-                                v-else
-                                :icon="Dumbbell"
-                                title="No lifts yet"
-                                description="Add the exercises for this block, in the order you do them."
-                            >
-                                <template #action>
-                                    <Button variant="secondary" @click="openAdd(block)">
-                                        <template #icon-left><Plus class="size-4" /></template>
-                                        Add exercise
-                                    </Button>
-                                </template>
-                            </EmptyState>
+                        <Card v-if="frequencyBlockId === block.id">
+                            <div class="flex flex-col gap-4">
+                                <FrequencyPicker :name="blockTitle(block)" :frequency="block.frequency" :now @save="saveBlock(block, { frequency: $event })" />
+                                <div class="flex justify-end">
+                                    <Button @click="frequencyBlockId = null">Done</Button>
+                                </div>
+                            </div>
                         </Card>
+
+                        <component
+                            :is="PLAN_EDITORS[block.type]"
+                            :plan
+                            :block
+                            :now
+                            :readonly="!canPlan"
+                            @save="saveBlock(block, $event)"
+                        />
                     </RoutineStep>
                 </div>
 
-                <div class="grid grid-cols-[1.5rem_1fr] gap-x-2 lg:gap-x-3">
+                <div v-if="canPlan" class="grid grid-cols-[1.5rem_1fr] gap-x-2 lg:gap-x-3">
                     <div class="col-start-2 flex justify-center">
-                        <Menu :items="blockTypeItems" align="center" @select="addBlock">
+                        <Menu :items="blockPickerItems" align="center" @select="addBlock">
                             <Button variant="primary" :loading="createBlock.isPending.value">
                                 <template #icon-left><Plus class="size-4" /></template>
                                 Add block
@@ -479,11 +403,12 @@ const openEdit = (exercise: Exercise) => {
                 title="Rename block"
                 label="Block name"
                 :initial="renamingBlock?.label ?? ''"
-                :placeholder="renamingBlock ? BLOCK_TYPE_NAMES[renamingBlock.type] : ''"
+                :placeholder="renamingBlock ? BLOCK_KINDS[renamingBlock.type].label : ''"
                 optional
                 @update:open="renameBlockOpen = $event"
                 @submit="onRenameBlock"
             />
+
 
             <NameDialog
                 v-model:open="renameOpen"

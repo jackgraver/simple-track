@@ -3,10 +3,31 @@ package lookup
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	"be-simpletracker/internal/core/media/mediatype"
+	"be-simpletracker/internal/upstream"
+
+	"golang.org/x/time/rate"
 )
+
+// iTunes looks up albums and podcasts.
+type iTunes struct{ api *upstream.Client }
+
+func newITunes(cfg Config) *iTunes {
+	return &iTunes{api: upstream.New(upstream.Config{
+		Name: "iTunes", BaseURL: cfg.ITunesBase,
+		// About 20 a minute; over it they answer 403. A search for every type makes two.
+		Rate: rate.Every(3 * time.Second), Burst: 10, MaxWait: 3 * time.Second,
+		ThrottleStatus: []int{http.StatusForbidden},
+	})}
+}
+
+func (p *iTunes) Name() string { return "itunes" }
 
 type iTunesItem struct {
 	WrapperType      string `json:"wrapperType"`
@@ -21,12 +42,16 @@ type iTunesItem struct {
 	ReleaseDate      string `json:"releaseDate"`
 }
 
-func (s *Service) iTunesSearch(ctx context.Context, entity, query string) ([]Result, error) {
+func (p *iTunes) Search(ctx context.Context, mediaType mediatype.Type, query string) ([]Result, error) {
+	entity := "album"
+	if mediaType == mediatype.Podcast {
+		entity = "podcast"
+	}
 	var resp struct {
 		Results []iTunesItem `json:"results"`
 	}
 	params := url.Values{"term": {query}, "entity": {entity}, "limit": {strconv.Itoa(maxResults)}}
-	if err := s.getJSON(ctx, withQuery(s.ITunesBase+"/search", params), nil, &resp); err != nil {
+	if err := p.api.Get(ctx, "/search", params, &resp); err != nil {
 		return nil, err
 	}
 	results := make([]Result, 0, len(resp.Results))
@@ -36,14 +61,14 @@ func (s *Service) iTunesSearch(ctx context.Context, entity, query string) ([]Res
 	return results, nil
 }
 
-func (s *Service) iTunesDetails(ctx context.Context, externalID string) (*Result, error) {
+func (p *iTunes) Details(ctx context.Context, externalID string) (*Result, error) {
 	if _, err := strconv.Atoi(externalID); err != nil {
 		return nil, fmt.Errorf("%w: bad itunes id %q", ErrNotFound, externalID)
 	}
 	var resp struct {
 		Results []iTunesItem `json:"results"`
 	}
-	if err := s.getJSON(ctx, withQuery(s.ITunesBase+"/lookup", url.Values{"id": {externalID}}), nil, &resp); err != nil {
+	if err := p.api.Get(ctx, "/lookup", url.Values{"id": {externalID}}, &resp); err != nil {
 		return nil, err
 	}
 	for _, it := range resp.Results {

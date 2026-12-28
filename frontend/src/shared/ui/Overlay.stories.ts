@@ -38,4 +38,6 @@ export const Auto: Story = {};
 export const Large: Story = { args: { size: "lg", title: "Long content" } };
 export const ForcedSheet: Story = { args: { presentation: "sheet" } };
 export const ForcedDialog: Story = { args: { presentation: "dialog", size: "sm", description: "Small dialog with a description." } };
+/** `tall`: the sheet is a fixed 90dvh however short the content, so it doesn't jump as results load. No effect on the dialog. */
+export const TallSheet: Story = { args: { presentation: "sheet", tall: true, title: "Add media" } };
 export const NotDismissible: Story = { args: { dismissible: false, title: "Saving…" } };

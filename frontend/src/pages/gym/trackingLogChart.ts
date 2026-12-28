@@ -1,32 +1,16 @@
 import type { ChartData, ChartOptions } from "chart.js";
 import { chartTheme, type ChartTheme } from "~/shared/chart/theme";
+import { parseYmd } from "~/utils/day";
+import { localYmd } from "~/utils/today";
 
-export function trackingDayKey(dateStr: string): string {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr);
-    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-    const d = new Date(dateStr);
-    const y = d.getFullYear();
-    const mo = String(d.getMonth() + 1).padStart(2, "0");
-    const da = String(d.getDate()).padStart(2, "0");
-    return `${y}-${mo}-${da}`;
-}
-
-function formatShortLabel(dayKey: string): string {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dayKey);
-    if (!m) return dayKey;
-    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    return d.toLocaleString("en-US", { month: "short", day: "numeric" });
+function formatShortLabel(ymd: string): string {
+    return parseYmd(ymd).toLocaleString("en-US", { month: "short", day: "numeric" });
 }
 
 function ymdAddDays(ymd: string, deltaDays: number): string {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd);
-    if (!m) return ymd;
-    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    const d = parseYmd(ymd);
     d.setDate(d.getDate() + deltaDays);
-    const y = d.getFullYear();
-    const mo = String(d.getMonth() + 1).padStart(2, "0");
-    const da = String(d.getDate()).padStart(2, "0");
-    return `${y}-${mo}-${da}`;
+    return localYmd(d);
 }
 
 /** One point per calendar day through `selectedYmd` (inclusive); latest row wins if duplicates. */
@@ -36,9 +20,7 @@ export function seriesThroughSelectedDay(
 ): { labels: string[]; values: number[] } {
     const byDay = new Map<string, number>();
     for (const r of rows) {
-        const k = trackingDayKey(r.date);
-        if (k > selectedYmd) continue;
-        byDay.set(k, r.value);
+        if (r.date <= selectedYmd) byDay.set(r.date, r.value);
     }
     const keys = [...byDay.keys()].sort();
     return {
@@ -55,7 +37,7 @@ export function seriesLastDaysThroughSelectedDay(
 ): { labels: string[]; values: number[] } {
     const byDay = new Map<string, number>();
     for (const r of rows) {
-        byDay.set(trackingDayKey(r.date), r.value);
+        byDay.set(r.date, r.value);
     }
     const keys: string[] = [];
     for (let i = dayCount - 1; i >= 0; i--) {

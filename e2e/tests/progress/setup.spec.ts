@@ -90,6 +90,19 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await expect(rows).toHaveCount(2);
   });
 
+  test('add a goal: choosing a different exercise starts the picker over', async ({ page, api }) => {
+    await api.post('/progress/phases', { kind: 'cut', target_rate_lbs: -0.75, started_on: '2025-12-15' });
+    await page.goto('/progress/setup');
+    const box = page.getByRole('combobox', { name: 'Search exercises…' });
+    await box.fill('dumbell');
+    await expect(page.getByRole('option', { name: 'Face Pull' })).toHaveCount(0);
+    await page.getByRole('option', { name: 'Dumbbell Curl' }).click();
+    await page.getByRole('button', { name: 'Choose a different exercise' }).click();
+    await box.click();
+    await expect(box).toHaveValue('');
+    await expect(page.getByRole('option', { name: 'Face Pull' })).toBeVisible();
+  });
+
   test('setup page: new habit target version, then end the phase', async ({ page, api }) => {
     await api.post('/progress/phases', { kind: 'cut', target_rate_lbs: -0.75, started_on: '2025-12-15' });
     await api.post('/progress/habit-targets', { effective_from: '2026-01-01', steps_per_day: 8000, reason: 'first' });

@@ -234,6 +234,35 @@ test.describe('gym session', { tag: ['@gym'] }, () => {
       expect(ex.rows[0].n).toBe(1); // no ghost exercise from the failed attempts
     });
 
+    test('editing a set that did not save re-sends it once, with the new values', async ({ page, e2e, db }) => {
+      await e2e.fault({ table: 'logged_sets', op: 'create', times: 3 }); // the first try and both auto-retries
+      await openExercise(page, LEGS.squat);
+      await setReps(page, 8);
+      const failures = (async () => {
+        for (let i = 0; i < 3; i++) {
+          await failedSet(page);
+          await page.clock.runFor(5_000); // skip the retry backoff
+        }
+      })();
+      await logButton(page, 1).click();
+      await failures;
+      await expect(setsList(page)).toContainText("Didn't save");
+
+      await setRow(page, 1).click();
+      await expect(page.getByRole('button', { name: 'Save Set 1', exact: true })).toBeVisible();
+      await setReps(page, 11);
+      const saved = waitForApi(page, SETS);
+      await page.getByRole('button', { name: 'Save Set 1', exact: true }).click();
+      await saved;
+      await expect(setsList(page)).not.toContainText("Didn't save");
+
+      await freshReload(page);
+      await expect(setRow(page, 1)).toContainText('45 × 11');
+      await expect(setRow(page, 2)).toHaveCount(0);
+      const { rows } = await db.query(`SELECT weight::float8 AS weight, reps::int AS reps FROM logged_sets`);
+      expect(rows).toEqual([{ weight: 45, reps: 11 }]);
+    });
+
     test('offline: a set logged offline syncs once when the connection returns', async ({ page, context, db }) => {
       await openExercise(page, LEGS.squat);
       await setReps(page, 8);

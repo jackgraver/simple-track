@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
@@ -151,7 +150,7 @@ func TestPostgres_setsMigrationAndConcurrency(t *testing.T) {
 				defer dayWG.Done()
 				<-gate
 				_, err := inRequest(gdb, func(ctx context.Context) (models.WorkoutLog, error) {
-					return workout.GetOrCreateDay(ctx, clock.ZerodTime(d))
+					return workout.GetOrCreateDay(ctx, testutil.Day(d))
 				})
 				dayErrs <- err
 			}(d)
@@ -170,7 +169,7 @@ func TestPostgres_setsMigrationAndConcurrency(t *testing.T) {
 	}
 
 	// Fresh day (no workout log yet): 24 parallel requests, 8 distinct sets each sent 3 times.
-	day := clock.ZerodTime(0)
+	day := testutil.Day(0)
 	var wg sync.WaitGroup
 	errs := make(chan error, 24)
 	firsts := make(chan bool, 24)
@@ -293,7 +292,7 @@ func TestPostgres_deleteLastSetDoesNotEatConcurrentCreate(t *testing.T) {
 	gdb, sqlDB := pgMigratedGorm(t)
 	ctx := testutil.Ctx(gdb)
 	mustExec(t, sqlDB, `INSERT INTO exercises (id, name, created_by) VALUES (1, 'Squat', 1)`)
-	day := clock.ZerodTime(0)
+	day := testutil.Day(0)
 
 	first, err := workout.LogSet(ctx, workout.LogSetInput{ClientID: clientID(1), Day: day, ExerciseID: 1, Reps: 5})
 	if err != nil {

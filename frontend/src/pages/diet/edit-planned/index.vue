@@ -24,7 +24,6 @@ import {
     useSavedMeals,
 } from "~/api/diet/queries";
 import {
-    dayRef,
     useAddPlannedFromSavedAt,
     useCopyPlannedDayAt,
     useUndoPlannedCopy,
@@ -220,7 +219,7 @@ function addMeals(day: PlanDay, meals: SavedMeal[]) {
     for (const sm of meals)
         addMeal.mutate({
             savedMeal: sm,
-            ...dayRef(day.offset),
+            date: day.key,
             client_id: newClientId(),
         });
     if (meals.length) flashAdded(day.offset);
@@ -278,13 +277,13 @@ function remove(day: PlanDay, mealId: number) {
     if (isTempId(mealId)) return; // still saving
     removeMeal.mutate({
         plannedMealId: mealId,
-        ...dayRef(day.offset),
+        date: day.key,
         client_id: newClientId(),
     });
 }
 
 function sendOrder(day: PlanDay, ids: number[]) {
-    reorder.mutate({ ids, ...dayRef(day.offset), client_id: newClientId() });
+    reorder.mutate({ ids, date: day.key, client_id: newClientId() });
 }
 function reorderTo(day: PlanDay, from: number, to: number) {
     if (from === to || day.meals.some((m) => isTempId(m.id))) return;
@@ -310,7 +309,7 @@ async function clear(day: PlanDay) {
 function copyFromPrevious(from: PlanDay, to: PlanDay) {
     if (from.meals.some((m) => isTempId(m.id))) return; // the server would copy without them
     copyDay.mutate(
-        { ...dayRef(to.offset), from: from.offset, rows: from.meals.map((m) => ({ meal: m.meal })), client_id: newClientId() },
+        { date: to.key, fromDate: from.key, rows: from.meals.map((m) => ({ meal: m.meal })), client_id: newClientId() },
         {
             onSuccess: (res) =>
                 toast.push({

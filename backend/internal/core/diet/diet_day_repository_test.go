@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/clock"
@@ -15,9 +14,9 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestDayMealPlanToday_createsDayWithDefaultPlan(t *testing.T) {
+func TestMealPlanOn_createsDayWithDefaultPlan(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	day, err := diet.DayMealPlanToday(ctx, 0)
+	day, _, err := diet.MealPlanOn(ctx, testutil.Today())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,8 +78,8 @@ func TestDaysByDateRange_andDayByIDGeneric(t *testing.T) {
 	plan := testutil.SeedPlan(t, db, "P")
 	today := testutil.Today()
 	testutil.SeedDay(t, db, today, plan.ID)
-	testutil.SeedDay(t, db, today.AddDate(0, 0, -1), plan.ID)
-	days, err := diet.DaysByDateRange(ctx, today.AddDate(0, 0, -2), today)
+	testutil.SeedDay(t, db, today.AddDays(-1), plan.ID)
+	days, err := diet.DaysByDateRange(ctx, today.AddDays(-2), today)
 	if err != nil || len(days) < 2 {
 		t.Fatalf("days %+v err %v", days, err)
 	}
@@ -94,7 +93,7 @@ func TestDaysByDateRange_andDayByIDGeneric(t *testing.T) {
 	}
 }
 
-func TestCountPlannedMealsPerCalendarDay(t *testing.T) {
+func TestCountPlannedMealsPerDay(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
@@ -105,15 +104,66 @@ func TestCountPlannedMealsPerCalendarDay(t *testing.T) {
 	m2 := testutil.SeedMeal(t, db, "Snack", food.ID, 1)
 	testutil.SeedPlannedMeal(t, db, day.ID, m1.ID, 0, false)
 	testutil.SeedPlannedMeal(t, db, day.ID, m2.ID, 1, true)
-	start := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, today.Location())
-	end := start
-	unlogged, all, err := diet.CountPlannedMealsPerCalendarDay(ctx, start, end)
+	unlogged, all, err := diet.CountPlannedMealsPerDay(ctx, today, today)
 	if err != nil {
 		t.Fatal(err)
 	}
-	k := start.Format("2006-01-02")
-	if unlogged[k] != 1 || all[k] != 2 {
+	if unlogged[today] != 1 || all[today] != 2 {
 		t.Fatalf("unlogged %+v all %+v", unlogged, all)
+	}
+}
+
+func TestSetPlannedMealSkipped(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	plan := testutil.SeedPlan(t, db, "P")
+	today := testutil.Today()
+	day := testutil.SeedDay(t, db, today, plan.ID)
+	food := testutil.SeedFood(t, db, "Apple", testutil.DefaultMacros())
+	lunch := testutil.SeedPlannedMeal(t, db, day.ID, testutil.SeedMeal(t, db, "Lunch", food.ID, 1).ID, 0, false)
+	testutil.SeedPlannedMeal(t, db, day.ID, testutil.SeedMeal(t, db, "Snack", food.ID, 1).ID, 1, false)
+
+	if err := diet.SetPlannedMealSkipped(ctx, today, lunch.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := diet.MealPlanOn(ctx, testutil.Today())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.PlannedMeals) != 2 || !got.PlannedMeals[0].Skipped || got.PlannedMeals[1].Skipped {
+		t.Fatalf("planned %+v", got.PlannedMeals)
+	}
+	unlogged, all, err := diet.CountPlannedMealsPerDay(ctx, today, today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unlogged[today] != 1 || all[today] != 2 {
+		t.Fatalf("unlogged %+v all %+v", unlogged, all)
+	}
+
+	if err := diet.SetPlannedMealSkipped(ctx, today, lunch.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err = diet.MealPlanOn(ctx, testutil.Today())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PlannedMeals[0].Skipped {
+		t.Fatal("still skipped after unskip")
+	}
+
+	if err := diet.SetPlannedMealSkipped(ctx, today, lunch.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := diet.LogPlannedMeal(ctx, day.ID, lunch.MealID); err != nil {
+		t.Fatal(err)
+	}
+	var after diet.PlannedMeal
+	if err := db.First(&after, lunch.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !after.Logged || after.Skipped {
+		t.Fatalf("logging a skipped meal should clear skipped: %+v", after)
 	}
 }
 
@@ -260,7 +310,7 @@ func TestQuickLogMeal_replaceExistingLog(t *testing.T) {
 		FoodRowName:   "New Bar [ql-1]",
 		Calories:      150,
 		ReplaceMealID: oldMeal.ID,
-		Offset:        0,
+		Date:          testutil.Day(0),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -306,7 +356,7 @@ func TestQuickLogMeal_replaceFailureKeepsOriginal(t *testing.T) {
 		DisplayName:   "New Bar",
 		FoodRowName:   "New Bar [ql-2]",
 		ReplaceMealID: oldMeal.ID,
-		Offset:        1,
+		Date:          testutil.Day(1),
 	}); err == nil {
 		t.Fatal("expected replace error")
 	}
@@ -405,8 +455,8 @@ func TestCopyPlannedMeals_appendsInOrderWithOwnMeals(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
-	src := testutil.SeedDay(t, db, clock.ZerodTime(0), plan.ID)
-	dst := testutil.SeedDay(t, db, clock.ZerodTime(-1), plan.ID)
+	src := testutil.SeedDay(t, db, testutil.Day(0), plan.ID)
+	dst := testutil.SeedDay(t, db, testutil.Day(-1), plan.ID)
 	food := testutil.SeedFood(t, db, "Oats", diet.Food{ServingAmount: 1, Calories: 100})
 	a := testutil.SeedMeal(t, db, "A", food.ID, 1)
 	b := testutil.SeedMeal(t, db, "B", food.ID, 2)
@@ -417,7 +467,7 @@ func TestCopyPlannedMeals_appendsInOrderWithOwnMeals(t *testing.T) {
 	existing := testutil.SeedMeal(t, db, "Existing", food.ID, 1)
 	testutil.SeedPlannedMeal(t, db, dst.ID, existing.ID, 0, false)
 
-	n, err := diet.CopyPlannedMeals(ctx, 0, []int{-1, 0, -1})
+	n, err := diet.CopyPlannedMeals(ctx, testutil.Day(0), []clock.Day{testutil.Day(-1), testutil.Day(0), testutil.Day(-1)})
 	if err != nil || n != 3 {
 		t.Fatalf("n %d err %v", n, err)
 	}
@@ -450,7 +500,7 @@ func TestLogPlannedMeal_pastDayIdempotent(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
-	yesterday := testutil.SeedDay(t, db, testutil.Today().AddDate(0, 0, -1), plan.ID)
+	yesterday := testutil.SeedDay(t, db, testutil.Today().AddDays(-1), plan.ID)
 	food := testutil.SeedFood(t, db, "Rice", testutil.DefaultMacros())
 	meal := testutil.SeedMeal(t, db, "Lunch", food.ID, 1)
 	testutil.SeedPlannedMeal(t, db, yesterday.ID, meal.ID, 0, false)
@@ -522,7 +572,7 @@ func TestAddPlannedMealFromSavedMeal_replayAfterDelete(t *testing.T) {
 	cid := "44444444-4444-4444-8444-444444444444"
 	add := func() error {
 		meal := diet.Meal{Name: saved.Name, Items: []diet.MealItem{{FoodID: food.ID, Amount: 1}}}
-		return diet.AddPlannedMealFromSavedMeal(ctx, 0, saved.ID, &meal, cid)
+		return diet.AddPlannedMealFromSavedMeal(ctx, testutil.Today(), saved.ID, &meal, cid)
 	}
 	if err := add(); err != nil {
 		t.Fatal(err)
@@ -545,7 +595,7 @@ func TestUpdatePlannedMealItems(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
 	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
-	other := testutil.SeedDay(t, db, testutil.Today().AddDate(0, 0, 1), plan.ID)
+	other := testutil.SeedDay(t, db, testutil.Today().AddDays(1), plan.ID)
 	rice := testutil.SeedFood(t, db, "Rice", testutil.DefaultMacros())
 	egg := testutil.SeedFood(t, db, "Egg", testutil.DefaultMacros())
 	saved := testutil.SeedSavedMeal(t, db, "Lunch", rice.ID)

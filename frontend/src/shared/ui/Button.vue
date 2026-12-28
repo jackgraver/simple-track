@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { RouterLink, type RouteLocationRaw } from "vue-router";
-import { Loader2 } from "lucide-vue-next";
+import { Check, Loader2 } from "lucide-vue-next";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-solid";
 
@@ -10,6 +10,8 @@ const props = withDefaults(
         variant?: ButtonVariant;
         size?: "sm" | "md" | "lg";
         loading?: boolean;
+        /** The action just succeeded: a success tint and a check, inert. Hold it briefly, then move on. */
+        done?: boolean;
         disabled?: boolean;
         block?: boolean;
         to?: RouteLocationRaw;
@@ -37,10 +39,10 @@ const sizes = {
     lg: "min-h-14 px-6 text-base lg:min-h-touch",
 } as const;
 
-const inert = computed(() => props.disabled || props.loading);
+const inert = computed(() => props.disabled || props.loading || props.done);
 const classes = computed(() => [
     base,
-    variants[props.variant][0],
+    props.done ? "border-transparent bg-success-soft text-success" : variants[props.variant][0],
     inert.value ? "" : variants[props.variant][1],
     sizes[props.size],
     props.block ? "w-full" : "",
@@ -64,11 +66,12 @@ const classes = computed(() => [
         :type="type"
         :disabled="disabled"
         :aria-busy="loading || undefined"
-        :aria-disabled="loading || undefined"
+        :aria-disabled="loading || done || undefined"
         :class="classes"
         @click="(e) => inert && e.preventDefault()"
     >
         <Loader2 v-if="loading" aria-hidden="true" class="size-4 animate-spin" />
+        <Check v-else-if="done" aria-hidden="true" class="size-4" />
         <slot v-else name="icon-left" />
         <slot />
         <slot name="icon-right" />

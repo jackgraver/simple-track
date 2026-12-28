@@ -4,8 +4,7 @@ import { authStatus, isAdmin } from "~/composables/auth/session";
 import { hasFeature } from "~/composables/auth/features";
 import { resolveAuthSession } from "~/composables/auth/useAuth";
 import { isExpiredLoggingResume, loadLastRoute, saveLastRoute } from "~/utils/lastRoute";
-import { queryClient } from "~/api/queryClient";
-import { prefetchRoute, warmNavigation } from "./prefetch";
+import { prefetchRoute, routeClient, warmNavigation } from "./prefetch";
 import { appRoutes } from "./routes";
 
 const routes: RouteRecordRaw[] = [
@@ -74,14 +73,14 @@ router.beforeEach(async (to, from) => {
     if (!hasFeature(to.meta.feature)) return { name: "gym" };
     // App start: begin the landing page's queries while its component chunk loads (redirects are
     // already applied here, so `/` warms the gym day and `/media` warms nothing day-related).
-    if (from === START_LOCATION) prefetchRoute(queryClient, to);
+    if (from === START_LOCATION) prefetchRoute(routeClient(to), to);
     return true;
 });
 
 // Warm the target's primary queries, waiting at most NAV_BUDGET_MS so a slow network never blocks
 // navigation: the page renders from cache if ready and otherwise shows its own cold-load state.
 // Only for authenticated targets (the auth guard above has already redirected otherwise).
-router.beforeResolve((to, from) => warmNavigation(queryClient, to, from));
+router.beforeResolve((to, from) => warmNavigation(routeClient(to), to, from));
 
 router.afterEach((to, _from, failure) => {
     if (failure || to.meta.public || to.name === "signin" || to.name === "not-found" || to.name === "launch") return;

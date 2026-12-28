@@ -2,8 +2,8 @@ package diet
 
 import (
 	"context"
-	"strings"
-	"time"
+	"fmt"
+	"sort"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
@@ -11,32 +11,31 @@ import (
 	"gorm.io/gorm"
 )
 
-// MaxDaysPerRequest caps how many days DaysForOffsets loads in one call.
+// MaxDaysPerRequest caps how many days DaysOn loads in one call.
 const MaxDaysPerRequest = 31
 
-// DaysForOffsets returns the day for each offset (0 = today, 1 = yesterday), in the given order,
-// creating days that don't exist yet, as GET /diet/logs/today does for one. The days, their meals
-// and their totals load in a fixed number of queries however many days are asked for.
-func DaysForOffsets(ctx context.Context, offsets []int) ([]DayWithTotals, error) {
-	dates := make([]time.Time, len(offsets))
-	for i, o := range offsets {
-		dates[i] = clock.ZerodTime(o)
-	}
-	byDate, err := existingDaysOn(ctx, dates)
-	if err != nil {
+// DaysOn returns the day for each date, in the given order, creating days that don't exist yet, as
+// GET /diet/logs/today does for one. The days, their meals and their totals load in a fixed number of
+// queries however many days are asked for.
+func DaysOn(ctx context.Context, dates []clock.Day) ([]DayWithTotals, error) {
+	var existing []DietDay
+	if err := owned(ctx).Where("date IN ?", dates).Find(&existing).Error; err != nil {
 		return nil, err
 	}
+	idOn := make(map[clock.Day]uint, len(dates))
+	for _, d := range existing {
+		idOn[d.Date] = d.ID
+	}
 	ids := make([]uint, len(dates))
-	for i, t := range dates {
-		key := t.Format(time.DateOnly)
-		d, ok := byDate[key]
-		if !ok {
-			if d, err = findOrCreateDietDayForCalendarDate(ctx, t); err != nil {
+	for i, date := range dates {
+		if _, ok := idOn[date]; !ok {
+			d, err := findOrCreateDay(ctx, database.From(ctx), date)
+			if err != nil {
 				return nil, err
 			}
-			byDate[key] = d
+			idOn[date] = d.ID
 		}
-		ids[i] = d.ID
+		ids[i] = idOn[date]
 	}
 
 	loaded, err := loadDietDaysWithPreloads(ctx, ids)
@@ -56,33 +55,6 @@ func DaysForOffsets(ctx context.Context, offsets []int) ([]DayWithTotals, error)
 			return nil, gorm.ErrRecordNotFound
 		}
 		out[i] = DayWithTotals{Day: d, Totals: totals[id]}
-	}
-	return out, nil
-}
-
-// existingDaysOn maps each calendar date (YYYY-MM-DD in its own location) that already has a day row to it.
-func existingDaysOn(ctx context.Context, dates []time.Time) (map[string]DietDay, error) {
-	out := make(map[string]DietDay, len(dates))
-	if len(dates) == 0 {
-		return out, nil
-	}
-	conds := make([]string, len(dates))
-	args := make([]any, 0, 2*len(dates))
-	for i, t := range dates {
-		start, end := calendarDayRange(t)
-		conds[i] = "(date >= ? AND date < ?)"
-		args = append(args, start, end)
-	}
-	var rows []DietDay
-	if err := owned(ctx).Where(strings.Join(conds, " OR "), args...).Order("id ASC").Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	loc := dates[0].Location()
-	for _, d := range rows {
-		key := d.Date.In(loc).Format(time.DateOnly)
-		if _, dup := out[key]; !dup {
-			out[key] = d
-		}
 	}
 	return out, nil
 }
@@ -109,7 +81,66 @@ func loadDietDaysWithPreloads(ctx context.Context, ids []uint) ([]DietDay, error
 		ptrs[i] = &days[i]
 	}
 	enrichDietDaysFoodVariants(ctx, ptrs)
+	markEditedLogs(ctx, days)
 	return days, nil
+}
+
+// markEditedLogs sets Edited on logs whose items differ from the planned meal they came from.
+// Planned meals that are logged are not part of the day's PlannedMeals, so they are read here.
+// Best effort: a failed read leaves the logs unmarked.
+func markEditedLogs(ctx context.Context, days []DietDay) {
+	var plannedIDs []uint
+	for _, d := range days {
+		for _, l := range d.Logs {
+			if l.PlannedMealID != nil {
+				plannedIDs = append(plannedIDs, *l.PlannedMealID)
+			}
+		}
+	}
+	if len(plannedIDs) == 0 {
+		return
+	}
+	var planned []PlannedMeal
+	if err := owned(ctx).Where("id IN ?", plannedIDs).Preload("Meal", database.Owned(ctx)).
+		Preload("Meal.Items", database.Owned(ctx)).Find(&planned).Error; err != nil {
+		return
+	}
+	byID := make(map[uint]*Meal, len(planned))
+	for i := range planned {
+		byID[planned[i].ID] = &planned[i].Meal
+	}
+	for di := range days {
+		for li := range days[di].Logs {
+			l := &days[di].Logs[li]
+			if l.PlannedMealID == nil {
+				continue
+			}
+			if plan := byID[*l.PlannedMealID]; plan != nil {
+				l.Edited = mealItemsDiffer(plan.Items, l.Meal.Items)
+			}
+		}
+	}
+}
+
+func mealItemsDiffer(a, b []MealItem) bool {
+	if len(a) != len(b) {
+		return true
+	}
+	key := func(items []MealItem) []string {
+		out := make([]string, len(items))
+		for i, it := range items {
+			out[i] = fmt.Sprintf("%d:%.4f", it.FoodID, it.Amount)
+		}
+		sort.Strings(out)
+		return out
+	}
+	ka, kb := key(a), key(b)
+	for i := range ka {
+		if ka[i] != kb[i] {
+			return true
+		}
+	}
+	return false
 }
 
 func enrichDietDaysFoodVariants(ctx context.Context, days []*DietDay) {
@@ -155,7 +186,7 @@ func calculateTotalsForDays(ctx context.Context, dayIDs []uint) map[uint]MealDay
         AND mi.user_id = dl.user_id
         AND dl.deleted_at IS NULL
         GROUP BY dl.day_id
-    `, dayIDs, who.UserID).Scan(&rows).Error
+    `, dayIDs, who.Owner()).Scan(&rows).Error
 	}); err != nil {
 		return out
 	}

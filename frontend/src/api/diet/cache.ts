@@ -282,6 +282,26 @@ export function revertDeletePlanned(
     return withDay(cur, { plannedMeals: [...planned, row] });
 }
 
+export function applySkipPlanned(
+    old: DietLogsTodayResponse,
+    plannedMealId: number,
+    skipped: boolean,
+): DietLogsTodayResponse {
+    const planned = old.day.plannedMeals ?? [];
+    if (!planned.some((p) => p.ID === plannedMealId)) return old;
+    return withDay(old, { plannedMeals: planned.map((p) => (p.ID === plannedMealId ? { ...p, skipped } : p)) });
+}
+
+export function revertSkipPlanned(
+    cur: DietLogsTodayResponse,
+    plannedMealId: number,
+    snapshot: DietLogsTodayResponse,
+): DietLogsTodayResponse {
+    const before = snapshot.day.plannedMeals?.find((p) => p.ID === plannedMealId);
+    if (!before) return cur;
+    return applySkipPlanned(cur, plannedMealId, before.skipped ?? false);
+}
+
 /** Rewrite `display_order` to the index in `ids`; rows not named keep their place after the named ones. */
 export function applyReorder(old: DietLogsTodayResponse, ids: number[]): DietLogsTodayResponse {
     const planned = old.day.plannedMeals ?? [];

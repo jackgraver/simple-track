@@ -1,11 +1,14 @@
 import http from 'node:http';
 import type net from 'node:net';
+import zlib from 'node:zlib';
 
 /**
  * Fake upstream for the media lookup sources (AniList, later TMDB / Open Library / iTunes). One per
  * worker; the worker's backend is pointed at it with LOOKUP_*_URL (backend/internal/core/media).
  * The real backend code runs (GraphQL request, parsing, error mapping); only the third party is
  * replaced, so "AniList is down" is produced by making this server fail, not by faking a response.
+ * It also plays a restaurant's website at `/bistro` for the cover lookup (the e2e build may fetch
+ * from localhost).
  */
 export interface AniListMedia {
   id: number;
@@ -60,6 +63,18 @@ export class Upstream {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(body));
     };
+    // Searching every type at once also asks Open Library and iTunes: they have no catalogue here.
+    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    if (req.method === 'GET' && path === '/openlibrary/search.json') return json(200, { docs: [] });
+    if (req.method === 'GET' && path === '/itunes/search') return json(200, { results: [] });
+    if (req.method === 'GET' && path === '/bistro') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      return res.end('<meta property="og:site_name" content="Test Bistro"><meta property="og:image" content="/bistro/room.png"><img src="/bistro/dish.png">');
+    }
+    if (req.method === 'GET' && (path === '/bistro/room.png' || path === '/bistro/dish.png')) {
+      res.writeHead(200, { 'content-type': 'image/png' });
+      return res.end(gradientPng(path.includes('room') ? 40 : 200));
+    }
     if (req.method !== 'POST' || req.url !== '/anilist') return json(404, { error: 'not faked' });
     const body = JSON.parse(raw);
     this.requests.push({ source: 'anilist', body });
@@ -98,6 +113,33 @@ function toGraph(m: AniListMedia) {
     studios: { nodes: m.studio ? [{ name: m.studio }] : [] },
     staff: { edges: [], nodes: [] },
   };
+}
+
+/** A 200x200 PNG that reads as a photo (no plain border or transparency). */
+function gradientPng(blue: number): Buffer {
+  const size = 200;
+  const raw = Buffer.alloc(size * (size * 3 + 1));
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) raw.set([x, y, blue], y * (size * 3 + 1) + 1 + x * 3);
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(zlib.crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 2], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
 
 export async function startUpstream(): Promise<Upstream> {

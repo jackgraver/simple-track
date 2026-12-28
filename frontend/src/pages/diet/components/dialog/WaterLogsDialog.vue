@@ -3,6 +3,7 @@ import { computed } from "vue";
 import type { WaterLog } from "~/api/tracking/types";
 import { useWaterLogs } from "~/api/tracking/queries";
 import { useDeleteWater } from "~/api/tracking/mutations";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { Trash2 } from "lucide-vue-next";
 import { EmptyState, ErrorState, IconButton, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
@@ -20,6 +21,7 @@ const {
     refetch,
 } = useWaterLogs(() => props.dateStr);
 const showSkeleton = useDelayedFlag(isPending);
+const access = useShareAccess();
 const deleteMutation = useDeleteWater();
 
 const { displayUnit, formatVolumeFromOz } = useWaterPrefs();
@@ -87,7 +89,7 @@ function removeLog(log: WaterLog) {
             >
                 <span class="font-semibold tabular-nums">{{ amountLine(log) }}</span>
                 <template #subtitle>{{ formatTime(log) }}</template>
-                <template #end>
+                <template v-if="access.can('diet')" #end>
                     <IconButton
                         variant="danger"
                         :label="`Delete water entry ${amountLine(log)}`"

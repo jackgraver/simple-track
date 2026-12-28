@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
+import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref, watch } from "vue";
 import { latestWeightLbs, useWeightLogs } from "~/api/tracking/queries";
@@ -15,7 +17,6 @@ import {
     buildTrackingLineChart,
     trackingChartLabel,
     seriesThroughSelectedDay,
-    trackingDayKey,
 } from "~/pages/gym/trackingLogChart";
 import { ClipboardList } from "lucide-vue-next";
 import { openImportWeightDialog } from "./dialog/useImportDialog";
@@ -38,7 +39,7 @@ const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveWeight();
 const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
-    rows.value.find((r) => trackingDayKey(r.date) === dateStr.value),
+    rows.value.find((r) => r.date === dateStr.value),
 );
 const defaultWeightLbs = computed(() => {
     const existing = existingLogForDate.value;
@@ -78,15 +79,20 @@ const weightChart = computed(() => {
     );
 });
 const weightChartLabel = computed(() => trackingChartLabel("Body weight in lbs", weightSeries.value));
+const access = useShareAccess();
+const canWrite = computed(() => access.can("tracking"));
+const switcherShown = useSwitcherShown();
 const handleSave = async () => {
     const w = weightLbs.value;
     if (w <= 0) {
         toast.push("Enter a valid weight (lbs)", "error");
         return;
     }
+    // The day on screen now: it can roll over while the overwrite prompt is open.
+    const date = dateStr.value;
     const existing = existingLogForDate.value;
     if (existing) {
-        const dateLabel = formatDateLong(`${dateStr.value}T12:00:00`);
+        const dateLabel = formatDateLong(`${date}T12:00:00`);
         const confirmed = await dialogManager.confirm({
             title: "Overwrite weight?",
             message: `You already logged ${existing.weight_lbs} lbs for ${dateLabel}. Are you sure you want to overwrite?`,
@@ -95,7 +101,7 @@ const handleSave = async () => {
         if (!confirmed) return;
     }
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
-    saveMutation.mutate({ date: dateStr.value, weightLbs: w });
+    saveMutation.mutate({ date, weightLbs: w });
     toast.push("Saved", "success");
 };
 
@@ -116,19 +122,20 @@ const metricsForDay = computed(() => {
 </script>
 <template>
     <Page title="Body weight">
-        <template #actions>
-            <Button variant="secondary" @click="openImportWeightDialog">
+        <template v-if="canWrite || switcherShown" #actions>
+            <ModuleOwnerSwitcher />
+            <Button v-if="canWrite" variant="secondary" @click="openImportWeightDialog">
                 <ClipboardList class="size-4" aria-hidden="true" />
                 Import
             </Button>
         </template>
-        <Card>
+        <Card v-if="canWrite">
             <form class="flex flex-col gap-3" @submit.prevent="handleSave">
                 <Field label="Date">
                     <Input v-model="dateStr" type="date" />
                 </Field>
                 <NumberSlider v-model="weightLbs" label="Weight (lbs)" :step="0.1" :min="sliderMin" :max="sliderMax" />
-                <Button type="submit" variant="primary">Save</Button>
+                <Button type="submit" variant="primary" :disabled="isPending">Save</Button>
             </form>
         </Card>
         <Card v-if="metricsForDay.length">

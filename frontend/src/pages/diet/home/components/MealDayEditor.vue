@@ -1,23 +1,29 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { Meal } from "~/api/diet/types";
-import { dayRef, useLogEditedOnDay, useUpdateLoggedOnDay, useUpdatePlannedMealAt } from "~/api/diet/mutations";
+import { useLogEditedOnDay, useUpdateLoggedOnDay, useUpdatePlannedMealAt } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { Button, NumberField } from "~/shared/ui";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
 import { macroLine, mealMacros } from "../domain/dietDay";
 import { type ChecklistRow, kcalAfter } from "../domain/dietToday";
 import { displayQty, displayStep, draftMeal, isChanged, withDisplayQty } from "../domain/mealDraft";
 
+const access = useShareAccess();
+const canLog = computed(() => access.can("diet"));
+const canPlan = computed(() => access.can("diet.plans"));
+
 const props = defineProps<{
     row: ChecklistRow;
-    dateOffset: number;
+    /** The day shown, `YYYY-MM-DD`. */
+    date: string;
     dayId: number;
     eatenKcal: number;
     targetKcal: number;
 }>();
 
-const emit = defineEmits<{ done: []; more: []; delete: []; saveAsMeal: []; log: [] }>();
+const emit = defineEmits<{ done: []; more: []; delete: []; saveAsMeal: []; log: []; skip: [] }>();
 
 const items = ref(props.row.meal.items.map((i) => ({ ...i })));
 const draft = computed<Meal>(() => draftMeal(props.row.meal, items.value));
@@ -39,7 +45,7 @@ const updatePlanned = useUpdatePlannedMealAt();
 const busy = computed(() => logEdited.isPending.value || updateLogged.isPending.value || updatePlanned.isPending.value);
 const saving = computed(() => props.row.logged && isTempId(props.row.log.ID));
 
-const day = () => ({ ...dayRef(props.dateOffset), dayId: props.dayId, meal: draft.value });
+const day = () => ({ date: props.date, dayId: props.dayId, meal: draft.value });
 
 async function logWithChanges() {
     if (props.row.logged) return;
@@ -72,9 +78,10 @@ async function save() {
                     :model-value="qty(i)"
                     :label="it.food?.name ?? 'amount'"
                     :step="displayStep(it)"
+                    :step-snapping="false"
                     :min="0"
                     :unit="it.food?.serving_type"
-                    :disabled="busy"
+                    :disabled="busy || !canLog"
                     @update:model-value="setQty(i, $event)"
                 />
                 </li>
@@ -84,13 +91,13 @@ async function save() {
             <span>{{ summary }}</span>
             <span v-if="after">{{ after }}</span>
         </p>
-        <div class="flex flex-wrap items-center gap-2">
+        <div v-if="canLog" class="flex flex-wrap items-center gap-2">
             <template v-if="!row.logged">
                 <Button size="sm" class="min-w-24" :loading="logEdited.isPending.value" :disabled="busy || empty" @click="logWithChanges">
                     {{ changed ? "Log with changes" : "Log" }}
                 </Button>
                 <Button
-                    v-if="changed"
+                    v-if="changed && canPlan"
                     size="sm"
                     :loading="updatePlanned.isPending.value"
                     :disabled="busy || empty"
@@ -103,12 +110,15 @@ async function save() {
                 <Button size="sm" class="min-w-24" :loading="updateLogged.isPending.value" :disabled="busy || saving || !changed || empty" @click="save">
                     Save
                 </Button>
-                <Button v-if="row.kind === 'unplanned'" size="sm" variant="ghost" :disabled="busy || saving" @click="emit('saveAsMeal')">
+                <Button v-if="row.kind === 'unplanned' && canPlan" size="sm" variant="ghost" :disabled="busy || saving" @click="emit('saveAsMeal')">
                     Save as meal
                 </Button>
             </template>
             <Button size="sm" variant="ghost" :disabled="busy" @click="emit('more')">
                 Edit
+            </Button>
+            <Button v-if="!row.logged" size="sm" variant="ghost" class="ml-auto" :disabled="busy" @click="emit('skip')">
+                {{ row.skipped ? "Unskip" : "Skip" }}
             </Button>
             <Button v-if="row.logged" size="sm" variant="danger" class="ml-auto" :disabled="busy" @click="emit('delete')">
                 Unlog

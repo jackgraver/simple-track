@@ -1,3 +1,6 @@
+import { parseYmd } from "~/utils/day";
+import { todayDate } from "~/utils/today";
+
 // Derived numbers for /diet/targets: weight trend, recent intake, observed maintenance and the macro split.
 // Pure functions so the page template only formats and lays out.
 
@@ -22,14 +25,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export function weightTrendLbPerWeek(
     logs: { date: string; weight_lbs: number }[] | undefined,
-    now: Date = new Date(),
+    now: Date = todayDate(),
     windowDays = 28,
 ): number | null {
     if (!logs) return null;
     const cutoff = now.getTime() - windowDays * DAY_MS;
     const pts = logs
         .filter((l) => l.weight_lbs > 0)
-        .map((l) => ({ t: new Date(l.date).getTime(), w: l.weight_lbs }))
+        .map((l) => ({ t: parseYmd(l.date).getTime(), w: l.weight_lbs }))
         .filter((p) => Number.isFinite(p.t) && p.t >= cutoff && p.t <= now.getTime());
     if (pts.length < 3) return null;
     const ts = pts.map((p) => p.t);
@@ -131,18 +134,15 @@ export function fmtTrend(lbPerWeek: number): string {
     return `${r < 0 ? "↓" : "↑"}${Math.abs(r)} lb/wk`;
 }
 
-/** "Oct 20" from an ISO date. Empty for missing/invalid. */
-export function fmtSince(iso: string | undefined | null): string {
-    if (!iso) return "";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+/** "Oct 20" from a `YYYY-MM-DD` day. Empty for none. */
+export function fmtSince(day: string | undefined | null): string {
+    if (!day) return "";
+    return parseYmd(day).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 /** Plans newest first by effective date (undated last). */
 export function sortPlansByEffective<T extends { ID: number; effective_from?: string }>(plans: T[]): T[] {
-    const t = (p: T) => (p.effective_from ? new Date(p.effective_from).getTime() : -Infinity);
-    return [...plans].sort((a, b) => t(b) - t(a) || b.ID - a.ID);
+    return [...plans].sort((a, b) => (b.effective_from ?? "").localeCompare(a.effective_from ?? "") || b.ID - a.ID);
 }
 
 /**
@@ -152,7 +152,7 @@ export function sortPlansByEffective<T extends { ID: number; effective_from?: st
 export function planHistory<T extends { ID: number; effective_from?: string }>(plans: T[]): T[] {
     const seen = new Set<string>();
     return sortPlansByEffective(plans).filter((p) => {
-        const key = p.effective_from ? new Date(p.effective_from).toDateString() : `undated-${p.ID}`;
+        const key = p.effective_from ?? `undated-${p.ID}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;

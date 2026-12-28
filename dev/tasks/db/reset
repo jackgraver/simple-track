@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="Wipe the dev database volume (destructive)"
+#MISE description="Drop this checkout's dev database (destructive)"
 set -euo pipefail
-read -rp "This deletes ALL data in simpletracker_dev. Type RESET to continue: " ans
+read -rp "This deletes ALL data in ${DEV_DB_NAME:?run via dev db:reset}. Type RESET to continue: " ans
 [[ "$ans" == RESET ]] || { echo "cancelled"; exit 0; }
-docker compose rm -sf postgres-dev
-docker volume rm "${COMPOSE_PROJECT_NAME:?run via dev db:reset}_postgres_data_dev" 2>/dev/null || true
-echo "Dev DB wiped. It will be recreated on next 'dev' (the migrate service applies every migration)."
+./dev/postgres drop

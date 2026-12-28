@@ -10,6 +10,7 @@ import {
 import { useContributionTypes } from "~/api/money/queries";
 import type { ContributionType } from "~/api/money/types";
 import { isAdmin } from "~/composables/auth/session";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import ContributionTypeDialog from "./components/ContributionTypeDialog.vue";
@@ -23,8 +24,11 @@ const typesQuery = useContributionTypes();
 const types = computed(() => typesQuery.data.value?.contribution_types ?? []);
 const birthYear = computed(() => typesQuery.data.value?.birth_year ?? null);
 const showSkeleton = useDelayedFlag(typesQuery.isPending);
+const access = useShareAccess();
+const canWrite = computed(() => access.can("finances"));
+// The form saves to the signed-in account, so it only makes sense on your own data.
 const needsBirthYear = computed(
-    () => birthYear.value === null && types.value.some((t) => t.eligibility_age !== null),
+    () => access.isOwn && birthYear.value === null && types.value.some((t) => t.eligibility_age !== null),
 );
 
 const expanded = ref(new Set<number>());
@@ -159,10 +163,14 @@ async function submitBirthYear() {
     }
 }
 
-const navLinks: PageLink[] = [
-    { name: "Add TFSA / RRSP / FHSA", onClick: openPreset },
-    { name: "Custom type", onClick: openCustom },
-];
+const navLinks = computed<PageLink[]>(() =>
+    canWrite.value
+        ? [
+              { name: "Add TFSA / RRSP / FHSA", onClick: openPreset },
+              { name: "Custom type", onClick: openCustom },
+          ]
+        : [],
+);
 </script>
 
 <template>
@@ -197,7 +205,7 @@ const navLinks: PageLink[] = [
                     title="No registered accounts yet"
                     description="Add a TFSA, RRSP or FHSA with CRA's rules and limits filled in, then link your accounts to it. Every deposit and withdrawal in a linked account counts against the shared room."
                 >
-                    <template #action>
+                    <template v-if="canWrite" #action>
                         <div class="flex flex-wrap items-center justify-center gap-2">
                             <Button variant="primary" @click="openPreset">Add TFSA / RRSP / FHSA</Button>
                             <Button @click="openCustom">Custom type</Button>
@@ -212,11 +220,11 @@ const navLinks: PageLink[] = [
                     <div class="flex items-center justify-between gap-3">
                         <h2 class="m-0 min-w-0 truncate text-lg font-semibold text-fg">{{ type.name }}</h2>
                         <div class="flex shrink-0 items-center gap-1">
-                            <Button size="sm" @click="editType(type)">
+                            <Button v-if="canWrite" size="sm" @click="editType(type)">
                                 <template #icon-left><Pencil aria-hidden="true" class="size-4" /></template>
                                 {{ type.can_edit ? "Rules" : "My room" }}
                             </Button>
-                            <IconButton v-if="isAdmin" label="Delete type" variant="danger" size="sm" @click="removeType(type)">
+                            <IconButton v-if="isAdmin && canWrite" label="Delete type" variant="danger" size="sm" @click="removeType(type)">
                                 <Trash2 />
                             </IconButton>
                         </div>
@@ -247,7 +255,7 @@ const navLinks: PageLink[] = [
                                 <template #trailing>
                                     <span class="text-fg">{{ formatMoney(limit.annual_limit) }} / yr</span>
                                     <IconButton
-                                        v-if="isAdmin"
+                                        v-if="isAdmin && canWrite"
                                         :label="`Remove ${limit.year} limit`"
                                         size="sm"
                                         variant="danger"
@@ -258,7 +266,7 @@ const navLinks: PageLink[] = [
                                 </template>
                             </ListRow>
                         </List>
-                        <form v-if="type.can_edit" class="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-end gap-2" @submit.prevent="saveLimit(type)">
+                        <form v-if="type.can_edit && canWrite" class="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-end gap-2" @submit.prevent="saveLimit(type)">
                             <Field label="Year" required>
                                 <Input v-model="limitInput(type.ID).year" inputmode="numeric" required />
                             </Field>
@@ -282,7 +290,7 @@ const navLinks: PageLink[] = [
                             </div>
                         </div>
                         <p v-else class="m-0 text-xs text-fg-muted">
-                            No accounts linked. Edit an account and choose {{ type.name }} as its registered account.
+                            No accounts linked.<template v-if="canWrite"> Edit an account and choose {{ type.name }} as its registered account.</template>
                         </p>
                     </div>
                 </div>

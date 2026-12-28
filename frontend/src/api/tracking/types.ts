@@ -15,6 +15,7 @@ export type UserProfile = {
 
 export type BodyWeightLog = {
     ID: number;
+    /** The day, `YYYY-MM-DD`. */
     date: string;
     weight_lbs: number;
     /** Renpho body-composition metrics; null for manual entries. */
@@ -51,6 +52,7 @@ export type WeightImportResult = { created: number; updated: number };
 
 export type StepLog = {
     ID: number;
+    /** The day, `YYYY-MM-DD`. */
     date: string;
     steps: number;
 };
@@ -62,6 +64,8 @@ export type GroceryItem = {
     CreatedAt?: string;
     /** Set on rows created through the optimistic add; stable across the temp -> server swap. */
     client_id?: string;
+    /** Who added it; on a shared list some rows are other members'. Unset on an optimistic row (yours). */
+    added_by?: number;
 };
 
 export type ParsedGroceryLine = {
@@ -79,6 +83,7 @@ export type DrinkSizePreset = {
 
 export type WaterLog = {
     ID: number;
+    /** The day, `YYYY-MM-DD`. */
     date: string;
     amount_oz: number;
     preset_id: number | null;

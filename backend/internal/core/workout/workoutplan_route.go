@@ -1,12 +1,13 @@
 package workout
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 
@@ -23,9 +24,9 @@ type createWorkoutPlanRequest struct {
 }
 
 func getAllWorkoutPrograms(c *gin.Context) {
-	programs, err := GetAllWorkoutPrograms(c.Request.Context())
+	programs, err := workoutrepo.FindAllWorkoutPrograms(c.Request.Context())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"programs": programs})
@@ -39,35 +40,32 @@ func createWorkoutProgram(c *gin.Context) {
 	}
 	program, err := CreateWorkoutProgram(c.Request.Context(), body.Name)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"program": program})
 }
 
 func createWorkoutPlan(c *gin.Context) {
-	programID, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid program ID")
+	programID, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 	var body createWorkoutPlanRequest
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
-	plan, err := CreateWorkoutPlan(c.Request.Context(), uint(programID), body.Name, body.DayOfWeek)
+	plan, err := CreateWorkoutPlan(c.Request.Context(), programID, body.Name, body.DayOfWeek)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"plan": plan})
 }
 
 func renameWorkoutProgram(c *gin.Context) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid program ID")
+	id, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 	var body workoutProgramRequest
@@ -75,32 +73,31 @@ func renameWorkoutProgram(c *gin.Context) {
 		apierr.BadRequest(c, "name is required")
 		return
 	}
-	program, err := RenameWorkoutProgram(c.Request.Context(), uint(id), body.Name)
+	program, err := RenameWorkoutProgram(c.Request.Context(), id, body.Name)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"program": program})
 }
 
 func activateWorkoutProgram(c *gin.Context) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid program ID")
+	id, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
-	program, err := ActivateWorkoutProgram(c.Request.Context(), uint(id))
+	program, err := ActivateWorkoutProgram(c.Request.Context(), id)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"program": program})
 }
 
 func getAllWorkoutPlans(c *gin.Context) {
-	workoutPlans, err := GetAllWorkoutPlans(c.Request.Context())
+	workoutPlans, err := workoutrepo.FindAllWorkoutPlans(c.Request.Context())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -112,22 +109,19 @@ type PlanExerciseRequest struct {
 }
 
 func addExerciseToPlan(c *gin.Context) {
-	planIDStr := c.Param("id")
-	planID, err := strconv.ParseUint(planIDStr, 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid plan ID")
+	planID, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 
 	var request PlanExerciseRequest
-	if err := c.ShouldBindJSON(&request); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &request) {
 		return
 	}
 
-	plan, err := LoadPlanWithOrderedExercises(c.Request.Context(), uint(planID))
+	plan, err := workoutrepo.LoadPlanWithOrderedExercises(c.Request.Context(), planID)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	for _, ex := range plan.Exercises {
@@ -137,14 +131,14 @@ func addExerciseToPlan(c *gin.Context) {
 		}
 	}
 
-	if err := AddExerciseToPlan(c.Request.Context(), uint(planID), request.ExerciseID); err != nil {
-		respondError(c, err)
+	if err := workoutrepo.AddExerciseToPlan(c.Request.Context(), planID, request.ExerciseID); err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 
-	plan, err = LoadPlanWithOrderedExercises(c.Request.Context(), uint(planID))
+	plan, err = workoutrepo.LoadPlanWithOrderedExercises(c.Request.Context(), planID)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -152,31 +146,24 @@ func addExerciseToPlan(c *gin.Context) {
 }
 
 func removeExerciseFromPlan(c *gin.Context) {
-	planIDStr := c.Param("id")
-	planID, err := strconv.ParseUint(planIDStr, 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid plan ID")
+	planID, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 
 	var request PlanExerciseRequest
-	if err := c.ShouldBindJSON(&request); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &request) {
 		return
 	}
 
-	if err := RemoveExerciseFromPlan(c.Request.Context(), uint(planID), request.ExerciseID); err != nil {
-		if errors.Is(err, workoutrepo.ErrNotInPlan) {
-			apierr.NotFound(c, "Exercise not in plan")
-			return
-		}
-		respondError(c, err)
+	if err := RemoveExerciseFromPlan(c.Request.Context(), planID, request.ExerciseID); err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 
-	plan, err := LoadPlanWithOrderedExercises(c.Request.Context(), uint(planID))
+	plan, err := workoutrepo.LoadPlanWithOrderedExercises(c.Request.Context(), planID)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -188,24 +175,21 @@ type reorderExercisesBody struct {
 }
 
 func reorderPlanExercises(c *gin.Context) {
-	planIDStr := c.Param("id")
-	planID, err := strconv.ParseUint(planIDStr, 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid plan ID")
+	planID, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 	var body reorderExercisesBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
-	if err := ReorderPlanExercises(c.Request.Context(), uint(planID), body.ExerciseIDs); err != nil {
-		respondError(c, err)
+	if err := workoutrepo.ReorderPlanExercises(c.Request.Context(), planID, body.ExerciseIDs); err != nil {
+		apierr.Respond(c, err)
 		return
 	}
-	plan, err := LoadPlanWithOrderedExercises(c.Request.Context(), uint(planID))
+	plan, err := workoutrepo.LoadPlanWithOrderedExercises(c.Request.Context(), planID)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
@@ -216,10 +200,8 @@ type AssignDayRequest struct {
 }
 
 func assignPlanToDay(c *gin.Context) {
-	planIDStr := c.Param("id")
-	planID, err := strconv.ParseUint(planIDStr, 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid plan ID")
+	planID, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 
@@ -229,9 +211,9 @@ func assignPlanToDay(c *gin.Context) {
 		return
 	}
 
-	plan, err := AssignPlanToDay(c.Request.Context(), uint(planID), *request.DayOfWeek)
+	plan, err := AssignPlanToDay(c.Request.Context(), planID, *request.DayOfWeek)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -239,43 +221,33 @@ func assignPlanToDay(c *gin.Context) {
 }
 
 func unassignPlanFromDay(c *gin.Context) {
-	planIDStr := c.Param("id")
-	planID, err := strconv.ParseUint(planIDStr, 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid plan ID")
+	planID, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 
 	var plan *models.WorkoutPlan
+	var err error
 	if rawDay := c.Query("day_of_week"); rawDay != "" {
 		day, parseErr := strconv.Atoi(rawDay)
 		if parseErr != nil {
 			apierr.BadRequest(c, "Invalid day_of_week")
 			return
 		}
-		plan, err = UnassignPlanFromSpecificDay(c.Request.Context(), uint(planID), day)
+		plan, err = UnassignPlanFromSpecificDay(c.Request.Context(), planID, day)
 	} else {
-		plan, err = UnassignPlanFromDay(c.Request.Context(), uint(planID))
+		plan, err = UnassignPlanFromDay(c.Request.Context(), planID)
 	}
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
 }
 
-func parsePlanID(c *gin.Context) (uint, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid plan ID")
-		return 0, false
-	}
-	return uint(id), true
-}
-
 func renameWorkoutPlan(c *gin.Context) {
-	id, ok := parsePlanID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
@@ -286,33 +258,84 @@ func renameWorkoutPlan(c *gin.Context) {
 	}
 	plan, err := RenameWorkoutPlan(c.Request.Context(), id, body.Name)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
 }
 
 func deleteWorkoutPlan(c *gin.Context) {
-	id, ok := parsePlanID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
-	if err := DeleteWorkoutPlan(c.Request.Context(), id); err != nil {
-		respondError(c, err)
+	if err := workoutrepo.SoftDeleteWorkoutPlan(c.Request.Context(), id); err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
 func restoreWorkoutPlan(c *gin.Context) {
-	id, ok := parsePlanID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	plan, err := RestoreWorkoutPlan(c.Request.Context(), id)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})
+}
+
+func setPlanSchedule(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	var body ScheduleInput
+	if err := c.ShouldBindJSON(&body); err != nil {
+		apierr.BadRequest(c, "Invalid request body")
+		return
+	}
+	plan, err := SetPlanSchedule(c.Request.Context(), id, body)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"plan": plan})
+}
+
+func getSchedule(c *gin.Context) {
+	from, errFrom := clock.ParseDay(c.Query("from"))
+	to, errTo := clock.ParseDay(c.Query("to"))
+	if errFrom != nil || errTo != nil {
+		apierr.BadRequest(c, "from and to must be dates (YYYY-MM-DD)")
+		return
+	}
+	days, err := ScheduleBetween(c.Request.Context(), from, to)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"days": days})
+}
+
+func getPlanSessions(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	date, err := clock.ParseDay(c.Query("date"))
+	if err != nil {
+		apierr.BadRequest(c, "date must be YYYY-MM-DD")
+		return
+	}
+	info, err := PlanSessionsAsOf(c.Request.Context(), id, date)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, info)
 }

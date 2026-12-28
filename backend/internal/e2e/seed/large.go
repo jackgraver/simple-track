@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	authm "be-simpletracker/internal/core/auth/models"
 	dietm "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/grocery"
@@ -96,7 +97,7 @@ func largeGym(tx *gorm.DB) error {
 			continue
 		}
 		id := p.ID
-		logs = append(logs, workm.WorkoutLog{Owner: o, Date: day(back), WorkoutPlanID: &id})
+		logs = append(logs, workm.WorkoutLog{Owner: o, Date: clock.DayOf(day(back)), WorkoutPlanID: &id})
 	}
 	if err := tx.CreateInBatches(&logs, batch).Error; err != nil {
 		return fmt.Errorf("workout logs: %w", err)
@@ -104,7 +105,7 @@ func largeGym(tx *gorm.DB) error {
 
 	blocks := make([]workm.WorkoutLogBlock, 0, len(logs))
 	for _, l := range logs {
-		done := l.Date
+		done := l.Date.Midnight()
 		blocks = append(blocks, workm.WorkoutLogBlock{Owner: o, WorkoutLogID: l.ID, PlanBlockID: liftsBlock[*l.WorkoutPlanID],
 			Position: 0, Type: workm.BlockTypeLifts, DoneAt: &done})
 	}
@@ -167,7 +168,7 @@ func largeDiet(tx *gorm.DB) error {
 
 	days := make([]dietm.DietDay, 0, LargeDays)
 	for back := LargeDays; back >= 1; back-- {
-		days = append(days, dietm.DietDay{Owner: owner, Date: day(back), PlanID: plan.ID})
+		days = append(days, dietm.DietDay{Owner: owner, Date: clock.DayOf(day(back)), PlanID: plan.ID})
 	}
 	if err := tx.CreateInBatches(&days, batch).Error; err != nil {
 		return fmt.Errorf("diet days: %w", err)
@@ -200,7 +201,7 @@ func largeTracking(tx *gorm.DB) error {
 		// A slow cut, a bulk, and day-to-day noise; deterministic.
 		w := 190 - 12*math.Sin(float64(back)/120) + float64(back%5)*0.3
 		if back%11 != 0 { // gaps: not every day is weighed
-			ws = append(ws, weight.BodyWeightLog{Owner: owner, Date: day(back), WeightLbs: math.Round(w*10) / 10})
+			ws = append(ws, weight.BodyWeightLog{Owner: owner, Date: clock.DayOf(day(back)), WeightLbs: math.Round(w*10) / 10})
 		}
 		n := 2000 + (back*7919)%14000
 		if back%97 == 0 {
@@ -209,7 +210,7 @@ func largeTracking(tx *gorm.DB) error {
 		if back%101 == 0 {
 			n = 48000
 		}
-		ss = append(ss, steps.StepLog{Owner: owner, Date: day(back), Steps: n})
+		ss = append(ss, steps.StepLog{Owner: owner, Date: clock.DayOf(day(back)), Steps: n})
 	}
 	if err := tx.CreateInBatches(&ws, batch).Error; err != nil {
 		return err

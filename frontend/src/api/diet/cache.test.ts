@@ -9,6 +9,7 @@ import {
     applyLogPlanned,
     applyQuickLog,
     applyReorder,
+    applySkipPlanned,
     applyUnlog,
     isTempId,
     resolveLoggedMealId,
@@ -18,6 +19,7 @@ import {
     revertLogPlanned,
     revertQuickLog,
     revertReorder,
+    revertSkipPlanned,
     revertUnlog,
 } from "./cache";
 
@@ -149,6 +151,13 @@ describe("planned meals", () => {
         const back = revertDeletePlanned(next, 101, d);
         expect(back.day.plannedMeals.map((p) => p.ID).sort()).toEqual([101, 102]);
         expect(revertDeletePlanned(back, 101, d)).toBe(back);
+    });
+    it("skip flags one planned meal; revert restores its flag", () => {
+        const d = day();
+        const next = applySkipPlanned(d, 101, true);
+        expect(next.day.plannedMeals.map((p) => [p.ID, !!p.skipped])).toEqual([[101, true], [102, false]]);
+        expect(revertSkipPlanned(next, 101, d).day.plannedMeals.every((p) => !p.skipped)).toBe(true);
+        expect(applySkipPlanned(d, 999, true)).toBe(d);
     });
     it("reorder rewrites display_order and revert restores it", () => {
         const d = day();

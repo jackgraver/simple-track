@@ -2,19 +2,24 @@
 import { computed } from "vue";
 import { CircleCheck } from "lucide-vue-next";
 import { Badge, Button, Card } from "~/shared/ui";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { macroLine, mealMacros } from "../domain/dietDay";
 import type { ChecklistRow } from "../domain/dietToday";
 import MealDayEditor from "./MealDayEditor.vue";
 
+const access = useShareAccess();
+const canLog = computed(() => access.can("diet"));
+
 const props = defineProps<{
     row: ChecklistRow;
-    dateOffset: number;
+    /** The day shown, `YYYY-MM-DD`. */
+    date: string;
     dayId: number;
     eatenKcal: number;
     targetKcal: number;
 }>();
 
-const emit = defineEmits<{ toggle: []; more: []; delete: []; saveAsMeal: [] }>();
+const emit = defineEmits<{ toggle: []; skip: []; more: []; delete: []; saveAsMeal: [] }>();
 
 // A fresh editor once the row is logged (or saved): its items are the logged meal's, not the plan's.
 const editorKey = computed(() => `${props.row.key}:${props.row.meal.ID}`);
@@ -22,7 +27,8 @@ const subtitle = computed(() => macroLine(mealMacros(props.row.meal)));
 const state = computed(() => {
     if (props.row.kind === "quick") return "Quick log";
     if (props.row.kind === "unplanned") return "Unplanned";
-    return props.row.logged ? "Eaten" : "Planned";
+    if (props.row.logged) return props.row.kind === "planned" && props.row.edited ? "Eaten · edited" : "Eaten";
+    return props.row.skipped ? "Skipped" : "Planned";
 });
 </script>
 
@@ -36,18 +42,19 @@ const state = computed(() => {
                 </div>
                 <Badge :tone="row.logged && row.kind === 'planned' ? 'success' : 'neutral'">{{ state }}</Badge>
             </div>
-            <Button v-if="row.kind === 'planned' && row.logged" size="sm" class="self-start" @click="emit('toggle')">
+            <Button v-if="row.kind === 'planned' && row.logged && canLog" size="sm" class="self-start" @click="emit('toggle')">
                 <template #icon-left><CircleCheck class="size-4 text-success" /></template>
                 Un-log
             </Button>
             <MealDayEditor
                 :key="editorKey"
                 :row="row"
-                :date-offset="dateOffset"
+                :date="date"
                 :day-id="dayId"
                 :eaten-kcal="eatenKcal"
                 :target-kcal="targetKcal"
                 @log="emit('toggle')"
+                @skip="emit('skip')"
                 @more="emit('more')"
                 @delete="emit('delete')"
                 @save-as-meal="emit('saveAsMeal')"

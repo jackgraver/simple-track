@@ -834,10 +834,6 @@ func TestDiet_daysMatchToday(t *testing.T) {
 	}
 	for i, o := range offsets {
 		entry := got.Days[i]
-		if entry["offset"] != float64(o) {
-			t.Fatalf("entry %d has offset %v, want %d", i, entry["offset"], o)
-		}
-		delete(entry, "offset")
 		var want map[string]any
 		do(t, api, h.Alice, http.MethodGet, fmt.Sprintf("/diet/logs/today?offset=%d", o), nil, http.StatusOK).JSON(t, &want)
 		delete(want, "today")

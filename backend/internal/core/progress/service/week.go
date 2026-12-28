@@ -34,11 +34,11 @@ type WeekView struct {
 	Summary  engine.Summary `json:"summary"`
 }
 
-// WeekClosesAt is the end of the week's grace period: midnight at the end of the day after it,
+// WeekClosesAt is the end of the week's grace period: when the day after it ends,
 // in the user's timezone.
 func WeekClosesAt(s models.Settings, start clock.Day) time.Time {
 	end := start.AddDays(6).Time()
-	return time.Date(end.Year(), end.Month(), end.Day()+2, 0, 0, 0, 0, s.Location())
+	return time.Date(end.Year(), end.Month(), end.Day()+2, clock.DayStartHour, 0, 0, 0, s.Location())
 }
 
 func weekStatus(s models.Settings, start clock.Day) string {
@@ -151,7 +151,7 @@ func closeWeek(ctx context.Context, settings models.Settings, start clock.Day) (
 		(user_id, week_start, week_end, engine_version, summary, diet_rating, actions, closed_at, created_at)
 		VALUES (?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?)
 		ON CONFLICT (user_id, week_start) DO NOTHING`,
-		id.UserID, start, start.AddDays(6), live.Summary.EngineVersion, string(raw), live.Summary.Week.Diet.Rating, string(rawActions), now, now).Error
+		id.Owner(), start, start.AddDays(6), live.Summary.EngineVersion, string(raw), live.Summary.Week.Diet.Rating, string(rawActions), now, now).Error
 	if err != nil {
 		return engine.Summary{}, err
 	}
@@ -241,7 +241,7 @@ func liveWeek(ctx context.Context, settings models.Settings, start clock.Day) (*
 	for i, g := range goals {
 		exerciseIDs[i] = g.ExerciseID
 		in.Goals = append(in.Goals, engine.Goal{ID: g.ID, ExerciseID: g.ExerciseID, ExerciseName: g.ExerciseName,
-			WeightLbs: g.WeightLbs, Reps: g.Reps, SetOn: clock.DayOf(g.CreatedAt.In(settings.Location()))})
+			WeightLbs: g.WeightLbs, Reps: g.Reps, SetOn: settings.DayAt(g.CreatedAt)})
 	}
 
 	if in.Habits, err = habitsInForce(ctx, ref); err != nil {

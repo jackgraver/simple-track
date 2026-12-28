@@ -1,36 +1,31 @@
 import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { computed, type MaybeRefOrGetter, onScopeDispose, toValue, watch } from "vue";
-import { type DietDaysEntry, getAllPlans, getDietDays, getDietLogsToday, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals } from "./endpoints";
+import { getAllPlans, getDietDay, getDietDays, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals } from "./endpoints";
 import { dietKeys } from "./keys";
-import type { DietLogsTodayResponse } from "./types";
 import { siblingCount } from "~/api/optimistic";
-import { dateToOffset } from "~/api/workout/dates";
 import { ymdForDayOffset } from "~/utils/dateUtil";
 
 const DAY_STALE_MS = 1000 * 60 * 2;
 const DETAIL_STALE_MS = 1000 * 60 * 5;
 
-/** The API's day offset for an absolute date, computed when the request is sent (not when it was queued). */
-export const apiOffset = (date: string) => dateToOffset(date);
-
 /**
- * Query options for one day. The cache key is the absolute date the offset resolves to now, and the
- * request derives its offset from that date when it runs, so a refetch after midnight (page left open,
- * PWA resumed) still fetches the day under that key rather than the new "today".
+ * Query options for one day. The cache key and the request both name the absolute date the offset
+ * resolves to now, so a refetch after the day changes (page left open, PWA resumed) still fetches the
+ * day under that key rather than the new "today".
  */
 export const dietQueries = {
     day: (offset: number) => dietQueries.dayByDate(ymdForDayOffset(offset)),
     dayByDate: (date: string) =>
         queryOptions({
             queryKey: dietKeys.days.day(date),
-            queryFn: () => getDietLogsToday(apiOffset(date)),
+            queryFn: () => getDietDay(date),
             staleTime: DAY_STALE_MS,
         }),
-    /** Planned meals (unlogged, and all) per day of a month; `monthOffset` 0 = this month, 1 = next. */
-    monthPlannedSummary: (monthOffset: number) =>
+    /** Planned meals (unlogged, and all) per day of a month (`YYYY-MM`). */
+    monthPlannedSummary: (month: string) =>
         queryOptions({
-            queryKey: dietKeys.days.monthPlannedSummary(monthOffset),
-            queryFn: () => getMonthPlannedSummary(monthOffset),
+            queryKey: dietKeys.days.monthPlannedSummary(month),
+            queryFn: () => getMonthPlannedSummary(month),
             staleTime: DAY_STALE_MS,
         }),
     plans: () => queryOptions({ queryKey: dietKeys.plans.all, queryFn: getAllPlans }),
@@ -71,11 +66,11 @@ export function useDietDays(offsets: MaybeRefOrGetter<number[]>) {
                 queryKey: dietKeys.days.range(ds),
                 queryFn: async () => {
                     const sentAt = Date.now();
-                    const days = await getDietDays(ds.map(apiOffset));
+                    const days = await getDietDays(ds);
                     ds.forEach((date, i) => {
                         const key = dietKeys.days.day(date);
                         const updatedAt = qc.getQueryState(key)?.dataUpdatedAt ?? 0;
-                        if (updatedAt <= sentAt && siblingCount(qc, key) === 0) qc.setQueryData(key, toDay(days[i]!));
+                        if (updatedAt <= sentAt && siblingCount(qc, key) === 0) qc.setQueryData(key, days[i]!);
                     });
                     return days;
                 },
@@ -97,7 +92,7 @@ export function useDietDays(offsets: MaybeRefOrGetter<number[]>) {
             dates.value.forEach((date, i) => {
                 const key = dietKeys.days.day(date);
                 if (qc.getQueryData(key) === undefined)
-                    qc.setQueryData(key, toDay(days[i]!), { updatedAt: range.dataUpdatedAt.value });
+                    qc.setQueryData(key, days[i]!, { updatedAt: range.dataUpdatedAt.value });
             });
         },
         { immediate: true },
@@ -125,10 +120,6 @@ export function useDietDays(offsets: MaybeRefOrGetter<number[]>) {
         error: computed(() => range.error.value),
         refetch: () => range.refetch(),
     };
-}
-
-function toDay({ offset: _, ...day }: DietDaysEntry): DietLogsTodayResponse {
-    return day;
 }
 
 export function usePlans() {
@@ -167,10 +158,10 @@ export function useSavedMeal(id: MaybeRefOrGetter<number | null>) {
 
 
 /** Month planned summaries for several months (e.g. the span a copy would cover). */
-export function useMonthPlannedSummaries(monthOffsets: MaybeRefOrGetter<number[]>, enabled: MaybeRefOrGetter<boolean> = true) {
+export function useMonthPlannedSummaries(months: MaybeRefOrGetter<string[]>, enabled: MaybeRefOrGetter<boolean> = true) {
     return useQueries({
         queries: computed(() =>
-            toValue(monthOffsets).map((m) => ({ ...dietQueries.monthPlannedSummary(m), enabled: toValue(enabled) })),
+            toValue(months).map((m) => ({ ...dietQueries.monthPlannedSummary(m), enabled: toValue(enabled) })),
         ),
     });
 }

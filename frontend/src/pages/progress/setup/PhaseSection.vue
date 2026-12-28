@@ -16,10 +16,10 @@ import {
     SkeletonList,
     useDelayedFlag,
 } from "~/shared/ui";
+import { todayYmd } from "~/utils/today";
 import PhaseForm from "./PhaseForm.vue";
 import PhaseStats from "./PhaseStats.vue";
 import {
-    browserTimezone,
     daysBetween,
     defaultStrengthFor,
     kindLabel,
@@ -28,7 +28,6 @@ import {
     planLabel,
     rateLabel,
     strengthLabel,
-    todayIn,
 } from "./domain/setup";
 
 const emit = defineEmits<{ started: [Phase] }>();
@@ -45,7 +44,7 @@ const formOpen = ref(false);
 const nameOf = (p: Phase) => planLabel(p) ?? kindLabel(p.kind);
 const strengthOf = (p: Phase) => strengthLabel(p.strength_goal ?? defaultStrengthFor(p.kind));
 const week = useProgressWeek("current");
-const today = computed(() => todayIn(browserTimezone() ?? "UTC"));
+const today = computed(() => todayYmd());
 const activeName = computed(() => (active.value ? nameOf(active.value).toLowerCase() : ""));
 const article = computed(() => (/^[aeiou]/.test(activeName.value) ? "an" : "a"));
 const activeSince = computed(() => {

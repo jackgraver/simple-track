@@ -1,5 +1,5 @@
 import type { ProgressionEntry } from "~/api/workout/types";
-import { progressionDayKeyFromApi, roundWeightHalfLb } from "~/pages/gym/progression/useProgressionCharts";
+import { roundWeightHalfLb } from "~/pages/gym/progression/useProgressionCharts";
 
 export type RecentSession = { dayKey: string; sets: string[] };
 
@@ -30,11 +30,10 @@ function daySets(entries: ProgressionEntry[]): string[] {
 export function recentSessions(entries: readonly ProgressionEntry[], before: string, count: number): RecentSession[] {
     const byDay = new Map<string, ProgressionEntry[]>();
     for (const e of entries) {
-        const key = progressionDayKeyFromApi(e.date);
-        if (key >= before) continue;
-        const list = byDay.get(key);
+        if (e.date >= before) continue;
+        const list = byDay.get(e.date);
         if (list) list.push(e);
-        else byDay.set(key, [e]);
+        else byDay.set(e.date, [e]);
     }
     return [...byDay.keys()]
         .sort()

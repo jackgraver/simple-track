@@ -1,11 +1,10 @@
 package controller
 
 import (
-	"errors"
 	"net/http"
-	"strconv"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/service"
 
@@ -43,23 +42,6 @@ func RegisterRoutes(g *gin.RouterGroup) {
 	g.PUT("/week-notes/:start", putWeekNote)
 }
 
-func bind(c *gin.Context, body any) bool {
-	if err := c.ShouldBindJSON(body); err != nil {
-		apierr.BadRequest(c, "invalid body")
-		return false
-	}
-	return true
-}
-
-func idParam(c *gin.Context) (uint, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil || id == 0 {
-		apierr.BadRequest(c, "invalid id")
-		return 0, false
-	}
-	return uint(id), true
-}
-
 func dayParam(c *gin.Context, raw string) (clock.Day, bool) {
 	d, err := clock.ParseDay(raw)
 	if err != nil {
@@ -71,7 +53,7 @@ func dayParam(c *gin.Context, raw string) (clock.Day, bool) {
 
 func reply(c *gin.Context, key string, v any, err error) {
 	if err != nil {
-		respond(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{key: v})
@@ -87,7 +69,7 @@ func putSettings(c *gin.Context) {
 		WeekStartsOn *int   `json:"week_starts_on"`
 		Timezone     string `json:"timezone"`
 	}
-	if !bind(c, &body) {
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if body.WeekStartsOn == nil {
@@ -105,7 +87,7 @@ func listPhases(c *gin.Context) {
 
 func startPhase(c *gin.Context) {
 	var body service.PhaseInput
-	if !bind(c, &body) {
+	if !bind.JSON(c, &body) {
 		return
 	}
 	row, err := service.StartPhase(c.Request.Context(), body)
@@ -113,9 +95,9 @@ func startPhase(c *gin.Context) {
 }
 
 func updatePhase(c *gin.Context) {
-	id, ok := idParam(c)
+	id, ok := bind.ID(c, "id")
 	var body service.PhaseInput
-	if !ok || !bind(c, &body) {
+	if !ok || !bind.JSON(c, &body) {
 		return
 	}
 	row, err := service.UpdatePhase(c.Request.Context(), id, body)
@@ -123,12 +105,12 @@ func updatePhase(c *gin.Context) {
 }
 
 func endPhase(c *gin.Context) {
-	id, ok := idParam(c)
+	id, ok := bind.ID(c, "id")
 	var body struct {
 		EndedOn *clock.Day `json:"ended_on"`
 		Reason  string     `json:"reason"`
 	}
-	if !ok || !bind(c, &body) {
+	if !ok || !bind.JSON(c, &body) {
 		return
 	}
 	var endedOn clock.Day
@@ -140,7 +122,7 @@ func endPhase(c *gin.Context) {
 }
 
 func deletePhase(c *gin.Context) {
-	if id, ok := idParam(c); ok {
+	if id, ok := bind.ID(c, "id"); ok {
 		reply(c, "ok", true, service.DeletePhase(c.Request.Context(), id))
 	}
 }
@@ -152,7 +134,7 @@ func listGoals(c *gin.Context) {
 
 func createGoal(c *gin.Context) {
 	var body service.LiftGoalInput
-	if !bind(c, &body) {
+	if !bind.JSON(c, &body) {
 		return
 	}
 	row, err := service.CreateLiftGoal(c.Request.Context(), body)
@@ -160,9 +142,9 @@ func createGoal(c *gin.Context) {
 }
 
 func updateGoal(c *gin.Context) {
-	id, ok := idParam(c)
+	id, ok := bind.ID(c, "id")
 	var body service.LiftGoalInput
-	if !ok || !bind(c, &body) {
+	if !ok || !bind.JSON(c, &body) {
 		return
 	}
 	row, err := service.UpdateLiftGoal(c.Request.Context(), id, body)
@@ -173,14 +155,14 @@ func reorderGoals(c *gin.Context) {
 	var body struct {
 		IDs []uint `json:"ids"`
 	}
-	if !bind(c, &body) {
+	if !bind.JSON(c, &body) {
 		return
 	}
 	reply(c, "ok", true, service.ReorderLiftGoals(c.Request.Context(), body.IDs))
 }
 
 func deleteGoal(c *gin.Context) {
-	if id, ok := idParam(c); ok {
+	if id, ok := bind.ID(c, "id"); ok {
 		reply(c, "ok", true, service.DeleteLiftGoal(c.Request.Context(), id))
 	}
 }
@@ -192,7 +174,7 @@ func listHabitTargets(c *gin.Context) {
 
 func saveHabitTargets(c *gin.Context) {
 	var body service.HabitTargetInput
-	if !bind(c, &body) {
+	if !bind.JSON(c, &body) {
 		return
 	}
 	row, err := service.SaveHabitTargets(c.Request.Context(), body)
@@ -200,7 +182,7 @@ func saveHabitTargets(c *gin.Context) {
 }
 
 func deleteHabitTarget(c *gin.Context) {
-	if id, ok := idParam(c); ok {
+	if id, ok := bind.ID(c, "id"); ok {
 		reply(c, "ok", true, service.DeleteHabitTarget(c.Request.Context(), id))
 	}
 }
@@ -230,7 +212,7 @@ func getWeekNote(c *gin.Context) {
 func putWeekNote(c *gin.Context) {
 	start, ok := dayParam(c, c.Param("start"))
 	var body service.WeekNoteInput
-	if !ok || !bind(c, &body) {
+	if !ok || !bind.JSON(c, &body) {
 		return
 	}
 	row, err := service.SaveWeekNote(c.Request.Context(), start, body)
@@ -239,12 +221,12 @@ func putWeekNote(c *gin.Context) {
 
 func applyAction(c *gin.Context) {
 	var body service.ActionInput
-	if !bind(c, &body) {
+	if !bind.JSON(c, &body) {
 		return
 	}
 	res, err := service.ApplyAction(c.Request.Context(), body)
 	if err != nil {
-		respond(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -275,13 +257,4 @@ func getWeek(c *gin.Context) {
 	}
 	week, err := service.GetWeek(c.Request.Context(), &start)
 	reply(c, "week", week, err)
-}
-
-func respond(c *gin.Context, err error) {
-	var cf *service.ConflictError
-	if errors.As(err, &cf) {
-		apierr.Conflict(c, cf.Msg)
-		return
-	}
-	apierr.Respond(c, err)
 }

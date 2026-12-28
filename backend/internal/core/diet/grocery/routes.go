@@ -1,12 +1,12 @@
 package grocery
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/search"
 
 	"github.com/gin-gonic/gin"
@@ -27,7 +27,7 @@ func Register(group *gin.RouterGroup) {
 func getItems(c *gin.Context) {
 	rows, err := ListActiveItems(c.Request.Context())
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": rows})
@@ -40,8 +40,7 @@ type itemBody struct {
 
 func postItem(c *gin.Context) {
 	var body itemBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	clientID := strings.TrimSpace(body.ClientID)
@@ -55,11 +54,7 @@ func postItem(c *gin.Context) {
 	}
 	row, err := CreateItem(c.Request.Context(), body.Name, clientID)
 	if err != nil {
-		if errors.Is(err, ErrNameRequired) {
-			apierr.BadRequest(c, err.Error())
-			return
-		}
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"item": row})
@@ -91,7 +86,7 @@ func completeItem(c *gin.Context) {
 	}
 	row, err := CompleteItem(c.Request.Context(), ref)
 	if err != nil {
-		apierr.NotFoundOrInternal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"item": row})
@@ -104,7 +99,7 @@ func moveItemToBottom(c *gin.Context) {
 	}
 	row, err := MoveItemToBottom(c.Request.Context(), ref)
 	if err != nil {
-		apierr.NotFoundOrInternal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"item": row})
@@ -116,7 +111,7 @@ func deleteItem(c *gin.Context) {
 		return
 	}
 	if err := DeleteItem(c.Request.Context(), ref); err != nil {
-		apierr.NotFoundOrInternal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -130,7 +125,7 @@ func getSuggestions(c *gin.Context) {
 	}
 	rows, err := ListSuggestions(c.Request.Context(), q)
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"suggestions": rows})
@@ -143,13 +138,12 @@ type parseBody struct {
 // POST /items/parse — split pasted text into items matched to known names.
 func parseItems(c *gin.Context) {
 	var body parseBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	lines, err := ParseTextList(c.Request.Context(), body.Text)
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"lines": lines})
@@ -162,13 +156,12 @@ type bulkBody struct {
 // POST /items/bulk — add several items, skipping ones already on the list.
 func postItems(c *gin.Context) {
 	var body bulkBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	created, skipped, err := CreateItems(c.Request.Context(), body.Names)
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": created, "skipped": skipped})

@@ -1,19 +1,31 @@
 package days
 
 import (
+	"context"
 	"time"
 
+	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/userday"
 )
 
-// Parse parses YYYY-MM-DD in local time, or returns today at midnight if empty.
-func Parse(dateStr string) (time.Time, error) {
+// ParseDay reads YYYY-MM-DD; empty means the user's today.
+func ParseDay(ctx context.Context, dateStr string) (clock.Day, error) {
 	if dateStr == "" {
-		return clock.ZerodTime(0), nil
+		return userday.Today(ctx)
 	}
-	t, err := time.ParseInLocation("2006-01-02", dateStr, time.Local)
+	day, err := clock.ParseDay(dateStr)
+	if err != nil {
+		return clock.Day{}, apierr.Invalid("invalid date, expected YYYY-MM-DD")
+	}
+	return day, nil
+}
+
+// Parse is ParseDay in the stored form of the timestamptz columns (clock.Day.Midnight).
+func Parse(ctx context.Context, dateStr string) (time.Time, error) {
+	day, err := ParseDay(ctx, dateStr)
 	if err != nil {
 		return time.Time{}, err
 	}
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local), nil
+	return day.Midnight(), nil
 }

@@ -10,9 +10,9 @@ import (
 	"be-simpletracker/internal/database"
 )
 
-// DefaultSettings apply until the user saves their own: weeks start on Monday, days end at UTC
-// midnight.
-var DefaultSettings = models.Settings{WeekStartsOn: int(time.Monday), Timezone: "UTC"}
+// DefaultSettings apply until the user saves their own: weeks start on Monday, days follow the
+// server's zone, as in userday.Zone.
+var DefaultSettings = models.Settings{WeekStartsOn: int(time.Monday), Timezone: time.Local.String()}
 
 func GetSettings(ctx context.Context) (models.Settings, error) {
 	var rows []models.Settings
@@ -42,7 +42,7 @@ func SaveSettings(ctx context.Context, weekStartsOn int, timezone string) (model
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET updated_at = EXCLUDED.updated_at,
 			week_starts_on = EXCLUDED.week_starts_on, timezone = EXCLUDED.timezone`,
-		id.UserID, now, now, weekStartsOn, timezone).Error
+		id.Owner(), now, now, weekStartsOn, timezone).Error
 	if err != nil {
 		return models.Settings{}, err
 	}

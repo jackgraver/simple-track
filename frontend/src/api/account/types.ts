@@ -3,6 +3,8 @@ export interface AuthResponse {
     environment?: string;
     /** Enabled features (FeatureKey); see composables/auth/features.ts. */
     features?: string[];
+    /** Decides the user's day (utils/today.ts). Only /auth/me sends it. */
+    timezone?: string;
     user?: {
         ID: number;
         username: string;
@@ -15,6 +17,7 @@ export interface AuthResponse {
 export interface AdminUser {
     id: number;
     username: string;
+    profile_color: string;
     is_admin: boolean;
     has_password: boolean;
     created_at: string;

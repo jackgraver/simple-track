@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#MISE description="Show a production table's columns, indexes and constraints (no table: list them)"
+#
+#   dev prod:schema
+#   dev prod:schema workout_logs
+#
+# Separate from prod:query, which refuses psql's backslash commands because some run a shell or
+# reconnect as another role. Only a plain table name gets through here.
+set -euo pipefail
+# shellcheck source=../../prod.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../prod.sh"
+
+table="${1:-}"
+if [[ $# -gt 1 || ( -n "$table" && ! "$table" =~ ^[a-z_][a-z0-9_]*$ ) ]]; then
+  echo "usage: dev prod:schema [table]" >&2
+  exit 2
+fi
+
+describe='\dt public.*'
+[[ -z "$table" ]] || describe="\\d public.$table"
+in_prod_postgres 'exec psql -X -v ON_ERROR_STOP=1 -U simpletrack_readonly -d "$POSTGRES_DB" -c '"$(quote "$describe")" </dev/null

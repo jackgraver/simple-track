@@ -1,13 +1,12 @@
 package workout
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/clock"
@@ -16,13 +15,18 @@ import (
 )
 
 func getWorkoutToday(c *gin.Context) {
-	day, err := GetOrCreateToday(c.Request.Context(), days.Offset(c))
+	day, err := days.FromQuery(c)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
+		return
+	}
+	log, err := GetOrCreateDay(c.Request.Context(), day)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, day)
+	c.JSON(http.StatusOK, log)
 }
 
 func getWorkoutMonth(c *gin.Context) {
@@ -32,13 +36,13 @@ func getWorkoutMonth(c *gin.Context) {
 		ErrInvalid: "monthoffset must be an integer",
 	})
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
 	data, err := GetMonthWorkoutLogs(c.Request.Context(), offset)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -46,10 +50,14 @@ func getWorkoutMonth(c *gin.Context) {
 }
 
 func getPreviousWorkout(c *gin.Context) {
-	offset := days.Offset(c)
-	payload, err := GetPreviousWorkoutView(c.Request.Context(), offset)
+	day, err := days.FromQuery(c)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
+		return
+	}
+	payload, err := GetPreviousWorkoutView(c.Request.Context(), day)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -62,21 +70,23 @@ type switchPlanRequest struct {
 }
 
 func switchPlan(c *gin.Context) {
-	offset := days.Offset(c)
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
 	var req switchPlanRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	var payload PreviousWorkoutResponse
-	var err error
 	if req.PlanIDs != nil {
-		payload, err = SetDayPlans(c.Request.Context(), offset, *req.PlanIDs)
+		payload, err = SetDayPlans(c.Request.Context(), day, *req.PlanIDs)
 	} else {
-		payload, err = SwitchPlan(c.Request.Context(), offset, req.PlanID)
+		payload, err = SwitchPlan(c.Request.Context(), day, req.PlanID)
 	}
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, payload)
@@ -94,16 +104,12 @@ func getWorkoutActivity(c *gin.Context) {
 		ErrInvalid: "weeks must be an integer",
 	})
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	data, err := GetWorkoutActivity(c.Request.Context(), mode, weeks)
 	if err != nil {
-		if errors.Is(err, ErrInvalidActivityMode) {
-			apierr.BadRequest(c, "mode must be year or rolling")
-			return
-		}
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, data)
@@ -127,7 +133,7 @@ func getWorkoutTimingStats(c *gin.Context) {
 		}
 	}
 	if raw := c.Query("before"); raw != "" {
-		before, err := time.ParseInLocation("2006-01-02", raw, clock.Now().Location())
+		before, err := clock.ParseDay(raw)
 		if err != nil {
 			apierr.BadRequest(c, "before must be YYYY-MM-DD")
 			return
@@ -136,7 +142,7 @@ func getWorkoutTimingStats(c *gin.Context) {
 	}
 	stats, err := GetWorkoutTimingStats(c.Request.Context(), q)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, stats)

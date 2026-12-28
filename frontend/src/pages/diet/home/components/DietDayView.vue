@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { ErrorState, useIsDesktop } from "~/shared/ui";
+import { useShareAccess } from "~/composables/sharing/owners";
 import DayChecklist from "./DayChecklist.vue";
 import DayTotalsCard from "./DayTotalsCard.vue";
 import DietDaySwitcher from "./DietDaySwitcher.vue";
 import DietWeekStrip from "./DietWeekStrip.vue";
 import LogNextBar from "./LogNextBar.vue";
+import { ymdForDayOffset } from "~/utils/dateUtil";
 import { useDietLogActions } from "../composables/useDietLogActions";
 import { useDietToday } from "../composables/useDietToday";
 
@@ -13,12 +15,13 @@ const props = defineProps<{
     dateOffset: number;
 }>();
 
-const { query, rows, next, eaten, projections, toggle, logNext } = useDietToday(() => props.dateOffset);
+const { query, rows, next, eaten, projections, toggle, toggleSkip, logNext } = useDietToday(() => props.dateOffset);
 const { data, error, isPending, refetch } = query;
 
 const isDesktop = useIsDesktop();
 const { logMealTo, openQuickLog } = useDietLogActions(() => props.dateOffset);
-const showBar = computed(() => !error.value && !isPending.value);
+const access = useShareAccess();
+const showBar = computed(() => !error.value && !isPending.value && access.can("diet"));
 </script>
 
 <template>
@@ -35,6 +38,7 @@ const showBar = computed(() => !error.value && !isPending.value);
             />
             <DayChecklist
                 :date-offset="dateOffset"
+                :date="data?.day.date ?? ymdForDayOffset(dateOffset)"
                 :day-id="data?.day.ID ?? 0"
                 :rows="rows"
                 :next-key="next?.key ?? null"
@@ -42,6 +46,7 @@ const showBar = computed(() => !error.value && !isPending.value);
                 :target-kcal="data?.day.plan?.calories ?? 0"
                 :is-pending="isPending"
                 @toggle="toggle"
+                @skip="toggleSkip"
             />
         </template>
         <DietWeekStrip v-if="isDesktop" :offset="dateOffset" />

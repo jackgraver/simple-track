@@ -16,6 +16,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const TitleOnly: Story = {};
+export const Borderless: Story = { args: { borderless: true } };
 export const WithActionsAndMeta: Story = {
     render: (args) => ({
         components: { PageHeader, Button },

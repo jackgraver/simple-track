@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
+	"be-simpletracker/internal/core/workout/testutil"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
 
@@ -35,6 +35,8 @@ type exerciseJSON struct {
 	Name            string                  `json:"name"`
 	CreatedBy       uint                    `json:"created_by"`
 	CanEdit         bool                    `json:"can_edit"`
+	LoadType        models.ExerciseLoadType `json:"load_type"`
+	Unilateral      bool                    `json:"unilateral"`
 	MachineSettings []models.MachineSetting `json:"machine_settings"`
 	BaseWeight      *float32                `json:"base_weight"`
 	WeightStep      *float32                `json:"weight_step"`
@@ -95,7 +97,7 @@ func newPlan(t *testing.T, api *twousers.API, u twousers.User, name string) plan
 	return out.Plan
 }
 
-func today() string { return clock.ZerodTime(0).Format("2006-01-02") }
+func today() string { return testutil.Day(0).String() }
 
 type setJSON struct {
 	ID       uint    `json:"ID"`
@@ -279,7 +281,7 @@ func TestWorkout_sameDateEachGetsTheirOwnLog(t *testing.T) {
 func TestWorkout_bobDoesNotWaitOnAlicesLock(t *testing.T) {
 	h, api := workoutAPI(t)
 	ctx, end := h.Ctx(h.Alice)
-	log := models.WorkoutLog{Date: clock.ZerodTime(0)}
+	log := models.WorkoutLog{Date: testutil.Day(0)}
 	if err := workoutrepo.CreateMinimalIfMissing(ctx, &log, nil); err != nil || log.ID == 0 {
 		t.Fatalf("Alice's create: id %d, %v", log.ID, err)
 	}
@@ -471,6 +473,21 @@ func TestWorkout_exerciseCatalogPermissions(t *testing.T) {
 	if _, ok := listExercises(t, api, h.Bob)[ex.ID]; ok {
 		t.Fatal("deleted exercise still listed")
 	}
+}
+
+func TestWorkout_createExerciseSettingsAndDuplicateName(t *testing.T) {
+	h, api := workoutAPI(t)
+	ex := createExercise(t, api, h.Alice, "Split squat", map[string]any{"load_type": "free_weights", "unilateral": true})
+	if got := listExercises(t, api, h.Alice)[ex.ID]; !got.Unilateral || got.LoadType != models.ExerciseLoadTypeFreeWeights {
+		t.Fatalf("created with settings: %+v", got)
+	}
+	plain := createExercise(t, api, h.Alice, "Squat", nil)
+	if got := listExercises(t, api, h.Alice)[plain.ID]; got.Unilateral || got.LoadType != models.ExerciseLoadTypePlateLoadedWithBar {
+		t.Fatalf("created with defaults: %+v", got)
+	}
+
+	// Names are unique across users.
+	api.Do(h.Bob, http.MethodPost, "/workout/exercises", map[string]any{"name": "Split squat"}).Status(t, http.StatusConflict)
 }
 
 // Each user's machine settings are their own; the shared exercise carries none.

@@ -41,7 +41,7 @@ export async function importWeightCsv(csv: string): Promise<WeightImportResult> 
 
 export async function saveWeight(date: string, weightLbs: number): Promise<BodyWeightLog> {
     const res = await apiPOST<{ log: BodyWeightLog }>('/tracking/weight', {
-        date: date || undefined,
+        date,
         weight_lbs: weightLbs,
     });
     return res.log;
@@ -116,15 +116,14 @@ export async function fetchGrocerySuggestions(query: string, signal?: AbortSigna
 
 export async function saveSteps(date: string, steps: number): Promise<StepLog> {
     const res = await apiPOST<{ log: StepLog }>('/tracking/steps', {
-        date: date || undefined,
+        date,
         steps,
     });
     return res.log;
 }
 
-export async function fetchWaterLogs(date?: string): Promise<WaterLog[]> {
-    const params = date ? { date } : undefined;
-    const res = await apiGET<{ logs: WaterLog[] }>('/tracking/water', { params });
+export async function fetchWaterLogs(date: string): Promise<WaterLog[]> {
+    const res = await apiGET<{ logs: WaterLog[] }>('/tracking/water', { params: { date } });
     return res.logs ?? [];
 }
 
@@ -135,7 +134,7 @@ export async function saveWater(
     clientId?: string,
 ): Promise<WaterLog> {
     const body: Record<string, unknown> = {
-        date: date || undefined,
+        date,
         amount_oz: amountOz,
     };
     if (clientId) body.client_id = clientId;

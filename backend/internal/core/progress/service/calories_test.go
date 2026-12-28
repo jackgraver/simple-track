@@ -3,6 +3,8 @@ package service
 import (
 	"errors"
 	"testing"
+
+	"be-simpletracker/internal/api/apierr"
 )
 
 func TestShiftCalories_splitsByCalorieShareAndRounds(t *testing.T) {
@@ -38,7 +40,7 @@ func TestShiftCalories_splitsByCalorieShareAndRounds(t *testing.T) {
 }
 
 func TestShiftCalories_refusesWhatCannotApply(t *testing.T) {
-	var cf *ConflictError
+	var cf *apierr.Error
 	if _, err := ShiftCalories(DietTargets{Calories: 2000, Protein: 180, Carbs: 200, Fat: 60}, -1300); !errors.As(err, &cf) {
 		t.Fatalf("below protein: %v", err)
 	}

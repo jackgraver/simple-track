@@ -244,18 +244,48 @@ test.describe('gym plans: routine exercises', { tag: ['@gym'] }, () => {
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl', 'Face Pull']);
   });
 
-  test('"Create and add": a new exercise is created and added to the routine', async ({ page, db }) => {
+  test('"Create and add": opens a form with the typed name, then creates and adds the exercise', async ({ page, db }) => {
     await openRoutine(page, LEGS, 'Legs');
     await page.getByRole('button', { name: 'Add exercise' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add to Lifts' });
     await dialog.getByRole('textbox', { name: 'Search' }).fill('Hip Thrust');
-    const added = waitForApi(page, 'POST /workout/plans/:id/blocks/:blockId/exercises');
     await dialog.getByRole('button', { name: 'Create and add "Hip Thrust"' }).click();
+
+    await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Hip Thrust');
+    expect(await count(db, `exercises WHERE name = 'Hip Thrust'`)).toBe(0);
+    await dialog.getByRole('switch', { name: 'Unilateral' }).click();
+    await dialog.getByRole('textbox', { name: 'Cues' }).fill('Chin tucked');
+    const added = waitForApi(page, 'POST /workout/plans/:id/blocks/:blockId/exercises');
+    await dialog.getByRole('button', { name: 'Create and add' }).click();
     await added;
     await expect(dialog).toHaveCount(0);
     await page.reload();
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl', 'Hip Thrust']);
-    expect(await count(db, `exercises WHERE name = 'Hip Thrust'`)).toBe(1);
+    expect(await count(db, `exercises WHERE name = 'Hip Thrust' AND unilateral AND cues = 'Chin tucked'`)).toBe(1);
+  });
+
+  test.describe('taken name', () => {
+    test.use({ allowedErrors: [/status of 409/] });
+
+    test('"Create and add": Back keeps the search text, and a taken name shows on the field', async ({ page, db }) => {
+      await openRoutine(page, LEGS, 'Legs');
+      await page.getByRole('button', { name: 'Add exercise' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Add to Lifts' });
+      const search = dialog.getByRole('textbox', { name: 'Search' });
+      await search.fill('Bulga');
+      await dialog.getByRole('button', { name: 'Create and add "Bulga"' }).click();
+      await dialog.getByRole('button', { name: 'Back' }).click();
+      await expect(search).toHaveValue('Bulga');
+      await expect(search).toBeFocused();
+
+      await dialog.getByRole('button', { name: 'Create and add "Bulga"' }).click();
+      const name = dialog.getByRole('textbox', { name: 'Name' });
+      await name.fill('Face Pull');
+      await dialog.getByRole('button', { name: 'Create and add' }).click();
+      await expect(dialog.getByText('An exercise with this name already exists')).toBeVisible();
+      await expect(name).toBeFocused();
+      expect(await count(db, `exercises WHERE name IN ('Bulga', 'Face Pull')`)).toBe(1);
+    });
   });
 
   test('remove an exercise: only that one goes, the rest keep their order', async ({ page, db }) => {

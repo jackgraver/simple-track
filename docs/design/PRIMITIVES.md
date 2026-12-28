@@ -21,15 +21,16 @@ Checked by tests: every component is exported and rendered by a story
 
 | Primitive | Built on | Notes |
 |---|---|---|
-| `Overlay` (Dialog/Sheet) | Reka `Dialog*` + motion-v | Sheet slide via `createSlideOver`; drag handle and swipe-to-close are ours |
+| `Overlay` (Dialog/Sheet) | Reka `Dialog*` + motion-v | Sheet slide via `createSlideOver` + `useSlideStyles`; drag handle and swipe-to-close are ours |
 | `Toast` | Reka `Toast*` | The `toast.push` API is ours |
 | `Toggle`, `Checkbox` | Reka `Switch*`, `Checkbox*` | |
 | `SegmentedControl` | Reka `ToggleGroup*` | |
+| `TilePicker` | ours | Pick one picture from a small grid; the slot draws each tile, `label` names it |
 | `NumberField` | Reka `NumberField*` | |
 | `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width |
 | `Select` | native `<select>` | The OS picker wins on mobile |
 | `WeekCarousel`, `SlidingHighlight` | motion-v | |
-| `Drawer` | Reka `Dialog*` + motion-v | Slide via `createSlideOver` |
+| `Drawer` | Reka `Dialog*` + motion-v | Slide via `createSlideOver` + `useSlideStyles` |
 | `Sortable`, `SortableItem` | dnd-kit (`@dnd-kit/vue`) | Drag to reorder a list or grid: mouse drag, long-press on touch, the others slide aside live. `as-child` makes a `ListRow` the item; `variant="row"` for rows sharing one card (solid lift, dashed hole left behind), default `card` lifts with a shadow, `plain` only scales (style the lifted look yourself from the slot's `dragging`). Pointer only: pair it with a Move up/down menu for keyboard and screen readers |
 | `ReorderList` | `Sortable` + `ListRow` | Rows that drag to reorder and tap open in place. The open panel always has Move up/down (the keyboard path), then `#panel` content and `#actions`. Use it instead of wiring `Sortable` rows, an expand state and a reorder menu by hand |
 | everything else | ours | Plain Vue + tokens |
@@ -38,13 +39,19 @@ Checked by tests: every component is exported and rendered by a story
 - **Button:** one `primary` per view or dialog. `secondary` for everything else, `ghost` for
   toolbars and Cancel, `danger` for a destructive action in a list or form, `danger-solid` only for
   the confirm button of a destructive confirm dialog. Mobile primary CTA = `size="lg" block` at the
-  bottom of the content; on desktop the same button sits inline, right-aligned.
+  bottom of the content; on desktop the same button sits inline, right-aligned. `done` confirms a
+  save in place (success tint + check, label says what happened): hold it ~650ms, then close or
+  move on. Use it instead of a success toast when the view goes away after saving.
 - **IconButton:** icon-only actions. `label` is required (it is the accessible name).
 - **Toggle vs Checkbox:** Toggle for settings that apply at once, Checkbox for selection or
   completion in lists.
 - **SegmentedControl:** 2–5 mutually exclusive options.
 - **Card:** no cards inside cards; inside one, use `List` dividers or a `Section`. `class` lands on
   the outer element, so layout classes go on your own wrapper inside.
+- **CoverCard:** a picture with a title and subtitle under it, for a grid of things that have cover
+  art (media, restaurants). `Card` is for a padded surface with content. Buttons go in `#actions`
+  (over the cover) or `#footer`, never in the other slots, which are inside the link. Omit `to` for
+  a preview that isn't a link.
 - **Inline text link:** a link inside a sentence is a plain `router-link` in `text-fg` with an
   always-on `decoration-line-strong` underline, never accent-blue text.
 - **ListRow:** `#trailing` is inside the row's main element, so passive content only. Per-row
@@ -52,7 +59,8 @@ Checked by tests: every component is exported and rendered by a story
   needs an `#end` or Menu equivalent. A clickable row never holds a button in `#trailing`.
 - **Overlay:** `auto` is a Sheet below `lg` and a centred Dialog above. Open dialogs through
   `dialogManager` (`composables/dialog/useDialog.ts`: `confirm()`, `custom()`); `confirm()` with
-  `tone: "danger"` gets a `danger-solid` confirm.
+  `tone: "danger"` gets a `danger-solid` confirm. `tall` fixes the sheet at 90dvh for content that
+  grows while it's open (search results), so the sheet doesn't jump.
 - **Toast:** for failed or undoable actions, never for load errors (those are `ErrorState`). Pass
   `action` for Undo. Prefer inline feedback where the action happened; a toast is for what can't be
   shown inline. Placement: bottom of the screen on mobile (thumb reach for Undo/Retry and the swipe
@@ -84,8 +92,11 @@ Checked by tests: every component is exported and rendered by a story
   `follow` scrolls along while it grows, so opening and bringing it into view are one motion (never a
   scroll after it). Content inside shouldn't animate in on its own (a chart: no Chart.js intro).
   Small follow-ups use `Reveal`.
-- **Drawer:** one `createSlideOver` per drawer, usually at module level. The edge swipe is in
-  `shared/nav/mobile/useDrawerGesture.ts`.
+- **Drawer:** one `createSlideOver` per drawer, usually at module level. The swipe that opens it from
+  anywhere on the page is in `shared/nav/mobile/useDrawerGesture.ts`.
+- **Slide-in panels and swipes:** `useSlideStyles(panel, edge)` (`slideOver.ts`) gives a panel its
+  offset, its opacity and the scrim's. Swipe release logic (speed tracking and the fling-or-share
+  decision) for the drawer, sheet and toast is in `shared/ui/swipe.ts`; each keeps its own event wiring.
 
 ## Patterns without a primitive
 - **Radio cards, ratings, day pickers:** a `<fieldset>` of styled `<label>`s around `sr-only`

@@ -2,9 +2,9 @@ package diet
 
 import (
 	"net/http"
-	"strconv"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/query"
 
 	"github.com/gin-gonic/gin"
@@ -40,9 +40,9 @@ func getAllPlans(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	result, err := GetAllPlans(ctx, params)
+	result, err := PlansGetAll(ctx, params)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	if result.Pagination != nil {
@@ -65,24 +65,21 @@ func getAllPlans(c *gin.Context) {
 }
 
 func putPlanMacros(c *gin.Context) {
-	idStr := c.Param("id")
-	id64, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil || id64 == 0 {
-		apierr.BadRequest(c, "invalid plan id")
+	id64, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 	var req updatePlanMacrosRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	if req.Calories < 0 || req.Protein < 0 || req.Fiber < 0 || req.Carbs < 0 || req.Fat < 0 {
 		apierr.BadRequest(c, "macro targets must be non-negative")
 		return
 	}
-	plan, err := UpdatePlanMacros(c.Request.Context(), uint(id64), req.Calories, req.Protein, req.Fiber, req.Carbs, req.Fat)
+	plan, err := UpdatePlanMacros(c.Request.Context(), id64, req.Calories, req.Protein, req.Fiber, req.Carbs, req.Fat)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"plan": plan})

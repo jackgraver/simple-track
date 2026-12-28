@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"sort"
-	"time"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/engine"
@@ -13,18 +12,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// RawSource reads the current user's raw tables on every call. The tables store a day as the
-// server's local midnight, so days are read back in time.Local: that is the zone that wrote them.
+// RawSource reads the current user's raw tables on every call.
 type RawSource struct{}
 
 func NewRawSource() RawSource { return RawSource{} }
-
-func localMidnight(d clock.Day) time.Time {
-	t := d.Time()
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
-}
-
-func dayOf(t time.Time) clock.Day { return clock.DayOf(t.In(time.Local)) }
 
 func owned(ctx context.Context, table string) *gorm.DB {
 	return database.From(ctx).Table(table).Scopes(database.Owned(ctx)).Where(table + ".deleted_at IS NULL")
@@ -35,7 +26,7 @@ func (RawSource) Load(ctx context.Context, from, to clock.Day, exerciseIDs []uin
 	if to.Before(from) {
 		return out, nil
 	}
-	l := loader{ctx: ctx, from: localMidnight(from), end: localMidnight(to.AddDays(1)), days: map[clock.Day]*engine.DailyFacts{}}
+	l := loader{ctx: ctx, first: from, last: to, days: map[clock.Day]*engine.DailyFacts{}}
 	for d := from; !d.After(to); d = d.AddDays(1) {
 		l.days[d] = &engine.DailyFacts{Date: d}
 		out.Days = append(out.Days, engine.DailyFacts{})
@@ -57,45 +48,39 @@ func (RawSource) Load(ctx context.Context, from, to clock.Day, exerciseIDs []uin
 }
 
 type loader struct {
-	ctx       context.Context
-	from, end time.Time
-	days      map[clock.Day]*engine.DailyFacts
+	ctx         context.Context
+	first, last clock.Day
+	days        map[clock.Day]*engine.DailyFacts
 }
 
-func (l loader) day(t time.Time) *engine.DailyFacts { return l.days[dayOf(t)] }
-
-func (l loader) inRange(table string) *gorm.DB {
-	return owned(l.ctx, table).Where("date >= ? AND date < ?", l.from, l.end)
+func (l loader) onDays(table string) *gorm.DB {
+	return owned(l.ctx, table).Where("date BETWEEN ? AND ?", l.first, l.last)
 }
 
 func (l loader) weights() error {
 	var rows []struct {
-		Date      time.Time
+		Date      clock.Day
 		WeightLbs float64
 	}
-	if err := l.inRange("body_weight_logs").Select("date, weight_lbs").Order("date, id").Scan(&rows).Error; err != nil {
+	if err := l.onDays("body_weight_logs").Select("date, weight_lbs").Order("date, id").Scan(&rows).Error; err != nil {
 		return err
 	}
 	for _, r := range rows {
-		if d := l.day(r.Date); d != nil {
-			d.WeightLbs = ptr(r.WeightLbs)
-		}
+		l.days[r.Date].WeightLbs = ptr(r.WeightLbs)
 	}
 	return nil
 }
 
 func (l loader) steps() error {
 	var rows []struct {
-		Date  time.Time
+		Date  clock.Day
 		Steps int
 	}
-	if err := l.inRange("step_logs").Select("date, steps").Order("date, id").Scan(&rows).Error; err != nil {
+	if err := l.onDays("step_logs").Select("date, steps").Order("date, id").Scan(&rows).Error; err != nil {
 		return err
 	}
 	for _, r := range rows {
-		if d := l.day(r.Date); d != nil {
-			d.Steps = ptr(r.Steps)
-		}
+		l.days[r.Date].Steps = ptr(r.Steps)
 	}
 	return nil
 }
@@ -108,12 +93,12 @@ type plan struct {
 	ID            uint
 	Calories      float64
 	Protein       float64
-	EffectiveFrom *time.Time
+	EffectiveFrom *clock.Day
 }
 
 // planFor is the plan in force on day, as the diet module picks it: the latest effective_from not
 // after the day, else the oldest plan.
-func planFor(plans []plan, day time.Time) *plan {
+func planFor(plans []plan, day clock.Day) *plan {
 	var best *plan
 	for i := range plans {
 		p := &plans[i]
@@ -121,7 +106,7 @@ func planFor(plans []plan, day time.Time) *plan {
 			continue
 		}
 		if best == nil || p.EffectiveFrom.After(*best.EffectiveFrom) ||
-			(p.EffectiveFrom.Equal(*best.EffectiveFrom) && p.ID > best.ID) {
+			(*p.EffectiveFrom == *best.EffectiveFrom && p.ID > best.ID) {
 			best = p
 		}
 	}
@@ -142,22 +127,22 @@ func (l loader) diet() error {
 		return err
 	}
 	for d, f := range l.days {
-		if p := planFor(plans, localMidnight(d)); p != nil {
+		if p := planFor(plans, d); p != nil {
 			f.KcalTarget, f.ProteinTarget = ptr(p.Calories), ptr(p.Protein)
 		}
 	}
 
 	var dayRows []struct {
 		ID   uint
-		Date time.Time
+		Date clock.Day
 	}
-	if err := l.inRange("days").Select("id, date").Scan(&dayRows).Error; err != nil || len(dayRows) == 0 {
+	if err := l.onDays("days").Select("id, date").Scan(&dayRows).Error; err != nil || len(dayRows) == 0 {
 		return err
 	}
 	dayOfID := map[uint]clock.Day{}
 	dayIDs := make([]uint, len(dayRows))
 	for i, r := range dayRows {
-		dayOfID[r.ID] = dayOf(r.Date)
+		dayOfID[r.ID] = r.Date
 		dayIDs[i] = r.ID
 	}
 	var logs []struct{ DayID, MealID uint }
@@ -227,7 +212,7 @@ func (l loader) diet() error {
 
 type logRow struct {
 	ID   uint
-	Date time.Time
+	Date clock.Day
 }
 
 type exerciseRow struct {
@@ -259,12 +244,12 @@ func ids[T any](rows []T, id func(T) uint) []uint {
 // exerciseIDs.
 func (l loader) workouts(exerciseIDs []uint) ([]engine.LiftSession, error) {
 	var windowLogs []logRow
-	if err := l.inRange("workout_logs").Select("id, date").Scan(&windowLogs).Error; err != nil {
+	if err := owned(l.ctx, "workout_logs").Where("date BETWEEN ? AND ?", l.first, l.last).Select("id, date").Scan(&windowLogs).Error; err != nil {
 		return nil, err
 	}
 	logDay := map[uint]clock.Day{}
 	for _, r := range windowLogs {
-		logDay[r.ID] = dayOf(r.Date)
+		logDay[r.ID] = r.Date
 	}
 
 	var goalExercises []exerciseRow
@@ -277,12 +262,12 @@ func (l loader) workouts(exerciseIDs []uint) ([]engine.LiftSession, error) {
 	var liftLogs []logRow
 	if len(goalExercises) > 0 {
 		err := owned(l.ctx, "workout_logs").Select("id, date").
-			Where("id IN ? AND date < ?", ids(goalExercises, func(e exerciseRow) uint { return e.WorkoutLogID }), l.end).Scan(&liftLogs).Error
+			Where("id IN ? AND date <= ?", ids(goalExercises, func(e exerciseRow) uint { return e.WorkoutLogID }), l.last).Scan(&liftLogs).Error
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range liftLogs {
-			logDay[r.ID] = dayOf(r.Date)
+			logDay[r.ID] = r.Date
 		}
 	}
 

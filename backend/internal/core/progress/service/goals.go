@@ -126,7 +126,7 @@ func CreateLiftGoal(ctx context.Context, in LiftGoalInput) (*LiftGoalView, error
 		return nil, err
 	}
 	if err := database.CreateInSavepoint(db, &row); err != nil {
-		if isUniqueViolation(err) {
+		if database.IsUniqueViolation(err) {
 			return nil, conflict("there is already a goal for this exercise")
 		}
 		return nil, err

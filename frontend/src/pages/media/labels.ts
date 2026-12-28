@@ -12,6 +12,31 @@ export const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
     other: "Other",
 };
 
+export const MEDIA_TYPE_PLURALS: Record<MediaType, string> = {
+    movie: "Movies",
+    tv: "TV",
+    book: "Books",
+    game: "Games",
+    anime: "Anime",
+    comic: "Comics",
+    album: "Albums",
+    podcast: "Podcasts",
+    other: "Other",
+};
+
+/** What `progress` and `length` count, per type. */
+export const LENGTH_UNITS: Record<MediaType, string> = {
+    movie: "minutes",
+    tv: "episodes",
+    book: "pages",
+    game: "hours",
+    anime: "episodes",
+    comic: "issues",
+    album: "tracks",
+    podcast: "episodes",
+    other: "units",
+};
+
 export const MEDIA_STATUS_LABELS: Record<MediaStatus, string> = {
     planned: "Want to",
     in_progress: "In progress",

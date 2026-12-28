@@ -45,7 +45,7 @@ func (s seeder) owner() database.Owner { return database.Owner{UserID: s.u.ID} }
 
 func (s seeder) workout(date string, cardio int, lifts map[string][]workm.LoggedSet) {
 	s.t.Helper()
-	log := workm.WorkoutLog{Owner: s.owner(), Date: localDay(s.t, date)}
+	log := workm.WorkoutLog{Owner: s.owner(), Date: clock.DayOf(localDay(s.t, date))}
 	s.create(&log)
 	for name, sets := range lifts {
 		le := workm.LoggedExercise{Owner: s.owner(), WorkoutLogID: log.ID, ExerciseID: s.ex[name]}
@@ -107,14 +107,15 @@ func TestRawSource_loadsTheUsersOwnFacts(t *testing.T) {
 		if s.u.ID == h.Bob.ID {
 			scale = 2
 		}
-		s.create(&weight.BodyWeightLog{Owner: s.owner(), Date: localDay(t, "2026-11-23"), WeightLbs: 180.5 * scale})
-		s.create(&steps.StepLog{Owner: s.owner(), Date: localDay(t, "2026-11-24"), Steps: int(9000 * scale)})
+		s.create(&weight.BodyWeightLog{Owner: s.owner(), Date: clock.DayOf(localDay(t, "2026-11-23")), WeightLbs: 180.5 * scale})
+		s.create(&steps.StepLog{Owner: s.owner(), Date: clock.DayOf(localDay(t, "2026-11-24")), Steps: int(9000 * scale)})
 		s.workout("2026-11-24", 0, map[string][]workm.LoggedSet{"Bench Press": {set(135, 5), set(155, 5)}})
 	}
-	alice.create(&weight.BodyWeightLog{Owner: alice.owner(), Date: localDay(t, "2026-11-25"), WeightLbs: 180})
-	// 11:30pm local is already the next day in UTC: it must stay on its own day.
-	late := localDay(t, "2026-11-27").Add(-30 * time.Minute)
-	alice.create(&weight.BodyWeightLog{Owner: alice.owner(), Date: late, WeightLbs: 179})
+	alice.create(&weight.BodyWeightLog{Owner: alice.owner(), Date: clock.DayOf(localDay(t, "2026-11-25")), WeightLbs: 180})
+	alice.create(&weight.BodyWeightLog{Owner: alice.owner(), Date: clock.DayOf(localDay(t, "2026-11-26")), WeightLbs: 179})
+	// Just outside the window on both sides.
+	alice.create(&weight.BodyWeightLog{Owner: alice.owner(), Date: clock.DayOf(localDay(t, "2026-11-22")), WeightLbs: 1})
+	alice.create(&weight.BodyWeightLog{Owner: alice.owner(), Date: clock.DayOf(localDay(t, "2026-11-30")), WeightLbs: 1})
 
 	alice.workout("2026-09-10", 0, map[string][]workm.LoggedSet{"Bench Press": {set(100, 5)}})
 	alice.workout("2026-12-05", 0, map[string][]workm.LoggedSet{"Bench Press": {set(300, 1)}})
@@ -127,7 +128,7 @@ func TestRawSource_loadsTheUsersOwnFacts(t *testing.T) {
 	alice.workout("2026-11-29", 0, map[string][]workm.LoggedSet{"Row": {set(100, 10)}})
 	bob.workout("2026-11-25", 45, map[string][]workm.LoggedSet{"Bench Press": {set(300, 3)}})
 
-	eff := func(d string) *time.Time { t := localDay(t, d); return &t }
+	eff := func(d string) *clock.Day { day := clock.DayOf(localDay(t, d)); return &day }
 	planA := dietm.Plan{Owner: alice.owner(), Name: "A", Calories: 2500, Protein: 180, EffectiveFrom: eff("2026-11-01")}
 	alice.create(&planA)
 	alice.create(&dietm.Plan{Owner: alice.owner(), Name: "B", Calories: 2300, Protein: 190, EffectiveFrom: eff("2026-11-26")})
@@ -136,7 +137,7 @@ func TestRawSource_loadsTheUsersOwnFacts(t *testing.T) {
 
 	chicken, rice := alice.food("Chicken", 165, 31), alice.food("Rice", 130, 2.5)
 	logMeal := func(s seeder, plan uint, date string, meals ...map[uint]float32) {
-		day := dietm.DietDay{Owner: s.owner(), Date: localDay(t, date), PlanID: plan}
+		day := dietm.DietDay{Owner: s.owner(), Date: clock.DayOf(localDay(t, date)), PlanID: plan}
 		s.create(&day)
 		for _, items := range meals {
 			s.create(&dietm.DayLog{Owner: s.owner(), DayID: day.ID, MealID: s.meal(items)})

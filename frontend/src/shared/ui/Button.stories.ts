@@ -12,6 +12,7 @@ const states = [
     { name: "focus", props: {} },
     { name: "disabled", props: { disabled: true } },
     { name: "loading", props: { loading: true } },
+    { name: "done", props: { done: true } },
 ];
 
 const meta = {
@@ -35,6 +36,16 @@ export const Danger: Story = { args: { variant: "danger" } };
 export const DangerSolid: Story = { args: { variant: "danger-solid" } };
 export const Loading: Story = { args: { loading: true } };
 export const Disabled: Story = { args: { disabled: true } };
+
+/** After a successful save, in place of a toast: the label says what happened, held ~650ms before the view moves on. */
+export const Done: Story = {
+    args: { done: true, block: true },
+    render: (args) => ({
+        components: { Button },
+        setup: () => ({ args }),
+        template: `<Button v-bind="args">Added</Button>`,
+    }),
+};
 
 export const WithIcons: Story = {
     render: (args) => ({

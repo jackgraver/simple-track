@@ -2,15 +2,21 @@
 import { computed, nextTick, ref, useId, watch } from "vue";
 import { Pencil } from "lucide-vue-next";
 import { Button, Card, EmptyState, List, SkeletonList, useDelayedFlag, useIsDesktop } from "~/shared/ui";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { EDIT_LOGGED_TYPE, EDIT_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { useDietDayMealHandlers } from "../composables/useDietDayMealHandlers";
 import type { ChecklistRow as Row } from "../domain/dietToday";
-import { kcalAfter } from "../domain/dietToday";
+import { kcalAfter, toEat } from "../domain/dietToday";
 import ChecklistRow from "./ChecklistRow.vue";
 import MealDetailPanel from "./MealDetailPanel.vue";
 
+const access = useShareAccess();
+const canPlan = computed(() => access.can("diet.plans"));
+
 const props = defineProps<{
     dateOffset: number;
+    /** The day shown, `YYYY-MM-DD`. */
+    date: string;
     dayId: number;
     rows: Row[];
     nextKey: string | null;
@@ -19,7 +25,7 @@ const props = defineProps<{
     isPending: boolean;
 }>();
 
-const emit = defineEmits<{ toggle: [row: Row] }>();
+const emit = defineEmits<{ toggle: [row: Row]; skip: [row: Row] }>();
 
 const showSkeleton = useDelayedFlag(() => props.isPending);
 const isDesktop = useIsDesktop();
@@ -42,7 +48,7 @@ const selected = computed(
     () => props.rows.find((r) => r.key === pickedKey.value) ?? props.rows.find((r) => r.key === props.nextKey) ?? props.rows[0] ?? null,
 );
 
-const toGo = computed(() => props.rows.filter((r) => !r.logged).length);
+const toGo = computed(() => toEat(props.rows).length);
 const headingId = useId();
 
 function more(row: Row) {
@@ -83,7 +89,7 @@ function onKeydown(e: KeyboardEvent) {
                 <h2 :id="headingId" class="m-0 text-base font-semibold text-fg lg:text-sm">
                     Meals<span v-if="toGo" class="font-normal text-fg-muted"> · {{ toGo }} to go</span>
                 </h2>
-                <Button variant="ghost" size="sm" :to="editPlanRoute">
+                <Button v-if="canPlan" variant="ghost" size="sm" :to="editPlanRoute">
                     <template #icon-left><Pencil class="size-4" /></template>
                     Edit plan
                 </Button>
@@ -92,9 +98,9 @@ function onKeydown(e: KeyboardEvent) {
             <EmptyState
                 v-else-if="rows.length === 0"
                 title="Nothing planned"
-                description="Plan meals for this day and tick them off here as you eat."
+                :description="canPlan ? 'Plan meals for this day and tick them off here as you eat.' : undefined"
             >
-                <template #action>
+                <template v-if="canPlan" #action>
                     <Button variant="secondary" size="sm" :to="editPlanRoute">Plan meals</Button>
                 </template>
             </EmptyState>
@@ -106,8 +112,8 @@ function onKeydown(e: KeyboardEvent) {
                         :row="r"
                         :open="openKey === r.key"
                         :is-next="r.key === nextKey"
-                        :after="r.logged ? null : kcalAfter(eatenKcal, targetKcal, r.meal)"
-                        :date-offset="dateOffset"
+                        :after="r.logged || r.skipped ? null : kcalAfter(eatenKcal, targetKcal, r.meal)"
+                        :date="date"
                         :day-id="dayId"
                         :eaten-kcal="eatenKcal"
                         :target-kcal="targetKcal"
@@ -116,6 +122,7 @@ function onKeydown(e: KeyboardEvent) {
                         @update:open="openKey = $event ? r.key : null"
                         @select="select(r)"
                         @toggle="emit('toggle', r)"
+                        @skip="emit('skip', r)"
                         @more="more(r)"
                         @delete="r.logged && deleteLoggedMeal(r.meal)"
                         @save-as-meal="saveAsMeal(r.meal)"
@@ -126,11 +133,12 @@ function onKeydown(e: KeyboardEvent) {
         <MealDetailPanel
             v-if="isDesktop && selected && !isPending"
             :row="selected"
-            :date-offset="dateOffset"
+            :date="date"
             :day-id="dayId"
             :eaten-kcal="eatenKcal"
             :target-kcal="targetKcal"
             @toggle="emit('toggle', selected)"
+            @skip="emit('skip', selected)"
             @more="more(selected)"
             @delete="selected.logged && deleteLoggedMeal(selected.meal)"
             @save-as-meal="saveAsMeal(selected.meal)"
