@@ -7,14 +7,13 @@
 # Connects as simpletrack_readonly (migration 0056: SELECT only, 15s statement timeout), which is
 # what makes writes impossible. The transaction alone wouldn't: a COMMIT in the query ends it.
 set -euo pipefail
+# shellcheck source=../../prod.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../prod.sh"
 
 usage() {
   echo 'usage: dev prod:query [--csv | -x] "<sql>"   (or SQL on stdin)' >&2
   exit 2
 }
-
-# Single-quotes $1 for any POSIX shell (printf %q emits bash-only $'...').
-quote() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
 
 format=""
 case "${1:-}" in
@@ -34,9 +33,4 @@ in_container='sql="$(cat)"
 exec psql -X -q -v ON_ERROR_STOP=1 -U simpletrack_readonly -d "$POSTGRES_DB" '"$format"' \
   -c "BEGIN READ ONLY" -c " $sql" -c "ROLLBACK"'
 
-on_vps='set -eu
-id="$(docker ps -q --filter label=com.docker.compose.project=simple-track --filter label=com.docker.compose.service=postgres)"
-[ -n "$id" ] || { echo "prod:query: the prod postgres container is not running" >&2; exit 1; }
-exec docker exec -i "$id" sh -c '"$(quote "$in_container")"
-
-printf '%s' "$sql" | ssh -T -o BatchMode=yes -o ConnectTimeout=10 st-vps "sh -c $(quote "$on_vps")"
+printf '%s' "$sql" | in_prod_postgres "$in_container"
