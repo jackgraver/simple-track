@@ -535,4 +535,50 @@ test.describe('gym plans: blocks', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('region', { name: /^(Lifts|Cardio)/ })).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Cardio/]);
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
   });
+
+  test('drag a block by its heading: it moves as a whole, is announced and persists', async ({ page, isMobile }) => {
+    await openRoutine(page, LEGS, 'Legs');
+    await addBlock(page, 'Mobility');
+    await addBlock(page, 'Cardio');
+    const block = page.getByRole('region', { name: /^(Lifts|Mobility|Cardio)/ });
+    const heading = (name: string) => page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) });
+    await expect(block).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Mobility/, /^\s*3\s*Cardio/]);
+
+    const up = waitForApi(page, 'PUT /workout/plans/:id/blocks/reorder');
+    await dragReorder(page, heading('Cardio'), heading('Lifts'), isMobile);
+    await up;
+    await expect(block).toHaveText([/^\s*1\s*Cardio/, /^\s*2\s*Lifts/, /^\s*3\s*Mobility/]);
+    await expect(page.getByText('Cardio moved to number 1')).toBeAttached();
+
+    const down = waitForApi(page, 'PUT /workout/plans/:id/blocks/reorder');
+    await dragReorder(page, heading('Lifts'), heading('Mobility'), isMobile);
+    await down;
+    const order = [/^\s*1\s*Cardio/, /^\s*2\s*Mobility/, /^\s*3\s*Lifts/];
+    await expect(block).toHaveText(order);
+    await page.reload();
+    await expect(block).toHaveText(order);
+    await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
+  });
+
+  test('drag an exercise inside a block: only the exercise moves, even past the next block', async ({ page, isMobile }) => {
+    await openRoutine(page, LEGS, 'Legs');
+    await addBlock(page, 'Mobility');
+    const blockReorders: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/blocks/reorder')) blockReorders.push(r.url());
+    });
+    const row = lifts(page).getByRole('listitem').filter({ hasText: 'Back Squat' });
+    const reordered = waitForApi(page, 'PUT /workout/plans/:id/blocks/:blockId/exercises/reorder');
+    await dragReorder(page, row, lifts(page).getByRole('listitem').filter({ hasText: 'Leg Press' }), isMobile);
+    await reordered;
+    await expectLifts(page, ['Romanian Deadlift', 'Leg Press', 'Back Squat', 'Leg Curl']);
+
+    const again = waitForApi(page, 'PUT /workout/plans/:id/blocks/:blockId/exercises/reorder');
+    const first = lifts(page).getByRole('listitem').filter({ hasText: 'Romanian Deadlift' });
+    await dragReorder(page, first, page.getByRole('heading', { level: 2, name: /^Mobility/ }), isMobile);
+    await again;
+    await expectLifts(page, ['Leg Press', 'Back Squat', 'Leg Curl', 'Romanian Deadlift']);
+    await expect(page.getByRole('region', { name: /^(Lifts|Mobility)/ })).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Mobility/]);
+    expect(blockReorders).toEqual([]);
+  });
 });
