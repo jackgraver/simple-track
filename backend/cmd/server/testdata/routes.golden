@@ -22,6 +22,7 @@ DELETE  /sharing/grocery/members/:user_id                            core       
 DELETE  /tracking/grocery/items/:id                                  diet       owner
 DELETE  /tracking/water/:id                                          diet       diet:write
 DELETE  /tracking/water/presets/:id                                  diet       diet.plans:write
+DELETE  /tracking/weight/:date                                       core       tracking:write
 DELETE  /workout/exercises/:id                                       core       gym:write
 DELETE  /workout/exercises/remove                                    core       gym:write
 DELETE  /workout/exercises/sets/:id                                  core       gym:write
