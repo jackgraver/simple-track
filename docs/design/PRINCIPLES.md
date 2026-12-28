@@ -85,6 +85,7 @@ Every view that loads data shows all of these. A primitive exists for each one.
 | Empty | `EmptyState`: one line of what this is + the action that fills it | "No data", an empty card |
 | Error | Inline `ErrorState` with a short message + Retry. Toast only for failed *actions* | Raw `error.message` dumps, silent failure |
 | Pending action | The button shows a spinner and disables itself. For an optimistic write, the row renders now and dims (`opacity-60`) until confirmed | Double submits, a frozen UI |
+| Saved | Confirm in place: the button or row says so (`useSavedFlash`), and it is read out | A success toast for something already on screen |
 | Offline | Optimistic writes queue and the row says "Waiting for connection"; actions that can't queue fail at once with a toast | Pretending a save succeeded |
 
 ## 7. Accessibility basics

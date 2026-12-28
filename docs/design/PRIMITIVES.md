@@ -41,7 +41,7 @@ Checked by tests: every component is exported and rendered by a story
   the confirm button of a destructive confirm dialog. Mobile primary CTA = `size="lg" block` at the
   bottom of the content; on desktop the same button sits inline, right-aligned. `done` confirms a
   save in place (success tint + check, label says what happened): hold it ~650ms, then close or
-  move on. Use it instead of a success toast when the view goes away after saving.
+  move on (`useSavedFlash().hold`). On a page that stays open it shows for 1.5s (`flash`).
 - **IconButton:** icon-only actions. `label` is required (it is the accessible name).
 - **Toggle vs Checkbox:** Toggle for settings that apply at once, Checkbox for selection or
   completion in lists.
@@ -66,6 +66,14 @@ Checked by tests: every component is exported and rendered by a story
   shown inline. Placement: bottom of the screen on mobile (thumb reach for Undo/Retry and the swipe
   down), bottom-right on desktop. It can briefly cover a page's sticky bottom button (gym logging,
   log meal); that's accepted because toasts are rare.
+- **Saved feedback:** a plain save never toasts. `useSavedFlash()` confirms where the save happened and
+  reads the message out: `Button done` for the button that saved, `ListRow saved` for a row that was
+  added or changed, `SavedNote` when the control can't show it itself (a menu item). When the result
+  is already the confirmation (a dialog closes on the new row, a page shows the new state), only call
+  `announce(message)`, since a screen reader doesn't see it. A success toast is for a result that is
+  nowhere on screen: a delete, an import, signing in or out, a password change.
+- **Undo:** a delete that today's API can put back exactly (date, order, amounts, links) goes at once,
+  with an Undo toast and no confirm. If anything would be lost, confirm first and offer no Undo.
 - **States:** `Skeleton`/`SkeletonList` for first loads (with `useDelayedFlag` so fast loads never
   flash), `EmptyState` with the action that fills it, `ErrorState` with Retry (the raw message only
   in its details), `PendingSave`/ListRow `pending` for optimistic rows.
