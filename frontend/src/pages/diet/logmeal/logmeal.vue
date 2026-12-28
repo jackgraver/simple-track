@@ -18,7 +18,7 @@ import {
 import { computed, nextTick, ref, watch } from "vue";
 import { useMeal, useSavedMeal } from "~/api/diet/queries";
 import { useDietLogsToday } from "~/api/diet/queries";
-import { ymdForDayOffset } from "~/utils/dateUtil";
+import { offsetToDate } from "~/utils/today";
 import SavedMealDisplay from "./components/SavedMealDisplay.vue";
 import SavedMealPeek from "./components/SavedMealPeek.vue";
 import { savedMealToMeal } from "~/utils/savedMealToMeal";
@@ -90,7 +90,7 @@ const mealLoadError = computed(() => {
 });
 
 const { data: dayLogs } = useDietLogsToday(dayOffset);
-const date = computed(() => dayLogs.value?.day.date ?? ymdForDayOffset(dayOffset.value));
+const date = computed(() => dayLogs.value?.day.date ?? offsetToDate(dayOffset.value));
 // A link without `dayId` still means the day in its `offset`.
 const editDayId = computed(() => mealLogDayId.value ?? dayLogs.value?.day.ID);
 
@@ -123,6 +123,7 @@ const draftStorage = useLogMealDraftStorage({
 });
 
 const {
+    justSaved,
     logMealToDay,
     saveSavedMealTemplate,
     logEditedMeal,
@@ -400,6 +401,8 @@ const primaryAction = computed(() => {
                         class="flex-1 lg:flex-none"
                         variant="primary"
                         :loading="submitting"
+                        :done="justSaved"
+                        done-label="Saved"
                         @click="submit(primaryAction.run)"
                     >
                         {{ primaryAction.label }}

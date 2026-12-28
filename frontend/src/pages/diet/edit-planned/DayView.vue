@@ -50,7 +50,7 @@ const proteinNote = computed(() => {
     return parts.join(" ");
 });
 const workout = computed(() => props.workouts.get(props.day.offset) ?? null);
-const same = computed(() => sameSequenceDays(props.days, props.day).map((d) => weekdayShort(d.date)).join(", "));
+const same = computed(() => sameSequenceDays(props.days, props.day).map((d) => weekdayShort(d.key)).join(", "));
 
 const MACROS = [
     { key: "protein", short: "P", cls: "text-macro-protein" },
@@ -71,10 +71,10 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                 :variant="d.key === day.key ? 'secondary' : 'ghost'"
                 class="flex-col gap-1 px-1.5 py-1.5"
                 :aria-current="d.key === day.key ? 'date' : undefined"
-                :aria-label="d.key === day.key ? `${shortDayLabel(d.date)}, open. Back to the week` : `Open ${shortDayLabel(d.date)}`"
+                :aria-label="d.key === day.key ? `${shortDayLabel(d.key)}, open. Back to the week` : `Open ${shortDayLabel(d.key)}`"
                 @click="d.key === day.key ? emit('week') : emit('pick', d.offset)"
             >
-                <span class="text-xs" :class="d.isToday ? 'text-accent' : ''">{{ shortDayLabel(d.date) }}</span>
+                <span class="text-xs" :class="d.isToday ? 'text-accent' : ''">{{ shortDayLabel(d.key) }}</span>
                 <span class="block h-1 w-full overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                     <span class="block h-full rounded-full" :class="d.status === 'over' ? 'bg-warn-fill' : 'bg-macro-calories'" :style="{ width: `${d.fill}%` }"></span>
                 </span>
@@ -82,10 +82,10 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
         </nav>
 
         <div class="flex flex-col gap-4 2xl:flex-row">
-            <Card as="section" class="min-w-0 flex-1" :aria-label="longDayLabel(day.date)">
+            <Card as="section" class="min-w-0 flex-1" :aria-label="longDayLabel(day.key)">
                 <div class="flex flex-col gap-4">
                     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        <h2 class="m-0 text-lg font-semibold">{{ longDayLabel(day.date) }}</h2>
+                        <h2 class="m-0 text-lg font-semibold">{{ longDayLabel(day.key) }}</h2>
                         <span
                             v-if="workout?.names"
                             class="ml-auto text-sm font-medium"
@@ -106,11 +106,11 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
 
                     <EmptyState
                         v-if="!all.length"
-                        :title="`Nothing planned for ${weekdayShort(day.date)}`"
+                        :title="`Nothing planned for ${weekdayShort(day.key)}`"
                     />
                     <template v-if="day.logged.length">
                         <PlanDivider as="h3" class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Logged</PlanDivider>
-                        <ul class="m-0 -mt-1 flex list-none flex-col gap-2 p-0" :aria-label="`${weekdayShort(day.date)} logged meals`">
+                        <ul class="m-0 -mt-1 flex list-none flex-col gap-2 p-0" :aria-label="`${weekdayShort(day.key)} logged meals`">
                             <li v-for="item in day.logged" :key="item.id" class="flex items-center justify-between gap-3">
                                 <span class="flex min-w-0 items-center gap-2">
                                     <Check class="size-4 shrink-0 text-success" aria-hidden="true" />
@@ -214,7 +214,7 @@ const foods = (m: PlanMealRow) => (m.meal?.items ?? []).map((it) => it.food?.nam
                     <div class="flex flex-col gap-1.5 text-sm">
                         <h3 id="dv-context" class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Context</h3>
                         <p class="m-0 flex justify-between gap-3">
-                            <span class="text-fg-muted">Last {{ weekdayShort(day.date) }}, logged</span>
+                            <span class="text-fg-muted">Last {{ weekdayShort(day.key) }}, logged</span>
                             <span class="tabular-nums">{{ lastWeekKcal === null ? "—" : `${formatInt(lastWeekKcal)} kcal` }}</span>
                         </p>
                         <p class="m-0 flex justify-between gap-3">

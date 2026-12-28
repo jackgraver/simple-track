@@ -24,3 +24,9 @@ Pages use the hooks, never `endpoints` or `client`; only `client.ts` and `httpEr
 
 `workout/blocks.gen.ts` (gym block types) is generated from the Go models: after changing those, run
 `./bin/dev gen-types`. `workout/types.ts` adapts it under the names the app uses; import from there.
+
+## Days
+
+A calendar day is a `Ymd` (`src/utils/day.ts`), never a `string` or a `Date`: use its helpers, and
+`src/utils/today.ts` for today. ESLint (`day/no-day-as-moment`) rejects `new Date(day)` and
+`toISOString().slice(0, 10)`. Why: "What day it is" in `docs/ARCHITECTURE.md`.

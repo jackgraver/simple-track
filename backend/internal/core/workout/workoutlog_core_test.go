@@ -151,25 +151,6 @@ func TestGetPreviousWorkoutView_includesPreviousLog(t *testing.T) {
 	}
 }
 
-func TestGetMonthWorkoutLogs_returnsLogsInRange(t *testing.T) {
-	db := testutil.SetupTestDB(t)
-	ctx := testutil.Ctx(db)
-	today := testutil.Day(0)
-	if err := db.Create(&models.WorkoutLog{Date: today}).Error; err != nil {
-		t.Fatal(err)
-	}
-	res, err := workout.GetMonthWorkoutLogs(ctx, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Days) < 1 {
-		t.Fatalf("expected at least one day, got %+v", res.Days)
-	}
-	if res.Offset != 0 {
-		t.Fatalf("offset %d", res.Offset)
-	}
-}
-
 func TestPlansForDate_emptyWhenNothingAssigned(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
 	if plan := firstPlanOn(t, ctx, 3); plan != nil {

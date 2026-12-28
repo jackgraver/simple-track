@@ -5,11 +5,9 @@ import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref, watch } from "vue";
 import { latestWeightLbs, useWeightLogs } from "~/api/tracking/queries";
 import { useDeleteWeight, useSaveWeight } from "~/api/tracking/mutations";
-import {
-    dayOffsetFromYmd,
-    formatDateLong,
-    ymdForDayOffset,
-} from "~/utils/dateUtil";
+import { dateToOffset, offsetToDate } from "~/utils/today";
+import { formatDateLong } from "~/utils/dateUtil";
+import { toYmd, type Ymd } from "~/utils/day";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
@@ -20,17 +18,18 @@ import {
 } from "~/pages/gym/trackingLogChart";
 import { ClipboardList } from "lucide-vue-next";
 import { openImportWeightDialog } from "./dialog/useImportDialog";
-import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { onlyWeight } from "./onlyWeight";
+import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 import NumberSlider from "~/pages/gym/logging/exercise/components/NumberSlider.vue";
 
 const WEIGHT_SLIDER_PADDING = 25;
 
 const offset = useDayOffset();
 const dateStr = computed({
-    get: () => ymdForDayOffset(offset.value),
-    set: (ymd: string) => {
-        const next = dayOffsetFromYmd(ymd);
-        if (next !== null) offset.value = next;
+    get: () => offsetToDate(offset.value),
+    set: (picked: string) => {
+        const day = toYmd(picked);
+        if (day) offset.value = dateToOffset(day);
     },
 });
 const weightLbs = ref(0);
@@ -38,6 +37,7 @@ const { data: logs, isPending, isError, error, refetch } = useWeightLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveWeight();
 const deleteMutation = useDeleteWeight();
+const saved = useSavedFlash();
 const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
     rows.value.find((r) => r.date === dateStr.value),
@@ -93,7 +93,7 @@ const handleSave = async () => {
     const date = dateStr.value;
     const existing = existingLogForDate.value;
     if (existing) {
-        const dateLabel = formatDateLong(`${date}T12:00:00`);
+        const dateLabel = formatDateLong(date);
         const confirmed = await dialogManager.confirm({
             title: "Overwrite weight?",
             message: `You already logged ${existing.weight_lbs} lbs for ${dateLabel}. Are you sure you want to overwrite?`,
@@ -102,8 +102,9 @@ const handleSave = async () => {
         if (!confirmed) return;
     }
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
+    dismissUndo();
     saveMutation.mutate({ date, weightLbs: w });
-    toast.push("Saved", "success");
+    saved.flash("Weight saved");
 };
 
 const metricsForDay = computed(() => {
@@ -121,10 +122,38 @@ const metricsForDay = computed(() => {
     ].filter((m): m is { label: string; value: string } => m.value != null);
 });
 
+let undoToast: number | null = null;
+/** Undo saves the deleted weight, so after a newer save or an import it would overwrite that. */
+function dismissUndo() {
+    if (undoToast !== null) toast.dismiss(undoToast);
+    undoToast = null;
+}
+
+function openImport() {
+    dismissUndo();
+    openImportWeightDialog();
+}
+
+function deleteLog(date: Ymd) {
+    // With no log left there is no default to replace the deleted weight on the slider.
+    if (rows.value.every((r) => r.date === date)) weightLbs.value = 0;
+    deleteMutation.mutate({ date });
+}
+
 const handleDelete = async () => {
     const existing = existingLogForDate.value;
     if (!existing) return;
-    const dateLabel = formatDateLong(`${existing.date}T12:00:00`);
+    // Someone else's log would come back as logged by you.
+    if (access.isOwn && onlyWeight(existing)) {
+        const { date, weight_lbs } = existing;
+        deleteLog(date);
+        undoToast = toast.push({
+            message: `Deleted ${weight_lbs} lbs`,
+            action: { label: "Undo", onClick: () => saveMutation.mutate({ date, weightLbs: weight_lbs }) },
+        });
+        return;
+    }
+    const dateLabel = formatDateLong(existing.date);
     const metricsToo = metricsForDay.value.length ? " and the body metrics imported with it" : "";
     const confirmed = await dialogManager.confirm({
         title: "Delete weight?",
@@ -133,9 +162,7 @@ const handleDelete = async () => {
         tone: "danger",
     });
     if (!confirmed) return;
-    // With no log left there is no default to replace the deleted weight on the slider.
-    if (rows.value.every((r) => r.date === existing.date)) weightLbs.value = 0;
-    deleteMutation.mutate({ date: existing.date });
+    deleteLog(existing.date);
     toast.push("Deleted", "success");
 };
 </script>
@@ -143,7 +170,7 @@ const handleDelete = async () => {
     <Page title="Body weight">
         <template v-if="canWrite || switcherShown" #actions>
             <ModuleOwnerSwitcher />
-            <Button v-if="canWrite" variant="secondary" @click="openImportWeightDialog">
+            <Button v-if="canWrite" variant="secondary" @click="openImport">
                 <ClipboardList class="size-4" aria-hidden="true" />
                 Import
             </Button>
@@ -156,7 +183,7 @@ const handleDelete = async () => {
                 <NumberSlider v-model="weightLbs" label="Weight (lbs)" :step="0.1" :min="sliderMin" :max="sliderMax" />
                 <div class="flex gap-2">
                     <Button v-if="existingLogForDate" variant="danger" @click="handleDelete">Delete</Button>
-                    <Button type="submit" variant="primary" class="flex-1" :disabled="isPending">Save</Button>
+                    <Button type="submit" variant="primary" class="flex-1" :disabled="isPending" :done="saved.isSaved()" done-label="Saved">Save</Button>
                 </div>
             </form>
         </Card>

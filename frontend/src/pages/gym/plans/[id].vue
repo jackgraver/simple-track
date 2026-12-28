@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { ArrowDown, ArrowUp, Ellipsis, Layers, Pencil, Plus, Repeat, SearchX, Trash2 } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
 import { useOnline } from "~/api/online";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { usePlanSessions, useWorkoutPrograms } from "~/api/workout/queries";
 import {
     useAssignPlanDay,

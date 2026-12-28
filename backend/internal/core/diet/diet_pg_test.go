@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
 	"be-simpletracker/internal/core/diet"
+	"be-simpletracker/internal/core/diet/testutil"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
 
@@ -79,7 +80,7 @@ func today(t *testing.T, api *twousers.API, u twousers.User) (dayID, planID uint
 			PlanID uint `json:"plan_id"`
 		} `json:"day"`
 	}
-	do(t, api, u, http.MethodGet, "/diet/logs/today", nil, http.StatusOK).JSON(t, &out)
+	do(t, api, u, http.MethodGet, "/diet/logs/today?date="+testutil.Today().String(), nil, http.StatusOK).JSON(t, &out)
 	return out.Day.ID, out.Day.PlanID
 }
 
@@ -177,7 +178,7 @@ func TestDiet_foodCatalog(t *testing.T) {
 		t.Fatalf("history lost the deleted food: %+v", saved.Saved)
 	}
 	// ...and it can still be planned and edited.
-	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": saved.Saved[0].ID}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"date": testutil.Today().String(), "saved_meal_id": saved.Saved[0].ID}, http.StatusOK)
 	do(t, api, h.Alice, http.MethodPut, fmt.Sprintf("/diet/meals/saved-meal/%d", saved.Saved[0].ID), map[string]any{
 		"name": "Breakfast", "items": []map[string]any{{"food_id": oats, "amount": 2}}}, http.StatusOK)
 	if foods, _ := foodNames(t, api, h.Bob); contains(foods, "Oats (admin)") {
@@ -351,7 +352,7 @@ func TestDiet_mealsAreInvisibleToOthers(t *testing.T) {
 	}
 
 	// Bob can't use her private rows as ingredients (a quick-entry food or a recipe): a 400.
-	do(t, api, h.Alice, http.MethodPost, "/diet/meals/quick-log", map[string]any{"name": "Secret snack", "calories": 400}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/quick-log", map[string]any{"date": testutil.Today().String(), "name": "Secret snack", "calories": 400}, http.StatusOK)
 	var quickFood uint
 	h.Owner.Raw("SELECT id FROM foods WHERE quick_entry").Scan(&quickFood)
 	do(t, api, h.Bob, http.MethodPost, "/diet/meals/meal/new", map[string]any{"meal": mealBody("X", quickFood, nil)}, http.StatusBadRequest)
@@ -432,24 +433,25 @@ func TestDiet_savedMealsAndPlannedMeals(t *testing.T) {
 	}
 
 	// Planning from someone else's saved meal is the same 404; Alice plans, copies and reorders her own.
-	do(t, api, h.Bob, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": saved}, http.StatusNotFound)
+	do(t, api, h.Bob, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"date": testutil.Today().String(), "saved_meal_id": saved}, http.StatusNotFound)
 	for i := 0; i < 2; i++ {
-		do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": saved}, http.StatusOK)
+		do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"date": testutil.Today().String(), "saved_meal_id": saved}, http.StatusOK)
 	}
 	var day struct {
 		Day struct {
+			ID      uint     `json:"ID"`
 			Planned []idJSON `json:"plannedMeals"`
 		} `json:"day"`
 	}
-	do(t, api, h.Alice, http.MethodGet, "/diet/logs/today", nil, http.StatusOK).JSON(t, &day)
+	do(t, api, h.Alice, http.MethodGet, "/diet/logs/today?date="+testutil.Today().String(), nil, http.StatusOK).JSON(t, &day)
 	if len(day.Day.Planned) != 2 {
 		t.Fatalf("Alice planned %d meals, want 2", len(day.Day.Planned))
 	}
 	ids := []uint{day.Day.Planned[1].ID, day.Day.Planned[0].ID}
 
-	do(t, api, h.Bob, http.MethodPost, "/diet/meals/planned/reorder", map[string]any{"planned_meal_ids": ids}, http.StatusBadRequest)
-	do(t, api, h.Bob, http.MethodDelete, "/diet/meals/planned", map[string]any{"planned_meal_id": ids[0]}, http.StatusNotFound)
-	copied := do(t, api, h.Bob, http.MethodPost, "/diet/meals/planned/copy-day", map[string]any{"from_offset": 0, "to_offsets": []int{1}}, http.StatusOK)
+	do(t, api, h.Bob, http.MethodPost, "/diet/meals/planned/reorder", map[string]any{"date": testutil.Today().String(), "planned_meal_ids": ids}, http.StatusBadRequest)
+	do(t, api, h.Bob, http.MethodDelete, "/diet/meals/planned", map[string]any{"date": testutil.Today().String(), "planned_meal_id": ids[0]}, http.StatusNotFound)
+	copied := do(t, api, h.Bob, http.MethodPost, "/diet/meals/planned/copy-day", map[string]any{"from_date": testutil.Day(0).String(), "to_dates": []string{testutil.Day(1).String()}}, http.StatusOK)
 	var copy struct {
 		N int `json:"copied_meals"`
 	}
@@ -457,7 +459,7 @@ func TestDiet_savedMealsAndPlannedMeals(t *testing.T) {
 	if copy.N != 0 {
 		t.Fatalf("Bob copied %d of Alice's planned meals", copy.N)
 	}
-	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/reorder", map[string]any{"planned_meal_ids": ids}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/reorder", map[string]any{"date": testutil.Today().String(), "planned_meal_ids": ids}, http.StatusOK)
 
 	// Changing one day's planned meal: Bob gets the missing-ID 404; Alice's own works until it is logged.
 	plannedPath := fmt.Sprintf("/diet/meals/planned/%d", ids[1])
@@ -495,10 +497,10 @@ func TestDiet_savedMealsAndPlannedMeals(t *testing.T) {
 			mealID = p.MealID
 		}
 	}
-	do(t, api, h.Alice, http.MethodPost, "/diet/meals/meal/log-planned", map[string]any{"meal_id": mealID}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/meal/log-planned", map[string]any{"meal_id": mealID, "day_id": day.Day.ID}, http.StatusOK)
 	do(t, api, h.Alice, http.MethodPut, plannedPath, edit, http.StatusConflict)
 
-	do(t, api, h.Alice, http.MethodDelete, "/diet/meals/planned", map[string]any{"planned_meal_id": ids[0]}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodDelete, "/diet/meals/planned", map[string]any{"date": testutil.Today().String(), "planned_meal_id": ids[0]}, http.StatusOK)
 
 	// Alice can still replace and delete her own.
 	do(t, api, h.Alice, http.MethodPut, path, map[string]any{"name": "Bowl 2", "items": []map[string]any{{"food_id": rice, "amount": 1}}}, http.StatusOK)
@@ -531,7 +533,7 @@ func TestDiet_clientIDsArePerUser(t *testing.T) {
 	h, api := dietAPI(t)
 	cid := "6f1c2c1e-0000-4000-8000-0000000000aa"
 	quick := func(u twousers.User) {
-		do(t, api, u, http.MethodPost, "/diet/meals/quick-log", map[string]any{"name": "Bar", "calories": 200, "client_id": cid}, http.StatusOK)
+		do(t, api, u, http.MethodPost, "/diet/meals/quick-log", map[string]any{"date": testutil.Today().String(), "name": "Bar", "calories": 200, "client_id": cid}, http.StatusOK)
 	}
 	quick(h.Alice)
 	quick(h.Bob)
@@ -558,8 +560,8 @@ func TestDiet_clientIDsArePerUser(t *testing.T) {
 	do(t, api, h.Bob, http.MethodPost, "/diet/meals/saved-meal/new", map[string]any{"name": "Toast", "items": []map[string]any{{"food_id": bobRice, "amount": 1}}}, http.StatusCreated).JSON(t, &bobs)
 	pcid := "6f1c2c1e-0000-4000-8000-0000000000bb"
 	for i := 0; i < 2; i++ {
-		do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": created.ID, "client_id": pcid}, http.StatusOK)
-		do(t, api, h.Bob, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": bobs.ID, "client_id": pcid}, http.StatusOK)
+		do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"date": testutil.Today().String(), "saved_meal_id": created.ID, "client_id": pcid}, http.StatusOK)
+		do(t, api, h.Bob, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"date": testutil.Today().String(), "saved_meal_id": bobs.ID, "client_id": pcid}, http.StatusOK)
 	}
 	for _, u := range []twousers.User{h.Alice, h.Bob} {
 		var n int64
@@ -612,8 +614,8 @@ func TestDiet_rlsBackstop(t *testing.T) {
 	do(t, api, h.Alice, http.MethodPost, "/diet/meals/composite-food/new", map[string]any{"name": "Pico", "items": []map[string]any{{"food_id": rice, "amount": 1}}}, http.StatusCreated)
 	var saved uint
 	h.Owner.Raw("SELECT id FROM saved_meals").Scan(&saved)
-	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": saved}, http.StatusOK)
-	do(t, api, h.Alice, http.MethodPost, "/diet/meals/quick-log", map[string]any{"name": "Snack", "calories": 300}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"date": testutil.Today().String(), "saved_meal_id": saved}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/quick-log", map[string]any{"date": testutil.Today().String(), "name": "Snack", "calories": 300}, http.StatusOK)
 
 	owned := []string{"plans", "days", "meals", "planned_meals", "saved_meals", "composite_foods",
 		"day_logs", "meal_items", "saved_meal_items", "composite_food_items"}
@@ -719,13 +721,13 @@ func TestDiet_monthPlannedSummaryIsPerUser(t *testing.T) {
 	do(t, api, h.Alice, http.MethodPost, "/diet/meals/saved-meal/new", map[string]any{
 		"name": "Bowl", "items": []map[string]any{{"food_id": rice, "amount": 2}},
 	}, http.StatusCreated).JSON(t, &created)
-	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": created.ID}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"date": testutil.Today().String(), "saved_meal_id": created.ID}, http.StatusOK)
 
 	sum := func(u twousers.User) (total int) {
 		var out struct {
 			Counts []int `json:"planned_counts"`
 		}
-		do(t, api, u, http.MethodGet, "/diet/logs/month-planned-summary", nil, http.StatusOK).JSON(t, &out)
+		do(t, api, u, http.MethodGet, "/diet/logs/month-planned-summary?month="+testutil.Today().String()[:7], nil, http.StatusOK).JSON(t, &out)
 		for _, n := range out.Counts {
 			total += n
 		}
@@ -788,7 +790,15 @@ func TestFoodPicker_rankedSearch(t *testing.T) {
 	}
 }
 
-// GET /diet/logs/days returns, per offset and in order, what GET /diet/logs/today returns for it,
+func daysPath(ago ...int) string {
+	q := url.Values{}
+	for _, n := range ago {
+		q.Add("date", testutil.Day(n).String())
+	}
+	return "/diet/logs/days?" + q.Encode()
+}
+
+// GET /diet/logs/days returns, per date and in order, what GET /diet/logs/today returns for it,
 // creating missing days the same way, and only the caller's days.
 func TestDiet_daysMatchToday(t *testing.T) {
 	h, api := dietAPI(t)
@@ -801,7 +811,7 @@ func TestDiet_daysMatchToday(t *testing.T) {
 		"name": "Beef bowl", "items": []map[string]any{{"food_id": lean, "amount": 2}},
 	}, http.StatusCreated).JSON(t, &saved)
 	for _, offset := range []int{0, 0, -1} {
-		do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": saved.ID, "offset": offset}, http.StatusOK)
+		do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/from-saved", map[string]any{"saved_meal_id": saved.ID, "date": testutil.Day(offset).String()}, http.StatusOK)
 	}
 	var day struct {
 		Day struct {
@@ -811,9 +821,9 @@ func TestDiet_daysMatchToday(t *testing.T) {
 			} `json:"plannedMeals"`
 		} `json:"day"`
 	}
-	do(t, api, h.Alice, http.MethodGet, "/diet/logs/today", nil, http.StatusOK).JSON(t, &day)
+	do(t, api, h.Alice, http.MethodGet, "/diet/logs/today?date="+testutil.Today().String(), nil, http.StatusOK).JSON(t, &day)
 	do(t, api, h.Alice, http.MethodPost, "/diet/meals/meal/log-planned", map[string]any{"meal_id": day.Day.Planned[0].MealID, "day_id": day.Day.ID}, http.StatusOK)
-	do(t, api, h.Alice, http.MethodPost, "/diet/meals/quick-log", map[string]any{"name": "Snack", "calories": 150, "protein": 5, "offset": 1}, http.StatusOK)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/quick-log", map[string]any{"name": "Snack", "calories": 150, "protein": 5, "date": testutil.Day(1).String()}, http.StatusOK)
 
 	dayRows := func(u twousers.User) (n int64) {
 		h.Owner.Raw("SELECT count(*) FROM days WHERE user_id = ? AND deleted_at IS NULL", u.ID).Scan(&n)
@@ -825,7 +835,7 @@ func TestDiet_daysMatchToday(t *testing.T) {
 	var got struct {
 		Days []map[string]any `json:"days"`
 	}
-	do(t, api, h.Alice, http.MethodGet, "/diet/logs/days?offset=0&offset=2&offset=-1&offset=1&offset=0", nil, http.StatusOK).JSON(t, &got)
+	do(t, api, h.Alice, http.MethodGet, daysPath(0, 2, -1, 1, 0), nil, http.StatusOK).JSON(t, &got)
 	if len(got.Days) != len(offsets) {
 		t.Fatalf("got %d days, want %d", len(got.Days), len(offsets))
 	}
@@ -835,7 +845,7 @@ func TestDiet_daysMatchToday(t *testing.T) {
 	for i, o := range offsets {
 		entry := got.Days[i]
 		var want map[string]any
-		do(t, api, h.Alice, http.MethodGet, fmt.Sprintf("/diet/logs/today?offset=%d", o), nil, http.StatusOK).JSON(t, &want)
+		do(t, api, h.Alice, http.MethodGet, "/diet/logs/today?date="+testutil.Day(o).String(), nil, http.StatusOK).JSON(t, &want)
 		delete(want, "today")
 		if !reflect.DeepEqual(entry, want) {
 			gotJSON, _ := json.Marshal(entry)
@@ -857,7 +867,7 @@ func TestDiet_daysMatchToday(t *testing.T) {
 			Calories float64 `json:"totalCalories"`
 		} `json:"days"`
 	}
-	do(t, api, h.Bob, http.MethodGet, "/diet/logs/days?offset=0&offset=-1&offset=1", nil, http.StatusOK).JSON(t, &bob)
+	do(t, api, h.Bob, http.MethodGet, daysPath(0, -1, 1), nil, http.StatusOK).JSON(t, &bob)
 	for i, d := range bob.Days {
 		alice := uint(got.Days[[]int{0, 2, 3}[i]]["day"].(map[string]any)["ID"].(float64))
 		if d.Day.ID == alice || len(d.Day.Planned) != 0 || len(d.Day.Logged) != 0 || d.Calories != 0 {
@@ -865,8 +875,8 @@ func TestDiet_daysMatchToday(t *testing.T) {
 		}
 	}
 
-	tooMany := "/diet/logs/days?offset=0" + strings.Repeat("&offset=0", diet.MaxDaysPerRequest)
-	for _, path := range []string{"/diet/logs/days", "/diet/logs/days?offset=x", "/diet/logs/days?offset=0&offset=", tooMany} {
+	tooMany := daysPath(make([]int, diet.MaxDaysPerRequest+1)...)
+	for _, path := range []string{"/diet/logs/days", "/diet/logs/days?date=x", daysPath(0) + "&date=", tooMany} {
 		do(t, api, h.Alice, http.MethodGet, path, nil, http.StatusBadRequest)
 	}
 }

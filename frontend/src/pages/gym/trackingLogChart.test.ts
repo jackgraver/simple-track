@@ -25,7 +25,7 @@ describe("chart series west of UTC", () => {
         { date: "2026-03-09", value: 3 },
         { date: "2026-03-08", value: 2 },
         { date: "2026-03-06", value: 1 },
-    ];
+    ] as const;
 
     it("labels each point with its own day and stops at the selected one", () => {
         vi.stubEnv("TZ", "America/Edmonton");

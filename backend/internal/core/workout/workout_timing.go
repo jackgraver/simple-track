@@ -66,9 +66,11 @@ func GetWorkoutTimingStats(ctx context.Context, q TimingQuery) (WorkoutTimingSta
 	if err != nil {
 		return WorkoutTimingStats{}, err
 	}
-	end := clock.DayAt(clock.Now(), zone)
+	var end clock.Day
 	if q.Before != nil {
 		end = *q.Before
+	} else if end, err = userday.Today(ctx); err != nil {
+		return WorkoutTimingStats{}, err
 	}
 	start := end.AddDays(-(days - 1))
 	filter := workoutrepo.TimedSetsFilter{Start: start, Before: q.Before, PlanIDs: q.PlanIDs}

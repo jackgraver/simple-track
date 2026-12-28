@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useShareAccess } from "~/composables/sharing/owners";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ArrowLeftRight, Check, ChevronDown, Moon, Plus } from "lucide-vue-next";
@@ -8,7 +8,6 @@ import { isPlanSetUp, logPlans, planNames } from "~/pages/gym/plans/domain/week"
 import { useWorkoutTiming } from "~/api/workout/queries";
 import { useSwitchWorkoutPlan } from "~/api/workout/mutations/day";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { toast } from "~/composables/toast/useToast";
 import SwitchWorkoutPlanDialog from "~/pages/gym/components/SwitchWorkoutPlanDialog.vue";
 import StepMarker from "~/pages/gym/components/StepMarker.vue";
 import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
@@ -18,7 +17,8 @@ import BlockBreakdown from "./BlockBreakdown.vue";
 import { buildSessionSummary, lastTimeSets, minutesSoFar, workoutMinutes } from "~/pages/gym/logging/domain/sessionSummary";
 import { useWorkoutStore } from "~/pages/gym/logging/store/useWorkoutStore";
 import { blockStarted, buildBlockSteps, nextBlockIndex, type BlockStep } from "~/pages/gym/logging/domain/blocks";
-import { Button, Card, ErrorState, ListRow, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
+import { announce, Button, Card, ErrorState, ListRow, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
+import { formatYmd } from "~/utils/day";
 import { weekdayLong, type useGymWeek } from "./useGymWeek";
 
 const props = defineProps<{ offset: number; week: ReturnType<typeof useGymWeek> }>();
@@ -97,7 +97,7 @@ const dayName = computed(() => {
     return weekdayLong(selected.value);
 });
 const dateLine = computed(() =>
-    selected.value.toLocaleDateString(undefined, {
+    formatYmd(selected.value, {
         weekday: props.offset === 0 || Math.abs(props.offset) === 1 ? "long" : undefined,
         month: "short",
         day: "numeric",
@@ -180,7 +180,7 @@ const onMenu = async (key: string) => {
     const message = id === null || !planIds.length ? "Marked as a rest day" : isOn(id) ? `${name} removed` : `${name} added`;
     try {
         await switchPlan.mutateAsync({ date: offsetToDate(props.offset), planIds });
-        toast.push(message, "success");
+        announce(message);
     } catch {
         // The mutation already showed the error toast.
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WorkoutPlan } from "~/api/workout/types";
+import type { PlanSchedule, WorkoutPlan } from "~/api/workout/types";
 import { cadenceChoice, cadenceLabel, isWeekdayRoutine, nextDue, scheduleForChoice, scheduleOf } from "./cadence";
 
 const plan = (over: Partial<WorkoutPlan> = {}): WorkoutPlan => ({ ID: 1, name: "Push", day_of_week: null, exercises: [], ...over });
@@ -32,7 +32,7 @@ describe("cadence", () => {
         expect(scheduleForChoice("days", weekly, "2026-12-12")).toEqual({ kind: "every_n_days", every: 2, anchor: "2026-12-12" });
         expect(scheduleForChoice("weeks", weekly, "2026-12-12")).toEqual({ kind: "weekly", every: 2, anchor: "2026-12-12" });
         expect(scheduleForChoice("monthly", weekly, "2026-12-12")).toEqual({ kind: "monthly", every: 1, anchor: null });
-        const days = { kind: "every_n_days" as const, every: 4, anchor: "2026-12-01" };
+        const days: PlanSchedule = { kind: "every_n_days", every: 4, anchor: "2026-12-01" };
         expect(scheduleForChoice("days", days, "2026-12-12")).toEqual(days);
         expect(scheduleForChoice("weeks", days, "2026-12-12")).toEqual({ kind: "weekly", every: 2, anchor: "2026-12-01" });
         expect(scheduleForChoice("weekly", days, "2026-12-12")).toEqual(weekly);

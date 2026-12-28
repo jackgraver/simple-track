@@ -1,12 +1,13 @@
-import type { ProgressChange, ChangeSource, Day, Phase, ProgressWeek } from '~/api/progress/types';
-import { addDays, paceText, statusLabel, statusTone } from '~/pages/home/domain/home';
+import type { ProgressChange, ChangeSource, Phase, ProgressWeek } from '~/api/progress/types';
+import { paceText, statusLabel, statusTone } from '~/pages/home/domain/home';
 import { kindLabel, rateLabel } from '~/pages/progress/setup/domain/setup';
+import { addDays, formatYmd, type Ymd } from '~/utils/day';
 
 export const FALLBACK_WEEKS = 12;
 export const PAGE_SIZE = 6;
 
 /** Where the history starts: the earliest phase start, or `FALLBACK_WEEKS` weeks before the current week. */
-export function historyStart(phases: Pick<Phase, 'started_on'>[], currentStart: Day): Day {
+export function historyStart(phases: Pick<Phase, 'started_on'>[], currentStart: Ymd): Ymd {
     const earliest = phases.map((p) => p.started_on).sort()[0];
     return earliest ?? addDays(currentStart, -FALLBACK_WEEKS * 7);
 }
@@ -15,8 +16,8 @@ export function historyStart(phases: Pick<Phase, 'started_on'>[], currentStart: 
  * Week starts from the week before the current one back to the week that contains `from`, newest
  * first. Weeks sit on the current week's boundary, so they match what the server accepts.
  */
-export function pastWeekStarts(currentStart: Day, from: Day): Day[] {
-    const out: Day[] = [];
+export function pastWeekStarts(currentStart: Ymd, from: Ymd): Ymd[] {
+    const out: Ymd[] = [];
     for (let s = addDays(currentStart, -7); addDays(s, 6) >= from; s = addDays(s, -7)) out.push(s);
     return out;
 }
@@ -25,11 +26,8 @@ export function pastWeekStarts(currentStart: Day, from: Day): Day[] {
 
 export type ChangeGroup = { key: string; label: string; items: ProgressChange[] };
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-export function monthLabel(day: Day): string {
-    const [y, m] = day.split('-').map(Number);
-    return y && m ? `${MONTHS[m - 1]} ${y}` : day;
+export function monthLabel(day: Ymd): string {
+    return formatYmd(day, { month: 'long', year: 'numeric' }, 'en-US');
 }
 
 /** Changes grouped by month, newest month first; within a month the input order is kept. */
@@ -42,12 +40,6 @@ export function groupChangesByMonth(changes: ProgressChange[]): ChangeGroup[] {
         g.items.push(c);
     }
     return [...groups.values()];
-}
-
-/** "Dec 4". */
-export function shortDay(day: Day): string {
-    const [, m, d] = day.split('-').map(Number);
-    return m && d ? `${MONTHS[m - 1]!.slice(0, 3)} ${d}` : day;
 }
 
 const SOURCE_LABELS: Record<ChangeSource, string> = { action: 'Action', phase: 'Phase', diet: 'Diet', habits: 'Habits' };
@@ -99,6 +91,6 @@ export function weekRowBadges(week: ProgressWeek): RowBadge[] {
     return out;
 }
 
-export function weekLink(start: Day): string {
+export function weekLink(start: Ymd): string {
     return `/home?week=${start}`;
 }

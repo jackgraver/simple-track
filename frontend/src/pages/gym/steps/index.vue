@@ -5,11 +5,9 @@ import Chart from "~/shared/chart/Chart.vue";
 import { computed } from "vue";
 import { useStepLogs } from "~/api/tracking/queries";
 import { useSaveSteps } from "~/api/tracking/mutations";
-import {
-    dayOffsetFromYmd,
-    formatDateLong,
-    ymdForDayOffset,
-} from "~/utils/dateUtil";
+import { dateToOffset, offsetToDate } from "~/utils/today";
+import { formatDateLong } from "~/utils/dateUtil";
+import { toYmd } from "~/utils/day";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { usePrefilledInput } from "./usePrefilledInput";
 import { dialogManager } from "~/composables/dialog/useDialog";
@@ -19,19 +17,20 @@ import {
     trackingChartLabel,
     seriesLastDaysThroughSelectedDay,
 } from "~/pages/gym/trackingLogChart";
-import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 
 const offset = useDayOffset();
 const dateStr = computed({
-    get: () => ymdForDayOffset(offset.value),
-    set: (ymd: string) => {
-        const next = dayOffsetFromYmd(ymd);
-        if (next !== null) offset.value = next;
+    get: () => offsetToDate(offset.value),
+    set: (picked: string) => {
+        const day = toYmd(picked);
+        if (day) offset.value = dateToOffset(day);
     },
 });
 const { data: logs, isPending, isError, error, refetch } = useStepLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveSteps();
+const saved = useSavedFlash();
 const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
     rows.value.find((r) => r.date === dateStr.value),
@@ -62,7 +61,7 @@ const handleSave = async () => {
     const date = dateStr.value;
     const existing = existingLogForDate.value;
     if (existing) {
-        const dateLabel = formatDateLong(`${date}T12:00:00`);
+        const dateLabel = formatDateLong(date);
         const confirmed = await dialogManager.confirm({
             title: "Overwrite steps?",
             message: `You already logged ${existing.steps.toLocaleString()} steps for ${dateLabel}. Are you sure you want to overwrite?`,
@@ -72,7 +71,7 @@ const handleSave = async () => {
     }
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
     saveMutation.mutate({ date, steps: n });
-    toast.push("Saved", "success");
+    saved.flash("Steps saved");
     stepsInput.value = n.toString();
 };
 </script>
@@ -87,7 +86,7 @@ const handleSave = async () => {
                 <Field label="Steps">
                     <Input v-model="stepsInput" inputmode="numeric" autocomplete="off" placeholder="e.g. 8420" />
                 </Field>
-                <Button type="submit" variant="primary" :disabled="isPending">Save</Button>
+                <Button type="submit" variant="primary" :disabled="isPending" :done="saved.isSaved()" done-label="Saved">Save</Button>
             </form>
         </Card>
         <ErrorState v-if="isError" :error="error" title="Couldn't load your step history" @retry="refetch()" />
