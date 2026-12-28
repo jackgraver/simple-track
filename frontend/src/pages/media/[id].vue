@@ -151,7 +151,10 @@ async function applyLookup(result: LookupResult) {
     }
 }
 
+let savedStatus: MediaStatus = "planned";
+
 function toForm(item: MediaItem) {
+    savedStatus = item.status;
     Object.assign(form, {
         type: item.type,
         title: item.title,
@@ -250,25 +253,24 @@ async function save() {
 }
 
 /** Quick status change: the form and caches update now, the server fills in dates and we adopt them. */
-function quickStatus(status: MediaStatus) {
-    const previous = form.status;
+async function quickStatus(status: MediaStatus) {
+    const id = itemId.value;
     form.status = status;
-    quickMut.mutate(
-        { id: itemId.value, fields: { status } },
-        {
-            onSuccess: (item) => {
-                // Adopt server-filled dates (and only those) so unsaved edits elsewhere survive.
-                if (form.status === item.status) {
-                    form.started_at = item.started_at?.slice(0, 10) ?? "";
-                    form.finished_at = item.finished_at?.slice(0, 10) ?? "";
-                    form.progress = item.progress?.toString() ?? "";
-                }
-            },
-            onError: () => {
-                if (form.status === status) form.status = previous;
-            },
-        },
-    );
+    try {
+        // Not mutate's callbacks: after two quick changes those only run for the second.
+        const item = await quickMut.mutateAsync({ id, fields: { status } });
+        if (id !== itemId.value) return;
+        savedStatus = item.status;
+        // Adopt server-filled dates (and only those) so unsaved edits elsewhere survive.
+        if (form.status === item.status) {
+            form.started_at = item.started_at?.slice(0, 10) ?? "";
+            form.finished_at = item.finished_at?.slice(0, 10) ?? "";
+            form.progress = item.progress?.toString() ?? "";
+        }
+    } catch {
+        // Toasted by the mutation helper.
+        if (id === itemId.value && form.status === status) form.status = savedStatus;
+    }
 }
 
 /** Back to where the item was opened from (the dashboard or the Library), or the dashboard. */

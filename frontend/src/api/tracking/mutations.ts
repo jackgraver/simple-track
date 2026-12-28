@@ -40,17 +40,39 @@ import {
     saveWeightPatch,
     waterPathRef,
 } from "~/api/tracking/cache/logs";
-import type { BodyWeightLog, GroceryItem, StepLog, WaterLog } from "~/api/tracking/types";
+import type { BodyWeightLog, GroceryItem, StepLog, UserProfile, WaterLog } from "~/api/tracking/types";
 import { trackingKeys } from "~/api/tracking/keys";
 
 export function useSaveProfile() {
     const queryClient = useQueryClient();
     return useMutation({
-        meta: CALLER_TOASTS, // settings/profile and diet/targets toast the error
+        meta: CALLER_TOASTS, // settings/profile toasts the error
         mutationFn: saveProfile,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: trackingKeys.profile });
         },
+    });
+}
+
+/** The whole profile with a new activity level: the endpoint replaces the row. */
+type ActivityLevelVars = Omit<UserProfile, "ID">;
+
+export function useSaveActivityLevel() {
+    return useOptimisticMutation<ActivityLevelVars, UserProfile>({
+        mutationKey: trackingKeys.mutations.saveActivityLevel,
+        mutationFn: saveProfile,
+        scope: () => ({ id: "profile" }),
+        optimistic: () => [
+            {
+                queryKey: trackingKeys.profile,
+                apply: (old: UserProfile | null, v) => old && { ...old, activity_level: v.activity_level },
+                revert: (cur: UserProfile | null, v, snap: UserProfile | null) =>
+                    cur && snap && cur.activity_level === v.activity_level ? { ...cur, activity_level: snap.activity_level } : cur,
+            },
+        ],
+        // Refetched after a failure too: the level rolled back to may be an earlier change that also failed.
+        invalidate: () => [trackingKeys.profile],
+        errorMessage: () => "Could not save activity level",
     });
 }
 
