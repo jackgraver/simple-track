@@ -195,7 +195,7 @@ Three roles; the first two have their own connection strings:
 |---|---|---|---|
 | owner (`POSTGRES_USER`, `simpletracker`; a superuser in the postgres image) | `DATABASE_OWNER_URL` | `/app/migrate` (pre_swap, `migrate` service); in dev also devseed, devuser, e2eseed, pgweb, `dev test` | everything; owns every table |
 | `simpletrack_app` | `DATABASE_URL_PRODUCTION` (`DATABASE_URL` in dev/e2e) | the server | `SELECT/INSERT/UPDATE/DELETE` on tables, `USAGE/SELECT` on sequences, read-only `schema_migrations`; no DDL, no `TRUNCATE`, no ownership, no `BYPASSRLS` |
-| `simpletrack_readonly` | none (local socket in the Postgres container) | `./bin/dev prod:query` | `SELECT` on tables, across all users (`BYPASSRLS`), except `users.password` and `user_setup_tokens` |
+| `simpletrack_readonly` | none (local socket in the Postgres container) | `./bin/dev prod:query`, `prod:schema` | `SELECT` on tables, across all users (`BYPASSRLS`), except `users.password` and `user_setup_tokens` |
 
 - The app role exists so row-level security (multi-user project) applies to the server: RLS
   doesn't apply to table owners or superusers. In production the server **refuses to start**
@@ -216,7 +216,7 @@ Three roles; the first two have their own connection strings:
   local passwords. The e2e build's `/__e2e/reset` uses its own owner connection, since
   `TRUNCATE ... RESTART IDENTITY` needs ownership.
 - `simpletrack_readonly` (migration `0056_readonly_role.sql`) has `LOGIN` but no password, so it only
-  works where `pg_hba.conf` trusts the connection: inside the Postgres container. `prod:query` gets
+  works where `pg_hba.conf` trusts the connection: inside the Postgres container. `prod:query` and `prod:schema` get
   there with ssh + `docker exec`. Its missing write privileges are the safeguard; read-only
   transactions and the 15s `statement_timeout` are role defaults a query could change. New tables are
   readable automatically, but a new `users` column needs `GRANT SELECT (col) ON users TO

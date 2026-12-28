@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# Runs this checkout's pending migrations on a throwaway copy of the production database.
+#
+#   dev migrate rehearse
+#   dev migrate rehearse --compare "SELECT date, count(*) FROM workout_logs GROUP BY 1 ORDER BY 1"
+#   dev migrate rehearse --check "SELECT id FROM workout_logs WHERE date IS NULL"
+#
+#   --compare SQL  run before and after the migrations, and show what changed
+#   --check SQL    run after the migrations, and fail if it returns any rows
+#
+#   --drift        compare the migrated copy's schema with a database built only from the migrations
+#
+# --compare and --check can be repeated; use "$(cat file.sql)" for longer SQL.
+#
+# Production is only read (pg_dump). The copy holds every user's data, so it is streamed into a
+# container whose storage is memory, without password hashes or setup tokens, and the container is
+# removed on exit. If this script is killed, the container still stops itself after 30 minutes.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=prod.sh
+source dev/prod.sh
+
+usage() {
+  echo 'usage: dev migrate rehearse [--compare "<sql>"]... [--check "<sql>"]... [--drift]' >&2
+  exit 2
+}
+
+compares=() checks=() drift=false
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == --drift ]]; then
+    drift=true
+    shift
+    continue
+  fi
+  [[ $# -ge 2 && -n "$2" ]] || usage
+  case "$1" in
+    --compare) compares+=("$2") ;;
+    --check) checks+=("$2") ;;
+    *) usage ;;
+  esac
+  shift 2
+done
+
+IMAGE=postgres:16-alpine # same as prod
+OWNER=simpletracker      # prod's owner role, so ownership and default privileges restore as they are
+name="st-rehearse-$$-$RANDOM"
+password="$(openssl rand -hex 16)"
+tmp="$(mktemp -d)"
+cleanup() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+step() { echo "==> $*" >&2; }
+sql() { docker exec -i "$name" psql -X -q -v ON_ERROR_STOP=1 -U "$OWNER" "$@"; }
+migrate() {
+  local db="$1"
+  shift
+  (cd backend && APP_ENV=development \
+    DATABASE_OWNER_URL="postgresql://$OWNER:$password@127.0.0.1:$port/$db?sslmode=disable" \
+    DATABASE_URL="postgresql://simpletrack_app:$password@127.0.0.1:$port/$db?sslmode=disable" \
+    "$tmp/migrate" "$@")
+}
+
+(cd backend && go build -o "$tmp/migrate" ./cmd/migrate)
+
+step "starting a throwaway Postgres"
+docker run -d --rm --name "$name" -p 127.0.0.1::5432 \
+  --tmpfs /var/lib/postgresql/data:rw,size=1g --shm-size 256m \
+  -e POSTGRES_USER="$OWNER" -e POSTGRES_PASSWORD="$password" "$IMAGE" \
+  timeout 1800 docker-entrypoint.sh postgres \
+  -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
+port="$(docker port "$name" 5432/tcp | head -n1 | sed 's/.*://')"
+# Over TCP: the image's first-run init has a temporary server on the unix socket only.
+ready() { docker exec "$name" pg_isready -q -h 127.0.0.1 -U "$OWNER"; }
+for _ in $(seq 1 120); do
+  ready && break
+  sleep 0.5
+done
+ready || { echo "rehearse: Postgres did not start" >&2; exit 1; }
+
+step "copying production"
+in_prod_postgres 'exec pg_dumpall -U "$POSTGRES_USER" --roles-only --no-role-passwords' </dev/null |
+  sed "/^CREATE ROLE $OWNER;/d" | sql -d postgres >/dev/null
+sql -d postgres -c "CREATE DATABASE prod"
+in_prod_postgres 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exclude-table-data=public.user_setup_tokens' </dev/null |
+  sql -d prod --single-transaction >/dev/null
+sql -d prod -c "UPDATE users SET password = ''"
+
+# A query may only be valid on one side of a migration, so an error is part of the result.
+run_compares() {
+  local i
+  for i in "${!compares[@]}"; do
+    sql -d prod <<< "${compares[$i]}" > "$tmp/$1.$i" 2>&1 || true
+  done
+}
+
+run_compares before
+step "running pending migrations"
+migrate prod status > "$tmp/status"
+grep -v '^  applied' "$tmp/status" || true
+migrate prod up
+run_compares after
+
+for i in "${!compares[@]}"; do
+  step "compare: ${compares[$i]}"
+  if grep -q '^ERROR:' "$tmp/before.$i" && grep -q '^ERROR:' "$tmp/after.$i"; then
+    cat "$tmp/after.$i"
+    echo "rehearse: the query fails both before and after" >&2
+    exit 1
+  fi
+  if diff -U 1000 --label before --label after "$tmp/before.$i" "$tmp/after.$i"; then
+    cat "$tmp/after.$i"
+    echo "(unchanged)"
+  fi
+done
+
+failed=0
+for check in "${checks[@]}"; do
+  step "check: $check"
+  rows="$(sql -d prod -At <<< "$check")"
+  if [[ -n "$rows" ]]; then
+    sql -d prod <<< "$check"
+    echo "FAILED: expected no rows"
+    failed=1
+  else
+    echo "ok"
+  fi
+done
+
+[[ "$drift" == true ]] || exit "$failed"
+
+step "comparing the schema with one built from the migrations"
+sql -d postgres -c "CREATE DATABASE built" -c "CREATE DATABASE fresh"
+migrate built up >/dev/null
+# Dumped and restored like the copy, because Postgres rewrites some CHECK expressions on the way.
+docker exec "$name" pg_dump -U "$OWNER" -d built --schema-only | sql -d fresh >/dev/null
+for db in fresh prod; do
+  sql -d "$db" -At > "$tmp/schema.$db" <<'SQL'
+SET search_path = '';
+SELECT line FROM (
+  SELECT format('table %s kind=%s rls=%s force_rls=%s', c.oid::regclass, c.relkind, c.relrowsecurity, c.relforcerowsecurity) AS line
+    FROM pg_catalog.pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
+  UNION ALL
+  SELECT format('column %s.%s %s%s default=%s', c.oid::regclass, a.attname, format_type(a.atttypid, a.atttypmod),
+                CASE WHEN a.attnotnull THEN ' not null' END, pg_get_expr(d.adbin, d.adrelid))
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+    LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
+  UNION ALL
+  SELECT format('constraint %s.%s %s', conrelid::regclass, conname, pg_get_constraintdef(oid))
+    FROM pg_catalog.pg_constraint WHERE connamespace = 'public'::regnamespace AND conrelid <> 0
+  UNION ALL
+  SELECT format('index %s', indexdef) FROM pg_catalog.pg_indexes WHERE schemaname = 'public'
+  UNION ALL
+  SELECT format('trigger %s', pg_get_triggerdef(oid)) FROM pg_catalog.pg_trigger WHERE NOT tgisinternal
+  UNION ALL
+  SELECT format('policy %s.%s %s %s %s using=%s check=%s', tablename, policyname, permissive, roles, cmd, qual, with_check)
+    FROM pg_catalog.pg_policies WHERE schemaname = 'public'
+) s ORDER BY line COLLATE "C";
+SQL
+done
+if diff -U 0 --label "from the migrations" --label "production, migrated" "$tmp/schema.fresh" "$tmp/schema.prod"; then
+  echo "no drift"
+else
+  echo "DRIFT: production's schema differs from what the migrations build (above)"
+  failed=1
+fi
+exit "$failed"

@@ -73,7 +73,8 @@ Never run bare `./bin/dev` (it opens an interactive TUI). Use the background com
 `./bin/dev prod:query "<sql>"` runs a read-only query on the production database (`--csv` or `-x` for
 other output; SQL can also come on stdin). It sees every user's rows but can't write, and can't read
 `users.password` or `user_setup_tokens`, so name the columns instead of `SELECT * FROM users`. Use
-this, not ssh + psql by hand. Any prod write still needs the user to review it first.
+this, not ssh + psql by hand. `./bin/dev prod:schema [table]` shows a table's columns, indexes and
+constraints (psql's `\d`), or lists the tables. Any prod write still needs the user to review it first.
 
 ### Layout (plug-and-play)
 
@@ -123,6 +124,11 @@ server, which refuses to start while any are pending, and into `cmd/migrate`, wh
 - `./bin/dev migrate new <name>` creates the next file. Fill in `-- migrate:up` and
   `-- migrate:down` (or `-- migrate:down irreversible`).
 - `./bin/dev migrate up | down [n] | redo | status | check`.
+- `./bin/dev migrate rehearse` runs this checkout's pending migrations on a throwaway local copy of
+  the prod database (about 10 seconds; prod is only read). Use it for any migration that changes or
+  constrains existing rows: `--compare "<sql>"` shows a query's result before and after, `--check "<sql>"`
+  fails if it returns rows afterwards. `--drift` compares prod's schema with what the migrations build.
+  It's a test only; j-cicd applies the real migration during a deploy.
 - Migrations run as the schema owner; the server logs in as `simpletrack_app`, which gets DML on
   new tables and sequences through default privileges (migration 0010), so later migrations have no
   GRANTs (`migrations/migrations_test.go`), except that a new `users` column needs
