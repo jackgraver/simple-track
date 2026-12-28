@@ -132,6 +132,18 @@ ships with every release, `deploy.agent_spec`) names it with `pre_swap.service: 
 `image_from: backend`, and maps each image to its compose service. Change those there, in the same
 PR as the code; the copies in the VPS agent config only apply to releases from before the spec.
 
+**Old code on the new schema.** Between `pre_swap` and the container swap (about 2 s) the old
+backend runs against the migrated database. When a migration adds, drops or retypes a column, each
+prepared `SELECT *` on that table that a pooled connection has cached fails once with
+`cached plan must not change result type` (SQLSTATE `0A000`) and the request returns 500; pgx then
+drops the statement and the next run works. This is accepted (simple-track-198): the SPA retries
+most failed reads (`shouldRetryQuery`), a failed write rolls back whole, and the new container
+starts with fresh connections. A retry on the server can't be per statement, because the error
+aborts the request's transaction, and a pgx mode that doesn't cache statements (`DescribeExec`)
+costs a round trip and a parse on every query. In dev the same 500s show up once after
+`migrate up` under a running backend. Queries that name a dropped column, or can't read its new
+type, fail for the whole window, not once.
+
 - **HTTP server** (`cmd/server/serve.go`): read-header 5 s, read 30 s, write 45 s, idle 120 s.
   On SIGTERM it stops accepting connections, lets in-flight requests finish for up to 25 s,
   then closes the DB pool. `stop_grace_period: 30s` on the backend service gives it that time
