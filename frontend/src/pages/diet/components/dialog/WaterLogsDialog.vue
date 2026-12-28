@@ -16,16 +16,17 @@ const props = defineProps<{
 
 const {
     data: logs,
-    isPending,
+    isPending: logsPending,
     isError,
     error,
     refetch,
 } = useWaterLogs(() => props.date);
-const showSkeleton = useDelayedFlag(isPending);
 const access = useShareAccess();
 const deleteMutation = useDeleteWater();
 
-const { displayUnit, formatVolumeFromOz } = useWaterPrefs();
+const { displayUnit, formatVolumeFromOz, isPending: unitPending } = useWaterPrefs();
+const isPending = computed(() => logsPending.value || unitPending.value);
+const showSkeleton = useDelayedFlag(isPending);
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
@@ -82,7 +83,7 @@ function removeLog(log: WaterLog) {
             title="No water logged"
             description="Use Log Water to add an entry for this day."
         />
-        <List v-else-if="sortedLogs.length">
+        <List v-else-if="!isPending && sortedLogs.length">
             <ListRow
                 v-for="log in sortedLogs"
                 :key="log.ID"

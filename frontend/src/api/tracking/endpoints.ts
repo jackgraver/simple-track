@@ -9,6 +9,7 @@ import type {
     StepLog,
     UserProfile,
     WaterLog,
+    WaterSettings,
 } from '~/api/tracking/types';
 import type { Ymd } from '~/utils/day';
 
@@ -183,4 +184,17 @@ export async function updateDrinkSizePreset(
 
 export async function deleteDrinkSizePreset(id: number): Promise<void> {
     await apiDELETE(`/tracking/water/presets/${id}`);
+}
+
+export async function fetchWaterSettings(): Promise<WaterSettings> {
+    return (await apiGET<{ settings: WaterSettings }>('/tracking/water/settings')).settings;
+}
+
+export async function saveWaterSettings(changes: Partial<WaterSettings>): Promise<WaterSettings> {
+    return (await apiPUT<{ settings: WaterSettings }>('/tracking/water/settings', changes)).settings;
+}
+
+/** Fills in only the settings the user never chose. */
+export async function importWaterSettings(saved: Partial<WaterSettings>): Promise<WaterSettings> {
+    return (await apiPOST<{ settings: WaterSettings }>('/tracking/water/settings/import', saved)).settings;
 }

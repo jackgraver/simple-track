@@ -94,7 +94,7 @@ export const appRoutes: RouteRecordRaw[] = [
             breadcrumb: "Diet",
             share: "diet",
             fill: true,
-            queries: (to) => [dietQueries.day(parseDietDayOffsetQuery(to.query.offset))],
+            queries: (to) => [dietQueries.day(parseDietDayOffsetQuery(to.query.offset)), trackingQueries.waterSettings()],
         },
         children: [
             {
@@ -125,7 +125,13 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "water-presets",
                 name: "diet-water-presets",
                 component: () => import("~/pages/diet/water-presets/index.vue"),
-                meta: { breadcrumb: "Water presets", shareNeeds: "diet.plans", wide: false, fill: false },
+                meta: {
+                    breadcrumb: "Water presets",
+                    shareNeeds: "diet.plans",
+                    wide: false,
+                    fill: false,
+                    queries: () => [trackingQueries.waterSettings()],
+                },
             },
             {
                 path: "restaurants",

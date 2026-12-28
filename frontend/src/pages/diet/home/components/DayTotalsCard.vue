@@ -60,17 +60,24 @@ const macroBars = computed<Bar[]>(() =>
     ).map(([k, label]) => bar(k, label, k, props.projections[k], "g")),
 );
 
-// Water lives in tracking, with its own goal in local prefs. It can't be planned yet, so its
-// planned segment stays empty.
-const { goalOz, formatVolumeFromOz } = useWaterPrefs();
+// Water lives in tracking, with its own goal. It can't be planned yet, so its planned segment stays empty.
+const waterPrefs = useWaterPrefs();
+const { displayUnit, formatVolumeFromOz } = waterPrefs;
 const water = useWaterLogs(date);
 const waterOz = computed(() => (water.data.value ?? []).reduce((s, row) => s + row.amount_oz, 0));
-const waterUnit = computed(() => formatVolumeFromOz(goalOz.value).unit);
+const waterFailed = computed(() => water.isError.value || waterPrefs.isError.value);
+const waterError = computed(() => water.error.value ?? waterPrefs.error.value);
+const goalPending = waterPrefs.isPending;
+const showGoalSkeleton = useDelayedFlag(goalPending);
+function refetchWater() {
+    if (water.isError.value) void water.refetch();
+    if (waterPrefs.isError.value) waterPrefs.refetch();
+}
 const waterBar = computed<Bar>(() => {
     const drunk = formatVolumeFromOz(waterOz.value).value;
-    const goal = formatVolumeFromOz(goalOz.value).value;
+    const goal = formatVolumeFromOz(waterPrefs.goalOz.value ?? 0).value;
     const p = projection(drunk, 0, goal);
-    return { ...bar("water", "Water", "water", p, waterUnit.value), value: `${drunk} / ${goal} ${waterUnit.value}`, warn: false };
+    return { ...bar("water", "Water", "water", p, displayUnit.value), value: `${drunk} / ${goal} ${displayUnit.value}`, warn: false };
 });
 const tiles = computed(() => [...macroBars.value, waterBar.value]);
 const { isOwn } = useShareAccess();
@@ -106,13 +113,25 @@ const { isOwn } = useShareAccess();
             </div>
             <div v-for="b in tiles" :key="b.key" class="flex min-w-0 flex-col gap-1.5 p-4">
                 <span class="text-xs text-fg-muted">{{ b.label }}</span>
-                <span v-if="b.key === 'water' && water.isError.value" class="text-sm text-danger">Couldn't load</span>
+                <span v-if="b.key === 'water' && waterFailed" class="flex items-center gap-2 text-sm text-danger">
+                    Couldn't load
+                    <Button variant="ghost" size="sm" aria-label="Retry loading water" @click="refetchWater">Retry</Button>
+                </span>
+                <div v-else-if="b.key === 'water' && goalPending" class="flex h-7 items-center" aria-busy="true">
+                    <Skeleton v-if="showGoalSkeleton" width="5rem" />
+                </div>
                 <span v-else class="truncate text-lg font-semibold text-fg tabular-nums">
                     <CountUp :value="leftOf(b.p).value" /> {{ b.unit }}
                     <span class="text-xs font-medium text-fg-muted">{{ leftOf(b.p).word }}</span>
                 </span>
-                <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" />
-                <span class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">{{ b.value }}</span>
+                <ProjectionBar
+                    v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null"
+                    :projection="b.p"
+                    :colour="b.colour"
+                    :label="b.label"
+                    :value-text="b.value"
+                />
+                <span v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null" class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">{{ b.value }}</span>
                 <WaterQuickLog v-if="b.key === 'water'" compact :date="date" :day-label="dayLabelLong" />
             </div>
         </div>
@@ -142,21 +161,28 @@ const { isOwn } = useShareAccess();
                 <li v-for="b in tiles" :key="b.key" class="flex min-w-0 flex-col gap-1" :class="b.key === 'water' ? 'col-span-2' : ''">
                     <div class="flex items-baseline justify-between gap-2 text-sm">
                         <span class="text-fg">{{ b.label }}</span>
-                        <span v-if="b.key === 'water' && water.isError.value" class="text-xs text-danger">Couldn't load</span>
+                        <span v-if="b.key === 'water' && waterFailed" class="text-xs text-danger">Couldn't load</span>
+                        <Skeleton v-else-if="b.key === 'water' && goalPending" :class="{ invisible: !showGoalSkeleton }" width="5rem" />
                         <span v-else class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">
                             {{ b.value }}
                         </span>
                     </div>
-                    <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" />
+                    <ProjectionBar
+                        v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null"
+                        :projection="b.p"
+                        :colour="b.colour"
+                        :label="b.label"
+                        :value-text="b.value"
+                    />
                 </li>
             </ul>
 
             <ErrorState
-                v-if="water.isError.value"
+                v-if="waterFailed"
                 compact
                 title="Couldn't load water"
-                :error="water.error.value"
-                @retry="water.refetch()"
+                :error="waterError"
+                @retry="refetchWater"
             />
             <WaterQuickLog v-else :date="date" :day-label="dayLabelLong" />
         </div>

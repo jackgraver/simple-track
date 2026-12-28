@@ -83,6 +83,17 @@ test.describe('person switcher', { tag: ['@sharing'] }, () => {
     await expect(page.getByText("Dev's breakfast")).toHaveCount(0);
   });
 
+  test("their water goal shows in the viewer's own unit", async ({ api }) => {
+    await api.saveWaterSettings({ goal_oz: 100, display_unit: 'oz' });
+    await bob.api.saveWaterSettings({ goal_oz: 50, display_unit: 'ml' });
+    await api.setGrant(bob.id, 'diet', 'read');
+    const { page } = bob;
+    await page.goto('/diet');
+    await expect(page.getByText('0 / 1478.7 ml')).toBeVisible();
+    await switchTo(page, 'dev');
+    await expect(page.getByText('0 / 2957.4 ml')).toBeVisible();
+  });
+
   test('every shared page works read only', async ({ api }) => {
     await api.put(`/admin/users/${bob.id}/features/finances`, { value: 'on' });
     const account = await api.createAccount({ name: 'Dev chequing', opening_balance: 1200 });

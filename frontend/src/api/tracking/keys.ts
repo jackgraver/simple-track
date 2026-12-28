@@ -12,10 +12,12 @@ export const trackingKeys = {
     waterLogsAll: ['tracking', 'water', 'logs'] as const,
     water: (date: Ymd) => ['tracking', 'water', 'logs', date] as const,
     waterPresets: ['tracking', 'water', 'presets'] as const,
+    waterSettings: ['tracking', 'water', 'settings'] as const,
     mutations: {
         saveActivityLevel: ['tracking', 'mutation', 'activity-level-save'] as const,
         addWater: ['tracking', 'mutation', 'water-add'] as const,
         deleteWater: ['tracking', 'mutation', 'water-delete'] as const,
+        saveWaterSettings: ['tracking', 'mutation', 'water-settings-save'] as const,
         saveWeight: ['tracking', 'mutation', 'weight-save'] as const,
         deleteWeight: ['tracking', 'mutation', 'weight-delete'] as const,
         saveSteps: ['tracking', 'mutation', 'steps-save'] as const,

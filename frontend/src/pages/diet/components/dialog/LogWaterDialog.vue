@@ -17,7 +17,7 @@ const props = defineProps<{
 }>();
 
 const router = useRouter();
-const { displayUnit, ozFromDisplayAmount } = useWaterPrefs();
+const { displayUnit, ozFromDisplayAmount, isPending: unitPending } = useWaterPrefs();
 const {
     data: presets,
     isPending: presetsPending,
@@ -101,9 +101,10 @@ function manageSizes() {
                     inputmode="decimal"
                     autocomplete="off"
                     placeholder="e.g. 12"
+                    :disabled="unitPending"
                 />
             </Field>
-            <Button type="submit" variant="primary" :loading="savingCustom">
+            <Button type="submit" variant="primary" :loading="savingCustom" :disabled="unitPending">
                 Log custom amount
             </Button>
         </form>

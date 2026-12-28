@@ -6,6 +6,8 @@ import { useDrinkSizePresets } from "~/api/tracking/queries";
 import {
     useCreateDrinkSizePreset,
     useDeleteDrinkSizePreset,
+    useSaveWaterGoal,
+    useSaveWaterUnit,
     useUpdateDrinkSizePreset,
 } from "~/api/tracking/mutations";
 import { dialogManager } from "~/composables/dialog/useDialog";
@@ -31,8 +33,11 @@ import {
     useSavedFlash,
 } from "~/shared/ui";
 
+const waterPrefs = useWaterPrefs();
 const { goalOz, displayUnit, ozFromDisplayAmount, formatVolumeFromOz } =
-    useWaterPrefs();
+    waterPrefs;
+const saveGoal = useSaveWaterGoal();
+const saveUnit = useSaveWaterUnit();
 
 const goalInput = ref("");
 
@@ -58,22 +63,26 @@ const saved = useSavedFlash();
 const GOAL = "goal";
 
 const rows = computed(() => presets.value ?? []);
-const showSkeleton = useDelayedFlag(isPending);
+const sizesPending = computed(
+    () => isPending.value || waterPrefs.isPending.value,
+);
+const showSkeleton = useDelayedFlag(sizesPending);
+const showGoalSkeleton = useDelayedFlag(waterPrefs.isPending);
 const unitOptions = [
     { label: "oz", value: "oz" as const },
     { label: "ml", value: "ml" as const },
 ];
 
 function syncGoalInputFromPrefs() {
-    const f = formatVolumeFromOz(goalOz.value);
-    goalInput.value = String(f.value);
+    if (goalOz.value === null) return;
+    goalInput.value = String(formatVolumeFromOz(goalOz.value).value);
 }
 
-syncGoalInputFromPrefs();
+watch([goalOz, displayUnit], syncGoalInputFromPrefs, { immediate: true });
 
-watch(displayUnit, () => {
-    const f = formatVolumeFromOz(goalOz.value);
-    goalInput.value = String(f.value);
+const unit = computed({
+    get: () => displayUnit.value,
+    set: (value) => saveUnit.mutate(value),
 });
 
 function applyGoalFromInput() {
@@ -84,8 +93,8 @@ function applyGoalFromInput() {
         return;
     }
     const oz = ozFromDisplayAmount(n, displayUnit.value);
-    goalOz.value = oz;
-    syncGoalInputFromPrefs();
+    saveGoal.mutate(oz);
+    goalInput.value = String(formatVolumeFromOz(oz).value);
     saved.flash("Goal saved", GOAL);
 }
 
@@ -180,9 +189,23 @@ function displayAmountLabel(amountOz: number): string {
 
         <Section title="Display & daily goal">
             <Card>
-                <div class="flex flex-col gap-4">
+                <ErrorState
+                    v-if="waterPrefs.isError.value"
+                    :error="waterPrefs.error.value"
+                    title="Couldn't load the goal"
+                    @retry="waterPrefs.refetch()"
+                />
+                <SkeletonList
+                    v-else-if="showGoalSkeleton"
+                    :rows="2"
+                    :leading="false"
+                />
+                <div
+                    v-else-if="!waterPrefs.isPending.value"
+                    class="flex flex-col gap-4"
+                >
                     <Field label="Unit">
-                        <Select v-model="displayUnit" :options="unitOptions" />
+                        <Select v-model="unit" :options="unitOptions" />
                     </Field>
                     <Field
                         label="Daily goal"
@@ -251,11 +274,11 @@ function displayAmountLabel(amountOz: number): string {
                     :leading="false"
                 />
                 <EmptyState
-                    v-else-if="!isPending && !rows.length"
+                    v-else-if="!sizesPending && !rows.length"
                     title="No sizes yet"
                     description="Add one above and it appears in the quick-add buttons."
                 />
-                <List v-else-if="rows.length">
+                <List v-else-if="!sizesPending && rows.length">
                     <Reveal v-for="p in rows" :key="p.ID" swap>
                         <li
                             v-if="editingId === p.ID"

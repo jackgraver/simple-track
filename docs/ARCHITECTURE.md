@@ -284,7 +284,7 @@ Three kinds of table:
 
 | Kind | Tables | Rule |
 |---|---|---|
-| **Owned** | days, plans, meals, planned_meals, saved_meals, body_weight_logs, step_logs, water_logs, drink_size_presets, grocery_items, investment_accounts, workout_logs, workout_programs, workout_plans, user_profiles (1:1), plus new per-user tables (user_media, exercise settings, personal account-type room) | `user_id bigint NOT NULL REFERENCES users`, visible/writable only by that user |
+| **Owned** | days, plans, meals, planned_meals, saved_meals, body_weight_logs, step_logs, water_logs, drink_size_presets, grocery_items, investment_accounts, workout_logs, workout_programs, workout_plans, user_profiles (1:1), water_settings (1:1), plus new per-user tables (user_media, exercise settings, personal account-type room) | `user_id bigint NOT NULL REFERENCES users`, visible/writable only by that user |
 | **Owned children** | day_logs, meal_items, saved_meal_items, logged_exercises, logged_sets, cardios, account_balances, investment_deposits, workout_plan_days, workout_plan_exercises | Also carry `user_id`, enforced equal to the parent's with a composite FK `(parent_id, user_id) -> parent(id, user_id)` (parent gets a `UNIQUE (id, user_id)`). Each query filters its own table without joining to the parent. |
 | **Shared catalog** | foods, composite_foods, composite_food_items, exercises, investment_account_types (rules part), investment_contribution_rules, media_items (catalog part) | Everyone reads. Anyone signed in can add (`created_by` = them). Creator or admin can edit. **Only admin deletes.** |
 
