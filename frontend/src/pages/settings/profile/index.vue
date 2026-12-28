@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { getApiErrorMessage } from '~/api/httpError';
 import { computed, ref, watch } from 'vue';
-import { Button, Card, ErrorState, Page, Skeleton, useDelayedFlag } from '~/shared/ui';
+import { Button, Card, ErrorState, Page, Skeleton, useDelayedFlag, useSavedFlash } from '~/shared/ui';
 import { useProfile } from '~/api/tracking/queries';
 import { useSaveProfile } from '~/api/tracking/mutations';
 import { toast } from '~/composables/toast/useToast';
@@ -10,6 +10,7 @@ import BodyProfileForm from './BodyProfileForm.vue';
 const { data: profileRow, isPending, isError, error, refetch } = useProfile();
 const showSkeleton = useDelayedFlag(isPending);
 const saveMutation = useSaveProfile();
+const saved = useSavedFlash();
 const heightIn = ref(70);
 const age = ref(30);
 const sex = ref<'male' | 'female'>('male');
@@ -35,7 +36,7 @@ async function save() {
             // Keep the level chosen on /diet/targets; this form doesn't edit it.
             activity_level: profileRow.value?.activity_level,
         });
-        toast.push('Profile saved', 'success');
+        saved.flash('Profile saved');
     } catch (err: unknown) {
         toast.push(getApiErrorMessage(err, 'Could not save profile'), 'error');
     }
@@ -67,8 +68,8 @@ async function save() {
                         @update:sex="sex = $event"
                     />
                 </Card>
-                <Button type="submit" variant="primary" size="lg" block :loading="saving" :disabled="!profileValid">
-                    Save profile
+                <Button type="submit" variant="primary" size="lg" block :loading="saving" :done="saved.isSaved()" :disabled="!profileValid">
+                    {{ saved.isSaved() ? 'Profile saved' : 'Save profile' }}
                 </Button>
             </form>
         </section>
