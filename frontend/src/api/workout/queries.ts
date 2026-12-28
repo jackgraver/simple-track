@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from "@tanstack/vue-query";
+import { queryOptions, skipToken, useQuery } from "@tanstack/vue-query";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import * as endpoints from "~/api/workout/endpoints";
 import type {
@@ -7,9 +7,10 @@ import type {
     WorkoutLogsPreviousResponse,
     WorkoutTimingOpts,
 } from "~/api/workout/types";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { workoutKeys } from "~/api/workout/keys";
 import { SEARCH_LIMIT, useServerSearch, useServerSearchPages } from "~/composables/useServerSearch";
+import type { Ymd } from "~/utils/day";
 
 const STALE_HOT = 1000 * 60 * 2;
 
@@ -20,7 +21,7 @@ export const ROLLING_YEAR_ACTIVITY: WorkoutActivityOpts = { mode: "rolling", wee
 
 /** Single source for hooks, prefetch and `ensureQueryData`. Keys are absolute dates. */
 export const workoutQueries = {
-    day: (date: string) =>
+    day: (date: Ymd) =>
         queryOptions({
             queryKey: workoutKeys.days.day(date),
             queryFn: () => endpoints.getWorkoutDay(date),
@@ -38,10 +39,10 @@ export const workoutQueries = {
             queryFn: () => endpoints.getWorkoutTiming(o),
             staleTime: STALE_COLD,
         }),
-    schedule: (from: string, to: string) =>
+    schedule: (from: Ymd | null, to: Ymd | null) =>
         queryOptions({
             queryKey: workoutKeys.schedule(from, to),
-            queryFn: () => endpoints.getSchedule(from, to),
+            queryFn: from && to ? () => endpoints.getSchedule(from, to) : skipToken,
             staleTime: STALE_COLD,
         }),
     programs: () =>
@@ -96,12 +97,12 @@ export function useExerciseProgression(id: MaybeRefOrGetter<number>) {
     });
 }
 
-/** The active program's routines due on each day from..to (YYYY-MM-DD, at most 62 days). */
-export function useWorkoutSchedule(range: MaybeRefOrGetter<{ from: string; to: string } | null>) {
+/** The active program's routines due on each day from..to (at most 62 days). */
+export function useWorkoutSchedule(range: MaybeRefOrGetter<{ from: Ymd; to: Ymd } | null>) {
     return useQuery(
         computed(() => {
             const r = toValue(range);
-            return { ...workoutQueries.schedule(r?.from ?? "", r?.to ?? ""), enabled: r !== null };
+            return workoutQueries.schedule(r?.from ?? null, r?.to ?? null);
         }),
     );
 }

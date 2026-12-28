@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { computed } from "vue";
-import { refreshToday } from "~/utils/today";
-import { dateToOffset, offsetToDate } from "./dates";
+import { dateToOffset, offsetToDate, refreshToday } from "./today";
 
 describe("workout day dates", () => {
     const now = new Date(2026, 10, 19, 23, 59);

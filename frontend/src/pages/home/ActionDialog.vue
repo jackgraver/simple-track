@@ -3,14 +3,14 @@ import { computed, ref } from "vue";
 import { getApiErrorMessage } from "~/api/httpError";
 import { useApplyProgressAction } from "~/api/progress/mutations";
 import type { SignalAction, WeekSummary } from "~/api/progress/types";
-import { toast } from "~/composables/toast/useToast";
-import { Button, Field, Textarea } from "~/shared/ui";
+import { announce, Button, Field, Textarea } from "~/shared/ui";
 import { actionPreview } from "./domain/home";
+import type { Ymd } from "~/utils/day";
 
 const props = defineProps<{
     action: SignalAction;
     summary: Pick<WeekSummary, "steps_target" | "cardio_target" | "diet">;
-    weekStart: string;
+    weekStart: Ymd;
     onResolve?: (v?: unknown) => void;
     onCancel?: () => void;
 }>();
@@ -24,7 +24,7 @@ async function confirm() {
     error.value = "";
     try {
         const res = await apply.mutateAsync({ kind: props.action.kind, params: props.action.params, reason: reason.value.trim(), week_start: props.weekStart });
-        toast.push(res.change.text, "success");
+        announce(res.change.text);
         props.onResolve?.(true);
     } catch (e) {
         error.value = getApiErrorMessage(e, "Couldn't apply that change");

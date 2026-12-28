@@ -43,7 +43,7 @@ const rows = computed(() => libraryRows(all.value, query.value, sort.value));
 const openId = ref<number | null>(null);
 const panelId = useId();
 
-const { busy, duplicate, remove } = useSavedMealActions();
+const { busy, isSaved, duplicate, remove } = useSavedMealActions();
 const menuItems: MenuItem[] = [
     { key: "edit", label: "Edit", icon: SquarePen },
     { key: "duplicate", label: "Duplicate", icon: Copy },
@@ -101,6 +101,7 @@ const createOpen = ref(false);
                     <template v-for="r in rows" :key="r.sm.ID">
                         <ListRow
                             :pending="busy.has(r.sm.ID)"
+                            :saved="isSaved(r.sm.ID)"
                             :aria-expanded="openId === r.sm.ID"
                             :aria-controls="openId === r.sm.ID ? panelId : undefined"
                             @click="openId = openId === r.sm.ID ? null : r.sm.ID"

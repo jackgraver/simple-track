@@ -9,6 +9,7 @@ import type { ChecklistRow as Row } from "../domain/dietToday";
 import { kcalAfter, toEat } from "../domain/dietToday";
 import ChecklistRow from "./ChecklistRow.vue";
 import MealDetailPanel from "./MealDetailPanel.vue";
+import type { Ymd } from "~/utils/day";
 
 const access = useShareAccess();
 const canPlan = computed(() => access.can("diet.plans"));
@@ -16,7 +17,7 @@ const canPlan = computed(() => access.can("diet.plans"));
 const props = defineProps<{
     dateOffset: number;
     /** The day shown, `YYYY-MM-DD`. */
-    date: string;
+    date: Ymd;
     dayId: number;
     rows: Row[];
     nextKey: string | null;

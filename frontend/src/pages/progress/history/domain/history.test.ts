@@ -5,7 +5,6 @@ import {
     historyStart,
     monthLabel,
     pastWeekStarts,
-    shortDay,
     sourceLabel,
     weekLink,
     weekRowDiet,
@@ -16,8 +15,9 @@ import {
     weekRowStatus,
     weekRowWeight,
 } from './history';
+import type { Ymd } from '~/utils/day';
 
-const change = (date: string, text = 't'): ProgressChange => ({ date, kind: 'k', text, reason: '', source: 'action' });
+const change = (date: Ymd, text = 't'): ProgressChange => ({ date, kind: 'k', text, reason: '', source: 'action' });
 
 const week = (over: { phase?: boolean; trend?: number | null; rate?: number | null; target?: number | null; rating?: number | null; signals?: number; status?: ProgressWeek['status'] } = {}): ProgressWeek =>
     ({
@@ -56,7 +56,6 @@ describe('change log', () => {
     it('is empty for no changes', () => expect(groupChangesByMonth([])).toEqual([]));
     it('formats months, days and sources', () => {
         expect(monthLabel('2026-01-09')).toBe('January 2026');
-        expect(shortDay('2026-12-04')).toBe('Dec 4');
         expect(sourceLabel('habits')).toBe('Habits');
     });
 });

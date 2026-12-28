@@ -7,6 +7,7 @@ import {
     deleteDrinkSizePreset,
     deleteGroceryItem,
     deleteWater,
+    deleteWeight,
     importWeightCsv,
     moveGroceryItemToBottom,
     parseGroceryList,
@@ -27,6 +28,7 @@ import {
     optimisticGroceryItem,
     revertMoveToBottom,
 } from "~/api/tracking/cache/grocery";
+import { progressKeys } from "~/api/progress/keys";
 import { CALLER_TOASTS } from "~/api/queryClient";
 import {
     type AddWaterVars,
@@ -40,6 +42,7 @@ import {
 } from "~/api/tracking/cache/logs";
 import type { BodyWeightLog, GroceryItem, StepLog, WaterLog } from "~/api/tracking/types";
 import { trackingKeys } from "~/api/tracking/keys";
+import type { Ymd } from "~/utils/day";
 
 export function useSaveProfile() {
     const queryClient = useQueryClient();
@@ -53,7 +56,7 @@ export function useSaveProfile() {
 }
 
 export function useSaveWeight() {
-    return useOptimisticMutation<{ date: string; weightLbs: number }, BodyWeightLog>({
+    return useOptimisticMutation<{ date: Ymd; weightLbs: number }, BodyWeightLog>({
         mutationKey: trackingKeys.mutations.saveWeight,
         mutationFn: ({ date, weightLbs }) => saveWeight(date, weightLbs),
         // Upsert by date: same-day saves must reach the server in order.
@@ -69,8 +72,32 @@ export function useSaveWeight() {
             if (siblingsPending(trackingKeys.weight) > 0) return;
             qc.setQueryData<BodyWeightLog[]>(trackingKeys.weight, (cur) => cur && reconcileByDay(cur, saved));
         },
-        invalidate: () => [trackingKeys.weight],
+        invalidate: () => [trackingKeys.weight, progressKeys.weeks],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't save weight"),
+    });
+}
+
+export function useDeleteWeight() {
+    return useOptimisticMutation<Pick<BodyWeightLog, "date">, void>({
+        mutationKey: trackingKeys.mutations.deleteWeight,
+        mutationFn: async ({ date }) => {
+            try {
+                await deleteWeight(date);
+            } catch (err) {
+                if (httpStatus(err) !== 404) throw err;
+            }
+        },
+        // Same scope as the day's saves, so deleting a log still being saved waits for it.
+        scope: (v) => ({ id: `weight:${v.date}` }),
+        optimistic: () => [
+            {
+                queryKey: trackingKeys.weight,
+                apply: (old: BodyWeightLog[], vars) => old.filter((r) => r.date !== vars.date),
+                revert: (cur: BodyWeightLog[], vars, snap: BodyWeightLog[]) => revertUpsertByDay(cur, vars.date, snap),
+            },
+        ],
+        invalidate: () => [trackingKeys.weight, progressKeys.weeks],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't delete weight"),
     });
 }
 
@@ -86,7 +113,7 @@ export function useImportWeightCsv() {
 }
 
 export function useSaveSteps() {
-    return useOptimisticMutation<{ date: string; steps: number }, StepLog>({
+    return useOptimisticMutation<{ date: Ymd; steps: number }, StepLog>({
         mutationKey: trackingKeys.mutations.saveSteps,
         mutationFn: ({ date, steps }) => saveSteps(date, steps),
         scope: (v) => ({ id: `steps:${v.date}` }),

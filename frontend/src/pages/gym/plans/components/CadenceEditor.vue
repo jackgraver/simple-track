@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { useWorkoutSchedule } from "~/api/workout/queries";
 import type { PlanSchedule, WorkoutPlan } from "~/api/workout/types";
-import { Field, Input, NumberField, Select } from "~/shared/ui";
+import { Field, Input, NumberField, Reveal, Select } from "~/shared/ui";
+import { formatYmd, toYmd } from "~/utils/day";
 import { type CadenceChoice, CADENCE_OPTIONS, MAX_EVERY, ORDINALS, cadenceChoice, nextDue, scheduleForChoice, scheduleOf } from "../domain/cadence";
 
 const props = defineProps<{ plan: WorkoutPlan; active: boolean }>();
@@ -41,7 +42,7 @@ const ordinalModel = computed({
 });
 
 const every = ref<number | null>(draft.value.every);
-const anchor = ref(draft.value.anchor ?? "");
+const anchor = ref<string>(draft.value.anchor ?? "");
 watch(draft, (d) => {
     every.value = d.every;
     anchor.value = d.anchor ?? "";
@@ -55,7 +56,7 @@ const saveNumbers = () => {
     clearTimeout(pending);
     if (choice.value === "weekly" || choice.value === "monthly") return;
     const n = Math.min(maxEvery.value, Math.max(minEvery.value, Math.round(every.value ?? minEvery.value)));
-    commit({ ...draft.value, every: n, anchor: anchor.value || today.value });
+    commit({ ...draft.value, every: n, anchor: toYmd(anchor.value) ?? today.value });
 };
 // The steppers don't take focus, so a focusout alone would miss their changes: save after a pause too.
 watch([every, anchor], () => {
@@ -73,14 +74,13 @@ const onFocusOut = (e: FocusEvent) => {
 // Loaded even for weekly routines, so the line is there as soon as the routine isn't weekly.
 const range = computed(() => (props.active ? { from: today.value, to: offsetToDate(-61) } : null));
 const schedule = useWorkoutSchedule(range);
-const NEXT = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
+const NEXT = { weekday: "short", day: "numeric", month: "short" } as const;
 const nextText = computed(() => {
     if (choice.value === "weekly" || !range.value || !schedule.data.value) return "";
     const key = nextDue(schedule.data.value.days, props.plan.ID, today.value);
     if (!key) return "Not due in the next two months";
     if (key === today.value) return "Next: today";
-    const [y, m, d] = key.split("-").map(Number);
-    return `Next: ${NEXT.format(new Date(y, m - 1, d))}`;
+    return `Next: ${formatYmd(key, NEXT)}`;
 });
 </script>
 
@@ -89,24 +89,27 @@ const nextText = computed(() => {
         <Field label="Repeats">
             <Select v-model="choiceModel" :options="CADENCE_OPTIONS" />
         </Field>
-        <Field v-if="choice === 'monthly'" label="Which one in the month" hint="Counts the routine's days below, from the 1st.">
-            <Select v-model="ordinalModel" :options="ordinalOptions" />
-        </Field>
-        <form
-            v-else-if="choice !== 'weekly'"
-            ref="box"
-            class="flex flex-col gap-3 lg:flex-row"
-            @submit.prevent
-            @keydown.enter="onEnter"
-            @focusout="onFocusOut"
-        >
-            <Field :label="choice === 'weeks' ? 'Every how many weeks' : 'Every how many days'" class="lg:w-60">
-                <NumberField v-model="every" :min="minEvery" :max="maxEvery" :decimals="0" :unit="choice === 'weeks' ? 'weeks' : 'days'" />
+        <Reveal swap>
+            <Field v-if="choice === 'monthly'" key="monthly" label="Which one in the month" hint="Counts the routine's days below, from the 1st.">
+                <Select v-model="ordinalModel" :options="ordinalOptions" />
             </Field>
-            <Field :label="choice === 'weeks' ? 'Starting the week of' : 'Starting on'" class="min-w-0 flex-1">
-                <Input v-model="anchor" type="date" required />
-            </Field>
-        </form>
+            <form
+                v-else-if="choice !== 'weekly'"
+                key="every"
+                ref="box"
+                class="flex flex-col gap-3 lg:flex-row"
+                @submit.prevent
+                @keydown.enter="onEnter"
+                @focusout="onFocusOut"
+            >
+                <Field :label="choice === 'weeks' ? 'Every how many weeks' : 'Every how many days'" class="lg:w-60">
+                    <NumberField v-model="every" :min="minEvery" :max="maxEvery" :decimals="0" :unit="choice === 'weeks' ? 'weeks' : 'days'" />
+                </Field>
+                <Field :label="choice === 'weeks' ? 'Starting the week of' : 'Starting on'" class="min-w-0 flex-1">
+                    <Input v-model="anchor" type="date" required />
+                </Field>
+            </form>
+        </Reveal>
         <p v-if="nextText" class="m-0 text-xs text-fg-subtle" aria-live="polite">{{ nextText }}</p>
     </div>
 </template>

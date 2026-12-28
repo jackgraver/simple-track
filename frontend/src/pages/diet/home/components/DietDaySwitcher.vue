@@ -5,6 +5,7 @@ import { useDayOffset } from "~/composables/useDayOffset";
 import { weekLandingOffset, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { IconButton, WeekCarousel } from "~/shared/ui";
 import { dietWeek, type DietWeekDay } from "../domain/dietDay";
+import { formatYmd, parseYmd } from "~/utils/day";
 
 const offset = useDayOffset();
 
@@ -19,7 +20,7 @@ const goToWeek = (step: 1 | -1) => {
 };
 
 const to = (d: DietWeekDay) => ({ name: "diet", query: withDietDayOffsetQuery(d.offset, {}) });
-const fullDate = (d: DietWeekDay) => d.date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+const fullDate = (d: DietWeekDay) => formatYmd(d.key, { weekday: "long", month: "long", day: "numeric" });
 </script>
 
 <template>
@@ -43,9 +44,9 @@ const fullDate = (d: DietWeekDay) => d.date.toLocaleDateString(undefined, { week
                     :class="d.isFuture && !d.isSelected ? 'text-fg-subtle' : 'text-fg'"
                 >
                     <span class="text-2xs font-medium tracking-wide uppercase" :class="d.isToday ? 'text-accent' : 'text-fg-muted'">
-                        {{ d.date.toLocaleDateString(undefined, { weekday: "short" }) }}
+                        {{ formatYmd(d.key, { weekday: "short" }) }}
                     </span>
-                    <span class="text-base font-semibold tabular-nums">{{ d.date.getDate() }}</span>
+                    <span class="text-base font-semibold tabular-nums">{{ parseYmd(d.key).getDate() }}</span>
                 </router-link>
             </template>
         </WeekCarousel>

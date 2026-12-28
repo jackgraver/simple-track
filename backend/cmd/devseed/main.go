@@ -5,11 +5,14 @@
 // seeded and nothing is touched, so it is safe to run on every `dev start`.
 // Refuses to run when APP_ENV is production.
 //
-// Usage: go run ./cmd/devseed   (from backend/)
+// With -large it adds two years of history on top (large.go), for performance work.
+//
+// Usage: go run ./cmd/devseed [-large]   (from backend/)
 package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"time"
@@ -41,22 +44,32 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	large := flag.Bool("large", false, "add two years of history (skips if already present)")
+	flag.Parse()
+	if err := run(*large); err != nil {
 		fmt.Fprintf(os.Stderr, "devseed: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(large bool) error {
 	if err := env.Load(); err != nil {
 		return err
 	}
 	if env.IsProduction() {
 		return errors.New("refusing to run with APP_ENV=production")
 	}
+	if large {
+		if err := requireLocalDatabase(); err != nil {
+			return err
+		}
+	}
 	db, err := database.ConnectOwner()
 	if err != nil {
 		return err
+	}
+	if large {
+		return runLarge(db)
 	}
 
 	var n int64
@@ -80,7 +93,7 @@ func run() error {
 	return nil
 }
 
-func today() time.Time { return userday.ServerMidnight(0) }
+func today() time.Time { return userday.ServerToday().Midnight() }
 
 // devOwner is the ID of the dev login (DEV_AUTH_USER, default "dev"), which owns every seeded
 // owned row. devseed runs on the owner role with no request identity, so it sets user_id itself
@@ -408,7 +421,7 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 		{1, 0, 12, 7},
 	}
 
-	from := clock.DayOf(today()).AddDays(-30)
+	from := userday.ServerToday().AddDays(-30)
 	plan := dietm.Plan{Owner: own, Name: "Maintenance", Calories: 2500, Protein: 180, Fiber: 35, Carbs: 280, Fat: 70, EffectiveFrom: &from}
 	if err := tx.Create(&plan).Error; err != nil {
 		return err
@@ -418,7 +431,7 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 	// planned from saved meals and logged; today logs lunch and plans dinner, tomorrow plans
 	// dinner, and the days after are planned from saved meals.
 	for i := -14; i <= 4; i++ {
-		day := dietm.DietDay{Owner: own, Date: clock.DayOf(today()).AddDays(i), PlanID: plan.ID}
+		day := dietm.DietDay{Owner: own, Date: userday.ServerToday().AddDays(i), PlanID: plan.ID}
 		if err := tx.Create(&day).Error; err != nil {
 			return err
 		}
@@ -472,7 +485,7 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 	}
 	for i := 2; i >= 0; i-- {
 		for j, p := range presets {
-			l := water.WaterLog{Owner: own, Date: clock.DayOf(today()).AddDays(-i), AmountOz: p.AmountOz, PresetID: &presets[j].ID}
+			l := water.WaterLog{Owner: own, Date: userday.ServerToday().AddDays(-i), AmountOz: p.AmountOz, PresetID: &presets[j].ID}
 			if err := tx.Omit(clause.Associations).Create(&l).Error; err != nil {
 				return err
 			}
@@ -491,7 +504,7 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 		}
 	}
 	for i := 30; i >= 0; i-- {
-		d := clock.DayOf(today()).AddDays(-i)
+		d := userday.ServerToday().AddDays(-i)
 		if err := tx.Create(&weight.BodyWeightLog{Owner: database.Owner{UserID: owner}, Date: d, WeightLbs: 182 - float64(30-i)*0.1 + float64(i%3)*0.4}).Error; err != nil {
 			return err
 		}
@@ -508,7 +521,7 @@ func seedProgress(tx *gorm.DB, owner uint) error {
 	if err := tx.Create(&settings).Error; err != nil {
 		return err
 	}
-	day := clock.DayOf(today())
+	day := userday.ServerToday()
 	target := 175.0
 	phase := progressm.Phase{Owner: own, Kind: "cut", StartedOn: day.AddDays(-42), TargetRateLbs: -0.75, TargetWeightLbs: &target}
 	if err := tx.Create(&phase).Error; err != nil {

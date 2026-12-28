@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Check } from "lucide-vue-next";
 import { computed, ref } from "vue";
-import { Button, Card } from "~/shared/ui";
+import { Button, Card, Reveal } from "~/shared/ui";
 import GoalsSection from "./GoalsSection.vue";
 import PhaseSection from "./PhaseSection.vue";
 import WeekSettingsSection from "./WeekSettingsSection.vue";
@@ -47,9 +47,11 @@ function next() {
             </ol>
         </Card>
 
-        <PhaseSection v-if="step === 0" @started="next" />
-        <GoalsSection v-else-if="step === 1" />
-        <WeekSettingsSection v-else @saved="emit('done')" />
+        <Reveal swap>
+            <PhaseSection v-if="step === 0" key="phase" @started="next" />
+            <GoalsSection v-else-if="step === 1" key="goals" />
+            <WeekSettingsSection v-else key="week" @saved="emit('done')" />
+        </Reveal>
 
         <div class="flex items-center justify-between gap-3">
             <Button v-if="step > 0" variant="ghost" @click="step -= 1">Back</Button>

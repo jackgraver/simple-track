@@ -8,7 +8,7 @@ import (
 	"be-simpletracker/internal/core/workout/testutil"
 )
 
-func TestDayEndpoints_dateWinsOverOffset(t *testing.T) {
+func TestDayEndpoints_requireADate(t *testing.T) {
 	h, api := workoutAPI(t)
 	bench := createExercise(t, api, h.Alice, "Bench", nil)
 	const date = "2026-03-08"
@@ -28,16 +28,33 @@ func TestDayEndpoints_dateWinsOverOffset(t *testing.T) {
 		for query, want := range map[string]string{
 			"date=" + date:               date,
 			"offset=3&date=" + date:      date,
-			"offset=3":                   testutil.Day(3).String(),
-			"":                           testutil.Day(0).String(),
 			"date=" + today() + "&foo=1": today(),
 		} {
 			if got := dayOf(path, query); got != want {
 				t.Errorf("%s?%s: day %q, want %q", path, query, got, want)
 			}
 		}
-		api.Do(h.Alice, http.MethodGet, path+"?date=yesterday", nil).Status(t, http.StatusBadRequest)
 	}
+	badDay := func(method, path string, body any) {
+		t.Helper()
+		for query, want := range map[string]string{
+			"":               "date is required (YYYY-MM-DD)",
+			"?offset=0":      "date is required (YYYY-MM-DD)",
+			"?date=tomorrow": "date must be YYYY-MM-DD",
+		} {
+			var out struct{ Error string }
+			api.Do(h.Alice, method, path+query, body).Status(t, http.StatusBadRequest).JSON(t, &out)
+			if out.Error != want {
+				t.Errorf("%s %s%s: error %q, want %q", method, path, query, out.Error, want)
+			}
+		}
+	}
+	badDay(http.MethodGet, "/workout/logs/today", nil)
+	badDay(http.MethodGet, "/workout/logs/previous", nil)
+	badDay(http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_ids": []uint{}})
+	badDay(http.MethodPost, "/workout/logs/blocks", map[string]any{"type": "cardio"})
+	badDay(http.MethodPost, "/workout/exercises/add", map[string]any{"exercise_id": bench.ID})
+	badDay(http.MethodDelete, "/workout/exercises/remove", map[string]any{"exercise_id": bench.ID})
 
 	onDate := "?offset=0&date=" + date
 	exercise := map[string]any{"exercise_id": bench.ID}
@@ -57,7 +74,7 @@ func TestDayEndpoints_dateWinsOverOffset(t *testing.T) {
 	if n := count(logged); n != 1 {
 		t.Fatalf("%d exercises logged on %s, want 1", n, date)
 	}
-	api.Do(h.Alice, http.MethodDelete, "/workout/exercises/remove?offset=0", exercise).Status(t, http.StatusNotFound)
+	api.Do(h.Alice, http.MethodDelete, "/workout/exercises/remove?date="+today(), exercise).Status(t, http.StatusNotFound)
 	api.Do(h.Alice, http.MethodDelete, "/workout/exercises/remove"+onDate, exercise).Status(t, http.StatusOK)
 	if n := count(logged); n != 0 {
 		t.Fatalf("%d exercises left on %s, want 0", n, date)

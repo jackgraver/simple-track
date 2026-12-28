@@ -1,24 +1,15 @@
 import type { ChartData, ChartOptions } from "chart.js";
 import { chartTheme, type ChartTheme } from "~/shared/chart/theme";
-import { parseYmd } from "~/utils/day";
-import { localYmd } from "~/utils/today";
+import { addDays, formatYmd, type Ymd } from "~/utils/day";
 
-function formatShortLabel(ymd: string): string {
-    return parseYmd(ymd).toLocaleString("en-US", { month: "short", day: "numeric" });
-}
-
-function ymdAddDays(ymd: string, deltaDays: number): string {
-    const d = parseYmd(ymd);
-    d.setDate(d.getDate() + deltaDays);
-    return localYmd(d);
-}
+const formatShortLabel = (day: Ymd) => formatYmd(day, { month: "short", day: "numeric" }, "en-US");
 
 /** One point per calendar day through `selectedYmd` (inclusive); latest row wins if duplicates. */
 export function seriesThroughSelectedDay(
-    rows: { date: string; value: number }[],
-    selectedYmd: string,
+    rows: readonly { date: Ymd; value: number }[],
+    selectedYmd: Ymd,
 ): { labels: string[]; values: number[] } {
-    const byDay = new Map<string, number>();
+    const byDay = new Map<Ymd, number>();
     for (const r of rows) {
         if (r.date <= selectedYmd) byDay.set(r.date, r.value);
     }
@@ -31,17 +22,17 @@ export function seriesThroughSelectedDay(
 
 /** Fixed window of `dayCount` calendar days ending on `selectedYmd`; missing days are 0. */
 export function seriesLastDaysThroughSelectedDay(
-    rows: { date: string; value: number }[],
-    selectedYmd: string,
+    rows: readonly { date: Ymd; value: number }[],
+    selectedYmd: Ymd,
     dayCount = 14,
 ): { labels: string[]; values: number[] } {
-    const byDay = new Map<string, number>();
+    const byDay = new Map<Ymd, number>();
     for (const r of rows) {
         byDay.set(r.date, r.value);
     }
-    const keys: string[] = [];
+    const keys: Ymd[] = [];
     for (let i = dayCount - 1; i >= 0; i--) {
-        keys.push(ymdAddDays(selectedYmd, -i));
+        keys.push(addDays(selectedYmd, -i));
     }
     return {
         labels: keys.map(formatShortLabel),

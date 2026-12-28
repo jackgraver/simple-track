@@ -1,4 +1,4 @@
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 import { BREAKFAST, BOWL, dayPicker, eatenButton, logButton, loggedRow, mealsHeading, planMeal } from './home-helpers';
 
 // /diet day view: day navigation, the week strip (desktop), water, empty states and load errors.
@@ -52,9 +52,9 @@ test.describe('diet home: day navigation', { tag: ['@diet'] }, () => {
 test.describe('diet home: week strip', { tag: ['@diet'] }, () => {
   test.skip(({ isMobile }) => isMobile, 'the week strip is desktop only; phones get the day switcher');
   test('tiles show their kcal, the summary counts logged days, and paging works', async ({ page, api }) => {
-    await api.quickLog({ name: 'Today meal', calories: 500, offset: 0 });
-    await api.quickLog({ name: 'Yesterday meal', calories: 700, offset: 1 });
-    await api.quickLog({ name: 'Last week meal', calories: 400, offset: 8 }); // Thu Jan 7
+    await api.quickLog({ name: 'Today meal', calories: 500, daysAgo: 0 });
+    await api.quickLog({ name: 'Yesterday meal', calories: 700, daysAgo: 1 });
+    await api.quickLog({ name: 'Last week meal', calories: 400, daysAgo: 8 }); // Thu Jan 7
     await page.goto('/diet');
 
     await expect(page.getByRole('heading', { name: 'This week' })).toBeVisible();
@@ -97,6 +97,7 @@ test.describe('diet home: water', { tag: ['@diet'] }, () => {
     await page.goto('/diet');
     const saved = waitForApi(page, 'POST /tracking/water');
     await page.getByRole('button', { name: 'Log Glass, 8 oz of water' }).click();
+    await expectAnnounced(page, 'Logged 8 oz of water');
     await saved;
 
     await page.reload();

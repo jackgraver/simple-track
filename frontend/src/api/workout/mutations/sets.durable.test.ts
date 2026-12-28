@@ -22,7 +22,7 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
 import { useDeleteSet, useLogSet, useUpdateSet } from "./sets";
 
 const ME = 1;
-const ref = (client_id: string) => ({ client_id, date: "2026-11-22", exercise_id: 7 });
+const ref = (client_id: string) => ({ client_id, date: "2026-11-22" as const, exercise_id: 7 });
 const vars = (client_id: string): LogSetVars => ({
     ...ref(client_id),
     weight: 100,

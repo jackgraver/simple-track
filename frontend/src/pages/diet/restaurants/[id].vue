@@ -7,6 +7,7 @@ import { coverUrl } from "~/api/restaurants/cover";
 import { useRestaurant } from "~/api/restaurants/queries";
 import type { Dish } from "~/api/restaurants/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
+import { toast } from "~/composables/toast/useToast";
 import { ArrowLeft, Bookmark, Check, Ellipsis, Pencil, Trash2 } from "lucide-vue-next";
 import {
     Button,
@@ -145,8 +146,16 @@ async function saveDish(d: Dish) {
 
 async function removeDish(d: Dish) {
     try {
-        await deleteDish.mutateAsync({ restaurantId: id.value, dishId: d.ID });
+        const restaurantId = id.value;
+        await deleteDish.mutateAsync({ restaurantId, dishId: d.ID });
         editingDish.value = null;
+        // Adding a dish marks the place tried, so on a want-to-try place Undo would change more than the dish.
+        if (restaurant.value?.status !== "tried") return;
+        const { name, rating, price, notes } = d;
+        toast.push({
+            message: `Deleted ${name}`,
+            action: { label: "Undo", onClick: () => addDish.mutate({ restaurantId, payload: { name, rating, price, notes } }) },
+        });
     } catch {
         // Toasted by the mutation.
     }
@@ -214,8 +223,8 @@ async function removeDish(d: Dish) {
                         description="Add what you had and rate it. The restaurant's rating comes from these."
                     />
                     <List v-else-if="restaurant.dishes.length">
-                        <template v-for="d in restaurant.dishes" :key="d.ID">
-                            <li v-if="editingDish === d.ID" class="flex flex-col gap-3 px-3 py-3 lg:px-4">
+                        <Reveal v-for="d in restaurant.dishes" :key="d.ID" swap>
+                            <li v-if="editingDish === d.ID" key="form" class="flex flex-col gap-3 px-3 py-3 lg:px-4">
                                 <Field label="Dish"><Input v-model="dishForm.name" autocomplete="off" /></Field>
                                 <Field label="Rating"><StarRating v-model="dishForm.rating" size="md" :label="`${dishForm.name || 'Dish'} rating`" /></Field>
                                 <Field label="Price" :error="dishPrice === undefined ? 'Enter an amount like 14.50' : undefined">
@@ -233,7 +242,7 @@ async function removeDish(d: Dish) {
                                     </div>
                                 </div>
                             </li>
-                            <ListRow v-else @click="openDish(d)">
+                            <ListRow v-else key="row" @click="openDish(d)">
                                 {{ d.name }}
                                 <template v-if="d.notes" #subtitle>{{ d.notes }}</template>
                                 <template #trailing>
@@ -242,7 +251,7 @@ async function removeDish(d: Dish) {
                                     <span v-else class="text-xs text-fg-muted">Not rated</span>
                                 </template>
                             </ListRow>
-                        </template>
+                        </Reveal>
                     </List>
                 </Card>
             </Section>

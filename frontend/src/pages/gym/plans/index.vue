@@ -3,9 +3,10 @@ import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
 import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { CalendarDays, ChevronRight, Ellipsis, GripVertical, Pencil, Plus } from "lucide-vue-next";
+import { CalendarDays, ChevronRight, Ellipsis, GripVertical, Pencil, Plus, Trash2 } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
 import type { WorkoutPlan } from "~/api/workout/types";
+import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
     Badge,
@@ -25,13 +26,14 @@ import {
     useDelayedFlag,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { useWorkoutPrograms, useWorkoutSchedule } from "~/api/workout/queries";
 import {
     useActivateWorkoutProgram,
     useAssignPlanDay,
     useCreateWorkoutPlan,
     useCreateWorkoutProgram,
+    useDeleteWorkoutProgram,
     useRenameWorkoutProgram,
     useUnassignPlanDay,
 } from "~/api/workout/mutations/routines";
@@ -48,7 +50,8 @@ import {
 } from "./domain/week";
 import { cadenceLabel, isWeekdayRoutine, nextDue, routineFacts } from "./domain/cadence";
 import { parseId } from "./domain/routine";
-import { todayDate } from "~/utils/today";
+import { plural } from "~/pages/gym/blocks/plural";
+import { formatYmd, weekdayOf } from "~/utils/day";
 
 const router = useRouter();
 const route = useRoute();
@@ -85,7 +88,7 @@ const programOptions = computed(() =>
 );
 
 const plans = computed(() => program.value?.plans ?? []);
-const week = computed(() => buildWeek(plans.value, todayDate().getDay()));
+const week = computed(() => buildWeek(plans.value, weekdayOf(today.value)));
 const weekdayPlans = computed(() => plans.value.filter(isWeekdayRoutine));
 const dayCountPlans = computed(() => plans.value.filter((p) => !isWeekdayRoutine(p)));
 
@@ -94,14 +97,13 @@ const scheduleRange = computed(() =>
     program.value?.is_active && dayCountPlans.value.length ? { from: today.value, to: offsetToDate(-61) } : null,
 );
 const schedule = useWorkoutSchedule(scheduleRange);
-const NEXT = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
+const NEXT = { weekday: "short", day: "numeric", month: "short" } as const;
 const nextText = (plan: WorkoutPlan) => {
     if (!scheduleRange.value) return "";
     const key = nextDue(schedule.data.value?.days, plan.ID, today.value);
     if (!key) return "";
     if (key === today.value) return "today";
-    const [y, m, d] = key.split("-").map(Number);
-    return NEXT.format(new Date(y, m - 1, d));
+    return formatYmd(key, NEXT);
 };
 const dayCountMeta = (plan: WorkoutPlan) => {
     const next = nextText(plan);
@@ -120,6 +122,7 @@ const detailRoute = (plan: WorkoutPlan) => ({
 // --- program actions ---------------------------------------------------------------------------
 const createProgram = useCreateWorkoutProgram();
 const renameProgram = useRenameWorkoutProgram();
+const deleteProgram = useDeleteWorkoutProgram();
 const activateProgram = useActivateWorkoutProgram();
 const createPlan = useCreateWorkoutPlan();
 
@@ -176,11 +179,38 @@ const onNameSubmit = async (name: string) => {
     }
 };
 
-const programMenu: MenuItem[] = [
+const removeProgram = async () => {
+    const p = program.value;
+    if (!p) return;
+    const routines = p.plans.length;
+    const ok = await dialogManager.confirm({
+        title: `Delete ${p.name}?`,
+        message: `${routines ? `Also deletes ${plural(routines, "routine")}. ` : ""}Logged workouts stay. This can't be undone.`,
+        confirmText: "Delete program",
+        tone: "danger",
+    });
+    if (!ok) return;
+    try {
+        await deleteProgram.mutateAsync(p.ID);
+        toast.push(`Deleted ${p.name}`, "success");
+    } catch (err) {
+        failToast(`Couldn't delete ${p.name}`, err);
+    }
+};
+
+const programMenu = computed<MenuItem[]>(() => [
     { key: "rename", label: "Rename program", icon: Pencil },
     { key: "new", label: "New program", icon: Plus },
-];
+    {
+        key: "delete",
+        label: program.value?.is_active ? "Can't delete the active program" : "Delete program",
+        icon: Trash2,
+        tone: "danger",
+        disabled: program.value?.is_active || deleteProgram.isPending.value,
+    },
+]);
 const onProgramMenu = (key: string) => {
+    if (key === "delete") return void removeProgram();
     nameDialog.value = { mode: key === "rename" ? "rename-program" : "new-program", dow: null };
 };
 

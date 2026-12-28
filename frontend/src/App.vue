@@ -17,7 +17,7 @@ import MobileHeader from "./shared/nav/mobile/MobileHeader.vue";
 import MobileNavButtons from "./shared/nav/mobile/MobileNavButtons.vue";
 import MobileDrawer from "./shared/nav/mobile/MobileDrawer.vue";
 import { useDrawerGesture } from "./shared/nav/mobile/useDrawerGesture";
-import { MotionConfig, pageLeadingKey, useIsDesktop } from "./shared/ui";
+import { Announcer, MotionConfig, pageLeadingKey, useIsDesktop } from "./shared/ui";
 
 const route = useRoute();
 useDrawerGesture(useIsDesktop());
@@ -63,6 +63,7 @@ const desktopLayout = computed(() => {
         </div>
         <MobileDrawer v-if="showNav" />
         <ToastContainer />
+        <Announcer />
         <DialogContainer />
     </MotionConfig>
 </template>

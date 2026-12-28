@@ -35,10 +35,7 @@ func GetOrCreateDay(ctx context.Context, day clock.Day) (models.WorkoutLog, erro
 	if err != nil {
 		return models.WorkoutLog{}, err
 	}
-	planIDs := make([]uint, 0, len(plans))
-	for _, p := range plans {
-		planIDs = append(planIDs, p.ID)
-	}
+	planIDs := planIDsOf(plans)
 	newLog := models.WorkoutLog{Date: day}
 	if len(planIDs) > 0 {
 		newLog.WorkoutPlanID = &planIDs[0]
@@ -90,17 +87,9 @@ type ExerciseGroup struct {
 	Max      *models.LoggedExercise `json:"max,omitempty"`
 }
 
-type MonthRange struct {
+type DayRange struct {
 	Start clock.Day `json:"start"`
 	End   clock.Day `json:"end"`
-}
-
-type MonthWorkoutLogsResponse struct {
-	Days   []models.WorkoutLog `json:"days"`
-	Today  clock.Day           `json:"today"`
-	Range  MonthRange          `json:"range"`
-	Month  time.Month          `json:"month"`
-	Offset int                 `json:"offset"`
 }
 
 type PreviousWorkoutResponse struct {
@@ -124,29 +113,6 @@ func filterCheckedToItems(items []string, checked []string) []string {
 	return out
 }
 
-func GetMonthWorkoutLogs(ctx context.Context, monthOffset int) (MonthWorkoutLogsResponse, error) {
-	today, err := userday.Today(ctx)
-	if err != nil {
-		return MonthWorkoutLogsResponse{}, err
-	}
-	y, m, _ := today.Time().Date()
-	startOfMonth := time.Date(y, m+time.Month(monthOffset), 1, 0, 0, 0, 0, time.UTC)
-	endOfMonth := clock.DayOf(startOfMonth.AddDate(0, 1, -1))
-	start := weekStart(clock.DayOf(startOfMonth))
-	end := endOfMonth.AddDays(7 - int(endOfMonth.Weekday()))
-	data, err := workoutrepo.GetByDateRange(ctx, start, end)
-	if err != nil {
-		return MonthWorkoutLogsResponse{}, err
-	}
-	return MonthWorkoutLogsResponse{
-		Days:   data,
-		Today:  today,
-		Range:  MonthRange{Start: start, End: end},
-		Month:  startOfMonth.Month(),
-		Offset: monthOffset,
-	}, nil
-}
-
 const (
 	maxActivityRollingDays = 730
 	maxActivityWeeks       = 104
@@ -157,7 +123,7 @@ var ErrInvalidActivityMode = apierr.Invalid("mode must be year or rolling")
 type WorkoutActivityResponse struct {
 	ActiveDates []string            `json:"active_dates"`
 	DayPlans    map[string][]string `json:"day_plans"`
-	Range       MonthRange          `json:"range"`
+	Range       DayRange            `json:"range"`
 	Mode        string              `json:"mode"`
 }
 
@@ -206,7 +172,7 @@ func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutAct
 	return WorkoutActivityResponse{
 		ActiveDates: active,
 		DayPlans:    dayPlans,
-		Range:       MonthRange{Start: start, End: end},
+		Range:       DayRange{Start: start, End: end},
 		Mode:        mode,
 	}, nil
 }
@@ -520,14 +486,10 @@ func ActivateWorkoutProgram(ctx context.Context, id uint) (*models.WorkoutProgra
 	if _, err := workoutrepo.FindWorkoutProgramByID(ctx, id); err != nil {
 		return nil, fmt.Errorf("program not found: %w", err)
 	}
-	today, err := userday.Today(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := GetOrCreateDay(ctx, today); err != nil {
-		return nil, err
-	}
 	if err := workoutrepo.ActivateWorkoutProgram(ctx, id); err != nil {
+		return nil, err
+	}
+	if err := moveUnstartedTodayToActiveProgram(ctx); err != nil {
 		return nil, err
 	}
 	program, err := workoutrepo.FindWorkoutProgramByID(ctx, id)
@@ -535,6 +497,34 @@ func ActivateWorkoutProgram(ctx context.Context, id uint) (*models.WorkoutProgra
 		return nil, err
 	}
 	return &program, nil
+}
+
+func moveUnstartedTodayToActiveProgram(ctx context.Context) error {
+	today, err := userday.Today(ctx)
+	if err != nil {
+		return err
+	}
+	log, err := GetOrCreateDay(ctx, today)
+	if err != nil {
+		return err
+	}
+	started, err := workoutrepo.LogStarted(ctx, log.ID)
+	if err != nil || started {
+		return err
+	}
+	plans, err := PlansForDate(ctx, today)
+	if err != nil {
+		return err
+	}
+	return workoutrepo.SetLogPlans(ctx, log.ID, planIDsOf(plans))
+}
+
+func planIDsOf(plans []models.WorkoutPlan) []uint {
+	ids := make([]uint, 0, len(plans))
+	for _, p := range plans {
+		ids = append(ids, p.ID)
+	}
+	return ids
 }
 
 func RemoveExerciseFromPlan(ctx context.Context, planID uint, exerciseID uint) error {

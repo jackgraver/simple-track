@@ -135,16 +135,18 @@ function submit() {
                         </label>
                     </div>
                 </fieldset>
-                <template v-if="plan === 'custom'">
-                    <Field label="Pace (lb per week)" :error="tried ? errors.rate : undefined">
-                        <NumberField v-model="customPace" label="pace" :step="0.05" :min="0" :max="MAX_RATE" unit="lb/wk" />
-                    </Field>
-                    <div class="flex flex-col gap-1.5">
-                        <span aria-hidden="true" class="text-xs font-medium text-fg-muted">Strength</span>
-                        <SegmentedControl v-model="customStrength" label="Strength" :options="STRENGTH_OPTIONS" />
-                        <p class="m-0 text-xs text-fg-muted">{{ strengthHint }}</p>
+                <Reveal>
+                    <div v-if="plan === 'custom'" class="flex flex-col gap-5">
+                        <Field label="Pace (lb per week)" :error="tried ? errors.rate : undefined">
+                            <NumberField v-model="customPace" label="pace" :step="0.05" :min="0" :max="MAX_RATE" unit="lb/wk" />
+                        </Field>
+                        <div class="flex flex-col gap-1.5">
+                            <span aria-hidden="true" class="text-xs font-medium text-fg-muted">Strength</span>
+                            <SegmentedControl v-model="customStrength" label="Strength" :options="STRENGTH_OPTIONS" />
+                            <p class="m-0 text-xs text-fg-muted">{{ strengthHint }}</p>
+                        </div>
                     </div>
-                </template>
+                </Reveal>
                 <PhaseStats :stats="stats" />
             </div>
         </Reveal>

@@ -29,26 +29,6 @@ func getWorkoutToday(c *gin.Context) {
 	c.JSON(http.StatusOK, log)
 }
 
-func getWorkoutMonth(c *gin.Context) {
-	offset, err := query.Int(c, query.IntVar{
-		Key:        "monthoffset",
-		Default:    0,
-		ErrInvalid: "monthoffset must be an integer",
-	})
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-
-	data, err := GetMonthWorkoutLogs(c.Request.Context(), offset)
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-
-	c.JSON(http.StatusOK, data)
-}
-
 func getPreviousWorkout(c *gin.Context) {
 	day, err := days.FromQuery(c)
 	if err != nil {
