@@ -5,12 +5,13 @@ import (
 	"sort"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/userday"
 )
 
 const (
-	// Sets saved outside [log date, log date + window) were logged after the
+	// Sets saved outside [log date's midnight, + window) were logged after the
 	// fact (e.g. backfilling a past day), so their timestamps mean nothing.
 	timingSameDayWindow = 36 * time.Hour
 	// A session whose median gap is below this was bulk-entered, not logged live.
@@ -39,7 +40,7 @@ type ExerciseTimingStat struct {
 
 type WorkoutTimingStats struct {
 	Days             int                  `json:"days"`
-	Start            time.Time            `json:"start"`
+	Start            clock.Day            `json:"start"`
 	Workout          DurationStat         `json:"workout"`
 	SetInterval      DurationStat         `json:"set_interval"`
 	Transition       DurationStat         `json:"transition"`
@@ -50,7 +51,7 @@ type WorkoutTimingStats struct {
 type TimingQuery struct {
 	Days    int
 	PlanIDs []uint
-	Before  *time.Time
+	Before  *clock.Day
 }
 
 func GetWorkoutTimingStats(ctx context.Context, q TimingQuery) (WorkoutTimingStats, error) {
@@ -61,14 +62,15 @@ func GetWorkoutTimingStats(ctx context.Context, q TimingQuery) (WorkoutTimingSta
 	if days > maxTimingDays {
 		days = maxTimingDays
 	}
-	end, err := userday.Midnight(ctx, 0)
+	zone, err := userday.Zone(ctx)
 	if err != nil {
 		return WorkoutTimingStats{}, err
 	}
+	end := clock.DayAt(clock.Now(), zone)
 	if q.Before != nil {
-		end = zeroedDay(*q.Before)
+		end = *q.Before
 	}
-	start := end.AddDate(0, 0, -(days - 1))
+	start := end.AddDays(-(days - 1))
 	filter := workoutrepo.TimedSetsFilter{Start: start, Before: q.Before, PlanIDs: q.PlanIDs}
 	rows, err := workoutrepo.TimedSets(ctx, filter)
 	if err != nil {
@@ -78,14 +80,10 @@ func GetWorkoutTimingStats(ctx context.Context, q TimingQuery) (WorkoutTimingSta
 	if err != nil {
 		return WorkoutTimingStats{}, err
 	}
-	stats := ComputeWorkoutTimingStats(rows, cardio...)
+	stats := ComputeWorkoutTimingStats(zone, rows, cardio...)
 	stats.Days = days
 	stats.Start = start
 	return stats, nil
-}
-
-func zeroedDay(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
 }
 
 type exerciseAccumulator struct {
@@ -95,10 +93,11 @@ type exerciseAccumulator struct {
 	transitions []time.Duration
 }
 
-func ComputeWorkoutTimingStats(rows []workoutrepo.TimedSetRow, cardio ...workoutrepo.TimedCardioRow) WorkoutTimingStats {
+// ComputeWorkoutTimingStats reads log dates as days in zone, to tell sets logged live from backfilled ones.
+func ComputeWorkoutTimingStats(zone *time.Location, rows []workoutrepo.TimedSetRow, cardio ...workoutrepo.TimedCardioRow) WorkoutTimingStats {
 	cardioByWorkout := map[uint][]time.Time{}
 	for _, c := range cardio {
-		if inLogDay(c.CreatedAt, c.LogDate) {
+		if inLogDay(c.CreatedAt, c.LogDate, zone) {
 			cardioByWorkout[c.WorkoutLogID] = append(cardioByWorkout[c.WorkoutLogID], c.CreatedAt)
 		}
 	}
@@ -108,7 +107,7 @@ func ComputeWorkoutTimingStats(rows []workoutrepo.TimedSetRow, cardio ...workout
 	excluded := 0
 
 	for _, session := range groupByWorkout(rows) {
-		sets := sameDaySets(session)
+		sets := sameDaySets(session, zone)
 		if len(sets) < 2 {
 			excluded++
 			continue
@@ -196,10 +195,10 @@ func groupByWorkout(rows []workoutrepo.TimedSetRow) [][]workoutrepo.TimedSetRow 
 	return out
 }
 
-func sameDaySets(session []workoutrepo.TimedSetRow) []workoutrepo.TimedSetRow {
+func sameDaySets(session []workoutrepo.TimedSetRow, zone *time.Location) []workoutrepo.TimedSetRow {
 	out := make([]workoutrepo.TimedSetRow, 0, len(session))
 	for _, r := range session {
-		if !inLogDay(r.SetCreatedAt, r.LogDate) {
+		if !inLogDay(r.SetCreatedAt, r.LogDate, zone) {
 			continue
 		}
 		out = append(out, r)
@@ -243,6 +242,8 @@ func summarize(ds []time.Duration) DurationStat {
 	}
 }
 
-func inLogDay(at, logDate time.Time) bool {
-	return !at.Before(logDate) && at.Before(logDate.Add(timingSameDayWindow))
+func inLogDay(at time.Time, logDate clock.Day, zone *time.Location) bool {
+	y, m, d := logDate.Time().Date()
+	start := time.Date(y, m, d, 0, 0, 0, 0, zone)
+	return !at.Before(start) && at.Before(start.Add(timingSameDayWindow))
 }

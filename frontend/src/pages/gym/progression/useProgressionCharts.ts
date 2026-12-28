@@ -13,24 +13,9 @@ export type ProgressionDayGroup = {
     sets: { weight: number; reps: number }[];
 };
 
-export function progressionDayKeyFromApi(dateStr: string): string {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr);
-    if (m) {
-        return `${m[1]}-${m[2]}-${m[3]}`;
-    }
-    const d = new Date(dateStr);
-    const y = d.getFullYear();
-    const mo = String(d.getMonth() + 1).padStart(2, "0");
-    const da = String(d.getDate()).padStart(2, "0");
-    return `${y}-${mo}-${da}`;
-}
-
 function parseDayKeyToLocalDate(dayKey: string): Date {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dayKey);
-    if (m) {
-        return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    }
-    return new Date(dayKey);
+    const [y, m, d] = dayKey.split("-").map(Number);
+    return new Date(y!, m! - 1, d!);
 }
 
 export function formatShortDayLabel(dayKey: string): string {
@@ -70,13 +55,12 @@ type NormalizedSet = {
 function normalizeEntries(entries: ProgressionEntry[]): NormalizedSet[] {
     const byDay = new Map<string, ProgressionEntry[]>();
     for (const e of entries) {
-        const key = progressionDayKeyFromApi(e.date);
-        const list = byDay.get(key);
+        const list = byDay.get(e.date);
         if (list) list.push(e);
-        else byDay.set(key, [e]);
+        else byDay.set(e.date, [e]);
     }
     return [...byDay.values()].flatMap(setsForProgression).map((e) => ({
-        dayKey: progressionDayKeyFromApi(e.date),
+        dayKey: e.date,
         weightRounded: roundWeightHalfLb(Number(e.weight)),
         reps: Number(e.reps),
     }));

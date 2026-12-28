@@ -8,7 +8,6 @@ import (
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
 	"be-simpletracker/internal/search"
-	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 )
@@ -109,7 +108,7 @@ func TestListExercises_paginates(t *testing.T) {
 func TestLogExercise_UpdateLoggedExercise_DeleteLoggedSet(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := userday.ServerMidnight(0)
+	today := testutil.Day(0)
 	ex, err := workout.CreateExercise(ctx, "Curl", 12, "")
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +149,7 @@ func TestLogExercise_UpdateLoggedExercise_DeleteLoggedSet(t *testing.T) {
 func TestRemoveLoggedExerciseForDay(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := userday.ServerMidnight(0)
+	today := testutil.Day(0)
 	ex, err := workout.CreateExercise(ctx, "Lat Raise", 15, "")
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +162,7 @@ func TestRemoveLoggedExerciseForDay(t *testing.T) {
 	if err := workoutrepo.CreateLoggedExercise(ctx, &le); err != nil {
 		t.Fatal(err)
 	}
-	if err := workout.RemoveLoggedExerciseForDay(ctx, 0, ex.ID); err != nil {
+	if err := workoutrepo.RemoveLoggedExerciseForDay(ctx, testutil.Day(0), ex.ID); err != nil {
 		t.Fatal(err)
 	}
 	_, err = workoutrepo.LoadLoggedExercise(ctx, le.ID)
@@ -186,7 +185,7 @@ func TestGetExerciseProgression(t *testing.T) {
 		{1, 50},
 		{0, 52.5},
 	} {
-		wl := models.WorkoutLog{Date: userday.ServerMidnight(day.offset)}
+		wl := models.WorkoutLog{Date: testutil.Day(day.offset)}
 		if err := db.Create(&wl).Error; err != nil {
 			t.Fatal(err)
 		}

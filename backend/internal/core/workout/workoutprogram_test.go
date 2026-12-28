@@ -251,8 +251,7 @@ func TestNewDayRunsRoutinesDueByCadence(t *testing.T) {
 	if err := db.Where("is_active = ?", true).First(&program).Error; err != nil {
 		t.Fatal(err)
 	}
-	start := time.Date(2026, 12, 7, 0, 0, 0, 0, time.Local)
-	anchor := clock.DayOf(start)
+	anchor := clock.DayOf(time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC))
 	everyThird := models.WorkoutPlan{Name: "Conditioning", WorkoutProgramID: &program.ID,
 		ScheduleKind: models.ScheduleEveryNDays, ScheduleEvery: 3, ScheduleAnchor: &anchor}
 	if err := db.Create(&everyThird).Error; err != nil {
@@ -263,7 +262,7 @@ func TestNewDayRunsRoutinesDueByCadence(t *testing.T) {
 		t.Fatalf("expected the anchor to round-trip, got %+v err=%v", stored, err)
 	}
 	for offset, want := range []bool{true, false, false, true, false, false, true} {
-		day, err := workout.GetOrCreateDay(ctx, start.AddDate(0, 0, offset))
+		day, err := workout.GetOrCreateDay(ctx, anchor.AddDays(offset))
 		if err != nil {
 			t.Fatal(err)
 		}

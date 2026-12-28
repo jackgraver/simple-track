@@ -1,10 +1,9 @@
 import { localYmd, todayDate } from "~/utils/today";
 
 /**
- * Day offsets (0 = today, 1 = yesterday, -1 = tomorrow, as the gym pages and the backend use them)
- * versus absolute `YYYY-MM-DD` dates. Cache keys and mutation variables use dates; the offset only
- * exists at the HTTP edge. It is recomputed from the date when a request is sent, so a request that
- * starts after the day changes still targets the day it was made for.
+ * Day offsets (0 = today, 1 = yesterday, -1 = tomorrow, as the page URLs use them) versus absolute
+ * `YYYY-MM-DD` dates. Cache keys, mutation variables and gym requests use dates, so a request sent
+ * after the day changes still targets the day it was made for. Diet requests still send an offset.
  */
 
 const MS_PER_DAY = 86_400_000;
@@ -20,13 +19,4 @@ export function dateToOffset(date: string, now?: Date): number {
     const [y, m, d] = date.split("-").map(Number);
     const today = todayDate(now);
     return Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(y, m - 1, d)) / MS_PER_DAY);
-}
-
-/**
- * Query params that name a day for the workout endpoints. `date` names the day outright, the same
- * way `POST /workout/sets` reads its body date. `offset` is kept for servers
- * that predate the `date` param.
- */
-export function dayParams(date: string): { offset: number; date: string } {
-    return { offset: dateToOffset(date), date };
 }

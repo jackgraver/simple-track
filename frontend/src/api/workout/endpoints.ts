@@ -1,5 +1,4 @@
 import { apiDELETE, apiGET, apiPATCH, apiPOST, apiPUT } from "~/api/client";
-import { dayParams } from "~/api/workout/dates";
 import { searchParams } from "~/composables/useServerSearch";
 import type {
     BlockType,
@@ -161,9 +160,9 @@ export async function getExerciseProgression(id: number): Promise<{ progression:
     return apiGET<{ progression: ProgressionEntry[] }>(`/workout/exercises/progression/${id}`);
 }
 
-/** The day's workout; the offset is derived from the date when the request is sent. */
+/** The day's workout. */
 export async function getWorkoutDay(date: string): Promise<WorkoutLogsPreviousResponse> {
-    return apiGET<WorkoutLogsPreviousResponse>("/workout/logs/previous", { params: dayParams(date) });
+    return apiGET<WorkoutLogsPreviousResponse>("/workout/logs/previous", { params: { date } });
 }
 
 function activityParams(o: WorkoutActivityOpts) {
@@ -196,7 +195,7 @@ export async function switchWorkoutPlan(date: string, planIds: number[]): Promis
     return apiPATCH<WorkoutLogsPreviousResponse>(
         "/workout/logs/switch-plan",
         { plan_ids: planIds },
-        { params: dayParams(date) },
+        { params: { date } },
     );
 }
 
@@ -205,7 +204,7 @@ export async function addExerciseToDay(date: string, exerciseId: number): Promis
         await apiPOST<{ exercise: LoggedExercise }>(
             "/workout/exercises/add",
             { exercise_id: exerciseId },
-            { params: dayParams(date) },
+            { params: { date } },
         )
     ).exercise;
 }
@@ -213,7 +212,7 @@ export async function addExerciseToDay(date: string, exerciseId: number): Promis
 export async function removeExerciseFromDay(date: string, exerciseId: number): Promise<{ success?: boolean }> {
     return apiDELETE<{ success?: boolean }>("/workout/exercises/remove", {
         data: { exercise_id: exerciseId },
-        params: dayParams(date),
+        params: { date },
     });
 }
 
@@ -238,7 +237,7 @@ export async function deleteSet(ref: string): Promise<DeleteSetResponse> {
 const blockUrl = (id: number) => `/workout/logs/blocks/${id}`;
 
 export async function addLogBlock(date: string, type: BlockType): Promise<SavedLogBlock> {
-    return (await apiPOST<{ block: SavedLogBlock }>("/workout/logs/blocks", { type }, { params: dayParams(date) })).block;
+    return (await apiPOST<{ block: SavedLogBlock }>("/workout/logs/blocks", { type }, { params: { date } })).block;
 }
 
 export async function patchLogBlock(

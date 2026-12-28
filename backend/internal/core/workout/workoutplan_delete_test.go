@@ -7,7 +7,6 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
-	"be-simpletracker/internal/userday"
 )
 
 func TestRenameWorkoutPlan(t *testing.T) {
@@ -108,14 +107,14 @@ func TestLogKeepsRoutineAfterDelete(t *testing.T) {
 	if err := workoutrepo.AddExerciseToPlan(ctx, plan.ID, squat.ID); err != nil {
 		t.Fatal(err)
 	}
-	past := models.WorkoutLog{Date: userday.ServerMidnight(3), WorkoutPlanID: &plan.ID}
+	past := models.WorkoutLog{Date: testutil.Day(3), WorkoutPlanID: &plan.ID}
 	if err := db.Create(&past).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := workoutrepo.SoftDeleteWorkoutPlan(ctx, plan.ID); err != nil {
 		t.Fatal(err)
 	}
-	got, err := workout.GetOrCreateToday(ctx, 3)
+	got, err := workout.GetOrCreateDay(ctx, testutil.Day(3))
 	if err != nil {
 		t.Fatal(err)
 	}

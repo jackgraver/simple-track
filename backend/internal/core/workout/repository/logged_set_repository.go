@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/optional"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
@@ -16,13 +16,13 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func DatesWithLoggedSets(ctx context.Context, start, end time.Time) ([]time.Time, error) {
+func DatesWithLoggedSets(ctx context.Context, start, end clock.Day) ([]clock.Day, error) {
 	uid, err := callerID(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var rows []struct {
-		D time.Time `gorm:"column:d"`
+		D clock.Day `gorm:"column:d"`
 	}
 	err = database.From(ctx).WithContext(ctx).Raw(`
 		SELECT workout_logs.date AS d
@@ -36,7 +36,7 @@ func DatesWithLoggedSets(ctx context.Context, start, end time.Time) ([]time.Time
 	if err != nil {
 		return nil, err
 	}
-	out := make([]time.Time, 0, len(rows))
+	out := make([]clock.Day, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, row.D)
 	}
@@ -44,13 +44,13 @@ func DatesWithLoggedSets(ctx context.Context, start, end time.Time) ([]time.Time
 }
 
 // Deleted routines still name their logs.
-func LogPlanNames(ctx context.Context, start, end time.Time) (map[time.Time][]string, error) {
+func LogPlanNames(ctx context.Context, start, end clock.Day) (map[clock.Day][]string, error) {
 	uid, err := callerID(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var rows []struct {
-		D    time.Time `gorm:"column:d"`
+		D    clock.Day `gorm:"column:d"`
 		Name *string   `gorm:"column:name"`
 	}
 	err = database.From(ctx).WithContext(ctx).Raw(`
@@ -66,7 +66,7 @@ func LogPlanNames(ctx context.Context, start, end time.Time) (map[time.Time][]st
 	if err != nil {
 		return nil, err
 	}
-	out := map[time.Time][]string{}
+	out := map[clock.Day][]string{}
 	for _, row := range rows {
 		names := out[row.D]
 		if names == nil {

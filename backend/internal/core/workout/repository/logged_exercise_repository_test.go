@@ -1,11 +1,11 @@
 package workoutrepo_test
 
 import (
+	"testing"
+
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
-	"be-simpletracker/internal/userday"
-	"testing"
 
 	"gorm.io/gorm"
 )
@@ -13,7 +13,7 @@ import (
 func TestUpdateLoggedExerciseWithSets_addUpdateDelete(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := userday.ServerMidnight(0)
+	today := testutil.Day(0)
 	ex := models.Exercise{Name: "Press"}
 	if err := db.Create(&ex).Error; err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestUpdateLoggedExerciseWithSets_addUpdateDelete(t *testing.T) {
 
 func TestRemoveLoggedExerciseForDay_notFound(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	err := workoutrepo.RemoveLoggedExerciseForDay(ctx, userday.ServerMidnight(0), 1)
+	err := workoutrepo.RemoveLoggedExerciseForDay(ctx, testutil.Day(0), 1)
 	if err != gorm.ErrRecordNotFound {
 		t.Fatalf("expected not found, got %v", err)
 	}
@@ -64,7 +64,7 @@ func TestRemoveLoggedExerciseForDay_notFound(t *testing.T) {
 
 func TestGetPreviousExerciseLog_noMatch(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	_, err := workoutrepo.GetPreviousExerciseLog(ctx, userday.ServerMidnight(0), "Missing", 0)
+	_, err := workoutrepo.GetPreviousExerciseLog(ctx, testutil.Day(0), "Missing", 0)
 	if err != nil {
 		t.Fatalf("expected nil error with empty result, got %v", err)
 	}
@@ -73,13 +73,13 @@ func TestGetPreviousExerciseLog_noMatch(t *testing.T) {
 func TestGetMaxExerciseLog_usesHighestWeightThenReps(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := userday.ServerMidnight(0)
+	today := testutil.Day(0)
 	ex := models.Exercise{Name: "Bench"}
 	if err := db.Create(&ex).Error; err != nil {
 		t.Fatal(err)
 	}
-	older := models.WorkoutLog{Date: today.AddDate(0, 0, -3)}
-	recent := models.WorkoutLog{Date: today.AddDate(0, 0, -1)}
+	older := models.WorkoutLog{Date: today.AddDays(-3)}
+	recent := models.WorkoutLog{Date: today.AddDays(-1)}
 	current := models.WorkoutLog{Date: today}
 	if err := db.Create(&older).Error; err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestGetMaxExerciseLog_usesHighestWeightThenReps(t *testing.T) {
 	if len(got.Sets) != 1 || got.Sets[0].Weight != 100 || got.Sets[0].Reps != 8 {
 		t.Fatalf("sets %+v", got.Sets)
 	}
-	if got.LogDate.IsZero() || !got.LogDate.Equal(recent.Date) {
+	if got.LogDate.IsZero() || got.LogDate != recent.Date {
 		t.Fatalf("log date %+v want %+v", got.LogDate, recent.Date)
 	}
 }

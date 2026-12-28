@@ -263,7 +263,7 @@ func DeletePlanBlock(ctx context.Context, planID, blockID uint) (models.WorkoutP
 // dropUntouchedCopies removes the untouched log blocks copied from a plan block being deleted:
 // once plan_block_id is nulled they count as started and the day stops following its plan.
 func dropUntouchedCopies(ctx context.Context, tx *gorm.DB, planBlockID uint) error {
-	today, err := userday.Midnight(ctx, 0)
+	today, err := userday.Today(ctx)
 	if err != nil {
 		return err
 	}

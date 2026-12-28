@@ -20,7 +20,6 @@ export const ROLLING_YEAR_ACTIVITY: WorkoutActivityOpts = { mode: "rolling", wee
 
 /** Single source for hooks, prefetch and `ensureQueryData`. Keys are absolute dates. */
 export const workoutQueries = {
-    /** The offset is derived from the date when the request is sent, so it never goes stale. */
     day: (date: string) =>
         queryOptions({
             queryKey: workoutKeys.days.day(date),

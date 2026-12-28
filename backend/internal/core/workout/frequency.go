@@ -30,8 +30,8 @@ type planSessions struct {
 	byPlan map[uint]workoutrepo.PlanSessions
 }
 
-func sessionsForDay(ctx context.Context, plans []models.WorkoutPlan, day time.Time) (planSessions, error) {
-	out := planSessions{day: clock.DayOf(day)}
+func sessionsForDay(ctx context.Context, plans []models.WorkoutPlan, day clock.Day) (planSessions, error) {
+	out := planSessions{day: day}
 	if !anyIntermittent(plans) {
 		return out, nil
 	}
@@ -123,8 +123,7 @@ type PlanSessionInfo struct {
 // Only the caller's sessions count, so a plan that isn't theirs (or was just deleted) reads as never
 // trained rather than failing: the editor asks again right after a routine is deleted.
 func PlanSessionsAsOf(ctx context.Context, planID uint, date clock.Day) (PlanSessionInfo, error) {
-	y, m, d := date.Time().Date()
-	before, err := workoutrepo.PlanSessionsBefore(ctx, []uint{planID}, time.Date(y, m, d+1, 0, 0, 0, 0, time.Local))
+	before, err := workoutrepo.PlanSessionsBefore(ctx, []uint{planID}, date.AddDays(1))
 	if err != nil {
 		return PlanSessionInfo{}, err
 	}

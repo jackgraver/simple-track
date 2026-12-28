@@ -29,12 +29,8 @@ const viewOptions: { label: string; value: ViewMode }[] = [
 ];
 
 function parseDateOnly(s: string): Date {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-    if (m) {
-        return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    }
-    const d = new Date(s);
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const [y, m, d] = s.split("-").map(Number);
+    return new Date(y!, m! - 1, d!);
 }
 
 function dateKey(d: Date): string {

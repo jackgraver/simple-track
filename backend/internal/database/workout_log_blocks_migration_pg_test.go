@@ -22,7 +22,7 @@ func TestWorkoutLogBlocksBackfill(t *testing.T) {
 		INSERT INTO workout_logs (id, date, workout_plan_id, user_id, pre_mobility_checked, post_mobility_checked, deleted_at) VALUES
 			(10, '2026-04-04 06:00:00+00', 1, 1, '["hips"]', 'null', NULL),
 			(11, '2026-04-05 06:00:00+00', NULL, 1, '[]', '["calves"]', NULL),
-			(12, now(), 1, 1, NULL, NULL, NULL),
+			(12, (current_date + 1)::timestamp AT TIME ZONE 'America/Edmonton', 1, 1, NULL, NULL, NULL),
 			(13, '2026-04-06 06:00:00+00', NULL, 1, NULL, NULL, now()),
 			(14, '2026-04-07 06:00:00+00', NULL, 1, NULL, NULL, NULL),
 			(20, '2026-04-04 06:00:00+00', NULL, 2, NULL, NULL, NULL);

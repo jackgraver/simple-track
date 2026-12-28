@@ -9,12 +9,13 @@
 package main
 
 import (
-	"be-simpletracker/internal/clock"
-	progressm "be-simpletracker/internal/core/progress/models"
 	"errors"
 	"fmt"
 	"os"
 	"time"
+
+	"be-simpletracker/internal/clock"
+	progressm "be-simpletracker/internal/core/progress/models"
 
 	authm "be-simpletracker/internal/core/auth/models"
 	dietm "be-simpletracker/internal/core/diet"
@@ -236,7 +237,7 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		session++
 		p := plans[pi]
 		wp := created[pi]
-		log := workm.WorkoutLog{Owner: database.Owner{UserID: owner}, Date: date, WorkoutPlanID: &wp.ID}
+		log := workm.WorkoutLog{Owner: database.Owner{UserID: owner}, Date: clock.DayOf(date), WorkoutPlanID: &wp.ID}
 		if err := tx.Create(&log).Error; err != nil {
 			return err
 		}
