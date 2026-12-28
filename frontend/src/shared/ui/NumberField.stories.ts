@@ -21,7 +21,6 @@ type Story = StoryObj<typeof meta>;
 export const Weight: Story = {};
 export const Reps: Story = { args: { label: "reps", unit: "reps", step: 1, decimals: 0, modelValue: 8 } };
 export const Empty: Story = { args: { modelValue: null, placeholder: "0" } };
-/** With `startingValue`, either stepper fills an empty field with it instead of `min`; from there they step. */
 export const EmptyWithStartingValue: Story = {
     args: { label: "minutes", unit: "min", step: 5, decimals: 0, modelValue: null, startingValue: 5 },
     play: async ({ canvasElement }) => {

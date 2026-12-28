@@ -123,7 +123,6 @@ func TestWeight_delete(t *testing.T) {
 	}
 	log(h.Alice, 180)
 
-	// Alice's day is a 404 for Bob, and stays.
 	del(h.Bob, "2026-01-15").Status(t, http.StatusNotFound)
 	log(h.Bob, 150)
 	del(h.Bob, "2026-01-15").Status(t, http.StatusOK)
@@ -135,14 +134,13 @@ func TestWeight_delete(t *testing.T) {
 	del(h.Alice, "2026-02-30").Status(t, http.StatusBadRequest)
 	del(twousers.Anonymous, "2026-01-15").Status(t, http.StatusUnauthorized)
 
-	// The day is free again: a new log is a new row, without the old one's metrics.
 	api.Do(h.Alice, http.MethodPost, "/weight/import", map[string]any{"csv": "Date,Weight(lb),Body Fat Percentage(%)\n2026.01.15,181,18\n"}).
 		Status(t, http.StatusOK)
 	del(h.Alice, "2026-01-15").Status(t, http.StatusOK)
 	del(h.Alice, "2026-01-15").Status(t, http.StatusNotFound)
 	log(h.Alice, 179)
 	if got := listWeights(t, api, h.Alice); len(got) != 1 || got[0].WeightLbs != 179 || got[0].BodyFatPct != nil {
-		t.Fatalf("after re-logging the day: %+v", got)
+		t.Fatalf("re-logging a deleted day must not bring back its metrics: %+v", got)
 	}
 }
 

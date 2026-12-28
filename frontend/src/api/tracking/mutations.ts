@@ -76,7 +76,6 @@ export function useSaveWeight() {
     });
 }
 
-/** Remove a day's weigh-in, imported metrics included. */
 export function useDeleteWeight() {
     return useOptimisticMutation<Pick<BodyWeightLog, "date">, void>({
         mutationKey: trackingKeys.mutations.deleteWeight,

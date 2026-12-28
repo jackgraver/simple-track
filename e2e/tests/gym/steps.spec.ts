@@ -88,27 +88,28 @@ test.describe('gym steps', { tag: ['@gym'] }, () => {
     await page.goto('/gym/steps');
     await expect(stepsInput(page)).toHaveValue('5000');
     await page.getByLabel('Date').fill('2026-01-14');
-    await expect(stepsInput(page)).toHaveValue(''); // no log: no other day's count
+    await expect(stepsInput(page)).toHaveValue('');
     await page.getByLabel('Date').fill('2026-01-13');
     await expect(stepsInput(page)).toHaveValue('7200');
   });
 
   test('a refetch updates an untouched count but keeps a typed one', async ({ page, api }) => {
-    const refetch = async (steps: number) => {
-      await api.post('/tracking/steps', { date: '2026-01-15', steps }); // logged on another device
+    const pastStaleTime = 2 * 60_000;
+    const logElsewhereAndRefocus = async (steps: number) => {
+      await api.post('/tracking/steps', { date: '2026-01-15', steps });
       const refetched = waitForApi(page, 'GET /tracking/steps');
-      await page.clock.runFor(2 * 60_000); // past the stale time, so focus refetches
+      await page.clock.runFor(pastStaleTime);
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
       await refetched;
     };
     await api.post('/tracking/steps', { date: '2026-01-15', steps: 5000 });
     await page.goto('/gym/steps');
     await expect(stepsInput(page)).toHaveValue('5000');
-    await refetch(6000);
+    await logElsewhereAndRefocus(6000);
     await expect(stepsInput(page)).toHaveValue('6000');
 
     await stepsInput(page).fill('7000');
-    await refetch(6500);
+    await logElsewhereAndRefocus(6500);
     await saveButton(page).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('You already logged 6,500 steps'); // the refetch did land

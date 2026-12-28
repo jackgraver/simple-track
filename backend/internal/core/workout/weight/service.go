@@ -62,9 +62,8 @@ func ListBodyWeights(ctx context.Context, limit int) ([]BodyWeightLog, error) {
 	return rows, err
 }
 
-// DeleteBodyWeight removes the current user's log for date, or returns gorm.ErrRecordNotFound. It is a
-// hard delete: a soft-deleted row would still hold the unique (user_id, date) and block logging that
-// day again.
+// DeleteBodyWeight returns gorm.ErrRecordNotFound when date has no log. It is a hard delete: a
+// soft-deleted row would still hold the unique (user_id, date) and block logging that day again.
 func DeleteBodyWeight(ctx context.Context, date clock.Day) error {
 	res := database.From(ctx).Unscoped().Scopes(database.Owned(ctx)).Where("date = ?", date).Delete(&BodyWeightLog{})
 	if res.Error != nil {
