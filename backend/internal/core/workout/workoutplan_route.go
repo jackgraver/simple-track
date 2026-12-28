@@ -57,7 +57,7 @@ func createWorkoutPlan(c *gin.Context) {
 		return
 	}
 	var plan *models.WorkoutPlan
-	err := followSchedule(c.Request.Context(), 0, func() (err error) {
+	err := followSchedule(c.Request.Context(), func() (err error) {
 		plan, err = CreateWorkoutPlan(c.Request.Context(), programID, body.Name, body.DayOfWeek)
 		return err
 	})
@@ -104,8 +104,7 @@ func activateWorkoutProgram(c *gin.Context) {
 		return
 	}
 	var program *models.WorkoutProgram
-	// Today moves in ActivateWorkoutProgram (simple-track-57).
-	err := followSchedule(c.Request.Context(), 1, func() (err error) {
+	err := followSchedule(c.Request.Context(), func() (err error) {
 		program, err = ActivateWorkoutProgram(c.Request.Context(), id)
 		return err
 	})
@@ -241,7 +240,7 @@ func assignPlanToDay(c *gin.Context) {
 	}
 
 	var plan *models.WorkoutPlan
-	err := followSchedule(c.Request.Context(), 0, func() (err error) {
+	err := followSchedule(c.Request.Context(), func() (err error) {
 		plan, err = AssignPlanToDay(c.Request.Context(), planID, *request.DayOfWeek)
 		if err != nil || from == nil {
 			return err
@@ -273,7 +272,7 @@ func unassignPlanFromDay(c *gin.Context) {
 		day = &n
 	}
 	var plan *models.WorkoutPlan
-	err := followSchedule(c.Request.Context(), 0, func() (err error) {
+	err := followSchedule(c.Request.Context(), func() (err error) {
 		if day == nil {
 			plan, err = UnassignPlanFromDay(c.Request.Context(), planID)
 		} else {
@@ -312,7 +311,7 @@ func deleteWorkoutPlan(c *gin.Context) {
 	if !ok {
 		return
 	}
-	err := followSchedule(c.Request.Context(), 0, func() error {
+	err := followSchedule(c.Request.Context(), func() error {
 		return workoutrepo.SoftDeleteWorkoutPlan(c.Request.Context(), id)
 	})
 	if err != nil {
@@ -328,7 +327,7 @@ func restoreWorkoutPlan(c *gin.Context) {
 		return
 	}
 	var plan *models.WorkoutPlan
-	err := followSchedule(c.Request.Context(), 0, func() (err error) {
+	err := followSchedule(c.Request.Context(), func() (err error) {
 		plan, err = RestoreWorkoutPlan(c.Request.Context(), id)
 		return err
 	})
@@ -350,7 +349,7 @@ func setPlanSchedule(c *gin.Context) {
 		return
 	}
 	var plan *models.WorkoutPlan
-	err := followSchedule(c.Request.Context(), 0, func() (err error) {
+	err := followSchedule(c.Request.Context(), func() (err error) {
 		plan, err = SetPlanSchedule(c.Request.Context(), id, body)
 		return err
 	})

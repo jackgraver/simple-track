@@ -13,9 +13,9 @@ import (
 )
 
 // followSchedule runs change (an edit to what's due when) and moves the days already opened, from
-// daysAhead days after today on, to the routines now due. A day is left alone once anything is
-// logged or edited in it, or when its routines weren't the scheduled ones (picked for that day).
-func followSchedule(ctx context.Context, daysAhead int, change func() error) error {
+// today on, to the routines now due. A day is left alone once anything is logged or edited in it,
+// or when its routines weren't the scheduled ones (picked for that day).
+func followSchedule(ctx context.Context, change func() error) error {
 	// Someone who may edit the routines but not the log can't write the owner's days.
 	if !auth.Can(ctx, sharing.Gym, sharing.Write) {
 		return change()
@@ -24,7 +24,7 @@ func followSchedule(ctx context.Context, daysAhead int, change func() error) err
 	if err != nil {
 		return err
 	}
-	following, err := logsOnSchedule(ctx, today.AddDays(daysAhead))
+	following, err := logsOnSchedule(ctx, today)
 	if err != nil {
 		return err
 	}
