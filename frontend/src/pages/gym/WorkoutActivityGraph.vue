@@ -5,8 +5,9 @@ import { ROLLING_YEAR_ACTIVITY, useWorkoutActivity } from "~/api/workout/queries
 import type { WorkoutActivityOpts } from "~/api/workout/types";
 import { ErrorState, SegmentedControl, Skeleton, useDelayedFlag } from "~/shared/ui";
 import { formatDateLong, withDietDayOffsetQuery } from "~/utils/dateUtil";
-import { todayDate, todayYmd } from "~/utils/today";
-import { parseYmd } from "~/utils/day";
+import { dateToOffset } from "~/api/workout/dates";
+import { addDays, startOfWeek, type Ymd } from "~/utils/day";
+import { todayYmd } from "~/utils/today";
 
 const router = useRouter();
 
@@ -29,56 +30,21 @@ const viewOptions: { label: string; value: ViewMode }[] = [
     { label: "52 weeks", value: "weeks52" },
 ];
 
-function dateKey(d: Date): string {
-    const y = d.getFullYear();
-    const mo = String(d.getMonth() + 1).padStart(2, "0");
-    const da = String(d.getDate()).padStart(2, "0");
-    return `${y}-${mo}-${da}`;
-}
-
-function startOfWeekSunday(d: Date): Date {
-    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    const day = x.getDay();
-    x.setDate(x.getDate() - day);
-    return x;
-}
-
-function endOfWeekSaturday(d: Date): Date {
-    const start = startOfWeekSunday(d);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 6);
-    return end;
-}
-
-const activeSet = computed(() => {
-    const s = new Set<string>();
-    for (const x of data.value?.active_dates ?? []) {
-        s.add(x);
-    }
-    return s;
-});
+const activeSet = computed(() => new Set(data.value?.active_dates ?? []));
 
 const todayKey = computed(() => todayYmd());
 
 const gridCells = computed(() => {
     const res = data.value;
     if (!res?.range?.start || !res?.range?.end) return [];
-    const rangeStart = parseYmd(res.range.start);
-    const rangeEnd = parseYmd(res.range.end);
-    const gridStart = startOfWeekSunday(rangeStart);
-    const gridEnd = endOfWeekSaturday(rangeEnd);
+    const gridEnd = addDays(startOfWeek(res.range.end), 6);
     const cells: {
-        key: string;
+        key: Ymd;
         isFuture: boolean;
         isPast: boolean;
         active: boolean;
     }[] = [];
-    for (
-        let d = new Date(gridStart);
-        d <= gridEnd;
-        d.setDate(d.getDate() + 1)
-    ) {
-        const k = dateKey(new Date(d));
+    for (let k = startOfWeek(res.range.start); k <= gridEnd; k = addDays(k, 1)) {
         const isFuture = k > todayKey.value;
         const isPast = k < todayKey.value;
         const active = activeSet.value.has(k);
@@ -125,27 +91,10 @@ function cellClass(c: {
     return "bg-surface-3";
 }
 
-function titleForKey(k: string): string {
-    return formatDateLong(`${k}T12:00:00`);
-}
-
-/** Matches gym `offset` query: 0 = today, positive = that many days in the past, negative = future. */
-function offsetForDateKey(dateKeyStr: string): number {
-    const clicked = parseYmd(dateKeyStr);
-    const t0 = todayDate().getTime();
-    const t1 = new Date(
-        clicked.getFullYear(),
-        clicked.getMonth(),
-        clicked.getDate(),
-    ).getTime();
-    return Math.round((t0 - t1) / 86400000);
-}
-
-function goToGymDay(key: string) {
-    const offset = offsetForDateKey(key);
+function goToGymDay(day: Ymd) {
     router.push({
         name: "gym",
-        query: withDietDayOffsetQuery(offset, {}),
+        query: withDietDayOffsetQuery(dateToOffset(day), {}),
     });
 }
 
@@ -174,8 +123,8 @@ watch(gridCells, () => scrollToToday());
                     role="gridcell"
                     class="size-[10px] min-h-0 cursor-pointer rounded-sm border-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                     :class="cellClass(c)"
-                    :title="titleForKey(c.key)"
-                    :aria-label="titleForKey(c.key)"
+                    :title="formatDateLong(c.key)"
+                    :aria-label="formatDateLong(c.key)"
                     @click="goToGymDay(c.key)"
                 />
             </div>

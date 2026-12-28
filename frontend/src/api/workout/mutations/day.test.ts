@@ -19,7 +19,7 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
 import { useAddExerciseToWorkout, useRemoveExerciseFromWorkout, useSwitchWorkoutPlan } from "./day";
 import { workoutQueries } from "../queries";
 
-const DATE = "2026-11-22";
+const DATE = "2026-11-22" as const;
 const KEY = workoutKeys.days.day(DATE);
 const ex = (ID: number): Exercise => ({ ID, name: `E${ID}`, rep_rollover: 10, cues: "" });
 const lg = (exercise_id: number, ID = 90): LoggedExercise => ({

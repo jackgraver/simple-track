@@ -1,7 +1,7 @@
 // Package userday answers "what day is it?" for the signed-in user. It is the only place request
 // code gets today from: the user's saved time zone (progress settings, else the server's), with
 // the day starting at clock.DayStartHour. The SPA applies the same rule (frontend/src/utils/today.ts)
-// with the zone from /auth/me, so day offsets mean the same day on both sides.
+// with the zone from /auth/me, so both sides mean the same day.
 //
 // When someone acts on another user's data (sharing), the day is still their own: they pick days
 // from their own screen, and row-level security hides the owner's settings from them.

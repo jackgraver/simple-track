@@ -19,6 +19,7 @@ import { buildSessionSummary, lastTimeSets, minutesSoFar, workoutMinutes } from 
 import { useWorkoutStore } from "~/pages/gym/logging/store/useWorkoutStore";
 import { blockStarted, buildBlockSteps, nextBlockIndex, type BlockStep } from "~/pages/gym/logging/domain/blocks";
 import { Button, Card, ErrorState, ListRow, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
+import { formatYmd } from "~/utils/day";
 import { weekdayLong, type useGymWeek } from "./useGymWeek";
 
 const props = defineProps<{ offset: number; week: ReturnType<typeof useGymWeek> }>();
@@ -97,7 +98,7 @@ const dayName = computed(() => {
     return weekdayLong(selected.value);
 });
 const dateLine = computed(() =>
-    selected.value.toLocaleDateString(undefined, {
+    formatYmd(selected.value, {
         weekday: props.offset === 0 || Math.abs(props.offset) === 1 ? "long" : undefined,
         month: "short",
         day: "numeric",

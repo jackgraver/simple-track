@@ -82,11 +82,6 @@ export class Api {
     return this.put(`/workout/exercises/${exerciseId}/settings`, settings);
   }
 
-  /** Today's workout log (planned + logged exercises), as the logging page loads it. */
-  gymToday(offset = 0) {
-    return this.get<any>(`/workout/logs/today?offset=${offset}`);
-  }
-
   // --- finances ---
 
   async createAccount(a: { name: string; kind?: string; opening_balance?: number; balance_date?: string }) {

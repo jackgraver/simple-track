@@ -48,7 +48,7 @@ import {
 } from "./domain/week";
 import { cadenceLabel, isWeekdayRoutine, nextDue, routineFacts } from "./domain/cadence";
 import { parseId } from "./domain/routine";
-import { todayDate } from "~/utils/today";
+import { formatYmd, weekdayOf } from "~/utils/day";
 
 const router = useRouter();
 const route = useRoute();
@@ -85,7 +85,7 @@ const programOptions = computed(() =>
 );
 
 const plans = computed(() => program.value?.plans ?? []);
-const week = computed(() => buildWeek(plans.value, todayDate().getDay()));
+const week = computed(() => buildWeek(plans.value, weekdayOf(today.value)));
 const weekdayPlans = computed(() => plans.value.filter(isWeekdayRoutine));
 const dayCountPlans = computed(() => plans.value.filter((p) => !isWeekdayRoutine(p)));
 
@@ -94,14 +94,13 @@ const scheduleRange = computed(() =>
     program.value?.is_active && dayCountPlans.value.length ? { from: today.value, to: offsetToDate(-61) } : null,
 );
 const schedule = useWorkoutSchedule(scheduleRange);
-const NEXT = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
+const NEXT = { weekday: "short", day: "numeric", month: "short" } as const;
 const nextText = (plan: WorkoutPlan) => {
     if (!scheduleRange.value) return "";
     const key = nextDue(schedule.data.value?.days, plan.ID, today.value);
     if (!key) return "";
     if (key === today.value) return "today";
-    const [y, m, d] = key.split("-").map(Number);
-    return NEXT.format(new Date(y, m - 1, d));
+    return formatYmd(key, NEXT);
 };
 const dayCountMeta = (plan: WorkoutPlan) => {
     const next = nextText(plan);

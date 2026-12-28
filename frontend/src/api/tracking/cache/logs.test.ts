@@ -9,6 +9,7 @@ import {
     saveWeightPatch,
     waterPathRef,
 } from "./logs";
+import type { Ymd } from "~/utils/day";
 
 describe("water", () => {
     it("builds a row on a temp id, with the preset only when given", () => {
@@ -21,12 +22,12 @@ describe("water", () => {
     });
 
     it("addresses an entry by client_id when it has one, else by id", () => {
-        expect(waterPathRef({ id: -5, date: "d", client_id: "c1" })).toBe("c1");
-        expect(waterPathRef({ id: 7, date: "d" })).toBe("7");
+        expect(waterPathRef({ id: -5, date: "2026-11-22", client_id: "c1" })).toBe("c1");
+        expect(waterPathRef({ id: 7, date: "2026-11-22" })).toBe("7");
     });
 });
 
-const wt = (date: string, lbs: number, ID = 1): BodyWeightLog => ({ ID, date, weight_lbs: lbs });
+const wt = (date: Ymd, lbs: number, ID = 1): BodyWeightLog => ({ ID, date, weight_lbs: lbs });
 
 describe("weight / steps upsert by day", () => {
     it("overwrites the day's row, keeping other fields (Renpho metrics)", () => {

@@ -1,6 +1,8 @@
 import { tempIdFor } from "~/api/ids";
 import type { BodyWeightLog, DrinkSizePreset, StepLog, WaterLog } from "~/api/tracking/types";
+import type { Ymd } from "~/utils/day";
 
+// TODO(simple-track-142.6): Ymd for the water dates below once the diet pages type their day.
 export type AddWaterVars = {
     client_id: string;
     date: string;
@@ -21,7 +23,7 @@ export function optimisticWaterLog(v: AddWaterVars, now = new Date()): WaterLog 
     return {
         ID: tempIdFor(v.client_id),
         client_id: v.client_id,
-        date: v.date,
+        date: v.date as Ymd,
         amount_oz: v.amountOz,
         preset_id: v.presetId ?? null,
         preset: v.preset ?? null,
@@ -30,14 +32,14 @@ export function optimisticWaterLog(v: AddWaterVars, now = new Date()): WaterLog 
 }
 
 /** Replace the row for `date` (keeping its other fields) or insert one; list stays newest-first. */
-export function upsertByDay<T extends { date: string }>(old: T[], date: string, make: (existing: T | undefined) => T): T[] {
+export function upsertByDay<T extends { date: Ymd }>(old: T[], date: Ymd, make: (existing: T | undefined) => T): T[] {
     const existing = old.find((r) => r.date === date);
     const next = existing ? old.map((r) => (r === existing ? make(existing) : r)) : [...old, make(undefined)];
     return existing ? next : next.sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /** Restore the day's row from the snapshot (or remove it if it had none) without touching other days. */
-export function revertUpsertByDay<T extends { date: string }>(cur: T[], date: string, snapshot: T[]): T[] {
+export function revertUpsertByDay<T extends { date: Ymd }>(cur: T[], date: Ymd, snapshot: T[]): T[] {
     const before = snapshot.find((r) => r.date === date);
     if (!before) return cur.filter((r) => r.date !== date);
     return cur.some((r) => r.date === date)
@@ -45,13 +47,13 @@ export function revertUpsertByDay<T extends { date: string }>(cur: T[], date: st
         : [...cur, before].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export const saveWeightPatch = (old: BodyWeightLog[], v: { date: string; weightLbs: number }): BodyWeightLog[] =>
+export const saveWeightPatch = (old: BodyWeightLog[], v: { date: Ymd; weightLbs: number }): BodyWeightLog[] =>
     upsertByDay(old, v.date, (e) => ({ ...(e ?? { ID: 0, date: v.date }), weight_lbs: v.weightLbs }));
 
-export const saveStepsPatch = (old: StepLog[], v: { date: string; steps: number }): StepLog[] =>
+export const saveStepsPatch = (old: StepLog[], v: { date: Ymd; steps: number }): StepLog[] =>
     upsertByDay(old, v.date, (e) => ({ ...(e ?? { ID: 0, date: v.date }), steps: v.steps }));
 
 /** Write the server row for the day over the optimistic one. */
-export function reconcileByDay<T extends { date: string }>(cur: T[], saved: T): T[] {
+export function reconcileByDay<T extends { date: Ymd }>(cur: T[], saved: T): T[] {
     return upsertByDay(cur, saved.date, () => saved);
 }

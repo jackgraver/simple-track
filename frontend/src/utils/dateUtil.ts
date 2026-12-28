@@ -1,4 +1,5 @@
-import { localYmd, todayDate } from "./today";
+import { addDays, localYmd, parseYmd, type Ymd } from "./day";
+import { todayDate, todayYmd } from "./today";
 
 // Reused formatters: building one per call (what toLocale*String does) is slow, and the activity
 // heatmap formats ~700 labels per render.
@@ -6,127 +7,47 @@ const MONTH_SHORT = new Intl.DateTimeFormat("en-US", { month: "short" });
 const MONTH_LONG = new Intl.DateTimeFormat("en-US", { month: "long" });
 const WEEKDAY_LONG = new Intl.DateTimeFormat("en-US", { weekday: "long" });
 
+function dayOfMonth(date: Date): string {
+    const day = date.getDate();
+    if (day >= 11 && day <= 13) return `${day}th`;
+    return `${day}${{ 1: "st", 2: "nd", 3: "rd" }[day % 10] ?? "th"}`;
+}
+
+/** "Dec 7th" for a moment (an ISO timestamp), on this device. */
 export function formatDate(isoDate: string): string {
     const date = new Date(isoDate);
-    const day = date.getDate(); // local day
-    const month = MONTH_SHORT.format(date);
-
-    let suffix = "th";
-    if (day % 10 === 1 && day !== 11) suffix = "st";
-    else if (day % 10 === 2 && day !== 12) suffix = "nd";
-    else if (day % 10 === 3 && day !== 13) suffix = "rd";
-
-    return `${month} ${day}${suffix}`;
+    return `${MONTH_SHORT.format(date)} ${dayOfMonth(date)}`;
 }
 
-export function formatDateLong(isoDate: string): string {
-    const date = new Date(isoDate);
-    const day = date.getDate(); // local day
-    const month = MONTH_LONG.format(date);
-    const year = date.getFullYear();
-    const dayOfWeek = WEEKDAY_LONG.format(date);
-
-    let suffix = "th";
-    if (day % 10 === 1 && day !== 11) suffix = "st";
-    else if (day % 10 === 2 && day !== 12) suffix = "nd";
-    else if (day % 10 === 3 && day !== 13) suffix = "rd";
-
-    return `${dayOfWeek} ${month} ${day}${suffix}, ${year}`;
+/**
+ * "Monday December 7th, 2026" for a day.
+ * TODO(simple-track-142.6): take a Ymd; diet still adds a time to its days.
+ */
+export function formatDateLong(day: string): string {
+    const date = parseYmd(day.slice(0, 10));
+    return `${WEEKDAY_LONG.format(date)} ${MONTH_LONG.format(date)} ${dayOfMonth(date)}, ${date.getFullYear()}`;
 }
 
-export function formatDateShort(isoDate: string): string {
-    const date = new Date(isoDate);
-    const day = date.getDate(); // local day
-
-    let suffix = "th";
-    if (day % 10 === 1 && day !== 11) suffix = "st";
-    else if (day % 10 === 2 && day !== 12) suffix = "nd";
-    else if (day % 10 === 3 && day !== 13) suffix = "rd";
-
-    return `${day}${suffix}`;
-}
-
-export function monthName(isoDate: string): string {
-    const date = new Date(isoDate);
-    return MONTH_LONG.format(date);
-}
-
-export function isSameDay(a: string | Date, b: string | Date): boolean {
-    const dateA = new Date(a);
-    const dateB = new Date(b);
-
-    return (
-        dateA.getUTCFullYear() === dateB.getUTCFullYear() &&
-        dateA.getUTCMonth() === dateB.getUTCMonth() &&
-        dateA.getUTCDate() === dateB.getUTCDate()
-    );
-}
-
-export function isSameMonth(month: number, b: string | Date): boolean {
-    const dateB = new Date(b);
-
-    return month - 1 === dateB.getUTCMonth();
-}
-
-export function dayOfWeek(dateStr: string): string {
-    const date = new Date(dateStr);
-    return WEEKDAY_LONG.format(date); // local
-}
-
-export function parseYmdDateQuery(raw: unknown): string | null {
-    if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-        return null;
-    }
-    return raw;
-}
-
-/** `YYYY-MM-DD` for today minus `offsetDays` (0 = today). */
+/**
+ * `YYYY-MM-DD` for today minus `offsetDays` (0 = today).
+ * TODO(simple-track-142.6): only diet uses it; replace it with `offsetToDate` (api/workout/dates.ts).
+ */
 export function ymdForDayOffset(offsetDays: number): string {
-    return localYmd(dateAtDietDayOffset(offsetDays));
+    return addDays(todayYmd(), -offsetDays);
 }
 
-/** Local `YYYY-MM-DD` for the same day `months` months before `from`, clamped to the end of a shorter month (Mar 31 - 1 → Feb 28). */
-export function ymdMonthsAgo(months: number, from: Date = new Date()): string {
-    const firstOfTarget = new Date(
-        from.getFullYear(),
-        from.getMonth() - months,
-        1,
-    );
-    const daysInTarget = new Date(
-        firstOfTarget.getFullYear(),
-        firstOfTarget.getMonth() + 1,
-        0,
-    ).getDate();
-    const y = firstOfTarget.getFullYear();
-    const m = String(firstOfTarget.getMonth() + 1).padStart(2, "0");
-    const day = String(Math.min(from.getDate(), daysInTarget)).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+/** The same day `months` months before `from`, clamped to the end of a shorter month (Mar 31 - 1 → Feb 28). */
+export function ymdMonthsAgo(months: number, from: Date = new Date()): Ymd {
+    const y = from.getFullYear();
+    const m = from.getMonth() - months;
+    const daysInTarget = new Date(y, m + 1, 0).getDate();
+    return localYmd(new Date(y, m, Math.min(from.getDate(), daysInTarget)));
 }
 
 /** Noon on today minus `offsetDays` (past → larger offset). */
 export function dateAtDietDayOffset(offsetDays: number): Date {
     const today = todayDate();
     return new Date(today.getFullYear(), today.getMonth(), today.getDate() - offsetDays, 12);
-}
-
-/** Day offset of a `YYYY-MM-DD` date (as from `<input type="date">`); null if it doesn't parse. */
-export function dayOffsetFromYmd(ymd: string): number | null {
-    const [y, m, d] = ymd.split("-").map((s) => Number.parseInt(s, 10));
-    if (!y || !m || !d) return null;
-    return dietDayOffsetFromLocalDate(y, m - 1, d);
-}
-
-/** Inverse of `dateAtDietDayOffset`: API offset from a local calendar date (`monthIndex` 0–11). */
-export function dietDayOffsetFromLocalDate(
-    year: number,
-    monthIndex: number,
-    day: number,
-): number {
-    const todayMid = todayDate();
-    const pickedMid = new Date(year, monthIndex, day);
-    return Math.round(
-        (todayMid.getTime() - pickedMid.getTime()) / (24 * 60 * 60 * 1000),
-    );
 }
 
 export function parseDietDayOffsetQuery(raw: unknown): number {

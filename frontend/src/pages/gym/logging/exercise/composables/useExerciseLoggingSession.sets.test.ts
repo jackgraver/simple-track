@@ -26,7 +26,7 @@ vi.mock("~/composables/useGlobalRestTimer", () => ({ useGlobalRestTimer: () => t
 
 import { useExerciseLoggingSession } from "./useExerciseLoggingSession";
 
-const DATE = "2026-11-22";
+const DATE = "2026-11-22" as const;
 const BENCH = 7;
 const KEY = workoutKeys.days.day(DATE);
 

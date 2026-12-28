@@ -95,7 +95,6 @@ GET     /tracking/weight                                             core       
 GET     /workout/exercises/all                                       core       gym:read
 GET     /workout/exercises/progression/:id                           core       gym:read
 GET     /workout/logs/activity                                       core       gym:read
-GET     /workout/logs/month                                          core       gym:read
 GET     /workout/logs/previous                                       core       gym:read
 GET     /workout/logs/timing                                         core       gym:read
 GET     /workout/logs/today                                          core       gym:read

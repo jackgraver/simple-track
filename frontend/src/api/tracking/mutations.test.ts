@@ -134,7 +134,7 @@ describe("useCompleteGroceryItem", () => {
 });
 
 describe("water", () => {
-    const DATE = "2026-11-22";
+    const DATE = "2026-11-22" as const;
     const water = (ID: number, client_id?: string): WaterLog => ({ ID, date: DATE, amount_oz: 16, preset_id: null, client_id });
     const cached = () => qc.getQueryData<WaterLog[]>(trackingKeys.water(DATE))!;
     const add = { client_id: "c1", date: DATE, amountOz: 16 };

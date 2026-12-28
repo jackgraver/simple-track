@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dateAtDietDayOffset, dayOffsetFromYmd, ymdForDayOffset } from "./dateUtil";
+import { dateToOffset } from "~/api/workout/dates";
+import { dateAtDietDayOffset, ymdForDayOffset } from "./dateUtil";
 import { setDayZone, todayYmd } from "./today";
 
 afterEach(() => {
@@ -34,6 +35,6 @@ describe("today", () => {
         expect(ymdForDayOffset(0)).toBe("2026-01-15");
         expect(ymdForDayOffset(1)).toBe("2026-01-14");
         expect(dateAtDietDayOffset(-1).getDate()).toBe(16);
-        expect(dayOffsetFromYmd("2026-01-14")).toBe(1);
+        expect(dateToOffset("2026-01-14")).toBe(1);
     });
 });

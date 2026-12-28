@@ -69,7 +69,6 @@ func Register(group *gin.RouterGroup) {
 		logs := group.Group("/logs")
 		{
 			logs.GET("/today", needsRead, getWorkoutToday)
-			logs.GET("/month", needsRead, getWorkoutMonth)
 			logs.GET("/previous", needsRead, getPreviousWorkout)
 			logs.GET("/activity", needsRead, getWorkoutActivity)
 			logs.GET("/timing", needsRead, getWorkoutTimingStats)
