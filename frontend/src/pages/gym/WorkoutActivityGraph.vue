@@ -6,6 +6,7 @@ import type { WorkoutActivityOpts } from "~/api/workout/types";
 import { ErrorState, SegmentedControl, Skeleton, useDelayedFlag } from "~/shared/ui";
 import { formatDateLong, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { todayDate, todayYmd } from "~/utils/today";
+import { parseYmd } from "~/utils/day";
 
 const router = useRouter();
 
@@ -27,11 +28,6 @@ const viewOptions: { label: string; value: ViewMode }[] = [
     { label: "This year", value: "year" },
     { label: "52 weeks", value: "weeks52" },
 ];
-
-function parseDateOnly(s: string): Date {
-    const [y, m, d] = s.split("-").map(Number);
-    return new Date(y!, m! - 1, d!);
-}
 
 function dateKey(d: Date): string {
     const y = d.getFullYear();
@@ -67,8 +63,8 @@ const todayKey = computed(() => todayYmd());
 const gridCells = computed(() => {
     const res = data.value;
     if (!res?.range?.start || !res?.range?.end) return [];
-    const rangeStart = parseDateOnly(res.range.start);
-    const rangeEnd = parseDateOnly(res.range.end);
+    const rangeStart = parseYmd(res.range.start);
+    const rangeEnd = parseYmd(res.range.end);
     const gridStart = startOfWeekSunday(rangeStart);
     const gridEnd = endOfWeekSaturday(rangeEnd);
     const cells: {
@@ -135,7 +131,7 @@ function titleForKey(k: string): string {
 
 /** Matches gym `offset` query: 0 = today, positive = that many days in the past, negative = future. */
 function offsetForDateKey(dateKeyStr: string): number {
-    const clicked = parseDateOnly(dateKeyStr);
+    const clicked = parseYmd(dateKeyStr);
     const t0 = todayDate().getTime();
     const t1 = new Date(
         clicked.getFullYear(),

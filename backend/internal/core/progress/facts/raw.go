@@ -13,8 +13,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// RawSource reads the current user's raw tables on every call. Except for workout_logs, the
-// tables store a day as the server's local midnight, read back in time.Local: the zone that wrote them.
+// RawSource reads the current user's raw tables on every call. The diet tables store a day as the
+// server's local midnight, read back in time.Local, the zone that wrote them; the rest store dates.
 type RawSource struct{}
 
 func NewRawSource() RawSource { return RawSource{} }
@@ -58,40 +58,38 @@ type loader struct {
 	days        map[clock.Day]*engine.DailyFacts
 }
 
-func (l loader) day(t time.Time) *engine.DailyFacts { return l.days[dayOf(t)] }
-
 func (l loader) inRange(table string) *gorm.DB {
 	return owned(l.ctx, table).Where("date >= ? AND date < ?", l.from, l.end)
 }
 
+func (l loader) onDays(table string) *gorm.DB {
+	return owned(l.ctx, table).Where("date BETWEEN ? AND ?", l.first, l.last)
+}
+
 func (l loader) weights() error {
 	var rows []struct {
-		Date      time.Time
+		Date      clock.Day
 		WeightLbs float64
 	}
-	if err := l.inRange("body_weight_logs").Select("date, weight_lbs").Order("date, id").Scan(&rows).Error; err != nil {
+	if err := l.onDays("body_weight_logs").Select("date, weight_lbs").Order("date, id").Scan(&rows).Error; err != nil {
 		return err
 	}
 	for _, r := range rows {
-		if d := l.day(r.Date); d != nil {
-			d.WeightLbs = ptr(r.WeightLbs)
-		}
+		l.days[r.Date].WeightLbs = ptr(r.WeightLbs)
 	}
 	return nil
 }
 
 func (l loader) steps() error {
 	var rows []struct {
-		Date  time.Time
+		Date  clock.Day
 		Steps int
 	}
-	if err := l.inRange("step_logs").Select("date, steps").Order("date, id").Scan(&rows).Error; err != nil {
+	if err := l.onDays("step_logs").Select("date, steps").Order("date, id").Scan(&rows).Error; err != nil {
 		return err
 	}
 	for _, r := range rows {
-		if d := l.day(r.Date); d != nil {
-			d.Steps = ptr(r.Steps)
-		}
+		l.days[r.Date].Steps = ptr(r.Steps)
 	}
 	return nil
 }

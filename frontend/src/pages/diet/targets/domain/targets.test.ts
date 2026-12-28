@@ -13,7 +13,7 @@ import {
 } from "./targets";
 
 const now = new Date("2026-11-20T12:00:00Z");
-const day = (n: number) => new Date(now.getTime() - n * 86400000).toISOString();
+const day = (n: number) => new Date(now.getTime() - n * 86400000).toISOString().slice(0, 10);
 
 describe("weightTrendLbPerWeek", () => {
     it("fits a slope in lb/week", () => {
@@ -26,6 +26,11 @@ describe("weightTrendLbPerWeek", () => {
         expect(weightTrendLbPerWeek([{ date: day(0), weight_lbs: 180 }, { date: day(10), weight_lbs: 181 }], now)).toBeNull();
         const short = [0, 1, 2, 3].map((i) => ({ date: day(i), weight_lbs: 180 }));
         expect(weightTrendLbPerWeek(short, now)).toBeNull();
+    });
+    it("counts a weigh-in from this morning, in any time zone", () => {
+        const morning = new Date(2026, 10, 20, 4, 30);
+        const logs = ["2026-11-20", "2026-11-17", "2026-11-13"].map((date, i) => ({ date, weight_lbs: 180 + i }));
+        expect(weightTrendLbPerWeek(logs, morning)).not.toBeNull();
     });
     it("ignores logs outside the window and zero weights", () => {
         const logs = [

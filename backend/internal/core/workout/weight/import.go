@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -104,8 +105,8 @@ func ParseRenphoCSV(text string) ([]BodyWeightLog, error) {
 	}
 	timeIdx, hasTime := header["time"]
 
-	byDate := map[string]BodyWeightLog{}
-	var order []string
+	byDate := map[clock.Day]BodyWeightLog{}
+	var order []clock.Day
 	for n, rec := range records[1:] {
 		line := n + 2
 		get := func(i int) string {
@@ -117,7 +118,7 @@ func ParseRenphoCSV(text string) ([]BodyWeightLog, error) {
 		if len(rec) == 1 && get(0) == "" {
 			continue
 		}
-		day, err := time.ParseInLocation("2006.01.02", get(dateIdx), time.Local)
+		date, err := time.Parse("2006.01.02", get(dateIdx))
 		if err != nil {
 			return nil, fmt.Errorf("row %d: invalid date %q", line, get(dateIdx))
 		}
@@ -125,6 +126,7 @@ func ParseRenphoCSV(text string) ([]BodyWeightLog, error) {
 		if err != nil || w <= 0 {
 			return nil, fmt.Errorf("row %d: invalid weight %q", line, get(weightIdx))
 		}
+		day := clock.DayOf(date)
 		log := BodyWeightLog{Date: day, WeightLbs: w}
 		if hasTime && !isBlank(get(timeIdx)) {
 			if tm, err := time.ParseInLocation("2006.01.02 15:04:05", get(dateIdx)+" "+get(timeIdx), time.Local); err == nil {
@@ -143,13 +145,12 @@ func ParseRenphoCSV(text string) ([]BodyWeightLog, error) {
 				*f(&log) = &v
 			}
 		}
-		key := day.Format("2006-01-02")
-		prev, seen := byDate[key]
+		prev, seen := byDate[day]
 		if !seen {
-			order = append(order, key)
+			order = append(order, day)
 		}
 		if !seen || prev.MeasuredAt == nil || (log.MeasuredAt != nil && log.MeasuredAt.After(*prev.MeasuredAt)) {
-			byDate[key] = log
+			byDate[day] = log
 		}
 	}
 	if len(order) == 0 {

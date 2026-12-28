@@ -24,7 +24,7 @@ func TestWeek_liveSummaryFromRawData(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, w := range []float64{184, 183.8, 183.9, 183.5, 183.4} {
-		row := weight.BodyWeightLog{Owner: owner, Date: local(2026, 12, 3+i), WeightLbs: w}
+		row := weight.BodyWeightLog{Owner: owner, Date: clock.DayOf(local(2026, 12, 3+i)), WeightLbs: w}
 		if err := h.Owner.Omit(clause.Associations).Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

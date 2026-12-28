@@ -37,7 +37,7 @@ test.describe('gym steps', { tag: ['@gym'] }, () => {
     await expect(dialog).toHaveCount(0);
 
     const { rows } = await db.query(
-      `SELECT to_char(date AT TIME ZONE 'America/Toronto', 'YYYY-MM-DD') AS day, steps::int AS steps FROM step_logs`,
+      `SELECT date::text AS day, steps::int AS steps FROM step_logs`,
     );
     expect(rows).toEqual([{ day: '2026-01-15', steps: 9000 }]);
   });

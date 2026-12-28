@@ -4,6 +4,7 @@ import type { ChartData, ChartOptions } from "chart.js";
 import type { ProgressionEntry } from "~/api/workout/types";
 import { setsForProgression } from "../logging/exercise/domain/unilateral";
 import { ymdMonthsAgo } from "~/utils/dateUtil";
+import { parseYmd } from "~/utils/day";
 
 export type ProgressionRange = "1m" | "3m" | "6m" | "1y" | "all";
 
@@ -13,18 +14,13 @@ export type ProgressionDayGroup = {
     sets: { weight: number; reps: number }[];
 };
 
-function parseDayKeyToLocalDate(dayKey: string): Date {
-    const [y, m, d] = dayKey.split("-").map(Number);
-    return new Date(y!, m! - 1, d!);
-}
-
 export function formatShortDayLabel(dayKey: string): string {
-    const d = parseDayKeyToLocalDate(dayKey);
+    const d = parseYmd(dayKey);
     return d.toLocaleString("en-US", { month: "short", day: "numeric" });
 }
 
 export function formatDayLabel(dayKey: string): string {
-    const d = parseDayKeyToLocalDate(dayKey);
+    const d = parseYmd(dayKey);
     return d.toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",

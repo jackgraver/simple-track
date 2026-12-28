@@ -472,7 +472,7 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 	}
 	for i := 2; i >= 0; i-- {
 		for j, p := range presets {
-			l := water.WaterLog{Owner: own, Date: today().AddDate(0, 0, -i), AmountOz: p.AmountOz, PresetID: &presets[j].ID}
+			l := water.WaterLog{Owner: own, Date: clock.DayOf(today()).AddDays(-i), AmountOz: p.AmountOz, PresetID: &presets[j].ID}
 			if err := tx.Omit(clause.Associations).Create(&l).Error; err != nil {
 				return err
 			}
@@ -491,7 +491,7 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 		}
 	}
 	for i := 30; i >= 0; i-- {
-		d := today().AddDate(0, 0, -i)
+		d := clock.DayOf(today()).AddDays(-i)
 		if err := tx.Create(&weight.BodyWeightLog{Owner: database.Owner{UserID: owner}, Date: d, WeightLbs: 182 - float64(30-i)*0.1 + float64(i%3)*0.4}).Error; err != nil {
 			return err
 		}

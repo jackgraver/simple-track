@@ -30,7 +30,7 @@ func Register(group *gin.RouterGroup) {
 
 func getWater(c *gin.Context) {
 	dateStr := c.Query("date")
-	date, err := days.Parse(c.Request.Context(), dateStr)
+	date, err := days.ParseDay(c.Request.Context(), dateStr)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -55,7 +55,7 @@ func postWater(c *gin.Context) {
 	if !bind.JSON(c, &body) {
 		return
 	}
-	date, err := days.Parse(c.Request.Context(), body.Date)
+	date, err := days.ParseDay(c.Request.Context(), body.Date)
 	if err != nil {
 		apierr.Respond(c, err)
 		return

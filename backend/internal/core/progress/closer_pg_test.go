@@ -40,7 +40,7 @@ func TestCloseAllDueWeeks(t *testing.T) {
 	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "cut", "started_on": "2026-11-13", "target_rate_lbs": -0.5}).Status(t, http.StatusOK)
 	api.Do(h.Bob, http.MethodPost, "/progress/phases", map[string]any{"kind": "gain", "started_on": "2026-11-27", "target_rate_lbs": 0.25}).Status(t, http.StatusOK)
 	for i, w := range []float64{184, 183.8} {
-		row := weight.BodyWeightLog{Owner: database.Owner{UserID: h.Alice.ID}, Date: time.Date(2026, 11, 14+i, 0, 0, 0, 0, time.Local), WeightLbs: w}
+		row := weight.BodyWeightLog{Owner: database.Owner{UserID: h.Alice.ID}, Date: clock.DayOf(time.Date(2026, 11, 14+i, 0, 0, 0, 0, time.UTC)), WeightLbs: w}
 		if err := h.Owner.Omit(clause.Associations).Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +64,7 @@ func TestCloseAllDueWeeks(t *testing.T) {
 	if before.Week.Status != "closed" || before.Week.Summary.Weight.WeighIns != 2 {
 		t.Fatalf("closed week: %+v", before.Week)
 	}
-	row := weight.BodyWeightLog{Owner: database.Owner{UserID: h.Alice.ID}, Date: time.Date(2026, 11, 16, 0, 0, 0, 0, time.Local), WeightLbs: 190}
+	row := weight.BodyWeightLog{Owner: database.Owner{UserID: h.Alice.ID}, Date: clock.DayOf(time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)), WeightLbs: 190}
 	if err := h.Owner.Omit(clause.Associations).Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

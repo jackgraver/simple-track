@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
 )
@@ -164,5 +166,32 @@ func TestWaterLogs_rlsBackstop(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("app role without app.user_id sees %d logs", n)
+	}
+}
+
+// A day holds several entries. A missing date (tabs on an older build) is the user's today, here
+// still Jan 15 although it is Jan 16 in UTC.
+func TestWaterLogs_daysAreDatesInAZoneBehindUTC(t *testing.T) {
+	zone, err := time.LoadLocation("America/Edmonton")
+	if err != nil {
+		t.Skip("no tz database")
+	}
+	prev := time.Local
+	time.Local = zone
+	t.Cleanup(func() { time.Local = prev; clock.Reset() })
+	h, api := presetAPI(t)
+	clock.Set(time.Date(2026, 1, 16, 5, 30, 0, 0, time.UTC))
+
+	for _, body := range []map[string]any{
+		{"amount_oz": 8}, {"amount_oz": 16, "date": "2026-01-15"}, {"amount_oz": 24, "date": "2026-01-14"}, {"amount_oz": 32, "date": "2026-01-16"},
+	} {
+		api.Do(h.Alice, http.MethodPost, "/water", body).Status(t, http.StatusOK)
+	}
+	for _, path := range []string{"/water", "/water?date=2026-01-15"} {
+		var out struct{ Logs []struct{ Date string } }
+		api.Do(h.Alice, http.MethodGet, path, nil).Status(t, http.StatusOK).JSON(t, &out)
+		if len(out.Logs) != 2 || out.Logs[0].Date != "2026-01-15" || out.Logs[1].Date != "2026-01-15" {
+			t.Errorf("GET %s = %+v, want the two entries of 2026-01-15", path, out.Logs)
+		}
 	}
 }

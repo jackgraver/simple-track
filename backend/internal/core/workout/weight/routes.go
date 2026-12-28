@@ -40,7 +40,7 @@ func postWeight(c *gin.Context) {
 	if !bind.JSON(c, &body) {
 		return
 	}
-	date, err := days.Parse(c.Request.Context(), body.Date)
+	date, err := days.ParseDay(c.Request.Context(), body.Date)
 	if err != nil {
 		apierr.Respond(c, err)
 		return

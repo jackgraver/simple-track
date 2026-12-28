@@ -3,9 +3,9 @@ package steps
 import (
 	"context"
 	"errors"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -15,7 +15,7 @@ import (
 const defaultListLimit = 365
 
 // UpsertSteps sets the current user's step count for date: one row per (user, date).
-func UpsertSteps(ctx context.Context, date time.Time, stepsVal int) (*StepLog, error) {
+func UpsertSteps(ctx context.Context, date clock.Day, stepsVal int) (*StepLog, error) {
 	if stepsVal < 0 {
 		return nil, apierr.Invalid("steps must be non-negative")
 	}
