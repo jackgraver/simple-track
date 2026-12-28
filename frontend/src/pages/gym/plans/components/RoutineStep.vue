@@ -12,7 +12,7 @@ const id = useId();
 </script>
 
 <template>
-    <section :aria-labelledby="id" class="group/step relative" :class="{ '-mx-2 rounded-card px-2': folded }">
+    <section :aria-labelledby="id" class="group/step relative" :class="{ 'rounded-card px-2': folded }">
         <span
             v-if="!last"
             class="absolute w-px bg-line group-data-dnd-dragging/step:hidden"

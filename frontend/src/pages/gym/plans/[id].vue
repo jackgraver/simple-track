@@ -361,7 +361,7 @@ const frequencyBlockId = ref<number | null>(null);
             <div v-else class="flex flex-col gap-6">
                 <p class="sr-only" aria-live="polite">{{ moveAnnouncement }}</p>
                 <Sortable @reorder="moveBlock">
-                    <div ref="blockList" class="flex flex-col [overflow-anchor:none]">
+                    <div ref="blockList" class="flex flex-col [overflow-anchor:none]" :class="{ '-mx-2': folded }">
                         <SortableItem
                             v-for="(block, blockIndex) in blocks"
                             v-slot="{ position }"
