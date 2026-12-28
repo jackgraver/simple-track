@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/vue-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/vue-query";
 import {
     completeGroceryItem,
     createDrinkSizePreset,
@@ -13,6 +13,7 @@ import {
     saveProfile,
     saveSteps,
     saveWater,
+    saveWaterSettings,
     saveWeight,
     updateDrinkSizePreset,
 } from "~/api/tracking/endpoints";
@@ -27,7 +28,7 @@ import {
     optimisticGroceryItem,
     revertMoveToBottom,
 } from "~/api/tracking/cache/grocery";
-import { CALLER_TOASTS } from "~/api/queryClient";
+import { CALLER_TOASTS, queryClient as ownQueryClient } from "~/api/queryClient";
 import {
     type AddWaterVars,
     type DeleteWaterVars,
@@ -38,7 +39,7 @@ import {
     saveWeightPatch,
     waterPathRef,
 } from "~/api/tracking/cache/logs";
-import type { BodyWeightLog, GroceryItem, StepLog, WaterLog } from "~/api/tracking/types";
+import type { BodyWeightLog, GroceryItem, StepLog, WaterLog, WaterSettings } from "~/api/tracking/types";
 import { trackingKeys } from "~/api/tracking/keys";
 
 export function useSaveProfile() {
@@ -261,6 +262,39 @@ export function useDeleteWater() {
         invalidate: (v) => [trackingKeys.water(v.date)],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't delete water entry"),
     });
+}
+
+function useSaveWaterSettings<K extends keyof WaterSettings>(field: K, queryClient?: QueryClient) {
+    return useOptimisticMutation<NonNullable<WaterSettings[K]>, WaterSettings>({
+        mutationKey: trackingKeys.mutations.saveWaterSettings,
+        mutationFn: (value) => saveWaterSettings({ [field]: value }),
+        queryClient,
+        retry: 1,
+        // Upserts of one row: they must reach the server in order.
+        scope: () => ({ id: "water-settings" }),
+        optimistic: () => [
+            {
+                queryKey: trackingKeys.waterSettings,
+                apply: (old: WaterSettings, value) => ({ ...old, [field]: value }),
+                revert: (cur: WaterSettings, _value, snap: WaterSettings) => ({ ...cur, [field]: snap[field] }),
+            },
+        ],
+        reconcile: (saved, _value, qc, { siblingsPending }) => {
+            if (siblingsPending(trackingKeys.waterSettings) === 0) qc.setQueryData(trackingKeys.waterSettings, saved);
+        },
+        invalidate: () => [trackingKeys.waterSettings],
+        errorMessage: (err) => getApiErrorMessage(err, field === "goal_oz" ? "Couldn’t save the goal" : "Couldn’t save the unit"),
+    });
+}
+
+/** The goal of whoever's diet the page shows. */
+export function useSaveWaterGoal() {
+    return useSaveWaterSettings("goal_oz");
+}
+
+/** Always the signed-in user's own unit. */
+export function useSaveWaterUnit() {
+    return useSaveWaterSettings("display_unit", ownQueryClient);
 }
 
 export function useCreateDrinkSizePreset() {

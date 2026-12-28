@@ -10,7 +10,7 @@ import { refreshAuthSession, resolveAuthSession } from './composables/auth/useAu
 import { clearAllCaches, queryClient } from './api/queryClient'
 import './api/workout/queries'
 import { initTheme } from './composables/useTheme'
-import { clearUserStorage } from './utils/userStorage'
+import { clearExpiredUserStorage } from './utils/userStorage'
 
 // After a deploy, a tab still running the previous build asks for chunks
 // that no longer exist. Reload once to pick up the new build instead of
@@ -33,7 +33,7 @@ window.addEventListener('vite:preloadError', (event) => {
 setUnauthorizedRedirect(() => {
   // Session expired: drop the previous user's cached data before the sign-in page.
   clearAllCaches()
-  clearUserStorage()
+  clearExpiredUserStorage()
   if (router.currentRoute.value.name === 'signin') return
   void router.push({
     name: 'signin',

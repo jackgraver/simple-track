@@ -2,15 +2,16 @@ import { QueryClient } from "@tanstack/vue-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
 
-import { createQueryClient } from "~/api/queryClient";
+import { createQueryClient, queryClient as ownClient } from "~/api/queryClient";
 import { trackingKeys } from "./keys";
-import type { GroceryItem, WaterLog } from "./types";
+import type { GroceryItem, WaterLog, WaterSettings } from "./types";
 
 const api = vi.hoisted(() => ({
     createGroceryItem: vi.fn(),
     completeGroceryItem: vi.fn(),
     saveWater: vi.fn(),
     deleteWater: vi.fn(),
+    saveWaterSettings: vi.fn(),
 }));
 vi.mock("~/api/tracking/endpoints", () => api);
 vi.mock("~/composables/toast/useToast", () => ({ toast: { push: vi.fn() } }));
@@ -20,7 +21,7 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
     useQueryClient: () => qcRef.qc,
 }));
 
-import { useCompleteGroceryItem, useCreateGroceryItem, useDeleteWater, useSaveWater } from "./mutations";
+import { useCompleteGroceryItem, useCreateGroceryItem, useDeleteWater, useSaveWater, useSaveWaterGoal, useSaveWaterUnit } from "./mutations";
 
 const row = (ID: number, name: string, client_id?: string): GroceryItem => ({ ID, name, completed_at: null, client_id });
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -173,5 +174,37 @@ describe("water", () => {
         reject(new Error("boom"));
         await flush();
         expect(cached().map((r) => r.client_id ?? r.ID)).toEqual([1, 2, 3, "c1"]);
+    });
+});
+
+describe("water settings", () => {
+    const key = trackingKeys.waterSettings;
+
+    it("shows a new goal at once and puts the old one back when saving fails", async () => {
+        qc.setQueryData(key, { goal_oz: 64, display_unit: "ml" });
+        let reject!: (e: Error) => void;
+        api.saveWaterSettings.mockRejectedValueOnce(Object.assign(new Error("x"), { status: 500 }));
+        api.saveWaterSettings.mockReturnValueOnce(new Promise((_, r) => (reject = r)));
+        const m = scope.run(() => useSaveWaterGoal())!;
+        m.mutate(100);
+        await flush();
+        expect(api.saveWaterSettings).toHaveBeenCalledWith({ goal_oz: 100 });
+        expect(qc.getQueryData<WaterSettings>(key)).toEqual({ goal_oz: 100, display_unit: "ml" });
+        await vi.advanceTimersByTimeAsync(5_000);
+        reject(new Error("still failing"));
+        await flush();
+        expect(qc.getQueryData<WaterSettings>(key)).toEqual({ goal_oz: 64, display_unit: "ml" });
+    });
+
+    it("saves the unit to your own settings while someone else's diet is shown", async () => {
+        qc.setQueryData(key, { goal_oz: 90, display_unit: "oz" });
+        ownClient.setQueryData(key, { goal_oz: 64, display_unit: "oz" });
+        api.saveWaterSettings.mockResolvedValue({ goal_oz: 64, display_unit: "ml" });
+        const m = scope.run(() => useSaveWaterUnit())!;
+        m.mutate("ml");
+        await flush();
+        expect(ownClient.getQueryData<WaterSettings>(key)).toEqual({ goal_oz: 64, display_unit: "ml" });
+        expect(qc.getQueryData<WaterSettings>(key)).toEqual({ goal_oz: 90, display_unit: "oz" });
+        ownClient.clear();
     });
 });

@@ -470,6 +470,10 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 	if err := tx.Create(&presets).Error; err != nil {
 		return err
 	}
+	goalOz := 80.0
+	if err := tx.Create(&water.Settings{Owner: own, GoalOz: &goalOz}).Error; err != nil {
+		return err
+	}
 	for i := 2; i >= 0; i-- {
 		for j, p := range presets {
 			l := water.WaterLog{Owner: own, Date: clock.DayOf(today()).AddDays(-i), AmountOz: p.AmountOz, PresetID: &presets[j].ID}

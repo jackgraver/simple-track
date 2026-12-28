@@ -8,6 +8,7 @@ import { useOutboxReplayer } from "./api/outboxReplay";
 import "./api/workout/mutations/sets";
 import { isAuthenticated } from "./composables/auth/session";
 import { useOwnerFallback } from "./composables/sharing/owners";
+import { useUploadDeviceWaterSettings } from "./composables/water/useUploadDeviceWaterSettings";
 import { selectedOwner } from "./composables/sharing/selection";
 import AccessGate from "./shared/sharing/AccessGate.vue";
 import OwnerScope from "./shared/sharing/OwnerScope.vue";
@@ -23,6 +24,7 @@ const route = useRoute();
 useDrawerGesture(useIsDesktop());
 useOutboxReplayer();
 useOwnerFallback();
+useUploadDeviceWaterSettings();
 
 const ownerScopeKey = computed(() => `${route.meta.share ?? ""}:${selectedOwner(route.meta.share) ?? ""}`);
 

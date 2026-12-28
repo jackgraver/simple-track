@@ -81,6 +81,14 @@ export type DrinkSizePreset = {
     amount_oz: number;
 };
 
+export type WaterDisplayUnit = 'oz' | 'ml';
+
+/** null: never chosen, so the app's default applies. */
+export type WaterSettings = {
+    goal_oz: number | null;
+    display_unit: WaterDisplayUnit | null;
+};
+
 export type WaterLog = {
     ID: number;
     /** The day, `YYYY-MM-DD`. */

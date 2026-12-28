@@ -9,6 +9,8 @@ import {
     fetchWaterLogs,
     fetchWeightLogs,
 } from "~/api/tracking/endpoints";
+import { queryClient } from "~/api/queryClient";
+import { loadWaterSettings } from "~/api/tracking/waterSettings";
 import { useServerSearch } from "~/composables/useServerSearch";
 import type { BodyWeightLog } from "~/api/tracking/types";
 import { trackingKeys } from "~/api/tracking/keys";
@@ -48,6 +50,7 @@ export const trackingQueries = {
             // Other members of a shared list change it too, so coming back to the app always shows theirs.
             refetchOnWindowFocus: "always",
         }),
+    waterSettings: () => queryOptions({ queryKey: trackingKeys.waterSettings, queryFn: loadWaterSettings }),
 };
 
 export function useGroceryItems() {
@@ -82,4 +85,14 @@ export function useDrinkSizePresets() {
         queryKey: trackingKeys.waterPresets,
         queryFn: () => fetchDrinkSizePresets(),
     });
+}
+
+/** The page's owner's: their goal, when a shared diet is shown. */
+export function useWaterSettings() {
+    return useQuery(trackingQueries.waterSettings());
+}
+
+/** Always the signed-in user's, whoever's diet the page shows. */
+export function useOwnWaterSettings() {
+    return useQuery(trackingQueries.waterSettings(), queryClient);
 }

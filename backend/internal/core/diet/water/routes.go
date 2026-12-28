@@ -19,6 +19,9 @@ func Register(group *gin.RouterGroup) {
 	group.GET("", needsRead, getWater)
 	group.POST("", needsWrite, postWater)
 	group.DELETE("/:id", needsWrite, deleteWater)
+	group.GET("/settings", needsRead, getSettings)
+	group.PUT("/settings", needsPlans, putSettings)
+	group.POST("/settings/import", postSettingsImport)
 	p := group.Group("/presets")
 	{
 		p.GET("", needsRead, getPresets)

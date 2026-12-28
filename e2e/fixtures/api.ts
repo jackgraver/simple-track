@@ -286,6 +286,14 @@ export class Api {
     ).plans;
   }
 
+  async waterSettings() {
+    return (await this.get<{ settings: { goal_oz: number | null; display_unit: 'oz' | 'ml' | null } }>('/tracking/water/settings')).settings;
+  }
+
+  saveWaterSettings(changes: { goal_oz?: number; display_unit?: 'oz' | 'ml' }) {
+    return this.put('/tracking/water/settings', changes);
+  }
+
   async drinkSizes() {
     return (await this.get<{ presets: { ID: number; name: string; amount_oz: number }[] }>('/tracking/water/presets')).presets;
   }

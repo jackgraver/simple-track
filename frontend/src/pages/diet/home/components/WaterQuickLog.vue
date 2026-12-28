@@ -17,12 +17,13 @@ import WaterLogsDialog from "../../components/dialog/WaterLogsDialog.vue";
 const props = defineProps<{ dateStr: string; dayLabel: string; compact?: boolean }>();
 
 const router = useRouter();
-const { formatVolumeFromOz } = useWaterPrefs();
+const { formatVolumeFromOz, isPending: unitPending } = useWaterPrefs();
 const vol = (oz: number) => {
     const v = formatVolumeFromOz(oz);
     return `${v.value} ${v.unit}`;
 };
-const { data: presets, isPending, isError } = useDrinkSizePresets();
+const { data: presets, isPending: presetsPending, isError } = useDrinkSizePresets();
+const isPending = computed(() => presetsPending.value || unitPending.value);
 const showSkeleton = useDelayedFlag(isPending);
 const save = useSaveWater();
 
