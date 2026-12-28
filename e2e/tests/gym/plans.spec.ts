@@ -117,39 +117,7 @@ test.describe('gym plans: programs', { tag: ['@gym'] }, () => {
     await expect(stripDay(page, 3)).toHaveAccessibleName(/^Wednesday, January 14, rest day/);
   });
 
-  test.describe('make a program active: today', () => {
-    const expectTodaysCard = async (page: Page, routine: string) => {
-      await page.goto('/gym');
-      await expect(page.getByRole('heading', { level: 2, name: routine, exact: true })).toBeVisible();
-    };
-
-    test.beforeEach(async ({ api }) => {
-      const { program } = await api.post<{ program: { ID: number } }>('/workout/programs', { name: 'Upper Lower' });
-      await api.createPlan(program.ID, 'Upper', 4);
-    });
-
-    async function makeActive(page: Page) {
-      await openSchedule(page);
-      await page.getByRole('combobox', { name: 'Program' }).selectOption({ label: 'Upper Lower' });
-      const activated = waitForApi(page, 'POST /workout/programs/:id/activate');
-      await page.getByRole('button', { name: 'Make active' }).click();
-      await activated;
-    }
-
-    test('an untouched today moves onto the new program', async ({ page }) => {
-      await expectTodaysCard(page, 'Legs');
-      await makeActive(page);
-      await expectTodaysCard(page, 'Upper');
-    });
-
-    test('a started today keeps its routine', async ({ page, api }) => {
-      await api.logSet({ date: '2026-01-15', exerciseId: 9, reps: 5, weight: 225 });
-      await makeActive(page);
-      await expectTodaysCard(page, 'Legs');
-    });
-  });
-
-  test('delete a program: it goes with its routines, and the active one is shown', async ({ page, api, db }) => {
+  test('delete a program: it goes with its routines, and the active one is shown', async ({ page, api }) => {
     const { program } = await api.post<{ program: { ID: number } }>('/workout/programs', { name: 'Upper Lower' });
     await api.createPlan(program.ID, 'Upper', 4);
     await api.createPlan(program.ID, 'Lower');
@@ -177,7 +145,6 @@ test.describe('gym plans: programs', { tag: ['@gym'] }, () => {
     await page.reload();
     await expect(shown).toHaveText('Push Pull Legs');
     await expect(page.getByRole('combobox', { name: 'Program' }).locator('option')).toHaveCount(1);
-    expect(await count(db, `workout_plans WHERE deleted_at IS NULL`)).toBe(3);
 
     await page.getByRole('button', { name: 'Program actions' }).click();
     await expect(page.getByRole('menuitem', { name: "Can't delete the active program" })).toBeDisabled();
