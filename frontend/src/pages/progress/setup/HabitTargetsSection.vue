@@ -2,6 +2,8 @@
 import { computed, ref, watch } from "vue";
 import { useHabitTargets } from "~/api/progress/queries";
 import { useDeleteHabitTarget, useSaveHabitTargets } from "~/api/progress/mutations";
+import type { HabitTarget } from "~/api/progress/types";
+import { toast } from "~/composables/toast/useToast";
 import {
     Badge,
     Button,
@@ -27,6 +29,7 @@ const targets = useHabitTargets();
 const showSkeleton = useDelayedFlag(targets.isPending);
 const save = useSaveHabitTargets();
 const remove = useDeleteHabitTarget();
+const restore = useSaveHabitTargets();
 
 const today = computed(() => todayYmd());
 const current = computed(() => currentHabitTarget(targets.data.value ?? [], today.value));
@@ -69,9 +72,27 @@ function submit() {
                 reason.value = "";
                 tried.value = false;
                 saved.flash("Targets saved");
+                // Saving replaces the version of the same day, so a late Undo would overwrite this one.
+                if (undoToast !== null) toast.dismiss(undoToast);
             },
         },
     );
+}
+
+let undoToast: number | null = null;
+function del(target: HabitTarget) {
+    remove.mutate(target.ID, {
+        onSuccess: () => {
+            const { effective_from, steps_per_day, cardio_minutes_per_week, sessions_per_week, reason } = target;
+            undoToast = toast.push({
+                message: `Deleted the targets from ${formatDay(effective_from)}`,
+                action: {
+                    label: "Undo",
+                    onClick: () => restore.mutate({ effective_from, steps_per_day, cardio_minutes_per_week, sessions_per_week, reason }),
+                },
+            });
+        },
+    });
 }
 </script>
 
@@ -126,7 +147,7 @@ function submit() {
                             <IconButton
                                 variant="danger"
                                 :label="`Delete the version from ${formatDay(t.effective_from)}`"
-                                @click="remove.mutate(t.ID)"
+                                @click="del(t)"
                             >
                                 <Trash2 />
                             </IconButton>

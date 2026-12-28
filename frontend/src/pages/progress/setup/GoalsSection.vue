@@ -31,6 +31,7 @@ const showSkeleton = useDelayedFlag(goalsQuery.isPending);
 const create = useCreateGoal();
 const update = useUpdateGoal();
 const remove = useDeleteGoal();
+const restore = useCreateGoal();
 const reorder = useReorderGoals();
 
 const goals = computed(() => [...(goalsQuery.data.value ?? [])].sort((a, b) => a.position - b.position || a.ID - b.ID));
@@ -98,7 +99,11 @@ function save(g: LiftGoal) {
 function del(g: LiftGoal) {
     remove.mutate(g.ID, {
         onSuccess: () => {
-            toast.push(`Removed ${g.exercise_name}`, "success");
+            const { exercise_id, weight_lbs, reps, position, note } = g;
+            toast.push({
+                message: `Removed ${g.exercise_name}`,
+                action: { label: "Undo", onClick: () => restore.mutate({ exercise_id, weight_lbs, reps, position, note }) },
+            });
         },
     });
 }
