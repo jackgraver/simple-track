@@ -2,7 +2,7 @@
 import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
 import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import Chart from "~/shared/chart/Chart.vue";
-import { computed, ref, watch } from "vue";
+import { computed } from "vue";
 import { useStepLogs } from "~/api/tracking/queries";
 import { useSaveSteps } from "~/api/tracking/mutations";
 import {
@@ -11,6 +11,7 @@ import {
     ymdForDayOffset,
 } from "~/utils/dateUtil";
 import { useDayOffset } from "~/composables/useDayOffset";
+import { usePrefilledInput } from "./usePrefilledInput";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -36,12 +37,7 @@ const existingLogForDate = computed(() =>
     rows.value.find((r) => r.date === dateStr.value),
 );
 const savedSteps = computed(() => existingLogForDate.value?.steps.toString() ?? "");
-const stepsInput = ref(savedSteps.value);
-// Picking another day loads its count. When the logs change under the same day (a late load, a
-// refetch, midnight), a count the user has typed stays.
-watch([offset, savedSteps], ([day, saved], [previousDay, previousSaved]) => {
-    if (day !== previousDay || stepsInput.value === previousSaved) stepsInput.value = saved;
-});
+const stepsInput = usePrefilledInput(offset, savedSteps);
 const stepSeries = computed(() =>
     seriesLastDaysThroughSelectedDay(
         rows.value.map((r) => ({ date: r.date, value: r.steps })),

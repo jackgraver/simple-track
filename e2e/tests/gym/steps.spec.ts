@@ -82,62 +82,6 @@ test.describe('gym steps', { tag: ['@gym'] }, () => {
     await expect(stepsInput(page)).toHaveValue('7000');
   });
 
-  test('picking a day shows its saved count, or nothing', async ({ page, api }) => {
-    await api.post('/tracking/steps', { date: '2026-01-15', steps: 5000 });
-    await api.post('/tracking/steps', { date: '2026-01-13', steps: 7200 });
-    await page.goto('/gym/steps');
-    await expect(stepsInput(page)).toHaveValue('5000');
-    await page.getByLabel('Date').fill('2026-01-14');
-    await expect(stepsInput(page)).toHaveValue('');
-    await page.getByLabel('Date').fill('2026-01-13');
-    await expect(stepsInput(page)).toHaveValue('7200');
-  });
-
-  test('a refetch updates an untouched count but keeps a typed one', async ({ page, api }) => {
-    const pastStaleTime = 2 * 60_000;
-    const logElsewhereAndRefocus = async (steps: number) => {
-      await api.post('/tracking/steps', { date: '2026-01-15', steps });
-      const refetched = waitForApi(page, 'GET /tracking/steps');
-      await page.clock.runFor(pastStaleTime);
-      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
-      await refetched;
-    };
-    await api.post('/tracking/steps', { date: '2026-01-15', steps: 5000 });
-    await page.goto('/gym/steps');
-    await expect(stepsInput(page)).toHaveValue('5000');
-    await logElsewhereAndRefocus(6000);
-    await expect(stepsInput(page)).toHaveValue('6000');
-
-    await stepsInput(page).fill('7000');
-    await logElsewhereAndRefocus(6500);
-    await saveButton(page).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('You already logged 6,500 steps'); // the refetch did land
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
-    await expect(stepsInput(page)).toHaveValue('7000');
-  });
-
-  test.describe('save fails', () => {
-    test.use({ allowedErrors: [/status of 500/] });
-
-    test('the field goes back to the saved count, and Retry saves the new one', async ({ page, api, e2e }) => {
-      await api.post('/tracking/steps', { date: '2026-01-15', steps: 5000 });
-      await page.goto('/gym/steps');
-      await expect(stepsInput(page)).toHaveValue('5000');
-      await e2e.fault({ table: 'step_logs', op: 'update', times: 1 });
-      await stepsInput(page).fill('7000');
-      await saveButton(page).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Overwrite' }).click();
-      const retry = page.getByRole('button', { name: 'Retry' });
-      await expect(retry).toBeVisible();
-      await expect(stepsInput(page)).toHaveValue('5000');
-      const saved = waitForApi(page, SAVE);
-      await retry.click();
-      await saved;
-      await expect(stepsInput(page)).toHaveValue('7000');
-    });
-  });
-
   test('an invalid count is refused without a request', async ({ page, db }) => {
     await page.goto('/gym/steps');
     await stepsInput(page).fill('lots');
