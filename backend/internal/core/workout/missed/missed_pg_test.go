@@ -22,7 +22,7 @@ func TestMissed_isPerUser(t *testing.T) {
 		weight.Register(g.Group("/weight"))
 		steps.Register(g.Group("/steps"))
 	})
-	yesterday := userday.ServerMidnight(1).Format("2006-01-02")
+	yesterday := userday.ServerToday().AddDays(-1).String()
 	api.Do(h.Alice, http.MethodPost, "/weight", map[string]any{"date": yesterday, "weight_lbs": 180}).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodPost, "/steps", map[string]any{"date": yesterday, "steps": 5000}).Status(t, http.StatusOK)
 
@@ -39,8 +39,8 @@ func TestMissed_isPerUser(t *testing.T) {
 	}
 }
 
-// Days go in and out as YYYY-MM-DD. Tabs on an older build may leave the date out: it's the user's
-// today, here still Jan 15 although it is Jan 16 in UTC.
+// Days go in and out as YYYY-MM-DD, and a request must name one. It is still Jan 15 for the user
+// although it is Jan 16 in UTC.
 func TestTrackingDays_areDatesInAZoneBehindUTC(t *testing.T) {
 	zone, err := time.LoadLocation("America/Edmonton")
 	if err != nil {
@@ -58,13 +58,13 @@ func TestTrackingDays_areDatesInAZoneBehindUTC(t *testing.T) {
 	})
 
 	for path, body := range map[string]map[string]any{"/weight": {"weight_lbs": 180}, "/steps": {"steps": 5000}} {
+		api.Do(h.Alice, http.MethodPost, path, body).Status(t, http.StatusBadRequest)
+		body["date"] = "2026-01-15"
 		var saved struct{ Log struct{ Date string } }
 		api.Do(h.Alice, http.MethodPost, path, body).Status(t, http.StatusOK).JSON(t, &saved)
 		if saved.Log.Date != "2026-01-15" {
-			t.Errorf("POST %s without a date saved %q, want 2026-01-15", path, saved.Log.Date)
+			t.Errorf("POST %s saved %q, want 2026-01-15", path, saved.Log.Date)
 		}
-		body["date"] = "2026-01-15" // the same day named outright is the same row
-		api.Do(h.Alice, http.MethodPost, path, body).Status(t, http.StatusOK)
 		body["date"] = "2026-01-10"
 		api.Do(h.Alice, http.MethodPost, path, body).Status(t, http.StatusOK)
 		body["date"] = "2026-01-15T07:00:00Z"

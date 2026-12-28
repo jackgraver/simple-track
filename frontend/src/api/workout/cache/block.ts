@@ -8,15 +8,16 @@ import type {
     WorkoutLogsPreviousResponse,
 } from "~/api/workout/types";
 import { groupMatches } from "~/api/workout/cache/sets";
+import type { Ymd } from "~/utils/day";
 
 type Day = WorkoutLogsPreviousResponse;
 
-export type BlockDoneVars = { date: string; blockId: number; done: boolean; at: string };
-export type BlockSkipVars = { date: string; blockId: number; skipped?: boolean; skippedExerciseIds?: number[]; at: string };
+export type BlockDoneVars = { date: Ymd; blockId: number; done: boolean; at: string };
+export type BlockSkipVars = { date: Ymd; blockId: number; skipped?: boolean; skippedExerciseIds?: number[]; at: string };
 export type BlockSkips = Pick<LogBlock, "skipped_at" | "skipped_exercise_ids">;
-export type BlockMobilityVars = { date: string; blockId: number; checked: string[] };
-export type BlockCardioVars = { date: string; blockId: number; minutes: number; type?: string; notes?: string };
-export type BlockExerciseVars = { date: string; blockId: number; exerciseId: number; exercise?: Exercise };
+export type BlockMobilityVars = { date: Ymd; blockId: number; checked: string[] };
+export type BlockCardioVars = { date: Ymd; blockId: number; minutes: number; type?: string; notes?: string };
+export type BlockExerciseVars = { date: Ymd; blockId: number; exerciseId: number; exercise?: Exercise };
 
 export type SavedLogBlock = Omit<LogBlock, "exercises" | "planned_cardio" | "cardio">;
 
@@ -175,8 +176,8 @@ export function restoreBlockExercise(cur: Day, snapshot: Day, v: Pick<BlockExerc
     });
 }
 
-export type AddLogBlockVars = { date: string; type: BlockType };
-export type BlockMobilityItemsVars = { date: string; blockId: number; items: string[] };
+export type AddLogBlockVars = { date: Ymd; type: BlockType };
+export type BlockMobilityItemsVars = { date: Ymd; blockId: number; items: string[] };
 
 export function appendLogBlock(day: Day, block: SavedLogBlock): Day {
     const blocks = day.blocks ?? [];

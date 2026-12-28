@@ -1,5 +1,4 @@
 import type {
-    Day,
     DietSummary,
     LiftSummary,
     PhaseInfo,
@@ -14,30 +13,25 @@ import type {
     WeightSummary,
 } from '~/api/progress/types';
 import { formatDay, kindLabel, rateLabel } from '~/pages/progress/setup/domain/setup';
+import { addDays, formatYmd, toYmd, type Ymd } from '~/utils/day';
 
 export const E1RM_EXPLAINER =
     'e1RM is an estimated one-rep max (Epley: weight × (1 + reps / 30)). It is taken from sets of 12 reps or fewer, using the best set of the last 4 weeks, so lifts at different rep counts can be compared.';
 
 // ---- week navigation
 
-export function addDays(day: Day, n: number): Day {
-    const d = new Date(`${day}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + n);
-    return d.toISOString().slice(0, 10);
-}
-
 /** "Dec 4": a day without its year. */
-export function shortDay(d: Day): string {
-    return formatDay(d).replace(/, \d{4}$/, '');
+export function shortDay(d: Ymd): string {
+    return formatYmd(d, { month: 'short', day: 'numeric' }, 'en-US');
 }
 
 /** "Dec 4 – Dec 10". */
-export function weekRange(start: Day, end: Day): string {
+export function weekRange(start: Ymd, end: Ymd): string {
     return `${shortDay(start)} – ${shortDay(end)}`;
 }
 
 /** The week to ask for after stepping `dir` weeks from `from`; null when that is the current week. */
-export function stepWeek(from: Day, dir: 1 | -1, currentStart: Day): Day | null {
+export function stepWeek(from: Ymd, dir: 1 | -1, currentStart: Ymd): Ymd | null {
     const next = addDays(from, dir * 7);
     return next >= currentStart ? null : next;
 }
@@ -63,14 +57,10 @@ export function closingText(week: Pick<ProgressWeek, 'status' | 'closes_at'>): s
 
 // ---- week in the URL
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 /** The `?week=` value as a week start, or null (the current week) when absent, malformed or not before the current week. */
-export function parseWeekParam(raw: unknown, currentStart: Day | null): Day | null {
-    const v = Array.isArray(raw) ? raw[0] : raw;
-    if (typeof v !== 'string' || !DAY_RE.test(v) || Number.isNaN(new Date(`${v}T00:00:00Z`).getTime())) return null;
-    if (currentStart && v >= currentStart) return null;
-    return v;
+export function parseWeekParam(raw: unknown, currentStart: Ymd | null): Ymd | null {
+    const day = toYmd(Array.isArray(raw) ? raw[0] : raw);
+    return day && currentStart && day >= currentStart ? null : day;
 }
 
 // ---- quick actions
@@ -118,10 +108,10 @@ export function actionPreview(action: SignalAction, s: Pick<WeekSummary, 'steps_
 
 // ---- chart markers
 
-export type ChangeMarker = { index: number; date: Day; items: { text: string; reason: string }[] };
+export type ChangeMarker = { index: number; date: Ymd; items: { text: string; reason: string }[] };
 
 /** The inclusive date span a chart covers, or null when it has no dates. */
-export function dateSpan(...dateLists: Day[][]): { from: Day; to: Day } | null {
+export function dateSpan(...dateLists: Ymd[][]): { from: Ymd; to: Ymd } | null {
     const all = dateLists.flat().sort();
     return all.length ? { from: all[0]!, to: all[all.length - 1]! } : null;
 }
@@ -130,7 +120,7 @@ export function dateSpan(...dateLists: Day[][]): { from: Day; to: Day } | null {
  * Pins each change to the last chart date on or before it, so a change on a day with no point
  * still shows. Changes outside the span are dropped; same-day (and same-point) changes group, oldest first.
  */
-export function changeMarkers(changes: ProgressChange[], dates: Day[]): ChangeMarker[] {
+export function changeMarkers(changes: ProgressChange[], dates: Ymd[]): ChangeMarker[] {
     if (!dates.length) return [];
     const byIndex = new Map<number, ChangeMarker>();
     for (const c of [...changes].sort((a, b) => a.date.localeCompare(b.date))) {
@@ -248,8 +238,8 @@ export function liftMarkers(l: LiftSummary): Marker[] {
 }
 
 /** One % of goal series per lift on shared, sorted date labels. */
-export function liftChartData(lifts: LiftSummary[]): { labels: Day[]; series: { id: number; name: string; values: (number | null)[] }[] } {
-    const dates = new Set<Day>();
+export function liftChartData(lifts: LiftSummary[]): { labels: Ymd[]; series: { id: number; name: string; values: (number | null)[] }[] } {
+    const dates = new Set<Ymd>();
     for (const l of lifts) for (const p of l.series ?? []) dates.add(p.date);
     const labels = [...dates].sort();
     return {
@@ -262,7 +252,7 @@ export function liftChartData(lifts: LiftSummary[]): { labels: Day[]; series: { 
 }
 
 /** Best e1RM this week minus the best of the seven days before it; null unless both have a session. */
-export function weekChange(l: Pick<LiftSummary, 'series'>, weekStart: Day): number | null {
+export function weekChange(l: Pick<LiftSummary, 'series'>, weekStart: Ymd): number | null {
     const prevStart = addDays(weekStart, -7);
     let cur: number | null = null;
     let prev: number | null = null;
@@ -339,7 +329,7 @@ export function scorecard(s: Pick<Summary, 'week_start' | 'phase' | 'weight' | '
     return rows;
 }
 
-function liftsRow(lifts: LiftSummary[], weekStart: Day, closed: boolean): ScoreRow {
+function liftsRow(lifts: LiftSummary[], weekStart: Ymd, closed: boolean): ScoreRow {
     if (!lifts.length) return row('Lifts', '–', 'No goal lifts', 'none');
     const up = lifts.filter((l) => (weekChange(l, weekStart) ?? 0) > 0).length;
     const stalled = lifts.filter((l) => l.stalled).length;

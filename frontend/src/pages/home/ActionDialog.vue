@@ -5,11 +5,12 @@ import { useApplyProgressAction } from "~/api/progress/mutations";
 import type { SignalAction, WeekSummary } from "~/api/progress/types";
 import { announce, Button, Field, Textarea } from "~/shared/ui";
 import { actionPreview } from "./domain/home";
+import type { Ymd } from "~/utils/day";
 
 const props = defineProps<{
     action: SignalAction;
     summary: Pick<WeekSummary, "steps_target" | "cardio_target" | "diet">;
-    weekStart: string;
+    weekStart: Ymd;
     onResolve?: (v?: unknown) => void;
     onCancel?: () => void;
 }>();

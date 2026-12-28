@@ -5,11 +5,9 @@ import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref, watch } from "vue";
 import { latestWeightLbs, useWeightLogs } from "~/api/tracking/queries";
 import { useDeleteWeight, useSaveWeight } from "~/api/tracking/mutations";
-import {
-    dayOffsetFromYmd,
-    formatDateLong,
-    ymdForDayOffset,
-} from "~/utils/dateUtil";
+import { dateToOffset, offsetToDate } from "~/utils/today";
+import { formatDateLong } from "~/utils/dateUtil";
+import { toYmd, type Ymd } from "~/utils/day";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
@@ -28,10 +26,10 @@ const WEIGHT_SLIDER_PADDING = 25;
 
 const offset = useDayOffset();
 const dateStr = computed({
-    get: () => ymdForDayOffset(offset.value),
-    set: (ymd: string) => {
-        const next = dayOffsetFromYmd(ymd);
-        if (next !== null) offset.value = next;
+    get: () => offsetToDate(offset.value),
+    set: (picked: string) => {
+        const day = toYmd(picked);
+        if (day) offset.value = dateToOffset(day);
     },
 });
 const weightLbs = ref(0);
@@ -95,7 +93,7 @@ const handleSave = async () => {
     const date = dateStr.value;
     const existing = existingLogForDate.value;
     if (existing) {
-        const dateLabel = formatDateLong(`${date}T12:00:00`);
+        const dateLabel = formatDateLong(date);
         const confirmed = await dialogManager.confirm({
             title: "Overwrite weight?",
             message: `You already logged ${existing.weight_lbs} lbs for ${dateLabel}. Are you sure you want to overwrite?`,
@@ -136,7 +134,7 @@ function openImport() {
     openImportWeightDialog();
 }
 
-function deleteLog(date: string) {
+function deleteLog(date: Ymd) {
     // With no log left there is no default to replace the deleted weight on the slider.
     if (rows.value.every((r) => r.date === date)) weightLbs.value = 0;
     deleteMutation.mutate({ date });
@@ -155,7 +153,7 @@ const handleDelete = async () => {
         });
         return;
     }
-    const dateLabel = formatDateLong(`${existing.date}T12:00:00`);
+    const dateLabel = formatDateLong(existing.date);
     const metricsToo = metricsForDay.value.length ? " and the body metrics imported with it" : "";
     const confirmed = await dialogManager.confirm({
         title: "Delete weight?",

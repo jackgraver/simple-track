@@ -13,6 +13,7 @@ vi.mock("./endpoints", () => api);
 import { useDietDays, useDietLogsToday } from "./queries";
 import { dietKeys } from "./keys";
 import type { DietLogsTodayResponse } from "./types";
+import { refreshToday } from "~/utils/today";
 
 const flushPromises = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -35,6 +36,7 @@ function mount<T>(fn: () => T): T {
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
+    refreshToday();
     api.getDietDays.mockReset().mockImplementation(async (dates: string[]) =>
         dates.map((d) => dayOf(kcalOn(d))),
     );
@@ -120,7 +122,9 @@ describe("useDietDays", () => {
         mount(() => useDietDays([0, 1]));
         await flushPromises();
         vi.setSystemTime(new Date(2026, 11, 15, 4, 1, 0));
+        refreshToday();
+        api.getDietDays.mockClear();
         await qc.refetchQueries({ queryKey: dietKeys.days.range(["2026-12-14", "2026-12-13"]) });
-        expect(api.getDietDays).toHaveBeenLastCalledWith(["2026-12-14", "2026-12-13"]);
+        expect(api.getDietDays).toHaveBeenCalledWith(["2026-12-14", "2026-12-13"]);
     });
 });

@@ -19,6 +19,7 @@ import type { LiftGoal, LiftGoalInput, ProgressActionInput, PhaseInput, WeekNote
 import { dietKeys } from '~/api/diet/keys';
 import { useOptimisticMutation } from '~/api/optimistic';
 import { setDayZone } from '~/utils/today';
+import type { Ymd } from '~/utils/day';
 
 /** Phases, goals, targets and settings all change what a week's summary shows. */
 function useInvalidate() {
@@ -59,7 +60,7 @@ export function useUpdatePhase() {
 export function useEndPhase() {
     const invalidate = useInvalidate();
     return useMutation({
-        mutationFn: (v: { id: number; ended_on?: string; reason?: string }) =>
+        mutationFn: (v: { id: number; ended_on?: Ymd; reason?: string }) =>
             endPhase(v.id, { ended_on: v.ended_on, reason: v.reason }),
         onSuccess: () => invalidate(progressKeys.phases),
     });
@@ -135,7 +136,7 @@ export function useDeleteHabitTarget() {
 export function useSaveWeekNote() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (v: { start: string; body: WeekNoteInput }) => saveWeekNote(v.start, v.body),
+        mutationFn: (v: { start: Ymd; body: WeekNoteInput }) => saveWeekNote(v.start, v.body),
         onSuccess: () => {
             void qc.invalidateQueries({ queryKey: progressKeys.weekNotes });
             // The current week is cached under 'current', not its start date, so invalidate every week.

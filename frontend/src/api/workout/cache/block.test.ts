@@ -34,7 +34,7 @@ const block = (over: Partial<LogBlock>): LogBlock => ({
     ...over,
 });
 const day = (blocks: LogBlock[]) => ({ blocks }) as unknown as WorkoutLogsPreviousResponse;
-const DATE = "2026-12-02";
+const DATE = "2026-12-02" as const;
 
 describe("block done", () => {
     it("keeps the first done time and clears it on undo", () => {

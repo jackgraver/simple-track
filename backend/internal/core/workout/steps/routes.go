@@ -39,7 +39,7 @@ func postSteps(c *gin.Context) {
 	if !bind.JSON(c, &body) {
 		return
 	}
-	date, err := days.ParseDay(c.Request.Context(), body.Date)
+	date, err := days.Require(body.Date)
 	if err != nil {
 		apierr.Respond(c, err)
 		return

@@ -5,7 +5,7 @@ import { dialogManager } from "~/composables/dialog/useDialog";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { History } from "lucide-vue-next";
 import { Button, IconButton, SegmentedControl } from "~/shared/ui";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import type { SetSide } from "~/api/workout/types";
 import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";

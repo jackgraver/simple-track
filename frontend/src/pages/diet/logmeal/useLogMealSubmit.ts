@@ -13,6 +13,7 @@ import {
 import { EDIT_VARIANT } from "./logmealMode";
 import type { EditMealVariant } from "./logmealMode";
 import { emptyMeal } from "./useEditableMeal";
+import type { Ymd } from "~/utils/day";
 
 type DraftStorage = {
     clearAndPause: () => void;
@@ -21,7 +22,7 @@ type DraftStorage = {
 export function useLogMealSubmit(options: {
     meal: Ref<Meal>;
     /** The day shown, `YYYY-MM-DD`. */
-    date: ComputedRef<string>;
+    date: ComputedRef<Ymd>;
     editVariant: ComputedRef<EditMealVariant | null>;
     routeMealId: ComputedRef<number>;
     mealLogDayId: ComputedRef<number | undefined>;

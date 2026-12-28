@@ -104,7 +104,7 @@ func TestActivateProgram_leavesStartedToday(t *testing.T) {
 			api.Do(h.Alice, http.MethodPatch, fmt.Sprintf("/workout/logs/blocks/%d", block.ID), map[string]any{"done": true}).Status(t, http.StatusOK)
 		},
 		"block added by hand": func(t *testing.T, h *twousers.Harness, api *twousers.API, _ logBlockJSON) {
-			api.Do(h.Alice, http.MethodPost, "/workout/logs/blocks", map[string]any{"type": "cardio"}).Status(t, http.StatusCreated)
+			api.Do(h.Alice, http.MethodPost, "/workout/logs/blocks?date="+today(), map[string]any{"type": "cardio"}).Status(t, http.StatusCreated)
 		},
 	}
 	for name, begin := range start {

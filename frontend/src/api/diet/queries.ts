@@ -3,7 +3,8 @@ import { computed, type MaybeRefOrGetter, onScopeDispose, toValue, watch } from 
 import { getAllPlans, getDietDay, getDietDays, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals } from "./endpoints";
 import { dietKeys } from "./keys";
 import { siblingCount } from "~/api/optimistic";
-import { ymdForDayOffset } from "~/utils/dateUtil";
+import { offsetToDate } from "~/utils/today";
+import type { Ymd } from "~/utils/day";
 
 const DAY_STALE_MS = 1000 * 60 * 2;
 const DETAIL_STALE_MS = 1000 * 60 * 5;
@@ -14,8 +15,8 @@ const DETAIL_STALE_MS = 1000 * 60 * 5;
  * day under that key rather than the new "today".
  */
 export const dietQueries = {
-    day: (offset: number) => dietQueries.dayByDate(ymdForDayOffset(offset)),
-    dayByDate: (date: string) =>
+    day: (offset: number) => dietQueries.dayByDate(offsetToDate(offset)),
+    dayByDate: (date: Ymd) =>
         queryOptions({
             queryKey: dietKeys.days.day(date),
             queryFn: () => getDietDay(date),
@@ -57,7 +58,7 @@ export function useDietLogsToday(offset: MaybeRefOrGetter<number>) {
  */
 export function useDietDays(offsets: MaybeRefOrGetter<number[]>) {
     const qc = useQueryClient();
-    const dates = computed(() => toValue(offsets).map(ymdForDayOffset));
+    const dates = computed(() => toValue(offsets).map((o) => offsetToDate(o)));
 
     const range = useQuery(
         computed(() => {
@@ -103,7 +104,7 @@ export function useDietDays(offsets: MaybeRefOrGetter<number[]>) {
     const unsubscribe = qc.getQueryCache().subscribe((event) => {
         if (event.type !== "updated" || event.action.type !== "invalidate") return;
         const key = event.query.queryKey;
-        if (key[2] !== "day" || !dates.value.includes(key[3] as string)) return;
+        if (key[2] !== "day" || !dates.value.includes(key[3] as Ymd)) return;
         queueMicrotask(() => {
             const rangeState = qc.getQueryState(dietKeys.days.range(dates.value));
             if (!event.query.state.isInvalidated || rangeState?.isInvalidated) return;

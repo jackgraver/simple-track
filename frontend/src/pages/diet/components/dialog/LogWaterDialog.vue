@@ -8,9 +8,10 @@ import { useSaveWater } from "~/api/tracking/mutations";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { Button, EmptyState, Field, Input, Skeleton, ErrorState } from "~/shared/ui";
 import { toast } from "~/composables/toast/useToast";
+import type { Ymd } from "~/utils/day";
 
 const props = defineProps<{
-    dateStr: string;
+    date: Ymd;
     onResolve?: (v?: unknown) => void;
     onCancel?: () => void;
 }>();
@@ -32,7 +33,7 @@ const savingCustom = computed(() => saveMutation.isPending.value);
 function logPreset(p: DrinkSizePreset) {
     saveMutation.mutate({
         client_id: newClientId(),
-        date: props.dateStr,
+        date: props.date,
         amountOz: p.amount_oz,
         presetId: p.ID,
         preset: p,
@@ -48,7 +49,7 @@ function submitCustom() {
         return;
     }
     const oz = ozFromDisplayAmount(n, displayUnit.value);
-    saveMutation.mutate({ client_id: newClientId(), date: props.dateStr, amountOz: oz });
+    saveMutation.mutate({ client_id: newClientId(), date: props.date, amountOz: oz });
     customInput.value = "";
     props.onResolve?.(true);
 }

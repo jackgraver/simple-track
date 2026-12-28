@@ -1,7 +1,5 @@
 import type { ExerciseLoadType } from '~/api/workout/types';
-
-/** Dates are "YYYY-MM-DD" strings in the user's progress timezone. */
-export type Day = string;
+import type { Ymd } from '~/utils/day';
 
 export type PhaseKind = 'cut' | 'gain' | 'maintain';
 
@@ -19,8 +17,8 @@ export type ProgressSettings = {
 export type Phase = {
     ID: number;
     kind: PhaseKind;
-    started_on: Day;
-    ended_on: Day | null;
+    started_on: Ymd;
+    ended_on: Ymd | null;
     target_rate_lbs: number;
     target_weight_lbs: number | null;
     /** Null means the kind's default: hold on a cut, progress otherwise. */
@@ -32,7 +30,7 @@ export type Phase = {
 
 export type PhaseInput = {
     kind?: PhaseKind;
-    started_on?: Day;
+    started_on?: Ymd;
     target_rate_lbs?: number;
     target_weight_lbs?: number;
     clear_target_weight?: boolean;
@@ -65,7 +63,7 @@ export type LiftGoalInput = {
 
 export type HabitTarget = {
     ID: number;
-    effective_from: Day;
+    effective_from: Ymd;
     steps_per_day: number | null;
     cardio_minutes_per_week: number | null;
     sessions_per_week: number | null;
@@ -73,7 +71,7 @@ export type HabitTarget = {
 };
 
 export type HabitTargetInput = {
-    effective_from?: Day;
+    effective_from?: Ymd;
     steps_per_day: number | null;
     cardio_minutes_per_week: number | null;
     sessions_per_week: number | null;
@@ -81,7 +79,7 @@ export type HabitTargetInput = {
 };
 
 export type WeekNote = {
-    week_start: Day;
+    week_start: Ymd;
     diet_rating: number | null;
     note: string;
 };
@@ -92,7 +90,7 @@ export type WeekStatus = 'live' | 'closing' | 'closed';
 
 export type PhaseInfo = {
     kind: PhaseKind;
-    started_on: Day;
+    started_on: Ymd;
     week_number: number;
     target_rate_lbs: number;
     target_weight_lbs: number | null;
@@ -100,7 +98,7 @@ export type PhaseInfo = {
     strength_goal?: StrengthGoal;
 };
 
-export type WeightPoint = { date: Day; weight: number | null; trend: number | null };
+export type WeightPoint = { date: Ymd; weight: number | null; trend: number | null };
 
 export type WeightSummary = {
     trend_lbs: number | null;
@@ -109,14 +107,14 @@ export type WeightSummary = {
     low_confidence: boolean;
     on_pace: boolean | null;
     band: { min_lbs_per_week: number; max_lbs_per_week: number } | null;
-    finish_estimate: Day | null;
+    finish_estimate: Ymd | null;
     series: WeightPoint[] | null;
 };
 
-export type BestSet = { weight: number; reps: number; e1rm: number; date: Day };
+export type BestSet = { weight: number; reps: number; e1rm: number; date: Ymd };
 
 /** Weeks closed before the bodyweight ratio was added have no `bodyweight_ratio`. */
-export type LiftPoint = { date: Day; e1rm: number; percent: number; bodyweight_ratio?: number | null };
+export type LiftPoint = { date: Ymd; e1rm: number; percent: number; bodyweight_ratio?: number | null };
 
 export type LiftSummary = {
     goal_id: number;
@@ -129,9 +127,9 @@ export type LiftSummary = {
     percent_of_goal: number | null;
     bodyweight_ratio?: number | null;
     e1rm_per_week?: number | null;
-    projected_on?: Day | null;
+    projected_on?: Ymd | null;
     achieved: boolean;
-    achieved_on: Day | null;
+    achieved_on: Ymd | null;
     stalled: boolean;
     holding: boolean;
     trained_this_week: boolean;
@@ -177,8 +175,8 @@ export type Signal = {
 };
 
 export type Summary = {
-    week_start: Day;
-    week_end: Day;
+    week_start: Ymd;
+    week_end: Ymd;
     engine_version: number;
     phase: PhaseInfo | null;
     weight: WeightSummary;
@@ -189,8 +187,8 @@ export type Summary = {
 };
 
 export type ProgressWeek = {
-    start: Day;
-    end: Day;
+    start: Ymd;
+    end: Ymd;
     status: WeekStatus;
     /** When a closing week stops accepting edits. */
     closes_at?: string;
@@ -200,7 +198,7 @@ export type ProgressWeek = {
 export type ChangeSource = 'action' | 'phase' | 'diet' | 'habits';
 
 export type ProgressChange = {
-    date: Day;
+    date: Ymd;
     kind: string;
     text: string;
     reason: string;
@@ -211,7 +209,7 @@ export type ProgressActionInput = {
     kind: SignalAction['kind'];
     params: Record<string, unknown>;
     reason: string;
-    week_start?: Day;
+    week_start?: Ymd;
 };
 
 export type ProgressActionResult = { action: unknown; change: ProgressChange };
