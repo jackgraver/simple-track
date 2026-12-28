@@ -489,34 +489,11 @@ func ActivateWorkoutProgram(ctx context.Context, id uint) (*models.WorkoutProgra
 	if err := workoutrepo.ActivateWorkoutProgram(ctx, id); err != nil {
 		return nil, err
 	}
-	if err := moveUnstartedTodayToActiveProgram(ctx); err != nil {
-		return nil, err
-	}
 	program, err := workoutrepo.FindWorkoutProgramByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	return &program, nil
-}
-
-func moveUnstartedTodayToActiveProgram(ctx context.Context) error {
-	today, err := userday.Today(ctx)
-	if err != nil {
-		return err
-	}
-	log, err := GetOrCreateDay(ctx, today)
-	if err != nil {
-		return err
-	}
-	started, err := workoutrepo.LogStarted(ctx, log.ID)
-	if err != nil || started {
-		return err
-	}
-	plans, err := PlansForDate(ctx, today)
-	if err != nil {
-		return err
-	}
-	return workoutrepo.SetLogPlans(ctx, log.ID, planIDsOf(plans))
 }
 
 func planIDsOf(plans []models.WorkoutPlan) []uint {

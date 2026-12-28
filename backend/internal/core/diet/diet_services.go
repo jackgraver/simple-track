@@ -120,8 +120,12 @@ func PlanSavedMeal(ctx context.Context, date clock.Day, savedMealID uint, client
 	return AddPlannedMealFromSavedMeal(ctx, date, savedMealID, mealFromSaved(sm), clientID)
 }
 
-func ReorderPlannedMeals(ctx context.Context, date clock.Day, orderedIDs []uint) error {
+func ReorderPlannedMeals(ctx context.Context, date clock.Day, refs []PlannedRef) error {
 	day, err := FindDayByDate(ctx, date)
+	if err != nil {
+		return err
+	}
+	orderedIDs, err := plannedRefIDs(ctx, day.ID, refs)
 	if err != nil {
 		return err
 	}

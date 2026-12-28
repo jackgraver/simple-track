@@ -6,6 +6,7 @@ import type {
     Food,
     Meal,
     Plan,
+    PlannedRef,
     SavedMeal,
     CreateCompositeFoodResponse,
     CreateFoodResponse,
@@ -39,6 +40,7 @@ export async function quickLog(payload: QuickLogPayload): Promise<DietLogsTodayR
     ) {
         body.replace_meal_id = payload.replace_meal_id;
     }
+    if (payload.replace_client_ids) body.replace_client_ids = payload.replace_client_ids;
     const response = await api.post<DietLogsTodayResponse>(
         "/diet/meals/quick-log",
         body,
@@ -106,14 +108,14 @@ export async function deleteLoggedMeal(
 }
 
 export async function deletePlannedMeal(
-    plannedMealId: number,
+    meal: PlannedRef,
     date: Ymd,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.delete<DietLogsTodayResponse>(
         "/diet/meals/planned",
         {
             data: {
-                planned_meal_id: plannedMealId,
+                ...("id" in meal ? { planned_meal_id: meal.id } : meal),
                 date,
             },
         },
@@ -151,13 +153,13 @@ export async function addPlannedMealFromSaved(
 }
 
 export async function reorderPlannedMeals(
-    plannedMealIds: number[],
+    meals: PlannedRef[],
     date: Ymd,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.post<DietLogsTodayResponse>(
         "/diet/meals/planned/reorder",
         {
-            planned_meal_ids: plannedMealIds,
+            planned_meals: meals,
             date,
         },
     );

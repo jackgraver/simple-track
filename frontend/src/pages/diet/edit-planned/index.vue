@@ -59,7 +59,7 @@ import MealRail from "./MealRail.vue";
 import PlanDayColumn from "./PlanDayColumn.vue";
 import { toast } from "~/composables/toast/useToast";
 import { EMPTY_SELECTION, type Selection } from "./domain/mealRail";
-import type { DayWorkout } from "./domain/planWeek";
+import type { DayWorkout, PlannedRow } from "./domain/planWeek";
 import {
     buildPlanDay,
     formatWeekSummary,
@@ -273,40 +273,49 @@ function onColumnAdd(day: PlanDay) {
     sheetOpen.value = true;
 }
 
-/** Gone at once, with Undo straight away: it queues behind the deletes (same day scope). */
-function removeRows(day: PlanDay, mealIds: number[], message: string) {
+/**
+ * Gone at once, with Undo straight away: it queues behind the deletes (same day scope). Undo restores
+ * rows by id, so it's only offered when none of them was still saving.
+ */
+function removeRows(day: PlanDay, rows: PlannedRow[], message: string) {
+    const removable = rows.filter((r) => r.ref);
+    if (!removable.length) return;
     const planned = dietDays.days.value[days.value.indexOf(day)]?.day.plannedMeals ?? [];
-    const savedRows = planned.filter((p) => mealIds.includes(p.ID) && !isTempId(p.ID));
-    if (!savedRows.length) return;
-    for (const row of savedRows) removeMeal.mutate({ plannedMealId: row.ID, date: day.key, client_id: newClientId() });
+    const restorable = planned.filter((p) => !isTempId(p.ID) && removable.some((r) => r.id === p.ID));
+    for (const { id, ref } of removable) {
+        if (ref) removeMeal.mutate({ plannedMealId: id, ref, date: day.key, client_id: newClientId() });
+    }
     toast.push({
         message,
-        action: { label: "Undo", onClick: () => restoreMeals.mutate({ date: day.key, rows: savedRows }) },
+        action:
+            restorable.length === removable.length
+                ? { label: "Undo", onClick: () => restoreMeals.mutate({ date: day.key, rows: restorable }) }
+                : undefined,
     });
 }
 
 function remove(day: PlanDay, mealId: number) {
-    const name = day.meals.find((m) => m.id === mealId)?.name ?? "meal";
-    removeRows(day, [mealId], `Removed ${name} from ${shortDayLabel(day.key)}`);
+    const row = day.meals.find((m) => m.id === mealId);
+    if (row) removeRows(day, [row], `Removed ${row.name} from ${shortDayLabel(day.key)}`);
 }
 
 function clear(day: PlanDay) {
-    removeRows(
-        day,
-        day.meals.map((m) => m.id),
-        `Cleared ${shortDayLabel(day.key)}`,
-    );
+    removeRows(day, day.meals, `Cleared ${shortDayLabel(day.key)}`);
 }
 
-function sendOrder(day: PlanDay, ids: number[]) {
-    reorder.mutate({ ids, date: day.key, client_id: newClientId() });
-}
+const canReorder = (day: PlanDay) => day.meals.every((m) => m.ref);
+
 function reorderTo(day: PlanDay, from: number, to: number) {
-    if (from === to || day.meals.some((m) => isTempId(m.id))) return;
-    const ids = day.meals.map((m) => m.id);
-    const [id] = ids.splice(from, 1);
-    ids.splice(to, 0, id!);
-    sendOrder(day, ids);
+    if (from === to || !canReorder(day)) return;
+    const meals = [...day.meals];
+    const [moved] = meals.splice(from, 1);
+    meals.splice(to, 0, moved!);
+    reorder.mutate({
+        ids: meals.map((m) => m.id),
+        refs: meals.flatMap((m) => m.ref ?? []),
+        date: day.key,
+        client_id: newClientId(),
+    });
 }
 
 function copyFromPrevious(from: PlanDay, to: PlanDay) {
@@ -567,7 +576,7 @@ function onCopyTo(day: PlanDay) {
                                     days[i - 1] &&
                                     copyFromPrevious(days[i - 1]!, day)
                                 "
-                                :can-reorder="!day.meals.some((m) => isTempId(m.id))"
+                                :can-reorder="canReorder(day)"
                                 @reorder="(from, to) => reorderTo(day, from, to)"
                                 @remove="(id) => remove(day, id)"
                             />

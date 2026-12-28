@@ -491,17 +491,34 @@ test.describe('gym plans: scheduling', { tag: ['@gym'] }, () => {
     await expectDay(page, false, 4, 'Legs');
   });
 
-  test('drag a day onto another day moves the routine (desktop)', async ({ page, isMobile }) => {
+  test('drag a day onto another day moves the routine at once (desktop)', async ({ page, e2e, isMobile }) => {
     test.skip(isMobile, 'drag and drop is desktop only (the day columns render at lg)');
     await openSchedule(page);
-    const assigned = waitForApi(page, 'POST /workout/plans/:id/assign-day');
-    const cleared = waitForApi(page, 'DELETE /workout/plans/:id/assign-day');
+    const gate = await e2e.hold('POST /workout/plans/:id/assign-day');
+    const moved = waitForApi(page, 'POST /workout/plans/:id/assign-day');
     await dayCell(page, false, 3).getByText('Pull', { exact: true }).dragTo(dayCell(page, false, 2));
-    await assigned;
-    await cleared;
+    await gate.arrived();
+    await expectDay(page, false, 2, 'Pull');
+    await expectDay(page, false, 3, null);
+    await gate.release();
+    await moved;
     await page.reload();
     await expectDay(page, false, 2, 'Pull');
     await expectDay(page, false, 3, null);
+  });
+
+  test('a failed move leaves the routine on its day (desktop)', async ({ page, e2e, isMobile }) => {
+    test.skip(isMobile, 'drag and drop is desktop only (the day columns render at lg)');
+    await openSchedule(page);
+    // The second half: the new day is written, then taking the old one off fails.
+    await e2e.fault({ table: 'workout_plan_days', op: 'delete', times: 1 });
+    await dayCell(page, false, 3).getByText('Pull', { exact: true }).dragTo(dayCell(page, false, 2));
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    await expectDay(page, false, 3, 'Pull');
+    await expectDay(page, false, 2, null);
+    await page.reload();
+    await expectDay(page, false, 3, 'Pull');
+    await expectDay(page, false, 2, null);
   });
 });
 

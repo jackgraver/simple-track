@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, watch } from "vue";
 import { useDietDays, useDietLogsToday, usePlans } from "~/api/diet/queries";
 import { useSavePlanMacros } from "~/api/diet/mutations";
 import { latestWeightLbs, useProfile, useWeightLogs } from "~/api/tracking/queries";
-import { useSaveProfile } from "~/api/tracking/mutations";
+import { useSaveActivityLevel } from "~/api/tracking/mutations";
 import type { ActivityLevel } from "~/api/tracking/types";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -78,27 +78,13 @@ const dirty = computed(() => baseline.value != null && !targetsEqual(current.val
 const valid = computed(() => Object.values(current.value).every((n) => Number.isFinite(n) && n >= 0));
 
 // ---- calories evidence: formula (profile + weight), recent intake, weight trend.
-const activity = ref<ActivityLevel>("moderately_active");
-watch(
-    () => profile.value?.activity_level,
-    (a) => {
-        if (a) activity.value = a;
+const saveActivity = useSaveActivityLevel();
+const activity = computed<ActivityLevel>({
+    get: () => profile.value?.activity_level ?? "moderately_active",
+    set: (activity_level) => {
+        const p = profile.value;
+        if (p) saveActivity.mutate({ height_in: p.height_in, age: p.age, sex: p.sex, activity_level });
     },
-    { immediate: true },
-);
-const saveProfile = useSaveProfile();
-watch(activity, (a) => {
-    const p = profile.value;
-    if (!p || p.activity_level === a) return;
-    saveProfile.mutate(
-        { height_in: p.height_in, age: p.age, sex: p.sex, activity_level: a },
-        {
-            onError: () => {
-                toast.push("Could not save activity level", "error");
-                activity.value = p.activity_level;
-            },
-        },
-    );
 });
 
 const { bmr, tdee } = useTDEE({
@@ -203,7 +189,6 @@ const showSkeleton = useDelayedFlag(isPending);
                         :trend="trend"
                         :weight-lbs="weightLbs"
                         :has-profile="!!profile"
-                        :activity-saving="saveProfile.isPending.value"
                         @retry-intake="retryIntake"
                     />
                 </Section>

@@ -7,6 +7,7 @@ import {
     assignDay,
     findPlan,
     insertBlock,
+    moveDay,
     removeBlock,
     removeBlockExercise,
     removeProgram,
@@ -55,6 +56,15 @@ describe("unassignDay", () => {
         const next = unassignDay(data(), 1, 1);
         expect(days(next, 1)).toEqual([]);
         expect(next.programs[0]!.plans[0]!.day_of_week).toBeNull();
+    });
+});
+
+describe("moveDay", () => {
+    it("swaps one day for the other and keeps the routine's other days", () => {
+        const next = moveDay(data(), 2, 3, 1);
+        expect(days(next, 2)).toEqual([1, 5]);
+        expect(days(next, 1)).toEqual([1]);
+        expect(restoreFields(next, data(), [2], ASSIGN_FIELDS).programs[0]!.plans[1]!.assigned_days).toEqual([3, 5]);
     });
 });
 

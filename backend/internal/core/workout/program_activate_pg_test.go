@@ -127,3 +127,18 @@ func TestActivateProgram_leavesStartedToday(t *testing.T) {
 		})
 	}
 }
+
+func TestActivateProgram_leavesHandPickedToday(t *testing.T) {
+	h, api := workoutAPI(t)
+	first := newProgram(t, api, h.Alice, "First")
+	routineIn(t, api, h.Alice, first, "Legs", true)
+	push := routineIn(t, api, h.Alice, first, "Push", false)
+	second := newProgram(t, api, h.Alice, "Second")
+	routineIn(t, api, h.Alice, second, "Pull", true)
+	activate(t, api, h.Alice, first)
+	expectToday(t, api, h.Alice, "Legs")
+
+	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": push.ID}).Status(t, http.StatusOK)
+	activate(t, api, h.Alice, second)
+	expectToday(t, api, h.Alice, "Push")
+}

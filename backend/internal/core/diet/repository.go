@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"be-simpletracker/internal/api/apierr"
@@ -640,6 +641,48 @@ func PlannedMealDelete(ctx context.Context, plannedMealID uint, dayID uint) erro
 	return database.Affected(owned(ctx).Delete(&pm))
 }
 
+// PlannedMealDeleteByClientID deletes the day's planned meal its creator named clientID, for a caller
+// that doesn't know its id yet. A repeat succeeds. When the create hasn't arrived, clientID is
+// recorded as already deleted, so the create does nothing when it does.
+func PlannedMealDeleteByClientID(ctx context.Context, date clock.Day, clientID string) error {
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		day, err := findOrCreateDay(ctx, tx, date)
+		if err != nil {
+			return err
+		}
+		if err := lockClientID(ctx, tx, "planned_meals", clientID); err != nil {
+			return err
+		}
+		var found []PlannedMeal
+		if err := ownedTx(ctx, tx).Unscoped().Where("client_id = ?", clientID).Find(&found).Error; err != nil {
+			return err
+		}
+		if len(found) == 0 {
+			meal, err := createDeletedMealTx(tx, "")
+			if err != nil {
+				return err
+			}
+			return tx.Omit(clause.Associations).Create(&PlannedMeal{
+				Model: deletedNow(), DayID: day.ID, MealID: meal.ID, ClientID: &clientID,
+			}).Error
+		}
+		if found[0].DayID != day.ID {
+			return gorm.ErrRecordNotFound
+		}
+		return ownedTx(ctx, tx).Delete(&found[0]).Error
+	})
+}
+
+func deletedNow() gorm.Model {
+	return gorm.Model{DeletedAt: gorm.DeletedAt{Time: clock.Now(), Valid: true}}
+}
+
+func createDeletedMealTx(tx *gorm.DB, clientID string) (Meal, error) {
+	meal := Meal{Model: deletedNow(), ClientID: nilIfEmpty(clientID)}
+	err := tx.Omit(clause.Associations).Create(&meal).Error
+	return meal, err
+}
+
 func PlannedMealSetSkipped(ctx context.Context, plannedMealID uint, dayID uint, skipped bool) error {
 	var pm PlannedMeal
 	if err := owned(ctx).Where("id = ? AND day_id = ?", plannedMealID, dayID).First(&pm).Error; err != nil {
@@ -655,6 +698,32 @@ func NextPlannedMealDisplayOrder(ctx context.Context, dayID uint) (int, error) {
 		Select("COALESCE(MAX(display_order), -1) + 1").
 		Scan(&next).Error
 	return next, err
+}
+
+// PlannedRef names a planned meal by id or, before the client knows its id, by the client_id it was
+// created with.
+type PlannedRef struct {
+	ID       uint   `json:"id"`
+	ClientID string `json:"client_id"`
+}
+
+// plannedRefIDs is the ids of refs in order, without the client_ids that aren't in the day's plan
+// (not arrived yet, deleted or logged since).
+func plannedRefIDs(ctx context.Context, dayID uint, refs []PlannedRef) ([]uint, error) {
+	ids := make([]uint, 0, len(refs))
+	for _, r := range refs {
+		if r.ClientID == "" {
+			ids = append(ids, r.ID)
+			continue
+		}
+		var id []uint
+		if err := owned(ctx).Model(&PlannedMeal{}).
+			Where("client_id = ? AND day_id = ? AND logged = ?", r.ClientID, dayID, false).Pluck("id", &id).Error; err != nil {
+			return nil, err
+		}
+		ids = append(ids, id...)
+	}
+	return ids, nil
 }
 
 func PlannedMealReorder(ctx context.Context, dayID uint, orderedIDs []uint) error {
@@ -1205,6 +1274,9 @@ type QuickLogParams struct {
 	Fiber         float32
 	Date          clock.Day
 	ReplaceMealID uint
+	// ReplaceClientIDs names quick logs this one replaces by client_id, for a caller that doesn't know
+	// their ids yet. At most one is still logged: an edit of an edit lists both.
+	ReplaceClientIDs []string
 	// ClientID, when set, makes the call idempotent: if a meal with this id exists, nothing is created.
 	ClientID string
 }
@@ -1216,10 +1288,10 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 			return derr
 		}
 		dayID = day.ID
+		if err := lockQuickLogs(ctx, tx, params); err != nil {
+			return err
+		}
 		if params.ClientID != "" {
-			if err := lockClientID(ctx, tx, "meals", params.ClientID); err != nil {
-				return err
-			}
 			var existing int64
 			if cerr := ownedTx(ctx, tx).Unscoped().Model(&Meal{}).Where("client_id = ?", params.ClientID).Count(&existing).Error; cerr != nil {
 				return cerr
@@ -1252,24 +1324,16 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 		if err := tx.Omit(clause.Associations).Create(&MealItem{MealID: meal.ID, FoodID: food.ID, Amount: 1}).Error; err != nil {
 			return err
 		}
-		if params.ReplaceMealID != 0 {
-			var cnt int64
-			if cerr := ownedTx(ctx, tx).Model(&DayLog{}).
-				Where("day_id = ? AND meal_id = ? AND deleted_at IS NULL", dayID, params.ReplaceMealID).
-				Count(&cnt).Error; cerr != nil {
-				return cerr
-			}
-			if cnt != 1 {
-				return ErrInvalidRequest.Withf("replace_meal_id does not match a log on this day")
-			}
-			var log DayLog
-			if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, params.ReplaceMealID).First(&log).Error; err != nil {
+		replaced, err := replacedLog(ctx, tx, dayID, params)
+		if err != nil {
+			return err
+		}
+		if replaced != nil {
+			oldMealID := replaced.MealID
+			if err := database.Affected(ownedTx(ctx, tx).Model(replaced).Update("meal_id", meal.ID)); err != nil {
 				return err
 			}
-			if err := database.Affected(ownedTx(ctx, tx).Model(&log).Update("meal_id", meal.ID)); err != nil {
-				return err
-			}
-			return deleteMealIfUnusedTx(ctx, tx, params.ReplaceMealID)
+			return deleteMealIfUnusedTx(ctx, tx, oldMealID)
 		}
 		return tx.Omit(clause.Associations).Create(&DayLog{
 			DayID:  dayID,
@@ -1277,6 +1341,55 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 		}).Error
 	})
 	return dayID, err
+}
+
+// lockQuickLogs locks every client_id the quick log touches, in one order so that two edits of the
+// same meal can't deadlock.
+func lockQuickLogs(ctx context.Context, tx *gorm.DB, params QuickLogParams) error {
+	ids := slices.Clone(params.ReplaceClientIDs)
+	if params.ClientID != "" {
+		ids = append(ids, params.ClientID)
+	}
+	slices.Sort(ids)
+	for _, id := range slices.Compact(ids) {
+		if err := lockClientID(ctx, tx, "meals", id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// replacedLog is the day's log the quick log takes over, or nil when it replaces nothing or nothing
+// it replaces has arrived. A client_id that hasn't arrived is recorded as already deleted, so that
+// quick log does nothing when it does.
+func replacedLog(ctx context.Context, tx *gorm.DB, dayID uint, params QuickLogParams) (*DayLog, error) {
+	var mealIDs []uint
+	if params.ReplaceMealID != 0 {
+		mealIDs = append(mealIDs, params.ReplaceMealID)
+	}
+	for _, clientID := range params.ReplaceClientIDs {
+		var found []uint
+		if err := ownedTx(ctx, tx).Unscoped().Model(&Meal{}).Where("client_id = ?", clientID).Pluck("id", &found).Error; err != nil {
+			return nil, err
+		}
+		if len(found) == 0 {
+			if _, err := createDeletedMealTx(tx, clientID); err != nil {
+				return nil, err
+			}
+		}
+		mealIDs = append(mealIDs, found...)
+	}
+	if len(mealIDs) == 0 {
+		return nil, nil
+	}
+	var logs []DayLog
+	if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id IN ?", dayID, mealIDs).Find(&logs).Error; err != nil {
+		return nil, err
+	}
+	if len(logs) != 1 {
+		return nil, ErrInvalidRequest.Withf("the meal to replace isn't logged on this day")
+	}
+	return &logs[0], nil
 }
 
 func EditLoggedMeal(ctx context.Context, dayID uint, oldMealID uint, meal *Meal) error {

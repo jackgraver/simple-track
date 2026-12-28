@@ -38,6 +38,10 @@ export function assignDay(data: ProgramsData, planId: number, dow: number): Prog
     );
 }
 
+export function moveDay(data: ProgramsData, planId: number, from: number, to: number): ProgramsData {
+    return unassignDay(assignDay(data, planId, to), planId, from);
+}
+
 export function unassignDay(data: ProgramsData, planId: number, dow: number): ProgramsData {
     return patchRoutine(data, planId, (p) => withDays(p, daysOf(p).filter((d) => d !== dow)));
 }

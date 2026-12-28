@@ -134,8 +134,9 @@ export async function removePlanBlockExercise(planId: number, blockId: number, e
     await apiDELETE(`/workout/plans/${planId}/blocks/${blockId}/exercises/${exerciseId}`);
 }
 
-export async function assignPlanDay(planId: number, dayOfWeek: number): Promise<{ plan: WorkoutPlan }> {
-    return apiPOST<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/assign-day`, { day_of_week: dayOfWeek });
+/** With `fromDay`, moves the routine off that day in the same write. */
+export async function assignPlanDay(planId: number, dayOfWeek: number, fromDay?: number): Promise<{ plan: WorkoutPlan }> {
+    return apiPOST<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/assign-day`, { day_of_week: dayOfWeek, from_day_of_week: fromDay });
 }
 
 export async function unassignPlanDay(planId: number, dayOfWeek: number): Promise<{ plan: WorkoutPlan }> {
