@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, test, waitForApi, waitForApiCount } from '../../fixtures';
 import { dragReorder } from '../../fixtures/drag';
 
 // /gym/plans (the week schedule + routine library) and a routine's page (/gym/plans/:programId/days/:id).
@@ -531,12 +531,53 @@ test.describe('gym plans: blocks', { tag: ['@gym'] }, () => {
     await expect(moves).toHaveText(['Cat cow', 'Leg swings'].map((t) => new RegExp(t)));
 
     const saved = waitForApi(page, BLOCK);
-    await mobility.getByRole('button', { name: 'Remove Cat cow' }).click();
+    await mobility.getByRole('button', { name: 'Cat cow' }).click();
+    await mobility.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(moves).toHaveText([/Leg swings/]);
     await saved;
     await page.reload();
     await expect(moves).toHaveText([/Leg swings/]);
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
+  });
+
+  test('mobility moves: drag and rapid Move up/down keep the final order, with the add row still working', async ({ page, api, e2e, isMobile }) => {
+    await api.addPlanBlock(LEGS, { type: 'mobility', label: 'Warmup', mobility_items: ['Cat cow', 'Leg swings', 'Hip circles', 'Ankle rocks'] });
+    await openRoutine(page, LEGS, 'Legs');
+    const mobility = page.getByRole('region', { name: /^Warmup/ });
+    const moves = mobility.getByRole('listitem').filter({ hasNot: page.getByRole('textbox') });
+    const row = (name: string) => moves.filter({ hasText: name });
+    const expectMoves = (names: string[]) => expect(moves).toHaveText(names.map((n) => new RegExp(n)));
+
+    const dragged = waitForApi(page, BLOCK);
+    await row('Cat cow').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await dragReorder(page, row('Cat cow'), row('Hip circles'), isMobile);
+    await dragged;
+    await expectMoves(['Leg swings', 'Hip circles', 'Cat cow', 'Ankle rocks']);
+
+    const firstSave = await e2e.hold(BLOCK);
+    const allSaved = waitForApiCount(page, BLOCK, 4);
+    await row('Ankle rocks').getByRole('button', { name: 'Ankle rocks' }).click();
+    const up = mobility.getByRole('button', { name: 'Move Ankle rocks up' });
+    await up.focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
+    await expect(up).toBeDisabled();
+    const down = mobility.getByRole('button', { name: 'Move Ankle rocks down' });
+    await expect(down).toBeFocused();
+    await page.keyboard.press('Enter');
+    const finalOrder = ['Leg swings', 'Ankle rocks', 'Hip circles', 'Cat cow'];
+    await expectMoves(finalOrder);
+    await firstSave.arrived();
+    await firstSave.release();
+    await allSaved;
+    await page.reload();
+    await expectMoves(finalOrder);
+
+    const added = waitForApi(page, BLOCK);
+    await mobility.getByRole('textbox', { name: 'Add to Warmup' }).fill('Pigeon');
+    await mobility.getByRole('textbox', { name: 'Add to Warmup' }).press('Enter');
+    await added;
+    await page.reload();
+    await expectMoves([...finalOrder, 'Pigeon']);
   });
 
   test('cardio: type and typed minutes save on Enter', async ({ page }) => {
