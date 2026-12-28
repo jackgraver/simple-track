@@ -171,10 +171,6 @@ func (s *largeSeeder) oldProgram(exs []workm.Exercise) ([]workm.WorkoutPlan, err
 	if err := s.tx.Create(&prog).Error; err != nil {
 		return nil, err
 	}
-	// IsActive's zero value would take the column default.
-	if err := s.tx.Model(&prog).Update("is_active", false).Error; err != nil {
-		return nil, err
-	}
 	cardioType, cardioMinutes := "Bike", 20
 	var plans []workm.WorkoutPlan
 	for i, name := range []string{"Upper A", "Lower A", "Upper B", "Lower B"} {

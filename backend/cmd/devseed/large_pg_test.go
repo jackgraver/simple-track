@@ -56,6 +56,13 @@ func financeRows(t *testing.T, db *gorm.DB) (n int64) {
 
 func TestLargeSeedVolumeAndDeterminism(t *testing.T) {
 	a, b := seedBoth(t), seedBoth(t)
+	var active []string
+	if err := a.Raw(`SELECT name FROM workout_programs WHERE is_active`).Scan(&active).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(active) != 1 || active[0] != "Push Pull Legs" {
+		t.Errorf("active programs: %v, want only Push Pull Legs", active)
+	}
 	digest := func(db *gorm.DB, table string) (out struct {
 		N    int64
 		Hash string
