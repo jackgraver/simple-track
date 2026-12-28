@@ -14,6 +14,7 @@ export const trackingKeys = {
     waterPresets: ['tracking', 'water', 'presets'] as const,
     waterSettings: ['tracking', 'water', 'settings'] as const,
     mutations: {
+        saveActivityLevel: ['tracking', 'mutation', 'activity-level-save'] as const,
         addWater: ['tracking', 'mutation', 'water-add'] as const,
         deleteWater: ['tracking', 'mutation', 'water-delete'] as const,
         saveWaterSettings: ['tracking', 'mutation', 'water-settings-save'] as const,

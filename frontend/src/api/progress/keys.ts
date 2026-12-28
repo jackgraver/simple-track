@@ -11,6 +11,7 @@ export const progressKeys = {
     weekNote: (start: Ymd) => ['progress', 'week-notes', 'week', start] as const,
     /** The dashboard's per-week summary. Everything that changes a week's numbers invalidates this prefix. */
     weeks: ['progress', 'weeks'] as const,
+    caloriePreview: (deltaKcal: number) => ['progress', 'calorie-preview', deltaKcal] as const,
     changes: ['progress', 'changes'] as const,
     changesRange: (from: Ymd | null, to: Ymd | null) => ['progress', 'changes', from, to] as const,
     week: (start: Ymd | 'current') => ['progress', 'weeks', start] as const,

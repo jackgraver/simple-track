@@ -299,14 +299,14 @@ func TestPlannedMealServices(t *testing.T) {
 		if len(loaded.PlannedMeals) == 0 {
 			t.Fatal("expected planned meal")
 		}
-		ids := make([]uint, len(loaded.PlannedMeals))
+		refs := make([]diet.PlannedRef, len(loaded.PlannedMeals))
 		for i, pm := range loaded.PlannedMeals {
-			ids[i] = pm.ID
+			refs[i].ID = pm.ID
 		}
-		if err := diet.ReorderPlannedMeals(ctx, testutil.Today(), ids); err != nil {
+		if err := diet.ReorderPlannedMeals(ctx, testutil.Today(), refs); err != nil {
 			t.Fatal(err)
 		}
-		if err := diet.DeletePlannedMeal(ctx, testutil.Today(), ids[0]); err != nil {
+		if err := diet.DeletePlannedMeal(ctx, testutil.Today(), refs[0].ID); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -10,6 +10,8 @@ import {
     hasErrors,
     kindForTarget,
     isValidTimezone,
+    macroRangesEqual,
+    macroRangesOf,
     movedGoalIds,
     PLAN_PRESETS,
     planLabel,
@@ -19,6 +21,7 @@ import {
     suggestTimezone,
     validateGoal,
     validateHabits,
+    validateMacroRanges,
     validatePhase,
     weekRangeLabel,
     weekdayLabel,
@@ -188,6 +191,19 @@ describe('habits', () => {
     });
     it('summarises, skipping unset targets', () => {
         expect(habitSummary(t('2026-11-01', 9000))).toBe('9,000 steps/day · 4 sessions/wk');
+    });
+});
+
+describe('macro ranges', () => {
+    const none = macroRangesOf(undefined);
+    it('are optional, and a minimum above its maximum is an error', () => {
+        expect(validateMacroRanges(none)).toEqual({});
+        expect(validateMacroRanges({ ...none, protein_min_g: 140, fat_min_g: 60, fat_max_g: 60 })).toEqual({});
+        expect(validateMacroRanges({ ...none, fat_min_g: 80, fat_max_g: 50 })).toEqual({ fat: expect.any(String) });
+    });
+    it('compare bound by bound', () => {
+        expect(macroRangesEqual(none, { ...none })).toBe(true);
+        expect(macroRangesEqual(none, { ...none, fat_min_g: 0 })).toBe(false);
     });
 });
 

@@ -44,6 +44,41 @@ func TestSettings_defaultsThenSavedPerUser(t *testing.T) {
 	api.Do(h.Bob, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 1, "timezone": "Mars/Olympus"}).Status(t, http.StatusBadRequest)
 }
 
+func TestMacroRanges_savedPerUserAndKeptByWeekSettings(t *testing.T) {
+	h, api := progressAPI(t)
+	week := map[string]any{"week_starts_on": 5, "timezone": "America/Toronto"}
+	ranges := map[string]any{"protein_min_g": 140, "fat_min_g": 50, "fat_max_g": 80}
+	api.Do(h.Alice, http.MethodPut, "/progress/macro-ranges", ranges).Status(t, http.StatusConflict)
+
+	for _, u := range []twousers.User{h.Alice, h.Bob} {
+		api.Do(u, http.MethodPut, "/progress/settings", week).Status(t, http.StatusOK)
+	}
+	api.Do(h.Alice, http.MethodPut, "/progress/macro-ranges", ranges).Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPut, "/progress/settings", week).Status(t, http.StatusOK)
+
+	var out struct{ Settings models.Settings }
+	api.Do(h.Alice, http.MethodGet, "/progress/settings", nil).Status(t, http.StatusOK).JSON(t, &out)
+	r := out.Settings.MacroRanges
+	if r.ProteinMinG == nil || *r.ProteinMinG != 140 || r.ProteinMaxG != nil || r.FatMinG == nil || *r.FatMinG != 50 || r.FatMaxG == nil || *r.FatMaxG != 80 {
+		t.Fatalf("saved: %+v", r)
+	}
+	var bob struct{ Settings models.Settings }
+	api.Do(h.Bob, http.MethodGet, "/progress/settings", nil).Status(t, http.StatusOK).JSON(t, &bob)
+	if bob.Settings.MacroRanges != (models.MacroRanges{}) {
+		t.Fatalf("Bob has Alice's ranges: %+v", bob.Settings.MacroRanges)
+	}
+
+	for _, bad := range []map[string]any{{"fat_min_g": 90, "fat_max_g": 80}, {"protein_min_g": -1}, {"protein_max_g": 1001}, {"fat_min_g": 50.5}} {
+		api.Do(h.Alice, http.MethodPut, "/progress/macro-ranges", bad).Status(t, http.StatusBadRequest)
+	}
+	api.Do(h.Alice, http.MethodPut, "/progress/macro-ranges", map[string]any{}).Status(t, http.StatusOK)
+	var cleared struct{ Settings models.Settings }
+	api.Do(h.Alice, http.MethodGet, "/progress/settings", nil).Status(t, http.StatusOK).JSON(t, &cleared)
+	if cleared.Settings.MacroRanges != (models.MacroRanges{}) {
+		t.Fatalf("cleared: %+v", cleared.Settings.MacroRanges)
+	}
+}
+
 func TestPhases_startingANewPhaseEndsTheActiveOne(t *testing.T) {
 	h, api := progressAPI(t)
 	var p struct{ Phase models.Phase }

@@ -105,3 +105,10 @@ func attachLogPlans(ctx context.Context, log *models.WorkoutLog) error {
 	}
 	return nil
 }
+
+// LogsFrom lists the workout logs dated from or later, without what's in them.
+func LogsFrom(ctx context.Context, from clock.Day) ([]models.WorkoutLog, error) {
+	var logs []models.WorkoutLog
+	err := database.From(ctx).Scopes(database.Owned(ctx)).Where("date >= ?", from).Order("date ASC").Find(&logs).Error
+	return logs, err
+}

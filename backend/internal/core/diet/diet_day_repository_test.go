@@ -329,7 +329,7 @@ func TestQuickLogMeal_replaceInvalid(t *testing.T) {
 		FoodRowName:   "X [ql-1]",
 		ReplaceMealID: 9999,
 	})
-	if err == nil || !strings.Contains(err.Error(), "replace_meal_id") {
+	if err == nil || !strings.Contains(err.Error(), "meal to replace") {
 		t.Fatalf("expected replace error, got %v", err)
 	}
 	// The edit is one DB transaction: the failed replace leaves no new food, meal or log behind.

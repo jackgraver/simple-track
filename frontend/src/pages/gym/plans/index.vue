@@ -34,6 +34,7 @@ import {
     useCreateWorkoutPlan,
     useCreateWorkoutProgram,
     useDeleteWorkoutProgram,
+    useMovePlanDay,
     useRenameWorkoutProgram,
     useUnassignPlanDay,
 } from "~/api/workout/mutations/routines";
@@ -217,21 +218,11 @@ const onProgramMenu = (key: string) => {
 // --- scheduling ---------------------------------------------------------------------------------
 const assign = useAssignPlanDay();
 const unassign = useUnassignPlanDay();
-// Assign/unassign patch the programs cache at once and roll back with a Retry toast, so no pending state here.
+const move = useMovePlanDay();
+// These patch the programs cache at once and roll back with a Retry toast, so no pending state here.
 const putOnDay = (plan: WorkoutPlan, dow: number) => assign.mutate({ planId: plan.ID, dayOfWeek: dow });
 const makeRest = (plan: WorkoutPlan, dow: number) => unassign.mutate({ planId: plan.ID, dayOfWeek: dow });
-/**
- * Drag from one day to another moves the routine: assign the new day, and clear the old one only once
- * that succeeded, so a failed assign (rolled back, toasted) leaves the routine where it was.
- */
-const moveDay = (plan: WorkoutPlan, from: number, to: number) => {
-    assign
-        .mutateAsync({ planId: plan.ID, dayOfWeek: to })
-        .then(
-            () => unassign.mutate({ planId: plan.ID, dayOfWeek: from }),
-            () => {}, // the helper already rolled back and toasted
-        );
-};
+const moveDay = (plan: WorkoutPlan, from: number, to: number) => move.mutate({ planId: plan.ID, fromDay: from, toDay: to });
 
 const onDay = (slot: DaySlot, plan: WorkoutPlan) => slot.plans.some((p) => p.ID === plan.ID);
 const slotTitle = (slot: DaySlot) => slot.plans.map((p) => p.name).join(" + ");

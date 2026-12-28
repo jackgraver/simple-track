@@ -2,10 +2,12 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/core/progress/service"
 
 	"github.com/gin-gonic/gin"
@@ -14,6 +16,8 @@ import (
 func RegisterRoutes(g *gin.RouterGroup) {
 	g.GET("/settings", getSettings)
 	g.PUT("/settings", putSettings)
+
+	g.PUT("/macro-ranges", putMacroRanges)
 
 	g.GET("/phases", listPhases)
 	g.POST("/phases", startPhase)
@@ -35,6 +39,7 @@ func RegisterRoutes(g *gin.RouterGroup) {
 	g.GET("/weeks/:start", getWeek)
 
 	g.POST("/actions", applyAction)
+	g.GET("/calorie-preview", previewCalories)
 	g.GET("/changes", listChanges)
 
 	g.GET("/week-notes", listWeekNotes)
@@ -77,6 +82,15 @@ func putSettings(c *gin.Context) {
 		return
 	}
 	s, err := service.SaveSettings(c.Request.Context(), *body.WeekStartsOn, body.Timezone)
+	reply(c, "settings", s, err)
+}
+
+func putMacroRanges(c *gin.Context) {
+	var body models.MacroRanges
+	if !bind.JSON(c, &body) {
+		return
+	}
+	s, err := service.SaveMacroRanges(c.Request.Context(), body)
 	reply(c, "settings", s, err)
 }
 
@@ -230,6 +244,16 @@ func applyAction(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, res)
+}
+
+func previewCalories(c *gin.Context) {
+	delta, err := strconv.Atoi(c.Query("delta_kcal"))
+	if err != nil {
+		apierr.BadRequest(c, "delta_kcal must be a whole number")
+		return
+	}
+	preview, err := service.PreviewCalories(c.Request.Context(), delta)
+	reply(c, "preview", preview, err)
 }
 
 func listChanges(c *gin.Context) {

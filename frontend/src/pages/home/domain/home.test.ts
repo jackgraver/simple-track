@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { DietSummary, LiftSummary, Summary, WeekSummary, WeightSummary } from '~/api/progress/types';
 import {
     actionPreview,
+    calorieDelta,
+    calorieLines,
     changeMarkers,
     closingText,
     dateSpan,
@@ -206,13 +208,26 @@ describe('week param', () => {
 });
 
 describe('actions', () => {
-    const s = { steps_target: 8000, cardio_target: null, diet: { kcal_target: 2500 } as DietSummary };
+    const s = { steps_target: 8000, cardio_target: null };
     const act = (kind: any, params: Record<string, unknown>) => ({ kind, label: 'x', params, reason: '' });
     it('previews before and after', () => {
-        expect(actionPreview(act('calories', { delta_kcal: -150 }), s)).toEqual(['Calories 2,500 → 2,350 kcal']);
         expect(actionPreview(act('steps_target', { steps_per_day: 9000 }), s)).toEqual(['Steps target 8,000 → 9,000 per day']);
         expect(actionPreview(act('cardio_target', { minutes_per_week: 90 }), s)).toEqual(['Cardio target 90 min per week']);
         expect(actionPreview(act('end_phase', {}), s)).toEqual(['End the current phase']);
+    });
+    it('lists the calorie and macro targets of a calorie preview', () => {
+        const before = { calories: 2500, protein: 180, fiber: 30, carbs: 250, fat: 70 };
+        const after = { ...before, calories: 2350, carbs: 227, fat: 64 };
+        expect(calorieLines({ before, after })).toEqual([
+            'Calories 2,500 → 2,350 kcal',
+            'Protein stays at 180 g',
+            'Carbs 250 → 227 g',
+            'Fat 70 → 64 g',
+        ]);
+    });
+    it('only a calorie action has a calorie change', () => {
+        expect(calorieDelta(act('calories', { delta_kcal: -150 }))).toBe(-150);
+        expect(calorieDelta(act('steps_target', { steps_per_day: 9000 }))).toBeNull();
     });
     it('only a week that is not closed can act', () => {
         expect(canAct({ status: 'live' })).toBe(true);

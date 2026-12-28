@@ -5,7 +5,7 @@ import { effectScope, type EffectScope } from "vue";
 
 import { createQueryClient, queryClient as ownClient } from "~/api/queryClient";
 import { trackingKeys } from "./keys";
-import type { BodyWeightLog, GroceryItem, WaterLog, WaterSettings } from "./types";
+import type { BodyWeightLog, GroceryItem, UserProfile, WaterLog, WaterSettings } from "./types";
 
 const api = vi.hoisted(() => ({
     createGroceryItem: vi.fn(),
@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
     saveWaterSettings: vi.fn(),
     saveWeight: vi.fn(),
     deleteWeight: vi.fn(),
+    saveProfile: vi.fn(),
 }));
 vi.mock("~/api/tracking/endpoints", () => api);
 vi.mock("~/composables/toast/useToast", () => ({ toast: { push: vi.fn() } }));
@@ -29,6 +30,7 @@ import {
     useCreateGroceryItem,
     useDeleteWater,
     useDeleteWeight,
+    useSaveActivityLevel,
     useSaveWater,
     useSaveWaterGoal,
     useSaveWaterUnit,
@@ -260,5 +262,35 @@ describe("useDeleteWeight", () => {
         scope.run(() => useDeleteWeight())!.mutate({ date: "2026-11-21" });
         await flush();
         expect(cached().map((r) => r.ID)).toEqual([3, 1]);
+    });
+});
+
+describe("useSaveActivityLevel", () => {
+    const profile: UserProfile = { ID: 1, height_in: 70, age: 30, sex: "male", activity_level: "sedentary" };
+    const level = () => qc.getQueryData<UserProfile>(trackingKeys.profile)!.activity_level;
+    const change = (m: ReturnType<typeof useSaveActivityLevel>, activity_level: UserProfile["activity_level"]) =>
+        m.mutate({ height_in: 70, age: 30, sex: "male", activity_level });
+
+    it("keeps the newer level when the earlier change fails, and refetches", async () => {
+        qc.setQueryData(trackingKeys.profile, profile);
+        const invalidate = vi.spyOn(qc, "invalidateQueries");
+        let failFirst!: (e: Error) => void;
+        api.saveProfile.mockReturnValueOnce(new Promise((_, reject) => (failFirst = reject)));
+        api.saveProfile.mockRejectedValueOnce(new Error("down"));
+        const m = scope.run(() => useSaveActivityLevel())!;
+        change(m, "lightly_active");
+        change(m, "very_active");
+        await flush();
+        expect(level()).toBe("very_active");
+        expect(api.saveProfile).toHaveBeenCalledTimes(1);
+
+        const onScreen: string[] = [];
+        const stop = qc.getQueryCache().subscribe(() => onScreen.push(level()));
+        failFirst(new Error("down"));
+        await flush();
+        stop();
+        expect(api.saveProfile).toHaveBeenCalledTimes(2);
+        expect(onScreen).not.toContain("sedentary");
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: trackingKeys.profile });
     });
 });

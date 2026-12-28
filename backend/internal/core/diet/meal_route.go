@@ -133,8 +133,9 @@ type QuickLogRequest struct {
 	Fat      float32 `json:"fat"`
 	Fiber    float32 `json:"fiber"`
 	dayField
-	ReplaceMealID uint   `json:"replace_meal_id"`
-	ClientID      string `json:"client_id"`
+	ReplaceMealID    uint     `json:"replace_meal_id"`
+	ReplaceClientIDs []string `json:"replace_client_ids"`
+	ClientID         string   `json:"client_id"`
 }
 
 func dayWithTotalsResponse(result DayWithTotals) gin.H {
@@ -167,17 +168,27 @@ func postQuickLog(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
+	for i, id := range req.ReplaceClientIDs {
+		if req.ReplaceClientIDs[i], ok = normalizeClientID(c, id); !ok {
+			return
+		}
+		if replaced := req.ReplaceClientIDs[i]; replaced == "" || replaced == clientID {
+			apierr.BadRequest(c, "replace_client_ids must name other quick logs")
+			return
+		}
+	}
 	result, err := QuickLogDay(c.Request.Context(), QuickLogParams{
-		DisplayName:   displayName,
-		FoodRowName:   fmt.Sprintf("%s [ql-%d]", displayName, time.Now().UnixNano()),
-		Calories:      req.Calories,
-		Protein:       req.Protein,
-		Carbs:         req.Carbs,
-		Fat:           req.Fat,
-		Fiber:         req.Fiber,
-		Date:          date,
-		ReplaceMealID: req.ReplaceMealID,
-		ClientID:      clientID,
+		DisplayName:      displayName,
+		FoodRowName:      fmt.Sprintf("%s [ql-%d]", displayName, time.Now().UnixNano()),
+		Calories:         req.Calories,
+		Protein:          req.Protein,
+		Carbs:            req.Carbs,
+		Fat:              req.Fat,
+		Fiber:            req.Fiber,
+		Date:             date,
+		ReplaceMealID:    req.ReplaceMealID,
+		ReplaceClientIDs: req.ReplaceClientIDs,
+		ClientID:         clientID,
 	})
 	if err != nil {
 		apierr.Respond(c, err)
@@ -906,9 +917,12 @@ func postPlannedCopyUndo(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// ReorderPlannedMealsRequest lists the day's planned meals in order, as PlannedMeals or, when all are
+// known by id, PlannedMealIDs.
 type ReorderPlannedMealsRequest struct {
 	dayField
-	PlannedMealIDs []uint `json:"planned_meal_ids"`
+	PlannedMealIDs []uint       `json:"planned_meal_ids"`
+	PlannedMeals   []PlannedRef `json:"planned_meals"`
 }
 
 func postPlannedReorder(c *gin.Context) {
@@ -916,16 +930,26 @@ func postPlannedReorder(c *gin.Context) {
 	if !bind.JSON(c, &req) {
 		return
 	}
-	if len(req.PlannedMealIDs) == 0 {
-		apierr.BadRequest(c, "planned_meal_ids is required")
+	refs := req.PlannedMeals
+	for _, id := range req.PlannedMealIDs {
+		refs = append(refs, PlannedRef{ID: id})
+	}
+	if len(refs) == 0 {
+		apierr.BadRequest(c, "planned_meals is required")
 		return
+	}
+	for i := range refs {
+		var ok bool
+		if refs[i].ClientID, ok = normalizeClientID(c, refs[i].ClientID); !ok {
+			return
+		}
 	}
 	date, err := req.day()
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	if err := ReorderPlannedMeals(c.Request.Context(), date, req.PlannedMealIDs); err != nil {
+	if err := ReorderPlannedMeals(c.Request.Context(), date, refs); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
@@ -946,8 +970,10 @@ func postPlannedReorder(c *gin.Context) {
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
 }
 
+// DeletePlannedMealRequest names the planned meal by id or, before the client knows it, by client_id.
 type DeletePlannedMealRequest struct {
-	PlannedMealID uint `json:"planned_meal_id"`
+	PlannedMealID uint   `json:"planned_meal_id"`
+	ClientID      string `json:"client_id"`
 	dayField
 }
 
@@ -956,8 +982,12 @@ func deletePlannedMeal(c *gin.Context) {
 	if !bind.JSON(c, &req) {
 		return
 	}
-	if req.PlannedMealID == 0 {
-		apierr.BadRequest(c, "planned_meal_id is required")
+	clientID, ok := normalizeClientID(c, req.ClientID)
+	if !ok {
+		return
+	}
+	if req.PlannedMealID == 0 && clientID == "" {
+		apierr.BadRequest(c, "planned_meal_id or client_id is required")
 		return
 	}
 	date, err := req.day()
@@ -965,7 +995,12 @@ func deletePlannedMeal(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	if err := DeletePlannedMeal(c.Request.Context(), date, req.PlannedMealID); err != nil {
+	if req.PlannedMealID != 0 {
+		err = DeletePlannedMeal(c.Request.Context(), date, req.PlannedMealID)
+	} else {
+		err = PlannedMealDeleteByClientID(c.Request.Context(), date, clientID)
+	}
+	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}

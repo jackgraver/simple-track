@@ -244,10 +244,7 @@ test.describe('diet water goal and unit', { tag: ['@diet'] }, () => {
     await page.getByRole('button', { name: 'Save goal' }).click();
     await gate.arrived();
     await expect(goal(page)).toHaveValue('100');
-    await page.route('**/api/tracking/water/settings', (r) =>
-      r.request().method() === 'PUT' ? r.fulfill({ status: 500, json: { error: 'boom' } }) : r.fallback(),
-    );
-    await gate.fail({ table: 'water_settings', op: 'raw' });
+    await gate.fail({ table: 'water_settings', op: 'raw', times: 2 }); // the first try and its one automatic retry
     await expect(goal(page)).toHaveValue('80');
     expect((await api.waterSettings()).goal_oz).toBe(80);
   });

@@ -18,7 +18,17 @@ type Settings struct {
 	UpdatedAt    time.Time `json:"-"`
 	WeekStartsOn int       `json:"week_starts_on"`
 	Timezone     string    `json:"timezone"`
-	Saved        bool      `json:"saved" gorm:"-"`
+	MacroRanges
+	Saved bool `json:"saved" gorm:"-"`
+}
+
+// MacroRanges are the grams a calorie quick action keeps protein and fat between. A nil bound is
+// not set.
+type MacroRanges struct {
+	ProteinMinG *int `json:"protein_min_g"`
+	ProteinMaxG *int `json:"protein_max_g"`
+	FatMinG     *int `json:"fat_min_g"`
+	FatMaxG     *int `json:"fat_max_g"`
 }
 
 func (Settings) TableName() string { return "progress_settings" }

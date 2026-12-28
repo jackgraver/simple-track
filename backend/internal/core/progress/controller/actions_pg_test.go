@@ -150,6 +150,55 @@ func TestActions_caloriesRejections(t *testing.T) {
 	}
 }
 
+func TestCaloriePreview_matchesWhatTheActionApplies(t *testing.T) {
+	ranges := map[string]any{"protein_min_g": 140, "protein_max_g": 170, "fat_min_g": 50, "fat_max_g": 80}
+	for name, tc := range map[string]struct {
+		ranges  map[string]any
+		p, c, f float32
+	}{
+		"without ranges": {nil, 160, 73, 63},
+		"with ranges":    {ranges, 160, 51, 73},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, api := progressAPI(t)
+			seedPlan(t, h, h.Alice.ID, on(2026, 11, 1), 1702, 160, 90, 78)
+			if tc.ranges != nil {
+				api.Do(h.Alice, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 1, "timezone": "UTC"}).Status(t, http.StatusOK)
+				api.Do(h.Alice, http.MethodPut, "/progress/macro-ranges", tc.ranges).Status(t, http.StatusOK)
+			}
+			var out struct{ Preview service.CaloriePreview }
+			api.Do(h.Alice, http.MethodGet, "/progress/calorie-preview?delta_kcal=-200", nil).Status(t, http.StatusOK).JSON(t, &out)
+			if n := len(plansFrom(t, h, h.Alice.ID)); n != 1 {
+				t.Fatalf("the preview left %d plans", n)
+			}
+			if b := out.Preview.Before; b.Calories != 1702 || b.Protein != 160 || b.Carbs != 90 || b.Fat != 78 {
+				t.Fatalf("before: %+v", b)
+			}
+
+			act(t, api, h.Alice, "calories", map[string]any{"delta_kcal": -200}, "", http.StatusOK)
+			got, after := plansFrom(t, h, h.Alice.ID)[1], out.Preview.After
+			if got.Calories != 1502 || got.Protein != tc.p || got.Carbs != tc.c || got.Fat != tc.f {
+				t.Fatalf("applied: %+v", got)
+			}
+			if float32(after.Calories) != got.Calories || float32(after.Protein) != got.Protein ||
+				float32(after.Carbs) != got.Carbs || float32(after.Fat) != got.Fat || float32(after.Fiber) != got.Fiber {
+				t.Fatalf("preview %+v, applied %+v", after, got)
+			}
+		})
+	}
+}
+
+func TestCaloriePreview_refusesLikeTheAction(t *testing.T) {
+	h, api := progressAPI(t)
+	seedPlan(t, h, h.Alice.ID, on(2026, 11, 1), 2500, 180, 250, 70)
+	for q, want := range map[string]int{
+		"": http.StatusBadRequest, "?delta_kcal=0": http.StatusBadRequest, "?delta_kcal=1.5": http.StatusBadRequest,
+		"?delta_kcal=5000": http.StatusBadRequest, "?delta_kcal=-1800": http.StatusConflict,
+	} {
+		api.Do(h.Alice, http.MethodGet, "/progress/calorie-preview"+q, nil).Status(t, want)
+	}
+}
+
 func TestActions_habitTargetsKeepTheOthers(t *testing.T) {
 	h, api := progressAPI(t)
 	api.Do(h.Alice, http.MethodPost, "/progress/habit-targets", map[string]any{"effective_from": "2026-11-01", "steps_per_day": 8000, "cardio_minutes_per_week": 90, "sessions_per_week": 4}).

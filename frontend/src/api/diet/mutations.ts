@@ -57,7 +57,7 @@ import { newClientId } from "~/api/ids";
 import { type CachePatch, type ReconcileHelpers, useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import { searchListKeys } from "~/api/search/keys";
 import { parseDietDayOffsetQuery, withDietDayOffsetQuery } from "~/utils/dateUtil";
-import type { CopyMode, CopyPair, CopyResult, Food, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
+import type { CopyMode, CopyPair, CopyResult, Food, Meal, PlannedMeal, PlannedRef, SavedMeal } from "~/api/diet/types";
 import type { Ymd } from "~/utils/day";
 
 /** The day a mutation targets, `YYYY-MM-DD`: its cache key and its request, fixed when the caller builds the variables. */
@@ -85,13 +85,13 @@ type LogVars = DayVars & { mealId: number; dayId: number };
 
 type AddPlannedVars = DayVars & { savedMeal: SavedMeal; client_id: string };
 
-type DeletePlannedVars = DayVars & { plannedMealId: number; client_id: string };
+type DeletePlannedVars = DayVars & { plannedMealId: number; ref: PlannedRef; client_id: string };
 
 type RestorePlannedVars = DayVars & { rows: PlannedMeal[] };
 
 type SkipPlannedVars = DayVars & { plannedMealId: number; skipped: boolean };
 
-type ReorderVars = DayVars & { ids: number[]; client_id: string };
+type ReorderVars = DayVars & { ids: number[]; refs: PlannedRef[]; client_id: string };
 
 export function useLogPlannedMeal() {
     return useOptimisticMutation({
@@ -179,7 +179,7 @@ export function useDeletePlannedMealAt() {
     return useOptimisticMutation({
         mutationKey: dietKeys.mutations.deletePlanned(),
         mutationFn: (v: DeletePlannedVars) =>
-            deletePlannedMeal(v.plannedMealId, v.date),
+            deletePlannedMeal(v.ref, v.date),
         optimistic: (v: DeletePlannedVars): DayPatch<DeletePlannedVars>[] => [
             {
                 queryKey: dayKey(v),
@@ -242,7 +242,7 @@ export function useSkipPlannedMeal() {
 export function useReorderPlannedMealsAt() {
     return useOptimisticMutation({
         mutationKey: dietKeys.mutations.reorderPlanned(),
-        mutationFn: (v: ReorderVars) => reorderPlannedMeals(v.ids, v.date),
+        mutationFn: (v: ReorderVars) => reorderPlannedMeals(v.refs, v.date),
         optimistic: (v: ReorderVars): DayPatch<ReorderVars>[] => [
             {
                 queryKey: dayKey(v),
@@ -371,7 +371,8 @@ export function useQuickLog() {
             if (mealId !== null) quickLogMealIds.set(v.client_id, mealId);
             reconcileDay(data, v, qc, h);
         },
-        invalidate: monthSummaries,
+        // The rollback may restore a row whose own save failed or got its real id in the meantime.
+        invalidate: (v, data) => (data || !v.replace_client_ids ? monthSummaries() : [...monthSummaries(), dayKey(v)]),
         scope: dayScope,
         retry: 1, // client_id makes a replay create nothing
         errorMessage: (_e, v) => `Couldn’t log ${v.name}`,

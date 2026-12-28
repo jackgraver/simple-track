@@ -40,14 +40,18 @@ describe("diet requests about a day", () => {
 
     it("write to the date they name, never to an offset from today", async () => {
         await endpoints.quickLog({ name: "Snack", calories: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, date: DATE });
+        await endpoints.quickLog({ name: "Snack", calories: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, date: DATE, replace_client_ids: ["c1"] });
+        expect(http.api.post).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ replace_client_ids: ["c1"] }));
         await endpoints.addPlannedMealFromSaved(5, DATE, "c1");
-        await endpoints.reorderPlannedMeals([1, 2], DATE);
+        await endpoints.reorderPlannedMeals([{ id: 1 }, { client_id: "c1" }], DATE);
         await endpoints.setPlannedMealSkipped(9, true, DATE);
         await endpoints.createMeal(MEAL, { date: DATE });
         for (const [url, body] of http.api.post.mock.calls) expect(body, url).toMatchObject({ date: DATE });
 
-        await endpoints.deletePlannedMeal(9, DATE);
+        await endpoints.deletePlannedMeal({ id: 9 }, DATE);
+        await endpoints.deletePlannedMeal({ client_id: "c1" }, DATE);
         expect(http.api.delete.mock.calls[0]![1]).toEqual({ data: { planned_meal_id: 9, date: DATE } });
+        expect(http.api.delete.mock.calls[1]![1]).toEqual({ data: { client_id: "c1", date: DATE } });
 
         await endpoints.copyPlannedPairs([{ from_date: DATE, to_date: "2026-03-09" }], "skip");
         expect(http.api.post).toHaveBeenLastCalledWith("/diet/meals/planned/copy", {

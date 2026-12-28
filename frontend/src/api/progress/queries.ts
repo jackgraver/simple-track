@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions, skipToken, useQuery } from '@tanstack/vue-query';
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import {
+    fetchCaloriePreview,
     fetchChanges,
     fetchGoals,
     fetchHabitTargets,
@@ -28,6 +29,14 @@ export const progressQueries = {
         queryOptions({ queryKey: progressKeys.weekNote(start), queryFn: () => fetchWeekNote(start) }),
     changes: (from: Ymd | null, to: Ymd | null) =>
         queryOptions({ queryKey: progressKeys.changesRange(from, to), queryFn: from && to ? () => fetchChanges(from, to) : skipToken }),
+    /** The targets can change between two openings of the dialog, so nothing is reused. */
+    caloriePreview: (deltaKcal: number) =>
+        queryOptions({
+            queryKey: progressKeys.caloriePreview(deltaKcal),
+            queryFn: () => fetchCaloriePreview(deltaKcal),
+            staleTime: 0,
+            gcTime: 0,
+        }),
     week: (start: Ymd | 'current') => queryOptions({ queryKey: progressKeys.week(start), queryFn: () => fetchWeek(start) }),
 };
 
@@ -38,6 +47,16 @@ export function activePhase(phases: Phase[] | undefined): Phase | null {
 
 export function useProgressSettings() {
     return useQuery(progressQueries.settings());
+}
+
+/** What a calorie action would do now, worked out by the server; off while `deltaKcal` is null. */
+export function useCaloriePreview(deltaKcal: MaybeRefOrGetter<number | null>) {
+    return useQuery(
+        computed(() => {
+            const delta = toValue(deltaKcal);
+            return { ...progressQueries.caloriePreview(delta ?? 0), enabled: delta != null };
+        }),
+    );
 }
 
 export function usePhases() {

@@ -79,15 +79,15 @@ describe("diet day across the 4 a.m. day change", () => {
         vi.setSystemTime(NEW_DAY);
         refreshToday();
         await addPlanned.mutateAsync({ date, savedMeal: { ID: 5, name: "Oats" } as SavedMeal, client_id: "c1" });
-        await deletePlanned.mutateAsync({ date, plannedMealId: 9, client_id: "c2" });
-        await reorder.mutateAsync({ date, ids: [1, 2], client_id: "c3" });
+        await deletePlanned.mutateAsync({ date, plannedMealId: 9, ref: { id: 9 }, client_id: "c2" });
+        await reorder.mutateAsync({ date, ids: [1, 2], refs: [{ id: 1 }, { id: 2 }], client_id: "c3" });
         await quick.mutateAsync(vars);
         await skip.mutateAsync({ date, plannedMealId: 9, skipped: true });
         await copy.mutateAsync({ date, fromDate: "2026-11-21", rows: [], client_id: "c4" });
 
         expect(api.addPlannedMealFromSaved).toHaveBeenCalledWith(5, date, "c1");
-        expect(api.deletePlannedMeal).toHaveBeenCalledWith(9, date);
-        expect(api.reorderPlannedMeals).toHaveBeenCalledWith([1, 2], date);
+        expect(api.deletePlannedMeal).toHaveBeenCalledWith({ id: 9 }, date);
+        expect(api.reorderPlannedMeals).toHaveBeenCalledWith([{ id: 1 }, { id: 2 }], date);
         expect(api.setPlannedMealSkipped).toHaveBeenCalledWith(9, true, date);
         expect(api.copyPlannedPairs).toHaveBeenCalledWith([{ from_date: "2026-11-21", to_date: date }], "skip");
         expect(api.quickLog).toHaveBeenCalledWith(expect.objectContaining({ date }));
@@ -102,7 +102,7 @@ describe("useRestorePlannedMealsAt", () => {
         const del = withQueryClient(useDeletePlannedMealAt);
         const restore = withQueryClient(useRestorePlannedMealsAt);
 
-        const deleting = del.mutateAsync({ date, plannedMealId: 9, client_id: "c1" });
+        const deleting = del.mutateAsync({ date, plannedMealId: 9, ref: { id: 9 }, client_id: "c1" });
         const restoring = restore.mutateAsync({ date, rows: [{ ID: 9 } as PlannedMeal] });
         await vi.waitFor(() => expect(api.deletePlannedMeal).toHaveBeenCalledOnce());
         expect(api.undoPlannedCopy).not.toHaveBeenCalled();

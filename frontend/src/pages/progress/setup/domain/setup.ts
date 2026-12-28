@@ -1,4 +1,4 @@
-import type { HabitTarget, Phase, PhaseKind, StrengthGoal } from '~/api/progress/types';
+import type { HabitTarget, MacroRanges, Phase, PhaseKind, StrengthGoal } from '~/api/progress/types';
 import { addDays, formatYmd, type Ymd } from '~/utils/day';
 
 export const PHASE_KINDS: { value: PhaseKind; label: string }[] = [
@@ -313,6 +313,38 @@ export function habitSummary(t: HabitTarget): string {
     if (t.cardio_minutes_per_week != null) parts.push(`${t.cardio_minutes_per_week} min cardio/wk`);
     if (t.sessions_per_week != null) parts.push(`${t.sessions_per_week} sessions/wk`);
     return parts.join(' · ') || 'No targets';
+}
+
+// ---- macro ranges
+
+export const MAX_RANGE_GRAMS = 1000;
+
+export type MacroRangeErrors = { protein?: string; fat?: string };
+
+export function validateMacroRanges(r: MacroRanges): MacroRangeErrors {
+    const errors: MacroRangeErrors = {};
+    const above = (min: number | null, max: number | null) => min != null && max != null && min > max;
+    if (above(r.protein_min_g, r.protein_max_g)) errors.protein = "The minimum can't be above the maximum.";
+    if (above(r.fat_min_g, r.fat_max_g)) errors.fat = "The minimum can't be above the maximum.";
+    return errors;
+}
+
+export function macroRangesOf(s: MacroRanges | undefined): MacroRanges {
+    return {
+        protein_min_g: s?.protein_min_g ?? null,
+        protein_max_g: s?.protein_max_g ?? null,
+        fat_min_g: s?.fat_min_g ?? null,
+        fat_max_g: s?.fat_max_g ?? null,
+    };
+}
+
+export function macroRangesEqual(a: MacroRanges, b: MacroRanges): boolean {
+    return (
+        a.protein_min_g === b.protein_min_g &&
+        a.protein_max_g === b.protein_max_g &&
+        a.fat_min_g === b.fat_min_g &&
+        a.fat_max_g === b.fat_max_g
+    );
 }
 
 // ---- dates
