@@ -59,6 +59,13 @@ a site-wide `header` block, `handle_path /api/*` with a `request_body` limit -> 
   (`/health`, `/auth/me`, ...), so the browser calls `/api/auth/me` and the backend sees `/auth/me`.
   The Vite dev proxy does the same rewrite, so dev and prod behave alike.
 - **`/version.json`** goes to nginx and is served unauthenticated; j-cicd's post-deploy check reads it.
+- **Deploy gaps:** compose stops each old container before its replacement listens, so for a few
+  seconds connections are refused. `lb_try_duration` makes Caddy hold and retry those requests
+  (8 s for the API, below the SPA's 10 s request timeout; 15 s for the frontend) instead of answering
+  502. A request that never connected is retried whatever its method; one that breaks after connecting
+  is retried only if it's a GET, so a write is never sent twice. Writes can therefore still get a 502
+  in the moments when Docker's port proxy accepts connections but the container doesn't (it resets
+  them). The cost: when a container is really down, the 502 arrives only after that wait.
 - No CDN sits in front of Caddy.
 - **Security headers** (whole site, set only here; nginx adds just HSTS and cache headers):
   - `Content-Security-Policy`: scripts and everything else from `'self'` only. The one inline
