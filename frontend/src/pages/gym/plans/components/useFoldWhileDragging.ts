@@ -32,10 +32,18 @@ export function useFoldWhileDragging(list: Readonly<Ref<HTMLElement | null>>) {
         (isFolded) => {
             const el = list.value;
             if (!el || !heldHandle) return;
+            // Under reduced motion style.css gives every change a 1ms transition: too late for dnd-kit's measuring.
+            el.style.transitionProperty = "none";
             el.style.paddingTop = "";
             el.style.minHeight = isFolded ? `${heightBefore}px` : "";
             const drift = topOf(heldHandle) - (topsBefore.get(heldHandle) ?? 0);
-            if (isFolded) el.style.paddingTop = `${Math.max(0, -drift)}px`;
+            if (isFolded) {
+                el.style.paddingTop = `${Math.max(0, -drift)}px`;
+                // Leave no empty page below, or auto-scroll runs into it and takes the short list off screen.
+                const page = document.documentElement;
+                const unscrolled = Math.max(0, page.scrollHeight - page.clientHeight - window.scrollY);
+                el.style.minHeight = `${heightBefore - unscrolled}px`;
+            }
             else window.scrollBy({ top: drift, behavior: "instant" });
             if (!reduceMotion()) slideFromBefore(isFolded);
         },

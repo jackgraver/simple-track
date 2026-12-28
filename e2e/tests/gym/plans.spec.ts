@@ -582,6 +582,7 @@ test.describe('gym plans: blocks', { tag: ['@gym'] }, () => {
     await up;
     await expect(block).toHaveText([/^\s*1\s*Cardio/, /^\s*2\s*Lifts/, /^\s*3\s*Mobility/]);
     await expect(page.getByText('Cardio moved to number 1')).toBeAttached();
+    await expect(page.getByText('Back Squat')).toBeVisible(); // the blocks have opened again
 
     const down = waitForApi(page, 'PUT /workout/plans/:id/blocks/reorder');
     await dragReorder(page, heading('Lifts'), heading('Mobility'), isMobile, { foldsOnPickup: true });
