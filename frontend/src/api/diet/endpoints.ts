@@ -6,6 +6,7 @@ import type {
     Food,
     Meal,
     Plan,
+    PlannedRef,
     SavedMeal,
     CreateCompositeFoodResponse,
     CreateFoodResponse,
@@ -105,14 +106,14 @@ export async function deleteLoggedMeal(
 }
 
 export async function deletePlannedMeal(
-    plannedMealId: number,
+    meal: PlannedRef,
     date: string,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.delete<DietLogsTodayResponse>(
         "/diet/meals/planned",
         {
             data: {
-                planned_meal_id: plannedMealId,
+                ...("id" in meal ? { planned_meal_id: meal.id } : meal),
                 date,
             },
         },
@@ -150,13 +151,13 @@ export async function addPlannedMealFromSaved(
 }
 
 export async function reorderPlannedMeals(
-    plannedMealIds: number[],
+    meals: PlannedRef[],
     date: string,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.post<DietLogsTodayResponse>(
         "/diet/meals/planned/reorder",
         {
-            planned_meal_ids: plannedMealIds,
+            planned_meals: meals,
             date,
         },
     );

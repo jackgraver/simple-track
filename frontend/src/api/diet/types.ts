@@ -30,6 +30,9 @@ export interface PlannedMeal {
     client_id?: string | null;
 }
 
+/** How a request names a planned meal: by the client_id it was created with until its id is known. */
+export type PlannedRef = { id: number } | { client_id: string };
+
 export interface DayLog {
     ID: number;
     day_id: number;

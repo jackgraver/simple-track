@@ -12,6 +12,7 @@ import {
     applySkipPlanned,
     applyUnlog,
     isTempId,
+    plannedRef,
     resolveLoggedMealId,
     revertAddPlanned,
     revertCopyPlanned,
@@ -195,5 +196,13 @@ describe("resolveLoggedMealId", () => {
         expect(resolveLoggedMealId(-3, "q1", [undefined, saved])).toBe(77);
         expect(resolveLoggedMealId(-3, "q2", [saved])).toBeNull();
         expect(resolveLoggedMealId(-3, null, [saved])).toBeNull();
+    });
+});
+
+describe('plannedRef', () => {
+    it('names a saved row by id, one still saving by client_id, and a copy still saving not at all', () => {
+        expect(plannedRef({ ID: 7, client_id: 'c1' })).toEqual({ id: 7 });
+        expect(plannedRef({ ID: -1, client_id: 'c1' })).toEqual({ client_id: 'c1' });
+        expect(plannedRef({ ID: -1, client_id: 'c1#0' })).toBeNull();
     });
 });

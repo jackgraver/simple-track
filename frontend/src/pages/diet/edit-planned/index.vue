@@ -274,23 +274,28 @@ function onColumnAdd(day: PlanDay) {
 }
 
 function remove(day: PlanDay, mealId: number) {
-    if (isTempId(mealId)) return; // still saving
+    const ref = day.meals.find((m) => m.id === mealId)?.ref;
+    if (!ref) return;
     removeMeal.mutate({
         plannedMealId: mealId,
+        ref,
         date: day.key,
         client_id: newClientId(),
     });
 }
 
-function sendOrder(day: PlanDay, ids: number[]) {
-    reorder.mutate({ ids, date: day.key, client_id: newClientId() });
-}
+const canReorder = (day: PlanDay) => day.meals.every((m) => m.ref);
 function reorderTo(day: PlanDay, from: number, to: number) {
-    if (from === to || day.meals.some((m) => isTempId(m.id))) return;
-    const ids = day.meals.map((m) => m.id);
-    const [id] = ids.splice(from, 1);
-    ids.splice(to, 0, id!);
-    sendOrder(day, ids);
+    if (from === to || !canReorder(day)) return;
+    const meals = [...day.meals];
+    const [moved] = meals.splice(from, 1);
+    meals.splice(to, 0, moved!);
+    reorder.mutate({
+        ids: meals.map((m) => m.id),
+        refs: meals.flatMap((m) => m.ref ?? []),
+        date: day.key,
+        client_id: newClientId(),
+    });
 }
 
 async function clear(day: PlanDay) {
@@ -564,7 +569,7 @@ function onCopyTo(day: PlanDay) {
                                     days[i - 1] &&
                                     copyFromPrevious(days[i - 1]!, day)
                                 "
-                                :can-reorder="!day.meals.some((m) => isTempId(m.id))"
+                                :can-reorder="canReorder(day)"
                                 @reorder="(from, to) => reorderTo(day, from, to)"
                                 @remove="(id) => remove(day, id)"
                             />

@@ -9,7 +9,7 @@
  * back under Planned, whether it was logged as is or with changes.
  */
 import type { DietLogsTodayResponse } from './types';
-import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from '~/api/diet/types';
+import type { DayLog, Food, Meal, PlannedMeal, PlannedRef, SavedMeal } from '~/api/diet/types';
 
 export type Totals = Pick<
     DietLogsTodayResponse,
@@ -26,6 +26,12 @@ export function tempId(): number {
 
 export function isTempId(id: number): boolean {
     return id < 0;
+}
+
+/** Null while a copied row is saving: its tag (`applyCopyPlanned`) isn't a client_id the server knows. */
+export function plannedRef(p: Pick<PlannedMeal, 'ID' | 'client_id'>): PlannedRef | null {
+    if (!isTempId(p.ID)) return { id: p.ID };
+    return p.client_id && !p.client_id.includes('#') ? { client_id: p.client_id } : null;
 }
 
 export function macrosOf(meal: Meal): MacroSet {

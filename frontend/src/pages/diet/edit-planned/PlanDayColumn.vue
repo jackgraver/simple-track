@@ -16,7 +16,6 @@ const props = defineProps<{
     addLabel: string | null;
     addText: string | null;
     busyMealIds: Set<number>;
-    /** Temp (unsaved) meals can't be reordered yet. */
     canReorder: boolean;
     /** The meal whose peek is open, if it's on this day. */
     peekId: number | null;

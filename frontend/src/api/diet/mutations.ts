@@ -56,7 +56,7 @@ import { type CachePatch, type ReconcileHelpers, useOptimisticMutation, useServe
 import { toast } from "~/composables/toast/useToast";
 import { searchListKeys } from "~/api/search/keys";
 import { parseDietDayOffsetQuery, withDietDayOffsetQuery } from "~/utils/dateUtil";
-import type { CopyMode, CopyPair, CopyResult, Food, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
+import type { CopyMode, CopyPair, CopyResult, Food, Meal, PlannedMeal, PlannedRef, SavedMeal } from "~/api/diet/types";
 
 /** The day a mutation targets, `YYYY-MM-DD`: its cache key and its request, fixed when the caller builds the variables. */
 type DayVars = { date: string };
@@ -83,11 +83,11 @@ type LogVars = DayVars & { mealId: number; dayId: number };
 
 type AddPlannedVars = DayVars & { savedMeal: SavedMeal; client_id: string };
 
-type DeletePlannedVars = DayVars & { plannedMealId: number; client_id: string };
+type DeletePlannedVars = DayVars & { plannedMealId: number; ref: PlannedRef; client_id: string };
 
 type SkipPlannedVars = DayVars & { plannedMealId: number; skipped: boolean };
 
-type ReorderVars = DayVars & { ids: number[]; client_id: string };
+type ReorderVars = DayVars & { ids: number[]; refs: PlannedRef[]; client_id: string };
 
 export function useLogPlannedMeal() {
     return useOptimisticMutation({
@@ -175,7 +175,7 @@ export function useDeletePlannedMealAt() {
     return useOptimisticMutation({
         mutationKey: dietKeys.mutations.deletePlanned(),
         mutationFn: (v: DeletePlannedVars) =>
-            deletePlannedMeal(v.plannedMealId, v.date),
+            deletePlannedMeal(v.ref, v.date),
         optimistic: (v: DeletePlannedVars): DayPatch<DeletePlannedVars>[] => [
             {
                 queryKey: dayKey(v),
@@ -212,7 +212,7 @@ export function useSkipPlannedMeal() {
 export function useReorderPlannedMealsAt() {
     return useOptimisticMutation({
         mutationKey: dietKeys.mutations.reorderPlanned(),
-        mutationFn: (v: ReorderVars) => reorderPlannedMeals(v.ids, v.date),
+        mutationFn: (v: ReorderVars) => reorderPlannedMeals(v.refs, v.date),
         optimistic: (v: ReorderVars): DayPatch<ReorderVars>[] => [
             {
                 queryKey: dayKey(v),

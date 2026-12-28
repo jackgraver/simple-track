@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/query"
@@ -639,6 +640,48 @@ func PlannedMealDelete(ctx context.Context, plannedMealID uint, dayID uint) erro
 	return database.Affected(owned(ctx).Delete(&pm))
 }
 
+// PlannedMealDeleteByClientID deletes the day's planned meal its creator named clientID, for a caller
+// that doesn't know its id yet. A repeat succeeds. When the create hasn't arrived, clientID is
+// recorded as already deleted, so the create does nothing when it does.
+func PlannedMealDeleteByClientID(ctx context.Context, date clock.Day, clientID string) error {
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		day, err := findOrCreateDay(ctx, tx, date)
+		if err != nil {
+			return err
+		}
+		if err := lockClientID(ctx, tx, "planned_meals", clientID); err != nil {
+			return err
+		}
+		var found []PlannedMeal
+		if err := ownedTx(ctx, tx).Unscoped().Where("client_id = ?", clientID).Find(&found).Error; err != nil {
+			return err
+		}
+		if len(found) == 0 {
+			meal, err := createDeletedMealTx(tx, "")
+			if err != nil {
+				return err
+			}
+			return tx.Omit(clause.Associations).Create(&PlannedMeal{
+				Model: deletedNow(), DayID: day.ID, MealID: meal.ID, ClientID: &clientID,
+			}).Error
+		}
+		if found[0].DayID != day.ID {
+			return gorm.ErrRecordNotFound
+		}
+		return ownedTx(ctx, tx).Delete(&found[0]).Error
+	})
+}
+
+func deletedNow() gorm.Model {
+	return gorm.Model{DeletedAt: gorm.DeletedAt{Time: time.Now(), Valid: true}}
+}
+
+func createDeletedMealTx(tx *gorm.DB, clientID string) (Meal, error) {
+	meal := Meal{Model: deletedNow(), ClientID: nilIfEmpty(clientID)}
+	err := tx.Omit(clause.Associations).Create(&meal).Error
+	return meal, err
+}
+
 func PlannedMealSetSkipped(ctx context.Context, plannedMealID uint, dayID uint, skipped bool) error {
 	var pm PlannedMeal
 	if err := owned(ctx).Where("id = ? AND day_id = ?", plannedMealID, dayID).First(&pm).Error; err != nil {
@@ -654,6 +697,32 @@ func NextPlannedMealDisplayOrder(ctx context.Context, dayID uint) (int, error) {
 		Select("COALESCE(MAX(display_order), -1) + 1").
 		Scan(&next).Error
 	return next, err
+}
+
+// PlannedRef names a planned meal by id or, before the client knows its id, by the client_id it was
+// created with.
+type PlannedRef struct {
+	ID       uint   `json:"id"`
+	ClientID string `json:"client_id"`
+}
+
+// plannedRefIDs is the ids of refs in order, without the client_ids that aren't in the day's plan
+// (not arrived yet, deleted or logged since).
+func plannedRefIDs(ctx context.Context, dayID uint, refs []PlannedRef) ([]uint, error) {
+	ids := make([]uint, 0, len(refs))
+	for _, r := range refs {
+		if r.ClientID == "" {
+			ids = append(ids, r.ID)
+			continue
+		}
+		var id []uint
+		if err := owned(ctx).Model(&PlannedMeal{}).
+			Where("client_id = ? AND day_id = ? AND logged = ?", r.ClientID, dayID, false).Pluck("id", &id).Error; err != nil {
+			return nil, err
+		}
+		ids = append(ids, id...)
+	}
+	return ids, nil
 }
 
 func PlannedMealReorder(ctx context.Context, dayID uint, orderedIDs []uint) error {

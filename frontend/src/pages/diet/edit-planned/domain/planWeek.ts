@@ -1,4 +1,5 @@
-import type { DayLog, DietLogsTodayResponse, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
+import { plannedRef } from "~/api/diet/cache";
+import type { DayLog, DietLogsTodayResponse, Meal, PlannedMeal, PlannedRef, SavedMeal } from "~/api/diet/types";
 import { formatInt, mealMacros, type DietWeekDay, type Macros } from "~/pages/diet/home/domain/dietDay";
 
 /**
@@ -22,13 +23,16 @@ export type PlanMealRow = {
     meal: Meal;
 };
 
+/** `ref` is null while the server has no name for the row yet. */
+export type PlannedRow = PlanMealRow & { ref: PlannedRef | null };
+
 /** The gym routine(s) on a day: scheduled, or what was logged on a past day. Empty names: rest day. */
 export type DayWorkout = { names: string; trained: boolean };
 
 export type PlanDay = DietWeekDay & {
     isPast: boolean;
     /** Still to eat: the editable plan. */
-    meals: PlanMealRow[];
+    meals: PlannedRow[];
     /** Already logged, planned or not. Read-only here. */
     logged: PlanMealRow[];
     /** Logged and still-planned meals together. */
@@ -95,7 +99,7 @@ const toRow = (p: PlannedMeal | DayLog): PlanMealRow => ({
 });
 
 export function buildPlanDay(day: DietWeekDay, data: DietLogsTodayResponse | undefined): PlanDay {
-    const meals = sortPlanned(data?.day.plannedMeals ?? []).map(toRow);
+    const meals = sortPlanned(data?.day.plannedMeals ?? []).map((p): PlannedRow => ({ ...toRow(p), ref: plannedRef(p) }));
     const logged = [...(data?.day.loggedMeals ?? [])]
         .sort((a, b) => (a.CreatedAt ?? "").localeCompare(b.CreatedAt ?? "") || a.ID - b.ID)
         .map(toRow);
