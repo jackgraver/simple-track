@@ -81,7 +81,7 @@ export const Grid: Story = {
     }),
 };
 
-/** Sections of different heights, picked up by their heading only; the rows inside sort on their own. */
+/** `handle` keeps a section from being picked up by its rows, which sort on their own. */
 export const Nested: Story = {
     render: () => ({
         components: { Sortable, SortableItem },

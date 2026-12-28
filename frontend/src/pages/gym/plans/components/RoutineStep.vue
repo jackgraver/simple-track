@@ -3,10 +3,10 @@ import { GripVertical } from "lucide-vue-next";
 import { useId } from "vue";
 
 // One step of the session timeline on the routine page: a numbered dot on a rail, a heading,
-// and the step's editor. The rail stops at the last step. The dot and heading are the part a
-// SortableItem picks the step up by (`handle="[data-step-handle]"`); `movable` makes them look so.
-// `folded` shrinks the step to one line; the editor is only hidden, so it keeps its state. Hidden by class
-// and not `v-show`, which Vue applies too late for `useFoldWhileDragging` to measure.
+// and the step's editor. The dot and heading are the part a SortableItem picks
+// the step up by (`handle="[data-step-handle]"`).
+// `folded` only hides the editor, so it keeps its state. It hides by class and not `v-show`, which Vue
+// applies too late for `useFoldWhileDragging` to measure.
 defineProps<{ step: number; title: string; meta?: string; last?: boolean; movable?: boolean; folded?: boolean }>();
 const id = useId();
 </script>
