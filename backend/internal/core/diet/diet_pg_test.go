@@ -368,6 +368,37 @@ func TestDiet_mealsAreInvisibleToOthers(t *testing.T) {
 	})}, http.StatusBadRequest)
 }
 
+func TestDiet_quickEntryFoodStaysInItsQuickLog(t *testing.T) {
+	h, api := dietAPI(t)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/quick-log", map[string]any{"date": testutil.Today().String(), "name": "Snack", "calories": 400}, http.StatusOK)
+	var quick struct{ FoodID, MealID, DayID uint }
+	h.Owner.Raw(`SELECT i.food_id, i.meal_id, l.day_id FROM meal_items i
+		JOIN foods f ON f.id = i.food_id JOIN day_logs l ON l.meal_id = i.meal_id WHERE f.quick_entry`).Scan(&quick)
+	if quick.FoodID == 0 {
+		t.Fatal("the quick log has no item")
+	}
+
+	meal := mealBody("Reuse", quick.FoodID, nil)
+	for path, body := range map[string]map[string]any{
+		"meal/new":           {"meal": meal},
+		"meal/logedited":     {"meal": meal, "day_id": quick.DayID},
+		"meal/editlogged":    {"meal": meal, "oldMealID": quick.MealID, "day_id": quick.DayID},
+		"saved-meal/new":     meal,
+		"composite-food/new": meal,
+	} {
+		t.Run(path, func(t *testing.T) {
+			do(t, api, h.Alice, http.MethodPost, "/diet/meals/"+path, body, http.StatusBadRequest)
+		})
+	}
+
+	var uses int64
+	h.Owner.Raw(`SELECT (SELECT count(*) FROM meal_items WHERE food_id = @id) + (SELECT count(*) FROM saved_meal_items WHERE food_id = @id)
+		+ (SELECT count(*) FROM composite_food_items WHERE food_id = @id)`, map[string]any{"id": quick.FoodID}).Scan(&uses)
+	if uses != 1 {
+		t.Errorf("the quick-entry food is used %d times, want only by its quick log", uses)
+	}
+}
+
 func TestDiet_forgedOwnerIsIgnored(t *testing.T) {
 	h, api := dietAPI(t)
 	rice := food(t, api, h.Bob, "Rice", nil)

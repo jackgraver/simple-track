@@ -405,7 +405,8 @@ func pluck[T, R any](items []T, id func(T) R) []R {
 }
 
 // requireFoods fails with ErrUnknownFood unless every ID is a catalog food the caller can see
-// (an FK check would accept anything, since FK checks bypass row-level security).
+// (an FK check would accept anything, since FK checks bypass row-level security). A quick-entry food
+// belongs to its one quick log (QuickLogMeal), so nothing else may use it, not even its creator's meals.
 func requireFoods(tx *gorm.DB, ids []uint) error {
 	uniq := map[uint]struct{}{}
 	for _, id := range ids {
@@ -419,10 +420,10 @@ func requireFoods(tx *gorm.DB, ids []uint) error {
 		list = append(list, id)
 	}
 	// Unscoped: a food the admin deleted stays usable on meals and saved meals that already had it
-	// (copying a planned day, editing a saved meal); the picker no longer offers it. Row-level
-	// security still hides other users' quick-entry foods.
+	// (copying a planned day, editing a saved meal); the picker no longer offers it.
 	var n int64
-	if err := tx.Unscoped().Model(&Food{}).Where("id IN ?", list).Count(&n).Error; err != nil {
+	if err := tx.Unscoped().Model(&Food{}).
+		Where("id IN ? AND COALESCE(quick_entry, false) = false", list).Count(&n).Error; err != nil {
 		return err
 	}
 	if int(n) != len(uniq) {
@@ -1244,12 +1245,11 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 		meal := Meal{
 			Name:     params.DisplayName,
 			ClientID: nilIfEmpty(params.ClientID),
-			Items: []MealItem{{
-				FoodID: food.ID,
-				Amount: 1,
-			}},
 		}
 		if err := createMealTx(ctx, tx, &meal); err != nil {
+			return err
+		}
+		if err := tx.Omit(clause.Associations).Create(&MealItem{MealID: meal.ID, FoodID: food.ID, Amount: 1}).Error; err != nil {
 			return err
 		}
 		if params.ReplaceMealID != 0 {
