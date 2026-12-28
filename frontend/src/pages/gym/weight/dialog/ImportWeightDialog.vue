@@ -58,7 +58,7 @@ function onTextKeydown(event: KeyboardEvent) {
                 :loading="importMutation.isPending.value"
                 @click="submit"
             >
-                {{ importMutation.isPending.value ? "Importing…" : "Import" }}
+                Import
             </Button>
         </div>
     </div>

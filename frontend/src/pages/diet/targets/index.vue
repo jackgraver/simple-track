@@ -166,10 +166,11 @@ const showSkeleton = useDelayedFlag(isPending);
                 variant="primary"
                 :loading="saving"
                 :done="saved.isSaved()"
+                done-label="Targets saved"
                 :disabled="!canSave && !saved.isSaved()"
                 @click="save"
             >
-                {{ saved.isSaved() ? "Targets saved" : "Save targets" }}
+                Save targets
             </Button>
         </template>
 
@@ -252,10 +253,11 @@ const showSkeleton = useDelayedFlag(isPending);
                 block
                 :loading="saving"
                 :done="saved.isSaved()"
+                done-label="Targets saved"
                 :disabled="!canSave && !saved.isSaved()"
                 @click="save"
             >
-                {{ dirty && !saved.isSaved() ? "Save targets" : "Targets saved" }}
+                {{ dirty || saving ? "Save targets" : "Targets saved" }}
             </Button>
         </template>
     </Page>

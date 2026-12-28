@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { effectScope, nextTick } from "vue";
+import { effectScope, nextTick, ref } from "vue";
 
 import { announcement } from "./announce";
+import { PENDING_DELAY_MS, PENDING_MIN_MS, useButtonPhase } from "./useButtonPhase";
 import { useSavedFlash } from "./useSavedFlash";
 
 beforeEach(() => vi.useFakeTimers());
@@ -43,6 +44,25 @@ describe("useSavedFlash", () => {
         closed.scope.stop();
         await vi.advanceTimersByTimeAsync(650);
         expect(await gone).toBe(false);
+    });
+
+    it("hold counts from when the button shows done, not from when the save ended", async () => {
+        const { scope, saved } = setup();
+        const loading = ref(false);
+        const phase = scope.run(() => useButtonPhase(loading, () => saved.isSaved()))!;
+        loading.value = true;
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(PENDING_DELAY_MS + 50);
+
+        let closed = false;
+        loading.value = false;
+        void saved.hold("Saved").then(() => (closed = true));
+        await vi.advanceTimersByTimeAsync(PENDING_MIN_MS - 50);
+        expect(phase.value).toBe("done");
+        await vi.advanceTimersByTimeAsync(649);
+        expect(closed).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(closed).toBe(true);
     });
 
     it("still reads the message out after its view is gone", async () => {

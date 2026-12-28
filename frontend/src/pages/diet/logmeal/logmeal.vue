@@ -402,9 +402,10 @@ const primaryAction = computed(() => {
                         variant="primary"
                         :loading="submitting"
                         :done="justSaved"
+                        done-label="Saved"
                         @click="submit(primaryAction.run)"
                     >
-                        {{ justSaved ? "Saved" : primaryAction.label }}
+                        {{ primaryAction.label }}
                     </Button>
                 </footer>
             </Card>

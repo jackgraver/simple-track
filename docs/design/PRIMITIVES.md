@@ -40,8 +40,11 @@ Checked by tests: every component is exported and rendered by a story
   toolbars and Cancel, `danger` for a destructive action in a list or form, `danger-solid` only for
   the confirm button of a destructive confirm dialog. Mobile primary CTA = `size="lg" block` at the
   bottom of the content; on desktop the same button sits inline, right-aligned. `done` confirms a
-  save in place (success tint + check, label says what happened): hold it ~650ms, then close or
+  save in place (success tint + check, `done-label` says what happened): hold it ~650ms, then close or
   move on (`useSavedFlash().hold`). On a page that stays open it shows for 1.5s (`flash`).
+  `loading` makes the button inert at once, but the spinner shows only after 200ms and then stays at
+  least 400ms, so a fast save goes straight to done. Keep the slot's label the same throughout:
+  swapping it for "Saving…" or "Saved" yourself brings back the jump this timing avoids.
 - **IconButton:** icon-only actions. `label` is required (it is the accessible name).
 - **Toggle vs Checkbox:** Toggle for settings that apply at once, Checkbox for selection or
   completion in lists.

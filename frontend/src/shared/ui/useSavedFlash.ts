@@ -1,5 +1,6 @@
 import { onScopeDispose, readonly, ref, type Ref } from "vue";
 import { announce } from "./announce";
+import { confirmationDelay } from "./useButtonPhase";
 
 const FLASH_MS = 1500;
 const HOLD_MS = 650;
@@ -36,7 +37,8 @@ export function useSavedFlash(): SavedFlash {
 
     async function hold(message: string, key?: Key) {
         flash(message, key);
-        await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
+        const delay = await confirmationDelay();
+        await new Promise((resolve) => setTimeout(resolve, delay + HOLD_MS));
         return !disposed;
     }
 

@@ -183,9 +183,7 @@ const handleDelete = async () => {
                 <NumberSlider v-model="weightLbs" label="Weight (lbs)" :step="0.1" :min="sliderMin" :max="sliderMax" />
                 <div class="flex gap-2">
                     <Button v-if="existingLogForDate" variant="danger" @click="handleDelete">Delete</Button>
-                    <Button type="submit" variant="primary" class="flex-1" :disabled="isPending" :done="saved.isSaved()">
-                        {{ saved.isSaved() ? "Saved" : "Save" }}
-                    </Button>
+                    <Button type="submit" variant="primary" class="flex-1" :disabled="isPending" :done="saved.isSaved()" done-label="Saved">Save</Button>
                 </div>
             </form>
         </Card>
