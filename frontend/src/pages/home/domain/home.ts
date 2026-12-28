@@ -1,4 +1,5 @@
 import type {
+    CaloriePreview,
     DietSummary,
     LiftSummary,
     PhaseInfo,
@@ -77,17 +78,31 @@ function change(label: string, before: number | null | undefined, after: number,
     return before == null ? `${label} ${n0(after)}${u}` : `${label} ${n0(before)} → ${n0(after)}${u}`;
 }
 
-/** What confirming the action changes, as lines like "Calories 2,500 → 2,350 kcal". */
-export function actionPreview(action: SignalAction, s: Pick<WeekSummary, 'steps_target' | 'cardio_target' | 'diet'>): string[] {
+/** The server's preview of a calorie action, as lines like "Carbs 250 → 227 g". */
+export function calorieLines({ before, after }: CaloriePreview): string[] {
+    const macro = (label: string, from: number, to: number) =>
+        n0(from) === n0(to) ? `${label} stays at ${n0(to)} g` : change(label, from, to, 'g');
+    return [
+        change('Calories', before.calories, after.calories, 'kcal'),
+        macro('Protein', before.protein, after.protein),
+        macro('Carbs', before.carbs, after.carbs),
+        macro('Fat', before.fat, after.fat),
+    ];
+}
+
+/** The change a calorie action asks for, or null for any other action. */
+export function calorieDelta(action: SignalAction): number | null {
+    const delta = action.params.delta_kcal;
+    return action.kind === 'calories' && typeof delta === 'number' ? delta : null;
+}
+
+/** What confirming the action changes, as lines like "Steps target 8,000 → 9,000 per day". */
+export function actionPreview(action: SignalAction, s: Pick<WeekSummary, 'steps_target' | 'cardio_target'>): string[] {
     const p = action.params;
     const num = (k: string) => (typeof p[k] === 'number' ? (p[k] as number) : null);
     switch (action.kind) {
-        case 'calories': {
-            const delta = num('delta_kcal');
-            const before = s.diet.kcal_target;
-            if (delta == null) return [action.label];
-            return [before == null ? `Calories ${delta > 0 ? '+' : '−'}${n0(Math.abs(delta))} kcal` : change('Calories', before, before + delta, 'kcal')];
-        }
+        case 'calories':
+            return [action.label];
         case 'steps_target': {
             const to = num('steps_per_day');
             return [to == null ? action.label : change('Steps target', s.steps_target, to, 'per day')];
