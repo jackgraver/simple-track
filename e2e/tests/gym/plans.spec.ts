@@ -519,6 +519,20 @@ test.describe('gym plans: blocks', { tag: ['@gym'] }, () => {
     await expect(cardio.getByRole('spinbutton')).toHaveValue('15');
   });
 
+  test('cardio: the first + on empty minutes gives 5 and saves', async ({ page }) => {
+    await openRoutine(page, LEGS, 'Legs');
+    const cardio = await addBlock(page, 'Cardio');
+    await expect(cardio.getByRole('spinbutton')).toHaveValue('');
+    await cardio.getByRole('button', { name: 'Increase cardio minutes' }).click();
+    await expect(cardio.getByRole('spinbutton')).toHaveValue('5');
+    const saved = waitForApi(page, BLOCK);
+    await cardio.getByRole('textbox', { name: 'Cardio type' }).fill('Bike');
+    await cardio.getByRole('textbox', { name: 'Cardio type' }).press('Enter');
+    await saved;
+    await page.reload();
+    await expect(cardio.getByRole('spinbutton')).toHaveValue('5');
+  });
+
   test('delete a block, then Undo: it comes back in its place with its exercises', async ({ page, db }) => {
     await openRoutine(page, LEGS, 'Legs');
     await addBlock(page, 'Cardio');
