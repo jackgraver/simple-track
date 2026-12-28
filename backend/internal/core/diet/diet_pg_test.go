@@ -870,3 +870,45 @@ func TestDiet_daysMatchToday(t *testing.T) {
 		do(t, api, h.Alice, http.MethodGet, path, nil, http.StatusBadRequest)
 	}
 }
+
+func TestDiet_concurrentTargetSavesKeepOneVersion(t *testing.T) {
+	h, api := dietAPI(t)
+	_, planID := today(t, api, h.Alice)
+
+	first, end := h.Ctx(h.Alice)
+	if _, err := diet.UpdatePlanMacros(first, planID, diet.PlanMacros{Calories: 2100}); err != nil {
+		_ = end(false)
+		t.Fatal(err)
+	}
+	second := make(chan error, 1)
+	go func() {
+		second <- h.Run(h.Alice, func(ctx context.Context) error {
+			_, err := diet.UpdatePlanMacros(ctx, planID, diet.PlanMacros{Calories: 2200})
+			return err
+		})
+	}()
+	var waiting int64
+	for deadline := time.Now().Add(10 * time.Second); waiting == 0 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if err := h.Owner.Raw("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&waiting).Error; err != nil {
+			t.Error(err)
+			break
+		}
+	}
+	if err := end(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+	if waiting == 0 {
+		t.Fatal("the second save never waited for the first")
+	}
+
+	var versions []diet.Plan
+	if err := h.Owner.Where("user_id = ? AND effective_from IS NOT NULL", h.Alice.ID).Find(&versions).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(versions) != 1 || versions[0].Calories != 2200 {
+		t.Fatalf("versions %+v, want one at 2200 kcal", versions)
+	}
+}
