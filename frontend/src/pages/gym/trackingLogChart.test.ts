@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { trackingChartLabel } from "./trackingLogChart";
+import { seriesLastDaysThroughSelectedDay, seriesThroughSelectedDay, trackingChartLabel } from "./trackingLogChart";
 
 describe("trackingChartLabel", () => {
     it("lists every point when there are few", () => {
@@ -16,5 +16,27 @@ describe("trackingChartLabel", () => {
 
     it("says when there are no entries", () => {
         expect(trackingChartLabel("Weight", { labels: [], values: [] })).toBe("Weight: no entries");
+    });
+});
+
+describe("chart series west of UTC", () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const rows = [
+        { date: "2026-03-09", value: 3 },
+        { date: "2026-03-08", value: 2 },
+        { date: "2026-03-06", value: 1 },
+    ];
+
+    it("labels each point with its own day and stops at the selected one", () => {
+        vi.stubEnv("TZ", "America/Edmonton");
+        expect(seriesThroughSelectedDay(rows, "2026-03-08")).toEqual({ labels: ["Mar 6", "Mar 8"], values: [1, 2] });
+    });
+
+    it("has one bar per day across the clock change, 0 where nothing was logged", () => {
+        vi.stubEnv("TZ", "America/Edmonton");
+        expect(seriesLastDaysThroughSelectedDay(rows, "2026-03-09", 4)).toEqual({
+            labels: ["Mar 6", "Mar 7", "Mar 8", "Mar 9"],
+            values: [1, 0, 2, 3],
+        });
     });
 });

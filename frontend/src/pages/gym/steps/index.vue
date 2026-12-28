@@ -17,7 +17,6 @@ import {
     buildTrackingBarChart,
     trackingChartLabel,
     seriesLastDaysThroughSelectedDay,
-    trackingDayKey,
 } from "~/pages/gym/trackingLogChart";
 import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
 
@@ -35,7 +34,7 @@ const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveSteps();
 const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
-    rows.value.find((r) => trackingDayKey(r.date) === dateStr.value),
+    rows.value.find((r) => r.date === dateStr.value),
 );
 const stepSeries = computed(() =>
     seriesLastDaysThroughSelectedDay(
@@ -57,9 +56,11 @@ const handleSave = async () => {
         toast.push("Enter a valid step count", "error");
         return;
     }
+    // The day on screen now: it can roll over while the overwrite prompt is open.
+    const date = dateStr.value;
     const existing = existingLogForDate.value;
     if (existing) {
-        const dateLabel = formatDateLong(`${dateStr.value}T12:00:00`);
+        const dateLabel = formatDateLong(`${date}T12:00:00`);
         const confirmed = await dialogManager.confirm({
             title: "Overwrite steps?",
             message: `You already logged ${existing.steps.toLocaleString()} steps for ${dateLabel}. Are you sure you want to overwrite?`,
@@ -68,7 +69,7 @@ const handleSave = async () => {
         if (!confirmed) return;
     }
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
-    saveMutation.mutate({ date: dateStr.value, steps: n });
+    saveMutation.mutate({ date, steps: n });
     toast.push("Saved", "success");
     stepsInput.value = "";
 };

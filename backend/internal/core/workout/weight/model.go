@@ -3,6 +3,7 @@ package weight
 import (
 	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -13,7 +14,7 @@ import (
 type BodyWeightLog struct {
 	gorm.Model
 	database.Owner
-	Date      time.Time `json:"date" gorm:"not null"`
+	Date      clock.Day `json:"date" gorm:"not null"`
 	WeightLbs float64   `json:"weight_lbs" gorm:"not null"`
 
 	MeasuredAt *time.Time `json:"measured_at"`

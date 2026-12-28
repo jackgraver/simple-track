@@ -17,7 +17,6 @@ import {
     buildTrackingLineChart,
     trackingChartLabel,
     seriesThroughSelectedDay,
-    trackingDayKey,
 } from "~/pages/gym/trackingLogChart";
 import { ClipboardList } from "lucide-vue-next";
 import { openImportWeightDialog } from "./dialog/useImportDialog";
@@ -40,7 +39,7 @@ const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveWeight();
 const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
-    rows.value.find((r) => trackingDayKey(r.date) === dateStr.value),
+    rows.value.find((r) => r.date === dateStr.value),
 );
 const defaultWeightLbs = computed(() => {
     const existing = existingLogForDate.value;
@@ -89,9 +88,11 @@ const handleSave = async () => {
         toast.push("Enter a valid weight (lbs)", "error");
         return;
     }
+    // The day on screen now: it can roll over while the overwrite prompt is open.
+    const date = dateStr.value;
     const existing = existingLogForDate.value;
     if (existing) {
-        const dateLabel = formatDateLong(`${dateStr.value}T12:00:00`);
+        const dateLabel = formatDateLong(`${date}T12:00:00`);
         const confirmed = await dialogManager.confirm({
             title: "Overwrite weight?",
             message: `You already logged ${existing.weight_lbs} lbs for ${dateLabel}. Are you sure you want to overwrite?`,
@@ -100,7 +101,7 @@ const handleSave = async () => {
         if (!confirmed) return;
     }
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
-    saveMutation.mutate({ date: dateStr.value, weightLbs: w });
+    saveMutation.mutate({ date, weightLbs: w });
     toast.push("Saved", "success");
 };
 

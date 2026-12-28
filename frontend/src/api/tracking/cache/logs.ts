@@ -29,27 +29,20 @@ export function optimisticWaterLog(v: AddWaterVars, now = new Date()): WaterLog 
     };
 }
 
-/** `YYYY-MM-DD` of a stored date (`2026-11-22T00:00:00Z` or plain). Compared as text, never via Date. */
-export function dayKey(date: string): string {
-    return date.slice(0, 10);
-}
-
 /** Replace the row for `date` (keeping its other fields) or insert one; list stays newest-first. */
 export function upsertByDay<T extends { date: string }>(old: T[], date: string, make: (existing: T | undefined) => T): T[] {
-    const key = dayKey(date);
-    const existing = old.find((r) => dayKey(r.date) === key);
+    const existing = old.find((r) => r.date === date);
     const next = existing ? old.map((r) => (r === existing ? make(existing) : r)) : [...old, make(undefined)];
-    return existing ? next : next.sort((a, b) => dayKey(b.date).localeCompare(dayKey(a.date)));
+    return existing ? next : next.sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /** Restore the day's row from the snapshot (or remove it if it had none) without touching other days. */
 export function revertUpsertByDay<T extends { date: string }>(cur: T[], date: string, snapshot: T[]): T[] {
-    const key = dayKey(date);
-    const before = snapshot.find((r) => dayKey(r.date) === key);
-    if (!before) return cur.filter((r) => dayKey(r.date) !== key);
-    return cur.some((r) => dayKey(r.date) === key)
-        ? cur.map((r) => (dayKey(r.date) === key ? before : r))
-        : [...cur, before].sort((a, b) => dayKey(b.date).localeCompare(dayKey(a.date)));
+    const before = snapshot.find((r) => r.date === date);
+    if (!before) return cur.filter((r) => r.date !== date);
+    return cur.some((r) => r.date === date)
+        ? cur.map((r) => (r.date === date ? before : r))
+        : [...cur, before].sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export const saveWeightPatch = (old: BodyWeightLog[], v: { date: string; weightLbs: number }): BodyWeightLog[] =>

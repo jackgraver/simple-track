@@ -15,6 +15,7 @@ export type UserProfile = {
 
 export type BodyWeightLog = {
     ID: number;
+    /** The day, `YYYY-MM-DD`. */
     date: string;
     weight_lbs: number;
     /** Renpho body-composition metrics; null for manual entries. */
@@ -51,6 +52,7 @@ export type WeightImportResult = { created: number; updated: number };
 
 export type StepLog = {
     ID: number;
+    /** The day, `YYYY-MM-DD`. */
     date: string;
     steps: number;
 };
@@ -81,6 +83,7 @@ export type DrinkSizePreset = {
 
 export type WaterLog = {
     ID: number;
+    /** The day, `YYYY-MM-DD`. */
     date: string;
     amount_oz: number;
     preset_id: number | null;
