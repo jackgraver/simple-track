@@ -8,6 +8,7 @@ import {
     endPhase,
     reorderGoals,
     saveHabitTargets,
+    saveMacroRanges,
     saveSettings,
     saveWeekNote,
     startPhase,
@@ -37,6 +38,14 @@ export function useSaveProgressSettings() {
             setDayZone(saved.timezone);
             invalidate(progressKeys.settings, progressKeys.weekNotes, progressKeys.phases);
         },
+    });
+}
+
+export function useSaveMacroRanges() {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: saveMacroRanges,
+        onSuccess: () => qc.invalidateQueries({ queryKey: progressKeys.settings }),
     });
 }
 

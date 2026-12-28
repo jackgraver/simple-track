@@ -3,6 +3,7 @@ import { ref, watch } from "vue";
 import { ErrorState, Page, Skeleton, useDelayedFlag } from "~/shared/ui";
 import GoalsSection from "./GoalsSection.vue";
 import HabitTargetsSection from "./HabitTargetsSection.vue";
+import MacroRangesSection from "./MacroRangesSection.vue";
 import PhaseSection from "./PhaseSection.vue";
 import SetupFlow from "./SetupFlow.vue";
 import WeekSettingsSection from "./WeekSettingsSection.vue";
@@ -36,6 +37,7 @@ watch(
             <PhaseSection />
             <GoalsSection />
             <HabitTargetsSection />
+            <MacroRangesSection />
             <WeekSettingsSection />
         </template>
     </Page>

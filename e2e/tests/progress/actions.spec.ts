@@ -1,4 +1,4 @@
-import type { APIRequestContext } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
 import type { Api } from '../../fixtures/api';
 import { arrangeProgram, logSteps, logWeights, openChangeLog } from './helpers';
@@ -63,6 +63,70 @@ test.describe('progress: quick actions', { tag: ['@progress'] }, () => {
     await conflict;
     await expect(dialog.getByRole('alert')).toContainText('steps target is already 6,000');
     await expect(dialog).toBeVisible();
+  });
+});
+
+test.describe('progress: calorie action with macro ranges', { tag: ['@progress'] }, () => {
+  // The seeded plan is 2500 kcal, P180, C280, F70. A flat weight on a cut suggests cutting 150 kcal.
+  const CUT = 'Cut 150 kcal';
+
+  test.beforeEach(async ({ api }) => {
+    await arrangeProgram(api, { weekStartsOn: THURSDAY });
+    await logWeights(api, '2025-12-20', '2026-01-15', 180);
+  });
+
+  async function openCutDialog(page: Page) {
+    await page.goto(`/home?week=${CLOSING_WEEK}`);
+    await page.getByRole('region', { name: 'Needs attention' }).getByRole('button', { name: CUT }).click();
+    return page.getByRole('dialog', { name: CUT });
+  }
+
+  test('ranges saved in setup decide the macros the dialog shows and the action applies', async ({ page, api }) => {
+    await page.goto('/progress/setup');
+    const ranges = page.getByRole('region', { name: 'Macro ranges' });
+    const field = (name: string) => ranges.getByRole('spinbutton', { name });
+    const save = ranges.getByRole('button', { name: 'Save ranges' });
+    await field('Protein minimum').fill('160');
+    await field('Fat minimum').fill('80');
+    await field('Fat maximum').fill('65');
+    await field('Fat maximum').blur();
+    await expect(ranges.getByText("The minimum can't be above the maximum.")).toBeVisible();
+    await expect(save).toBeDisabled();
+    await field('Fat minimum').fill('50');
+    await field('Fat minimum').blur();
+    let saved = waitForApi(page, 'PUT /progress/macro-ranges');
+    await save.click();
+    await saved;
+    await expect(save).toBeDisabled();
+
+    await field('Protein minimum').fill('');
+    await field('Protein minimum').blur();
+    saved = waitForApi(page, 'PUT /progress/macro-ranges');
+    await save.click();
+    await saved;
+    await page.reload();
+    await expect(field('Protein minimum')).toHaveValue('');
+    await expect(field('Fat minimum')).toHaveValue('50');
+    await expect(field('Fat maximum')).toHaveValue('65');
+
+    const dialog = await openCutDialog(page);
+    for (const line of ['Calories 2,500 → 2,350 kcal', 'Protein stays at 180 g', 'Carbs 280 → 254 g', 'Fat 70 → 65 g']) {
+      await expect(dialog.getByText(line, { exact: true })).toBeVisible();
+    }
+    const applied = waitForApi(page, 'POST /progress/actions');
+    await dialog.getByRole('button', { name: CUT }).click();
+    await applied;
+    const plan = (await api.dietPlans()).find((p) => p.calories === 2350);
+    expect(plan).toMatchObject({ protein: 180, carbs: 254, fat: 65 });
+  });
+
+  test.use({ allowedErrors: [/status of 409/] }); // the refused preview below provokes one
+
+  test('a change that does not fit the ranges is refused before confirming', async ({ page, api }) => {
+    await api.put('/progress/macro-ranges', { protein_min_g: 400 });
+    const dialog = await openCutDialog(page);
+    await expect(dialog.getByRole('alert')).toContainText("doesn't fit your protein and fat ranges");
+    await expect(dialog.getByRole('button', { name: CUT })).toBeDisabled();
   });
 });
 

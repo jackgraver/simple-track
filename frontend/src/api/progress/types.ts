@@ -8,10 +8,21 @@ export type PhaseKind = 'cut' | 'gain' | 'maintain';
 /** How much a phase lets lifts give while the weight moves. */
 export type StrengthGoal = 'accept_loss' | 'hold' | 'progress';
 
-export type ProgressSettings = {
+export type WeekSettings = {
     /** 0 = Sunday … 6 = Saturday. */
     week_starts_on: number;
     timezone: string;
+};
+
+/** Grams a calorie action keeps protein and fat between; null is no limit. */
+export type MacroRanges = {
+    protein_min_g: number | null;
+    protein_max_g: number | null;
+    fat_min_g: number | null;
+    fat_max_g: number | null;
+};
+
+export type ProgressSettings = WeekSettings & MacroRanges & {
     /** False until the user saves; the values are then the defaults. */
     saved: boolean;
 };
@@ -213,5 +224,9 @@ export type ProgressActionInput = {
     reason: string;
     week_start?: Day;
 };
+
+export type DietTargets = { calories: number; protein: number; fiber: number; carbs: number; fat: number };
+
+export type CaloriePreview = { before: DietTargets; after: DietTargets };
 
 export type ProgressActionResult = { action: unknown; change: ProgressChange };

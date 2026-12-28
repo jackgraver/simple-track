@@ -9,10 +9,13 @@ import type {
     ProgressActionInput,
     ProgressActionResult,
     ProgressChange,
+    MacroRanges,
+    CaloriePreview,
     ProgressWeek,
     ProgressSettings,
     WeekNote,
     WeekNoteInput,
+    WeekSettings,
 } from '~/api/progress/types';
 
 export async function fetchSettings(): Promise<ProgressSettings> {
@@ -20,8 +23,13 @@ export async function fetchSettings(): Promise<ProgressSettings> {
     return res.settings;
 }
 
-export async function saveSettings(body: Omit<ProgressSettings, 'saved'>): Promise<ProgressSettings> {
+export async function saveSettings(body: WeekSettings): Promise<ProgressSettings> {
     const res = await apiPUT<{ settings: ProgressSettings }>('/progress/settings', body);
+    return res.settings;
+}
+
+export async function saveMacroRanges(body: MacroRanges): Promise<ProgressSettings> {
+    const res = await apiPUT<{ settings: ProgressSettings }>('/progress/macro-ranges', body);
     return res.settings;
 }
 
@@ -110,6 +118,11 @@ export async function fetchWeek(start: string): Promise<ProgressWeek> {
 export async function fetchChanges(from: string, to: string): Promise<ProgressChange[]> {
     const res = await apiGET<{ changes: ProgressChange[] | null }>('/progress/changes', { params: { from, to } });
     return res.changes ?? [];
+}
+
+export async function fetchCaloriePreview(deltaKcal: number): Promise<CaloriePreview> {
+    const res = await apiGET<{ preview: CaloriePreview }>(`/progress/calorie-preview?delta_kcal=${deltaKcal}`);
+    return res.preview;
 }
 
 export async function applyAction(body: ProgressActionInput): Promise<ProgressActionResult> {

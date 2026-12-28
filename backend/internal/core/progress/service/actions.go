@@ -114,30 +114,58 @@ func decodeParams(raw json.RawMessage, into any) error {
 	return nil
 }
 
-func applyCalories(ctx context.Context, settings models.Settings, delta *int, reason string) (string, error) {
-	if delta == nil || *delta == 0 || *delta < -maxActionKcal || *delta > maxActionKcal {
-		return "", apierr.Invalid("delta_kcal must be a non-zero whole number between -2000 and 2000")
-	}
-	today := settings.Today()
-	cur, err := diet.PlanInForce(ctx, today)
+// CaloriePreview is the diet targets before and after a calorie action.
+type CaloriePreview struct {
+	Before DietTargets `json:"before"`
+	After  DietTargets `json:"after"`
+}
+
+// PreviewCalories is what a calorie action of delta kcal would do now, or the error it would be
+// refused with.
+func PreviewCalories(ctx context.Context, delta int) (*CaloriePreview, error) {
+	settings, err := GetSettings(ctx)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	next, err := ShiftCalories(DietTargets{
+	return calorieShift(ctx, settings, delta)
+}
+
+func calorieShift(ctx context.Context, settings models.Settings, delta int) (*CaloriePreview, error) {
+	if delta == 0 || delta < -maxActionKcal || delta > maxActionKcal {
+		return nil, apierr.Invalid("delta_kcal must be a non-zero whole number between -2000 and 2000")
+	}
+	cur, err := diet.PlanInForce(ctx, settings.Today())
+	if err != nil {
+		return nil, err
+	}
+	before := DietTargets{
 		Calories: float64(cur.Calories), Protein: float64(cur.Protein), Fiber: float64(cur.Fiber),
 		Carbs: float64(cur.Carbs), Fat: float64(cur.Fat),
-	}, float64(*delta))
+	}
+	after, err := ShiftCaloriesInRanges(before, float64(delta), settings.MacroRanges)
+	if err != nil {
+		return nil, err
+	}
+	return &CaloriePreview{Before: before, After: after}, nil
+}
+
+func applyCalories(ctx context.Context, settings models.Settings, delta *int, reason string) (string, error) {
+	if delta == nil {
+		return "", apierr.Invalid("delta_kcal is required")
+	}
+	shift, err := calorieShift(ctx, settings, *delta)
 	if err != nil {
 		return "", err
 	}
-	_, err = diet.SavePlanVersion(ctx, today, dietrepo.PlanMacros{
+	next := shift.After
+	_, err = diet.SavePlanVersion(ctx, settings.Today(), dietrepo.PlanMacros{
 		Calories: float32(next.Calories), Protein: float32(next.Protein), Fiber: float32(next.Fiber),
 		Carbs: float32(next.Carbs), Fat: float32(next.Fat),
 	}, reason)
 	if err != nil {
 		return "", err
 	}
-	return "Calories " + fmtNum(float64(cur.Calories)) + " → " + fmtNum(next.Calories), nil
+	return "Calories " + fmtNum(shift.Before.Calories) + " → " + fmtNum(next.Calories), nil
 }
 
 func applyHabit(ctx context.Context, settings models.Settings, in ActionInput, reason string) (string, any, error) {

@@ -72,6 +72,7 @@ GET     /money/contribution-types                                    finances   
 GET     /money/contribution-types/:id                                finances   finances:read
 GET     /money/contribution-types/presets                            finances   finances:read
 GET     /money/net-worth/history                                     finances   finances:read
+GET     /progress/calorie-preview                                    progress   owner
 GET     /progress/changes                                            progress   owner
 GET     /progress/goals                                              progress   owner
 GET     /progress/habit-targets                                      progress   owner
@@ -198,6 +199,7 @@ PUT     /money/contribution-types/:id                                finances   
 PUT     /money/contribution-types/:id/limits/:year                   finances   finances:write
 PUT     /money/contribution-types/:id/room                           finances   finances:write
 PUT     /progress/goals/order                                        progress   owner
+PUT     /progress/macro-ranges                                       progress   owner
 PUT     /progress/settings                                           progress   owner
 PUT     /progress/week-notes/:start                                  progress   owner
 PUT     /sharing/grants                                              core       owner

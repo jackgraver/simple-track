@@ -49,6 +49,42 @@ func SaveSettings(ctx context.Context, weekStartsOn int, timezone string) (model
 	return GetSettings(ctx)
 }
 
+const maxRangeGrams = 1000
+
+// SaveMacroRanges replaces all four bounds. It needs saved week settings: creating the row here
+// would mark the default timezone as one the user chose.
+func SaveMacroRanges(ctx context.Context, r models.MacroRanges) (models.Settings, error) {
+	if err := validateRange("protein", r.ProteinMinG, r.ProteinMaxG); err != nil {
+		return models.Settings{}, err
+	}
+	if err := validateRange("fat", r.FatMinG, r.FatMaxG); err != nil {
+		return models.Settings{}, err
+	}
+	res := database.From(ctx).Model(&models.Settings{}).Scopes(database.Owned(ctx)).Updates(map[string]any{
+		"protein_min_g": r.ProteinMinG, "protein_max_g": r.ProteinMaxG,
+		"fat_min_g": r.FatMinG, "fat_max_g": r.FatMaxG,
+	})
+	if res.Error != nil {
+		return models.Settings{}, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return models.Settings{}, conflict("save your week settings first")
+	}
+	return GetSettings(ctx)
+}
+
+func validateRange(macro string, lo, hi *int) error {
+	for _, g := range []*int{lo, hi} {
+		if g != nil && (*g < 0 || *g > maxRangeGrams) {
+			return apierr.Invalidf("%s must be between 0 and %d g", macro, maxRangeGrams)
+		}
+	}
+	if lo != nil && hi != nil && *lo > *hi {
+		return apierr.Invalidf("%s minimum can't be above its maximum", macro)
+	}
+	return nil
+}
+
 func loadLocation(name string) (*time.Location, error) {
 	if name == "" || name == "Local" {
 		return nil, apierr.Invalid("timezone must be an IANA name like America/Toronto")
