@@ -57,6 +57,6 @@ request log with `j-mon routes -ssh st-vps -since -7d backend`.
 
 `devseed -large` (`backend/cmd/devseed/large.go`) adds two years of generated gym, diet, tracking and media
 history to the dev user; finance is left out. Densities follow the production row counts of December 2026
-(eight exercises per session, three to four items per meal), logged every day without gaps, so it is about
-two to five times the busiest real account. `./bin/dev db:seed-large` adds it to a dev database instead.
+(eight exercises per session, three to four items per meal), but every day is logged: about twice
+production's sets, five times its meal items and ten times its media. `./bin/dev db:seed-large` adds it to a dev database instead.
 It refuses `APP_ENV=production` and any database that isn't on this machine.
