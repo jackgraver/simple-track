@@ -9,14 +9,23 @@ import (
 	"be-simpletracker/internal/userday"
 )
 
-// Parse reads YYYY-MM-DD as a stored day (clock.Day.Midnight); empty means the user's today.
-func Parse(ctx context.Context, dateStr string) (time.Time, error) {
+// ParseDay reads YYYY-MM-DD; empty means the user's today.
+func ParseDay(ctx context.Context, dateStr string) (clock.Day, error) {
 	if dateStr == "" {
-		return userday.Midnight(ctx, 0)
+		return userday.Today(ctx)
 	}
 	day, err := clock.ParseDay(dateStr)
 	if err != nil {
-		return time.Time{}, apierr.Invalid("invalid date, expected YYYY-MM-DD")
+		return clock.Day{}, apierr.Invalid("invalid date, expected YYYY-MM-DD")
+	}
+	return day, nil
+}
+
+// Parse is ParseDay in the stored form of the timestamptz columns (clock.Day.Midnight).
+func Parse(ctx context.Context, dateStr string) (time.Time, error) {
+	day, err := ParseDay(ctx, dateStr)
+	if err != nil {
+		return time.Time{}, err
 	}
 	return day.Midnight(), nil
 }

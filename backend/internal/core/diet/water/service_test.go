@@ -1,6 +1,7 @@
 package water
 
 import (
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 	"context"
 	"testing"
@@ -33,7 +34,7 @@ func testDB(t *testing.T) *gorm.DB {
 
 func TestCreateWaterLogIdempotentByClientID(t *testing.T) {
 	db := testDB(t)
-	day := time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC)
+	day := clock.DayOf(time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC))
 	id := "6f1c2c1e-0000-4000-8000-000000000001"
 
 	a, err := CreateWaterLog(asUser(db, 1), day, 16, nil, id)
@@ -68,7 +69,7 @@ func TestCreateWaterLogIdempotentByClientID(t *testing.T) {
 
 func TestCreateWaterLogWithoutClientIDAlwaysCreates(t *testing.T) {
 	db := testDB(t)
-	day := time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC)
+	day := clock.DayOf(time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC))
 	for i := 0; i < 2; i++ {
 		if _, err := CreateWaterLog(asUser(db, 1), day, 8, nil, ""); err != nil {
 			t.Fatal(err)
@@ -83,7 +84,7 @@ func TestCreateWaterLogWithoutClientIDAlwaysCreates(t *testing.T) {
 
 func TestDeleteWaterLogByClientID(t *testing.T) {
 	db := testDB(t)
-	day := time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC)
+	day := clock.DayOf(time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC))
 	id := "6f1c2c1e-0000-4000-8000-000000000009"
 	if _, err := CreateWaterLog(asUser(db, 1), day, 8, nil, id); err != nil {
 		t.Fatal(err)

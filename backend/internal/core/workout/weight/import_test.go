@@ -27,7 +27,7 @@ func TestParseRenphoCSV(t *testing.T) {
 		t.Fatalf("got %d logs", len(logs))
 	}
 	l := logs[0]
-	if l.Date.Format("2006-01-02") != "2026-11-19" || l.WeightLbs != 164.2 {
+	if l.Date.String() != "2026-11-19" || l.WeightLbs != 164.2 {
 		t.Fatalf("bad date/weight: %v %v", l.Date, l.WeightLbs)
 	}
 	if l.MeasuredAt == nil || l.MeasuredAt.Format("15:04:05") != "09:01:08" {

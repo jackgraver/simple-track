@@ -1,8 +1,7 @@
 package water
 
 import (
-	"time"
-
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -23,7 +22,7 @@ func (DrinkSizePreset) TableName() string { return "drink_size_presets" }
 type WaterLog struct {
 	gorm.Model
 	database.Owner
-	Date     time.Time `json:"date" gorm:"index;not null"`
+	Date     clock.Day `json:"date" gorm:"index;not null"`
 	AmountOz float64   `json:"amount_oz" gorm:"not null"`
 	PresetID *uint     `json:"preset_id"`
 	// ClientID makes creates idempotent on retry (optimistic UI). Unique when set (unique per user, partial index in migration 0013).

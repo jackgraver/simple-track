@@ -1,3 +1,5 @@
+import { parseYmd } from "~/utils/day";
+
 // Derived numbers for /diet/targets: weight trend, recent intake, observed maintenance and the macro split.
 // Pure functions so the page template only formats and lays out.
 
@@ -29,7 +31,7 @@ export function weightTrendLbPerWeek(
     const cutoff = now.getTime() - windowDays * DAY_MS;
     const pts = logs
         .filter((l) => l.weight_lbs > 0)
-        .map((l) => ({ t: new Date(l.date).getTime(), w: l.weight_lbs }))
+        .map((l) => ({ t: parseYmd(l.date).getTime(), w: l.weight_lbs }))
         .filter((p) => Number.isFinite(p.t) && p.t >= cutoff && p.t <= now.getTime());
     if (pts.length < 3) return null;
     const ts = pts.map((p) => p.t);
