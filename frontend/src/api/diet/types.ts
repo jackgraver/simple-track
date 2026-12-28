@@ -1,5 +1,6 @@
 export interface DietDay {
     ID: number;
+    /** `YYYY-MM-DD` */
     date: string;
     plan: Plan;
     plannedMeals: PlannedMeal[];
@@ -14,6 +15,7 @@ export interface Plan {
     fiber: number;
     carbs: number;
     fat: number;
+    /** First day it applies, `YYYY-MM-DD`; none for a plan that always applied. */
     effective_from?: string;
 }
 
@@ -169,7 +171,8 @@ export type QuickLogPayload = {
     carbs: number;
     fat: number;
     fiber: number;
-    offset?: number;
+    /** The day to log on, `YYYY-MM-DD`. */
+    date: string;
     replace_meal_id?: number;
     /** Retry-safe: the server creates nothing for a known id and returns the current day. */
     client_id?: string;
@@ -191,10 +194,10 @@ export type CreateFoodResponse = {
     food: Food;
 };
 
-/** Copy the planned meals of day `from` onto day `to` (day offsets). */
+/** Copy the planned meals of one day onto another (`YYYY-MM-DD`). */
 export interface CopyPair {
-    from: number;
-    to: number;
+    from_date: string;
+    to_date: string;
 }
 
 /** skip: leave a day that already has planned meals; replace: swap them for the copy. */

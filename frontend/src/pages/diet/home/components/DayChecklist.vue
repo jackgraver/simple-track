@@ -15,6 +15,8 @@ const canPlan = computed(() => access.can("diet.plans"));
 
 const props = defineProps<{
     dateOffset: number;
+    /** The day shown, `YYYY-MM-DD`. */
+    date: string;
     dayId: number;
     rows: Row[];
     nextKey: string | null;
@@ -111,7 +113,7 @@ function onKeydown(e: KeyboardEvent) {
                         :open="openKey === r.key"
                         :is-next="r.key === nextKey"
                         :after="r.logged || r.skipped ? null : kcalAfter(eatenKcal, targetKcal, r.meal)"
-                        :date-offset="dateOffset"
+                        :date="date"
                         :day-id="dayId"
                         :eaten-kcal="eatenKcal"
                         :target-kcal="targetKcal"
@@ -131,7 +133,7 @@ function onKeydown(e: KeyboardEvent) {
         <MealDetailPanel
             v-if="isDesktop && selected && !isPending"
             :row="selected"
-            :date-offset="dateOffset"
+            :date="date"
             :day-id="dayId"
             :eaten-kcal="eatenKcal"
             :target-kcal="targetKcal"

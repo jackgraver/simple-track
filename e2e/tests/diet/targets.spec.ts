@@ -175,10 +175,10 @@ test.describe('diet targets: load error', { tag: ['@diet'] }, () => {
     // Retry below reaches a healthy database. Skip the backoff after each round of failures.
     const FAILING = 6;
     await e2e.fault({ table: 'days', op: 'query', times: FAILING });
-    let failures = 0; // the target request only: offset=0
+    let failures = 0; // the target request only: today's
     page.on('response', (r) => {
       const u = new URL(r.url());
-      if (u.pathname === '/api/diet/logs/today' && u.searchParams.get('offset') === '0' && r.status() === 500) failures++;
+      if (u.pathname === '/api/diet/logs/today' && u.searchParams.get('date') === '2026-01-15' && r.status() === 500) failures++;
     });
     await page.goto('/diet/targets');
     for (let i = 1; i <= 3; i++) {

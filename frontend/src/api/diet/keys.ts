@@ -8,8 +8,8 @@ export const dietKeys = {
         /** One request for several days; its response is copied into each `day` entry. */
         range: (dates: string[]) => ['diet', 'days', 'range', ...dates] as const,
         monthPlannedSummaryAll: ['diet', 'days', 'month-planned-summary'] as const,
-        monthPlannedSummary: (monthOffset: number) =>
-            ['diet', 'days', 'month-planned-summary', monthOffset] as const,
+        monthPlannedSummary: (month: string) =>
+            ['diet', 'days', 'month-planned-summary', month] as const,
     },
     plans: {
         all: ['diet', 'plans'] as const,

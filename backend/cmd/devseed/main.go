@@ -408,7 +408,7 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 		{1, 0, 12, 7},
 	}
 
-	from := today().AddDate(0, 0, -30)
+	from := clock.DayOf(today()).AddDays(-30)
 	plan := dietm.Plan{Owner: own, Name: "Maintenance", Calories: 2500, Protein: 180, Fiber: 35, Carbs: 280, Fat: 70, EffectiveFrom: &from}
 	if err := tx.Create(&plan).Error; err != nil {
 		return err
@@ -418,7 +418,7 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 	// planned from saved meals and logged; today logs lunch and plans dinner, tomorrow plans
 	// dinner, and the days after are planned from saved meals.
 	for i := -14; i <= 4; i++ {
-		day := dietm.DietDay{Owner: own, Date: today().AddDate(0, 0, i), PlanID: plan.ID}
+		day := dietm.DietDay{Owner: own, Date: clock.DayOf(today()).AddDays(i), PlanID: plan.ID}
 		if err := tx.Create(&day).Error; err != nil {
 			return err
 		}

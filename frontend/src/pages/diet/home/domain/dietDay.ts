@@ -95,6 +95,11 @@ export function dateKey(d: Date): string {
     return `${d.getFullYear()}-${mo}-${da}`;
 }
 
+/** The month `d` is in, or `plus` months later: `YYYY-MM`. */
+export function monthKey(d: Date, plus = 0): string {
+    return dateKey(new Date(d.getFullYear(), d.getMonth() + plus, 1)).slice(0, 7);
+}
+
 /** The Sunday-to-Saturday week holding the selected day (same week start as /gym). */
 export function dietWeek(selectedOffset: number, now: Date = todayDate()): DietWeekDay[] {
     const today = startOfDay(now);

@@ -16,7 +16,8 @@ const props = defineProps<{
     isNext: boolean;
     /** What logging it would leave of the kcal target (planned, not logged). */
     after: string | null;
-    dateOffset: number;
+    /** The day shown, `YYYY-MM-DD`. */
+    date: string;
     dayId: number;
     eatenKcal: number;
     targetKcal: number;
@@ -114,7 +115,7 @@ const eatenLabel = computed(() => (props.row.logged ? "Eaten" : "Not eaten"));
                 <MealDayEditor
                     :key="editorKey"
                     :row="row"
-                    :date-offset="dateOffset"
+                    :date="date"
                     :day-id="dayId"
                     :eaten-kcal="eatenKcal"
                     :target-kcal="targetKcal"

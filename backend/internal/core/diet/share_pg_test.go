@@ -3,10 +3,10 @@ package diet_test
 import (
 	"net/http"
 	"testing"
-	"time"
 
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/diet"
+	"be-simpletracker/internal/core/diet/testutil"
 	"be-simpletracker/internal/core/diet/water"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
@@ -63,7 +63,7 @@ func TestDietShared(t *testing.T) {
 		return d
 	}
 	quickLog := func(name string) map[string]any { return map[string]any{"name": name, "calories": 300} }
-	date := time.Now().Format(time.DateOnly)
+	date := testutil.Today().String()
 
 	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "diet:read")
 

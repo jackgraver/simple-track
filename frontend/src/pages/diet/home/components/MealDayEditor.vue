@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { Meal } from "~/api/diet/types";
-import { dayRef, useLogEditedOnDay, useUpdateLoggedOnDay, useUpdatePlannedMealAt } from "~/api/diet/mutations";
+import { useLogEditedOnDay, useUpdateLoggedOnDay, useUpdatePlannedMealAt } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { Button, NumberField } from "~/shared/ui";
 import { useShareAccess } from "~/composables/sharing/owners";
@@ -16,7 +16,8 @@ const canPlan = computed(() => access.can("diet.plans"));
 
 const props = defineProps<{
     row: ChecklistRow;
-    dateOffset: number;
+    /** The day shown, `YYYY-MM-DD`. */
+    date: string;
     dayId: number;
     eatenKcal: number;
     targetKcal: number;
@@ -44,7 +45,7 @@ const updatePlanned = useUpdatePlannedMealAt();
 const busy = computed(() => logEdited.isPending.value || updateLogged.isPending.value || updatePlanned.isPending.value);
 const saving = computed(() => props.row.logged && isTempId(props.row.log.ID));
 
-const day = () => ({ ...dayRef(props.dateOffset), dayId: props.dayId, meal: draft.value });
+const day = () => ({ date: props.date, dayId: props.dayId, meal: draft.value });
 
 async function logWithChanges() {
     if (props.row.logged) return;

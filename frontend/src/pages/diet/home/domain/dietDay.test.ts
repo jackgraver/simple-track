@@ -9,6 +9,7 @@ import {
     isMeaningfullyOver,
     macroLine,
     mealMacros,
+    monthKey,
     remaining,
 } from "./dietDay";
 
@@ -126,5 +127,13 @@ describe("plan coverage", () => {
         expect(planCoverage(new Date(2026, 11, 17), now)).toEqual({ kind: "lastDay", date: new Date(2026, 11, 17) });
         expect(planCoverage(new Date(2026, 11, 24), now)).toEqual({ kind: "lastDay", date: new Date(2026, 11, 24) });
         expect(planCoverage(new Date(2026, 11, 26), now)).toBeNull(); // planned through next week
+    });
+});
+
+describe("monthKey", () => {
+    it("names the month, or a later one across a year end and from the 31st", () => {
+        expect(monthKey(new Date(2026, 0, 31))).toBe("2026-01");
+        expect(monthKey(new Date(2026, 0, 31), 1)).toBe("2026-02");
+        expect(monthKey(new Date(2026, 11, 5), 1)).toBe("2027-01");
     });
 });

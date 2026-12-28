@@ -12,7 +12,8 @@ const canLog = computed(() => access.can("diet"));
 
 const props = defineProps<{
     row: ChecklistRow;
-    dateOffset: number;
+    /** The day shown, `YYYY-MM-DD`. */
+    date: string;
     dayId: number;
     eatenKcal: number;
     targetKcal: number;
@@ -48,7 +49,7 @@ const state = computed(() => {
             <MealDayEditor
                 :key="editorKey"
                 :row="row"
-                :date-offset="dateOffset"
+                :date="date"
                 :day-id="dayId"
                 :eaten-kcal="eatenKcal"
                 :target-kcal="targetKcal"
