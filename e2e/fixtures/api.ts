@@ -1,5 +1,8 @@
 import type { APIRequestContext, APIResponse } from '@playwright/test';
 
+/** The day `n` days before the suite's default today (E2E_EPOCH, 2026-01-15); negative = ahead. */
+export const dayAgo = (n: number) => new Date(Date.UTC(2026, 0, 15 - n)).toISOString().slice(0, 10);
+
 /**
  * Typed arrange helpers over the app's real API (bound to this worker's backend, authenticated).
  * Grow this per module (README: "Arrange via API, act and assert via UI"). Paths are backend paths,
@@ -80,11 +83,6 @@ export class Api {
   /** The signed-in user's own settings for an exercise; omitted fields are left alone. */
   saveExerciseSettings(exerciseId: number, settings: { base_weight?: number | null; weight_step?: number | null }) {
     return this.put(`/workout/exercises/${exerciseId}/settings`, settings);
-  }
-
-  /** Today's workout log (planned + logged exercises), as the logging page loads it. */
-  gymToday(offset = 0) {
-    return this.get<any>(`/workout/logs/today?offset=${offset}`);
   }
 
   // --- finances ---
@@ -194,11 +192,11 @@ export class Api {
     return r.saved_meal_id;
   }
 
-  /** Plan a saved meal on a day (offset 0 = today, positive = past). Returns the day as the app loads it. */
-  addPlannedFromSaved(savedMealId: number, offset = 0) {
+  /** Plan a saved meal on a day (`daysAgo` as in `dayAgo`). Returns the day as the app loads it. */
+  addPlannedFromSaved(savedMealId: number, daysAgo = 0) {
     return this.post<DietDayResponse>('/diet/meals/planned/from-saved', {
       saved_meal_id: savedMealId,
-      offset,
+      date: dayAgo(daysAgo),
       client_id: crypto.randomUUID(),
     });
   }
@@ -208,28 +206,28 @@ export class Api {
     return this.post<DietDayResponse>('/diet/meals/meal/log-planned', { meal_id: mealId, day_id: dayId });
   }
 
-  quickLog(entry: { name: string; calories: number; protein?: number; carbs?: number; fat?: number; fiber?: number; offset?: number }) {
+  quickLog({ daysAgo = 0, ...entry }: { name: string; calories: number; protein?: number; carbs?: number; fat?: number; fiber?: number; daysAgo?: number }) {
     return this.post<DietDayResponse>('/diet/meals/quick-log', {
       protein: 0,
       carbs: 0,
       fat: 0,
       fiber: 0,
-      offset: 0,
+      date: dayAgo(daysAgo),
       client_id: crypto.randomUUID(),
       ...entry,
     });
   }
 
   /** The day as the diet page loads it. */
-  dietDay(offset = 0) {
-    return this.get<DietDayResponse>(`/diet/logs/today?offset=${offset}`);
+  dietDay(daysAgo = 0) {
+    return this.get<DietDayResponse>(`/diet/logs/today?date=${dayAgo(daysAgo)}`);
   }
 
   // diet plan
 
   /** A day's planned meal names in display order, as the day view loads them. */
-  async plannedMeals(offset: number): Promise<string[]> {
-    const r = await this.dietDay(offset);
+  async plannedMeals(daysAgo: number): Promise<string[]> {
+    const r = await this.dietDay(daysAgo);
     return [...(r.day.plannedMeals ?? [])]
       .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.ID - b.ID)
       .map((m) => m.meal?.name ?? m.name ?? '');
@@ -248,13 +246,13 @@ export class Api {
     }>('/diet/meals/saved-meal/all');
   }
 
-  /** A logged meal on a day (`offset` days in the past) built from catalogue foods, without the UI. */
-  async logCatalogueMeal(name: string, items: { food_id: number; amount: number }[], offset = 0) {
+  /** A logged meal on a day built from catalogue foods, without the UI. */
+  async logCatalogueMeal(name: string, items: { food_id: number; amount: number }[], daysAgo = 0) {
     const r = await this.post<{ meal_id: number }>('/diet/meals/meal/new', {
       meal: { name, items: items.map((i) => ({ group_id: '', group_label: '', composite_food_id: null, ...i })) },
       log: true,
       save_to_library: false,
-      offset,
+      date: dayAgo(daysAgo),
     });
     return r.meal_id;
   }

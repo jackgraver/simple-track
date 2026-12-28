@@ -55,8 +55,7 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
     await page.reload();
     await expect(logged(page, 'Salad')).toBeVisible();
     await expect(logged(page, 'Burger')).toHaveCount(0);
-    const today = await api.get<{ day: { loggedMeals: unknown[] } }>('/diet/logs/today');
-    expect(today.day.loggedMeals).toHaveLength(1);
+    expect((await api.dietDay()).day.loggedMeals).toHaveLength(1);
   });
 
   test('delete a logged meal: stays gone, the other meal survives', async ({ page }) => {

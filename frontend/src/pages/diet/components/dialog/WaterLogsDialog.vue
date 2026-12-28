@@ -7,9 +7,10 @@ import { useShareAccess } from "~/composables/sharing/owners";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { Trash2 } from "lucide-vue-next";
 import { EmptyState, ErrorState, IconButton, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
+import type { Ymd } from "~/utils/day";
 
 const props = defineProps<{
-    dateStr: string;
+    date: Ymd;
     dayLabel: string;
 }>();
 
@@ -19,7 +20,7 @@ const {
     isError,
     error,
     refetch,
-} = useWaterLogs(() => props.dateStr);
+} = useWaterLogs(() => props.date);
 const access = useShareAccess();
 const deleteMutation = useDeleteWater();
 
@@ -62,7 +63,7 @@ function isUnsaved(log: WaterLog): boolean {
 
 /** Any row can be deleted: one still being saved is deleted by client_id once its create is through. */
 function removeLog(log: WaterLog) {
-    deleteMutation.mutate({ id: log.ID, date: props.dateStr, client_id: log.client_id });
+    deleteMutation.mutate({ id: log.ID, date: props.date, client_id: log.client_id });
 }
 </script>
 

@@ -43,6 +43,7 @@ import {
 } from "~/api/tracking/cache/logs";
 import type { BodyWeightLog, GroceryItem, StepLog, WaterLog, WaterSettings } from "~/api/tracking/types";
 import { trackingKeys } from "~/api/tracking/keys";
+import type { Ymd } from "~/utils/day";
 
 export function useSaveProfile() {
     const queryClient = useQueryClient();
@@ -56,7 +57,7 @@ export function useSaveProfile() {
 }
 
 export function useSaveWeight() {
-    return useOptimisticMutation<{ date: string; weightLbs: number }, BodyWeightLog>({
+    return useOptimisticMutation<{ date: Ymd; weightLbs: number }, BodyWeightLog>({
         mutationKey: trackingKeys.mutations.saveWeight,
         mutationFn: ({ date, weightLbs }) => saveWeight(date, weightLbs),
         // Upsert by date: same-day saves must reach the server in order.
@@ -113,7 +114,7 @@ export function useImportWeightCsv() {
 }
 
 export function useSaveSteps() {
-    return useOptimisticMutation<{ date: string; steps: number }, StepLog>({
+    return useOptimisticMutation<{ date: Ymd; steps: number }, StepLog>({
         mutationKey: trackingKeys.mutations.saveSteps,
         mutationFn: ({ date, steps }) => saveSteps(date, steps),
         scope: (v) => ({ id: `steps:${v.date}` }),

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { DietSummary, LiftSummary, Summary, WeekSummary, WeightSummary } from '~/api/progress/types';
 import {
     actionPreview,
-    addDays,
     changeMarkers,
     closingText,
     dateSpan,
@@ -32,6 +31,7 @@ import {
     compositionText,
     trajectoryText,
 } from './home';
+import type { Ymd } from '~/utils/day';
 
 const lift = (over: Partial<LiftSummary> = {}): LiftSummary => ({
     goal_id: 1, exercise_id: 1, exercise_name: 'Bench', goal_weight: 225, goal_reps: 2, goal_e1rm: 240,
@@ -41,7 +41,6 @@ const lift = (over: Partial<LiftSummary> = {}): LiftSummary => ({
 });
 
 describe('week navigation', () => {
-    it('adds days across months', () => expect(addDays('2026-12-28', 7)).toBe('2027-01-04'));
     it('formats the range without years', () => expect(weekRange('2026-12-04', '2026-12-10')).toBe('Dec 4 – Dec 10'));
     it('steps back to a start and forward to current as null', () => {
         expect(stepWeek('2026-12-04', -1, '2026-12-04')).toBe('2026-11-27');
@@ -109,7 +108,7 @@ describe('lifts', () => {
         expect(d.series[1]).toMatchObject({ id: 2, values: [null, 70] });
     });
     it('change since last week compares the best e1RM of each week', () => {
-        const pt = (date: string, e1rm: number) => ({ date, e1rm, percent: 0 });
+        const pt = (date: Ymd, e1rm: number) => ({ date, e1rm, percent: 0 });
         const l = { series: [pt('2026-11-20', 300), pt('2026-11-28', 190), pt('2026-12-01', 191.2), pt('2026-12-05', 198.4)] };
         expect(weekChange(l, '2026-12-04')).toBe(7);
         expect(weekChange({ series: [pt('2026-12-05', 1)] }, '2026-12-04')).toBeNull();
@@ -144,10 +143,10 @@ describe('this week', () => {
         const weight = (o: Partial<WeightSummary> = {}): WeightSummary => ({
             trend_lbs: 166, rate_lbs_per_week: 0.63, weigh_ins: 1, low_confidence: true, on_pace: null, band: null, finish_estimate: null, series: [], ...o,
         });
-        const phase = { kind: 'gain' as const, started_on: '2026-11-13', week_number: 4, target_rate_lbs: 0.5, target_weight_lbs: null };
-        const pt = (date: string, e1rm: number) => ({ date, e1rm, percent: 0 });
+        const phase = { kind: 'gain' as const, started_on: '2026-11-13' as const, week_number: 4, target_rate_lbs: 0.5, target_weight_lbs: null };
+        const pt = (date: Ymd, e1rm: number) => ({ date, e1rm, percent: 0 });
         const up = lift({ trained_this_week: true, series: [pt('2026-12-01', 100), pt('2026-12-05', 104)] });
-        const sum = (o: Partial<Summary> = {}) => ({ week_start: '2026-12-04', phase, weight: weight(), lifts: [up, lift({ stalled: true, trained_this_week: true })], week: week(), ...o });
+        const sum = (o: Partial<Summary> = {}) => ({ week_start: '2026-12-04' as const, phase, weight: weight(), lifts: [up, lift({ stalled: true, trained_this_week: true })], week: week(), ...o });
         const view = (rows: ScoreRow[]) => rows.map((r) => [r.label, r.value, r.status, r.tone]);
 
         it('has the same rows every week, cardio only with a target', () => {
@@ -223,8 +222,8 @@ describe('actions', () => {
 });
 
 describe('chart markers', () => {
-    const ch = (date: string, text: string) => ({ date, kind: 'k', text, reason: 'r', source: 'action' as const });
-    const dates = ['2026-12-01', '2026-12-02', '2026-12-04'];
+    const ch = (date: Ymd, text: string) => ({ date, kind: 'k', text, reason: 'r', source: 'action' as const });
+    const dates: Ymd[] = ['2026-12-01', '2026-12-02', '2026-12-04'];
     it('pins to the last date on or before, groups same point, drops out of range', () => {
         const m = changeMarkers([ch('2026-12-03', 'b'), ch('2026-12-02', 'a'), ch('2026-11-20', 'old'), ch('2026-12-09', 'future')], dates);
         expect(m).toHaveLength(1);

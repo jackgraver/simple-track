@@ -6,7 +6,7 @@ import { moneyQueries } from "~/api/money/queries";
 import { restaurantQueries } from "~/api/restaurants/queries";
 import { trackingQueries } from "~/api/tracking/queries";
 import { ROLLING_YEAR_ACTIVITY, workoutQueries } from "~/api/workout/queries";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { parseDietDayOffsetQuery } from "~/utils/dateUtil";
 import { addQuery } from "~/pages/media/add/addQuery";
 import type { RouteAccess, ShareModule } from "~/composables/sharing/selection";

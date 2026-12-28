@@ -14,6 +14,7 @@ import { loadWaterSettings } from "~/api/tracking/waterSettings";
 import { useServerSearch } from "~/composables/useServerSearch";
 import type { BodyWeightLog } from "~/api/tracking/types";
 import { trackingKeys } from "~/api/tracking/keys";
+import type { Ymd } from "~/utils/day";
 
 export function latestWeightLbs(logs: BodyWeightLog[] | undefined): number | null {
     const first = logs?.[0];
@@ -73,10 +74,10 @@ export function useGrocerySuggestions(query: MaybeRefOrGetter<string>) {
     });
 }
 
-export function useWaterLogs(dateStr: MaybeRefOrGetter<string>) {
+export function useWaterLogs(date: MaybeRefOrGetter<Ymd>) {
     return useQuery({
-        queryKey: computed(() => trackingKeys.water(toValue(dateStr))),
-        queryFn: () => fetchWaterLogs(toValue(dateStr)),
+        queryKey: computed(() => trackingKeys.water(toValue(date))),
+        queryFn: () => fetchWaterLogs(toValue(date)),
     });
 }
 

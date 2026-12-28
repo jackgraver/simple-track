@@ -31,6 +31,7 @@ import {
 } from "./mutations";
 import { dietKeys } from "./keys";
 import type { SavedMeal } from "~/api/diet/types";
+import { refreshToday } from "~/utils/today";
 
 const LATE_NIGHT = new Date(2026, 10, 23, 3, 59, 0);
 const NEW_DAY = new Date(2026, 10, 23, 4, 1, 0);
@@ -45,6 +46,7 @@ function withQueryClient<T>(fn: () => T): T {
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(LATE_NIGHT);
+    refreshToday();
     // Mutations answer nothing, so reconcile leaves the (empty) cache alone between calls.
     for (const fn of Object.values(api)) fn.mockReset().mockResolvedValue(undefined);
     api.getDietDay.mockResolvedValue({});
@@ -57,6 +59,7 @@ describe("diet day across the 4 a.m. day change", () => {
         const opts = dietQueries.day(0);
         expect(opts.queryKey).toEqual(dietKeys.days.day("2026-11-22"));
         vi.setSystemTime(NEW_DAY);
+        refreshToday();
         await qc.fetchQuery(opts);
         expect(api.getDietDay).toHaveBeenCalledWith("2026-11-22");
     });
@@ -72,6 +75,7 @@ describe("diet day across the 4 a.m. day change", () => {
         const vars = quickLogVars({ name: "Banana", calories: 100, protein: 1, carbs: 25, fat: 0, fiber: 3 }, date);
 
         vi.setSystemTime(NEW_DAY);
+        refreshToday();
         await addPlanned.mutateAsync({ date, savedMeal: { ID: 5, name: "Oats" } as SavedMeal, client_id: "c1" });
         await deletePlanned.mutateAsync({ date, plannedMealId: 9, client_id: "c2" });
         await reorder.mutateAsync({ date, ids: [1, 2], client_id: "c3" });

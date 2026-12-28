@@ -4,10 +4,11 @@ import { computed, ref, watch } from "vue";
 import { Button, Field, Input } from "~/shared/ui";
 import { toast } from "~/composables/toast/useToast";
 import { quickLogVars, useQuickLog } from "~/api/diet/mutations";
+import type { Ymd } from "~/utils/day";
 
 const props = defineProps<{
     /** The day to log on, `YYYY-MM-DD`. */
-    date: string;
+    date: Ymd;
     editingMeal?: Meal | null;
     onResolve?: (v?: unknown) => void;
     onCancel?: () => void;

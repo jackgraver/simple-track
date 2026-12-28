@@ -34,7 +34,7 @@ func TestGymShared(t *testing.T) {
 		var out struct {
 			Blocks []logBlockJSON `json:"blocks"`
 		}
-		api.DoFor(u, A, http.MethodGet, "/workout/logs/previous", nil).Status(t, http.StatusOK).JSON(t, fresh(&out))
+		api.DoFor(u, A, http.MethodGet, "/workout/logs/previous?date="+today(), nil).Status(t, http.StatusOK).JSON(t, fresh(&out))
 		return out.Blocks
 	}
 	set := func(clientID string) map[string]any {
@@ -49,7 +49,7 @@ func TestGymShared(t *testing.T) {
 	body := set(aliceSet)
 	body["exercise_id"] = squat.ID
 
-	refused(api.DoFor(B, A, http.MethodGet, "/workout/logs/previous", nil), "gym:read")
+	refused(api.DoFor(B, A, http.MethodGet, "/workout/logs/previous?date="+today(), nil), "gym:read")
 
 	// View. Alice hasn't opened today: Bob's read creates her log and copies her routine's blocks.
 	grant(view)
@@ -88,7 +88,7 @@ func TestGymShared(t *testing.T) {
 			ID uint `json:"id"`
 		} `json:"block"`
 	}
-	api.DoFor(B, A, http.MethodPost, "/workout/logs/blocks", map[string]any{"type": "cardio"}).Status(t, http.StatusCreated).JSON(t, &added)
+	api.DoFor(B, A, http.MethodPost, "/workout/logs/blocks?date="+today(), map[string]any{"type": "cardio"}).Status(t, http.StatusCreated).JSON(t, &added)
 	api.DoFor(B, A, http.MethodPut, fmt.Sprintf("/workout/logs/blocks/%d/cardio", added.Block.ID), map[string]any{"type": "Bike", "minutes": 20}).
 		Status(t, http.StatusOK)
 	for _, tbl := range []string{"logged_exercises", "logged_sets", "cardios"} {
@@ -131,7 +131,7 @@ func TestGymShared(t *testing.T) {
 	// Revoked: refused, and row-level security shows Bob nothing of Alice's. (Gym is core, so
 	// there's no feature to turn off.)
 	h.Owner.Exec(`DELETE FROM access_grants`)
-	refused(api.DoFor(B, A, http.MethodGet, "/workout/logs/previous", nil), "gym:read")
+	refused(api.DoFor(B, A, http.MethodGet, "/workout/logs/previous?date="+today(), nil), "gym:read")
 	ctx, end = h.Ctx(B)
 	defer func() { _ = end(false) }()
 	if err := database.SetOwner(ctx, A.ID); err != nil {

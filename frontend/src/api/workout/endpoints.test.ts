@@ -11,7 +11,7 @@ vi.mock("~/api/client", () => http);
 
 import * as endpoints from "./endpoints";
 
-const DATE = "2026-03-08";
+const DATE = "2026-03-08" as const;
 
 beforeEach(() => {
     vi.clearAllMocks();

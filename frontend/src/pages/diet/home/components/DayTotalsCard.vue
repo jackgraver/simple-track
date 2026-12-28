@@ -4,7 +4,9 @@ import { computed } from "vue";
 import { TriangleAlert } from "lucide-vue-next";
 import { useWaterLogs } from "~/api/tracking/queries";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
-import { formatDateLong, ymdForDayOffset } from "~/utils/dateUtil";
+import { formatDateLong } from "~/utils/dateUtil";
+import { formatYmd } from "~/utils/day";
+import { offsetToDate } from "~/utils/today";
 import { Button, Card, ErrorState, Skeleton, useDelayedFlag, useIsDesktop } from "~/shared/ui";
 import CountUp from "../../components/macrobar/CountUp.vue";
 import type { MacroKey } from "../domain/dietDay";
@@ -22,10 +24,10 @@ const props = defineProps<{
 const showSkeleton = useDelayedFlag(() => props.isPending);
 const isDesktop = useIsDesktop();
 
-const dateStr = computed(() => ymdForDayOffset(props.dateOffset));
-const dayLabelLong = computed(() => formatDateLong(`${dateStr.value}T12:00:00`));
+const date = computed(() => offsetToDate(props.dateOffset));
+const dayLabelLong = computed(() => formatDateLong(date.value));
 const dayShort = computed(() =>
-    new Date(`${dateStr.value}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }),
+    formatYmd(date.value, { weekday: "short", month: "short", day: "numeric" }),
 );
 
 const kcal = computed(() => props.projections.calories);
@@ -61,7 +63,7 @@ const macroBars = computed<Bar[]>(() =>
 // Water lives in tracking, with its own goal. It can't be planned yet, so its planned segment stays empty.
 const waterPrefs = useWaterPrefs();
 const { displayUnit, formatVolumeFromOz } = waterPrefs;
-const water = useWaterLogs(dateStr);
+const water = useWaterLogs(date);
 const waterOz = computed(() => (water.data.value ?? []).reduce((s, row) => s + row.amount_oz, 0));
 const waterFailed = computed(() => water.isError.value || waterPrefs.isError.value);
 const waterError = computed(() => water.error.value ?? waterPrefs.error.value);
@@ -130,7 +132,7 @@ const { isOwn } = useShareAccess();
                     :value-text="b.value"
                 />
                 <span v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null" class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">{{ b.value }}</span>
-                <WaterQuickLog v-if="b.key === 'water'" compact :date-str="dateStr" :day-label="dayLabelLong" />
+                <WaterQuickLog v-if="b.key === 'water'" compact :date="date" :day-label="dayLabelLong" />
             </div>
         </div>
 
@@ -182,7 +184,7 @@ const { isOwn } = useShareAccess();
                 :error="waterError"
                 @retry="refetchWater"
             />
-            <WaterQuickLog v-else :date-str="dateStr" :day-label="dayLabelLong" />
+            <WaterQuickLog v-else :date="date" :day-label="dayLabelLong" />
         </div>
     </Card>
 </template>

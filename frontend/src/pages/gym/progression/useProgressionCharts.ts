@@ -4,28 +4,22 @@ import type { ChartData, ChartOptions } from "chart.js";
 import type { ProgressionEntry } from "~/api/workout/types";
 import { setsForProgression } from "../logging/exercise/domain/unilateral";
 import { ymdMonthsAgo } from "~/utils/dateUtil";
-import { parseYmd } from "~/utils/day";
+import { formatYmd, type Ymd } from "~/utils/day";
 
 export type ProgressionRange = "1m" | "3m" | "6m" | "1y" | "all";
 
 export type ProgressionDayGroup = {
-    dayKey: string;
+    dayKey: Ymd;
     dateLabel: string;
     sets: { weight: number; reps: number }[];
 };
 
-export function formatShortDayLabel(dayKey: string): string {
-    const d = parseYmd(dayKey);
-    return d.toLocaleString("en-US", { month: "short", day: "numeric" });
+export function formatShortDayLabel(dayKey: Ymd): string {
+    return formatYmd(dayKey, { month: "short", day: "numeric" }, "en-US");
 }
 
-export function formatDayLabel(dayKey: string): string {
-    const d = parseYmd(dayKey);
-    return d.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-    });
+export function formatDayLabel(dayKey: Ymd): string {
+    return formatYmd(dayKey, { month: "short", day: "numeric", year: "numeric" }, "en-US");
 }
 
 export function roundWeightHalfLb(weight: number): number {
@@ -34,7 +28,7 @@ export function roundWeightHalfLb(weight: number): number {
 
 export function progressionRangeCutoffKey(
     range: ProgressionRange,
-): string | null {
+): Ymd | null {
     if (range === "all") return null;
     const months =
         range === "1m" ? 1 : range === "3m" ? 3 : range === "6m" ? 6 : 12;
@@ -42,14 +36,14 @@ export function progressionRangeCutoffKey(
 }
 
 type NormalizedSet = {
-    dayKey: string;
+    dayKey: Ymd;
     weightRounded: number;
     reps: number;
 };
 
 /** One set per set number: a unilateral day's left + right pairs collapse to their weaker side. */
 function normalizeEntries(entries: ProgressionEntry[]): NormalizedSet[] {
-    const byDay = new Map<string, ProgressionEntry[]>();
+    const byDay = new Map<Ymd, ProgressionEntry[]>();
     for (const e of entries) {
         const list = byDay.get(e.date);
         if (list) list.push(e);
@@ -68,8 +62,8 @@ function filterByRange(rows: NormalizedSet[], range: ProgressionRange): Normaliz
     return rows.filter((r) => r.dayKey >= startKey);
 }
 
-function groupByDay(rows: NormalizedSet[]): Map<string, NormalizedSet[]> {
-    const m = new Map<string, NormalizedSet[]>();
+function groupByDay(rows: NormalizedSet[]): Map<Ymd, NormalizedSet[]> {
+    const m = new Map<Ymd, NormalizedSet[]>();
     for (const r of rows) {
         const list = m.get(r.dayKey);
         if (list) list.push(r);

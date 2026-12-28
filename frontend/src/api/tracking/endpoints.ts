@@ -11,6 +11,7 @@ import type {
     WaterLog,
     WaterSettings,
 } from '~/api/tracking/types';
+import type { Ymd } from '~/utils/day';
 
 export async function fetchProfile(): Promise<UserProfile | null> {
     const res = await apiGET<{ profile: UserProfile | null }>('/tracking/profile');
@@ -40,7 +41,7 @@ export async function importWeightCsv(csv: string): Promise<WeightImportResult> 
     return apiPOST<WeightImportResult>('/tracking/weight/import', { csv });
 }
 
-export async function saveWeight(date: string, weightLbs: number): Promise<BodyWeightLog> {
+export async function saveWeight(date: Ymd, weightLbs: number): Promise<BodyWeightLog> {
     const res = await apiPOST<{ log: BodyWeightLog }>('/tracking/weight', {
         date,
         weight_lbs: weightLbs,
@@ -119,7 +120,7 @@ export async function fetchGrocerySuggestions(query: string, signal?: AbortSigna
     return res.suggestions ?? [];
 }
 
-export async function saveSteps(date: string, steps: number): Promise<StepLog> {
+export async function saveSteps(date: Ymd, steps: number): Promise<StepLog> {
     const res = await apiPOST<{ log: StepLog }>('/tracking/steps', {
         date,
         steps,
@@ -127,13 +128,13 @@ export async function saveSteps(date: string, steps: number): Promise<StepLog> {
     return res.log;
 }
 
-export async function fetchWaterLogs(date: string): Promise<WaterLog[]> {
+export async function fetchWaterLogs(date: Ymd): Promise<WaterLog[]> {
     const res = await apiGET<{ logs: WaterLog[] }>('/tracking/water', { params: { date } });
     return res.logs ?? [];
 }
 
 export async function saveWater(
-    date: string,
+    date: Ymd,
     amountOz: number,
     presetId?: number,
     clientId?: string,
