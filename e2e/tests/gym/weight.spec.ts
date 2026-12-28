@@ -7,10 +7,12 @@ import { pickSliderValue } from './logger';
 // day (only from an import), and the overwrite prompt, which quotes the saved value. Specs assert those.
 // The overwrite prompt's optimistic path is in tests/optimistic/instant-state.spec.ts.
 const SAVE = 'POST /tracking/weight';
+const DELETE = 'DELETE /tracking/weight/:date';
 const IMPORT = 'POST /tracking/weight/import';
 
 const weightSlider = (page: Page) => page.getByRole('slider', { name: 'Weight (lbs)' });
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
+const deleteButton = (page: Page) => page.getByRole('main').getByRole('button', { name: 'Delete', exact: true });
 
 const pickWeight = (page: Page, value: string) => pickSliderValue(page, page.getByRole('main'), value);
 
@@ -102,6 +104,32 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await page.goto('/gym/weight?offset=2');
     await expect(weightSlider(page)).toHaveValue('182'); // the overwritten day carries the import's value
     await expect(page.getByText('18%', { exact: true })).toBeVisible();
+  });
+
+  test('delete an imported day: its metrics go too, and the day can be logged again', async ({ page, api }) => {
+    await api.post('/tracking/weight/import', { csv: 'Date,Weight(lb),Body Fat Percentage(%)\n2026.01.15,181.6,17.9' });
+    await page.goto('/gym/weight');
+    const bodyFat = page.getByText('17.9%', { exact: true });
+    await expect(bodyFat).toBeVisible();
+
+    const dialog = page.getByRole('dialog');
+    await deleteButton(page).click();
+    await expect(dialog).toContainText(
+      'This deletes 181.6 lbs for Thursday January 15th, 2026 and the body metrics imported with it.',
+    );
+    const deleted = waitForApi(page, DELETE);
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await deleted;
+
+    await page.reload();
+    await expect(page.getByText('No history through this day yet.')).toBeVisible();
+    await expect(bodyFat).toHaveCount(0);
+    await expect(deleteButton(page)).toHaveCount(0);
+    await pickWeight(page, '150.5');
+    const saved = waitForApi(page, SAVE);
+    await saveButton(page).click(); // no overwrite prompt: the day is free
+    await saved;
+    await expect(deleteButton(page)).toBeVisible();
   });
 
   test.describe('import errors', () => {

@@ -8,11 +8,12 @@ import type { SignalAction, WeekSummary } from "~/api/progress/types";
 import { toast } from "~/composables/toast/useToast";
 import { Button, ErrorState, Field, Skeleton, Textarea, useDelayedFlag } from "~/shared/ui";
 import { actionPreview, calorieDelta, calorieLines } from "./domain/home";
+import type { Ymd } from "~/utils/day";
 
 const props = defineProps<{
     action: SignalAction;
     summary: Pick<WeekSummary, "steps_target" | "cardio_target">;
-    weekStart: string;
+    weekStart: Ymd;
     onResolve?: (v?: unknown) => void;
     onCancel?: () => void;
 }>();

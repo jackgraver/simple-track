@@ -3,7 +3,6 @@ import type { HabitTarget } from '~/api/progress/types';
 import {
     browserTimezone,
     currentHabitTarget,
-    daysBetween,
     dailyKcalFor,
     defaultStrengthFor,
     formatDay,
@@ -28,6 +27,7 @@ import {
     weekdayLabel,
     weeksToTarget,
 } from './setup';
+import type { Ymd } from '~/utils/day';
 
 describe('rates', () => {
     it('offers plans whose rate fits the kind', () => {
@@ -175,7 +175,7 @@ describe('habits', () => {
             sessions: expect.any(String),
         });
     });
-    const t = (effective_from: string, steps: number | null): HabitTarget => ({
+    const t = (effective_from: Ymd, steps: number | null): HabitTarget => ({
         ID: 1,
         effective_from,
         steps_per_day: steps,
@@ -212,8 +212,5 @@ describe('dates', () => {
         expect(formatDay('2026-12-07')).toBe('Dec 7, 2026');
         expect(phaseSpan({ started_on: '2026-10-01', ended_on: null })).toBe('since Oct 1, 2026');
         expect(phaseSpan({ started_on: '2026-10-01', ended_on: '2026-11-30' })).toBe('Oct 1, 2026 – Nov 30, 2026');
-    });
-    it('counts days', () => {
-        expect(daysBetween('2026-12-01', '2026-12-08')).toBe(7);
     });
 });

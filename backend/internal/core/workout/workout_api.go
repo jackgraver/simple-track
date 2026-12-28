@@ -20,6 +20,7 @@ func Register(group *gin.RouterGroup) {
 			programs.GET("", needsRead, getAllWorkoutPrograms)
 			programs.POST("", needsPlans, createWorkoutProgram)
 			programs.PATCH("/:id", needsPlans, renameWorkoutProgram)
+			programs.DELETE("/:id", needsPlans, deleteWorkoutProgram)
 			programs.POST("/:id/activate", needsPlans, activateWorkoutProgram)
 			programs.POST("/:id/plans", needsPlans, createWorkoutPlan)
 		}
@@ -69,7 +70,6 @@ func Register(group *gin.RouterGroup) {
 		logs := group.Group("/logs")
 		{
 			logs.GET("/today", needsRead, getWorkoutToday)
-			logs.GET("/month", needsRead, getWorkoutMonth)
 			logs.GET("/previous", needsRead, getPreviousWorkout)
 			logs.GET("/activity", needsRead, getWorkoutActivity)
 			logs.GET("/timing", needsRead, getWorkoutTimingStats)

@@ -2,7 +2,7 @@ import { watch, type MaybeRefOrGetter, toValue } from "vue";
 import { useQueryClient, type QueryClient } from "@tanstack/vue-query";
 import { dietQueries } from "~/api/diet/queries";
 import { workoutQueries } from "~/api/workout/queries";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 
 type DayOptions = (offset: number) => object;
 type Prefetcher = Pick<QueryClient, "prefetchQuery">;
@@ -16,7 +16,7 @@ export function adjacentOffsets(offset: number): number[] {
     return [offset + 1, offset - 1].filter((o) => o >= 0);
 }
 
-/** Diet and gym day queries by offset (gym keys are dates, diet derives its date itself). */
+/** Diet and gym day queries by offset (their keys are days). */
 export const dietDayOptions: DayOptions = (o) => dietQueries.day(o);
 export const gymDayOptions: DayOptions = (o) => workoutQueries.day(offsetToDate(o));
 

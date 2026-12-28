@@ -12,9 +12,10 @@ import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { Button, IconButton, Skeleton, useDelayedFlag } from "~/shared/ui";
 import LogWaterDialog from "../../components/dialog/LogWaterDialog.vue";
 import WaterLogsDialog from "../../components/dialog/WaterLogsDialog.vue";
+import type { Ymd } from "~/utils/day";
 
 /** compact: two presets and icon buttons for Other and the entries (the desktop water tile). */
-const props = defineProps<{ dateStr: string; dayLabel: string; compact?: boolean }>();
+const props = defineProps<{ date: Ymd; dayLabel: string; compact?: boolean }>();
 
 const router = useRouter();
 const { formatVolumeFromOz } = useWaterPrefs();
@@ -28,14 +29,14 @@ const save = useSaveWater();
 
 /** Optimistic: the entry is in the cache before the request returns; a failure rolls back with a Retry toast. */
 function logPreset(p: DrinkSizePreset) {
-    save.mutate({ client_id: newClientId(), date: props.dateStr, amountOz: p.amount_oz, presetId: p.ID, preset: p });
+    save.mutate({ client_id: newClientId(), date: props.date, amountOz: p.amount_oz, presetId: p.ID, preset: p });
 }
 
 function openCustom() {
     void dialogManager.custom<boolean>({
         title: "Log water",
         component: LogWaterDialog,
-        componentProps: { dateStr: props.dateStr },
+        componentProps: { date: props.date },
     });
 }
 
@@ -43,7 +44,7 @@ function openEntries() {
     void dialogManager.custom<void>({
         title: "Water log",
         component: WaterLogsDialog,
-        componentProps: { dateStr: props.dateStr, dayLabel: props.dayLabel },
+        componentProps: { date: props.date, dayLabel: props.dayLabel },
     });
 }
 const access = useShareAccess();

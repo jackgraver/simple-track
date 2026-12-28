@@ -7,7 +7,7 @@ import { mediaQueries, useCatalogSearch, useLookupSearch, useMediaStats } from "
 import { useCreateMedia, useSaveCatalogItem, useUpdateMedia } from "~/api/media/mutations";
 import { getApiErrorMessage } from "~/api/httpError";
 import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
-import { localYmd } from "~/utils/today";
+import { localYmd } from "~/utils/day";
 import { Button, Card, CoverImage, EmptyState, Field, IconButton, Input, List, ListRow, Reveal, SegmentedControl, Select, useIsDesktop } from "~/shared/ui";
 import { LOOKUP_TYPES, LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "../labels";
 import {

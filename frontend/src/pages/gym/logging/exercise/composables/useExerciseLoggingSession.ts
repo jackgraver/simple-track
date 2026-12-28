@@ -11,7 +11,7 @@ import { userKey } from "~/utils/userStorage";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
 import { newClientId } from "~/api/ids";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import {
     findFailedSetWrites,
     notesSavePending,
@@ -55,6 +55,7 @@ import {
     planSideCorrection,
     setsForProgression,
 } from "../domain/unilateral";
+import type { Ymd } from "~/utils/day";
 
 type StoredDraft = {
     weight: number;
@@ -473,7 +474,7 @@ export function useExerciseLoggingSession(options: {
      * yet (the create's patch lands a tick later). It queues behind that create in the exercise's
      * scope, and reads the saved exercise when it is sent.
      */
-    const syncNotes = (day: string, exerciseId: number, afterSet = false) => {
+    const syncNotes = (day: Ymd, exerciseId: number, afterSet = false) => {
         const saved = exerciseGroup.value?.logged?.notes ?? "";
         const vars = { date: day, exercise_id: exerciseId, log_block_id: logBlockId(), notes: notes.value };
         if (notes.value === saved || notesSavePending(qc, vars)) return;
@@ -531,7 +532,7 @@ export function useExerciseLoggingSession(options: {
     };
 
     /** Log a new set and start (or keep) the rest clock. */
-    const logNewSet = (day: string, exerciseId: number, side: SetSide | null, fields: SetFields) => {
+    const logNewSet = (day: Ymd, exerciseId: number, side: SetSide | null, fields: SetFields) => {
         const clientId = newClientId();
         const open = side ? openPairFor(loggedSets.value, side) : undefined;
         // Both sides of a set number carry the first side's id (stored, so pairs survive deletes).
@@ -562,7 +563,7 @@ export function useExerciseLoggingSession(options: {
      * that set's edit applied (the cache catches up a tick later). The rest clock keeps counting: a fix
      * isn't a new set.
      */
-    const saveSetAt = (index: number, day: string, exerciseId: number, side: SetSide | null, fields: SetFields) => {
+    const saveSetAt = (index: number, day: Ymd, exerciseId: number, side: SetSide | null, fields: SetFields) => {
         const rows = loggedSets.value;
         const correction = planSideCorrection(rows, index, side);
         if (correction.kind === "swap") {
@@ -666,7 +667,7 @@ export function useExerciseLoggingSession(options: {
      * exercise's scope for the create (offline, both wait for the connection). Failed: re-send the
      * failed write with the new values instead, since an edit behind a failed create would fail too.
      */
-    const saveEditedSet = (row: LoggedSetWithStatus, day: string, exerciseId: number, fields: SetFields) => {
+    const saveEditedSet = (row: LoggedSetWithStatus, day: Ymd, exerciseId: number, fields: SetFields) => {
         if (row.status === "error" && runRetry(row.key, fields)) return;
         updateSet.mutate({ client_id: row.key, date: day, exercise_id: exerciseId, log_block_id: logBlockId(), ...fields });
     };

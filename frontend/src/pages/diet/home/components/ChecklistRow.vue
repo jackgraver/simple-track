@@ -7,6 +7,7 @@ import { useShareAccess } from "~/composables/sharing/owners";
 import { formatInt, macroLine, mealMacros } from "../domain/dietDay";
 import type { ChecklistRow } from "../domain/dietToday";
 import MealDayEditor from "./MealDayEditor.vue";
+import type { Ymd } from "~/utils/day";
 
 const access = useShareAccess();
 const canLog = computed(() => access.can("diet"));
@@ -17,7 +18,7 @@ const props = defineProps<{
     /** What logging it would leave of the kcal target (planned, not logged). */
     after: string | null;
     /** The day shown, `YYYY-MM-DD`. */
-    date: string;
+    date: Ymd;
     dayId: number;
     eatenKcal: number;
     targetKcal: number;

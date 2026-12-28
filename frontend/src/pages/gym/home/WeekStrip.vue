@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { Check, ChevronLeft, ChevronRight, CircleAlert } from "lucide-vue-next";
 import { Card, ErrorState, IconButton, ProgressRing, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
 import { weekLandingOffset, withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { formatYmd, type Ymd } from "~/utils/day";
 import { isPlanSetUp } from "~/pages/gym/plans/domain/week";
 import { useGymWeek, type WeekDay } from "./useGymWeek";
 
@@ -31,7 +32,7 @@ const status = (d: WeekDay): "done" | "missed" | "planned" | "unset" | "rest" =>
 const dayLabel = (d: WeekDay) => {
     const words = { done: "trained", missed: "missed", planned: "planned", unset: "not set up", rest: "rest day" }[status(d)];
     const plan = d.routines.join(" + ") || (d.trained ? "workout" : "");
-    return [d.date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), plan, words]
+    return [formatYmd(d.key, { weekday: "long", month: "long", day: "numeric" }), plan, words]
         .filter(Boolean)
         .join(", ");
 };
@@ -39,10 +40,10 @@ const dayLabel = (d: WeekDay) => {
 const to = (d: WeekDay) => ({ name: "gym", query: withDietDayOffsetQuery(d.offset, {}) });
 
 const rangeLabel = computed(() => {
-    const first = days.value[0]?.date;
-    const last = days.value[6]?.date;
+    const first = days.value[0]?.key;
+    const last = days.value[6]?.key;
     if (!first || !last) return "";
-    const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const fmt = (d: Ymd) => formatYmd(d, { month: "short", day: "numeric" });
     return `${fmt(first)} – ${fmt(last)}`;
 });
 

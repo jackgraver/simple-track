@@ -20,7 +20,7 @@ import {
     planSetRetry,
 } from "./sets";
 
-const DATE = "2026-11-22";
+const DATE = "2026-11-22" as const;
 const BENCH = 7;
 const SQUAT = 9;
 
@@ -319,7 +319,7 @@ describe("deriveSetRows", () => {
     });
 
     it("ignores writes for other days and exercises", () => {
-        const other = [{ ...logVars("x"), date: "2026-11-21" }, logVars("y", 100, 8, SQUAT)];
+        const other = [{ ...logVars("x"), date: "2026-11-21" as const }, logVars("y", 100, 8, SQUAT)];
         expect(deriveSetRows([], intents({ creates: other }), target)).toEqual([]);
     });
 
@@ -338,8 +338,8 @@ describe("deriveSetRows", () => {
 });
 
 describe("planSetRetry", () => {
-    const create = { client_id: "c1", date: "2026-11-22", exercise_id: 5, created_at: "t", reps: 8, weight: 100, weight_setup: "" };
-    const update = { client_id: "c1", date: "2026-11-22", exercise_id: 5, reps: 10, weight: 105, weight_setup: "" };
+    const create = { client_id: "c1", date: DATE, exercise_id: 5, created_at: "t", reps: 8, weight: 100, weight_setup: "" };
+    const update = { client_id: "c1", date: DATE, exercise_id: 5, reps: 10, weight: 105, weight_setup: "" };
 
     it("nothing failed: nothing to send", () => {
         expect(planSetRetry({})).toBeNull();

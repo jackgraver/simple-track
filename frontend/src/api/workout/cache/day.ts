@@ -9,11 +9,12 @@ import type {
     WorkoutLogsPreviousResponse,
 } from "~/api/workout/types";
 import { groupMatches } from "~/api/workout/cache/sets";
+import type { Ymd } from "~/utils/day";
 
 type Day = WorkoutLogsPreviousResponse;
 
-export type AddExerciseVars = { date: string; exerciseId: number; exercise?: Exercise };
-export type RemoveExerciseVars = { date: string; exerciseId: number };
+export type AddExerciseVars = { date: Ymd; exerciseId: number; exercise?: Exercise };
+export type RemoveExerciseVars = { date: Ymd; exerciseId: number };
 
 function emptyLoggedFor(day: Day, exercise: Exercise): LoggedExercise {
     return {

@@ -1,4 +1,5 @@
 import type { PlanSchedule, WorkoutPlan } from "~/api/workout/types";
+import type { Ymd } from "~/utils/day";
 import { DAY_SHORT, assignedDays, planMeta } from "./week";
 
 /** What the routine editor offers. "weekly" and "weeks" are both the weekly kind (every 1 vs every N > 1). */
@@ -30,7 +31,7 @@ export function isWeekdayRoutine(plan: WorkoutPlan): boolean {
 }
 
 /** The schedule after picking `choice`, keeping what still applies and starting new ones from `today`. */
-export function scheduleForChoice(choice: CadenceChoice, current: PlanSchedule, today: string): PlanSchedule {
+export function scheduleForChoice(choice: CadenceChoice, current: PlanSchedule, today: Ymd): PlanSchedule {
     const anchor = current.anchor ?? today;
     switch (choice) {
         case "weekly":
@@ -56,10 +57,10 @@ export function cadenceLabel(plan: WorkoutPlan): string {
 }
 
 /** The first date key on or after `from` that has `planId`, from a `GET /workout/schedule` range. */
-export function nextDue(days: Record<string, number[]> | undefined, planId: number, from: string): string | null {
+export function nextDue(days: Record<Ymd, number[]> | undefined, planId: number, from: Ymd): Ymd | null {
     if (!days) return null;
     return (
-        Object.keys(days)
+        (Object.keys(days) as Ymd[])
             .filter((k) => k >= from && days[k]?.includes(planId))
             .sort()[0] ?? null
     );

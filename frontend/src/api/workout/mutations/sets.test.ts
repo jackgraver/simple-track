@@ -21,7 +21,7 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
 import { retrySetWrite, useDeleteSet, useLogSet, useSaveExerciseNotes, useSetIntents, useUpdateSet } from "./sets";
 import { workoutQueries } from "../queries";
 
-const DATE = "2026-11-22";
+const DATE = "2026-11-22" as const;
 const BENCH = 7;
 const KEY = workoutKeys.days.day(DATE);
 

@@ -12,7 +12,6 @@ import (
 )
 
 func getMealPlanToday(c *gin.Context) {
-	// Offsets: until simple-track-142.6 (days.FromQuery)
 	date, err := days.FromQuery(c)
 	if err != nil {
 		apierr.Respond(c, err)
