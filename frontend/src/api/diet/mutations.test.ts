@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
     quickLog: vi.fn(),
     setPlannedMealSkipped: vi.fn(),
     copyPlannedPairs: vi.fn(),
+    undoPlannedCopy: vi.fn(),
 }));
 vi.mock("./endpoints", () => api);
 vi.mock("vue-router", () => ({ useRouter: () => ({}) }));
@@ -27,10 +28,11 @@ import {
     useDeletePlannedMealAt,
     useQuickLog,
     useReorderPlannedMealsAt,
+    useRestorePlannedMealsAt,
     useSkipPlannedMeal,
 } from "./mutations";
 import { dietKeys } from "./keys";
-import type { SavedMeal } from "~/api/diet/types";
+import type { PlannedMeal, SavedMeal } from "~/api/diet/types";
 
 const LATE_NIGHT = new Date(2026, 10, 23, 3, 59, 0);
 const NEW_DAY = new Date(2026, 10, 23, 4, 1, 0);
@@ -85,5 +87,24 @@ describe("diet day across the 4 a.m. day change", () => {
         expect(api.setPlannedMealSkipped).toHaveBeenCalledWith(9, true, date);
         expect(api.copyPlannedPairs).toHaveBeenCalledWith([{ from_date: "2026-11-21", to_date: date }], "skip");
         expect(api.quickLog).toHaveBeenCalledWith(expect.objectContaining({ date }));
+    });
+});
+
+describe("useRestorePlannedMealsAt", () => {
+    it("waits for the delete it undoes, then restores the same rows", async () => {
+        const date = "2026-11-22";
+        let deleted!: () => void;
+        api.deletePlannedMeal.mockReturnValue(new Promise<void>((r) => (deleted = r)));
+        const del = withQueryClient(useDeletePlannedMealAt);
+        const restore = withQueryClient(useRestorePlannedMealsAt);
+
+        const deleting = del.mutateAsync({ date, plannedMealId: 9, client_id: "c1" });
+        const restoring = restore.mutateAsync({ date, rows: [{ ID: 9 } as PlannedMeal] });
+        await vi.waitFor(() => expect(api.deletePlannedMeal).toHaveBeenCalledOnce());
+        expect(api.undoPlannedCopy).not.toHaveBeenCalled();
+
+        deleted();
+        await Promise.all([deleting, restoring]);
+        expect(api.undoPlannedCopy).toHaveBeenCalledWith([], [9]);
     });
 });

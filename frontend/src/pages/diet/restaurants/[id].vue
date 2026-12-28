@@ -7,6 +7,7 @@ import { coverUrl } from "~/api/restaurants/cover";
 import { useRestaurant } from "~/api/restaurants/queries";
 import type { Dish } from "~/api/restaurants/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
+import { toast } from "~/composables/toast/useToast";
 import { ArrowLeft, Bookmark, Check, Ellipsis, Pencil, Trash2 } from "lucide-vue-next";
 import {
     Button,
@@ -145,8 +146,16 @@ async function saveDish(d: Dish) {
 
 async function removeDish(d: Dish) {
     try {
-        await deleteDish.mutateAsync({ restaurantId: id.value, dishId: d.ID });
+        const restaurantId = id.value;
+        await deleteDish.mutateAsync({ restaurantId, dishId: d.ID });
         editingDish.value = null;
+        // Adding a dish marks the place tried, so on a want-to-try place Undo would change more than the dish.
+        if (restaurant.value?.status !== "tried") return;
+        const { name, rating, price, notes } = d;
+        toast.push({
+            message: `Deleted ${name}`,
+            action: { label: "Undo", onClick: () => addDish.mutate({ restaurantId, payload: { name, rating, price, notes } }) },
+        });
     } catch {
         // Toasted by the mutation.
     }
