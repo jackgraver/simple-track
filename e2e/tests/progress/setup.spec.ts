@@ -1,9 +1,8 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 import { dragReorder } from '../../fixtures/drag';
 import { BENCH, logWeights, openChangeLog } from './helpers';
 
-const toast = (page: Page, text: string) => page.getByText(text, { exact: true }).first();
 
 test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
   test('a fresh user is walked through the setup flow and lands on the dashboard', { tag: ['@smoke'] }, async ({ page }) => {
@@ -88,6 +87,13 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await removed;
     await expect(rows).toHaveCount(2);
+
+    // Undo puts it back on top, where it was.
+    const restored = waitForApi(page, 'POST /progress/goals');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await restored;
+    await expect.poll(async () => (await names()).map((n) => n.split('\n')[0])).toEqual(['Barbell Bench Press', 'Back Squat', 'Triceps Pushdown']);
+    await expect(bench).toContainText('225 lb × 5');
   });
 
   test('add a goal: choosing a different exercise starts the picker over', async ({ page, api }) => {
@@ -115,12 +121,27 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     const saved = waitForApi(page, 'POST /progress/habit-targets');
     await page.getByRole('button', { name: 'Save targets' }).click();
     await saved;
-    await expect(toast(page, 'Targets saved')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Targets saved' })).toBeVisible();
+    await expectAnnounced(page, 'Targets saved');
     await expect(page.getByRole('listitem').filter({ hasText: 'more walking' })).toContainText('Current');
     await expect(page.getByRole('listitem').filter({ hasText: 'first' })).toBeVisible();
 
     await page.reload();
     await expect(page.getByRole('spinbutton', { name: 'Steps per day' })).toHaveValue(/9.?500/);
+
+    // Delete an old version, then Undo: same start date, targets and reason.
+    const versions = async () =>
+      (await api.get<{ targets: Record<string, unknown>[] }>('/progress/habit-targets')).targets.map((t) => [t.effective_from, t.steps_per_day, t.reason]);
+    const before = await versions();
+    const deleted = waitForApi(page, 'DELETE /progress/habit-targets/:id');
+    await page.getByRole('listitem').filter({ hasText: 'first' }).getByRole('button', { name: /^Delete the version/ }).click();
+    await deleted;
+    await expect(page.getByRole('listitem').filter({ hasText: 'first' })).toHaveCount(0);
+    const restored = waitForApi(page, 'POST /progress/habit-targets');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await restored;
+    await expect(page.getByRole('listitem').filter({ hasText: 'first' })).toBeVisible();
+    expect(await versions()).toEqual(before);
 
     await expect((await openChangeLog(page)).getByText('more walking', { exact: true })).toBeVisible();
 
@@ -143,7 +164,7 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     const started = waitForApi(page, 'POST /progress/phases');
     await page.getByRole('button', { name: 'Start maintain', exact: true }).click();
     await started;
-    await expect(toast(page, 'Maintain phase started')).toBeVisible();
+    await expectAnnounced(page, 'Maintain phase started');
 
     await page.reload();
     await expect(page.getByRole('button', { name: 'Start new phase' })).toBeVisible();
@@ -161,7 +182,7 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByRole('button', { name: 'Maintain', exact: true }).click();
     await page.getByRole('button', { name: 'Start maintain', exact: true }).click();
-    await expect(toast(page, 'Maintain phase started')).toBeVisible();
+    await expectAnnounced(page, 'Maintain phase started');
   });
 
   test('setup page: a target below the trend offers cut plans, and the aggressive one saves its pace and strength goal', async ({ page, api }) => {

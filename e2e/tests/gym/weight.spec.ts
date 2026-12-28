@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 import { pickSliderValue } from './logger';
 
 // /gym/weight has no list: the history is a canvas chart. What the page shows is the slider's
@@ -35,7 +35,8 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await pickWeight(page, '180.5');
     const saved = waitForApi(page, SAVE);
     await saveButton(page).click(); // no log for today yet: no overwrite prompt
-    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
+    await expectAnnounced(page, 'Weight saved');
     await saved;
 
     await page.reload();

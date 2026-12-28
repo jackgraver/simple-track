@@ -1,4 +1,4 @@
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 import { BREAKFAST, BOWL, dayPicker, eatenButton, logButton, loggedRow, mealsHeading, planMeal } from './home-helpers';
 
 // /diet day view: day navigation, the week strip (desktop), water, empty states and load errors.
@@ -97,6 +97,7 @@ test.describe('diet home: water', { tag: ['@diet'] }, () => {
     await page.goto('/diet');
     const saved = waitForApi(page, 'POST /tracking/water');
     await page.getByRole('button', { name: 'Log Glass, 8 oz of water' }).click();
+    await expectAnnounced(page, 'Logged 8 oz of water');
     await saved;
 
     await page.reload();

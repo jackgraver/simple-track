@@ -59,7 +59,7 @@ test.describe('optimistic UI', { tag: ['@optimistic'] }, () => {
       const answered = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/tracking/weight'));
       await save.click();
       await gate.arrived();
-      await expect(page.getByText('Saved', { exact: true })).toBeVisible(); // the toast lives 3s, so check it first
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible(); // the button says so for a moment, then can save again
       await save.click();
       await expect(overwrite).toBeVisible(); // today's log exists only optimistically
       await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
