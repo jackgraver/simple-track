@@ -578,19 +578,41 @@ test.describe('gym plans: blocks', { tag: ['@gym'] }, () => {
     await expect(block).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Mobility/, /^\s*3\s*Cardio/]);
 
     const up = waitForApi(page, 'PUT /workout/plans/:id/blocks/reorder');
-    await dragReorder(page, heading('Cardio'), heading('Lifts'), isMobile);
+    await dragReorder(page, heading('Cardio'), heading('Lifts'), isMobile, { foldsOnPickup: true });
     await up;
     await expect(block).toHaveText([/^\s*1\s*Cardio/, /^\s*2\s*Lifts/, /^\s*3\s*Mobility/]);
     await expect(page.getByText('Cardio moved to number 1')).toBeAttached();
 
     const down = waitForApi(page, 'PUT /workout/plans/:id/blocks/reorder');
-    await dragReorder(page, heading('Lifts'), heading('Mobility'), isMobile);
+    await dragReorder(page, heading('Lifts'), heading('Mobility'), isMobile, { foldsOnPickup: true });
     await down;
     const order = [/^\s*1\s*Cardio/, /^\s*2\s*Mobility/, /^\s*3\s*Lifts/];
     await expect(block).toHaveText(order);
     await page.reload();
     await expect(block).toHaveText(order);
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
+  });
+
+  test('holding a block folds every block and keeps its heading under the pointer; Escape puts it back', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'mouse and Escape');
+    await openRoutine(page, LEGS, 'Legs');
+    await addBlock(page, 'Cardio');
+    const heading = page.getByRole('heading', { level: 2, name: /^Cardio/ });
+    const exercise = page.getByText('Back Squat');
+    const before = (await heading.boundingBox())!;
+    const pointer = { x: before.x + 20, y: before.y + before.height / 2 };
+    await page.mouse.move(pointer.x, pointer.y);
+    await page.mouse.down();
+    await page.mouse.move(pointer.x, pointer.y + 8, { steps: 2 });
+    await expect(exercise).toBeHidden();
+    const held = (await page.locator('[data-dnd-dragging]').boundingBox())!;
+    expect(held.y).toBeLessThan(pointer.y + 8);
+    expect(held.y + held.height).toBeGreaterThan(pointer.y + 8);
+
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(exercise).toBeVisible();
+    await expect(page.getByRole('region', { name: /^(Lifts|Cardio)/ })).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Cardio/]);
   });
 
   test('drag an exercise inside a block: only the exercise moves, even past the next block', async ({ page, isMobile }) => {

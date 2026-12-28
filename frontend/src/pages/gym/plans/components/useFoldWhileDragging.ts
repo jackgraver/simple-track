@@ -12,17 +12,16 @@ const SLIDE = { duration: 200, easing: "cubic-bezier(0, 0, 0.2, 1)" };
  */
 export function useFoldWhileDragging(list: Readonly<Ref<HTMLElement | null>>) {
     const folded = ref(false);
-    let heldHandle: HTMLElement | undefined;
+    let heldHandle: HTMLElement | null | undefined;
     let topsBefore = new Map<HTMLElement, number>();
     let heightBefore = 0;
 
     const handles = () => [...(list.value?.querySelectorAll<HTMLElement>(":scope > :not([data-dnd-placeholder]) [data-step-handle]") ?? [])];
     const topOf = (el: HTMLElement) => el.getBoundingClientRect().top;
 
-    function hold(held: boolean, index: number) {
-        const all = handles();
-        heldHandle = all[index];
-        topsBefore = new Map(all.map((el) => [el, topOf(el)]));
+    function hold(held: boolean, step: HTMLElement | null) {
+        heldHandle = step?.querySelector<HTMLElement>("[data-step-handle]");
+        topsBefore = new Map(handles().map((el) => [el, topOf(el)]));
         heightBefore = list.value?.offsetHeight ?? 0;
         folded.value = held;
     }

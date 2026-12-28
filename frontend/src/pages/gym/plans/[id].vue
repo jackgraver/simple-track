@@ -370,7 +370,6 @@ const frequencyBlockId = ref<number | null>(null);
                             :index="blockIndex"
                             :disabled="!canPlan"
                             as-child
-                            uneven
                             variant="row"
                             handle="[data-step-handle]"
                             @held="hold"

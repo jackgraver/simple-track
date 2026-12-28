@@ -3,7 +3,6 @@ import { useDeepSignal } from "@dnd-kit/vue/composables";
 import { useSortable } from "@dnd-kit/vue/sortable";
 import { cloneVNode, computed, defineComponent, h, ref, watch, watchEffect, type ComponentPublicInstance, type PropType } from "vue";
 import { reduceMotion, reorder as tuning } from "./motion";
-import { stackCollision } from "./stackCollision";
 
 /**
  * One item of a `Sortable`. Wraps its content in `tag`, or with `as-child` makes its single child the
@@ -15,9 +14,6 @@ import { stackCollision } from "./stackCollision";
  *
  * `handle` (a CSS selector inside the item) limits pick-up to that part, for an item whose content has
  * controls or a `Sortable` of its own. The handle then needs `select-none` itself.
- *
- * `uneven` is for a one-column list whose items differ a lot in height: they swap when the held one's
- * edge passes the other's middle, not when the pointer is over it.
  *
  * The slot gets `dragging` and `position`, the index the item would have if dropped now. `held` fires
  * when it is picked up, before dnd-kit measures the list, and again once it has settled after the drop.
@@ -32,9 +28,8 @@ export default defineComponent({
         asChild: { type: Boolean, default: false },
         variant: { type: String as PropType<"card" | "row" | "plain">, default: "card" },
         handle: { type: String, default: "" },
-        uneven: { type: Boolean, default: false },
     },
-    emits: { held: (_held: boolean, _position: number) => true },
+    emits: { held: (_held: boolean, _root: HTMLElement | null) => true },
     setup(props, { slots, emit }) {
         const el = ref<HTMLElement | ComponentPublicInstance | null>(null);
         const root = computed(() => {
@@ -49,7 +44,6 @@ export default defineComponent({
             index: () => props.index,
             disabled: () => props.disabled,
             transition,
-            collisionDetector: () => (props.uneven ? stackCollision : undefined),
             element: el,
             handle: () => (props.handle ? root.value?.querySelector<HTMLElement>(props.handle) : undefined),
         });
@@ -58,7 +52,7 @@ export default defineComponent({
         const position = computed(() => tracked.value.index);
         watch(
             () => isDragSource.value || isDragging.value || isDropping.value,
-            (held) => emit("held", held, position.value),
+            (held) => emit("held", held, root.value),
             { flush: "sync" },
         );
 

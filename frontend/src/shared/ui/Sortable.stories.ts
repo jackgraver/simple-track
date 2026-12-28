@@ -97,7 +97,7 @@ export const Nested: Story = {
         },
         template: `<Sortable @reorder="onSection">
             <div class="flex w-72 flex-col">
-                <SortableItem v-for="(section, index) in sections" :id="section.name" :key="section.name" :index uneven handle="[data-heading]" class="bg-canvas pb-4">
+                <SortableItem v-for="(section, index) in sections" :id="section.name" :key="section.name" :index handle="[data-heading]" class="bg-canvas pb-4">
                     <h3 data-heading class="cursor-grab py-2 text-sm font-semibold text-fg select-none">{{ section.name }}</h3>
                     <Sortable @reorder="(from, to) => onRow(section, from, to)">
                         <ol class="flex flex-col gap-2">
