@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
-import { confirmationDelay, PENDING_DELAY_MS, PENDING_MIN_MS, useButtonPhase } from "./useButtonPhase";
+import { confirmationDelay, SPINNER_DELAY_MS, SPINNER_MIN_MS, useButtonPhase } from "./useButtonPhase";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -21,7 +21,7 @@ describe("useButtonPhase", () => {
     it("a fast save goes straight from idle to done, and back when done clears", async () => {
         const { phase, set } = setup();
         await set({ loading: true });
-        vi.advanceTimersByTime(PENDING_DELAY_MS - 1);
+        vi.advanceTimersByTime(SPINNER_DELAY_MS - 1);
         expect(phase.value).toBe("idle");
         await set({ loading: false, done: true });
         expect(phase.value).toBe("done");
@@ -34,9 +34,9 @@ describe("useButtonPhase", () => {
     it("a slow save shows pending after the delay, then done at once", async () => {
         const { phase, set } = setup();
         await set({ loading: true });
-        vi.advanceTimersByTime(PENDING_DELAY_MS);
+        vi.advanceTimersByTime(SPINNER_DELAY_MS);
         expect(phase.value).toBe("pending");
-        vi.advanceTimersByTime(PENDING_MIN_MS);
+        vi.advanceTimersByTime(SPINNER_MIN_MS);
         await set({ loading: false, done: true });
         expect(phase.value).toBe("done");
         expect(await confirmationDelay()).toBe(0);
@@ -45,10 +45,10 @@ describe("useButtonPhase", () => {
     it("a save that ends just after the spinner appeared keeps it for the minimum", async () => {
         const { phase, set } = setup();
         await set({ loading: true });
-        vi.advanceTimersByTime(PENDING_DELAY_MS + 10);
+        vi.advanceTimersByTime(SPINNER_DELAY_MS + 10);
         await set({ loading: false, done: true });
-        expect(await confirmationDelay()).toBe(PENDING_MIN_MS - 10);
-        vi.advanceTimersByTime(PENDING_MIN_MS - 11);
+        expect(await confirmationDelay()).toBe(SPINNER_MIN_MS - 10);
+        vi.advanceTimersByTime(SPINNER_MIN_MS - 11);
         expect(phase.value).toBe("pending");
         vi.advanceTimersByTime(1);
         expect(phase.value).toBe("done");
@@ -63,9 +63,9 @@ describe("useButtonPhase", () => {
         expect(phase.value).toBe("idle");
 
         await set({ loading: true });
-        vi.advanceTimersByTime(PENDING_DELAY_MS + 100);
+        vi.advanceTimersByTime(SPINNER_DELAY_MS + 100);
         await set({ loading: false });
-        vi.advanceTimersByTime(PENDING_MIN_MS - 101);
+        vi.advanceTimersByTime(SPINNER_MIN_MS - 101);
         expect(phase.value).toBe("pending");
         vi.advanceTimersByTime(1);
         expect(phase.value).toBe("idle");
@@ -85,7 +85,7 @@ describe("useButtonPhase", () => {
     it("stays pending when loading starts again during the minimum", async () => {
         const { phase, set } = setup();
         await set({ loading: true });
-        vi.advanceTimersByTime(PENDING_DELAY_MS + 10);
+        vi.advanceTimersByTime(SPINNER_DELAY_MS + 10);
         await set({ loading: false });
         await set({ loading: true });
         vi.advanceTimersByTime(5000);

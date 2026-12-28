@@ -2,10 +2,8 @@ import { nextTick, onScopeDispose, readonly, ref, toValue, watch, type MaybeRefO
 
 export type ButtonPhase = "idle" | "pending" | "done";
 
-/** A save quicker than this goes straight from idle to done. */
-export const PENDING_DELAY_MS = 200;
-/** Once the spinner shows, it stays at least this long. */
-export const PENDING_MIN_MS = 400;
+export const SPINNER_DELAY_MS = 200;
+export const SPINNER_MIN_MS = 400;
 /** `loading` can clear a moment before `done` is set (two requests, a cache update): don't show idle in between. */
 const SETTLE_MS = 50;
 
@@ -33,13 +31,13 @@ export function useButtonPhase(loading: MaybeRefOrGetter<boolean>, done: MaybeRe
         clearTimeout(timer);
         if (next === phase.value) return;
         if (phase.value === "pending") {
-            const left = Math.max(next === "idle" ? SETTLE_MS : 0, pendingSince + PENDING_MIN_MS - Date.now());
+            const left = Math.max(next === "idle" ? SETTLE_MS : 0, pendingSince + SPINNER_MIN_MS - Date.now());
             if (next === "done") confirmationAt = Date.now() + left;
             if (left > 0) timer = setTimeout(show, left, next);
             else show(next);
         } else if (next === "pending") {
             show("idle");
-            timer = setTimeout(show, PENDING_DELAY_MS, next);
+            timer = setTimeout(show, SPINNER_DELAY_MS, next);
         } else {
             show(next);
         }

@@ -4,8 +4,8 @@ import { Check, Loader2 } from "lucide-vue-next";
 import { reduceMotion } from "../motion";
 import type { ButtonPhase } from "../useButtonPhase";
 
-// The inside of a Button that can load or confirm. The button is as wide as its content, so it resizes
-// smoothly because the icon slides open and the label's box eases to the new label's width.
+// The button is as wide as its content, so sliding the icon open and easing the label's box to its
+// new width is what resizes the button smoothly.
 const props = defineProps<{ phase: ButtonPhase; doneLabel?: string }>();
 defineSlots<{ default?: () => unknown; "icon-left"?: () => unknown }>();
 
