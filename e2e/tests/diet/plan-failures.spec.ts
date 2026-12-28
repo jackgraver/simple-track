@@ -101,6 +101,8 @@ test.describe('diet plan: failures', { tag: ['@diet'] }, () => {
     await expect(dayCard(page, 'Fri 16').getByRole('button', { name: /^1\. Chicken and rice/ })).toBeVisible();
     await peekAction('Banana', 'Remove');
     await expect(plannedChip(page, 'Fri 16', 'Banana')).toHaveCount(0);
+    await expect(page.getByText('Removed Banana from Fri 16')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0); // it restores by id, which Banana doesn't have yet
 
     const removed = waitForApi(page, 'DELETE /diet/meals/planned');
     await gate.release();

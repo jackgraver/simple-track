@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+#MISE description="Remove the perf stack: containers, volumes and images"
+exec ./dev/perf/stack down

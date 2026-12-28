@@ -29,14 +29,14 @@ import {
     useUndoPlannedCopy,
     useDeletePlannedMealAt,
     useReorderPlannedMealsAt,
+    useRestorePlannedMealsAt,
 } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { newClientId } from "~/api/ids";
 import type { SavedMeal } from "~/api/diet/types";
-import { dialogManager } from "~/composables/dialog/useDialog";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
-import { dietWeek, formatInt } from "~/pages/diet/home/domain/dietDay";
+import { dietWeek } from "~/pages/diet/home/domain/dietDay";
 import { useGymWeek } from "~/pages/gym/home/useGymWeek";
 import {
     Button,
@@ -59,12 +59,11 @@ import MealRail from "./MealRail.vue";
 import PlanDayColumn from "./PlanDayColumn.vue";
 import { toast } from "~/composables/toast/useToast";
 import { EMPTY_SELECTION, type Selection } from "./domain/mealRail";
-import type { DayWorkout } from "./domain/planWeek";
+import type { DayWorkout, PlannedRow } from "./domain/planWeek";
 import {
     buildPlanDay,
     formatWeekSummary,
     shortDayLabel,
-    sumMacros,
     weekRangeLabel,
     weekSummary,
     type PlanDay,
@@ -200,6 +199,7 @@ watch(isDesktop, (d) => {
 // Edits are optimistic; each day's writes run in order.
 const addMeal = useAddPlannedFromSavedAt();
 const removeMeal = useDeletePlannedMealAt();
+const restoreMeals = useRestorePlannedMealsAt();
 const reorder = useReorderPlannedMealsAt();
 const copyDay = useCopyPlannedDayAt();
 const undoCopy = useUndoPlannedCopy();
@@ -273,18 +273,38 @@ function onColumnAdd(day: PlanDay) {
     sheetOpen.value = true;
 }
 
-function remove(day: PlanDay, mealId: number) {
-    const ref = day.meals.find((m) => m.id === mealId)?.ref;
-    if (!ref) return;
-    removeMeal.mutate({
-        plannedMealId: mealId,
-        ref,
-        date: day.key,
-        client_id: newClientId(),
+/**
+ * Gone at once, with Undo straight away: it queues behind the deletes (same day scope). Undo restores
+ * rows by id, so it's only offered when none of them was still saving.
+ */
+function removeRows(day: PlanDay, rows: PlannedRow[], message: string) {
+    const removable = rows.filter((r) => r.ref);
+    if (!removable.length) return;
+    const planned = dietDays.days.value[days.value.indexOf(day)]?.day.plannedMeals ?? [];
+    const restorable = planned.filter((p) => !isTempId(p.ID) && removable.some((r) => r.id === p.ID));
+    for (const { id, ref } of removable) {
+        if (ref) removeMeal.mutate({ plannedMealId: id, ref, date: day.key, client_id: newClientId() });
+    }
+    toast.push({
+        message,
+        action:
+            restorable.length === removable.length
+                ? { label: "Undo", onClick: () => restoreMeals.mutate({ date: day.key, rows: restorable }) }
+                : undefined,
     });
 }
 
+function remove(day: PlanDay, mealId: number) {
+    const row = day.meals.find((m) => m.id === mealId);
+    if (row) removeRows(day, [row], `Removed ${row.name} from ${shortDayLabel(day.key)}`);
+}
+
+function clear(day: PlanDay) {
+    removeRows(day, day.meals, `Cleared ${shortDayLabel(day.key)}`);
+}
+
 const canReorder = (day: PlanDay) => day.meals.every((m) => m.ref);
+
 function reorderTo(day: PlanDay, from: number, to: number) {
     if (from === to || !canReorder(day)) return;
     const meals = [...day.meals];
@@ -296,19 +316,6 @@ function reorderTo(day: PlanDay, from: number, to: number) {
         date: day.key,
         client_id: newClientId(),
     });
-}
-
-async function clear(day: PlanDay) {
-    const n = day.meals.length;
-    const ok = await dialogManager.confirm({
-        title: `Clear ${shortDayLabel(day.key)}?`,
-        message: `Removes ${n} planned ${n === 1 ? "meal" : "meals"} (${formatInt(sumMacros(day.meals.map((m) => m.macros)).calories)} kcal). Logged meals stay.`,
-        confirmText: "Clear day",
-        cancelText: "Cancel",
-        tone: "danger",
-    });
-    if (!ok) return;
-    for (const m of day.meals) remove(day, m.id);
 }
 
 function copyFromPrevious(from: PlanDay, to: PlanDay) {

@@ -368,6 +368,37 @@ func TestDiet_mealsAreInvisibleToOthers(t *testing.T) {
 	})}, http.StatusBadRequest)
 }
 
+func TestDiet_quickEntryFoodStaysInItsQuickLog(t *testing.T) {
+	h, api := dietAPI(t)
+	do(t, api, h.Alice, http.MethodPost, "/diet/meals/quick-log", map[string]any{"date": testutil.Today().String(), "name": "Snack", "calories": 400}, http.StatusOK)
+	var quick struct{ FoodID, MealID, DayID uint }
+	h.Owner.Raw(`SELECT i.food_id, i.meal_id, l.day_id FROM meal_items i
+		JOIN foods f ON f.id = i.food_id JOIN day_logs l ON l.meal_id = i.meal_id WHERE f.quick_entry`).Scan(&quick)
+	if quick.FoodID == 0 {
+		t.Fatal("the quick log has no item")
+	}
+
+	meal := mealBody("Reuse", quick.FoodID, nil)
+	for path, body := range map[string]map[string]any{
+		"meal/new":           {"meal": meal},
+		"meal/logedited":     {"meal": meal, "day_id": quick.DayID},
+		"meal/editlogged":    {"meal": meal, "oldMealID": quick.MealID, "day_id": quick.DayID},
+		"saved-meal/new":     meal,
+		"composite-food/new": meal,
+	} {
+		t.Run(path, func(t *testing.T) {
+			do(t, api, h.Alice, http.MethodPost, "/diet/meals/"+path, body, http.StatusBadRequest)
+		})
+	}
+
+	var uses int64
+	h.Owner.Raw(`SELECT (SELECT count(*) FROM meal_items WHERE food_id = @id) + (SELECT count(*) FROM saved_meal_items WHERE food_id = @id)
+		+ (SELECT count(*) FROM composite_food_items WHERE food_id = @id)`, map[string]any{"id": quick.FoodID}).Scan(&uses)
+	if uses != 1 {
+		t.Errorf("the quick-entry food is used %d times, want only by its quick log", uses)
+	}
+}
+
 func TestDiet_forgedOwnerIsIgnored(t *testing.T) {
 	h, api := dietAPI(t)
 	rice := food(t, api, h.Bob, "Rice", nil)
@@ -878,5 +909,47 @@ func TestDiet_daysMatchToday(t *testing.T) {
 	tooMany := daysPath(make([]int, diet.MaxDaysPerRequest+1)...)
 	for _, path := range []string{"/diet/logs/days", "/diet/logs/days?date=x", daysPath(0) + "&date=", tooMany} {
 		do(t, api, h.Alice, http.MethodGet, path, nil, http.StatusBadRequest)
+	}
+}
+
+func TestDiet_concurrentTargetSavesKeepOneVersion(t *testing.T) {
+	h, api := dietAPI(t)
+	_, planID := today(t, api, h.Alice)
+
+	first, end := h.Ctx(h.Alice)
+	if _, err := diet.UpdatePlanMacros(first, planID, diet.PlanMacros{Calories: 2100}); err != nil {
+		_ = end(false)
+		t.Fatal(err)
+	}
+	second := make(chan error, 1)
+	go func() {
+		second <- h.Run(h.Alice, func(ctx context.Context) error {
+			_, err := diet.UpdatePlanMacros(ctx, planID, diet.PlanMacros{Calories: 2200})
+			return err
+		})
+	}()
+	var waiting int64
+	for deadline := time.Now().Add(10 * time.Second); waiting == 0 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if err := h.Owner.Raw("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&waiting).Error; err != nil {
+			t.Error(err)
+			break
+		}
+	}
+	if err := end(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+	if waiting == 0 {
+		t.Fatal("the second save never waited for the first")
+	}
+
+	var versions []diet.Plan
+	if err := h.Owner.Where("user_id = ? AND effective_from IS NOT NULL", h.Alice.ID).Find(&versions).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(versions) != 1 || versions[0].Calories != 2200 {
+		t.Fatalf("versions %+v, want one at 2200 kcal", versions)
 	}
 }

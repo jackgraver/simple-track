@@ -94,7 +94,7 @@ export function useSaveWeight() {
             if (siblingsPending(trackingKeys.weight) > 0) return;
             qc.setQueryData<BodyWeightLog[]>(trackingKeys.weight, (cur) => cur && reconcileByDay(cur, saved));
         },
-        invalidate: () => [trackingKeys.weight],
+        invalidate: () => [trackingKeys.weight, progressKeys.weeks],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't save weight"),
     });
 }

@@ -118,6 +118,36 @@ test.describe('restaurants', { tag: ['@diet'] }, () => {
     });
   });
 
+  test('delete a dish, then Undo: it comes back in its place with its rating, price and notes', async ({ page, api }) => {
+    const { restaurant } = await api.post<{ restaurant: Row }>('/diet/restaurants', { name: 'Bistro' });
+    for (const dish of [
+      { name: 'Soup', rating: 4.5, price: 9.5, notes: 'Extra hot' },
+      { name: 'Salad', rating: 3, price: null, notes: '' },
+    ]) {
+      await api.post(`/diet/restaurants/${restaurant.ID}/dishes`, dish);
+    }
+    const dishes = async () =>
+      (await api.get<{ restaurant: { dishes: Record<string, unknown>[] } }>(`/diet/restaurants/${restaurant.ID}`)).restaurant.dishes.map((d) => [
+        d.name,
+        d.rating,
+        d.price,
+        d.notes,
+      ]);
+    const before = await dishes();
+    await page.goto(`/diet/restaurants/${restaurant.ID}`);
+    await page.getByRole('button', { name: /^Soup/ }).click();
+    const deleted = waitForApi(page, 'DELETE /diet/restaurants/:id/dishes/:dishId');
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await deleted;
+    await expect(page.getByRole('button', { name: /^Soup/ })).toHaveCount(0);
+
+    const restored = waitForApi(page, 'POST /diet/restaurants/:id/dishes');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await restored;
+    await expect(page.getByRole('button', { name: /^Soup/ })).toBeVisible();
+    expect(await dishes()).toEqual(before);
+  });
+
   test('a new dish starts at 2.5 stars and keeps its price; Back returns to the list', async ({ page, api }) => {
     const { restaurant } = await api.post<{ restaurant: Row }>('/diet/restaurants', { name: 'Bistro' });
     await page.goto(`/diet/restaurants/${restaurant.ID}`);

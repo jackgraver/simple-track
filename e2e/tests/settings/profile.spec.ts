@@ -1,4 +1,4 @@
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 
 test.describe('settings: body profile', { tag: ['@settings'] }, () => {
   test('save age, height and sex: persists after reload, the activity level set on targets stays', async ({ page, api }) => {
@@ -13,7 +13,8 @@ test.describe('settings: body profile', { tag: ['@settings'] }, () => {
     const saved = waitForApi(page, 'PUT /tracking/profile');
     await page.getByRole('button', { name: 'Save profile' }).click();
     await saved;
-    await expect(page.getByText('Profile saved', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Profile saved' })).toBeVisible();
+    await expectAnnounced(page, 'Profile saved');
 
     await page.reload();
     await expect(page.getByLabel('Age')).toHaveValue('41');

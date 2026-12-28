@@ -385,7 +385,7 @@ func TestGetAllPlans_andUpdatePlanMacros(t *testing.T) {
 	if err != nil || len(all.Data) != 2 {
 		t.Fatalf("all %+v err %v", all, err)
 	}
-	updated, err := diet.UpdatePlanMacros(ctx, all.Data[0].ID, 2100, 160, 35, 180, 70)
+	updated, err := diet.UpdatePlanMacros(ctx, all.Data[0].ID, diet.PlanMacros{Calories: 2100, Protein: 160, Fiber: 35, Carbs: 180, Fat: 70})
 	if err != nil || updated.Calories != 2100 {
 		t.Fatalf("updated %+v err %v", updated, err)
 	}
@@ -400,7 +400,7 @@ func TestUpdatePlanMacrosCreatesPlanSnapshotForTodayForward(t *testing.T) {
 	todayDay := testutil.SeedDay(t, db, today, plan.ID)
 	tomorrow := testutil.SeedDay(t, db, today.AddDays(1), plan.ID)
 
-	updated, err := diet.UpdatePlanMacros(ctx, plan.ID, 2100, 160, 35, 180, 70)
+	updated, err := diet.UpdatePlanMacros(ctx, plan.ID, diet.PlanMacros{Calories: 2100, Protein: 160, Fiber: 35, Carbs: 180, Fat: 70})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,12 +434,70 @@ func TestUpdatePlanMacrosCreatesPlanSnapshotForTodayForward(t *testing.T) {
 	}
 }
 
+func TestUpdatePlanMacrosReplacesTodaysVersion(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	base := testutil.SeedPlan(t, db, "P")
+	today := testutil.Today()
+	yesterday := testutil.SeedDay(t, db, today.AddDays(-1), base.ID)
+
+	action, err := diet.SavePlanVersion(ctx, today, diet.PlanMacros{Calories: 1900}, "weight flat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kcal := range []float32{2100, 2200} {
+		saved, err := diet.UpdatePlanMacros(ctx, action.ID, diet.PlanMacros{Calories: kcal, Protein: 160})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved.ID != action.ID || saved.Calories != kcal || saved.Reason != "weight flat" || saved.Name != "P" {
+			t.Fatalf("saved %+v, want plan %d at %v kcal with its reason", saved, action.ID, kcal)
+		}
+	}
+
+	var plans []diet.Plan
+	if err := db.Order("id").Find(&plans).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(plans) != 2 || plans[0].Calories != base.Calories || plans[0].EffectiveFrom != nil || plans[1].Calories != 2200 {
+		t.Fatalf("plans %+v, want the untouched undated plan and one version for today", plans)
+	}
+	past, err := diet.FindDayByDate(ctx, yesterday.Date)
+	if err != nil || past.PlanID != base.ID {
+		t.Fatalf("yesterday %+v err %v, want plan %d", past, err, base.ID)
+	}
+}
+
+func TestUpdatePlanMacrosStopsAtALaterVersion(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
+	base := testutil.SeedPlan(t, db, "P")
+	today := testutil.Today()
+	later, err := diet.SavePlanVersion(ctx, today.AddDays(2), diet.PlanMacros{Calories: 2800}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testutil.SeedDay(t, db, today.AddDays(1), base.ID)
+	testutil.SeedDay(t, db, today.AddDays(2), later.ID)
+
+	saved, err := diet.UpdatePlanMacros(ctx, base.ID, diet.PlanMacros{Calories: 2100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for offset, want := range map[int]uint{1: saved.ID, 2: later.ID, 3: later.ID} {
+		day, err := diet.FindDayByDate(ctx, today.AddDays(offset))
+		if err != nil || day.PlanID != want {
+			t.Errorf("day +%d: %+v err %v, want plan %d", offset, day, err, want)
+		}
+	}
+}
+
 func TestFindMealPlanDayUsesPlanEffectiveForDate(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
 
-	updated, err := diet.UpdatePlanMacros(ctx, plan.ID, 2100, 160, 35, 180, 70)
+	updated, err := diet.UpdatePlanMacros(ctx, plan.ID, diet.PlanMacros{Calories: 2100, Protein: 160, Fiber: 35, Carbs: 180, Fat: 70})
 	if err != nil {
 		t.Fatal(err)
 	}

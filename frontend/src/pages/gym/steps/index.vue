@@ -17,7 +17,7 @@ import {
     trackingChartLabel,
     seriesLastDaysThroughSelectedDay,
 } from "~/pages/gym/trackingLogChart";
-import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 
 const offset = useDayOffset();
 const dateStr = computed({
@@ -30,6 +30,7 @@ const dateStr = computed({
 const { data: logs, isPending, isError, error, refetch } = useStepLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveSteps();
+const saved = useSavedFlash();
 const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
     rows.value.find((r) => r.date === dateStr.value),
@@ -70,7 +71,7 @@ const handleSave = async () => {
     }
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
     saveMutation.mutate({ date, steps: n });
-    toast.push("Saved", "success");
+    saved.flash("Steps saved");
     stepsInput.value = n.toString();
 };
 </script>
@@ -85,7 +86,7 @@ const handleSave = async () => {
                 <Field label="Steps">
                     <Input v-model="stepsInput" inputmode="numeric" autocomplete="off" placeholder="e.g. 8420" />
                 </Field>
-                <Button type="submit" variant="primary" :disabled="isPending">Save</Button>
+                <Button type="submit" variant="primary" :disabled="isPending" :done="saved.isSaved()" done-label="Saved">Save</Button>
             </form>
         </Card>
         <ErrorState v-if="isError" :error="error" title="Couldn't load your step history" @retry="refetch()" />
