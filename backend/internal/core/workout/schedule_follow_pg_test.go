@@ -79,6 +79,19 @@ func TestSchedule_openedDaysFollowChanges(t *testing.T) {
 	expectRoutines(t, api, A, -2, logged)
 	expectRoutines(t, api, A, -3, "| ")
 
+	move := func(from, to, status int) {
+		t.Helper()
+		api.Do(A, http.MethodPost, path(pull.ID, "/assign-day"), map[string]any{"day_of_week": to, "from_day_of_week": from}).Status(t, status)
+	}
+	for range 2 { // the second is a retry
+		move(dow(-1), dow(-4), http.StatusOK)
+		expectRoutines(t, api, A, -1, "| ")
+		expectRoutines(t, api, A, -4, pullDay)
+	}
+	move(dow(-4), dow(-4), http.StatusBadRequest)
+	move(7, dow(-1), http.StatusBadRequest)
+	move(dow(-4), dow(-1), http.StatusOK)
+
 	api.Do(A, http.MethodDelete, path(pull.ID, ""), nil).Status(t, http.StatusNoContent)
 	expectRoutines(t, api, A, -1, "| ")
 	api.Do(A, http.MethodPost, path(pull.ID, "/restore"), nil).Status(t, http.StatusOK)

@@ -10,6 +10,7 @@ import {
     BLOCK_FIELDS,
     findPlan,
     insertBlock,
+    moveDay,
     patchRoutine,
     type ProgramsData,
     removeBlock,
@@ -254,6 +255,7 @@ export function useAddBlockExercise() {
 }
 
 type DayVars = { planId: number; dayOfWeek: number };
+type MoveDayVars = { planId: number; fromDay: number; toDay: number };
 
 export function useAssignPlanDay() {
     return useOptimisticMutation({
@@ -267,6 +269,25 @@ export function useAssignPlanDay() {
                 revert: (cur: ProgramsData, x: DayVars, snap: ProgramsData) =>
                     restoreFields(cur, snap, [x.planId], ASSIGN_FIELDS),
             } satisfies CachePatch<DayVars, ProgramsData>,
+        ],
+        invalidate: settleKeys,
+        scope,
+        errorMessage: () => "Couldn’t change the day",
+    });
+}
+
+/** One write, so a failure leaves the routine on the day it came from. */
+export function useMovePlanDay() {
+    return useOptimisticMutation({
+        mutationKey: ["workout", "mutations", "movePlanDay"],
+        mutationFn: ({ planId, fromDay, toDay }: MoveDayVars) => endpoints.assignPlanDay(planId, toDay, fromDay),
+        optimistic: () => [
+            {
+                queryKey: PROGRAMS,
+                apply: (old: ProgramsData, x: MoveDayVars) => moveDay(old, x.planId, x.fromDay, x.toDay),
+                revert: (cur: ProgramsData, x: MoveDayVars, snap: ProgramsData) =>
+                    restoreFields(cur, snap, [x.planId], ASSIGN_FIELDS),
+            } satisfies CachePatch<MoveDayVars, ProgramsData>,
         ],
         invalidate: settleKeys,
         scope,

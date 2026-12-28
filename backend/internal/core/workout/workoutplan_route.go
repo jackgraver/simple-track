@@ -218,6 +218,8 @@ func reorderPlanExercises(c *gin.Context) {
 
 type AssignDayRequest struct {
 	DayOfWeek *int `json:"day_of_week" binding:"required,gte=0,lte=6"`
+	// FromDayOfWeek takes the routine off that day in the same transaction: a move is never half done.
+	FromDayOfWeek *int `json:"from_day_of_week" binding:"omitempty,gte=0,lte=6"`
 }
 
 func assignPlanToDay(c *gin.Context) {
@@ -228,13 +230,22 @@ func assignPlanToDay(c *gin.Context) {
 
 	var request AssignDayRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
-		apierr.BadRequest(c, "day_of_week must be a number from 0 to 6")
+		apierr.BadRequest(c, "day_of_week and from_day_of_week must be numbers from 0 to 6")
+		return
+	}
+	from := request.FromDayOfWeek
+	if from != nil && *from == *request.DayOfWeek {
+		apierr.BadRequest(c, "from_day_of_week must be another day")
 		return
 	}
 
 	var plan *models.WorkoutPlan
 	err := followSchedule(c.Request.Context(), 0, func() (err error) {
 		plan, err = AssignPlanToDay(c.Request.Context(), planID, *request.DayOfWeek)
+		if err != nil || from == nil {
+			return err
+		}
+		plan, err = UnassignPlanFromSpecificDay(c.Request.Context(), planID, *from)
 		return err
 	})
 	if err != nil {
