@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"sort"
-	"time"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/engine"
@@ -13,13 +12,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// RawSource reads the current user's raw tables on every call. The diet tables store a day as the
-// server's local midnight, read back in time.Local, the zone that wrote them; the rest store dates.
+// RawSource reads the current user's raw tables on every call.
 type RawSource struct{}
 
 func NewRawSource() RawSource { return RawSource{} }
-
-func dayOf(t time.Time) clock.Day { return clock.DayOf(t.In(time.Local)) }
 
 func owned(ctx context.Context, table string) *gorm.DB {
 	return database.From(ctx).Table(table).Scopes(database.Owned(ctx)).Where(table + ".deleted_at IS NULL")
@@ -30,7 +26,7 @@ func (RawSource) Load(ctx context.Context, from, to clock.Day, exerciseIDs []uin
 	if to.Before(from) {
 		return out, nil
 	}
-	l := loader{ctx: ctx, first: from, last: to, from: from.Midnight(), end: to.AddDays(1).Midnight(), days: map[clock.Day]*engine.DailyFacts{}}
+	l := loader{ctx: ctx, first: from, last: to, days: map[clock.Day]*engine.DailyFacts{}}
 	for d := from; !d.After(to); d = d.AddDays(1) {
 		l.days[d] = &engine.DailyFacts{Date: d}
 		out.Days = append(out.Days, engine.DailyFacts{})
@@ -54,12 +50,7 @@ func (RawSource) Load(ctx context.Context, from, to clock.Day, exerciseIDs []uin
 type loader struct {
 	ctx         context.Context
 	first, last clock.Day
-	from, end   time.Time // first and last+1 as the timestamptz tables store them
 	days        map[clock.Day]*engine.DailyFacts
-}
-
-func (l loader) inRange(table string) *gorm.DB {
-	return owned(l.ctx, table).Where("date >= ? AND date < ?", l.from, l.end)
 }
 
 func (l loader) onDays(table string) *gorm.DB {
@@ -102,12 +93,12 @@ type plan struct {
 	ID            uint
 	Calories      float64
 	Protein       float64
-	EffectiveFrom *time.Time
+	EffectiveFrom *clock.Day
 }
 
 // planFor is the plan in force on day, as the diet module picks it: the latest effective_from not
 // after the day, else the oldest plan.
-func planFor(plans []plan, day time.Time) *plan {
+func planFor(plans []plan, day clock.Day) *plan {
 	var best *plan
 	for i := range plans {
 		p := &plans[i]
@@ -115,7 +106,7 @@ func planFor(plans []plan, day time.Time) *plan {
 			continue
 		}
 		if best == nil || p.EffectiveFrom.After(*best.EffectiveFrom) ||
-			(p.EffectiveFrom.Equal(*best.EffectiveFrom) && p.ID > best.ID) {
+			(*p.EffectiveFrom == *best.EffectiveFrom && p.ID > best.ID) {
 			best = p
 		}
 	}
@@ -136,22 +127,22 @@ func (l loader) diet() error {
 		return err
 	}
 	for d, f := range l.days {
-		if p := planFor(plans, d.Midnight()); p != nil {
+		if p := planFor(plans, d); p != nil {
 			f.KcalTarget, f.ProteinTarget = ptr(p.Calories), ptr(p.Protein)
 		}
 	}
 
 	var dayRows []struct {
 		ID   uint
-		Date time.Time
+		Date clock.Day
 	}
-	if err := l.inRange("days").Select("id, date").Scan(&dayRows).Error; err != nil || len(dayRows) == 0 {
+	if err := l.onDays("days").Select("id, date").Scan(&dayRows).Error; err != nil || len(dayRows) == 0 {
 		return err
 	}
 	dayOfID := map[uint]clock.Day{}
 	dayIDs := make([]uint, len(dayRows))
 	for i, r := range dayRows {
-		dayOfID[r.ID] = dayOf(r.Date)
+		dayOfID[r.ID] = r.Date
 		dayIDs[i] = r.ID
 	}
 	var logs []struct{ DayID, MealID uint }

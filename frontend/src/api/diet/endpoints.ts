@@ -29,7 +29,7 @@ export async function quickLog(payload: QuickLogPayload): Promise<DietLogsTodayR
         carbs: payload.carbs,
         fat: payload.fat,
         fiber: payload.fiber,
-        offset: payload.offset ?? 0,
+        date: payload.date,
     };
     if (payload.client_id) body.client_id = payload.client_id;
     if (
@@ -45,46 +45,45 @@ export async function quickLog(payload: QuickLogPayload): Promise<DietLogsTodayR
     return response.data;
 }
 
-export async function getDietLogsToday(
-    offset: number = 0,
+export async function getDietDay(
+    date: string,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.get<DietLogsTodayResponse>(
         "/diet/logs/today",
         {
-            params: { offset },
+            params: { date },
         },
     );
     return response.data;
 }
 
-export type DietDaysEntry = DietLogsTodayResponse & { offset: number };
-
-/** Several days in one request; entries come back in the order of `offsets`. */
-export async function getDietDays(offsets: number[]): Promise<DietDaysEntry[]> {
+/** Several days in one request; entries come back in the order of `dates`. */
+export async function getDietDays(dates: string[]): Promise<DietLogsTodayResponse[]> {
     const params = new URLSearchParams();
-    for (const o of offsets) params.append("offset", String(o));
-    const response = await api.get<{ days: DietDaysEntry[] }>("/diet/logs/days", { params });
+    for (const d of dates) params.append("date", d);
+    const response = await api.get<{ days: DietLogsTodayResponse[] }>("/diet/logs/days", { params });
     return response.data.days;
 }
 
+/** `month` is `YYYY-MM`. */
 export async function getMonthPlannedSummary(
-    monthOffset: number,
+    month: string,
 ): Promise<MonthPlannedSummary> {
     const response = await api.get<{ planned_counts: number[]; meal_counts: number[] }>(
         "/diet/logs/month-planned-summary",
-        { params: { monthoffset: monthOffset } },
+        { params: { month } },
     );
     return { unlogged: response.data.planned_counts, all: response.data.meal_counts };
 }
 
-/** `dayId` is the diet day row id (`day.ID`); 0 or omitted means today. */
+/** `dayId` is the diet day row id (`day.ID`). */
 export async function logPlannedMeal(
     mealId: number,
-    dayId = 0,
+    dayId: number,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.post<DietLogsTodayResponse>(
         "/diet/meals/meal/log-planned",
-        dayId > 0 ? { meal_id: mealId, day_id: dayId } : { meal_id: mealId },
+        { meal_id: mealId, day_id: dayId },
     );
     return response.data;
 }
@@ -107,14 +106,14 @@ export async function deleteLoggedMeal(
 
 export async function deletePlannedMeal(
     plannedMealId: number,
-    offset = 0,
+    date: string,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.delete<DietLogsTodayResponse>(
         "/diet/meals/planned",
         {
             data: {
                 planned_meal_id: plannedMealId,
-                offset,
+                date,
             },
         },
     );
@@ -124,26 +123,26 @@ export async function deletePlannedMeal(
 export async function setPlannedMealSkipped(
     plannedMealId: number,
     skipped: boolean,
-    offset = 0,
+    date: string,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.post<DietLogsTodayResponse>("/diet/meals/planned/skip", {
         planned_meal_id: plannedMealId,
         skipped,
-        offset,
+        date,
     });
     return response.data;
 }
 
 export async function addPlannedMealFromSaved(
     savedMealId: number,
-    offset = 0,
+    date: string,
     clientId?: string,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.post<DietLogsTodayResponse>(
         "/diet/meals/planned/from-saved",
         {
             saved_meal_id: savedMealId,
-            offset,
+            date,
             ...(clientId && { client_id: clientId }),
         },
     );
@@ -152,13 +151,13 @@ export async function addPlannedMealFromSaved(
 
 export async function reorderPlannedMeals(
     plannedMealIds: number[],
-    offset = 0,
+    date: string,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.post<DietLogsTodayResponse>(
         "/diet/meals/planned/reorder",
         {
             planned_meal_ids: plannedMealIds,
-            offset,
+            date,
         },
     );
     return response.data;
@@ -234,21 +233,20 @@ export async function createCompositeFood(body: {
 
 export async function createMeal(
     meal: Meal,
-    log: boolean,
-    options?: { saveToLibrary?: boolean; offset?: number },
+    log?: { date: string; saveToLibrary?: boolean },
 ): Promise<CreateMealResponse> {
     const body: {
         meal: Meal;
         log: boolean;
         save_to_library?: boolean;
-        offset?: number;
+        date?: string;
     } = {
         meal,
-        log,
+        log: !!log,
     };
     if (log) {
-        body.save_to_library = options?.saveToLibrary === true;
-        body.offset = options?.offset ?? 0;
+        body.save_to_library = log.saveToLibrary === true;
+        body.date = log.date;
     }
     const response = await api.post<CreateMealResponse>(
         "/diet/meals/meal/new",
@@ -259,20 +257,16 @@ export async function createMeal(
 
 export async function logEditedMeal(
     meal: Meal,
-    options?: { plannedSourceMealId?: number; dayId?: number },
+    options: { plannedSourceMealId?: number; dayId: number },
 ): Promise<LogMealResponse> {
     const body: {
         meal: Meal;
         planned_source_meal_id?: number;
-        day_id?: number;
-    } = { meal };
-    const pid = options?.plannedSourceMealId;
+        day_id: number;
+    } = { meal, day_id: options.dayId };
+    const pid = options.plannedSourceMealId;
     if (pid != null && pid > 0) {
         body.planned_source_meal_id = pid;
-    }
-    const did = options?.dayId;
-    if (did != null && did > 0) {
-        body.day_id = did;
     }
     const response = await api.post<LogMealResponse>(
         "/diet/meals/meal/logedited",
@@ -284,16 +278,13 @@ export async function logEditedMeal(
 export async function updateLoggedMeal(
     meal: Meal,
     oldMealId: number,
-    options?: { dayId?: number },
+    options: { dayId: number },
 ): Promise<LogMealResponse> {
-    const body: { meal: Meal; oldMealID: number; day_id?: number } = {
+    const body: { meal: Meal; oldMealID: number; day_id: number } = {
         meal,
         oldMealID: oldMealId,
+        day_id: options.dayId,
     };
-    const did = options?.dayId;
-    if (did != null && did > 0) {
-        body.day_id = did;
-    }
     const response = await api.post<LogMealResponse>(
         "/diet/meals/meal/editlogged",
         body,

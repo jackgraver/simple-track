@@ -489,12 +489,13 @@ zone, starting at 4 a.m., so a workout or snack past midnight counts for the day
 - The zone is `progress_settings.timezone`, or the server's (`TZ`) until the user saves one.
   `/auth/me` sends it to the SPA, which also applies it on saving the settings.
 - Request code gets today from `internal/userday`, never from `clock.Now()`'s date. The SPA uses
-  `frontend/src/utils/today.ts`. Gym requests name the day (`date=YYYY-MM-DD`);
-  a day `offset`, which the gym API accepts for one more release, counts from this today.
+  `frontend/src/utils/today.ts`. Gym and diet requests name the day
+  (`date=YYYY-MM-DD`, or `month=YYYY-MM`); a day `offset`, which both APIs accept for one more release,
+  counts from this today.
 - When acting on someone else's data (sharing), the day is still the signed-in user's.
-- `clock.Day` is a calendar day, sent as `"YYYY-MM-DD"`. Progress, gym and tracking (weight, steps,
-  water) store it in `date` columns; diet still stores a `timestamptz` at the server's midnight
-  (`Day.Midnight()`), whatever the user's zone, so changing the server's `TZ` would shift those days.
+- `clock.Day` is a calendar day, sent as `"YYYY-MM-DD"`. Progress, gym, diet and tracking
+  (weight, steps, water) store it in `date` columns. A policy that reads a column blocks changing its
+  type, so such a migration drops and recreates the policy (`0061_diet_date_columns.sql`).
 - The SPA sends tracking the day it means as `date`; a missing one still means today, for tabs on an
   older build. Turn a day into a `Date` with `parseYmd` (`utils/day.ts`), never `new Date(day)`,
   which reads it as UTC.

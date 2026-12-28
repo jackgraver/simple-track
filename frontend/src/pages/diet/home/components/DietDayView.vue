@@ -7,6 +7,7 @@ import DayTotalsCard from "./DayTotalsCard.vue";
 import DietDaySwitcher from "./DietDaySwitcher.vue";
 import DietWeekStrip from "./DietWeekStrip.vue";
 import LogNextBar from "./LogNextBar.vue";
+import { ymdForDayOffset } from "~/utils/dateUtil";
 import { useDietLogActions } from "../composables/useDietLogActions";
 import { useDietToday } from "../composables/useDietToday";
 
@@ -37,6 +38,7 @@ const showBar = computed(() => !error.value && !isPending.value && access.can("d
             />
             <DayChecklist
                 :date-offset="dateOffset"
+                :date="data?.day.date ?? ymdForDayOffset(dateOffset)"
                 :day-id="data?.day.ID ?? 0"
                 :rows="rows"
                 :next-key="next?.key ?? null"

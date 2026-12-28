@@ -136,7 +136,7 @@ func TestPostgres_dietConcurrentReplays(t *testing.T) {
 	addFromSaved := func(int) error {
 		meal := diet.Meal{Name: saved.Name, Items: []diet.MealItem{{FoodID: food.ID, Amount: 1}}}
 		return inRequest(db, func(ctx context.Context) error {
-			return diet.AddPlannedMealFromSavedMeal(ctx, 0, saved.ID, &meal, pmID)
+			return diet.AddPlannedMealFromSavedMeal(ctx, testutil.Today(), saved.ID, &meal, pmID)
 		})
 	}
 	parallel(t, 12, addFromSaved)

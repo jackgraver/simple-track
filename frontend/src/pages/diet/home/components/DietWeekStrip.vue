@@ -3,11 +3,12 @@ import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ChevronLeft, ChevronRight } from "lucide-vue-next";
 import { weekLandingOffset, withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { todayDate } from "~/utils/today";
 import { Button, Card, ErrorState, IconButton, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
 import { useShareAccess } from "~/composables/sharing/owners";
 import { useDietDays } from "~/api/diet/queries";
 import { useMonthPlannedSummaries } from "~/api/diet/queries";
-import { averageLogged, dietWeek, formatInt, lastPlannedDay, mealMacros, planCoverage, type DietWeekDay } from "../domain/dietDay";
+import { averageLogged, dietWeek, formatInt, lastPlannedDay, mealMacros, monthKey, planCoverage, type DietWeekDay } from "../domain/dietDay";
 import { projection, type Projection } from "../domain/dietToday";
 
 const props = defineProps<{ offset: number }>();
@@ -84,7 +85,7 @@ const dayLabel = (t: Tile) => {
 };
 
 // How far ahead meals are planned, from this and next month's unlogged-planned counts.
-const months = useMonthPlannedSummaries([0, 1]);
+const months = useMonthPlannedSummaries(() => [monthKey(todayDate()), monthKey(todayDate(), 1)]);
 const coverage = computed(() => {
     const [cur, next] = months.value;
     if (!cur?.data || !next?.data) return null;

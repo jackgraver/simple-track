@@ -168,7 +168,7 @@ func largeDiet(tx *gorm.DB) error {
 
 	days := make([]dietm.DietDay, 0, LargeDays)
 	for back := LargeDays; back >= 1; back-- {
-		days = append(days, dietm.DietDay{Owner: owner, Date: day(back), PlanID: plan.ID})
+		days = append(days, dietm.DietDay{Owner: owner, Date: clock.DayOf(day(back)), PlanID: plan.ID})
 	}
 	if err := tx.CreateInBatches(&days, batch).Error; err != nil {
 		return fmt.Errorf("diet days: %w", err)

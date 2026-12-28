@@ -5,10 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/userday"
@@ -715,13 +715,6 @@ func MealCreate(ctx context.Context, meal *Meal) (uint, error) {
 	return meal.ID, nil
 }
 
-func calendarDayRange(t time.Time) (start, end time.Time) {
-	loc := t.Location()
-	start = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
-	end = start.AddDate(0, 0, 1)
-	return start, end
-}
-
 func createDefaultPlan(db *gorm.DB) (Plan, error) {
 	p := Plan{
 		Name:     "Default",
@@ -737,11 +730,10 @@ func createDefaultPlan(db *gorm.DB) (Plan, error) {
 	return p, nil
 }
 
-func planForDate(ctx context.Context, db *gorm.DB, t time.Time) (Plan, error) {
-	start, _ := calendarDayRange(t)
+func planForDate(ctx context.Context, db *gorm.DB, date clock.Day) (Plan, error) {
 	var plan Plan
 	err := ownedTx(ctx, db).
-		Where("effective_from IS NOT NULL AND effective_from <= ?", start).
+		Where("effective_from IS NOT NULL AND effective_from <= ?", date).
 		Order("effective_from DESC, id DESC").
 		First(&plan).Error
 	if err == nil {
@@ -760,37 +752,28 @@ func planForDate(ctx context.Context, db *gorm.DB, t time.Time) (Plan, error) {
 	return plan, nil
 }
 
-// findOrCreateDietDayForCalendarDate returns a day row for the wall-clock calendar day of t (location from t).
-func findOrCreateDietDayForCalendarDate(ctx context.Context, t time.Time) (DietDay, error) {
-	start, end := calendarDayRange(t)
+func findOrCreateDay(ctx context.Context, tx *gorm.DB, date clock.Day) (DietDay, error) {
 	var day DietDay
-	err := owned(ctx).Where("date >= ? AND date < ?", start, end).First(&day).Error
+	err := ownedTx(ctx, tx).Where("date = ?", date).First(&day).Error
 	if err == nil {
 		return day, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return DietDay{}, err
 	}
-
-	plan, err := planForDate(ctx, database.From(ctx), t)
+	plan, err := planForDate(ctx, tx, date)
 	if err != nil {
 		return DietDay{}, err
 	}
-
-	loc := t.Location()
-	atMidnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
-	day = DietDay{
-		Date:   atMidnight,
-		PlanID: plan.ID,
-	}
-	if err := database.CreateInSavepoint(database.From(ctx), &day); err != nil {
-		if isUniqueConstraintError(err) {
-			if err := owned(ctx).Where("date >= ? AND date < ?", start, end).First(&day).Error; err != nil {
-				return DietDay{}, err
-			}
-			return day, nil
+	day = DietDay{Date: date, PlanID: plan.ID}
+	if err := database.CreateInSavepoint(tx, &day); err != nil {
+		if !isUniqueConstraintError(err) {
+			return DietDay{}, err
 		}
-		return DietDay{}, err
+		day = DietDay{}
+		if err := ownedTx(ctx, tx).Where("date = ?", date).First(&day).Error; err != nil {
+			return DietDay{}, err
+		}
 	}
 	return day, nil
 }
@@ -816,41 +799,30 @@ func loadDietDayWithPreloads(ctx context.Context, id uint) (DietDay, error) {
 	return days[0], nil
 }
 
-func DayMealPlanToday(ctx context.Context, offset int) (DietDay, error) {
-	d, err := FindDayByOffset(ctx, offset)
-	if err != nil {
-		return DietDay{}, err
+// CountPlannedMealsPerDay counts the planned meals of each day from first to last: those still to eat,
+// and all of them.
+func CountPlannedMealsPerDay(ctx context.Context, first, last clock.Day) (unlogged, all map[clock.Day]int, err error) {
+	var rows []struct {
+		Date            clock.Day
+		Logged, Skipped bool
 	}
-	return loadDietDayWithPreloads(ctx, d.ID)
-}
-
-// CountPlannedMealsPerCalendarDay maps YYYY-MM-DD (loc) to that day's planned meal count.
-func CountPlannedMealsPerCalendarDay(ctx context.Context, start, end time.Time) (unlogged, all map[string]int, err error) {
-	unlogged, all = map[string]int{}, map[string]int{}
-	rows, err := owned(ctx).Model(&PlannedMeal{}).
+	if err := owned(ctx).Model(&PlannedMeal{}).
 		Joins("JOIN days ON days.id = planned_meals.day_id AND days.user_id = planned_meals.user_id").
-		Where("days.date >= ? AND days.date <= ?", start, end).
+		Where("days.date BETWEEN ? AND ?", first, last).
 		Where("planned_meals.deleted_at IS NULL").
 		Where("days.deleted_at IS NULL").
 		Select("days.date, planned_meals.logged, planned_meals.skipped").
-		Rows()
-	if err != nil {
+		Scan(&rows).Error; err != nil {
 		return nil, nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var d time.Time
-		var logged, skipped bool
-		if err := rows.Scan(&d, &logged, &skipped); err != nil {
-			return nil, nil, err
-		}
-		k := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, d.Location()).Format("2006-01-02")
-		all[k]++
-		if !logged && !skipped {
-			unlogged[k]++
+	unlogged, all = map[clock.Day]int{}, map[clock.Day]int{}
+	for _, r := range rows {
+		all[r.Date]++
+		if !r.Logged && !r.Skipped {
+			unlogged[r.Date]++
 		}
 	}
-	return unlogged, all, rows.Err()
+	return unlogged, all, nil
 }
 
 func DayByID(ctx context.Context, id int) (*DietDay, error) {
@@ -872,10 +844,10 @@ func preloadDietDay(ctx context.Context) func(*gorm.DB) *gorm.DB {
 	}
 }
 
-func DaysByDateRange(ctx context.Context, start, end time.Time) ([]DietDay, error) {
+func DaysByDateRange(ctx context.Context, first, last clock.Day) ([]DietDay, error) {
 	var days []DietDay
 	err := owned(ctx).WithContext(ctx).Scopes(preloadDietDay(ctx)).
-		Where("date >= ? AND date <= ?", start, end).
+		Where("date BETWEEN ? AND ?", first, last).
 		Order("date ASC").
 		Find(&days).Error
 	return days, err
@@ -909,7 +881,7 @@ func AllMealDays(ctx context.Context) ([]DietDay, error) {
 }
 
 func GoalsToday(ctx context.Context) (*Plan, error) {
-	todayDay, err := FindDayByOffset(ctx, 0)
+	todayDay, err := findToday(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -920,17 +892,17 @@ func GoalsToday(ctx context.Context) (*Plan, error) {
 	return &plan, nil
 }
 
-// FindDayByOffset is FindDayByDate for the day offset days before the user's today.
-func FindDayByOffset(ctx context.Context, offset int) (*DietDay, error) {
-	date, err := userday.Midnight(ctx, offset)
+// findToday is FindDayByDate for the user's today.
+func findToday(ctx context.Context) (*DietDay, error) {
+	today, err := userday.Today(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return FindDayByDate(ctx, date)
+	return FindDayByDate(ctx, today)
 }
 
-func FindDayByDate(ctx context.Context, date time.Time) (*DietDay, error) {
-	day, err := findOrCreateDietDayForCalendarDate(ctx, date)
+func FindDayByDate(ctx context.Context, date clock.Day) (*DietDay, error) {
+	day, err := findOrCreateDay(ctx, database.From(ctx), date)
 	if err != nil {
 		return nil, err
 	}
@@ -1057,7 +1029,7 @@ func CompositeFoodByID(ctx context.Context, id uint) (*CompositeFood, error) {
 }
 
 func UpdatePlanMacros(ctx context.Context, id uint, calories, protein, fiber, carbs, fat float32) (*Plan, error) {
-	effectiveStart, err := userday.Midnight(ctx, 0)
+	today, err := userday.Today(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1076,14 +1048,14 @@ func UpdatePlanMacros(ctx context.Context, id uint, calories, protein, fiber, ca
 			Fiber:         fiber,
 			Carbs:         carbs,
 			Fat:           fat,
-			EffectiveFrom: &effectiveStart,
+			EffectiveFrom: &today,
 		}
 		if err := tx.Omit(clause.Associations).Create(&plan).Error; err != nil {
 			return err
 		}
 
 		return ownedTx(ctx, tx).Model(&DietDay{}).
-			Where("date >= ?", effectiveStart).
+			Where("date >= ?", today).
 			Update("plan_id", plan.ID).Error
 	}); err != nil {
 		return nil, err
@@ -1094,27 +1066,26 @@ func UpdatePlanMacros(ctx context.Context, id uint, calories, protein, fiber, ca
 // PlanMacros are the targets of one diet plan version.
 type PlanMacros struct{ Calories, Protein, Fiber, Carbs, Fat float32 }
 
-// PlanInForce is the plan that applies on the calendar day of t.
-func PlanInForce(ctx context.Context, t time.Time) (*Plan, error) {
-	plan, err := planForDate(ctx, database.From(ctx), t)
+// PlanInForce is the plan that applies on date.
+func PlanInForce(ctx context.Context, date clock.Day) (*Plan, error) {
+	plan, err := planForDate(ctx, database.From(ctx), date)
 	if err != nil {
 		return nil, err
 	}
 	return &plan, nil
 }
 
-// SavePlanVersion makes macros the targets from the calendar day of t onwards: days from then on
-// point at the new version, up to the next version if one is dated later, and earlier days keep theirs. A version already effective that day is
-// updated instead of adding another.
-func SavePlanVersion(ctx context.Context, t time.Time, macros PlanMacros, reason string) (*Plan, error) {
-	start, end := calendarDayRange(t)
+// SavePlanVersion makes macros the targets from date onwards: days from then on point at the new
+// version, up to the next version if one is dated later, and earlier days keep theirs. A version
+// already effective that day is updated instead of adding another.
+func SavePlanVersion(ctx context.Context, date clock.Day, macros PlanMacros, reason string) (*Plan, error) {
 	var plan Plan
 	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		base, err := planForDate(ctx, tx, t)
+		base, err := planForDate(ctx, tx, date)
 		if err != nil {
 			return err
 		}
-		found := ownedTx(ctx, tx).Where("effective_from >= ? AND effective_from < ?", start, end).
+		found := ownedTx(ctx, tx).Where("effective_from = ?", date).
 			Order("id DESC").Limit(1).Find(&plan)
 		if found.Error != nil {
 			return found.Error
@@ -1122,16 +1093,16 @@ func SavePlanVersion(ctx context.Context, t time.Time, macros PlanMacros, reason
 		plan.Calories, plan.Protein, plan.Fiber, plan.Carbs, plan.Fat = macros.Calories, macros.Protein, macros.Fiber, macros.Carbs, macros.Fat
 		plan.Reason = reason
 		if found.RowsAffected == 0 {
-			plan.Name, plan.EffectiveFrom = base.Name, &start
+			plan.Name, plan.EffectiveFrom = base.Name, &date
 			if err := tx.Omit(clause.Associations).Create(&plan).Error; err != nil {
 				return err
 			}
 		} else if err := tx.Omit(clause.Associations).Save(&plan).Error; err != nil {
 			return err
 		}
-		days := ownedTx(ctx, tx).Model(&DietDay{}).Where("date >= ?", start)
-		var next []time.Time
-		if err := ownedTx(ctx, tx).Model(&Plan{}).Where("effective_from >= ?", end).
+		days := ownedTx(ctx, tx).Model(&DietDay{}).Where("date >= ?", date)
+		var next []clock.Day
+		if err := ownedTx(ctx, tx).Model(&Plan{}).Where("effective_from > ?", date).
 			Order("effective_from").Limit(1).Pluck("effective_from", &next).Error; err != nil {
 			return err
 		}
@@ -1184,13 +1155,9 @@ func nilIfEmpty(s string) *string {
 
 // AddPlannedMealFromSavedMeal appends a planned copy of a saved meal. A non-empty clientID makes it
 // idempotent: when a planned meal with that id exists, nothing is created.
-func AddPlannedMealFromSavedMeal(ctx context.Context, offset int, savedMealID uint, meal *Meal, clientID string) error {
-	date, err := userday.Midnight(ctx, offset)
-	if err != nil {
-		return err
-	}
+func AddPlannedMealFromSavedMeal(ctx context.Context, date clock.Day, savedMealID uint, meal *Meal, clientID string) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, date)
+		day, err := findOrCreateDay(ctx, tx, date)
 		if err != nil {
 			return err
 		}
@@ -1232,38 +1199,6 @@ func AddPlannedMealFromSavedMeal(ctx context.Context, offset int, savedMealID ui
 	})
 }
 
-func findOrCreateDietDayForCalendarDateInTx(ctx context.Context, tx *gorm.DB, t time.Time) (DietDay, error) {
-	start, end := calendarDayRange(t)
-	var day DietDay
-	err := ownedTx(ctx, tx).Where("date >= ? AND date < ?", start, end).First(&day).Error
-	if err == nil {
-		return day, nil
-	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return DietDay{}, err
-	}
-	plan, err := planForDate(ctx, tx, t)
-	if err != nil {
-		return DietDay{}, err
-	}
-	loc := t.Location()
-	atMidnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
-	day = DietDay{
-		Date:   atMidnight,
-		PlanID: plan.ID,
-	}
-	if err := database.CreateInSavepoint(tx, &day); err != nil {
-		if isUniqueConstraintError(err) {
-			if err := ownedTx(ctx, tx).Where("date >= ? AND date < ?", start, end).First(&day).Error; err != nil {
-				return DietDay{}, err
-			}
-			return day, nil
-		}
-		return DietDay{}, err
-	}
-	return day, nil
-}
-
 type QuickLogParams struct {
 	DisplayName   string
 	FoodRowName   string
@@ -1272,19 +1207,15 @@ type QuickLogParams struct {
 	Carbs         float32
 	Fat           float32
 	Fiber         float32
-	Offset        int
+	Date          clock.Day
 	ReplaceMealID uint
 	// ClientID, when set, makes the call idempotent: if a meal with this id exists, nothing is created.
 	ClientID string
 }
 
 func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err error) {
-	date, err := userday.Midnight(ctx, params.Offset)
-	if err != nil {
-		return 0, err
-	}
 	err = database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		day, derr := findOrCreateDietDayForCalendarDateInTx(ctx, tx, date)
+		day, derr := findOrCreateDay(ctx, tx, params.Date)
 		if derr != nil {
 			return derr
 		}
@@ -1394,14 +1325,10 @@ func deleteMealIfUnusedTx(ctx context.Context, tx *gorm.DB, mealID uint) error {
 // order), to each target day, after whatever that day already has. Each copy gets its own Meal row,
 // so editing or logging one day never touches another. Targets equal to the source are skipped. Returns how many
 // meals the source day had.
-func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int, error) {
+func CopyPlannedMeals(ctx context.Context, from clock.Day, to []clock.Day) (int, error) {
 	var n int
-	today, err := userday.Today(ctx)
-	if err != nil {
-		return 0, err
-	}
-	err = database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		src, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, today.AddDays(-fromOffset).Midnight())
+	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		src, err := findOrCreateDay(ctx, tx, from)
 		if err != nil {
 			return err
 		}
@@ -1413,13 +1340,13 @@ func CopyPlannedMeals(ctx context.Context, fromOffset int, toOffsets []int) (int
 		if n == 0 {
 			return nil
 		}
-		seen := map[int]bool{fromOffset: true}
-		for _, off := range toOffsets {
-			if seen[off] {
+		seen := map[clock.Day]bool{from: true}
+		for _, date := range to {
+			if seen[date] {
 				continue
 			}
-			seen[off] = true
-			day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, today.AddDays(-off).Midnight())
+			seen[date] = true
+			day, err := findOrCreateDay(ctx, tx, date)
 			if err != nil {
 				return err
 			}

@@ -1,6 +1,7 @@
 package diet
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,9 +11,11 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/search"
 	"be-simpletracker/internal/sharing"
+	"be-simpletracker/internal/userday"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -124,15 +127,15 @@ type compositeFoodBody struct {
 }
 
 type QuickLogRequest struct {
-	Name          string  `json:"name" binding:"required"`
-	Calories      float32 `json:"calories"`
-	Protein       float32 `json:"protein"`
-	Carbs         float32 `json:"carbs"`
-	Fat           float32 `json:"fat"`
-	Fiber         float32 `json:"fiber"`
-	Offset        int     `json:"offset"`
-	ReplaceMealID uint    `json:"replace_meal_id"`
-	ClientID      string  `json:"client_id"`
+	Name     string  `json:"name" binding:"required"`
+	Calories float32 `json:"calories"`
+	Protein  float32 `json:"protein"`
+	Carbs    float32 `json:"carbs"`
+	Fat      float32 `json:"fat"`
+	Fiber    float32 `json:"fiber"`
+	dayField
+	ReplaceMealID uint   `json:"replace_meal_id"`
+	ClientID      string `json:"client_id"`
 }
 
 func dayWithTotalsResponse(result DayWithTotals) gin.H {
@@ -160,6 +163,11 @@ func postQuickLog(c *gin.Context) {
 	if !ok {
 		return
 	}
+	date, err := req.day(c.Request.Context())
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
 	result, err := QuickLogDay(c.Request.Context(), QuickLogParams{
 		DisplayName:   displayName,
 		FoodRowName:   fmt.Sprintf("%s [ql-%d]", displayName, time.Now().UnixNano()),
@@ -168,7 +176,7 @@ func postQuickLog(c *gin.Context) {
 		Carbs:         req.Carbs,
 		Fat:           req.Fat,
 		Fiber:         req.Fiber,
-		Offset:        req.Offset,
+		Date:          date,
 		ReplaceMealID: req.ReplaceMealID,
 		ClientID:      clientID,
 	})
@@ -553,7 +561,7 @@ type CreateMealRequest struct {
 	Meal          mealBody `json:"meal"`
 	Log           bool     `json:"log"`
 	SaveToLibrary bool     `json:"save_to_library"`
-	Offset        int      `json:"offset"`
+	dayField
 }
 
 func postNewMeal(c *gin.Context) {
@@ -575,7 +583,12 @@ func postNewMeal(c *gin.Context) {
 		return
 	}
 	if req.Log {
-		day, err := FindDayByOffset(c.Request.Context(), req.Offset)
+		date, err := req.day(c.Request.Context())
+		if err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+		day, err := FindDayByDate(c.Request.Context(), date)
 		if err != nil {
 			apierr.Respond(c, err)
 			return
@@ -757,9 +770,9 @@ func deleteLoggedMeal(c *gin.Context) {
 }
 
 type AddPlannedFromSavedRequest struct {
-	SavedMealID uint   `json:"saved_meal_id"`
-	Offset      int    `json:"offset"`
-	ClientID    string `json:"client_id"`
+	SavedMealID uint `json:"saved_meal_id"`
+	dayField
+	ClientID string `json:"client_id"`
 }
 
 func postPlannedFromSaved(c *gin.Context) {
@@ -775,11 +788,16 @@ func postPlannedFromSaved(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := PlanSavedMeal(c.Request.Context(), req.Offset, req.SavedMealID, clientID); err != nil {
+	date, err := req.day(c.Request.Context())
+	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindDayByOffset(c.Request.Context(), req.Offset)
+	if err := PlanSavedMeal(c.Request.Context(), date, req.SavedMealID, clientID); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	day, err := FindDayByDate(c.Request.Context(), date)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -797,35 +815,88 @@ func postPlannedFromSaved(c *gin.Context) {
 }
 
 type CopyPlannedDayRequest struct {
+	FromDate *clock.Day  `json:"from_date"`
+	ToDates  []clock.Day `json:"to_dates"`
+	// Offsets: until simple-track-142.6
 	FromOffset int   `json:"from_offset"`
 	ToOffsets  []int `json:"to_offsets"`
 }
 
-// PostPlannedCopyDay appends the source day's planned meals to each target day.
+func (r CopyPlannedDayRequest) days(ctx context.Context) (from clock.Day, to []clock.Day, err error) {
+	today, err := userday.Today(ctx)
+	if err != nil {
+		return from, nil, err
+	}
+	from, to = today.AddDays(-r.FromOffset), r.ToDates // Offsets: until simple-track-142.6
+	if r.FromDate != nil {
+		from = *r.FromDate
+	}
+	if len(to) == 0 {
+		// Offsets: until simple-track-142.6
+		for _, o := range r.ToOffsets {
+			to = append(to, today.AddDays(-o))
+		}
+	}
+	return from, to, nil
+}
+
+// postPlannedCopyDay appends the source day's planned meals to each target day.
 func postPlannedCopyDay(c *gin.Context) {
 	var req CopyPlannedDayRequest
 	if !bind.JSON(c, &req) {
 		return
 	}
-	if len(req.ToOffsets) == 0 {
-		apierr.BadRequest(c, "to_offsets is required")
-		return
-	}
-	if len(req.ToOffsets) > 62 {
+	if max(len(req.ToDates), len(req.ToOffsets)) > 62 {
 		apierr.BadRequest(c, "at most 62 target days")
 		return
 	}
-	n, err := CopyPlannedMeals(c.Request.Context(), req.FromOffset, req.ToOffsets)
+	from, to, err := req.days(c.Request.Context())
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"copied_meals": n, "days": len(req.ToOffsets)})
+	if len(to) == 0 {
+		apierr.BadRequest(c, "to_dates is required")
+		return
+	}
+	n, err := CopyPlannedMeals(c.Request.Context(), from, to)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"copied_meals": n, "days": len(to)})
+}
+
+type copyPairBody struct {
+	FromDate *clock.Day `json:"from_date"`
+	ToDate   *clock.Day `json:"to_date"`
+	// Offsets: until simple-track-142.6
+	From int `json:"from"`
+	To   int `json:"to"`
 }
 
 type CopyPlannedRequest struct {
-	Pairs []CopyPair `json:"pairs"`
-	Mode  CopyMode   `json:"mode"`
+	Pairs []copyPairBody `json:"pairs"`
+	Mode  CopyMode       `json:"mode"`
+}
+
+func (r CopyPlannedRequest) pairs(ctx context.Context) ([]CopyPair, error) {
+	today, err := userday.Today(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Offsets: until simple-track-142.6
+	pick := func(date *clock.Day, offset int) clock.Day {
+		if date != nil {
+			return *date
+		}
+		return today.AddDays(-offset)
+	}
+	out := make([]CopyPair, len(r.Pairs))
+	for i, p := range r.Pairs {
+		out[i] = CopyPair{From: pick(p.FromDate, p.From), To: pick(p.ToDate, p.To)}
+	}
+	return out, nil
 }
 
 // postPlannedCopy copies planned days onto other days (week and rotation copies are built by the
@@ -835,7 +906,12 @@ func postPlannedCopy(c *gin.Context) {
 	if !bind.JSON(c, &req) {
 		return
 	}
-	res, err := CopyPlannedPairs(c.Request.Context(), req.Pairs, req.Mode)
+	pairs, err := req.pairs(c.Request.Context())
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	res, err := CopyPlannedPairs(c.Request.Context(), pairs, req.Mode)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -861,7 +937,7 @@ func postPlannedCopyUndo(c *gin.Context) {
 }
 
 type ReorderPlannedMealsRequest struct {
-	Offset         int    `json:"offset"`
+	dayField
 	PlannedMealIDs []uint `json:"planned_meal_ids"`
 }
 
@@ -874,11 +950,16 @@ func postPlannedReorder(c *gin.Context) {
 		apierr.BadRequest(c, "planned_meal_ids is required")
 		return
 	}
-	if err := ReorderPlannedMeals(c.Request.Context(), req.Offset, req.PlannedMealIDs); err != nil {
+	date, err := req.day(c.Request.Context())
+	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindDayByOffset(c.Request.Context(), req.Offset)
+	if err := ReorderPlannedMeals(c.Request.Context(), date, req.PlannedMealIDs); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	day, err := FindDayByDate(c.Request.Context(), date)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -897,7 +978,7 @@ func postPlannedReorder(c *gin.Context) {
 
 type DeletePlannedMealRequest struct {
 	PlannedMealID uint `json:"planned_meal_id"`
-	Offset        int  `json:"offset"`
+	dayField
 }
 
 func deletePlannedMeal(c *gin.Context) {
@@ -909,11 +990,16 @@ func deletePlannedMeal(c *gin.Context) {
 		apierr.BadRequest(c, "planned_meal_id is required")
 		return
 	}
-	if err := DeletePlannedMeal(c.Request.Context(), req.Offset, req.PlannedMealID); err != nil {
+	date, err := req.day(c.Request.Context())
+	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindDayByOffset(c.Request.Context(), req.Offset)
+	if err := DeletePlannedMeal(c.Request.Context(), date, req.PlannedMealID); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	day, err := FindDayByDate(c.Request.Context(), date)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -933,7 +1019,7 @@ func deletePlannedMeal(c *gin.Context) {
 type SkipPlannedMealRequest struct {
 	PlannedMealID uint `json:"planned_meal_id"`
 	Skipped       bool `json:"skipped"`
-	Offset        int  `json:"offset"`
+	dayField
 }
 
 func postPlannedSkip(c *gin.Context) {
@@ -945,11 +1031,16 @@ func postPlannedSkip(c *gin.Context) {
 		apierr.BadRequest(c, "planned_meal_id is required")
 		return
 	}
-	if err := SetPlannedMealSkipped(c.Request.Context(), req.Offset, req.PlannedMealID, req.Skipped); err != nil {
+	date, err := req.day(c.Request.Context())
+	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindDayByOffset(c.Request.Context(), req.Offset)
+	if err := SetPlannedMealSkipped(c.Request.Context(), date, req.PlannedMealID, req.Skipped); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	day, err := FindDayByDate(c.Request.Context(), date)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
