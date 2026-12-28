@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type Component, computed, ref } from "vue";
+import { type Component, computed, ref, useTemplateRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowDown, ArrowUp, Ellipsis, Layers, Pencil, Plus, Repeat, SearchX, Trash2 } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
@@ -45,6 +45,7 @@ import CadenceEditor from "./components/CadenceEditor.vue";
 import FrequencyPicker from "./components/FrequencyPicker.vue";
 import NameDialog from "./components/NameDialog.vue";
 import RoutineStep from "./components/RoutineStep.vue";
+import { useFoldWhileDragging } from "./components/useFoldWhileDragging";
 import {
     type DayToggle,
     blockSummary,
@@ -200,6 +201,8 @@ const addBlock = (type: string) => {
     if (!p) return;
     createBlock.mutate({ planId: p.ID, type: type as BlockType });
 };
+
+const { folded, hold } = useFoldWhileDragging(useTemplateRef("blockList"));
 
 const moveAnnouncement = ref("");
 const moveBlock = (from: number, to: number) => {
@@ -358,24 +361,27 @@ const frequencyBlockId = ref<number | null>(null);
             <div v-else class="flex flex-col gap-6">
                 <p class="sr-only" aria-live="polite">{{ moveAnnouncement }}</p>
                 <Sortable @reorder="moveBlock">
-                    <div class="flex flex-col">
+                    <div ref="blockList" class="flex flex-col [overflow-anchor:none]">
                         <SortableItem
                             v-for="(block, blockIndex) in blocks"
+                            v-slot="{ position }"
                             :id="block.id"
                             :key="block.id"
                             :index="blockIndex"
                             :disabled="!canPlan"
                             as-child
                             uneven
+                            variant="row"
                             handle="[data-step-handle]"
+                            @held="hold"
                         >
                             <RoutineStep
-                                :step="blockIndex + 1"
+                                :step="position + 1"
                                 :title="blockTitle(block)"
                                 :meta="blockMeta(block)"
-                                :last="blockIndex === blocks.length - 1"
+                                :last="position === blocks.length - 1"
                                 :movable="canPlan"
-                                class="data-dnd-dragging:bg-surface data-dnd-dragging:outline-8 data-dnd-dragging:outline-surface"
+                                :folded
                             >
                                 <template v-if="canPlan" #actions>
                                     <Menu :items="blockMenu(blockIndex)" align="end" @select="onBlockMenu($event, block, blockIndex)">
