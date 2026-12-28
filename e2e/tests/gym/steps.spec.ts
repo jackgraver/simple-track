@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
 
-// /gym/steps has no history list (a 14-day canvas bar chart) and the input is not prefilled. The text
-// the page exposes for a saved day is the overwrite prompt ("You already logged 8,420 steps for …"),
-// so persistence is asserted through it, plus the DB for "exactly one row".
+// /gym/steps has no history list (a 14-day canvas bar chart). What the page shows for a saved day is the
+// prefilled input and the overwrite prompt ("You already logged 8,420 steps for …"), so persistence is
+// asserted through those, plus the DB for "exactly one row".
 const SAVE = 'POST /tracking/steps';
 const TODAY_LABEL = 'Thursday January 15th, 2026';
 
@@ -18,9 +18,10 @@ test.describe('gym steps', { tag: ['@gym'] }, () => {
     const first = waitForApi(page, SAVE);
     await saveButton(page).click();
     await first;
-    await expect(stepsInput(page)).toHaveValue(''); // the form clears after a save
+    await expect(stepsInput(page)).toHaveValue('8420');
 
     await page.reload();
+    await expect(stepsInput(page)).toHaveValue('8420');
     await stepsInput(page).fill('9 000'); // spaces are stripped
     await saveButton(page).click();
     const dialog = page.getByRole('dialog');
@@ -28,8 +29,10 @@ test.describe('gym steps', { tag: ['@gym'] }, () => {
     const second = waitForApi(page, SAVE);
     await dialog.getByRole('button', { name: 'Overwrite' }).click();
     await second;
+    await expect(stepsInput(page)).toHaveValue('9000');
 
     await page.reload();
+    await expect(stepsInput(page)).toHaveValue('9000');
     await stepsInput(page).fill('1');
     await saveButton(page).click();
     await expect(dialog).toContainText(`You already logged 9,000 steps for ${TODAY_LABEL}`);

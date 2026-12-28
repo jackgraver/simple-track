@@ -17,6 +17,8 @@ const props = withDefaults(
         stepSnapping?: boolean;
         min?: number;
         max?: number;
+        /** What the first step from an empty field gives, up or down. Default `min`, or 0 without one. */
+        startingValue?: number;
         /** Max fraction digits shown. Default 2. */
         decimals?: number;
         /** Unit after the number ("kg", "reps"). */
@@ -45,6 +47,7 @@ const stepper =
         :step-snapping="stepSnapping"
         :min="min"
         :max="max"
+        :starting-value="startingValue"
         :format-options="formatOptions"
         :disabled="disabled"
         :focus-on-change="false"
