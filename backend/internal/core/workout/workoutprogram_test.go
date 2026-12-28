@@ -10,6 +10,7 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
+	"be-simpletracker/internal/userday"
 )
 
 func TestActiveWorkoutProgramResolvesItsOwnWeek(t *testing.T) {
@@ -49,7 +50,7 @@ func TestActivatingWorkoutProgramPreservesExistingDayLog(t *testing.T) {
 	if err := db.Create(&next).Error; err != nil {
 		t.Fatal(err)
 	}
-	day := int(time.Now().Weekday())
+	day := int(userday.ServerMidnight(0).Weekday())
 	plan := models.WorkoutPlan{Name: "Current", WorkoutProgramID: &current.ID, DayOfWeek: &day}
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
