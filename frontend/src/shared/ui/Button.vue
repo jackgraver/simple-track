@@ -21,7 +21,7 @@ const props = withDefaults(
 );
 
 const base =
-    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control border font-medium whitespace-nowrap transition-colors duration-100 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control border font-medium whitespace-nowrap pressable select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 const variants: Record<ButtonVariant, [rest: string, interactive: string]> = {
     primary: ["border-transparent bg-primary text-on-primary", "hover:opacity-90 active:opacity-80"],

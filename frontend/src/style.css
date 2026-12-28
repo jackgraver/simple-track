@@ -178,6 +178,16 @@
 @utility z-popover { z-index: 65; }
 @utility z-toast { z-index: 70; }
 
+/* Buttons: colour transitions plus a slight shrink while held down. Replaces `transition-colors`. */
+@utility pressable {
+    transition-property: color, background-color, border-color, outline-color, opacity, scale;
+    transition-duration: 100ms;
+    transition-timing-function: var(--ease-out);
+    @media (prefers-reduced-motion: no-preference) {
+        &:active:not(:disabled, [aria-disabled="true"]) { scale: 0.97; }
+    }
+}
+
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 /* Clears a fixed bottom bar (LogNextBar) when scrolling something into view above it. */

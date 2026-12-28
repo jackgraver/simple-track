@@ -49,6 +49,7 @@ closest existing screen to the target on mobile. No desktop screen is there yet.
 ## 4. Motion
 - Subtle and quick: 100ms for hover and press, 150ms for state changes, 250ms for enter and
   exit (toast). The nav drawer and sheets slide on their own tuned curve (`motion.ts`).
+- Two small controls bounce on purpose, `Toggle` and `IconSwap` (values in `TOKENS.md`). Nothing else does.
 - Ease-out both ways, never ease-in: a user-triggered exit has to answer at once, not wind up.
 - Animate opacity and transform only. Never animate layout on data load. The one exception is
   `Collapse`: content the user opens that pushes the layout below it eases its height open.
