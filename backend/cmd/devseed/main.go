@@ -59,6 +59,11 @@ func run(large bool) error {
 	if env.IsProduction() {
 		return errors.New("refusing to run with APP_ENV=production")
 	}
+	if large {
+		if err := requireLocalDatabase(); err != nil {
+			return err
+		}
+	}
 	db, err := database.ConnectOwner()
 	if err != nil {
 		return err

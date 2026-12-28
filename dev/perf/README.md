@@ -48,8 +48,10 @@ from the server's access log. "Most repeated" is how often one statement ran wit
 the ranking only reflects whatever you happened to call. `./bin/dev db:top-queries` does the same for the
 dev database, once the shared container has been recreated with the setting in `dev/postgres`.
 
-Absolute times come from a fast desktop with a warm cache; the VPS is slower. Compare ratios, query counts and
-sizes, and always compare runs from the same machine.
+Absolute times come from a fast desktop with a warm cache. The VPS is far slower, most of all on routes with
+many queries: in December 2026 `/workout/logs/previous` took 27 ms here and 339 ms there (p50). So compare
+query counts, sizes and ratios between runs from the same machine, and get real latencies from production's own
+request log with `j-mon routes -ssh st-vps -since -7d backend`.
 
 ## The large seed
 

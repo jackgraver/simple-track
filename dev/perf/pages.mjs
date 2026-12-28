@@ -69,7 +69,7 @@ function pageRoutes(mediaId) {
   return [
     '/home',
     '/diet', '/diet/log', '/diet/edit-planned', '/diet/saved-meals', '/diet/targets', '/diet/restaurants', '/grocery',
-    '/media', '/media/rank', `/media/${mediaId}`,
+    '/media', '/media?view=all', '/media/rank', `/media/${mediaId}`,
     '/gym', '/gym/logging', '/gym/progression', '/gym/weight',
   ];
 }
@@ -103,7 +103,7 @@ async function load(route) {
   await page.waitForTimeout(SETTLE_MS);
 
   const landed = new URL(page.url()).pathname;
-  if (landed !== route) throw new Error(`${route} redirected to ${landed}`);
+  if (landed !== new URL(route, ORIGIN).pathname) throw new Error(`${route} redirected to ${landed}`);
   const vitals = await page.evaluate(() => ({
     ...window.__perf,
     fcp: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? NaN,

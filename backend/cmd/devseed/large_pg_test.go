@@ -85,6 +85,12 @@ func TestLargeSeedRefusals(t *testing.T) {
 			t.Errorf("got %v, want a refusal", err)
 		}
 	})
+	t.Run("remote database", func(t *testing.T) {
+		t.Setenv("DATABASE_OWNER_URL", "postgresql://u:p@db.example.com:5432/x")
+		if err := run(true); err == nil || !strings.Contains(err.Error(), "only seeds a database on this machine") {
+			t.Errorf("got %v, want a refusal before connecting", err)
+		}
+	})
 	for host, allowed := range map[string]bool{"localhost": true, "127.0.0.1": true, "[::1]": true, "db.example.com": false, "10.0.0.5": false} {
 		t.Setenv("DATABASE_OWNER_URL", "postgresql://u:p@"+host+":5432/x")
 		if err := requireLocalDatabase(); (err == nil) != allowed {

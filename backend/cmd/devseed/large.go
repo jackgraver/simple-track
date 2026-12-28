@@ -39,9 +39,6 @@ const (
 // runLarge adds two years of history to the dev login, on top of the small seed (which it creates
 // if missing). Apart from audit timestamps, the rows depend only on the date it runs. Finance is left out.
 func runLarge(db *gorm.DB) error {
-	if err := requireLocalDatabase(); err != nil {
-		return err
-	}
 	owner, err := devOwner(db)
 	if err != nil {
 		return err
