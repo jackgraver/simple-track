@@ -9,7 +9,7 @@ import type { ButtonPhase } from "../useButtonPhase";
 const props = defineProps<{ phase: ButtonPhase; doneLabel?: string }>();
 defineSlots<{ default?: () => unknown; "icon-left"?: () => unknown }>();
 
-const RESIZE = { duration: 250, easing: "cubic-bezier(0, 0, 0.2, 1)" };
+const RESIZE = { duration: 150, easing: "cubic-bezier(0, 0, 0.2, 1)" };
 
 const confirming = computed(() => props.phase === "done" && !!props.doneLabel);
 const labelBox = useTemplateRef("labelBox");
@@ -32,7 +32,7 @@ watch(confirming, async () => {
 const swap = {
     // Not the spinner's endless animation, or it would linger, invisible.
     type: "transition" as const,
-    enterActiveClass: "transition-opacity delay-75 duration-150 ease-out motion-reduce:delay-0",
+    enterActiveClass: "transition-opacity delay-75 duration-100 ease-out motion-reduce:delay-0",
     enterFromClass: "opacity-0",
     leaveActiveClass: "absolute left-0 transition-opacity duration-100 ease-out",
     leaveToClass: "opacity-0",
@@ -42,9 +42,9 @@ const swap = {
 
 <template>
     <Transition
-        enter-active-class="transition-[margin,opacity] duration-250 ease-out"
+        enter-active-class="transition-[margin,opacity] duration-150 ease-out"
         enter-from-class="-ml-6 opacity-0"
-        leave-active-class="transition-[margin,opacity] duration-250 ease-out"
+        leave-active-class="transition-[margin,opacity] duration-150 ease-out"
         leave-to-class="-ml-6 opacity-0"
     >
         <span v-if="phase !== 'idle' || $slots['icon-left']" class="relative inline-flex shrink-0">

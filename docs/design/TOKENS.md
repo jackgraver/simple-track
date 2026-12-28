@@ -67,7 +67,7 @@ Overline: `text-xs font-semibold uppercase tracking-wide text-fg-muted`.
 - `duration-100` hover and press, `duration-150` state change, `duration-250` enter and exit (lint
   allows only these; a deliberate exception gets an inline disable with its reason). `ease-out` in
   and out, never `ease-in`. A global rule clamps everything under reduced motion.
-- A `Button` that loads or confirms eases its width over 250ms while the old icon and label fade out
+- A `Button` that loads or confirms eases its width over 150ms while the old icon and label fade out
   (100ms) before the new ones fade in. It is the only width that animates. Full-width buttons don't
   resize. Under reduced motion it changes size at once.
 - Toasts animate with keyframe tokens (`animate-toast-*`), because Reka waits for the exit
