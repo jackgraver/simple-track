@@ -3,7 +3,7 @@ import { expect, test, waitForApi } from '../../fixtures';
 import type { Api } from '../../fixtures/api';
 import { arrangeProgram, logSteps, logWeights, openChangeLog } from './helpers';
 
-// A week stays "closing" until midnight at the end of the day after it ends (in the user's zone), and a
+// A week stays "closing" until the day after it is over (4 a.m. in the user's zone), and a
 // closing week still offers quick actions. The fixed clock is Thursday 2026-01-15, so weeks that start
 // on Thursday make Jan 8-14 the week that ended yesterday: closing, one step before it freezes.
 const THURSDAY = 4;

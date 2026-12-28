@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
+	"be-simpletracker/internal/userday"
 )
 
 func TestAddExerciseToPlan_RemoveExerciseFromPlan_Reorder(t *testing.T) {
@@ -64,7 +64,7 @@ func TestAssignPlanToDay_andUnassign(t *testing.T) {
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
 	}
-	today := clock.ZerodTime(0)
+	today := userday.ServerMidnight(0)
 	dow := int(today.Weekday())
 	assigned, err := workout.AssignPlanToDay(ctx, plan.ID, dow)
 	if err != nil {

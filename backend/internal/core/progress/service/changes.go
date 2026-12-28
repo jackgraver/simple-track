@@ -107,7 +107,7 @@ func ListChanges(ctx context.Context, from, to clock.Day) ([]ChangeItem, error) 
 		if plans[i].EffectiveFrom == nil {
 			continue
 		}
-		day := clock.DayOf(plans[i].EffectiveFrom.In(clock.Now().Location()))
+		day := clock.DayOf(plans[i].EffectiveFrom.In(time.Local))
 		add(ChangeItem{Date: day, Kind: KindDietTarget, Text: text, Reason: plans[i].Reason, Source: SourceDiet}, ActionCalories)
 	}
 

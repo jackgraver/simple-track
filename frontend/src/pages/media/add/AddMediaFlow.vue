@@ -7,7 +7,7 @@ import { mediaQueries, useCatalogSearch, useLookupSearch, useMediaStats } from "
 import { useCreateMedia, useSaveCatalogItem, useUpdateMedia } from "~/api/media/mutations";
 import { getApiErrorMessage } from "~/api/httpError";
 import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
-import { ymdForDayOffset } from "~/utils/dateUtil";
+import { localYmd } from "~/utils/today";
 import { Button, Card, CoverImage, EmptyState, Field, IconButton, Input, List, ListRow, Reveal, SegmentedControl, Select, useIsDesktop } from "~/shared/ui";
 import { LOOKUP_TYPES, LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "../labels";
 import {
@@ -77,7 +77,7 @@ const ADD_STATUSES = ["planned", "in_progress", "completed"] as const satisfies 
 const asAddStatus = (s: MediaStatus | undefined) => ADD_STATUSES.find((a) => a === s);
 const status = ref<MediaStatus>(asAddStatus(props.status) ?? asAddStatus(draft?.status) ?? "planned");
 const progress = ref<string | number>(draft?.progress ?? "");
-const finishedAt = ref(draft?.finishedAt ?? ymdForDayOffset(0));
+const finishedAt = ref(draft?.finishedAt ?? localYmd(new Date()));
 const manual = ref(draft?.manual ?? { title: "", creator: "", year: "" as string | number });
 
 const done = ref(false);

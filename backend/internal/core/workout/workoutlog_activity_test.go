@@ -5,17 +5,17 @@ import (
 	"strings"
 	"testing"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
+	"be-simpletracker/internal/userday"
 )
 
 func TestGetWorkoutActivity_year_includesDayWithSet(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := clock.ZerodTime(0)
+	today := userday.ServerMidnight(0)
 	ex := models.Exercise{Name: "Bench"}
 	if err := db.Create(&ex).Error; err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestGetWorkoutActivity_rolling_excludesOldDayOutsideWindow(t *testing.T) {
 	if err := db.Create(&ex).Error; err != nil {
 		t.Fatal(err)
 	}
-	old := clock.ZerodTime(400)
+	old := userday.ServerMidnight(400)
 	wlOld := models.WorkoutLog{Date: old}
 	if err := db.Create(&wlOld).Error; err != nil {
 		t.Fatal(err)
@@ -99,9 +99,9 @@ func TestGetWorkoutActivity_dayPlansNameWhatEachLogRan(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	shared := models.WorkoutLog{Date: clock.ZerodTime(3)}
-	legacy := models.WorkoutLog{Date: clock.ZerodTime(2), WorkoutPlanID: &push.ID}
-	rest := models.WorkoutLog{Date: clock.ZerodTime(1)}
+	shared := models.WorkoutLog{Date: userday.ServerMidnight(3)}
+	legacy := models.WorkoutLog{Date: userday.ServerMidnight(2), WorkoutPlanID: &push.ID}
+	rest := models.WorkoutLog{Date: userday.ServerMidnight(1)}
 	for _, l := range []*models.WorkoutLog{&shared, &legacy, &rest} {
 		if err := db.Create(l).Error; err != nil {
 			t.Fatal(err)
@@ -115,7 +115,7 @@ func TestGetWorkoutActivity_dayPlansNameWhatEachLogRan(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := func(offset int) string {
-		names, ok := res.DayPlans[clock.ZerodTime(offset).Format("2006-01-02")]
+		names, ok := res.DayPlans[userday.ServerMidnight(offset).Format("2006-01-02")]
 		if !ok {
 			return "-"
 		}

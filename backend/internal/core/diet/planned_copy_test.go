@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/testutil"
 	"be-simpletracker/internal/search"
+	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 )
@@ -31,7 +31,7 @@ func newCopyFixture(t *testing.T) copyFixture {
 // day seeds the day at offset with unlogged planned meals named in order.
 func (f copyFixture) day(t *testing.T, offset int, names ...string) diet.DietDay {
 	t.Helper()
-	d := testutil.SeedDay(t, f.db, clock.ZerodTime(offset), f.plan.ID)
+	d := testutil.SeedDay(t, f.db, userday.ServerMidnight(offset), f.plan.ID)
 	for i, n := range names {
 		m := testutil.SeedMeal(t, f.db, n, f.food.ID, 1)
 		testutil.SeedPlannedMeal(t, f.db, d.ID, m.ID, i, false)
@@ -55,7 +55,7 @@ func (f copyFixture) names(t *testing.T, dayID uint) string {
 func (f copyFixture) dayAt(t *testing.T, offset int) diet.DietDay {
 	t.Helper()
 	var d diet.DietDay
-	start := clock.ZerodTime(offset)
+	start := userday.ServerMidnight(offset)
 	if err := f.db.Where("date >= ? AND date < ?", start, start.AddDate(0, 0, 1)).First(&d).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestCopyPlannedPairs_copiesLoggedMealsUnlogged(t *testing.T) {
 	src := f.day(t, 7, "B")
 	f.logged(t, src, "A", -1)
 	f.logged(t, src, "C", 1)
-	eatenOnly := testutil.SeedDay(t, f.db, clock.ZerodTime(6), f.plan.ID)
+	eatenOnly := testutil.SeedDay(t, f.db, userday.ServerMidnight(6), f.plan.ID)
 	f.logged(t, eatenOnly, "D", 0)
 
 	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{{From: 7, To: 0}, {From: 6, To: -1}}, diet.CopySkip)
@@ -148,7 +148,7 @@ func TestCopyPlannedPairs_targetLoggedMealsStay(t *testing.T) {
 	f := newCopyFixture(t)
 	ctx := testutil.Ctx(f.db)
 	f.day(t, 7, "A")
-	onlyEaten := testutil.SeedDay(t, f.db, clock.ZerodTime(0), f.plan.ID)
+	onlyEaten := testutil.SeedDay(t, f.db, userday.ServerMidnight(0), f.plan.ID)
 	f.logged(t, onlyEaten, "Eaten", 0)
 	mixed := f.day(t, -1, "Old")
 	f.logged(t, mixed, "Lunch", 1)
@@ -272,11 +272,11 @@ func TestSavedMealsSearch_usage(t *testing.T) {
 	old := testutil.SeedSavedMeal(t, f.db, "Old", f.food.ID)
 	never := testutil.SeedSavedMeal(t, f.db, "Never", f.food.ID)
 	for _, off := range []int{0, 1, -3} {
-		d := testutil.SeedDay(t, f.db, clock.ZerodTime(off), f.plan.ID)
+		d := testutil.SeedDay(t, f.db, userday.ServerMidnight(off), f.plan.ID)
 		m := testutil.SeedMeal(t, f.db, "x", f.food.ID, 1)
 		testutil.SeedPlannedFromSaved(t, f.db, d.ID, m.ID, often.ID)
 	}
-	oldDay := testutil.SeedDay(t, f.db, clock.ZerodTime(200), f.plan.ID)
+	oldDay := testutil.SeedDay(t, f.db, userday.ServerMidnight(200), f.plan.ID)
 	m := testutil.SeedMeal(t, f.db, "y", f.food.ID, 1)
 	testutil.SeedPlannedFromSaved(t, f.db, oldDay.ID, m.ID, old.ID)
 

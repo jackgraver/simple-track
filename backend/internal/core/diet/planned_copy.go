@@ -5,6 +5,7 @@ import (
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -62,13 +63,17 @@ func CopyPlannedPairs(ctx context.Context, pairs []CopyPair, mode CopyMode) (Cop
 		targets[p.To] = true
 	}
 
-	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
+	today, err := userday.Today(ctx)
+	if err != nil {
+		return res, err
+	}
+	err = database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		sources := map[int][]PlannedMeal{}
 		for _, p := range pairs {
 			if _, ok := sources[p.From]; ok {
 				continue
 			}
-			planned, err := plannedForOffset(ctx, tx, p.From)
+			planned, err := plannedOn(ctx, tx, today.AddDays(-p.From))
 			if err != nil {
 				return err
 			}
@@ -79,7 +84,7 @@ func CopyPlannedPairs(ctx context.Context, pairs []CopyPair, mode CopyMode) (Cop
 			if len(src) == 0 {
 				continue
 			}
-			day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, clock.ZerodTime(p.To))
+			day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, today.AddDays(-p.To).Midnight())
 			if err != nil {
 				return err
 			}
@@ -124,8 +129,8 @@ func CopyPlannedPairs(ctx context.Context, pairs []CopyPair, mode CopyMode) (Cop
 	return res, err
 }
 
-func plannedForOffset(ctx context.Context, tx *gorm.DB, offset int) ([]PlannedMeal, error) {
-	day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, clock.ZerodTime(offset))
+func plannedOn(ctx context.Context, tx *gorm.DB, on clock.Day) ([]PlannedMeal, error) {
+	day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, on.Midnight())
 	if err != nil {
 		return nil, err
 	}

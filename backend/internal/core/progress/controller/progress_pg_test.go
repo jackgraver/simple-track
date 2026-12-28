@@ -25,7 +25,7 @@ func TestSettings_defaultsThenSavedPerUser(t *testing.T) {
 	h, api := progressAPI(t)
 	var out struct{ Settings models.Settings }
 	api.Do(h.Alice, http.MethodGet, "/progress/settings", nil).Status(t, http.StatusOK).JSON(t, &out)
-	if out.Settings.WeekStartsOn != 1 || out.Settings.Timezone != "UTC" || out.Settings.Saved {
+	if out.Settings.WeekStartsOn != 1 || out.Settings.Timezone != time.Local.String() || out.Settings.Saved {
 		t.Fatalf("defaults: %+v", out.Settings)
 	}
 	api.Do(h.Alice, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 5, "timezone": "America/Toronto"}).

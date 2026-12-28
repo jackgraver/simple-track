@@ -62,7 +62,7 @@ import { apiOffset } from "./queries";
 /**
  * The day a mutation targets, resolved when the caller builds the variables (not at settle, and not
  * every time the helper re-reads them), so the key and the request describe the same day even if the
- * user swipes away or crosses midnight.
+ * user swipes away or the day changes.
  */
 export const dayRef = (offset: number) => ({ offset, date: ymdForDayOffset(offset) });
 

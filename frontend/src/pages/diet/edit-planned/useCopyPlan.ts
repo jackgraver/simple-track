@@ -4,6 +4,7 @@ import { useMonthPlannedSummaries } from "~/api/diet/queries";
 import type { CopyMode, CopyPair, MonthPlannedSummary } from "~/api/diet/types";
 import { toast } from "~/composables/toast/useToast";
 import { dateAtDietDayOffset } from "~/utils/dateUtil";
+import { todayDate } from "~/utils/today";
 import { useDelayedFlag } from "~/shared/ui";
 
 /**
@@ -11,8 +12,10 @@ import { useDelayedFlag } from "~/shared/ui";
  * ones (a copy takes them); `planned` doesn't (keep/replace ignore them). Fetches only while `enabled`.
  */
 export function usePlannedDays(offsets: MaybeRefOrGetter<number[]>, enabled: MaybeRefOrGetter<boolean> = true) {
-    const now = new Date();
-    const monthOf = (d: Date) => (d.getFullYear() - now.getFullYear()) * 12 + d.getMonth() - now.getMonth();
+    const monthOf = (d: Date) => {
+        const today = todayDate();
+        return (d.getFullYear() - today.getFullYear()) * 12 + d.getMonth() - today.getMonth();
+    };
     const months = computed(() => [...new Set(toValue(offsets).map((o) => monthOf(dateAtDietDayOffset(o))))]);
     const summaries = useMonthPlannedSummaries(months, enabled);
     const loading = computed(() => toValue(enabled) && summaries.value.some((q) => q.isPending));

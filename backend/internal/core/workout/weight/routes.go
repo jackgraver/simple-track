@@ -40,9 +40,9 @@ func postWeight(c *gin.Context) {
 	if !bind.JSON(c, &body) {
 		return
 	}
-	date, err := days.Parse(body.Date)
+	date, err := days.Parse(c.Request.Context(), body.Date)
 	if err != nil {
-		apierr.BadRequest(c, "invalid date")
+		apierr.Respond(c, err)
 		return
 	}
 	row, err := UpsertBodyWeight(c.Request.Context(), date, body.WeightLbs)

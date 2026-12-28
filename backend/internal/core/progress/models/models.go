@@ -6,6 +6,7 @@ import (
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 )
@@ -22,19 +23,13 @@ type Settings struct {
 
 func (Settings) TableName() string { return "progress_settings" }
 
-// Location is the user's timezone, UTC when it doesn't load.
-func (s Settings) Location() *time.Location {
-	loc, err := time.LoadLocation(s.Timezone)
-	if err != nil {
-		return time.UTC
-	}
-	return loc
-}
+func (s Settings) Location() *time.Location { return userday.LoadZone(s.Timezone) }
 
-// Today is the current day in the user's timezone.
-func (s Settings) Today() clock.Day {
-	return clock.DayOf(clock.Now().In(s.Location()))
-}
+// DayAt is the user's day (clock.DayAt) at the instant t.
+func (s Settings) DayAt(t time.Time) clock.Day { return clock.DayAt(t, s.Location()) }
+
+// Today is the user's current day, the same one userday.Today gives.
+func (s Settings) Today() clock.Day { return s.DayAt(clock.Now()) }
 
 // WeekStart is the first day of the gym week that contains d.
 func (s Settings) WeekStart(d clock.Day) clock.Day {

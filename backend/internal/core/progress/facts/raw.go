@@ -19,11 +19,6 @@ type RawSource struct{}
 
 func NewRawSource() RawSource { return RawSource{} }
 
-func localMidnight(d clock.Day) time.Time {
-	t := d.Time()
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
-}
-
 func dayOf(t time.Time) clock.Day { return clock.DayOf(t.In(time.Local)) }
 
 func owned(ctx context.Context, table string) *gorm.DB {
@@ -35,7 +30,7 @@ func (RawSource) Load(ctx context.Context, from, to clock.Day, exerciseIDs []uin
 	if to.Before(from) {
 		return out, nil
 	}
-	l := loader{ctx: ctx, from: localMidnight(from), end: localMidnight(to.AddDays(1)), days: map[clock.Day]*engine.DailyFacts{}}
+	l := loader{ctx: ctx, from: from.Midnight(), end: to.AddDays(1).Midnight(), days: map[clock.Day]*engine.DailyFacts{}}
 	for d := from; !d.After(to); d = d.AddDays(1) {
 		l.days[d] = &engine.DailyFacts{Date: d}
 		out.Days = append(out.Days, engine.DailyFacts{})
@@ -142,7 +137,7 @@ func (l loader) diet() error {
 		return err
 	}
 	for d, f := range l.days {
-		if p := planFor(plans, localMidnight(d)); p != nil {
+		if p := planFor(plans, d.Midnight()); p != nil {
 			f.KcalTarget, f.ProteinTarget = ptr(p.Calories), ptr(p.Protein)
 		}
 	}

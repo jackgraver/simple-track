@@ -32,6 +32,7 @@ import (
 	"be-simpletracker/internal/env"
 	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/sharing"
+	"be-simpletracker/internal/userday"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -78,12 +79,7 @@ func run() error {
 	return nil
 }
 
-// Local midnight, the same day boundary the API uses (clock.ZerodTime). UTC midnight lands on the
-// previous local day west of UTC, so seeded logs would show up a day early.
-func today() time.Time {
-	n := time.Now()
-	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.Local)
-}
+func today() time.Time { return userday.ServerMidnight(0) }
 
 // devOwner is the ID of the dev login (DEV_AUTH_USER, default "dev"), which owns every seeded
 // owned row. devseed runs on the owner role with no request identity, so it sets user_id itself

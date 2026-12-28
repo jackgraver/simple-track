@@ -337,17 +337,3 @@ export function phaseSpan(p: Pick<Phase, 'started_on' | 'ended_on'>): string {
 export function daysBetween(from: Day, to: Day): number {
     return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
-
-/** Today's date in `timezone` as YYYY-MM-DD. */
-export function todayIn(timezone: string, now: Date = new Date()): Day {
-    try {
-        return new Intl.DateTimeFormat('en-CA', {
-            timeZone: timezone,
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-        }).format(now);
-    } catch {
-        return now.toISOString().slice(0, 10);
-    }
-}

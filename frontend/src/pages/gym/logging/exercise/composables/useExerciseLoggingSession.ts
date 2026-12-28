@@ -129,9 +129,8 @@ export function useExerciseLoggingSession(options: {
     const intents = useSetIntents();
 
     /**
-     * The day this page reads and writes: the route offset on the gym day, which rolls over at 4 a.m.
-     * (dates.ts). Each action copies it into its mutation variables, and the server reads it as its
-     * own local calendar day.
+     * The day this page reads and writes: the route offset from today (utils/today.ts).
+     * Each action copies it into its mutation variables.
      */
     const date = computed(() => offsetToDate(offset.value));
 

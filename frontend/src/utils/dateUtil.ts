@@ -1,3 +1,5 @@
+import { localYmd, todayDate } from "./today";
+
 // Reused formatters: building one per call (what toLocale*String does) is slow, and the activity
 // heatmap formats ~700 labels per render.
 const MONTH_SHORT = new Intl.DateTimeFormat("en-US", { month: "short" });
@@ -78,14 +80,9 @@ export function parseYmdDateQuery(raw: unknown): string | null {
     return raw;
 }
 
-/** Local calendar date `YYYY-MM-DD` for today minus `offsetDays` (0 = today). */
+/** `YYYY-MM-DD` for today minus `offsetDays` (0 = today). */
 export function ymdForDayOffset(offsetDays: number): string {
-    const d = new Date();
-    d.setDate(d.getDate() - offsetDays);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+    return localYmd(dateAtDietDayOffset(offsetDays));
 }
 
 /** Local `YYYY-MM-DD` for the same day `months` months before `from`, clamped to the end of a shorter month (Mar 31 - 1 → Feb 28). */
@@ -106,18 +103,10 @@ export function ymdMonthsAgo(months: number, from: Date = new Date()): string {
     return `${y}-${m}-${day}`;
 }
 
-/** Matches backend `utils.ZerodTime(offset)`: local calendar day is today minus `offset` days (past → larger offset). */
+/** Noon on today minus `offsetDays` (past → larger offset). */
 export function dateAtDietDayOffset(offsetDays: number): Date {
-    const now = new Date();
-    return new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate() - offsetDays,
-        12,
-        0,
-        0,
-        0,
-    );
+    const today = todayDate();
+    return new Date(today.getFullYear(), today.getMonth(), today.getDate() - offsetDays, 12);
 }
 
 /** Day offset of a `YYYY-MM-DD` date (as from `<input type="date">`); null if it doesn't parse. */
@@ -133,12 +122,7 @@ export function dietDayOffsetFromLocalDate(
     monthIndex: number,
     day: number,
 ): number {
-    const now = new Date();
-    const todayMid = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-    );
+    const todayMid = todayDate();
     const pickedMid = new Date(year, monthIndex, day);
     return Math.round(
         (todayMid.getTime() - pickedMid.getTime()) / (24 * 60 * 60 * 1000),

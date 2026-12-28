@@ -4,10 +4,10 @@ import (
 	"net/http"
 	"testing"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/steps"
 	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database/twousers"
+	"be-simpletracker/internal/userday"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,7 +20,7 @@ func TestMissed_isPerUser(t *testing.T) {
 		weight.Register(g.Group("/weight"))
 		steps.Register(g.Group("/steps"))
 	})
-	yesterday := clock.ZerodTime(1).Format("2006-01-02")
+	yesterday := userday.ServerMidnight(1).Format("2006-01-02")
 	api.Do(h.Alice, http.MethodPost, "/weight", map[string]any{"date": yesterday, "weight_lbs": 180}).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodPost, "/steps", map[string]any{"date": yesterday, "steps": 5000}).Status(t, http.StatusOK)
 

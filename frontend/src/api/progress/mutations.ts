@@ -18,6 +18,7 @@ import { progressKeys } from './keys';
 import type { LiftGoal, LiftGoalInput, ProgressActionInput, PhaseInput, WeekNoteInput } from './types';
 import { dietKeys } from '~/api/diet/keys';
 import { useOptimisticMutation } from '~/api/optimistic';
+import { setDayZone } from '~/utils/today';
 
 /** Phases, goals, targets and settings all change what a week's summary shows. */
 function useInvalidate() {
@@ -32,7 +33,10 @@ export function useSaveProgressSettings() {
     return useMutation({
         mutationFn: saveSettings,
         // Week boundaries and "today" move with the settings, so every week summary and note is stale.
-        onSuccess: () => invalidate(progressKeys.settings, progressKeys.weekNotes, progressKeys.phases),
+        onSuccess: (saved) => {
+            setDayZone(saved.timezone);
+            invalidate(progressKeys.settings, progressKeys.weekNotes, progressKeys.phases);
+        },
     });
 }
 
