@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var largeTables = map[string]int64{ // minimum rows
+var minRowsByTable = map[string]int64{
 	"workout_logs":      550,
 	"logged_exercises":  2800,
 	"logged_sets":       7000,
@@ -74,7 +74,7 @@ func TestLargeSeedVolumeAndDeterminism(t *testing.T) {
 		}
 		return out
 	}
-	for table, atLeast := range largeTables {
+	for table, atLeast := range minRowsByTable {
 		first, second := digest(a, table), digest(b, table)
 		if first.N < atLeast {
 			t.Errorf("%s has %d rows, want at least %d", table, first.N, atLeast)

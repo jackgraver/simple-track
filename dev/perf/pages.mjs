@@ -1,4 +1,4 @@
-// Cold page loads through Caddy, throttled like the 2026-11-23 gym baseline: 390x844, slow 4G,
+// Cold page loads through Caddy, throttled: 390x844, slow 4G,
 // 4x CPU, empty cache, signed in. See README.md.
 import { createRequire } from 'node:module';
 import { args, markdownTable, ORIGIN, printConditions, saveJSON, spread } from './lib.mjs';
