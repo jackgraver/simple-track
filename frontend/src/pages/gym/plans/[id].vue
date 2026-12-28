@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type Component, computed, ref } from "vue";
+import { type Component, computed, ref, useTemplateRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowDown, ArrowUp, Ellipsis, Layers, Pencil, Plus, Repeat, SearchX, Trash2 } from "lucide-vue-next";
 import { getApiErrorMessage } from "~/api/httpError";
@@ -32,6 +32,8 @@ import {
     PageHeader,
     Skeleton,
     SkeletonList,
+    Sortable,
+    SortableItem,
     useDelayedFlag,
 } from "~/shared/ui";
 import type { MenuItem, MenuItemGroup } from "~/shared/ui";
@@ -43,6 +45,7 @@ import CadenceEditor from "./components/CadenceEditor.vue";
 import FrequencyPicker from "./components/FrequencyPicker.vue";
 import NameDialog from "./components/NameDialog.vue";
 import RoutineStep from "./components/RoutineStep.vue";
+import { useFoldWhileDragging } from "./components/useFoldWhileDragging";
 import {
     type DayToggle,
     blockSummary,
@@ -199,11 +202,16 @@ const addBlock = (type: string) => {
     createBlock.mutate({ planId: p.ID, type: type as BlockType });
 };
 
+const { folded, hold } = useFoldWhileDragging(useTemplateRef("blockList"));
+
+const moveAnnouncement = ref("");
 const moveBlock = (from: number, to: number) => {
     const p = plan.value;
     if (!p) return;
     const next = moveItem(blocks.value, from, to);
-    if (next === blocks.value) return;
+    const moved = blocks.value[from];
+    if (next === blocks.value || !moved) return;
+    moveAnnouncement.value = `${blockTitle(moved)} moved to number ${to + 1}`;
     reorderBlocks.mutate({ planId: p.ID, blockIds: next.map((b) => b.id) });
 };
 
@@ -359,40 +367,56 @@ const frequencyBlockId = ref<number | null>(null);
             </Card>
 
             <div v-else class="flex flex-col gap-6">
-                <div class="flex flex-col">
-                    <RoutineStep
-                        v-for="(block, blockIndex) in blocks"
-                        :key="block.id"
-                        :step="blockIndex + 1"
-                        :title="blockTitle(block)"
-                        :meta="blockMeta(block)"
-                        :last="blockIndex === blocks.length - 1"
-                    >
-                        <template v-if="canPlan" #actions>
-                            <Menu :items="blockMenu(blockIndex)" align="end" @select="onBlockMenu($event, block, blockIndex)">
-                                <IconButton :label="`${blockTitle(block)} block actions`" size="sm"><Ellipsis /></IconButton>
-                            </Menu>
-                        </template>
+                <p class="sr-only" aria-live="polite">{{ moveAnnouncement }}</p>
+                <Sortable @reorder="moveBlock">
+                    <div ref="blockList" class="flex flex-col [overflow-anchor:none]" :class="{ '-mx-2': folded }">
+                        <SortableItem
+                            v-for="(block, blockIndex) in blocks"
+                            v-slot="{ position }"
+                            :id="block.id"
+                            :key="block.id"
+                            :index="blockIndex"
+                            :disabled="!canPlan"
+                            as-child
+                            variant="row"
+                            handle="[data-step-handle]"
+                            @held="hold"
+                        >
+                            <RoutineStep
+                                :step="position + 1"
+                                :title="blockTitle(block)"
+                                :meta="blockMeta(block)"
+                                :last="position === blocks.length - 1"
+                                :movable="canPlan"
+                                :folded
+                            >
+                                <template v-if="canPlan" #actions>
+                                    <Menu :items="blockMenu(blockIndex)" align="end" @select="onBlockMenu($event, block, blockIndex)">
+                                        <IconButton :label="`${blockTitle(block)} block actions`" size="sm"><Ellipsis /></IconButton>
+                                    </Menu>
+                                </template>
 
-                        <Card v-if="frequencyBlockId === block.id">
-                            <div class="flex flex-col gap-4">
-                                <FrequencyPicker :name="blockTitle(block)" :frequency="block.frequency" :now @save="saveBlock(block, { frequency: $event })" />
-                                <div class="flex justify-end">
-                                    <Button @click="frequencyBlockId = null">Done</Button>
-                                </div>
-                            </div>
-                        </Card>
+                                <Card v-if="frequencyBlockId === block.id">
+                                    <div class="flex flex-col gap-4">
+                                        <FrequencyPicker :name="blockTitle(block)" :frequency="block.frequency" :now @save="saveBlock(block, { frequency: $event })" />
+                                        <div class="flex justify-end">
+                                            <Button @click="frequencyBlockId = null">Done</Button>
+                                        </div>
+                                    </div>
+                                </Card>
 
-                        <component
-                            :is="PLAN_EDITORS[block.type]"
-                            :plan
-                            :block
-                            :now
-                            :readonly="!canPlan"
-                            @save="saveBlock(block, $event)"
-                        />
-                    </RoutineStep>
-                </div>
+                                <component
+                                    :is="PLAN_EDITORS[block.type]"
+                                    :plan
+                                    :block
+                                    :now
+                                    :readonly="!canPlan"
+                                    @save="saveBlock(block, $event)"
+                                />
+                            </RoutineStep>
+                        </SortableItem>
+                    </div>
+                </Sortable>
 
                 <div v-if="canPlan" class="grid grid-cols-[1.5rem_1fr] gap-x-2 lg:gap-x-3">
                     <div class="col-start-2 flex justify-center">

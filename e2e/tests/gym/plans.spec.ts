@@ -609,4 +609,74 @@ test.describe('gym plans: blocks', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('region', { name: /^(Lifts|Cardio)/ })).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Cardio/]);
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
   });
+
+  test('drag a block by its heading: it moves as a whole, is announced and persists', async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1280, height: 1200 }); // clear of the edge, where auto-scroll moves the target
+    await openRoutine(page, LEGS, 'Legs');
+    await addBlock(page, 'Mobility');
+    await addBlock(page, 'Cardio');
+    const block = page.getByRole('region', { name: /^(Lifts|Mobility|Cardio)/ });
+    const heading = (name: string) => page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) });
+    await expect(block).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Mobility/, /^\s*3\s*Cardio/]);
+
+    const up = waitForApi(page, 'PUT /workout/plans/:id/blocks/reorder');
+    await dragReorder(page, heading('Cardio'), heading('Lifts'), isMobile, { foldsOnPickup: true });
+    await up;
+    await expect(block).toHaveText([/^\s*1\s*Cardio/, /^\s*2\s*Lifts/, /^\s*3\s*Mobility/]);
+    await expect(page.getByText('Cardio moved to number 1')).toBeAttached();
+    await expect(page.getByText('Back Squat')).toBeVisible(); // the next drag measures the opened blocks
+
+    const down = waitForApi(page, 'PUT /workout/plans/:id/blocks/reorder');
+    await dragReorder(page, heading('Lifts'), heading('Mobility'), isMobile, { foldsOnPickup: true });
+    await down;
+    const order = [/^\s*1\s*Cardio/, /^\s*2\s*Mobility/, /^\s*3\s*Lifts/];
+    await expect(block).toHaveText(order);
+    await page.reload();
+    await expect(block).toHaveText(order);
+    await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
+  });
+
+  test('holding a block folds every block and keeps its heading under the pointer; Escape puts it back', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'mouse and Escape');
+    await openRoutine(page, LEGS, 'Legs');
+    await addBlock(page, 'Cardio');
+    const heading = page.getByRole('heading', { level: 2, name: /^Cardio/ });
+    const exercise = page.getByText('Back Squat');
+    const before = (await heading.boundingBox())!;
+    const pointer = { x: before.x + 20, y: before.y + before.height / 2 };
+    await page.mouse.move(pointer.x, pointer.y);
+    await page.mouse.down();
+    await page.mouse.move(pointer.x, pointer.y + 8, { steps: 2 });
+    await expect(exercise).toBeHidden();
+    const held = (await page.locator('[data-dnd-dragging]').boundingBox())!;
+    expect(held.y).toBeLessThan(pointer.y + 8);
+    expect(held.y + held.height).toBeGreaterThan(pointer.y + 8);
+
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(exercise).toBeVisible();
+    await expect(page.getByRole('region', { name: /^(Lifts|Cardio)/ })).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Cardio/]);
+  });
+
+  test('drag an exercise inside a block: only the exercise moves, even past the next block', async ({ page, isMobile }) => {
+    await openRoutine(page, LEGS, 'Legs');
+    await addBlock(page, 'Mobility');
+    const blockReorders: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/blocks/reorder')) blockReorders.push(r.url());
+    });
+    const row = lifts(page).getByRole('listitem').filter({ hasText: 'Back Squat' });
+    const reordered = waitForApi(page, 'PUT /workout/plans/:id/blocks/:blockId/exercises/reorder');
+    await dragReorder(page, row, lifts(page).getByRole('listitem').filter({ hasText: 'Leg Press' }), isMobile);
+    await reordered;
+    await expectLifts(page, ['Romanian Deadlift', 'Leg Press', 'Back Squat', 'Leg Curl']);
+
+    const again = waitForApi(page, 'PUT /workout/plans/:id/blocks/:blockId/exercises/reorder');
+    const first = lifts(page).getByRole('listitem').filter({ hasText: 'Romanian Deadlift' });
+    await dragReorder(page, first, page.getByRole('heading', { level: 2, name: /^Mobility/ }), isMobile);
+    await again;
+    await expectLifts(page, ['Leg Press', 'Back Squat', 'Leg Curl', 'Romanian Deadlift']);
+    await expect(page.getByRole('region', { name: /^(Lifts|Mobility)/ })).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Mobility/]);
+    expect(blockReorders).toEqual([]);
+  });
 });
