@@ -405,7 +405,8 @@ func pluck[T, R any](items []T, id func(T) R) []R {
 }
 
 // requireFoods fails with ErrUnknownFood unless every ID is a catalog food the caller can see
-// (an FK check would accept anything, since FK checks bypass row-level security).
+// (an FK check would accept anything, since FK checks bypass row-level security). A quick-entry food
+// belongs to its one quick log (QuickLogMeal), so nothing else may use it, not even its creator's meals.
 func requireFoods(tx *gorm.DB, ids []uint) error {
 	uniq := map[uint]struct{}{}
 	for _, id := range ids {
@@ -419,10 +420,10 @@ func requireFoods(tx *gorm.DB, ids []uint) error {
 		list = append(list, id)
 	}
 	// Unscoped: a food the admin deleted stays usable on meals and saved meals that already had it
-	// (copying a planned day, editing a saved meal); the picker no longer offers it. Row-level
-	// security still hides other users' quick-entry foods.
+	// (copying a planned day, editing a saved meal); the picker no longer offers it.
 	var n int64
-	if err := tx.Unscoped().Model(&Food{}).Where("id IN ?", list).Count(&n).Error; err != nil {
+	if err := tx.Unscoped().Model(&Food{}).
+		Where("id IN ? AND COALESCE(quick_entry, false) = false", list).Count(&n).Error; err != nil {
 		return err
 	}
 	if int(n) != len(uniq) {
@@ -1028,36 +1029,23 @@ func CompositeFoodByID(ctx context.Context, id uint) (*CompositeFood, error) {
 	return &cf, nil
 }
 
-func UpdatePlanMacros(ctx context.Context, id uint, calories, protein, fiber, carbs, fat float32) (*Plan, error) {
+// UpdatePlanMacros makes macros the targets from the user's today onwards, as a version named after
+// plan id. A reason a quick action stored on today's version stays.
+func UpdatePlanMacros(ctx context.Context, id uint, macros PlanMacros) (*Plan, error) {
 	today, err := userday.Today(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var plan Plan
-
-	if err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		var basePlan Plan
-		if err := ownedTx(ctx, tx).First(&basePlan, id).Error; err != nil {
+	err = database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		var base Plan
+		if err := ownedTx(ctx, tx).First(&base, id).Error; err != nil {
 			return err
 		}
-
-		plan = Plan{
-			Name:          basePlan.Name,
-			Calories:      calories,
-			Protein:       protein,
-			Fiber:         fiber,
-			Carbs:         carbs,
-			Fat:           fat,
-			EffectiveFrom: &today,
-		}
-		if err := tx.Omit(clause.Associations).Create(&plan).Error; err != nil {
-			return err
-		}
-
-		return ownedTx(ctx, tx).Model(&DietDay{}).
-			Where("date >= ?", today).
-			Update("plan_id", plan.ID).Error
-	}); err != nil {
+		plan, err = savePlanVersionTx(ctx, tx, today, base.Name, macros, nil)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	return &plan, nil
@@ -1075,9 +1063,7 @@ func PlanInForce(ctx context.Context, date clock.Day) (*Plan, error) {
 	return &plan, nil
 }
 
-// SavePlanVersion makes macros the targets from date onwards: days from then on point at the new
-// version, up to the next version if one is dated later, and earlier days keep theirs. A version
-// already effective that day is updated instead of adding another.
+// SavePlanVersion makes macros the targets from date onwards, with the reason for the change.
 func SavePlanVersion(ctx context.Context, date clock.Day, macros PlanMacros, reason string) (*Plan, error) {
 	var plan Plan
 	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
@@ -1085,36 +1071,46 @@ func SavePlanVersion(ctx context.Context, date clock.Day, macros PlanMacros, rea
 		if err != nil {
 			return err
 		}
-		found := ownedTx(ctx, tx).Where("effective_from = ?", date).
-			Order("id DESC").Limit(1).Find(&plan)
-		if found.Error != nil {
-			return found.Error
-		}
-		plan.Calories, plan.Protein, plan.Fiber, plan.Carbs, plan.Fat = macros.Calories, macros.Protein, macros.Fiber, macros.Carbs, macros.Fat
-		plan.Reason = reason
-		if found.RowsAffected == 0 {
-			plan.Name, plan.EffectiveFrom = base.Name, &date
-			if err := tx.Omit(clause.Associations).Create(&plan).Error; err != nil {
-				return err
-			}
-		} else if err := tx.Omit(clause.Associations).Save(&plan).Error; err != nil {
-			return err
-		}
-		days := ownedTx(ctx, tx).Model(&DietDay{}).Where("date >= ?", date)
-		var next []clock.Day
-		if err := ownedTx(ctx, tx).Model(&Plan{}).Where("effective_from > ?", date).
-			Order("effective_from").Limit(1).Pluck("effective_from", &next).Error; err != nil {
-			return err
-		}
-		if len(next) > 0 {
-			days = days.Where("date < ?", next[0])
-		}
-		return days.Update("plan_id", plan.ID).Error
+		plan, err = savePlanVersionTx(ctx, tx, date, base.Name, macros, &reason)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &plan, nil
+}
+
+// savePlanVersionTx updates the version that took effect on date, or adds one. Days from date on
+// point at it, up to the next version if one is dated later; earlier days keep theirs. A nil reason
+// leaves the stored one alone.
+func savePlanVersionTx(ctx context.Context, tx *gorm.DB, date clock.Day, name string, macros PlanMacros, reason *string) (Plan, error) {
+	// Two saves at once would otherwise both find no version for date and each add one.
+	if err := database.XactLock(ctx, tx, "plans.effective_from", date.String()); err != nil {
+		return Plan{}, err
+	}
+	var plan Plan
+	if err := ownedTx(ctx, tx).Where("effective_from = ?", date).
+		Order("id DESC").Limit(1).Find(&plan).Error; err != nil {
+		return Plan{}, err
+	}
+	plan.Name, plan.EffectiveFrom = name, &date
+	plan.Calories, plan.Protein, plan.Fiber, plan.Carbs, plan.Fat = macros.Calories, macros.Protein, macros.Fiber, macros.Carbs, macros.Fat
+	if reason != nil {
+		plan.Reason = *reason
+	}
+	if err := tx.Omit(clause.Associations).Save(&plan).Error; err != nil {
+		return Plan{}, err
+	}
+	days := ownedTx(ctx, tx).Model(&DietDay{}).Where("date >= ?", date)
+	var next []clock.Day
+	if err := ownedTx(ctx, tx).Model(&Plan{}).Where("effective_from > ?", date).
+		Order("effective_from").Limit(1).Pluck("effective_from", &next).Error; err != nil {
+		return Plan{}, err
+	}
+	if len(next) > 0 {
+		days = days.Where("date < ?", next[0])
+	}
+	return plan, days.Update("plan_id", plan.ID).Error
 }
 
 // PlanVersions is every plan version with an effective date, oldest first.
@@ -1249,12 +1245,11 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 		meal := Meal{
 			Name:     params.DisplayName,
 			ClientID: nilIfEmpty(params.ClientID),
-			Items: []MealItem{{
-				FoodID: food.ID,
-				Amount: 1,
-			}},
 		}
 		if err := createMealTx(ctx, tx, &meal); err != nil {
+			return err
+		}
+		if err := tx.Omit(clause.Associations).Create(&MealItem{MealID: meal.ID, FoodID: food.ID, Amount: 1}).Error; err != nil {
 			return err
 		}
 		if params.ReplaceMealID != 0 {

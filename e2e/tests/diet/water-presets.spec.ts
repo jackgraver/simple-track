@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 
 // /diet/water-presets ("Water sizes & goal"). Drink sizes and the daily goal are stored in oz; the
 // display unit only changes how they are shown.
@@ -49,7 +49,7 @@ test.describe('diet water sizes: add, edit, delete', { tag: ['@diet'] }, () => {
     const saved = waitForApi(page, CREATE);
     await page.getByRole('button', { name: 'Add size' }).click();
     await saved;
-    await expectToast(page, 'Size created');
+    await expectAnnounced(page, 'Large bottle added');
     await expect(row(page, 'Large bottle')).toContainText('24 oz');
     await expect(page.getByLabel('Label')).toHaveValue(''); // the form clears for the next size
 
@@ -82,7 +82,7 @@ test.describe('diet water sizes: add, edit, delete', { tag: ['@diet'] }, () => {
     const saved = waitForApi(page, UPDATE);
     await form.getByRole('button', { name: 'Save', exact: true }).click();
     await saved;
-    await expectToast(page, 'Updated');
+    await expectAnnounced(page, 'Huge bottle saved');
     await expect(row(page, 'Huge bottle')).toContainText('32 oz');
 
     await page.reload();
@@ -184,7 +184,8 @@ test.describe('diet water goal and unit', { tag: ['@diet'] }, () => {
     await goal(page).fill('100');
     const saved = waitForApi(page, SAVE_SETTINGS);
     await page.getByRole('button', { name: 'Save goal' }).click();
-    await expectToast(page, 'Goal saved');
+    await expect(page.getByRole('button', { name: 'Goal saved' })).toBeVisible();
+    await expectAnnounced(page, 'Goal saved');
     await saved;
     expect(await api.waterSettings()).toEqual({ goal_oz: 100, display_unit: null });
 
@@ -207,7 +208,8 @@ test.describe('diet water goal and unit', { tag: ['@diet'] }, () => {
     await goal(page).fill('2000');
     const goalSaved = waitForApi(page, SAVE_SETTINGS);
     await page.getByRole('button', { name: 'Save goal' }).click();
-    await expectToast(page, 'Goal saved');
+    await expect(page.getByRole('button', { name: 'Goal saved' })).toBeVisible();
+    await expectAnnounced(page, 'Goal saved');
     await goalSaved;
 
     await page.reload();

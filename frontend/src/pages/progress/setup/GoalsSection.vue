@@ -98,6 +98,7 @@ function save(g: LiftGoal) {
 function del(g: LiftGoal) {
     remove.mutate(g.ID, {
         onSuccess: () => {
+            // No Undo: lifts count towards a goal from the day it was created, so a new one could lose "achieved".
             toast.push(`Removed ${g.exercise_name}`, "success");
         },
     });

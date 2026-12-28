@@ -5,7 +5,7 @@ import { Copy, Share2 } from "lucide-vue-next";
 import { computed } from "vue";
 import type { SetupLink } from "~/api/account/types";
 import { toast } from "~/composables/toast/useToast";
-import { Button, Field, Input, Overlay } from "~/shared/ui";
+import { Button, Field, Input, Overlay, useSavedFlash } from "~/shared/ui";
 
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ username: string; link: SetupLink | null }>();
@@ -21,10 +21,12 @@ const expires = computed(() =>
         : "",
 );
 
+const copied = useSavedFlash();
+
 async function copy() {
     try {
         await navigator.clipboard.writeText(url.value);
-        toast.push("Link copied", "success");
+        copied.flash("Link copied");
     } catch {
         toast.push("Couldn't copy: select the link and copy it by hand", "error");
     }
@@ -54,7 +56,7 @@ async function share() {
                     <template #icon-left><Share2 class="size-4" /></template>
                     Share
                 </Button>
-                <Button :variant="canShare ? 'secondary' : 'primary'" block @click="copy">
+                <Button :variant="canShare ? 'secondary' : 'primary'" block :done="copied.isSaved()" done-label="Copied" @click="copy">
                     <template #icon-left><Copy class="size-4" /></template>
                     Copy link
                 </Button>

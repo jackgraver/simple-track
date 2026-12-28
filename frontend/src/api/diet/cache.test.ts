@@ -9,6 +9,7 @@ import {
     applyLogPlanned,
     applyQuickLog,
     applyReorder,
+    applyRestorePlanned,
     applySkipPlanned,
     applyUnlog,
     isTempId,
@@ -19,6 +20,7 @@ import {
     revertLogPlanned,
     revertQuickLog,
     revertReorder,
+    revertRestorePlanned,
     revertSkipPlanned,
     revertUnlog,
 } from "./cache";
@@ -49,6 +51,23 @@ function day(): DietLogsTodayResponse {
         totalCalories: 200, totalProtein: 10, totalFiber: 0, totalCarbs: 0, totalFat: 0,
     };
 }
+
+describe("restore planned (undo a delete)", () => {
+    const withoutBoth = () => applyDeletePlanned(applyDeletePlanned(day(), 101), 102);
+
+    it("puts the same rows back once, with their place", () => {
+        const rows = day().day.plannedMeals;
+        const next = applyRestorePlanned(withoutBoth(), rows);
+        expect(next.day.plannedMeals).toEqual(rows);
+        expect(applyRestorePlanned(next, rows)).toBe(next);
+    });
+
+    it("a failed undo takes back only the rows it restored", () => {
+        const row = day().day.plannedMeals[1]!;
+        const next = applyRestorePlanned(applyDeletePlanned(day(), 102), [row]);
+        expect(revertRestorePlanned(next, [row]).day.plannedMeals.map((p) => p.ID)).toEqual([101]);
+    });
+});
 
 describe("log planned", () => {
     it("adds a logged row and the meal's macros, and is idempotent", () => {

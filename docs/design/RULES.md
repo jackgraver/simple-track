@@ -21,6 +21,7 @@ For any change to `frontend/src/**/*.vue` or UI-facing `.ts`. Background:
 | Primitives only: no raw `<button>`/`<input>`/`<select>`/`<textarea>`, no Reka or motion-v outside `shared/ui/` | ESLint |
 | Unknown, conflicting or duplicate classes | ESLint |
 | A lint exception is an inline `eslint-disable-next-line <rule> -- <why>`; `eslint-suppressions.json` stays `{}` | `src/conventions.test.ts` |
+| No raw `<Transition>` in pages: use `Reveal` or another primitive (`<TransitionGroup>` is fine) | `src/conventions.test.ts` |
 | Both themes work: every token flips, text contrast reaches WCAG | `src/shared/ui/tokens.test.ts` |
 | Every shared component has a story that renders and passes axe (labels, roles, contrast) | `src/conventions.test.ts`, Storybook project in `vitest run` |
 | Every page renders, and has nothing cut off at 360px in the light theme | `e2e/tests/smoke/routes.spec.ts` |

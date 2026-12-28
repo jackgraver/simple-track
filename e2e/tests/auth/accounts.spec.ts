@@ -1,4 +1,4 @@
-import { expect, test } from '../../fixtures';
+import { expect, expectAnnounced, test } from '../../fixtures';
 
 // Accounts (multi-user lane C6): the admin creates an account with a username only, texts the
 // one-time link, the person sets a password through it and is signed in, and the link is dead
@@ -17,6 +17,15 @@ test('create user -> open link -> set password -> signed in -> link no longer wo
   await expect(dialog).toBeVisible();
   const url = await dialog.getByLabel('Setup link').inputValue();
   expect(url).toMatch(/\/setup\/[A-Za-z0-9_-]{43}$/);
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} }, configurable: true });
+  });
+  await dialog.getByRole('button', { name: 'Copy link' }).click();
+  await expect(dialog.getByRole('button', { name: 'Copied' })).toBeVisible();
+  await expectAnnounced(page, 'Link copied');
+  // An open dialog hides the page behind it from screen readers, but must not hide the announcer.
+  await expect(page.locator('[data-announcer]')).not.toHaveAttribute('aria-hidden');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listitem').filter({ hasText: 'mia' })).toContainText('Setup link open until');
 
@@ -67,7 +76,7 @@ test('the admin can disable an account, which signs it out', { tag: '@auth' }, a
   const row = page.getByRole('listitem').filter({ hasText: 'leo' });
   await row.getByRole('button', { name: 'Actions for leo' }).click();
   await page.getByRole('menuitem', { name: 'Disable and sign out' }).click();
-  await expect(page.getByText('leo is disabled and signed out', { exact: true }).first()).toBeVisible();
+  await expectAnnounced(page, 'leo is disabled and signed out');
   await expect(row.getByText('Disabled', { exact: true })).toBeVisible();
 
   const { rows } = await db.query(`SELECT disabled_at, token_version FROM users WHERE username = 'leo'`);

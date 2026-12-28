@@ -25,10 +25,12 @@ import {
     List,
     ListRow,
     Page,
+    Reveal,
     Section,
     Select,
     SkeletonList,
     useDelayedFlag,
+    useSavedFlash,
 } from "~/shared/ui";
 
 const waterPrefs = useWaterPrefs();
@@ -56,6 +58,9 @@ const {
 const createMut = useCreateDrinkSizePreset();
 const updateMut = useUpdateDrinkSizePreset();
 const deleteMut = useDeleteDrinkSizePreset();
+
+const saved = useSavedFlash();
+const GOAL = "goal";
 
 const rows = computed(() => presets.value ?? []);
 const sizesPending = computed(
@@ -90,7 +95,7 @@ function applyGoalFromInput() {
     const oz = ozFromDisplayAmount(n, displayUnit.value);
     saveGoal.mutate(oz);
     goalInput.value = String(formatVolumeFromOz(oz).value);
-    toast.push("Goal saved", "success");
+    saved.flash("Goal saved", GOAL);
 }
 
 async function createPreset() {
@@ -106,8 +111,8 @@ async function createPreset() {
     }
     const oz = ozFromDisplayAmount(n, displayUnit.value);
     try {
-        await createMut.mutateAsync({ name, amountOz: oz });
-        toast.push("Size created", "success");
+        const created = await createMut.mutateAsync({ name, amountOz: oz });
+        saved.flash(`${name} added`, created.ID);
         newName.value = "";
         newAmount.value = "";
     } catch (err: unknown) {
@@ -142,7 +147,7 @@ async function saveEdit() {
     const oz = ozFromDisplayAmount(n, displayUnit.value);
     try {
         await updateMut.mutateAsync({ id, name, amountOz: oz });
-        toast.push("Updated", "success");
+        saved.flash(`${name} saved`, id);
         editingId.value = null;
     } catch (err: unknown) {
         toast.push(getApiErrorMessage(err, "Couldn’t update the size"), "error");
@@ -215,9 +220,9 @@ function displayAmountLabel(amountOz: number): string {
                         </Input>
                     </Field>
                     <div>
-                        <Button variant="secondary" @click="applyGoalFromInput"
-                            >Save goal</Button
-                        >
+                        <Button variant="secondary" :done="saved.isSaved(GOAL)" done-label="Goal saved" @click="applyGoalFromInput">
+                            Save goal
+                        </Button>
                     </div>
                 </div>
             </Card>
@@ -274,9 +279,10 @@ function displayAmountLabel(amountOz: number): string {
                     description="Add one above and it appears in the quick-add buttons."
                 />
                 <List v-else-if="!sizesPending && rows.length">
-                    <template v-for="p in rows" :key="p.ID">
+                    <Reveal v-for="p in rows" :key="p.ID" swap>
                         <li
                             v-if="editingId === p.ID"
+                            key="form"
                             class="flex flex-col gap-3 px-3 py-3 lg:px-4"
                         >
                             <Field label="Label"
@@ -307,6 +313,8 @@ function displayAmountLabel(amountOz: number): string {
                         </li>
                         <ListRow
                             v-else
+                            key="row"
+                            :saved="saved.isSaved(p.ID)"
                             :pending="
                                 deleteMut.isPending.value &&
                                 deleteMut.variables.value === p.ID
@@ -332,7 +340,7 @@ function displayAmountLabel(amountOz: number): string {
                                 /></IconButton>
                             </template>
                         </ListRow>
-                    </template>
+                    </Reveal>
                 </List>
             </Card>
         </Section>
