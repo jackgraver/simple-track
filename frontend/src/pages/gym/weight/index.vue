@@ -20,7 +20,7 @@ import {
 } from "~/pages/gym/trackingLogChart";
 import { ClipboardList } from "lucide-vue-next";
 import { openImportWeightDialog } from "./dialog/useImportDialog";
-import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 import NumberSlider from "~/pages/gym/logging/exercise/components/NumberSlider.vue";
 
 const WEIGHT_SLIDER_PADDING = 25;
@@ -37,6 +37,7 @@ const weightLbs = ref(0);
 const { data: logs, isPending, isError, error, refetch } = useWeightLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveWeight();
+const saved = useSavedFlash();
 const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
     rows.value.find((r) => r.date === dateStr.value),
@@ -102,7 +103,7 @@ const handleSave = async () => {
     }
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
     saveMutation.mutate({ date, weightLbs: w });
-    toast.push("Saved", "success");
+    saved.flash("Weight saved");
 };
 
 const metricsForDay = computed(() => {
@@ -135,7 +136,7 @@ const metricsForDay = computed(() => {
                     <Input v-model="dateStr" type="date" />
                 </Field>
                 <NumberSlider v-model="weightLbs" label="Weight (lbs)" :step="0.1" :min="sliderMin" :max="sliderMax" />
-                <Button type="submit" variant="primary" :disabled="isPending">Save</Button>
+                <Button type="submit" variant="primary" :disabled="isPending" :done="saved.isSaved()">{{ saved.isSaved() ? "Saved" : "Save" }}</Button>
             </form>
         </Card>
         <Card v-if="metricsForDay.length">

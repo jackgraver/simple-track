@@ -3,8 +3,7 @@ import { offsetToDate } from "~/api/workout/dates";
 import { computed } from "vue";
 import { useWorkoutPlansAll, useWorkoutPrograms } from "~/api/workout/queries";
 import { useSwitchWorkoutPlan } from "~/api/workout/mutations/day";
-import { Field, Select } from "~/shared/ui";
-import { toast } from "~/composables/toast/useToast";
+import { announce, Field, Select } from "~/shared/ui";
 
 const props = defineProps<{
     dayOffset: number;
@@ -55,7 +54,7 @@ const handleSwitchPlan = async (v: string) => {
     if (planId === props.currentPlanId) return;
     try {
         await switchPlanMutation.mutateAsync({ date: offsetToDate(props.dayOffset), planIds: planId === null ? [] : [planId] });
-        toast.push("Workout plan updated", "success");
+        announce("Workout plan updated");
         props.onResolve?.(true);
     } catch {
         // The mutation already showed the error toast.
