@@ -3,8 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useSaveMacroRanges } from "~/api/progress/mutations";
 import { useProgressSettings } from "~/api/progress/queries";
 import type { MacroRanges } from "~/api/progress/types";
-import { toast } from "~/composables/toast/useToast";
-import { Button, Card, ErrorState, Field, NumberField, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { Button, Card, ErrorState, Field, NumberField, Section, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 import { MAX_RANGE_GRAMS, hasErrors, macroRangesEqual, macroRangesOf, validateMacroRanges } from "./domain/setup";
 
 const settings = useProgressSettings();
@@ -12,6 +11,7 @@ const showSkeleton = useDelayedFlag(settings.isPending);
 const save = useSaveMacroRanges();
 
 const saved = computed(() => macroRangesOf(settings.data.value));
+const savedFlash = useSavedFlash();
 const draft = ref<MacroRanges>({ ...saved.value });
 watch(saved, (now, before) => {
     if (!macroRangesEqual(now, before)) draft.value = { ...now };
@@ -24,7 +24,7 @@ const canSave = computed(() => dirty.value && !hasErrors(errors.value) && !needs
 
 function submit() {
     if (!canSave.value) return;
-    save.mutate({ ...draft.value }, { onSuccess: () => toast.push("Macro ranges saved", "success") });
+    save.mutate({ ...draft.value }, { onSuccess: () => savedFlash.flash("Macro ranges saved") });
 }
 </script>
 
@@ -57,7 +57,7 @@ function submit() {
                 </div>
                 <p v-if="needsWeekSettings" class="m-0 text-sm text-fg-muted">Save your week settings below first.</p>
                 <div class="flex lg:justify-end">
-                    <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="save.isPending.value" :disabled="!canSave">
+                    <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="save.isPending.value" :done="savedFlash.isSaved()" done-label="Ranges saved" :disabled="!canSave && !savedFlash.isSaved()">
                         Save ranges
                     </Button>
                 </div>

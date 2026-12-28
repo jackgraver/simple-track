@@ -143,8 +143,8 @@ export function sortPlansByEffective<T extends { ID: number; effective_from?: Ym
 }
 
 /**
- * History rows: newest first, one per effective day. Each save creates a new plan dated today, so
- * several saves in a day leave several rows; only the last one (highest ID) was ever in effect.
+ * History rows: newest first, one per effective day. Saves before same-day versions were replaced
+ * left several rows for a day; only the last one (highest ID) stayed in effect.
  */
 export function planHistory<T extends { ID: number; effective_from?: Ymd }>(plans: T[]): T[] {
     const seen = new Set<string>();

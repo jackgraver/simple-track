@@ -31,6 +31,17 @@ describe("shared/ui", () => {
     });
 });
 
+describe("pages", () => {
+    it("use Reveal or another primitive instead of a raw <Transition>", () => {
+        const raw = files(join(src, "pages"), /\.vue$/).flatMap((f) =>
+            readFileSync(f, "utf8")
+                .split("\n")
+                .flatMap((line, i) => (/<transition(?![\w-])/i.test(line) ? [`${relative(root, f)}:${i + 1}`] : [])),
+        );
+        expect(raw, "wrap it in Reveal (docs/design/PRIMITIVES.md); <TransitionGroup> is fine").toEqual([]);
+    });
+});
+
 describe("lint exceptions", () => {
     it("eslint-suppressions.json stays empty", () => {
         expect(JSON.parse(readFileSync(join(root, "eslint-suppressions.json"), "utf8"))).toEqual({});

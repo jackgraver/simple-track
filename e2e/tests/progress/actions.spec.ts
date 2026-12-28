@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 import type { Api } from '../../fixtures/api';
 import { arrangeProgram, logSteps, logWeights, openChangeLog } from './helpers';
 
@@ -34,7 +34,7 @@ test.describe('progress: quick actions', { tag: ['@progress'] }, () => {
     await applied;
 
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByText(/^Steps target 10,000 → 6,000/).first()).toBeVisible(); // the success toast
+    await expectAnnounced(page, /^Steps target 10,000 → 6,000/);
     await expect(signals.getByText('Done: Steps target 10,000 → 6,000/day')).toBeVisible();
     await expect(signals.getByRole('button', { name: STEPS_ACTION })).toHaveCount(0);
 

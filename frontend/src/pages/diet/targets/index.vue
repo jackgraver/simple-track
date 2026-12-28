@@ -20,6 +20,7 @@ import {
     SkeletonList,
     useDelayedFlag,
     useIsDesktop,
+    useSavedFlash,
 } from "~/shared/ui";
 import CaloriesStep from "./components/CaloriesStep.vue";
 import SplitStep from "./components/SplitStep.vue";
@@ -125,6 +126,7 @@ const plans = computed(() => planHistory(plansQuery.data.value ?? []));
 
 // ---- save: stays on the page; the refetched plan becomes the new baseline.
 const saveMutation = useSavePlanMacros();
+const saved = useSavedFlash();
 const saving = computed(() => saveMutation.isPending.value);
 const canSave = computed(() => dirty.value && valid.value && planId.value != null);
 const save = () => {
@@ -141,7 +143,7 @@ const save = () => {
             },
         },
         {
-            onSuccess: () => toast.push("Targets saved", "success"),
+            onSuccess: () => saved.flash("Targets saved"),
             onError: () => toast.push("Could not save targets", "error"),
         },
     );
@@ -159,7 +161,15 @@ const showSkeleton = useDelayedFlag(isPending);
         <template v-if="plan && (dirty || isDesktop)" #actions>
             <Badge v-if="dirty" tone="warn">Unsaved changes</Badge>
             <Button v-if="dirty" variant="ghost" size="sm" :disabled="saving" @click="resetToSaved">Reset</Button>
-            <Button v-if="isDesktop" variant="primary" :loading="saving" :disabled="!canSave" @click="save">
+            <Button
+                v-if="isDesktop"
+                variant="primary"
+                :loading="saving"
+                :done="saved.isSaved()"
+                done-label="Targets saved"
+                :disabled="!canSave && !saved.isSaved()"
+                @click="save"
+            >
                 Save targets
             </Button>
         </template>
@@ -242,10 +252,12 @@ const showSkeleton = useDelayedFlag(isPending);
                 size="lg"
                 block
                 :loading="saving"
-                :disabled="!canSave"
+                :done="saved.isSaved()"
+                done-label="Targets saved"
+                :disabled="!canSave && !saved.isSaved()"
                 @click="save"
             >
-                {{ dirty ? "Save targets" : "Targets saved" }}
+                {{ dirty || saving ? "Save targets" : "Targets saved" }}
             </Button>
         </template>
     </Page>

@@ -282,6 +282,17 @@ export function revertDeletePlanned(
     return withDay(cur, { plannedMeals: [...planned, row] });
 }
 
+/** Put deleted rows back as they were; `display_order` is on the rows, so the readers' sort places them. */
+export function applyRestorePlanned(old: DietLogsTodayResponse, rows: PlannedMeal[]): DietLogsTodayResponse {
+    const planned = old.day.plannedMeals ?? [];
+    const missing = rows.filter((r) => !planned.some((p) => p.ID === r.ID));
+    return missing.length ? withDay(old, { plannedMeals: [...planned, ...missing] }) : old;
+}
+
+export function revertRestorePlanned(cur: DietLogsTodayResponse, rows: PlannedMeal[]): DietLogsTodayResponse {
+    return rows.reduce((day, r) => applyDeletePlanned(day, r.ID), cur);
+}
+
 export function applySkipPlanned(
     old: DietLogsTodayResponse,
     plannedMealId: number,

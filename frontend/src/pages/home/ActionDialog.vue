@@ -5,8 +5,7 @@ import { useApplyProgressAction } from "~/api/progress/mutations";
 import { useCaloriePreview } from "~/api/progress/queries";
 import { isClientError } from "~/api/queryClient";
 import type { SignalAction, WeekSummary } from "~/api/progress/types";
-import { toast } from "~/composables/toast/useToast";
-import { Button, ErrorState, Field, Skeleton, Textarea, useDelayedFlag } from "~/shared/ui";
+import { announce, Button, ErrorState, Field, Skeleton, Textarea, useDelayedFlag } from "~/shared/ui";
 import { actionPreview, calorieDelta, calorieLines } from "./domain/home";
 import type { Ymd } from "~/utils/day";
 
@@ -38,7 +37,7 @@ async function confirm() {
     error.value = "";
     try {
         const res = await apply.mutateAsync({ kind: props.action.kind, params: props.action.params, reason: reason.value.trim(), week_start: props.weekStart });
-        toast.push(res.change.text, "success");
+        announce(res.change.text);
         props.onResolve?.(true);
     } catch (e) {
         error.value = getApiErrorMessage(e, "Couldn't apply that change");

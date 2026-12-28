@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+#MISE description="Throttled cold page loads on the perf stack. Args: [--runs N] [--json file] [--only text] [--calls]"
+exec ./dev/perf/stack run node dev/perf/pages.mjs "$@"

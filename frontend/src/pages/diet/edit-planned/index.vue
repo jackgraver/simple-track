@@ -29,14 +29,14 @@ import {
     useUndoPlannedCopy,
     useDeletePlannedMealAt,
     useReorderPlannedMealsAt,
+    useRestorePlannedMealsAt,
 } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { newClientId } from "~/api/ids";
 import type { SavedMeal } from "~/api/diet/types";
-import { dialogManager } from "~/composables/dialog/useDialog";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
-import { dietWeek, formatInt } from "~/pages/diet/home/domain/dietDay";
+import { dietWeek } from "~/pages/diet/home/domain/dietDay";
 import { useGymWeek } from "~/pages/gym/home/useGymWeek";
 import {
     Button,
@@ -64,7 +64,6 @@ import {
     buildPlanDay,
     formatWeekSummary,
     shortDayLabel,
-    sumMacros,
     weekRangeLabel,
     weekSummary,
     type PlanDay,
@@ -200,6 +199,7 @@ watch(isDesktop, (d) => {
 // Edits are optimistic; each day's writes run in order.
 const addMeal = useAddPlannedFromSavedAt();
 const removeMeal = useDeletePlannedMealAt();
+const restoreMeals = useRestorePlannedMealsAt();
 const reorder = useReorderPlannedMealsAt();
 const copyDay = useCopyPlannedDayAt();
 const undoCopy = useUndoPlannedCopy();
@@ -273,13 +273,29 @@ function onColumnAdd(day: PlanDay) {
     sheetOpen.value = true;
 }
 
-function remove(day: PlanDay, mealId: number) {
-    if (isTempId(mealId)) return; // still saving
-    removeMeal.mutate({
-        plannedMealId: mealId,
-        date: day.key,
-        client_id: newClientId(),
+/** Gone at once, with Undo straight away: it queues behind the deletes (same day scope). */
+function removeRows(day: PlanDay, mealIds: number[], message: string) {
+    const planned = dietDays.days.value[days.value.indexOf(day)]?.day.plannedMeals ?? [];
+    const savedRows = planned.filter((p) => mealIds.includes(p.ID) && !isTempId(p.ID));
+    if (!savedRows.length) return;
+    for (const row of savedRows) removeMeal.mutate({ plannedMealId: row.ID, date: day.key, client_id: newClientId() });
+    toast.push({
+        message,
+        action: { label: "Undo", onClick: () => restoreMeals.mutate({ date: day.key, rows: savedRows }) },
     });
+}
+
+function remove(day: PlanDay, mealId: number) {
+    const name = day.meals.find((m) => m.id === mealId)?.name ?? "meal";
+    removeRows(day, [mealId], `Removed ${name} from ${shortDayLabel(day.key)}`);
+}
+
+function clear(day: PlanDay) {
+    removeRows(
+        day,
+        day.meals.map((m) => m.id),
+        `Cleared ${shortDayLabel(day.key)}`,
+    );
 }
 
 function sendOrder(day: PlanDay, ids: number[]) {
@@ -291,19 +307,6 @@ function reorderTo(day: PlanDay, from: number, to: number) {
     const [id] = ids.splice(from, 1);
     ids.splice(to, 0, id!);
     sendOrder(day, ids);
-}
-
-async function clear(day: PlanDay) {
-    const n = day.meals.length;
-    const ok = await dialogManager.confirm({
-        title: `Clear ${shortDayLabel(day.key)}?`,
-        message: `Removes ${n} planned ${n === 1 ? "meal" : "meals"} (${formatInt(sumMacros(day.meals.map((m) => m.macros)).calories)} kcal). Logged meals stay.`,
-        confirmText: "Clear day",
-        cancelText: "Cancel",
-        tone: "danger",
-    });
-    if (!ok) return;
-    for (const m of day.meals) remove(day, m.id);
 }
 
 function copyFromPrevious(from: PlanDay, to: PlanDay) {

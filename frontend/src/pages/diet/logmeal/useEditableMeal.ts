@@ -2,6 +2,7 @@ import { computed, ref, toRaw } from "vue";
 import type { CompositeFood, Food, Meal, MealItem, SavedMeal } from "~/api/diet/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
+import { announce } from "~/shared/ui";
 import { mealItemsToDisplayBlocks } from "~/utils/mealItemGroups";
 import { savedMealToMeal } from "~/utils/savedMealToMeal";
 import CreateFoodDialog from "./dialog/CreateFoodDialog.vue";
@@ -277,7 +278,7 @@ export function useEditableMeal() {
 
             if (food) {
                 await addFood(food);
-                toast.push("Food Created Successfully and Added!", "success");
+                announce(`${food.name} created and added`);
                 return true;
             }
             toast.push("Food Creation Failed!", "error");

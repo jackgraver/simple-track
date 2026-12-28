@@ -68,6 +68,12 @@ Never run bare `./bin/dev` (it opens an interactive TUI). Use the background com
   sample gym/diet/tracking/media/money data. It does one check (any exercises?) and skips if
   data exists, so it runs on every start; `dev db:seed` runs it by hand. `dev db:drop-worktree` removes a worktree's DB.
 
+### Measuring performance
+
+`./bin/dev perf:up` starts a throwaway copy of production (its images, Caddy, its own Postgres with a two-year
+seed); `perf:api`, `perf:pages`, `perf:bundle` and `perf:top-queries` measure it, `perf:down` removes it.
+Read `dev/perf/README.md` first. Don't take timings from the dev stack.
+
 ### Looking at prod data
 
 `./bin/dev prod:query "<sql>"` runs a read-only query on the production database (`--csv` or `-x` for
