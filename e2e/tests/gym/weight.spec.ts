@@ -107,6 +107,29 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await expect(page.getByText('18%', { exact: true })).toBeVisible();
   });
 
+  test('delete a manual entry, then Undo: the same day and weight come back, without a prompt', async ({ page, api, db }) => {
+    await api.saveWeight('2026-01-10', 175);
+    await api.saveWeight('2026-01-15', 180.5);
+    const logs = async () =>
+      (await db.query(`SELECT date::text AS day, weight_lbs::float AS w FROM body_weight_logs ORDER BY date`)).rows;
+    const before = await logs();
+    await page.goto('/gym/weight');
+    await expect(weightSlider(page)).toHaveValue('180.5');
+
+    const deleted = waitForApi(page, DELETE);
+    await deleteButton(page).click();
+    await deleted;
+    await expect(weightSlider(page)).toHaveValue('175'); // falls back to the latest log
+    await expect(deleteButton(page)).toHaveCount(0);
+
+    const restored = waitForApi(page, SAVE);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await restored;
+    await expect(weightSlider(page)).toHaveValue('180.5');
+    await expect(deleteButton(page)).toBeVisible();
+    expect(await logs()).toEqual(before);
+  });
+
   test('delete an imported day: its metrics go too, and the day can be logged again', async ({ page, api }) => {
     await api.post('/tracking/weight/import', { csv: 'Date,Weight(lb),Body Fat Percentage(%)\n2026.01.15,181.6,17.9' });
     await page.goto('/gym/weight');

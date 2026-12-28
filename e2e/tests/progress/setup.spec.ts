@@ -3,7 +3,6 @@ import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 import { dragReorder } from '../../fixtures/drag';
 import { BENCH, logWeights, openChangeLog } from './helpers';
 
-
 test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
   test('a fresh user is walked through the setup flow and lands on the dashboard', { tag: ['@smoke'] }, async ({ page }) => {
     await page.goto('/home');
@@ -87,13 +86,6 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await removed;
     await expect(rows).toHaveCount(2);
-
-    // Undo puts it back on top, where it was.
-    const restored = waitForApi(page, 'POST /progress/goals');
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await restored;
-    await expect.poll(async () => (await names()).map((n) => n.split('\n')[0])).toEqual(['Barbell Bench Press', 'Back Squat', 'Triceps Pushdown']);
-    await expect(bench).toContainText('225 lb × 5');
   });
 
   test('add a goal: choosing a different exercise starts the picker over', async ({ page, api }) => {

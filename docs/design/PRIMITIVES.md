@@ -73,7 +73,8 @@ Checked by tests: every component is exported and rendered by a story
   `announce(message)`, since a screen reader doesn't see it. A success toast is for a result that is
   nowhere on screen: a delete, an import, signing in or out, a password change.
 - **Undo:** a delete that today's API can put back exactly (date, order, amounts, links) goes at once,
-  with an Undo toast and no confirm. If anything would be lost, confirm first and offer no Undo.
+  with an Undo toast and no confirm. If anything would be lost, offer no Undo and
+  confirm before deleting more than one easily re-entered row.
 - **States:** `Skeleton`/`SkeletonList` for first loads (with `useDelayedFlag` so fast loads never
   flash), `EmptyState` with the action that fills it, `ErrorState` with Retry (the raw message only
   in its details), `PendingSave`/ListRow `pending` for optimistic rows.
