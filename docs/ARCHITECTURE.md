@@ -411,8 +411,8 @@ steps) and finances. Other modules are still owner-only.
 - **Diet**: `diet` has `meals`, `meal_items`, `day_logs`, `water_logs` and checking off planned
   meals. `diet.plans` has plans, planned meals, saved meals, recipes, drink presets and changes to `days`. Reading
   a day creates its `days` row, and an owner with no plan gets an undated default one, so a
-  viewer may insert those two. A quick-entry food stays private to its creator unless a meal the
-  caller can see uses it. Catalog food routes need write on `diet` and act as the signed-in user.
+  viewer may insert those two. A quick-entry food stays private to its creator unless a meal,
+  saved meal or recipe the caller can see uses it. Catalog food routes need write on `diet` and act as the signed-in user.
 - **Gym**: `gym` has workout logs and what's in them (log plans, log blocks, exercises, sets,
   cardio) and exercise settings. `gym.plans` has programs and routines, with their days, blocks and
   exercises. Opening a day creates its log, log plans and the blocks copied from its

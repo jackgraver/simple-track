@@ -1,7 +1,9 @@
 package diet_test
 
 import (
+	"context"
 	"net/http"
+	"slices"
 	"testing"
 
 	"be-simpletracker/internal/core/auth"
@@ -194,4 +196,99 @@ func TestDietShared(t *testing.T) {
 	if visible != 0 {
 		t.Fatalf("bob still sees %d of alice's diet rows after the revoke", visible)
 	}
+}
+
+func TestDietShared_recipeWithQuickEntryFood(t *testing.T) {
+	h := twousers.New(t)
+	api := h.Router(func(g *gin.RouterGroup) { diet.Register(g.Group("/diet")) })
+	A, B := h.Alice, h.Bob
+	carol := h.NewUser("carol", false)
+
+	rice := food(t, api, A, "Rice", nil)
+	// Rows no meal uses, so the recipe is the only thing that can make them visible. Bob created
+	// one of them, as he would by quick-logging for Alice.
+	quickEntry := func(name string, creator twousers.User) uint {
+		t.Helper()
+		var id uint
+		if err := h.Owner.Raw(`INSERT INTO foods (name, serving_type, serving_amount, calories, quick_entry, created_by)
+			VALUES (?, 'g', 1, 100, true, ?) RETURNING id`, name, creator.ID).Scan(&id).Error; err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	alices, bobs := quickEntry("Salsa", A), quickEntry("Stock", B)
+	unused := quickEntry("Unused", A)
+	var recipe uint
+	if err := h.Owner.Raw(`INSERT INTO composite_foods (name, user_id) VALUES ('Burrito', ?) RETURNING id`, A.ID).Scan(&recipe).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Owner.Exec(`INSERT INTO composite_food_items (composite_food_id, food_id, amount, user_id)
+		SELECT ?, id, 1, ? FROM foods WHERE id IN ?`, recipe, A.ID, []uint{rice, alices, bobs}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	wantWholeRecipe := func(u twousers.User) {
+		t.Helper()
+		var out struct {
+			Recipes []struct {
+				Calories float32 `json:"calories"`
+				Items    []struct {
+					FoodID uint `json:"food_id"`
+					Food   struct {
+						ID   uint   `json:"ID"`
+						Name string `json:"name"`
+					} `json:"food"`
+				} `json:"items"`
+			} `json:"composite_foods"`
+			Foods []struct {
+				ID uint `json:"ID"`
+			} `json:"foods"`
+		}
+		api.DoFor(u, A, http.MethodGet, "/diet/meals/food/all", nil).Status(t, http.StatusOK).JSON(t, &out)
+		if len(out.Recipes) != 1 || len(out.Recipes[0].Items) != 3 {
+			t.Fatalf("%s sees recipes %+v, want alice's burrito with 3 items", u.Username, out.Recipes)
+		}
+		for _, it := range out.Recipes[0].Items {
+			if it.Food.ID != it.FoodID || it.Food.Name == "" {
+				t.Errorf("%s can't see food %d of the recipe: %+v", u.Username, it.FoodID, it.Food)
+			}
+		}
+		for _, f := range out.Foods {
+			if f.ID != rice {
+				t.Errorf("%s's food picker offers quick-entry food %d", u.Username, f.ID)
+			}
+		}
+	}
+	wantVisible := func(u twousers.User, want ...uint) {
+		t.Helper()
+		err := h.Run(u, func(ctx context.Context) error {
+			var got []uint
+			if err := database.From(ctx).Raw(`SELECT id FROM foods WHERE quick_entry ORDER BY id`).Scan(&got).Error; err != nil {
+				return err
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s sees quick-entry foods %v, want %v", u.Username, got, want)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	wantVisible(B, bobs)
+	h.Share(A, B, sharing.Diet, map[sharing.Node]sharing.Access{sharing.Diet: sharing.Read})
+	wantWholeRecipe(A)
+	wantWholeRecipe(B)
+	wantVisible(A, alices, bobs, unused)
+	wantVisible(B, alices, bobs)
+	wantVisible(carol)
+	wantVisible(h.Admin)
+	api.DoFor(carol, A, http.MethodGet, "/diet/meals/food/all", nil).Status(t, http.StatusForbidden)
+	api.Do(carol, http.MethodPost, "/diet/meals/composite-food/new",
+		map[string]any{"name": "Guess", "items": []any{map[string]any{"food_id": alices, "amount": 1}}}).Status(t, http.StatusBadRequest)
+
+	h.Share(A, B, sharing.Diet, nil)
+	wantVisible(B, bobs)
+	wantVisible(A, alices, bobs, unused)
 }
