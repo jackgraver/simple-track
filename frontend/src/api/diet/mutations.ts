@@ -35,6 +35,7 @@ import {
     applyLogPlanned,
     applyQuickLog,
     applyReorder,
+    applyRestorePlanned,
     applySkipPlanned,
     applyUnlog,
     isTempId,
@@ -46,6 +47,7 @@ import {
     revertLogPlanned,
     revertQuickLog,
     revertReorder,
+    revertRestorePlanned,
     revertSkipPlanned,
     revertUnlog,
 } from "./cache";
@@ -53,7 +55,6 @@ import { CALLER_TOASTS } from "~/api/queryClient";
 import { dietKeys } from "./keys";
 import { newClientId } from "~/api/ids";
 import { type CachePatch, type ReconcileHelpers, useOptimisticMutation, useServerMutation } from "~/api/optimistic";
-import { toast } from "~/composables/toast/useToast";
 import { searchListKeys } from "~/api/search/keys";
 import { parseDietDayOffsetQuery, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import type { CopyMode, CopyPair, CopyResult, Food, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
@@ -85,6 +86,8 @@ type LogVars = DayVars & { mealId: number; dayId: number };
 type AddPlannedVars = DayVars & { savedMeal: SavedMeal; client_id: string };
 
 type DeletePlannedVars = DayVars & { plannedMealId: number; client_id: string };
+
+type RestorePlannedVars = DayVars & { rows: PlannedMeal[] };
 
 type SkipPlannedVars = DayVars & { plannedMealId: number; skipped: boolean };
 
@@ -188,6 +191,32 @@ export function useDeletePlannedMealAt() {
         invalidate: monthSummaries,
         scope: dayScope,
         errorMessage: () => "Couldn’t remove that meal",
+    });
+}
+
+/**
+ * Undo for `useDeletePlannedMealAt`: the same rows come back (id, place, foods, saved meal). Deletes are
+ * soft, and undoing a copy restores the rows it replaced, so that endpoint does it with nothing copied.
+ */
+export function useRestorePlannedMealsAt() {
+    return useOptimisticMutation({
+        mutationKey: dietKeys.mutations.restorePlanned(),
+        mutationFn: (v: RestorePlannedVars) =>
+            undoPlannedCopy(
+                [],
+                v.rows.map((r) => r.ID),
+            ),
+        optimistic: (v: RestorePlannedVars): DayPatch<RestorePlannedVars>[] => [
+            {
+                queryKey: dayKey(v),
+                apply: (old) => applyRestorePlanned(old, v.rows),
+                revert: (cur) => revertRestorePlanned(cur, v.rows),
+            },
+        ],
+        invalidate: (v) => [dayKey(v), dietKeys.days.monthPlannedSummaryAll, dietKeys.savedMeals.all],
+        scope: dayScope,
+        retry: 1, // idempotent on the server
+        errorMessage: () => "Couldn’t bring that back",
     });
 }
 
@@ -491,7 +520,6 @@ export function useCreateFood() {
             createFood(vars.food, vars.relatedFoodId),
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: searchListKeys.all });
-            toast.push("Food Created Successfully!", "success");
         },
     });
 }

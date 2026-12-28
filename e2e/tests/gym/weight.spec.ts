@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 import { pickSliderValue } from './logger';
 
 // /gym/weight has no list: the history is a canvas chart. What the page shows is the slider's
@@ -37,7 +37,8 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await pickWeight(page, '180.5');
     const saved = waitForApi(page, SAVE);
     await saveButton(page).click(); // no log for today yet: no overwrite prompt
-    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
+    await expectAnnounced(page, 'Weight saved');
     await saved;
 
     await page.reload();
@@ -104,6 +105,29 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await page.goto('/gym/weight?offset=2');
     await expect(weightSlider(page)).toHaveValue('182'); // the overwritten day carries the import's value
     await expect(page.getByText('18%', { exact: true })).toBeVisible();
+  });
+
+  test('delete a manual entry, then Undo: the same day and weight come back, without a prompt', async ({ page, api, db }) => {
+    await api.saveWeight('2026-01-10', 175);
+    await api.saveWeight('2026-01-15', 180.5);
+    const logs = async () =>
+      (await db.query(`SELECT date::text AS day, weight_lbs::float AS w FROM body_weight_logs ORDER BY date`)).rows;
+    const before = await logs();
+    await page.goto('/gym/weight');
+    await expect(weightSlider(page)).toHaveValue('180.5');
+
+    const deleted = waitForApi(page, DELETE);
+    await deleteButton(page).click();
+    await deleted;
+    await expect(weightSlider(page)).toHaveValue('175'); // falls back to the latest log
+    await expect(deleteButton(page)).toHaveCount(0);
+
+    const restored = waitForApi(page, SAVE);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await restored;
+    await expect(weightSlider(page)).toHaveValue('180.5');
+    await expect(deleteButton(page)).toBeVisible();
+    expect(await logs()).toEqual(before);
   });
 
   test('delete an imported day: its metrics go too, and the day can be logged again', async ({ page, api }) => {

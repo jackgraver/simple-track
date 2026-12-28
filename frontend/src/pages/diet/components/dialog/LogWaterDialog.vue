@@ -38,7 +38,6 @@ function logPreset(p: DrinkSizePreset) {
         presetId: p.ID,
         preset: p,
     });
-    toast.push("Logged", "success");
     props.onResolve?.(true);
 }
 
@@ -51,7 +50,6 @@ function submitCustom() {
     }
     const oz = ozFromDisplayAmount(n, displayUnit.value);
     saveMutation.mutate({ client_id: newClientId(), date: props.date, amountOz: oz });
-    toast.push("Logged", "success");
     customInput.value = "";
     props.onResolve?.(true);
 }

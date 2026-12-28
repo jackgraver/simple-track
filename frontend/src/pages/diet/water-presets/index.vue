@@ -27,6 +27,7 @@ import {
     Select,
     SkeletonList,
     useDelayedFlag,
+    useSavedFlash,
 } from "~/shared/ui";
 
 const { goalOz, displayUnit, ozFromDisplayAmount, formatVolumeFromOz } =
@@ -51,6 +52,9 @@ const {
 const createMut = useCreateDrinkSizePreset();
 const updateMut = useUpdateDrinkSizePreset();
 const deleteMut = useDeleteDrinkSizePreset();
+
+const saved = useSavedFlash();
+const GOAL = "goal";
 
 const rows = computed(() => presets.value ?? []);
 const showSkeleton = useDelayedFlag(isPending);
@@ -81,7 +85,7 @@ function applyGoalFromInput() {
     const oz = ozFromDisplayAmount(n, displayUnit.value);
     goalOz.value = oz;
     syncGoalInputFromPrefs();
-    toast.push("Goal saved", "success");
+    saved.flash("Goal saved", GOAL);
 }
 
 async function createPreset() {
@@ -97,8 +101,8 @@ async function createPreset() {
     }
     const oz = ozFromDisplayAmount(n, displayUnit.value);
     try {
-        await createMut.mutateAsync({ name, amountOz: oz });
-        toast.push("Size created", "success");
+        const created = await createMut.mutateAsync({ name, amountOz: oz });
+        saved.flash(`${name} added`, created.ID);
         newName.value = "";
         newAmount.value = "";
     } catch (err: unknown) {
@@ -133,7 +137,7 @@ async function saveEdit() {
     const oz = ozFromDisplayAmount(n, displayUnit.value);
     try {
         await updateMut.mutateAsync({ id, name, amountOz: oz });
-        toast.push("Updated", "success");
+        saved.flash(`${name} saved`, id);
         editingId.value = null;
     } catch (err: unknown) {
         toast.push(getApiErrorMessage(err, "Couldn’t update the size"), "error");
@@ -192,9 +196,9 @@ function displayAmountLabel(amountOz: number): string {
                         </Input>
                     </Field>
                     <div>
-                        <Button variant="secondary" @click="applyGoalFromInput"
-                            >Save goal</Button
-                        >
+                        <Button variant="secondary" :done="saved.isSaved(GOAL)" done-label="Goal saved" @click="applyGoalFromInput">
+                            Save goal
+                        </Button>
                     </div>
                 </div>
             </Card>
@@ -284,6 +288,7 @@ function displayAmountLabel(amountOz: number): string {
                         </li>
                         <ListRow
                             v-else
+                            :saved="saved.isSaved(p.ID)"
                             :pending="
                                 deleteMut.isPending.value &&
                                 deleteMut.variables.value === p.ID

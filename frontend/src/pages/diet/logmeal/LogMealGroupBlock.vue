@@ -9,7 +9,7 @@ import LogMealItemRow from "./LogMealItemRow.vue";
 import { formatKcal, shareOfMeal } from "./domain/mealCard";
 import MacroValues from "./components/MacroValues.vue";
 import { useCreateCompositeFood } from "~/api/diet/mutations";
-import { IconButton, Input, List, Menu } from "~/shared/ui";
+import { IconButton, Input, List, Menu, SavedNote, useSavedFlash } from "~/shared/ui";
 
 const props = defineProps<{
     block: Extract<MealItemDisplayBlock, { kind: "group" }>;
@@ -31,6 +31,8 @@ const emit = defineEmits<{
 
 const { mutateAsync: createCompositeAsync, isPending: savingComposite } =
     useCreateCompositeFood();
+
+const saved = useSavedFlash();
 
 const label = computed({
     get: () => props.block.label,
@@ -80,10 +82,7 @@ async function saveAsCompositeFood() {
     }
     try {
         await createCompositeAsync({ name, items });
-        toast.push(
-            "Composite food saved. You can find it in Add Foods.",
-            "success",
-        );
+        saved.flash("Saved. You can find it in Add foods.");
     } catch {
         toast.push("Could not save composite food.", "error");
     }
@@ -113,6 +112,7 @@ async function saveAsCompositeFood() {
                 <span><span class="font-medium text-fg">{{ formatKcal(totals.calories) }}</span> kcal</span>
                 <MacroValues :macros="totals" />
                 <span class="text-xs">{{ share }}% of meal kcal</span>
+                <SavedNote :show="saved.isSaved()">Saved to Add foods</SavedNote>
             </span>
             <Menu :items="menuItems" @select="onMenu">
                 <IconButton label="Group options" size="sm">
