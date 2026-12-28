@@ -23,6 +23,7 @@ import {
     List,
     ListRow,
     Page,
+    Reveal,
     Section,
     Select,
     SkeletonList,
@@ -255,9 +256,10 @@ function displayAmountLabel(amountOz: number): string {
                     description="Add one above and it appears in the quick-add buttons."
                 />
                 <List v-else-if="rows.length">
-                    <template v-for="p in rows" :key="p.ID">
+                    <Reveal v-for="p in rows" :key="p.ID" swap>
                         <li
                             v-if="editingId === p.ID"
+                            key="form"
                             class="flex flex-col gap-3 px-3 py-3 lg:px-4"
                         >
                             <Field label="Label"
@@ -288,6 +290,7 @@ function displayAmountLabel(amountOz: number): string {
                         </li>
                         <ListRow
                             v-else
+                            key="row"
                             :saved="saved.isSaved(p.ID)"
                             :pending="
                                 deleteMut.isPending.value &&
@@ -314,7 +317,7 @@ function displayAmountLabel(amountOz: number): string {
                                 /></IconButton>
                             </template>
                         </ListRow>
-                    </template>
+                    </Reveal>
                 </List>
             </Card>
         </Section>

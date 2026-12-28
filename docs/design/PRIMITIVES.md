@@ -97,7 +97,10 @@ Checked by tests: every component is exported and rendered by a story
   Never for content someone needs to act.
 - **Reveal:** wrap a `v-if` follow-up step (the next fields after Next) so it fades up in place.
   `swap` for `v-if`/`v-else` children that replace each other in one card (summary ↔ form); give
-  each child a `key`. Not for data loading (that's `Skeleton`) or overlays.
+  each child a `key`. In a list, put the `v-for` on `Reveal` so each row swaps with its own form. A
+  swap that removes the focused control moves focus into the new content on desktop; on a phone it
+  doesn't, so the keyboard stays down. A follow-up leaves focus on the choice that opened it.
+  Not for data loading (that's `Skeleton`) or overlays.
 - **Collapse:** `:open` content behind a toggle that is big enough to shove what's below it (a
   chart under "Show progression"). The height eases open over 250ms (the `grid-rows-[0fr]` →
   `[1fr]` trick, works in iOS Safari) instead of jumping, and the content mounts on first open.
