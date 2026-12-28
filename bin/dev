@@ -178,6 +178,7 @@ print("failed " + " ".join(failed) if failed else "waiting" if waiting else "ok"
     sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
-    exec mise run "$cmd" "$@"
+    # -q: otherwise mise prints the whole command line first, e.g. all of a prod:query's SQL.
+    exec mise run -q "$cmd" "$@"
     ;;
 esac
