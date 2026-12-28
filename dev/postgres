@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# The dev Postgres: one container for every checkout, with a database per checkout
+# ($DEV_DB_NAME, see dev/env.sh). Nothing stops the container; stopping a stack only stops
+# following its log. Run through ./bin/dev, which sets the environment.
+#
+#   postgres serve             start the server if needed, create this checkout's database, follow the log
+#   postgres ready             exit 0 once this checkout's database accepts connections
+#   postgres psql [args]       psql on this checkout's database
+#   postgres drop              drop this checkout's database
+#   postgres prune [--dry-run] drop the databases of worktrees that no longer exist
+set -euo pipefail
+: "${DEV_DB_NAME:?run via ./bin/dev}"
+
+# After changing the image or flags: `docker rm -f` the container; the next start recreates it
+# on the same volume.
+CONTAINER=simple-track-dev-pg
+IMAGE=postgres:16-alpine # same as prod, the e2e container and dev/ci/backend-test.sh
+
+admin() { docker exec -i "$CONTAINER" psql -h 127.0.0.1 -U postgres -d postgres -qAtX -v ON_ERROR_STOP=1 "$@"; }
+
+running() { [[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null)" == true ]]; }
+
+ensure_server() {
+  running && return
+  if docker inspect "$CONTAINER" >/dev/null 2>&1; then
+    docker start "$CONTAINER" >/dev/null
+  else
+    # Every stack and `dev test` run on the machine shares max_connections. %d: the log is shared too.
+    docker run -d --name "$CONTAINER" -p "127.0.0.1:$DEV_PG_PORT:5432" \
+      -v "$CONTAINER:/var/lib/postgresql/data" --shm-size 256m \
+      -e POSTGRES_PASSWORD=postgres "$IMAGE" \
+      -c max_connections=300 -c log_line_prefix='%m [%p] %d ' >/dev/null ||
+      { docker rm -f "$CONTAINER" >/dev/null 2>&1; return 1; }
+  fi
+}
+
+wait_server() {
+  # Over TCP: the image's first-run init has a temporary server on the unix socket only.
+  for _ in $(seq 1 120); do
+    docker exec "$CONTAINER" pg_isready -q -h 127.0.0.1 -U postgres && return
+    sleep 0.5
+  done
+  echo "dev: $CONTAINER did not become ready; see 'docker logs $CONTAINER'" >&2
+  return 1
+}
+
+# The database's comment is its checkout's path, which is how prune finds orphans.
+ensure_database() {
+  admin -v db="$DEV_DB_NAME" -v root="$DEV_ROOT" <<'SQL'
+SELECT format('CREATE DATABASE %I', :'db') WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db') \gexec
+COMMENT ON DATABASE :"db" IS :'root';
+SQL
+}
+
+drop_database() {
+  admin -v db="$1" <<'SQL'
+SET client_min_messages = warning;
+DROP DATABASE IF EXISTS :"db" WITH (FORCE);
+SQL
+}
+
+prune() {
+  local rows db path
+  rows="$(admin -F ' ' -c "SELECT datname, shobj_description(oid, 'pg_database') FROM pg_database WHERE datname LIKE 'dev\_%'")"
+  while read -r db path <&3; do
+    # No comment means unknown owner: keep it.
+    [[ -n "$path" && ! -d "$path" ]] || continue
+    if [[ "${1:-}" == --dry-run ]]; then
+      echo "would drop database $db ($path is gone)"
+    else
+      drop_database "$db"
+      echo "dropped database $db ($path is gone)"
+    fi
+  done 3<<< "$rows"
+}
+
+cmd="${1:?usage: dev/postgres serve|ready|psql|drop|prune}"
+shift
+case "$cmd" in
+  serve)
+    # One checkout at a time, so two first starts don't both create the container.
+    (
+      flock 9
+      ensure_server
+      wait_server
+      ensure_database
+      prune
+    ) 9> "$DEV_STATE/postgres.lock"
+    exec docker logs -f --tail 20 "$CONTAINER"
+    ;;
+  ready)
+    docker exec "$CONTAINER" psql -h 127.0.0.1 -U postgres -d "$DEV_DB_NAME" -qAtXc 'SELECT 1' >/dev/null
+    ;;
+  psql)
+    tty=()
+    [[ -t 0 && -t 1 ]] && tty=(-t)
+    exec docker exec -i "${tty[@]}" "$CONTAINER" psql -U postgres -d "$DEV_DB_NAME" "$@"
+    ;;
+  drop)
+    running || { echo "dev: the dev Postgres isn't running (./bin/dev start starts it)" >&2; exit 1; }
+    drop_database "$DEV_DB_NAME"
+    echo "Dropped $DEV_DB_NAME. './bin/dev stop && ./bin/dev start' recreates it, migrated and seeded."
+    ;;
+  prune)
+    if running; then prune "$@"; fi
+    ;;
+  *)
+    echo "dev/postgres: unknown command '$cmd'" >&2
+    exit 1
+    ;;
+esac

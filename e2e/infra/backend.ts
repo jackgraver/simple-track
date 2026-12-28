@@ -48,6 +48,11 @@ export function backendEnv(databaseUrl: string, ownerUrl: string, listen: string
     LOGIN_RATE_LIMIT_MAX_IP: '10000',
     LOGIN_RATE_LIMIT_MAX_USERNAME: '10000',
     LOGIN_SPRAY_MAX_USERNAMES: '10000',
+    // One browser per backend; the production pool (10 warm, 20 max) times every worker of every
+    // run on the machine would use up the shared Postgres' max_connections.
+    DB_MIN_CONNS: '2',
+    DB_MAX_OPEN_CONNS: '10',
+    E2E_EXIT_WITH_PARENT: '1',
   };
 }
 
@@ -66,7 +71,9 @@ export async function startBackend(
     const child = spawn(path.join(BIN_DIR, 'server'), [], {
       cwd: CACHE_DIR, // no .env here: everything comes from the env below
       env: { ...backendEnv(databaseUrl, ownerUrl, `127.0.0.1:${port}`), ...extraEnv },
-      stdio: ['ignore', out, out],
+      // stdin is never written to. The kernel closes it when this process dies, however that
+      // happens, and the server exits on that (E2E_EXIT_WITH_PARENT).
+      stdio: ['pipe', out, out],
     });
     fs.closeSync(out);
     const url = `http://127.0.0.1:${port}`;
@@ -84,7 +91,7 @@ export async function startBackend(
             process: child,
             stop: () =>
               new Promise<void>((resolve) => {
-                if (child.exitCode !== null) return resolve();
+                if (exited) return resolve();
                 child.once('exit', () => resolve());
                 child.kill('SIGTERM');
                 setTimeout(() => child.kill('SIGKILL'), 3000).unref();

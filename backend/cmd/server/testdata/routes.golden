@@ -99,6 +99,7 @@ GET     /workout/logs/month                                          core       
 GET     /workout/logs/previous                                       core       gym:read
 GET     /workout/logs/timing                                         core       gym:read
 GET     /workout/logs/today                                          core       gym:read
+GET     /workout/plans/:id/sessions                                  core       gym:read
 GET     /workout/plans/all                                           core       gym:read
 GET     /workout/programs                                            core       gym:read
 GET     /workout/schedule                                            core       gym:read

@@ -1,7 +1,8 @@
 import { type QueryClient, useMutationState, useQueryClient } from "@tanstack/vue-query";
 import { computed } from "vue";
 import { keepOwner } from "~/api/owner";
-import { isClientError } from "~/api/queryClient";
+import { removeOutbox } from "~/api/outbox";
+import { isClientError, ownerOf } from "~/api/queryClient";
 import { useOptimisticMutation, usePendingIds } from "~/api/optimistic";
 import * as endpoints from "~/api/workout/endpoints";
 import type {
@@ -50,15 +51,18 @@ export const retrySetWrite = (failureCount: number, error: unknown) => failureCo
 
 /**
  * Forget failed ('mark') creates/edits of a set once it is deleted, so `deriveSetRows` doesn't
- * rebuild the row from their variables. Done only after the delete succeeds: if it fails, the row is
- * restored and must still show "Didn't save" with Retry (it was never saved).
+ * rebuild the row from their variables and the outbox doesn't replay them on the next load. Done only
+ * after the delete succeeds: if it fails, the row is restored and must still show "Didn't save" with
+ * Retry (it was never saved).
  */
 function dismissFailedSetWrites(qc: QueryClient, v: DeleteSetVars) {
     const cache = qc.getMutationCache();
     for (const m of cache.findAll({ mutationKey: workoutKeys.mutations.sets, status: 'error' })) {
         const kind = m.options.mutationKey?.[3];
         const mv = m.state.variables as SetMutationVars | undefined;
-        if ((kind === 'create' || kind === 'update') && mv?.client_id === v.client_id && mv.date === v.date) cache.remove(m);
+        if ((kind !== 'create' && kind !== 'update') || mv?.client_id !== v.client_id || mv.date !== v.date) continue;
+        cache.remove(m);
+        removeOutbox(m.options.mutationKey!, mv, ownerOf(qc));
     }
 }
 

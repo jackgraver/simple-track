@@ -61,7 +61,12 @@ func cleanFrequency(f *models.Frequency) (models.Frequency, error) {
 	if f.EveryOffset < 0 || f.EveryOffset >= f.EveryN {
 		return models.Frequency{}, apierr.Invalidf("every_offset must be between 0 and every_n - 1")
 	}
-	return *f, nil
+	out := *f
+	out.EveryUnit = f.Unit()
+	if out.EveryUnit != models.UnitSession && out.EveryUnit != models.UnitWeek && out.EveryUnit != models.UnitMonth {
+		return models.Frequency{}, apierr.Invalid("every_unit must be session, week or month")
+	}
+	return out, nil
 }
 
 func cleanLabel(label string) (string, error) {
@@ -155,6 +160,7 @@ func UpdatePlanBlock(ctx context.Context, planID, blockID uint, patch BlockPatch
 		}
 		updates["every_n"] = f.EveryN
 		updates["every_offset"] = f.EveryOffset
+		updates["every_unit"] = f.EveryUnit
 	}
 	if items, ok := updates["mobility_items"]; ok {
 		delete(updates, "mobility_items")
@@ -416,8 +422,9 @@ func logBlockViews(day *models.WorkoutLog, pm *prevMax, sessions planSessions) (
 		}
 		if plan != nil {
 			untouched := b.DoneAt == nil && len(b.MobilityChecked) == 0 && len(loggedIn[b.ID]) == 0 && cardioIn[b.ID] == nil
-			if next := sessions.nextIn(plan.WorkoutPlanID, plan.Frequency); next > 0 && untouched {
-				notDue = append(notDue, NotDueItem{PlanID: plan.WorkoutPlanID, BlockID: plan.ID, BlockType: plan.Type, Name: plan.Label, NextIn: next})
+			if item, off := sessions.notDue(plan.WorkoutPlanID, plan.Frequency); off && untouched {
+				item.BlockID, item.BlockType, item.Name = plan.ID, plan.Type, plan.Label
+				notDue = append(notDue, item)
 				continue
 			}
 		}

@@ -16,9 +16,11 @@
 package e2e
 
 import (
+	"io"
 	"log"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -41,6 +43,9 @@ func Install(router *gin.Engine, db *gorm.DB) {
 	if env.IsProduction() {
 		log.Fatal("e2e: this binary was built with -tags e2e and must not run in production")
 	}
+	if env.StringOr("E2E_EXIT_WITH_PARENT", "") == "1" {
+		go exitOnEOF(os.Stdin)
+	}
 	slog.Warn("e2e test-only endpoints enabled under /__e2e", "event", "e2e.enabled")
 	s := newState(router, db)
 	// Reset and seed profiles truncate and reseed as the schema owner, like cmd/e2eseed. The
@@ -61,6 +66,14 @@ func Install(router *gin.Engine, db *gorm.DB) {
 	}
 	router.Use(s.holdMiddleware())
 	s.routes(router.Group("/__e2e"))
+}
+
+// exitOnEOF ends the process once r closes. The suite holds the other end of stdin, so a Playwright
+// worker that crashes or is killed can't leave its backend running.
+func exitOnEOF(r io.Reader) {
+	_, _ = io.Copy(io.Discard, r)
+	slog.Warn("e2e: parent process is gone, exiting", "event", "e2e.parent_gone")
+	os.Exit(0)
 }
 
 func (s *state) routes(g *gin.RouterGroup) {

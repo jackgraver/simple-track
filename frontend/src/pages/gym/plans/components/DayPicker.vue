@@ -3,7 +3,8 @@ import { computed } from "vue";
 import { Check, Moon, Plus } from "lucide-vue-next";
 import type { WorkoutPlan } from "~/api/workout/types";
 import { Badge, Button, List, ListRow, Overlay } from "~/shared/ui";
-import { type DaySlot, DAY_SHORT, assignedDays, isPlanSetUp, planMeta } from "../domain/week";
+import { type DaySlot, DAY_SHORT, assignedDays, isPlanSetUp } from "../domain/week";
+import { routineFacts } from "../domain/cadence";
 
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ day: DaySlot | null; plans: WorkoutPlan[]; programId: number | null }>();
@@ -18,7 +19,7 @@ const otherDays = (p: WorkoutPlan) => {
     const days = assignedDays(p).filter((d) => d !== props.day?.dow);
     return days.length ? `also ${days.map((d) => DAY_SHORT[d]).join(", ")}` : "";
 };
-const subtitle = (p: WorkoutPlan) => [...planMeta(p), otherDays(p)].filter(Boolean).join(" · ");
+const subtitle = (p: WorkoutPlan) => [...routineFacts(p), otherDays(p)].filter(Boolean).join(" · ");
 </script>
 
 <template>

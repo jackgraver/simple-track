@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { Plus, StretchHorizontal, X } from "lucide-vue-next";
 import { Button, Card, EmptyState, IconButton, Input, List, ListRow } from "~/shared/ui";
-import { addListItem } from "../domain/routine";
+import type { PlanEditorEmits, PlanEditorProps } from "~/pages/gym/plans/domain/planEditor";
+import { addListItem, blockTitle } from "~/pages/gym/plans/domain/routine";
 
-const props = defineProps<{ items: string[]; label: string; disabled?: boolean; readonly?: boolean }>();
-const emit = defineEmits<{ change: [items: string[]] }>();
+const props = defineProps<PlanEditorProps>();
+const emit = defineEmits<PlanEditorEmits>();
+
+const items = computed(() => props.block.mobility_items ?? []);
 
 const draft = ref("");
 const adding = ref(false);
@@ -18,16 +21,16 @@ const startAdding = async () => {
 };
 
 const add = () => {
-    const next = addListItem(props.items, draft.value);
+    const next = addListItem(items.value, draft.value);
     draft.value = "";
-    if (next !== props.items) emit("change", next);
+    if (next !== items.value) emit("save", { mobility_items: next });
 };
 const onFocusOut = (e: FocusEvent) => {
     if (addRow.value?.contains(e.relatedTarget as Node | null)) return;
     if (draft.value.trim()) add();
     adding.value = false;
 };
-const remove = (index: number) => emit("change", props.items.filter((_, i) => i !== index));
+const remove = (index: number) => emit("save", { mobility_items: items.value.filter((_, i) => i !== index) });
 </script>
 
 <template>
@@ -39,7 +42,7 @@ const remove = (index: number) => emit("change", props.items.filter((_, i) => i 
             :description="readonly ? undefined : 'Add the moves for this block, in the order you do them.'"
         >
             <template v-if="!readonly" #action>
-                <Button variant="secondary" :disabled="disabled" @click="startAdding">
+                <Button variant="secondary" @click="startAdding">
                     <template #icon-left><Plus class="size-4" /></template>
                     Add move
                 </Button>
@@ -49,7 +52,7 @@ const remove = (index: number) => emit("change", props.items.filter((_, i) => i 
             <ListRow v-for="(item, index) in items" :key="item">
                 {{ item }}
                 <template v-if="!readonly" #end>
-                    <IconButton :label="`Remove ${item}`" size="sm" variant="danger" :disabled="disabled" @click="remove(index)">
+                    <IconButton :label="`Remove ${item}`" size="sm" variant="danger" @click="remove(index)">
                         <X />
                     </IconButton>
                 </template>
@@ -67,11 +70,10 @@ const remove = (index: number) => emit("change", props.items.filter((_, i) => i 
                         <Input
                             v-model="draft"
                             variant="plain"
-                            :aria-label="`Add to ${label}`"
+                            :aria-label="`Add to ${blockTitle(block)}`"
                             placeholder="Add a move…"
                             autocomplete="off"
                             enterkeyhint="done"
-                            :disabled="disabled"
                         />
                     </div>
                 </form>

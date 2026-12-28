@@ -92,6 +92,14 @@ func TestGrocery_someoneElsesIsNotFound(t *testing.T) {
 	api.Do(h.Alice, http.MethodPatch, fmt.Sprintf("/grocery/items/%d/complete", alices.ID), nil).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodDelete, "/grocery/items/"+cid, nil).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodDelete, "/grocery/items/"+cid, nil).NotFound(t)
+	if got := listItems(t, api, h.Alice); len(got) != 0 {
+		t.Fatalf("deleted item is still listed: %+v", got)
+	}
+	var kept int64
+	h.Owner.Raw(`SELECT count(*) FROM grocery_items WHERE id = ? AND deleted_at IS NOT NULL`, alices.ID).Scan(&kept)
+	if kept != 1 {
+		t.Fatalf("deleted item's row: got %d soft-deleted, want 1", kept)
+	}
 }
 
 // The same client_id is two different items for two users, and each user's replay is idempotent.

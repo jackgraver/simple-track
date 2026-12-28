@@ -10,7 +10,7 @@ import { BIN_DIR, CACHE_DIR, DB_PREFIX, ROOT, TEMPLATE_DB, TZ } from './paths';
  * disposable by design. `npm run down` removes it.
  */
 export const CONTAINER = 'simple-track-e2e';
-const IMAGE = 'postgres:16-alpine'; // same as docker-compose.yml / prod
+const IMAGE = 'postgres:16-alpine'; // same as dev/postgres / prod
 
 export const pgUrl = (port: number, db: string) =>
   `postgresql://postgres:postgres@127.0.0.1:${port}/${db}?sslmode=disable`;

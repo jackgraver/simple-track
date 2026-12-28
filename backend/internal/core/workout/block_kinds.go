@@ -158,8 +158,9 @@ func liftsGroups(plan *models.WorkoutPlanBlock, logged []models.LoggedExercise, 
 			p := plan.Exercises[i]
 			g := ExerciseGroup{Planned: &p}
 			j, isLogged := byExercise[p.ID]
-			if next := sessions.exerciseNextIn(plan.WorkoutPlanID, p); next > 0 && !isLogged {
-				notDue = append(notDue, NotDueItem{PlanID: plan.WorkoutPlanID, ExerciseID: p.ID, Name: p.Name, NextIn: next})
+			if item, off := sessions.exerciseNotDue(plan.WorkoutPlanID, p); off && !isLogged {
+				item.ExerciseID, item.Name = p.ID, p.Name
+				notDue = append(notDue, item)
 				continue
 			}
 			if isLogged {

@@ -1,4 +1,4 @@
-import type { Exercise, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
+import type { Exercise, Frequency, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
 
 /**
  * Pure cache patches for routine (workout plan) edits, applied to the cached
@@ -69,6 +69,13 @@ function mapBlock(p: WorkoutPlan, blockId: number, fn: (b: PlanBlock) => PlanBlo
 
 export function updateBlock(p: WorkoutPlan, blockId: number, patch: Partial<PlanBlock>): WorkoutPlan {
     return mapBlock(p, blockId, (b) => ({ ...b, ...patch }));
+}
+
+export function setBlockExerciseFrequency(p: WorkoutPlan, blockId: number, exerciseId: number, frequency: Frequency): WorkoutPlan {
+    return mapBlock(p, blockId, (b) => ({
+        ...b,
+        exercises: (b.exercises ?? []).map((e) => (e.ID === exerciseId ? { ...e, frequency } : e)),
+    }));
 }
 
 export function removeBlock(p: WorkoutPlan, blockId: number): WorkoutPlan {

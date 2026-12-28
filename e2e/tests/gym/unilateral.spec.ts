@@ -151,6 +151,24 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     ]);
   });
 
+  test('edit: the first of two lefts moved to the right pairs with the second', async ({ page, api, db }) => {
+    await makeUnilateral(db);
+    await api.logSet({ exerciseId: SQUAT.id, reps: 8, weight: 100, date: TODAY, side: 'left' });
+    await api.logSet({ exerciseId: SQUAT.id, reps: 7, weight: 100, date: TODAY, side: 'left' });
+    await db.query(`UPDATE logged_sets SET pair_id = client_id`); // as the logger stores two first sides
+    await openExercise(page, SQUAT);
+    await half(page, 1, 'left').click();
+    await expectReps(page, 8);
+    await page.getByRole('region', { name: 'Side' }).getByText('Right', { exact: true }).click();
+    const patched = waitForApi(page, 'PATCH /workout/sets/:id');
+    await page.getByRole('button', { name: 'Save Set 1 · Right', exact: true }).click();
+    await patched;
+    await page.reload(); // the pair is stored, not just drawn
+    await expect(half(page, 1, 'right')).toContainText('8 reps');
+    await expect(half(page, 1, 'left')).toContainText('7 reps');
+    await expect(pairCard(page, 2)).toHaveCount(0);
+  });
+
   test('delete: removing one side of set 1 leaves set 2 paired as it was', async ({ page, db }) => {
     await makeUnilateral(db);
     await openPickingFirstSide(page, 'Left');

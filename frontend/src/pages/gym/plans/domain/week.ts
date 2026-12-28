@@ -1,3 +1,5 @@
+import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
+import { plural } from "~/pages/gym/blocks/plural";
 import type { WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
 
 /** 0 = Sunday, matching `day_of_week` from the API and the /gym week strip. */
@@ -20,9 +22,10 @@ export function assignedDays(plan: WorkoutPlan): number[] {
 
 const assignedTime = (p: WorkoutPlan, dow: number) => Date.parse(p.assigned_at?.[dow] ?? "") || 0;
 
+/** Every-N-days routines keep their weekday rows (so switching back restores them) but ignore them. */
 export function plansOnDay(plans: WorkoutPlan[], dow: number): WorkoutPlan[] {
     return plans
-        .filter((p) => assignedDays(p).includes(dow))
+        .filter((p) => p.schedule_kind !== "every_n_days" && assignedDays(p).includes(dow))
         .sort((a, b) => assignedTime(a, dow) - assignedTime(b, dow) || a.ID - b.ID);
 }
 
@@ -69,10 +72,6 @@ export function weekSummary(week: DaySlot[]): WeekSummary {
     return { sessions, exercises, restDays: week.length - sessions };
 }
 
-export function plural(n: number, word: string): string {
-    return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
 export function formatWeekSummary(s: WeekSummary): string {
     if (s.sessions === 0) return "No training days scheduled yet";
     return [plural(s.sessions, "session"), plural(s.exercises, "exercise"), plural(s.restDays, "rest day")].join(" · ");
@@ -86,10 +85,5 @@ export function isPlanSetUp(plan: WorkoutPlan): boolean {
 /** Short facts about a routine: "4 exercises", "Bike 15 min". */
 export function planMeta(plan: WorkoutPlan): string[] {
     if (!isPlanSetUp(plan)) return [];
-    const parts = [plural(plan.exercises.length, "exercise")];
-    for (const b of plan.blocks ?? []) {
-        const cardio = b.type === "cardio" ? b.cardio_type?.trim() : "";
-        if (cardio) parts.push(b.cardio_minutes ? `${cardio} ${b.cardio_minutes} min` : cardio);
-    }
-    return parts;
+    return [plural(plan.exercises.length, "exercise"), ...(plan.blocks ?? []).flatMap((b) => BLOCK_KINDS[b.type].planFacts(b))];
 }

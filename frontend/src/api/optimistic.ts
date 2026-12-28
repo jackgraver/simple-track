@@ -306,10 +306,11 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
                 opts.reconcile?.(data, vars, qc, {
                     siblingsPending: (key) => siblingCount(qc, key, ctx),
                     deferInvalidate: (key) => {
-                        if (siblingCount(qc, key, ctx) === 0) void qc.invalidateQueries({ queryKey: key });
+                        if (siblingCount(qc, key, ctx) === 0) refetchAfterWrite(qc, key);
                         else remember(deferredInvalidations, qc, key);
                     },
                 });
+                for (const { patch } of ctx?.snapshots ?? []) restartFirstLoads(qc, { queryKey: patch.queryKey, exact: true });
             },
             onSettled: (data, err, vars, ctx) => {
                 if (ctx) ctx.settled = true;
@@ -324,13 +325,13 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
                     // Refetching while siblings are pending would briefly drop their optimistic rows.
                     if (siblingCount(qc, key, ctx) === 0) {
                         forget(deferredInvalidations, qc, key);
-                        void qc.invalidateQueries({ queryKey: key });
+                        refetchAfterWrite(qc, key);
                     } else {
                         remember(deferredInvalidations, qc, key);
                     }
                 }
                 // Keys other hooks deferred: they may never invalidate them themselves.
-                for (const key of drain(deferredInvalidations, qc, ctx)) void qc.invalidateQueries({ queryKey: key });
+                for (const key of drain(deferredInvalidations, qc, ctx)) refetchAfterWrite(qc, key);
             },
         },
         qc,
@@ -359,6 +360,24 @@ function useCoreMutation<TVars, TData>(opts: CoreOptions<TVars, TData>): Optimis
     }
 
     return Object.assign(mutation, { retry, dismiss });
+}
+
+/**
+ * Restart first loads that began before a write was saved: they may have been answered without it, and
+ * there is no cached entry yet to patch. TanStack restarts a refetch itself but joins a first load.
+ * A silent cancel hands whoever awaits the old request the new one.
+ */
+function restartFirstLoads(qc: QueryClient, filters: { queryKey: QueryKey; exact?: boolean }) {
+    for (const query of qc.getQueryCache().findAll({ ...filters, fetchStatus: "fetching" })) {
+        if (query.state.data !== undefined) continue;
+        void query.cancel({ silent: true });
+        query.fetch().catch(() => undefined); // the query's own error state reports it
+    }
+}
+
+function refetchAfterWrite(qc: QueryClient, queryKey: QueryKey) {
+    restartFirstLoads(qc, { queryKey });
+    void qc.invalidateQueries({ queryKey });
 }
 
 type KeySet = WeakMap<QueryClient, Map<string, QueryKey>>;
