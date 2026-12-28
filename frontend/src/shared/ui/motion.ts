@@ -2,7 +2,8 @@ import type { Transition } from "motion-v";
 import { tunable } from "./tune";
 
 // Motion tokens for motion-v, the JS counterpart of the duration utilities in docs/design/TOKENS.md.
-// Springs with no bounce: they settle like ease-out but carry a swipe's velocity into the animation.
+// Springs have no bounce (except `toggle` and `iconSwap`): they settle like ease-out but carry a swipe's
+// velocity into the animation.
 // Each knob's `value` is the shipped default; `?tune` in dev opens live sliders for them (tune.ts).
 
 /** Week carousel: the slide between weeks and the selected-day outline (owner-picked 350ms), and the
@@ -161,10 +162,6 @@ export const toggle = tunable("Toggle", {
         value: 0.75, min: 0.4, max: 1.2, step: 0.01,
         hint: "Thumb height while held down, as a multiple of its normal size (0.75 = 25% flatter).",
     },
-    stretch: {
-        value: 0, min: 0, max: 14, step: 1,
-        hint: "Extra px the thumb grows toward the middle while held (the first version did 6). Works on top of the squash.",
-    },
     squeezeDuration: {
         value: 0.12, min: 0.03, max: 0.4, step: 0.01,
         hint: "How long the squash on press takes, in seconds.",
@@ -186,8 +183,7 @@ export const toggle = tunable("Toggle", {
         hint: "How jelly-like the wobble back to round is. 0 just un-squashes; high values wobble several times.",
     },
 });
-export const squeezeTransition = (): Transition =>
-    reduceMotion() ? { duration: 0 } : { duration: toggle.squeezeDuration, ease: "easeOut" };
+export const squeezeTransition = (): Transition => ({ duration: toggle.squeezeDuration, ease: "easeOut" });
 export const toggleReleaseTransition = (): Transition => {
     if (reduceMotion()) return { duration: 0 };
     const slide = spring(toggle.duration, toggle.bounce);

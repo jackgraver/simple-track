@@ -64,7 +64,7 @@ const markerStyles = computed(() => {
                 :aria-pressed="!!locked"
                 @click="emit('toggleLock')"
             >
-                <IconSwap :icon="locked ? Lock : Unlock" class="size-4" :class="locked ? 'text-accent' : ''" />
+                <IconSwap :icon="locked ? Lock : Unlock" class="size-5" :class="locked ? 'text-accent' : ''" />
             </IconButton>
         </div>
         <!-- A real range input sits invisibly on top (touch, keyboard, ARIA); the visible track,

@@ -4,7 +4,7 @@
 import { computed, ref } from "vue";
 import { SwitchRoot } from "reka-ui";
 import { motion } from "motion-v";
-import { squeezeTransition, toggle, toggleReleaseTransition } from "./motion";
+import { reduceMotion, squeezeTransition, toggle, toggleReleaseTransition } from "./motion";
 
 const model = defineModel<boolean>({ default: false });
 const props = defineProps<{ label: string; disabled?: boolean }>();
@@ -15,18 +15,15 @@ const INSET = 2;
 
 const pressed = ref(false);
 const press = () => {
-    if (!props.disabled) pressed.value = true;
+    if (!props.disabled && !reduceMotion()) pressed.value = true;
 };
 const release = () => {
     pressed.value = false;
 };
 
-const width = computed(() => THUMB + (pressed.value ? toggle.stretch : 0));
 // The squash scales from the centre, so shift the thumb inward to keep its wider shape on the track.
-const squashShift = computed(() => (pressed.value ? Math.max(0, ((toggle.squashX - 1) * width.value) / 2) : 0));
-const x = computed(() =>
-    model.value ? TRACK - INSET - width.value - squashShift.value : INSET + squashShift.value,
-);
+const squashShift = computed(() => (pressed.value ? Math.max(0, ((toggle.squashX - 1) * THUMB) / 2) : 0));
+const x = computed(() => (model.value ? TRACK - INSET - THUMB - squashShift.value : INSET + squashShift.value));
 </script>
 
 <template>
@@ -48,9 +45,9 @@ const x = computed(() =>
         >
             <motion.span
                 aria-hidden="true"
-                class="absolute top-0.5 left-0 h-5 rounded-full bg-on-solid shadow-raised"
+                class="absolute top-0.5 left-0 size-5 rounded-full bg-on-solid shadow-raised"
                 :initial="false"
-                :animate="{ x, width, scaleX: pressed ? toggle.squashX : 1, scaleY: pressed ? toggle.squashY : 1 }"
+                :animate="{ x, scaleX: pressed ? toggle.squashX : 1, scaleY: pressed ? toggle.squashY : 1 }"
                 :transition="pressed ? squeezeTransition() : toggleReleaseTransition()"
             />
         </SwitchRoot>

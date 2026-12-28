@@ -26,7 +26,7 @@ export const Examples: Story = {
                     {{ added ? "Added" : "Add" }}
                 </Button>
                 <IconButton :label="locked ? 'Unlock protein' : 'Lock protein'" :aria-pressed="locked" @click="locked = !locked">
-                    <IconSwap :icon="locked ? Lock : Unlock" class="size-4" :class="locked ? 'text-accent' : ''" />
+                    <IconSwap :icon="locked ? Lock : Unlock" class="size-5" :class="locked ? 'text-accent' : ''" />
                 </IconButton>
                 <IconButton :label="done ? 'Mark not done' : 'Mark done'" :aria-pressed="done" @click="done = !done">
                     <IconSwap :icon="done ? Check : ChevronRight" class="size-5" :class="done ? 'text-success' : 'text-fg-subtle'" />

@@ -77,6 +77,12 @@ Overline: `text-xs font-semibold uppercase tracking-wide text-fg-muted`.
 - JS motion (motion-v, `shared/ui/` only) takes springs from `shared/ui/motion.ts`, declared with
   `tunable(...)`: add `?tune` to a URL in `npm run dev` for live sliders, then "Copy values" into the
   defaults. `<MotionConfig reduced-motion="user">` in `App.vue` covers JS motion.
+- Springs have no bounce, with two deliberate exceptions for small parts that answer a tap in place.
+  Both animate transform only, and both switch instantly under reduced motion:
+  - `Toggle`: the thumb squashes while held (120ms), then springs across (250ms, bounce 0.25) while it
+    wobbles back to round (100ms, bounce 0.1). `toggle` knobs.
+  - `IconSwap`: the old icon shrinks to nothing (80ms), then the new one pops in (180ms, bounce 0.3).
+    Scale only, no fade and no overlap. `iconSwap` knobs.
 
 ## Layers and layout
 - z-index utilities only: `z-raised` < `z-nav` < `z-overlay` < `z-popover` < `z-toast`.

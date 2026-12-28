@@ -23,13 +23,13 @@ Checked by tests: every component is exported and rendered by a story
 |---|---|---|
 | `Overlay` (Dialog/Sheet) | Reka `Dialog*` + motion-v | Sheet slide via `createSlideOver` + `useSlideStyles`; drag handle and swipe-to-close are ours |
 | `Toast` | Reka `Toast*` | The `toast.push` API is ours |
-| `Toggle`, `Checkbox` | Reka `Switch*`, `Checkbox*` | |
+| `Toggle`, `Checkbox` | Reka `Switch*`, `Checkbox*` | The Toggle's thumb is motion-v |
 | `SegmentedControl` | Reka `ToggleGroup*` | |
 | `TilePicker` | ours | Pick one picture from a small grid; the slot draws each tile, `label` names it |
 | `NumberField` | Reka `NumberField*` | |
 | `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width |
 | `Select` | native `<select>` | The OS picker wins on mobile |
-| `WeekCarousel`, `SlidingHighlight` | motion-v | |
+| `WeekCarousel`, `SlidingHighlight`, `IconSwap` | motion-v | |
 | `Drawer` | Reka `Dialog*` + motion-v | Slide via `createSlideOver` + `useSlideStyles` |
 | `Sortable`, `SortableItem` | dnd-kit (`@dnd-kit/vue`) | Drag to reorder a list or grid: mouse drag, long-press on touch, the others slide aside live. `as-child` makes a `ListRow` the item; `variant="row"` for rows sharing one card (solid lift, dashed hole left behind), default `card` lifts with a shadow, `plain` only scales (style the lifted look yourself from the slot's `dragging`). Pointer only: pair it with a Move up/down menu for keyboard and screen readers |
 | `ReorderList` | `Sortable` + `ListRow` | Rows that drag to reorder and tap open in place. The open panel always has Move up/down (the keyboard path), then `#panel` content and `#actions`. Use it instead of wiring `Sortable` rows, an expand state and a reorder menu by hand |
@@ -43,6 +43,10 @@ Checked by tests: every component is exported and rendered by a story
   save in place (success tint + check, label says what happened): hold it ~650ms, then close or
   move on. Use it instead of a success toast when the view goes away after saving.
 - **IconButton:** icon-only actions. `label` is required (it is the accessible name).
+- **IconSwap:** an icon that changes in place because of what the user just did (lock ↔ unlock, plus →
+  check). Pass `icon`; classes go to the icon. It is `aria-hidden`, so the control's label or text has
+  to say the state. Not for icons that change because data loaded, and pointless when the element
+  itself is replaced: nothing plays on mount.
 - **Toggle vs Checkbox:** Toggle for settings that apply at once, Checkbox for selection or
   completion in lists.
 - **SegmentedControl:** 2–5 mutually exclusive options.
