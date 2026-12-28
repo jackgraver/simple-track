@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+#MISE description="Build the frontend and report chunk sizes and which packages fill them"
+exec node dev/perf/bundle.mjs "$@"
