@@ -39,7 +39,7 @@ export const DangerSolid: Story = { args: { variant: "danger-solid" } };
 export const Loading: Story = { args: { loading: true } };
 export const Disabled: Story = { args: { disabled: true } };
 
-/** After a successful save, in place of a toast: `done-label` says what happened, held ~650ms before the view moves on. */
+/** `done-label` says what happened. Hold it ~650ms before the view moves on. */
 export const Done: Story = {
     args: { done: true, doneLabel: "Added", block: true },
     render: (args) => ({
@@ -51,8 +51,7 @@ export const Done: Story = {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Every state `button` shows, frame by frame, from a click until it is idle again. */
-async function watchSave(button: HTMLElement) {
+async function statesShownAfterClick(button: HTMLElement) {
     const shown: string[] = [];
     const sample = () => {
         const state = button.classList.contains("text-success") ? "done" : button.classList.contains("cursor-progress") ? "pending" : "idle";
@@ -94,11 +93,11 @@ export const Saving: Story = {
     }),
     play: async ({ canvasElement }) => {
         const button = (name: string) => within(canvasElement).getByRole("button", { name });
-        const fast = await watchSave(button("Fast save"));
+        const fast = await statesShownAfterClick(button("Fast save"));
         await expect(fast).toEqual(["idle", "done", "idle"]);
-        const slow = await watchSave(button("Slow save"));
+        const slow = await statesShownAfterClick(button("Slow save"));
         await expect(slow).toEqual(["idle", "pending", "done", "idle"]);
-        const failed = await watchSave(button("Failed save"));
+        const failed = await statesShownAfterClick(button("Failed save"));
         await expect(failed).toEqual(["idle", "pending", "idle"]);
     },
 };

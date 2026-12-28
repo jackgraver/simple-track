@@ -48,7 +48,7 @@ export function useLogMealSubmit(options: {
                 meal: mealToCreate,
                 log: { date: options.date.value, saveToLibrary },
             });
-            // The day view shows the log, but nothing on it says the meal is in the library too.
+            // Nothing on the day view says the meal is in the library too.
             if (saveToLibrary) toast.push("Meal logged and saved for later!", "success");
             else announce("Meal logged");
             resetAfterDraftSubmit();

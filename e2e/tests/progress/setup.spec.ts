@@ -121,7 +121,6 @@ test.describe('progress: first run and setup', { tag: ['@progress'] }, () => {
     await page.reload();
     await expect(page.getByRole('spinbutton', { name: 'Steps per day' })).toHaveValue(/9.?500/);
 
-    // Delete an old version, then Undo: same start date, targets and reason.
     const versions = async () =>
       (await api.get<{ targets: Record<string, unknown>[] }>('/progress/habit-targets')).targets.map((t) => [t.effective_from, t.steps_per_day, t.reason]);
     const before = await versions();

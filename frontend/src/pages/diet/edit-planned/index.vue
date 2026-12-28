@@ -276,12 +276,12 @@ function onColumnAdd(day: PlanDay) {
 /** Gone at once, with Undo straight away: it queues behind the deletes (same day scope). */
 function removeRows(day: PlanDay, mealIds: number[], message: string) {
     const planned = dietDays.days.value[days.value.indexOf(day)]?.day.plannedMeals ?? [];
-    const rows = planned.filter((p) => mealIds.includes(p.ID) && !isTempId(p.ID));
-    if (!rows.length) return; // still saving
-    for (const row of rows) removeMeal.mutate({ plannedMealId: row.ID, date: day.key, client_id: newClientId() });
+    const savedRows = planned.filter((p) => mealIds.includes(p.ID) && !isTempId(p.ID));
+    if (!savedRows.length) return;
+    for (const row of savedRows) removeMeal.mutate({ plannedMealId: row.ID, date: day.key, client_id: newClientId() });
     toast.push({
         message,
-        action: { label: "Undo", onClick: () => restoreMeals.mutate({ date: day.key, rows }) },
+        action: { label: "Undo", onClick: () => restoreMeals.mutate({ date: day.key, rows: savedRows }) },
     });
 }
 

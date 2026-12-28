@@ -21,7 +21,7 @@ export type SavedFlash = {
     hold: (message: string, key?: Key) => Promise<boolean>;
 };
 
-/** "Saved" feedback in place of a success toast: bind it to `Button done`, `ListRow saved` or `SavedNote`. */
+/** "Saved" feedback: bind it to `Button done`, `ListRow saved` or `SavedNote`. */
 export function useSavedFlash(): SavedFlash {
     const current = ref<Key | null>(null);
     let timer: ReturnType<typeof setTimeout> | undefined;

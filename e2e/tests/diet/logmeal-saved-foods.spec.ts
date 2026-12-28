@@ -32,7 +32,7 @@ test.describe('diet: new saved meal', { tag: ['@diet'] }, () => {
     const saved = waitForApi(page, SAVED_MEAL_NEW);
     await primary(page, 'Save meal').click();
     await saved;
-    await expect(primary(page, 'Saved')).toBeVisible(); // the button confirms it, then goes back to "Save meal"
+    await expect(primary(page, 'Saved')).toBeVisible();
     await expectAnnounced(page, 'Meal saved');
     // The form empties, ready for the next one.
     await expect(page.getByText('No foods yet')).toBeVisible();
