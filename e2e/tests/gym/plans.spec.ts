@@ -118,8 +118,7 @@ test.describe('gym plans: programs', { tag: ['@gym'] }, () => {
   });
 
   test.describe('make a program active: today', () => {
-    /** The routine on /gym's card for today (the week strip shows the schedule instead). */
-    const expectToday = async (page: Page, routine: string) => {
+    const expectTodaysCard = async (page: Page, routine: string) => {
       await page.goto('/gym');
       await expect(page.getByRole('heading', { level: 2, name: routine, exact: true })).toBeVisible();
     };
@@ -138,15 +137,15 @@ test.describe('gym plans: programs', { tag: ['@gym'] }, () => {
     }
 
     test('an untouched today moves onto the new program', async ({ page }) => {
-      await expectToday(page, 'Legs');
+      await expectTodaysCard(page, 'Legs');
       await makeActive(page);
-      await expectToday(page, 'Upper');
+      await expectTodaysCard(page, 'Upper');
     });
 
     test('a started today keeps its routine', async ({ page, api }) => {
       await api.logSet({ date: '2026-01-15', exerciseId: 9, reps: 5, weight: 225 });
       await makeActive(page);
-      await expectToday(page, 'Legs');
+      await expectTodaysCard(page, 'Legs');
     });
   });
 

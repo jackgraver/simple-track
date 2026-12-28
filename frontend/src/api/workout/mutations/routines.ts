@@ -351,7 +351,6 @@ export function useRenameWorkoutProgram() {
     });
 }
 
-/** Takes the program's routines with it. The server refuses the active program. */
 export function useDeleteWorkoutProgram() {
     return useServerMutation({
         mutationKey: ["workout", "mutations", "deleteWorkoutProgram"],
