@@ -2,8 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useProgressSettings } from "~/api/progress/queries";
 import { useSaveProgressSettings } from "~/api/progress/mutations";
-import { toast } from "~/composables/toast/useToast";
-import { Button, Card, ErrorState, Field, Select, Skeleton, Section, useDelayedFlag } from "~/shared/ui";
+import { Button, Card, ErrorState, Field, Select, Skeleton, Section, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 import {
     WEEKDAY_OPTIONS,
     browserTimezone,
@@ -18,6 +17,7 @@ const emit = defineEmits<{ saved: [] }>();
 const settings = useProgressSettings();
 const showSkeleton = useDelayedFlag(settings.isPending);
 const save = useSaveProgressSettings();
+const saved = useSavedFlash();
 
 const weekStart = ref<number | "">(1);
 const timezone = ref("UTC");
@@ -46,7 +46,7 @@ function submit() {
         {
             onSuccess: () => {
                 fromBrowser.value = false;
-                toast.push("Week settings saved", "success");
+                saved.flash("Week settings saved");
                 emit("saved");
             },
         },
@@ -81,9 +81,10 @@ function submit() {
                         size="lg"
                         class="max-lg:w-full"
                         :loading="save.isPending.value"
+                        :done="saved.isSaved()"
                         :disabled="!!error"
                     >
-                        Save settings
+                        {{ saved.isSaved() ? "Settings saved" : "Save settings" }}
                     </Button>
                 </div>
             </form>

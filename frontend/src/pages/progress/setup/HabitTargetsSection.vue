@@ -2,7 +2,6 @@
 import { computed, ref, watch } from "vue";
 import { useHabitTargets } from "~/api/progress/queries";
 import { useDeleteHabitTarget, useSaveHabitTargets } from "~/api/progress/mutations";
-import { toast } from "~/composables/toast/useToast";
 import {
     Badge,
     Button,
@@ -18,6 +17,7 @@ import {
     Section,
     SkeletonList,
     useDelayedFlag,
+    useSavedFlash,
 } from "~/shared/ui";
 import { Trash2 } from "lucide-vue-next";
 import { todayYmd } from "~/utils/today";
@@ -30,7 +30,8 @@ const remove = useDeleteHabitTarget();
 
 const today = computed(() => todayYmd());
 const current = computed(() => currentHabitTarget(targets.data.value ?? [], today.value));
-const saved = computed(() => habitDraftOf(current.value));
+const savedDraft = computed(() => habitDraftOf(current.value));
+const saved = useSavedFlash();
 
 const steps = ref<number | null>(null);
 const cardio = ref<number | null>(null);
@@ -39,7 +40,7 @@ const reason = ref("");
 const tried = ref(false);
 
 watch(
-    saved,
+    savedDraft,
     (d) => {
         steps.value = d.steps;
         cardio.value = d.cardio;
@@ -50,7 +51,7 @@ watch(
 
 const draft = computed(() => ({ steps: steps.value, cardio: cardio.value, sessions: sessions.value }));
 const errors = computed(() => validateHabits(draft.value));
-const dirty = computed(() => !habitDraftEqual(draft.value, saved.value));
+const dirty = computed(() => !habitDraftEqual(draft.value, savedDraft.value));
 const invalid = computed(() => Object.keys(errors.value).length > 0);
 
 function submit() {
@@ -67,7 +68,7 @@ function submit() {
             onSuccess: () => {
                 reason.value = "";
                 tried.value = false;
-                toast.push("Targets saved", "success");
+                saved.flash("Targets saved");
             },
         },
     );
@@ -102,8 +103,8 @@ function submit() {
                         <Input v-model="reason" placeholder="e.g. new job, more walking" />
                     </Field>
                     <div class="flex lg:justify-end">
-                        <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="save.isPending.value" :disabled="!dirty">
-                            Save targets
+                        <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="save.isPending.value" :done="saved.isSaved()" :disabled="!dirty && !saved.isSaved()">
+                            {{ saved.isSaved() ? "Targets saved" : "Save targets" }}
                         </Button>
                     </div>
                 </form>

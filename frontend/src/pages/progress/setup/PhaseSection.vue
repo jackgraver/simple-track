@@ -4,8 +4,8 @@ import { activePhase, usePhases, useProgressWeek } from "~/api/progress/queries"
 import { useEndPhase, useStartPhase } from "~/api/progress/mutations";
 import type { Phase, PhaseInput } from "~/api/progress/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { toast } from "~/composables/toast/useToast";
 import {
+    announce,
     Button,
     Card,
     ErrorState,
@@ -77,7 +77,7 @@ function submit(body: PhaseInput) {
     start.mutate(body, {
         onSuccess: (p) => {
             formOpen.value = false;
-            toast.push(`${kindLabel(p.kind)} phase started`, "success");
+            announce(`${kindLabel(p.kind)} phase started`);
             emit("started", p);
         },
     });
@@ -94,7 +94,7 @@ async function endActive() {
         tone: "danger",
     });
     if (!ok) return;
-    end.mutate({ id: p.ID }, { onSuccess: () => toast.push("Phase ended", "success") });
+    end.mutate({ id: p.ID }, { onSuccess: () => announce("Phase ended") });
 }
 </script>
 
