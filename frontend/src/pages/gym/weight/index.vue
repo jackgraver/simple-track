@@ -134,7 +134,7 @@ const metricsForDay = computed(() => {
                     <Input v-model="dateStr" type="date" />
                 </Field>
                 <NumberSlider v-model="weightLbs" label="Weight (lbs)" :step="0.1" :min="sliderMin" :max="sliderMax" />
-                <Button type="submit" variant="primary">Save</Button>
+                <Button type="submit" variant="primary" :disabled="isPending">Save</Button>
             </form>
         </Card>
         <Card v-if="metricsForDay.length">
