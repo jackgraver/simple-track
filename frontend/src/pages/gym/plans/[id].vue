@@ -34,7 +34,7 @@ import {
     SkeletonList,
     useDelayedFlag,
 } from "~/shared/ui";
-import type { MenuItem } from "~/shared/ui";
+import type { MenuItem, MenuItemGroup } from "~/shared/ui";
 import CardioPlanEditor from "~/pages/gym/blocks/cardio/PlanEditor.vue";
 import { BLOCK_KINDS, blockPickerItems } from "~/pages/gym/blocks/kinds";
 import LiftsPlanEditor from "~/pages/gym/blocks/lifts/PlanEditor.vue";
@@ -242,12 +242,20 @@ const onRenameBlock = (label: string) => {
     updateBlock.mutate({ planId: p.ID, blockId: block.id, label });
 };
 
-const blockMenu = (index: number): MenuItem[] => [
-    { key: "rename", label: "Rename block", icon: Pencil },
-    { key: "frequency", label: "How often", icon: Repeat },
-    { key: "up", label: "Move up", icon: ArrowUp, disabled: index === 0 },
-    { key: "down", label: "Move down", icon: ArrowDown, disabled: index === blocks.value.length - 1 },
-    { key: "delete", label: "Delete block", icon: Trash2, tone: "danger" },
+const blockMenu = (index: number): MenuItemGroup[] => [
+    {
+        items: [
+            { key: "rename", label: "Rename block", icon: Pencil },
+            { key: "frequency", label: "How often", icon: Repeat },
+        ],
+    },
+    {
+        items: [
+            { key: "up", label: "Move up", icon: ArrowUp, disabled: index === 0 },
+            { key: "down", label: "Move down", icon: ArrowDown, disabled: index === blocks.value.length - 1 },
+        ],
+    },
+    { items: [{ key: "delete", label: "Delete block", icon: Trash2, tone: "danger" }] },
 ];
 const onBlockMenu = (key: string, block: PlanBlock, index: number) => {
     if (key === "rename") renamingBlock.value = block;

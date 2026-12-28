@@ -42,7 +42,7 @@ export { default as NumberField } from "./NumberField.vue";
 export { default as Menu } from "./Menu.vue";
 export { default as ColorPicker } from "./ColorPicker.vue";
 export { default as Popover } from "./Popover.vue";
-export type { MenuItem } from "./Menu.vue";
+export type { MenuItem, MenuItemGroup } from "./Menu.vue";
 export { default as DropdownMenu } from "./DropdownMenu.vue";
 export { default as MenuAction } from "./MenuAction.vue";
 export { default as MenuLabel } from "./MenuLabel.vue";
