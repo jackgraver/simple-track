@@ -5,9 +5,8 @@ import { ROLLING_YEAR_ACTIVITY, useWorkoutActivity } from "~/api/workout/queries
 import type { WorkoutActivityOpts } from "~/api/workout/types";
 import { ErrorState, SegmentedControl, Skeleton, useDelayedFlag } from "~/shared/ui";
 import { formatDateLong, withDietDayOffsetQuery } from "~/utils/dateUtil";
-import { dateToOffset } from "~/api/workout/dates";
 import { addDays, startOfWeek, type Ymd } from "~/utils/day";
-import { todayYmd } from "~/utils/today";
+import { dateToOffset, todayYmd } from "~/utils/today";
 
 const router = useRouter();
 

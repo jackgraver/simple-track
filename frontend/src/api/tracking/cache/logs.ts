@@ -2,17 +2,16 @@ import { tempIdFor } from "~/api/ids";
 import type { BodyWeightLog, DrinkSizePreset, StepLog, WaterLog } from "~/api/tracking/types";
 import type { Ymd } from "~/utils/day";
 
-// TODO(simple-track-142.6): Ymd for the water dates below once the diet pages type their day.
 export type AddWaterVars = {
     client_id: string;
-    date: string;
+    date: Ymd;
     amountOz: number;
     presetId?: number;
     /** Cached preset, so the optimistic row can show it before the server answers. */
     preset?: DrinkSizePreset | null;
 };
 /** `client_id` (when the entry has one) lets a delete target an entry that is still being created. */
-export type DeleteWaterVars = { id: number; date: string; client_id?: string | null };
+export type DeleteWaterVars = { id: number; date: Ymd; client_id?: string | null };
 
 /** Path ref for `DELETE /tracking/water/:ref`: the client_id when known, else the id. */
 export function waterPathRef(v: DeleteWaterVars): string {
@@ -23,7 +22,7 @@ export function optimisticWaterLog(v: AddWaterVars, now = new Date()): WaterLog 
     return {
         ID: tempIdFor(v.client_id),
         client_id: v.client_id,
-        date: v.date as Ymd,
+        date: v.date,
         amount_oz: v.amountOz,
         preset_id: v.presetId ?? null,
         preset: v.preset ?? null,

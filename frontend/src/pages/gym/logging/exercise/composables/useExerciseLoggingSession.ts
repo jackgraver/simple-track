@@ -11,7 +11,7 @@ import { userKey } from "~/utils/userStorage";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
 import { newClientId } from "~/api/ids";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import {
     findFailedSetWrites,
     notesSavePending,

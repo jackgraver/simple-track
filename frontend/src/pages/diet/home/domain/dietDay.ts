@@ -1,5 +1,6 @@
 import type { Meal } from "~/api/diet/types";
-import { todayDate } from "~/utils/today";
+import { addDays, daysBetween, localYmd, parseYmd, startOfWeek, type Ymd } from "~/utils/day";
+import { todayYmd } from "~/utils/today";
 
 export type Macros = {
     calories: number;
@@ -70,8 +71,7 @@ export function macroLine(m: Macros): string {
 // ---- Week -------------------------------------------------------------------------------------
 
 export type DietWeekDay = {
-    key: string; // YYYY-MM-DD
-    date: Date;
+    key: Ymd;
     /** Diet `offset` query: 0 = today, positive = past, negative = future. */
     offset: number;
     isToday: boolean;
@@ -79,33 +79,20 @@ export type DietWeekDay = {
     isSelected: boolean;
 };
 
-const DAY_MS = 86_400_000;
-
-function startOfDay(d: Date): Date {
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-function addDays(d: Date, n: number): Date {
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-}
-
-export function dateKey(d: Date): string {
-    const mo = String(d.getMonth() + 1).padStart(2, "0");
-    const da = String(d.getDate()).padStart(2, "0");
-    return `${d.getFullYear()}-${mo}-${da}`;
+/** The month `day` is in, or `plus` months later: `YYYY-MM`. */
+export function monthKey(day: Ymd, plus = 0): string {
+    const d = parseYmd(day);
+    return localYmd(new Date(d.getFullYear(), d.getMonth() + plus, 1)).slice(0, 7);
 }
 
 /** The Sunday-to-Saturday week holding the selected day (same week start as /gym). */
-export function dietWeek(selectedOffset: number, now: Date = todayDate()): DietWeekDay[] {
-    const today = startOfDay(now);
-    const selected = addDays(today, -selectedOffset);
-    const start = addDays(selected, -selected.getDay());
+export function dietWeek(selectedOffset: number, today: Ymd = todayYmd()): DietWeekDay[] {
+    const start = startOfWeek(addDays(today, -selectedOffset));
     return Array.from({ length: 7 }, (_, i) => {
-        const date = addDays(start, i);
-        const offset = Math.round((today.getTime() - date.getTime()) / DAY_MS);
+        const key = addDays(start, i);
+        const offset = daysBetween(key, today);
         return {
-            key: dateKey(date),
-            date,
+            key,
             offset,
             isToday: offset === 0,
             isFuture: offset < 0,
@@ -125,26 +112,24 @@ export function averageLogged(kcal: (number | null)[]): number | null {
  * The last day from today on with a meal still planned, from this month's and next month's
  * unlogged-planned counts (index = day of month - 1). Null when nothing is planned ahead.
  */
-export function lastPlannedDay(thisMonth: number[], nextMonth: number[], now: Date = todayDate()): Date | null {
-    const today = startOfDay(now);
+export function lastPlannedDay(thisMonth: number[], nextMonth: number[], today: Ymd = todayYmd()): Ymd | null {
+    const now = parseYmd(today);
     for (let i = nextMonth.length - 1; i >= 0; i--) {
-        if (nextMonth[i]! > 0) return new Date(today.getFullYear(), today.getMonth() + 1, i + 1);
+        if (nextMonth[i]! > 0) return localYmd(new Date(now.getFullYear(), now.getMonth() + 1, i + 1));
     }
-    for (let i = thisMonth.length - 1; i >= today.getDate() - 1; i--) {
-        if (thisMonth[i]! > 0) return new Date(today.getFullYear(), today.getMonth(), i + 1);
+    for (let i = thisMonth.length - 1; i >= now.getDate() - 1; i--) {
+        if (thisMonth[i]! > 0) return localYmd(new Date(now.getFullYear(), now.getMonth(), i + 1));
     }
     return null;
 }
 
-export type PlanCoverage = { kind: "none" } | { kind: "nextWeekEmpty" } | { kind: "lastDay"; date: Date };
+export type PlanCoverage = { kind: "none" } | { kind: "nextWeekEmpty" } | { kind: "lastDay"; day: Ymd };
 
 /** What to say about how far ahead meals are planned, only when it runs out within about a week. */
-export function planCoverage(last: Date | null, now: Date = todayDate()): PlanCoverage | null {
+export function planCoverage(last: Ymd | null, today: Ymd = todayYmd()): PlanCoverage | null {
     if (!last) return { kind: "none" };
-    const today = startOfDay(now);
-    const saturday = addDays(today, 6 - today.getDay());
-    const nextSaturday = addDays(saturday, 7);
-    if (last.getTime() === saturday.getTime()) return { kind: "nextWeekEmpty" };
-    if (last < nextSaturday) return { kind: "lastDay", date: last };
+    const saturday = addDays(startOfWeek(today), 6);
+    if (last === saturday) return { kind: "nextWeekEmpty" };
+    if (last < addDays(saturday, 7)) return { kind: "lastDay", day: last };
     return null;
 }

@@ -25,7 +25,7 @@ import {
     useDelayedFlag,
 } from "~/shared/ui";
 import type { MenuItem } from "~/shared/ui";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { useWorkoutPrograms, useWorkoutSchedule } from "~/api/workout/queries";
 import {
     useActivateWorkoutProgram,

@@ -16,7 +16,7 @@ import {
     Skeleton,
     useDelayedFlag,
 } from "~/shared/ui";
-import { parseYmd } from "~/utils/day";
+import { parseYmd, toYmd } from "~/utils/day";
 import { elapsed, progressInfo, queuePosition, shortDate } from "./domain/dashboard";
 import { LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
 import { MEDIA_TYPE_ICONS } from "./mediaTypeIcons";
@@ -89,7 +89,8 @@ const progressMeta = computed(() => {
 const finishedMeta = computed(() => {
     const it = item.value;
     if (!it) return "";
-    const took = it.started_at && it.finished_at ? elapsed(it.started_at, parseYmd(it.finished_at.slice(0, 10))) : "";
+    const finished = toYmd(it.finished_at?.slice(0, 10));
+    const took = finished ? elapsed(it.started_at, parseYmd(finished)) : "";
     return [
         took && (took === "same day" ? "Same day" : `Took ${took}`),
         it.length && `${it.length} ${unit.value}`,

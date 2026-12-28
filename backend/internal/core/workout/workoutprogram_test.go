@@ -50,7 +50,7 @@ func TestActivatingWorkoutProgramPreservesExistingDayLog(t *testing.T) {
 	if err := db.Create(&next).Error; err != nil {
 		t.Fatal(err)
 	}
-	day := int(userday.ServerMidnight(0).Weekday())
+	day := int(userday.ServerToday().Weekday())
 	plan := models.WorkoutPlan{Name: "Current", WorkoutProgramID: &current.ID, DayOfWeek: &day}
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)

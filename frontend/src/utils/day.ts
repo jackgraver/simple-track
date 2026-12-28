@@ -6,7 +6,7 @@ export type Ymd = `${number}-${number}-${number}`;
 
 const DAY_MS = 86_400_000;
 
-function utcMs(day: string): number {
+function utcMs(day: Ymd): number {
     const [y, m, d] = day.split("-").map(Number);
     return Date.UTC(y!, m! - 1, d);
 }
@@ -18,7 +18,7 @@ function fromUtcMs(ms: number): Ymd {
 /** `raw` if it is a day on the calendar, else null. */
 export function toYmd(raw: unknown): Ymd | null {
     if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-    return fromUtcMs(utcMs(raw)) === raw ? (raw as Ymd) : null;
+    return fromUtcMs(utcMs(raw as Ymd)) === raw ? (raw as Ymd) : null;
 }
 
 /** The calendar day `d` shows on this device. */
@@ -27,11 +27,8 @@ export function localYmd(d: Date): Ymd {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` as Ymd;
 }
 
-/**
- * Midnight on this device for a day. `new Date(day)` reads it as UTC, the day before west of it.
- * TODO(simple-track-142.6): take a Ymd once diet's days are typed.
- */
-export function parseYmd(day: string): Date {
+/** Midnight on this device for a day. `new Date(day)` reads it as UTC, the day before west of it. */
+export function parseYmd(day: Ymd): Date {
     const [y, m, d] = day.split("-").map(Number);
     return new Date(y!, m! - 1, d);
 }

@@ -1,5 +1,5 @@
 import { shallowRef } from "vue";
-import { localYmd, type Ymd } from "./day";
+import { addDays, daysBetween, localYmd, type Ymd } from "./day";
 
 /**
  * What day it is for the signed-in user, everywhere in the app. The server applies the same rule
@@ -12,20 +12,20 @@ export const DAY_START_HOUR = 4;
 /** Null uses the device's zone: before /auth/me answers, or for a zone this browser doesn't know. */
 let zoneParts: Intl.DateTimeFormat | null = null;
 
-function computeToday(now: Date): Date {
+function computeToday(now: Date): Ymd {
     let [year, month, day, hour] = [now.getFullYear(), now.getMonth(), now.getDate(), now.getHours()];
     if (zoneParts) {
         const p = Object.fromEntries(zoneParts.formatToParts(now).map((x) => [x.type, Number(x.value)]));
         [year, month, day, hour] = [p.year!, p.month! - 1, p.day!, p.hour!];
     }
-    return new Date(year, month, hour < DAY_START_HOUR ? day - 1 : day);
+    return localYmd(new Date(year, month, hour < DAY_START_HOUR ? day - 1 : day));
 }
 
-const current = shallowRef(localYmd(computeToday(new Date())));
+const current = shallowRef(computeToday(new Date()));
 
-/** Re-reads the clock; computeds over `todayDate` re-run when the day changes. */
+/** Re-reads the clock; computeds over `todayYmd` re-run when the day changes. */
 export function refreshToday(): void {
-    current.value = localYmd(computeToday(new Date()));
+    current.value = computeToday(new Date());
 }
 
 /** Sets the user's saved time zone (from /auth/me, or after saving it in settings). */
@@ -55,14 +55,22 @@ if (typeof document !== "undefined") {
 }
 
 /**
- * Today as a Date at midnight on this device, for calendar arithmetic. Without `now` it reads the
- * clock and tracks the day, so a computed over it moves on when the day does.
+ * Today, or the day at `now`. Without `now` it is the day the whole screen shows, reactive and
+ * updated by `refreshToday` rather than read from the clock, so an action can't resolve to another
+ * day than the one it was tapped on.
  */
-export function todayDate(now?: Date): Date {
-    if (!now) void current.value;
-    return computeToday(now ?? new Date());
+export function todayYmd(now?: Date): Ymd {
+    return now ? computeToday(now) : current.value;
 }
 
-export function todayYmd(now?: Date): Ymd {
-    return localYmd(todayDate(now));
+/**
+ * The day at an offset as page URLs use them: 0 = today, 1 = yesterday, -1 = tomorrow. Requests,
+ * cache keys and mutation variables carry the day itself.
+ */
+export function offsetToDate(offset: number, now?: Date): Ymd {
+    return addDays(todayYmd(now), -offset);
+}
+
+export function dateToOffset(date: Ymd, now?: Date): number {
+    return daysBetween(date, todayYmd(now));
 }

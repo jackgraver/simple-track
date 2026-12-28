@@ -22,7 +22,7 @@ func TestMissed_isPerUser(t *testing.T) {
 		weight.Register(g.Group("/weight"))
 		steps.Register(g.Group("/steps"))
 	})
-	yesterday := userday.ServerMidnight(1).Format("2006-01-02")
+	yesterday := userday.ServerToday().AddDays(-1).String()
 	api.Do(h.Alice, http.MethodPost, "/weight", map[string]any{"date": yesterday, "weight_lbs": 180}).Status(t, http.StatusOK)
 	api.Do(h.Alice, http.MethodPost, "/steps", map[string]any{"date": yesterday, "steps": 5000}).Status(t, http.StatusOK)
 

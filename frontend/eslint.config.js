@@ -155,8 +155,7 @@ export default [
     // The one rule that needs types, so only src/ pays for them.
     {
         files: ["src/**/*.{ts,vue}"],
-        // TODO(simple-track-142.6): drop the diet paths once diet's days are typed.
-        ignores: ["src/utils/day.ts", "src/pages/diet/**", "src/api/diet/**"],
+        ignores: ["src/utils/day.ts"],
         languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
         plugins: { day: { rules: { "no-day-as-moment": noDayAsMoment } } },
         rules: { "day/no-day-as-moment": "error" },

@@ -18,6 +18,7 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
 
 import { useAddExerciseToWorkout, useRemoveExerciseFromWorkout, useSwitchWorkoutPlan } from "./day";
 import { workoutQueries } from "../queries";
+import { refreshToday } from "~/utils/today";
 
 const DATE = "2026-11-22" as const;
 const KEY = workoutKeys.days.day(DATE);
@@ -57,6 +58,7 @@ beforeEach(() => {
     // DATE is "today" in these tests: the day offset sent to the API is computed from the clock,
     // so without pinning it the suite breaks the day after DATE.
     vi.setSystemTime(new Date(2026, 10, 22, 12, 0, 0));
+    refreshToday();
     vi.clearAllMocks();
     qc = createQueryClient(vi.fn());
     qcRef.qc = qc;

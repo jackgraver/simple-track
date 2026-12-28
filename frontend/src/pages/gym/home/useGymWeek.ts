@@ -1,5 +1,5 @@
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { ROLLING_YEAR_ACTIVITY, useWorkoutActivity, useWorkoutPrograms, useWorkoutSchedule } from "~/api/workout/queries";
 import type { WorkoutPlan } from "~/api/workout/types";
 import { DAY_NAMES, plansOnDay } from "~/pages/gym/plans/domain/week";

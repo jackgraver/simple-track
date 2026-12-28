@@ -1,5 +1,5 @@
 import type { MediaItem, MediaListParams, MediaStats, MediaStatus, MediaType } from "~/api/media/types";
-import { parseYmd } from "~/utils/day";
+import { parseYmd, toYmd } from "~/utils/day";
 import { LENGTH_UNITS, MEDIA_TYPE_PLURALS } from "../labels";
 
 /** Up next chip order: the types most likely to have a queue first. */
@@ -115,9 +115,9 @@ export function archiveCount(byStatus: MediaStats["by_status"]): number {
 
 /** "Dec 3" for a finished date in this year, "Dec 3, 2024" otherwise. */
 export function shortDate(iso: string | null, now: Date): string {
-    if (!iso) return "";
-    const d = parseYmd(iso.slice(0, 10));
-    if (Number.isNaN(d.getTime())) return "";
+    const day = toYmd(iso?.slice(0, 10));
+    if (!day) return "";
+    const d = parseYmd(day);
     const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
     if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
     return d.toLocaleDateString("en", opts);
@@ -125,10 +125,10 @@ export function shortDate(iso: string | null, now: Date): string {
 
 /** Time from `fromIso` to `to` in the largest whole unit: "same day", "3 days", "2 weeks", "4 months". */
 export function elapsed(fromIso: string | null, to: Date): string {
-    if (!fromIso) return "";
-    const from = parseYmd(fromIso.slice(0, 10));
+    const day = toYmd(fromIso?.slice(0, 10));
+    if (!day) return "";
+    const from = parseYmd(day);
     const end = new Date(to.getFullYear(), to.getMonth(), to.getDate());
-    if (Number.isNaN(from.getTime())) return "";
     const days = Math.max(0, Math.round((end.getTime() - from.getTime()) / 86_400_000));
     const [n, unit] = days < 14 ? [days, "day"] : days < 60 ? [Math.floor(days / 7), "week"] : days < 730 ? [Math.floor(days / 30), "month"] : [Math.floor(days / 365), "year"];
     if (n === 0) return "same day";

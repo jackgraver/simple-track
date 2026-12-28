@@ -8,7 +8,6 @@ import (
 	"be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/testutil"
 	"be-simpletracker/internal/search"
-	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 )
@@ -28,10 +27,14 @@ func newCopyFixture(t *testing.T) copyFixture {
 	}
 }
 
+func pair(from, to int) diet.CopyPair {
+	return diet.CopyPair{From: testutil.Day(from), To: testutil.Day(to)}
+}
+
 // day seeds the day at offset with unlogged planned meals named in order.
 func (f copyFixture) day(t *testing.T, offset int, names ...string) diet.DietDay {
 	t.Helper()
-	d := testutil.SeedDay(t, f.db, userday.ServerMidnight(offset), f.plan.ID)
+	d := testutil.SeedDay(t, f.db, testutil.Day(offset), f.plan.ID)
 	for i, n := range names {
 		m := testutil.SeedMeal(t, f.db, n, f.food.ID, 1)
 		testutil.SeedPlannedMeal(t, f.db, d.ID, m.ID, i, false)
@@ -55,8 +58,7 @@ func (f copyFixture) names(t *testing.T, dayID uint) string {
 func (f copyFixture) dayAt(t *testing.T, offset int) diet.DietDay {
 	t.Helper()
 	var d diet.DietDay
-	start := userday.ServerMidnight(offset)
-	if err := f.db.Where("date >= ? AND date < ?", start, start.AddDate(0, 0, 1)).First(&d).Error; err != nil {
+	if err := f.db.Where("date = ?", testutil.Day(offset)).First(&d).Error; err != nil {
 		t.Fatal(err)
 	}
 	return d
@@ -69,7 +71,7 @@ func TestCopyPlannedPairs_skipKeepsPlannedDays(t *testing.T) {
 	f.day(t, 6, "C")
 	kept := f.day(t, -1, "Mine")
 
-	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{{From: 7, To: 0}, {From: 6, To: -1}, {From: 5, To: -2}}, diet.CopySkip)
+	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{pair(7, 0), pair(6, -1), pair(5, -2)}, diet.CopySkip)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +92,7 @@ func TestCopyPlannedPairs_replaceAndUndo(t *testing.T) {
 	f.day(t, 7, "A", "B")
 	target := f.day(t, 0, "Old")
 
-	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{{From: 7, To: 0}}, diet.CopyReplace)
+	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{pair(7, 0)}, diet.CopyReplace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,10 +123,10 @@ func TestCopyPlannedPairs_copiesLoggedMealsUnlogged(t *testing.T) {
 	src := f.day(t, 7, "B")
 	f.logged(t, src, "A", -1)
 	f.logged(t, src, "C", 1)
-	eatenOnly := testutil.SeedDay(t, f.db, userday.ServerMidnight(6), f.plan.ID)
+	eatenOnly := testutil.SeedDay(t, f.db, testutil.Day(6), f.plan.ID)
 	f.logged(t, eatenOnly, "D", 0)
 
-	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{{From: 7, To: 0}, {From: 6, To: -1}}, diet.CopySkip)
+	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{pair(7, 0), pair(6, -1)}, diet.CopySkip)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,12 +150,12 @@ func TestCopyPlannedPairs_targetLoggedMealsStay(t *testing.T) {
 	f := newCopyFixture(t)
 	ctx := testutil.Ctx(f.db)
 	f.day(t, 7, "A")
-	onlyEaten := testutil.SeedDay(t, f.db, userday.ServerMidnight(0), f.plan.ID)
+	onlyEaten := testutil.SeedDay(t, f.db, testutil.Day(0), f.plan.ID)
 	f.logged(t, onlyEaten, "Eaten", 0)
 	mixed := f.day(t, -1, "Old")
 	f.logged(t, mixed, "Lunch", 1)
 
-	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{{From: 7, To: 0}, {From: 7, To: -1}}, diet.CopyReplace)
+	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{pair(7, 0), pair(7, -1)}, diet.CopyReplace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +181,7 @@ func TestCopyPlannedPairs_readsSourcesBeforeWriting(t *testing.T) {
 	f.day(t, 2, "A")
 	f.day(t, 1, "B")
 
-	if _, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{{From: 2, To: 1}, {From: 1, To: 0}}, diet.CopyReplace); err != nil {
+	if _, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{pair(2, 1), pair(1, 0)}, diet.CopyReplace); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.names(t, f.dayAt(t, 0).ID); got != "B" {
@@ -191,16 +193,16 @@ func TestCopyPlannedPairs_rejectsBadRequests(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
 	tooMany := make([]diet.CopyPair, diet.MaxCopyPairs+1)
 	for i := range tooMany {
-		tooMany[i] = diet.CopyPair{From: 1000, To: -i}
+		tooMany[i] = pair(1000, -i)
 	}
 	cases := map[string]struct {
 		pairs []diet.CopyPair
 		mode  diet.CopyMode
 	}{
 		"no pairs":   {nil, diet.CopySkip},
-		"bad mode":   {[]diet.CopyPair{{From: 1, To: 0}}, "merge"},
-		"onto self":  {[]diet.CopyPair{{From: 1, To: 1}}, diet.CopySkip},
-		"dup target": {[]diet.CopyPair{{From: 1, To: 0}, {From: 2, To: 0}}, diet.CopySkip},
+		"bad mode":   {[]diet.CopyPair{pair(1, 0)}, "merge"},
+		"onto self":  {[]diet.CopyPair{pair(1, 1)}, diet.CopySkip},
+		"dup target": {[]diet.CopyPair{pair(1, 0), pair(2, 0)}, diet.CopySkip},
 		"too many":   {tooMany, diet.CopySkip},
 	}
 	for name, c := range cases {
@@ -214,7 +216,7 @@ func TestUndoPlannedCopy_keepsLoggedAndOthersRows(t *testing.T) {
 	f := newCopyFixture(t)
 	ctx := testutil.Ctx(f.db)
 	f.day(t, 7, "A", "B")
-	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{{From: 7, To: 0}}, diet.CopySkip)
+	res, err := diet.CopyPlannedPairs(ctx, []diet.CopyPair{pair(7, 0)}, diet.CopySkip)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,11 +274,11 @@ func TestSavedMealsSearch_usage(t *testing.T) {
 	old := testutil.SeedSavedMeal(t, f.db, "Old", f.food.ID)
 	never := testutil.SeedSavedMeal(t, f.db, "Never", f.food.ID)
 	for _, off := range []int{0, 1, -3} {
-		d := testutil.SeedDay(t, f.db, userday.ServerMidnight(off), f.plan.ID)
+		d := testutil.SeedDay(t, f.db, testutil.Day(off), f.plan.ID)
 		m := testutil.SeedMeal(t, f.db, "x", f.food.ID, 1)
 		testutil.SeedPlannedFromSaved(t, f.db, d.ID, m.ID, often.ID)
 	}
-	oldDay := testutil.SeedDay(t, f.db, userday.ServerMidnight(200), f.plan.ID)
+	oldDay := testutil.SeedDay(t, f.db, testutil.Day(200), f.plan.ID)
 	m := testutil.SeedMeal(t, f.db, "y", f.food.ID, 1)
 	testutil.SeedPlannedFromSaved(t, f.db, oldDay.ID, m.ID, old.ID)
 

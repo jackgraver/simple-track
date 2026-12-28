@@ -3,7 +3,7 @@ import { useWorkoutStore } from "./store/useWorkoutStore";
 import BlockSessionView from "./components/BlockSessionView.vue";
 import { useRoute, useRouter } from "vue-router";
 import { computed } from "vue";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { formatYmd } from "~/utils/day";
 import { ErrorState, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";

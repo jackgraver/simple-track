@@ -128,7 +128,7 @@ func TestRawSource_loadsTheUsersOwnFacts(t *testing.T) {
 	alice.workout("2026-11-29", 0, map[string][]workm.LoggedSet{"Row": {set(100, 10)}})
 	bob.workout("2026-11-25", 45, map[string][]workm.LoggedSet{"Bench Press": {set(300, 3)}})
 
-	eff := func(d string) *time.Time { t := localDay(t, d); return &t }
+	eff := func(d string) *clock.Day { day := clock.DayOf(localDay(t, d)); return &day }
 	planA := dietm.Plan{Owner: alice.owner(), Name: "A", Calories: 2500, Protein: 180, EffectiveFrom: eff("2026-11-01")}
 	alice.create(&planA)
 	alice.create(&dietm.Plan{Owner: alice.owner(), Name: "B", Calories: 2300, Protein: 190, EffectiveFrom: eff("2026-11-26")})
@@ -137,7 +137,7 @@ func TestRawSource_loadsTheUsersOwnFacts(t *testing.T) {
 
 	chicken, rice := alice.food("Chicken", 165, 31), alice.food("Rice", 130, 2.5)
 	logMeal := func(s seeder, plan uint, date string, meals ...map[uint]float32) {
-		day := dietm.DietDay{Owner: s.owner(), Date: localDay(t, date), PlanID: plan}
+		day := dietm.DietDay{Owner: s.owner(), Date: clock.DayOf(localDay(t, date)), PlanID: plan}
 		s.create(&day)
 		for _, items := range meals {
 			s.create(&dietm.DayLog{Owner: s.owner(), DayID: day.ID, MealID: s.meal(items)})

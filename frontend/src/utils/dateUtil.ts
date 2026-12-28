@@ -1,5 +1,4 @@
-import { addDays, localYmd, parseYmd, type Ymd } from "./day";
-import { todayDate, todayYmd } from "./today";
+import { localYmd, parseYmd, type Ymd } from "./day";
 
 // Reused formatters: building one per call (what toLocale*String does) is slow, and the activity
 // heatmap formats ~700 labels per render.
@@ -19,21 +18,10 @@ export function formatDate(isoDate: string): string {
     return `${MONTH_SHORT.format(date)} ${dayOfMonth(date)}`;
 }
 
-/**
- * "Monday December 7th, 2026" for a day.
- * TODO(simple-track-142.6): take a Ymd; diet still adds a time to its days.
- */
-export function formatDateLong(day: string): string {
-    const date = parseYmd(day.slice(0, 10));
+/** "Monday December 7th, 2026". */
+export function formatDateLong(day: Ymd): string {
+    const date = parseYmd(day);
     return `${WEEKDAY_LONG.format(date)} ${MONTH_LONG.format(date)} ${dayOfMonth(date)}, ${date.getFullYear()}`;
-}
-
-/**
- * `YYYY-MM-DD` for today minus `offsetDays` (0 = today).
- * TODO(simple-track-142.6): only diet uses it; replace it with `offsetToDate` (api/workout/dates.ts).
- */
-export function ymdForDayOffset(offsetDays: number): string {
-    return addDays(todayYmd(), -offsetDays);
 }
 
 /** The same day `months` months before `from`, clamped to the end of a shorter month (Mar 31 - 1 → Feb 28). */
@@ -42,12 +30,6 @@ export function ymdMonthsAgo(months: number, from: Date = new Date()): Ymd {
     const m = from.getMonth() - months;
     const daysInTarget = new Date(y, m + 1, 0).getDate();
     return localYmd(new Date(y, m, Math.min(from.getDate(), daysInTarget)));
-}
-
-/** Noon on today minus `offsetDays` (past → larger offset). */
-export function dateAtDietDayOffset(offsetDays: number): Date {
-    const today = todayDate();
-    return new Date(today.getFullYear(), today.getMonth(), today.getDate() - offsetDays, 12);
 }
 
 export function parseDietDayOffsetQuery(raw: unknown): number {

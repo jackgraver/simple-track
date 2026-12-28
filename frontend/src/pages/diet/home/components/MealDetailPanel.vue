@@ -6,13 +6,15 @@ import { useShareAccess } from "~/composables/sharing/owners";
 import { macroLine, mealMacros } from "../domain/dietDay";
 import type { ChecklistRow } from "../domain/dietToday";
 import MealDayEditor from "./MealDayEditor.vue";
+import type { Ymd } from "~/utils/day";
 
 const access = useShareAccess();
 const canLog = computed(() => access.can("diet"));
 
 const props = defineProps<{
     row: ChecklistRow;
-    dateOffset: number;
+    /** The day shown, `YYYY-MM-DD`. */
+    date: Ymd;
     dayId: number;
     eatenKcal: number;
     targetKcal: number;
@@ -48,7 +50,7 @@ const state = computed(() => {
             <MealDayEditor
                 :key="editorKey"
                 :row="row"
-                :date-offset="dateOffset"
+                :date="date"
                 :day-id="dayId"
                 :eaten-kcal="eatenKcal"
                 :target-kcal="targetKcal"

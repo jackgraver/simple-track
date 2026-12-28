@@ -18,6 +18,7 @@ import {
 import { computed, nextTick, ref, watch } from "vue";
 import { useMeal, useSavedMeal } from "~/api/diet/queries";
 import { useDietLogsToday } from "~/api/diet/queries";
+import { offsetToDate } from "~/utils/today";
 import SavedMealDisplay from "./components/SavedMealDisplay.vue";
 import SavedMealPeek from "./components/SavedMealPeek.vue";
 import { savedMealToMeal } from "~/utils/savedMealToMeal";
@@ -89,6 +90,9 @@ const mealLoadError = computed(() => {
 });
 
 const { data: dayLogs } = useDietLogsToday(dayOffset);
+const date = computed(() => dayLogs.value?.day.date ?? offsetToDate(dayOffset.value));
+// A link without `dayId` still means the day in its `offset`.
+const editDayId = computed(() => mealLogDayId.value ?? dayLogs.value?.day.ID);
 
 const {
     meal,
@@ -126,10 +130,10 @@ const {
     saveEditedSavedMeal,
 } = useLogMealSubmit({
     meal,
-    dayOffset,
+    date,
     editVariant,
     routeMealId: id,
-    mealLogDayId,
+    mealLogDayId: editDayId,
     draftStorage,
 });
 

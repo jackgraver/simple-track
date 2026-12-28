@@ -40,8 +40,7 @@ func ParseDay(s string) (Day, error) {
 	return Day{t}, nil
 }
 
-// Midnight is d as the per-day timestamptz columns store it: midnight in the server's zone,
-// whatever zone the user is in.
+// Midnight is the start of d in the server's zone, as money's timestamptz columns store a date.
 func (d Day) Midnight() time.Time {
 	return time.Date(d.t.Year(), d.t.Month(), d.t.Day(), 0, 0, 0, 0, time.Local)
 }

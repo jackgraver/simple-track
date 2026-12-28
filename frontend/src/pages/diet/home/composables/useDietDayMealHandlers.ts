@@ -3,10 +3,11 @@ import { toast } from "~/composables/toast/useToast";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useRouter } from "vue-router";
 import { useDietLogsToday } from "~/api/diet/queries";
-import { dayRef, useDeleteLoggedMeal } from "~/api/diet/mutations";
+import { useDeleteLoggedMeal } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { LOG_TYPE, EDIT_TYPE, EDIT_LOGGED_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { offsetToDate } from "~/utils/today";
 import { mealHasQuickEntryFood } from "~/utils/dietMealQuickLog";
 import QuickLogDialog from "~/pages/diet/components/dialog/QuickLogDialog.vue";
 import SaveAsMealDialog from "~/pages/diet/components/dialog/SaveAsMealDialog.vue";
@@ -39,7 +40,7 @@ export function useDietDayMealHandlers(getOffset: () => number) {
                 title: "Edit quick log",
                 component: QuickLogDialog,
                 componentProps: {
-                    dateOffset: getOffset(),
+                    date: data.value?.day.date ?? offsetToDate(getOffset()),
                     editingMeal: meal,
                 },
             });
@@ -74,7 +75,7 @@ export function useDietDayMealHandlers(getOffset: () => number) {
             mealId: meal.ID,
             mealClientId: meal.client_id,
             dayId: data.value.day.ID,
-            ...dayRef(getOffset()),
+            date: data.value.day.date,
         });
     };
 

@@ -3,10 +3,10 @@ package diet_test
 import (
 	"net/http"
 	"testing"
-	"time"
 
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/diet"
+	"be-simpletracker/internal/core/diet/testutil"
 	"be-simpletracker/internal/core/diet/water"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
@@ -59,13 +59,15 @@ func TestDietShared(t *testing.T) {
 	todayOf := func(u, owner twousers.User) sharedDay {
 		t.Helper()
 		var d sharedDay
-		api.DoFor(u, owner, http.MethodGet, "/diet/logs/today", nil).Status(t, http.StatusOK).JSON(t, &d)
+		api.DoFor(u, owner, http.MethodGet, "/diet/logs/today?date="+testutil.Today().String(), nil).Status(t, http.StatusOK).JSON(t, &d)
 		return d
 	}
-	quickLog := func(name string) map[string]any { return map[string]any{"name": name, "calories": 300} }
-	date := time.Now().Format(time.DateOnly)
+	quickLog := func(name string) map[string]any {
+		return map[string]any{"name": name, "calories": 300, "date": testutil.Today().String()}
+	}
+	date := testutil.Today().String()
 
-	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "diet:read")
+	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today?date="+testutil.Today().String(), nil), "diet:read")
 
 	// View. Alice has never opened diet: Bob's read creates her day and default plan.
 	grant(view)
@@ -175,13 +177,13 @@ func TestDietShared(t *testing.T) {
 
 	// Owner's feature off: dormant, not gone.
 	h.Owner.Exec(`UPDATE users SET feature_overrides = '{"diet": false}' WHERE id = ?`, A.ID)
-	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "diet:read")
+	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today?date="+testutil.Today().String(), nil), "diet:read")
 	h.Owner.Exec(`UPDATE users SET feature_overrides = '{}' WHERE id = ?`, A.ID)
 	todayOf(B, A)
 
 	// Revoked: refused, and row-level security shows Bob nothing of Alice's.
 	h.Owner.Exec(`DELETE FROM access_grants`)
-	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today", nil), "diet:read")
+	refused(api.DoFor(B, A, http.MethodGet, "/diet/logs/today?date="+testutil.Today().String(), nil), "diet:read")
 	ctx, end = h.Ctx(B)
 	defer func() { _ = end(false) }()
 	if err := database.SetOwner(ctx, A.ID); err != nil {

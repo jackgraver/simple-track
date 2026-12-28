@@ -20,6 +20,6 @@ it.each(["America/Edmonton", "UTC", "Asia/Tokyo"])("formats a day as itself in %
     const { formatDateLong } = await import("./dateUtil");
     expect(formatDateLong("2026-12-01")).toBe("Tuesday December 1st, 2026");
     expect(formatDateLong("2026-03-08")).toBe("Sunday March 8th, 2026");
-    expect(formatDateLong("2026-11-12T12:00:00")).toBe("Thursday November 12th, 2026");
+    expect(formatDateLong("2026-11-12")).toBe("Thursday November 12th, 2026");
     vi.unstubAllEnvs();
 });

@@ -39,7 +39,7 @@ const result = computed(() =>
 const changed = computed(() => result.value.pairs.length);
 const summary = computed(() => (loading.value ? "" : copySummary(result.value, pick.value.days.size)));
 
-const title = computed(() => (props.source ? `Copy ${shortDayLabel(props.source.date)}` : "Copy day"));
+const title = computed(() => (props.source ? `Copy ${shortDayLabel(props.source.key)}` : "Copy day"));
 const description = computed(() => {
     const s = props.source;
     if (!s) return undefined;

@@ -1,15 +1,17 @@
+import type { Ymd } from "~/utils/day";
+
 export const dietKeys = {
     all: ['diet'] as const,
     days: {
         /** Prefix covering per-day logs and month planned summaries. */
         all: ['diet', 'days'] as const,
-        /** Keyed by absolute local date (`YYYY-MM-DD`), never a relative offset. */
-        day: (date: string) => ['diet', 'days', 'day', date] as const,
+        /** Keyed by the day, never a relative offset. */
+        day: (date: Ymd) => ['diet', 'days', 'day', date] as const,
         /** One request for several days; its response is copied into each `day` entry. */
-        range: (dates: string[]) => ['diet', 'days', 'range', ...dates] as const,
+        range: (dates: Ymd[]) => ['diet', 'days', 'range', ...dates] as const,
         monthPlannedSummaryAll: ['diet', 'days', 'month-planned-summary'] as const,
-        monthPlannedSummary: (monthOffset: number) =>
-            ['diet', 'days', 'month-planned-summary', monthOffset] as const,
+        monthPlannedSummary: (month: string) =>
+            ['diet', 'days', 'month-planned-summary', month] as const,
     },
     plans: {
         all: ['diet', 'plans'] as const,

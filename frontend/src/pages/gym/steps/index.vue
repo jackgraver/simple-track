@@ -5,7 +5,7 @@ import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref } from "vue";
 import { useStepLogs } from "~/api/tracking/queries";
 import { useSaveSteps } from "~/api/tracking/mutations";
-import { dateToOffset, offsetToDate } from "~/api/workout/dates";
+import { dateToOffset, offsetToDate } from "~/utils/today";
 import { formatDateLong } from "~/utils/dateUtil";
 import { toYmd } from "~/utils/day";
 import { useDayOffset } from "~/composables/useDayOffset";

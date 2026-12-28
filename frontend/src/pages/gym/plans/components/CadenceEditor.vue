@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { useWorkoutSchedule } from "~/api/workout/queries";
 import type { PlanSchedule, WorkoutPlan } from "~/api/workout/types";
 import { Field, Input, NumberField, Select } from "~/shared/ui";

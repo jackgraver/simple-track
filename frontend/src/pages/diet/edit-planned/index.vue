@@ -24,7 +24,6 @@ import {
     useSavedMeals,
 } from "~/api/diet/queries";
 import {
-    dayRef,
     useAddPlannedFromSavedAt,
     useCopyPlannedDayAt,
     useUndoPlannedCopy,
@@ -114,7 +113,7 @@ const summaryClass = computed(() => {
 });
 const isCurrentWeek = computed(() => week.value.some((d) => d.isToday));
 const rangeLabel = computed(() =>
-    weekRangeLabel(week.value[0]!.date, week.value[6]!.date),
+    weekRangeLabel(week.value[0]!.key, week.value[6]!.key),
 );
 
 const lastWeekKcal = computed(() => {
@@ -176,7 +175,7 @@ const sheetDay = computed(
 const railTarget = (day: PlanDay | null) =>
     day
         ? {
-              label: shortDayLabel(day.date),
+              label: shortDayLabel(day.key),
               plannedKcal: day.planned.calories,
               targetKcal: day.target.calories,
           }
@@ -220,7 +219,7 @@ function addMeals(day: PlanDay, meals: SavedMeal[]) {
     for (const sm of meals)
         addMeal.mutate({
             savedMeal: sm,
-            ...dayRef(day.offset),
+            date: day.key,
             client_id: newClientId(),
         });
     if (meals.length) flashAdded(day.offset);
@@ -278,13 +277,13 @@ function remove(day: PlanDay, mealId: number) {
     if (isTempId(mealId)) return; // still saving
     removeMeal.mutate({
         plannedMealId: mealId,
-        ...dayRef(day.offset),
+        date: day.key,
         client_id: newClientId(),
     });
 }
 
 function sendOrder(day: PlanDay, ids: number[]) {
-    reorder.mutate({ ids, ...dayRef(day.offset), client_id: newClientId() });
+    reorder.mutate({ ids, date: day.key, client_id: newClientId() });
 }
 function reorderTo(day: PlanDay, from: number, to: number) {
     if (from === to || day.meals.some((m) => isTempId(m.id))) return;
@@ -297,7 +296,7 @@ function reorderTo(day: PlanDay, from: number, to: number) {
 async function clear(day: PlanDay) {
     const n = day.meals.length;
     const ok = await dialogManager.confirm({
-        title: `Clear ${shortDayLabel(day.date)}?`,
+        title: `Clear ${shortDayLabel(day.key)}?`,
         message: `Removes ${n} planned ${n === 1 ? "meal" : "meals"} (${formatInt(sumMacros(day.meals.map((m) => m.macros)).calories)} kcal). Logged meals stay.`,
         confirmText: "Clear day",
         cancelText: "Cancel",
@@ -310,11 +309,11 @@ async function clear(day: PlanDay) {
 function copyFromPrevious(from: PlanDay, to: PlanDay) {
     if (from.meals.some((m) => isTempId(m.id))) return; // the server would copy without them
     copyDay.mutate(
-        { ...dayRef(to.offset), from: from.offset, rows: from.meals.map((m) => ({ meal: m.meal })), client_id: newClientId() },
+        { date: to.key, fromDate: from.key, rows: from.meals.map((m) => ({ meal: m.meal })), client_id: newClientId() },
         {
             onSuccess: (res) =>
                 toast.push({
-                    message: `Copied ${shortDayLabel(from.date)} to ${shortDayLabel(to.date)}`,
+                    message: `Copied ${shortDayLabel(from.key)} to ${shortDayLabel(to.key)}`,
                     tone: "success",
                     action: {
                         label: "Undo",
@@ -340,7 +339,7 @@ const createDay = computed<PlanDay | null>(() => {
     return view.value === "day" ? selectedDay.value : null;
 });
 const createTarget = computed(() =>
-    createDay.value ? { label: shortDayLabel(createDay.value.date) } : null,
+    createDay.value ? { label: shortDayLabel(createDay.value.key) } : null,
 );
 function onCreated(meal: SavedMeal, addToTarget: boolean) {
     if (addToTarget && createDay.value) addMeals(createDay.value, [meal]);
@@ -579,7 +578,7 @@ function onCopyTo(day: PlanDay) {
             v-model:open="sheetOpen"
             :title="
                 sheetDay
-                    ? `Add to ${shortDayLabel(sheetDay.date)}`
+                    ? `Add to ${shortDayLabel(sheetDay.key)}`
                     : 'Add meals'
             "
             presentation="sheet"

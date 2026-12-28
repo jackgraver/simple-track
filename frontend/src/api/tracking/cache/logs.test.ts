@@ -15,7 +15,7 @@ describe("water", () => {
     it("builds a row on a temp id, with the preset only when given", () => {
         const now = new Date("2026-11-22T10:00:00Z");
         const row = { ID: tempIdFor("c1"), client_id: "c1", date: "2026-11-22", amount_oz: 16, CreatedAt: now.toISOString() };
-        const vars = { client_id: "c1", date: "2026-11-22", amountOz: 16 };
+        const vars = { client_id: "c1", date: "2026-11-22" as const, amountOz: 16 };
         expect(optimisticWaterLog(vars, now)).toEqual({ ...row, preset_id: null, preset: null });
         const preset = { ID: 3, name: "Bottle", amount_oz: 16 };
         expect(optimisticWaterLog({ ...vars, presetId: 3, preset }, now)).toEqual({ ...row, preset_id: 3, preset });

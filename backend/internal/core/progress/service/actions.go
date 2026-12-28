@@ -118,8 +118,8 @@ func applyCalories(ctx context.Context, settings models.Settings, delta *int, re
 	if delta == nil || *delta == 0 || *delta < -maxActionKcal || *delta > maxActionKcal {
 		return "", apierr.Invalid("delta_kcal must be a non-zero whole number between -2000 and 2000")
 	}
-	at := settings.Today().Midnight()
-	cur, err := diet.PlanInForce(ctx, at)
+	today := settings.Today()
+	cur, err := diet.PlanInForce(ctx, today)
 	if err != nil {
 		return "", err
 	}
@@ -130,7 +130,7 @@ func applyCalories(ctx context.Context, settings models.Settings, delta *int, re
 	if err != nil {
 		return "", err
 	}
-	_, err = diet.SavePlanVersion(ctx, at, dietrepo.PlanMacros{
+	_, err = diet.SavePlanVersion(ctx, today, dietrepo.PlanMacros{
 		Calories: float32(next.Calories), Protein: float32(next.Protein), Fiber: float32(next.Fiber),
 		Carbs: float32(next.Carbs), Fat: float32(next.Fat),
 	}, reason)

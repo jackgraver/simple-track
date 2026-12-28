@@ -1,6 +1,7 @@
 package diet_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 	"be-simpletracker/internal/search"
 )
 
-func TestMealPlanToday_returnsDayAndTotals(t *testing.T) {
+func TestMealPlanOn_returnsDayAndTotals(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
@@ -20,7 +21,7 @@ func TestMealPlanToday_returnsDayAndTotals(t *testing.T) {
 	meal := testutil.SeedMeal(t, db, "Lunch", food.ID, 1)
 	testutil.SeedDayLog(t, db, day.ID, meal.ID)
 
-	gotDay, tot, err := diet.MealPlanToday(ctx, 0)
+	gotDay, tot, err := diet.MealPlanOn(ctx, testutil.Today())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,16 +30,28 @@ func TestMealPlanToday_returnsDayAndTotals(t *testing.T) {
 	}
 }
 
-func TestMealPlanToday_pastMidnightIsStillTheDayBefore(t *testing.T) {
-	ctx := testutil.Ctx(testutil.SetupTestDB(t))
+func TestGoalsToday_pastMidnightIsStillTheDayBefore(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	ctx := testutil.Ctx(db)
 	t.Cleanup(clock.Reset)
 	for hour, want := range map[int]string{2: "2026-01-15", 5: "2026-01-16"} {
 		clock.Set(time.Date(2026, 1, 16, hour, 0, 0, 0, time.Local))
-		day, _, err := diet.MealPlanToday(ctx, 0)
-		if err != nil || day.Date.Format(time.DateOnly) != want {
-			t.Errorf("at %d:00 today = %v, %v, want %s", hour, day.Date, err, want)
+		if err := db.Unscoped().Where("1 = 1").Delete(&diet.DietDay{}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := diet.GoalsToday(ctx); err != nil {
+			t.Fatal(err)
+		}
+		days, err := diet.AllMealDays(ctx)
+		if err != nil || len(days) != 1 || days[0].Date.String() != want {
+			t.Errorf("at %d:00 opened %+v, %v, want %s", hour, days, err, want)
 		}
 	}
+}
+
+func firstOfMonth() clock.Day {
+	today := testutil.Today()
+	return today.AddDays(1 - today.Time().Day())
 }
 
 func TestMealPlanWeek_andMonth(t *testing.T) {
@@ -50,9 +63,9 @@ func TestMealPlanWeek_andMonth(t *testing.T) {
 	if err != nil || len(week) == 0 {
 		t.Fatalf("week %+v err %v", week, err)
 	}
-	days, start, end, month, err := diet.MealPlanMonth(ctx, 0)
-	if err != nil || len(days) == 0 || month == 0 || !start.Before(end) {
-		t.Fatalf("month days=%d start=%v end=%v month=%v err=%v", len(days), start, end, month, err)
+	days, err := diet.MealPlanMonth(ctx, firstOfMonth())
+	if err != nil || len(days) != 1 {
+		t.Fatalf("month days=%d err=%v", len(days), err)
 	}
 }
 
@@ -66,38 +79,39 @@ func TestMonthPlannedSummary(t *testing.T) {
 	testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
 	eaten := testutil.SeedMeal(t, db, "Eaten", food.ID, 1)
 	testutil.SeedPlannedMeal(t, db, day.ID, eaten.ID, 1, true)
-	unlogged, all, err := diet.MonthPlannedSummary(ctx, 0)
+	unlogged, all, err := diet.MonthPlannedSummary(ctx, firstOfMonth())
 	if err != nil || len(unlogged) == 0 || len(all) != len(unlogged) {
 		t.Fatalf("unlogged %+v all %+v err %v", unlogged, all, err)
 	}
-	i := testutil.Today().Day() - 1
+	i := testutil.Today().Time().Day() - 1
 	if unlogged[i] != 1 || all[i] != 2 {
 		t.Fatalf("today: unlogged %d all %d, want 1 and 2", unlogged[i], all[i])
 	}
 }
 
-func TestMonthPlannedSummary_nextMonthFromJan31(t *testing.T) {
-	t.Cleanup(clock.Reset)
-	clock.Set(time.Date(2026, 1, 31, 12, 0, 0, 0, time.Local))
+func TestMonthPlannedSummary_coversTheWholeMonth(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
-	day := testutil.SeedDay(t, db, time.Date(2026, 2, 5, 0, 0, 0, 0, time.Local), plan.ID)
 	food := testutil.SeedFood(t, db, "Carrot", testutil.DefaultMacros())
-	meal := testutil.SeedMeal(t, db, "Side", food.ID, 1)
-	testutil.SeedPlannedMeal(t, db, day.ID, meal.ID, 0, false)
-
-	unlogged, all, err := diet.MonthPlannedSummary(ctx, 1)
+	for _, d := range []string{"2026-01-31", "2026-02-01", "2026-02-28", "2026-03-01"} {
+		date, _ := clock.ParseDay(d)
+		day := testutil.SeedDay(t, db, date, plan.ID)
+		testutil.SeedPlannedMeal(t, db, day.ID, testutil.SeedMeal(t, db, "Side", food.ID, 1).ID, 0, false)
+	}
+	feb, _ := clock.ParseDay("2026-02-01")
+	unlogged, all, err := diet.MonthPlannedSummary(ctx, feb)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(unlogged) != 28 || unlogged[4] != 1 || len(all) != 28 || all[4] != 1 {
-		t.Fatalf("want February (28 days, 1 planned on the 5th), got unlogged %v all %v", unlogged, all)
+	want := make([]int, 28)
+	want[0], want[27] = 1, 1
+	if !slices.Equal(unlogged, want) || !slices.Equal(all, want) {
+		t.Fatalf("unlogged %v all %v, want %v", unlogged, all, want)
 	}
-
-	_, start, end, month, err := diet.MealPlanMonth(ctx, 1)
-	if err != nil || month != time.February || start.Day() != 1 || end.Day() != 28 {
-		t.Fatalf("month=%v start=%v end=%v err=%v", month, start, end, err)
+	days, err := diet.MealPlanMonth(ctx, feb)
+	if err != nil || len(days) != 2 {
+		t.Fatalf("%d days in February, err %v, want 2", len(days), err)
 	}
 }
 
@@ -143,21 +157,6 @@ func TestDayWithTotalsHelpers(t *testing.T) {
 	reloaded, err := diet.ReloadDayWithTotals(ctx, loaded)
 	if err != nil || reloaded.Totals.Calories != 100 {
 		t.Fatalf("reloaded %+v err %v", reloaded, err)
-	}
-}
-
-func TestFindMealPlanDayByRowIDOrToday(t *testing.T) {
-	db := testutil.SetupTestDB(t)
-	ctx := testutil.Ctx(db)
-	plan := testutil.SeedPlan(t, db, "P")
-	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
-	byID, err := diet.FindMealPlanDayByRowIDOrToday(ctx, day.ID)
-	if err != nil || byID.ID != day.ID {
-		t.Fatalf("byID %+v err %v", byID, err)
-	}
-	today, err := diet.FindMealPlanDayByRowIDOrToday(ctx, 0)
-	if err != nil || today.ID == 0 {
-		t.Fatalf("today %+v err %v", today, err)
 	}
 }
 
@@ -285,7 +284,7 @@ func TestPlannedMealServices(t *testing.T) {
 	testutil.SeedDay(t, db, testutil.Today(), plan.ID)
 	food := testutil.SeedFood(t, db, "Chicken Breast", testutil.DefaultMacros())
 	sm := testutil.SeedSavedMeal(t, db, "Meal Prep", food.ID)
-	if err := diet.PlanSavedMeal(ctx, 0, sm.ID, ""); err != nil {
+	if err := diet.PlanSavedMeal(ctx, testutil.Today(), sm.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	day, err := diet.FindDayByDate(ctx, testutil.Today())
@@ -304,10 +303,10 @@ func TestPlannedMealServices(t *testing.T) {
 		for i, pm := range loaded.PlannedMeals {
 			ids[i] = pm.ID
 		}
-		if err := diet.ReorderPlannedMeals(ctx, 0, ids); err != nil {
+		if err := diet.ReorderPlannedMeals(ctx, testutil.Today(), ids); err != nil {
 			t.Fatal(err)
 		}
-		if err := diet.DeletePlannedMeal(ctx, 0, ids[0]); err != nil {
+		if err := diet.DeletePlannedMeal(ctx, testutil.Today(), ids[0]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -397,9 +396,9 @@ func TestUpdatePlanMacrosCreatesPlanSnapshotForTodayForward(t *testing.T) {
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
 	today := testutil.Today()
-	yesterday := testutil.SeedDay(t, db, today.AddDate(0, 0, -1), plan.ID)
+	yesterday := testutil.SeedDay(t, db, today.AddDays(-1), plan.ID)
 	todayDay := testutil.SeedDay(t, db, today, plan.ID)
-	tomorrow := testutil.SeedDay(t, db, today.AddDate(0, 0, 1), plan.ID)
+	tomorrow := testutil.SeedDay(t, db, today.AddDays(1), plan.ID)
 
 	updated, err := diet.UpdatePlanMacros(ctx, plan.ID, 2100, 160, 35, 180, 70)
 	if err != nil {
@@ -408,8 +407,8 @@ func TestUpdatePlanMacrosCreatesPlanSnapshotForTodayForward(t *testing.T) {
 	if updated.ID == plan.ID {
 		t.Fatal("expected a new plan snapshot")
 	}
-	if updated.EffectiveFrom == nil {
-		t.Fatal("expected new plan to have an effective date")
+	if updated.EffectiveFrom == nil || *updated.EffectiveFrom != today {
+		t.Fatalf("new plan starts %v, want %v", updated.EffectiveFrom, today)
 	}
 
 	var oldPlan diet.Plan
@@ -445,7 +444,7 @@ func TestFindMealPlanDayUsesPlanEffectiveForDate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	yesterday, err := diet.FindDayByDate(ctx, testutil.Today().AddDate(0, 0, -1))
+	yesterday, err := diet.FindDayByDate(ctx, testutil.Today().AddDays(-1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +452,7 @@ func TestFindMealPlanDayUsesPlanEffectiveForDate(t *testing.T) {
 		t.Fatalf("missing past day should use old plan, got %d want %d", yesterday.PlanID, plan.ID)
 	}
 
-	tomorrow, err := diet.FindDayByDate(ctx, testutil.Today().AddDate(0, 0, 1))
+	tomorrow, err := diet.FindDayByDate(ctx, testutil.Today().AddDays(1))
 	if err != nil {
 		t.Fatal(err)
 	}

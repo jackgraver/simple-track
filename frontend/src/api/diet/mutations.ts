@@ -55,18 +55,12 @@ import { newClientId } from "~/api/ids";
 import { type CachePatch, type ReconcileHelpers, useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import { toast } from "~/composables/toast/useToast";
 import { searchListKeys } from "~/api/search/keys";
-import { parseDietDayOffsetQuery, withDietDayOffsetQuery, ymdForDayOffset } from "~/utils/dateUtil";
+import { parseDietDayOffsetQuery, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import type { CopyMode, CopyPair, CopyResult, Food, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
-import { apiOffset } from "./queries";
+import type { Ymd } from "~/utils/day";
 
-/**
- * The day a mutation targets, resolved when the caller builds the variables (not at settle, and not
- * every time the helper re-reads them), so the key and the request describe the same day even if the
- * user swipes away or the day changes.
- */
-export const dayRef = (offset: number) => ({ offset, date: ymdForDayOffset(offset) });
-
-type DayVars = ReturnType<typeof dayRef>;
+/** The day a mutation targets, `YYYY-MM-DD`: its cache key and its request, fixed when the caller builds the variables. */
+type DayVars = { date: Ymd };
 
 const dayKey = (v: DayVars) => dietKeys.days.day(v.date);
 
@@ -162,7 +156,7 @@ export function useAddPlannedFromSavedAt() {
     return useOptimisticMutation({
         mutationKey: dietKeys.mutations.addPlanned(),
         mutationFn: (v: AddPlannedVars) =>
-            addPlannedMealFromSaved(v.savedMeal.ID, apiOffset(v.date), v.client_id),
+            addPlannedMealFromSaved(v.savedMeal.ID, v.date, v.client_id),
         optimistic: (v: AddPlannedVars): DayPatch<AddPlannedVars>[] => [
             {
                 queryKey: dayKey(v),
@@ -182,7 +176,7 @@ export function useDeletePlannedMealAt() {
     return useOptimisticMutation({
         mutationKey: dietKeys.mutations.deletePlanned(),
         mutationFn: (v: DeletePlannedVars) =>
-            deletePlannedMeal(v.plannedMealId, apiOffset(v.date)),
+            deletePlannedMeal(v.plannedMealId, v.date),
         optimistic: (v: DeletePlannedVars): DayPatch<DeletePlannedVars>[] => [
             {
                 queryKey: dayKey(v),
@@ -200,7 +194,7 @@ export function useDeletePlannedMealAt() {
 export function useSkipPlannedMeal() {
     return useOptimisticMutation({
         mutationKey: dietKeys.mutations.skipPlanned(),
-        mutationFn: (v: SkipPlannedVars) => setPlannedMealSkipped(v.plannedMealId, v.skipped, apiOffset(v.date)),
+        mutationFn: (v: SkipPlannedVars) => setPlannedMealSkipped(v.plannedMealId, v.skipped, v.date),
         optimistic: (v: SkipPlannedVars): DayPatch<SkipPlannedVars>[] => [
             {
                 queryKey: dayKey(v),
@@ -219,7 +213,7 @@ export function useSkipPlannedMeal() {
 export function useReorderPlannedMealsAt() {
     return useOptimisticMutation({
         mutationKey: dietKeys.mutations.reorderPlanned(),
-        mutationFn: (v: ReorderVars) => reorderPlannedMeals(v.ids, apiOffset(v.date)),
+        mutationFn: (v: ReorderVars) => reorderPlannedMeals(v.ids, v.date),
         optimistic: (v: ReorderVars): DayPatch<ReorderVars>[] => [
             {
                 queryKey: dayKey(v),
@@ -234,13 +228,13 @@ export function useReorderPlannedMealsAt() {
     });
 }
 
-type CopyDayVars = DayVars & { from: number; rows: Pick<PlannedMeal, "meal" | "saved_meal_id">[]; client_id: string };
+type CopyDayVars = DayVars & { fromDate: Ymd; rows: Pick<PlannedMeal, "meal" | "saved_meal_id">[]; client_id: string };
 
 /** One day's meals onto an empty day, shown at once. The server answers with ids (for Undo), so the day refetches. */
 export function useCopyPlannedDayAt() {
     return useOptimisticMutation({
         mutationKey: dietKeys.mutations.copyPlannedDay(),
-        mutationFn: (v: CopyDayVars) => copyPlannedPairs([{ from: v.from, to: v.offset }], "skip"),
+        mutationFn: (v: CopyDayVars) => copyPlannedPairs([{ from_date: v.fromDate, to_date: v.date }], "skip"),
         optimistic: (v: CopyDayVars): DayPatch<CopyDayVars>[] => [
             {
                 queryKey: dayKey(v),
@@ -327,15 +321,15 @@ function afterMealLogNavigate(router: ReturnType<typeof useRouter>) {
 
 export type QuickLogVars = DayVars & QuickLogEntry;
 
-/** Build the variables at call time: fixes the day and the retry-safe `client_id`. */
-export function quickLogVars(payload: Omit<QuickLogPayload, 'offset' | 'client_id'>, offset: number): QuickLogVars {
-    return { ...payload, ...dayRef(offset), client_id: newClientId() };
+/** Build the variables at call time: fixes the retry-safe `client_id`. */
+export function quickLogVars(payload: Omit<QuickLogPayload, 'date' | 'client_id'>, date: Ymd): QuickLogVars {
+    return { ...payload, date, client_id: newClientId() };
 }
 
 export function useQuickLog() {
     return useOptimisticMutation({
         mutationKey: dietKeys.mutations.quickLog(),
-        mutationFn: (v: QuickLogVars) => quickLog({ ...v, offset: apiOffset(v.date) }),
+        mutationFn: (v: QuickLogVars) => quickLog(v),
         optimistic: (v: QuickLogVars): DayPatch<QuickLogVars>[] => [
             {
                 queryKey: dayKey(v),
@@ -409,14 +403,10 @@ export function useCreateMeal() {
         mutationFn: ({
             meal,
             log,
-            saveToLibrary,
-            offset,
         }: {
             meal: Meal;
-            log: boolean;
-            saveToLibrary?: boolean;
-            offset?: number;
-        }) => createMeal(meal, log, { saveToLibrary, offset }),
+            log?: { date: Ymd; saveToLibrary?: boolean };
+        }) => createMeal(meal, log),
         onSuccess: (_, variables) => {
             invalidateDietQueries(queryClient);
             if (variables.log) {
@@ -435,7 +425,7 @@ export function useLogEditedMeal() {
         mutationFn: (vars: {
             meal: Meal;
             plannedSourceMealId?: number;
-            dayId?: number;
+            dayId: number;
         }) =>
             logEditedMeal(vars.meal, {
                 plannedSourceMealId: vars.plannedSourceMealId,
@@ -461,7 +451,7 @@ export function useUpdateLoggedMeal() {
         }: {
             meal: Meal;
             oldMealId: number;
-            dayId?: number;
+            dayId: number;
         }) => updateLoggedMeal(meal, oldMealId, { dayId }),
         onSuccess: () => {
             invalidateDietQueries(queryClient);

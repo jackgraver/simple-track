@@ -12,6 +12,7 @@ import {
 import { EDIT_VARIANT } from "./logmealMode";
 import type { EditMealVariant } from "./logmealMode";
 import { emptyMeal } from "./useEditableMeal";
+import type { Ymd } from "~/utils/day";
 
 type DraftStorage = {
     clearAndPause: () => void;
@@ -19,7 +20,8 @@ type DraftStorage = {
 
 export function useLogMealSubmit(options: {
     meal: Ref<Meal>;
-    dayOffset: ComputedRef<number>;
+    /** The day shown, `YYYY-MM-DD`. */
+    date: ComputedRef<Ymd>;
     editVariant: ComputedRef<EditMealVariant | null>;
     routeMealId: ComputedRef<number>;
     mealLogDayId: ComputedRef<number | undefined>;
@@ -41,9 +43,7 @@ export function useLogMealSubmit(options: {
         try {
             await createMealMutation.mutateAsync({
                 meal: mealToCreate,
-                log: true,
-                saveToLibrary,
-                offset: options.dayOffset.value,
+                log: { date: options.date.value, saveToLibrary },
             });
             toast.push(
                 saveToLibrary
@@ -85,7 +85,15 @@ export function useLogMealSubmit(options: {
         }
     }
 
+    function requireDayId(): number | null {
+        const dayId = options.mealLogDayId.value;
+        if (!dayId) toast.push("This day hasn't loaded yet. Try again in a moment.", "error");
+        return dayId ?? null;
+    }
+
     async function logEditedMeal() {
+        const dayId = requireDayId();
+        if (!dayId) return;
         const mealToLog = { ...options.meal.value, ID: 0 };
         const plannedSourceMealId =
             options.editVariant.value === EDIT_VARIANT.planned &&
@@ -96,7 +104,7 @@ export function useLogMealSubmit(options: {
             await logEditedMealMutation.mutateAsync({
                 meal: mealToLog,
                 plannedSourceMealId,
-                dayId: options.mealLogDayId.value,
+                dayId,
             });
             toast.push("Meal Logged Successfully!", "success");
         } catch (error: unknown) {
@@ -107,12 +115,14 @@ export function useLogMealSubmit(options: {
     }
 
     async function updateLoggedMeal() {
+        const dayId = requireDayId();
+        if (!dayId) return;
         const mealToUpdate = { ...options.meal.value, ID: 0 };
         try {
             await updateLoggedMealMutation.mutateAsync({
                 meal: mealToUpdate,
                 oldMealId: options.routeMealId.value,
-                dayId: options.mealLogDayId.value,
+                dayId,
             });
             toast.push("Meal Updated Successfully!", "success");
         } catch (error: unknown) {

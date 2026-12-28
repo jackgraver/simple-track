@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useShareAccess } from "~/composables/sharing/owners";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ArrowLeftRight, Check, ChevronDown, Moon, Plus } from "lucide-vue-next";

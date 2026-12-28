@@ -489,18 +489,21 @@ zone, starting at 4 a.m., so a workout or snack past midnight counts for the day
 - The zone is `progress_settings.timezone`, or the server's (`TZ`) until the user saves one.
   `/auth/me` sends it to the SPA, which also applies it on saving the settings.
 - Request code gets today from `internal/userday`, never from `clock.Now()`'s date. The SPA uses
-  `frontend/src/utils/today.ts`.
-- Gym and tracking requests name the day they mean (`date=YYYY-MM-DD`, read with `days.FromQuery` or
-  `days.Require`); a missing or malformed one is a 400, never today. Diet still sends an `offset`
-  from today, and money's dates are optional (empty is today).
+  `frontend/src/utils/today.ts`, whose today changes on a tick (each minute, on focus) so the whole
+  screen and what it sends agree.
+- Gym, diet and tracking requests name the day they mean: `date=YYYY-MM-DD` (read with
+  `days.FromQuery` or `days.Require`), or `month=YYYY-MM`. A missing or malformed one is a 400, never
+  today. Page URLs keep `?offset=` (days before today), which the SPA turns into a day.
 - When acting on someone else's data (sharing), the day is still the signed-in user's.
-- `clock.Day` is a calendar day, sent as `"YYYY-MM-DD"`. Progress, gym and tracking (weight, steps,
-  water) store it in `date` columns; diet still stores a `timestamptz` at the server's midnight
-  (`Day.Midnight()`), whatever the user's zone, so changing the server's `TZ` would shift those days.
+- `clock.Day` is a calendar day, sent as `"YYYY-MM-DD"` and stored in a `date` column, whatever the
+  server's `TZ`. A policy that reads a column blocks changing its type, so such a migration drops and
+  recreates the policy (`0061_diet_date_columns.sql`).
 - In the SPA a day is a `Ymd` (`utils/day.ts`), not a `string`: `toYmd` checks one where it enters
   (URL, input), and `addDays`, `daysBetween`, `formatYmd` and `parseYmd` work on it. Never
   `new Date(day)`, which reads it as UTC.
-- Money and media dates are plain calendar dates the user picks; they don't follow the 4 a.m. rule.
+- Money and media dates are plain calendar dates the user picks, stored as timestamps at the server's
+  midnight; they don't follow the 4 a.m. rule, except that money's dates are optional and an empty one
+  is this today.
 
 ### Rules for new code
 
@@ -514,7 +517,7 @@ through `database.XactLock`; no raw errors in 500s; owned preloads scoped; `Sele
 from `userday`, not from the clock or `time.Local`.
 
 Enforced by ESLint (`frontend/eslint/noDayAsMoment.js`): no `new Date(day)`, `Date.parse(day)` or
-`toISOString().slice(0, 10)`. It needs types, so it only sees days typed `Ymd`. Diet is exempt for now.
+`toISOString().slice(0, 10)`. It needs types, so it only sees days typed `Ymd`.
 
 Not enforced:
 - Per-user uniques on every owned table.

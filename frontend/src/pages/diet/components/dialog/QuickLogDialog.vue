@@ -4,9 +4,11 @@ import { computed, ref, watch } from "vue";
 import { Button, Field, Input } from "~/shared/ui";
 import { toast } from "~/composables/toast/useToast";
 import { quickLogVars, useQuickLog } from "~/api/diet/mutations";
+import type { Ymd } from "~/utils/day";
 
 const props = defineProps<{
-    dateOffset: number;
+    /** The day to log on, `YYYY-MM-DD`. */
+    date: Ymd;
     editingMeal?: Meal | null;
     onResolve?: (v?: unknown) => void;
     onCancel?: () => void;
@@ -106,7 +108,7 @@ function submit() {
                 fiber: num(fiber.value, 0),
                 replace_meal_id: editId != null && editId > 0 ? editId : undefined,
             },
-            props.dateOffset ?? 0,
+            props.date,
         ),
     });
     props.onResolve?.(true);

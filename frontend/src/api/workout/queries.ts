@@ -7,7 +7,7 @@ import type {
     WorkoutLogsPreviousResponse,
     WorkoutTimingOpts,
 } from "~/api/workout/types";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { workoutKeys } from "~/api/workout/keys";
 import { SEARCH_LIMIT, useServerSearch, useServerSearchPages } from "~/composables/useServerSearch";
 import type { Ymd } from "~/utils/day";

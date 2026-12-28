@@ -1,8 +1,7 @@
 package diet
 
 import (
-	"time"
-
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -18,7 +17,7 @@ type Plan struct {
 	Fiber         float32    `json:"fiber"`
 	Carbs         float32    `json:"carbs"`
 	Fat           float32    `json:"fat"`
-	EffectiveFrom *time.Time `json:"effective_from,omitempty" gorm:"index"`
+	EffectiveFrom *clock.Day `json:"effective_from,omitempty" gorm:"index"`
 	Reason        string     `json:"reason" gorm:"not null;default:''"`
 }
 

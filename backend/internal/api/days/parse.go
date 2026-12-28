@@ -9,11 +9,15 @@ import (
 	"be-simpletracker/internal/userday"
 )
 
-// Parse reads YYYY-MM-DD into the stored form of the timestamptz columns (clock.Day.Midnight);
-// empty means the user's today. For money, where the date is optional.
+// Parse reads YYYY-MM-DD as money stores it (clock.Day.Midnight);
+// empty means the user's today.
 func Parse(ctx context.Context, dateStr string) (time.Time, error) {
 	if dateStr == "" {
-		return userday.Midnight(ctx, 0)
+		today, err := userday.Today(ctx)
+		if err != nil {
+			return time.Time{}, err
+		}
+		return today.Midnight(), nil
 	}
 	day, err := clock.ParseDay(dateStr)
 	if err != nil {

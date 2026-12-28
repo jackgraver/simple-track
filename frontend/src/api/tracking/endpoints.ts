@@ -123,13 +123,13 @@ export async function saveSteps(date: Ymd, steps: number): Promise<StepLog> {
     return res.log;
 }
 
-export async function fetchWaterLogs(date: string): Promise<WaterLog[]> {
+export async function fetchWaterLogs(date: Ymd): Promise<WaterLog[]> {
     const res = await apiGET<{ logs: WaterLog[] }>('/tracking/water', { params: { date } });
     return res.logs ?? [];
 }
 
 export async function saveWater(
-    date: string,
+    date: Ymd,
     amountOz: number,
     presetId?: number,
     clientId?: string,

@@ -7,8 +7,8 @@ import (
 	"be-simpletracker/internal/userday"
 )
 
-// SavedMealUsageWindow is how far back PlannedCount looks, by the planned day's date.
-const SavedMealUsageWindow = 90 * 24 * time.Hour
+// SavedMealUsageDays is how far back PlannedCount looks, by the planned day's date.
+const SavedMealUsageDays = 90
 
 type savedMealUse struct {
 	Count int
@@ -25,7 +25,7 @@ func savedMealUsage(ctx context.Context, savedMealIDs []uint) (map[uint]savedMea
 	}
 	join := "JOIN days ON days.id = planned_meals.day_id AND days.user_id = planned_meals.user_id AND days.deleted_at IS NULL"
 
-	today, err := userday.Midnight(ctx, 0)
+	today, err := userday.Today(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +35,7 @@ func savedMealUsage(ctx context.Context, savedMealIDs []uint) (map[uint]savedMea
 	}
 	if err := owned(ctx).Model(&PlannedMeal{}).Joins(join).
 		Where("planned_meals.saved_meal_id IN ?", savedMealIDs).
-		Where("days.date >= ?", today.Add(-SavedMealUsageWindow)).
+		Where("days.date >= ?", today.AddDays(-SavedMealUsageDays)).
 		Select("planned_meals.saved_meal_id, COUNT(*) AS n").
 		Group("planned_meals.saved_meal_id").
 		Scan(&counts).Error; err != nil {
