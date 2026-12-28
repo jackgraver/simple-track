@@ -39,6 +39,7 @@ export async function quickLog(payload: QuickLogPayload): Promise<DietLogsTodayR
     ) {
         body.replace_meal_id = payload.replace_meal_id;
     }
+    if (payload.replace_client_ids) body.replace_client_ids = payload.replace_client_ids;
     const response = await api.post<DietLogsTodayResponse>(
         "/diet/meals/quick-log",
         body,

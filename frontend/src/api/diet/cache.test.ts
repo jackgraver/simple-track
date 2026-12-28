@@ -13,6 +13,7 @@ import {
     applyUnlog,
     isTempId,
     plannedRef,
+    replacesMeal,
     resolveLoggedMealId,
     revertAddPlanned,
     revertCopyPlanned,
@@ -127,6 +128,34 @@ describe("quick log", () => {
         expect(next.day.loggedMeals[0].meal.client_id).toBe("c1");
         expect(next.totalCalories).toBe(700);
         expect(revertQuickLog(next, e, d)).toEqual(d);
+    });
+
+    const edit = (d: DietLogsTodayResponse, client_id: string) => {
+        const e = { ...entry, client_id, ...replacesMeal(d.day.loggedMeals[d.day.loggedMeals.length - 1]!.meal) };
+        return { e, next: applyQuickLog(d, e) };
+    };
+    const clientIds = (d: DietLogsTodayResponse) => d.day.loggedMeals.map((l) => l.meal.client_id);
+
+    it("an edit of a row still saving names every quick log it stands for", () => {
+        const b = edit(day(), "b");
+        const c = edit(b.next, "c");
+        const d = edit(c.next, "d");
+        expect(d.e).toMatchObject({ replace_meal_id: 11, replace_client_ids: ["b", "c"] });
+        expect(clientIds(d.next)).toEqual(["d"]);
+        expect(d.next.totalCalories).toBe(700);
+        expect(revertQuickLog(d.next, d.e, c.next)).toEqual(c.next);
+    });
+    it("replaces the edited row by client_id once it has its real id", () => {
+        const saving = applyQuickLog(day(), entry);
+        const e = { ...entry, client_id: "b", ...replacesMeal(saving.day.loggedMeals[1]!.meal) };
+        const saved = applyQuickLog(day(), entry);
+        saved.day.loggedMeals[1] = logged(6, { ...meal(77, food(9, 700)), client_id: "c1" });
+        expect(clientIds(applyQuickLog(saved, e))).toEqual([undefined, "b"]);
+    });
+    it("a failed edit that was edited again doesn't bring back the original beside the newer edit", () => {
+        const b = edit(day(), "b");
+        const c = edit(b.next, "c");
+        expect(revertQuickLog(c.next, b.e, day())).toEqual(c.next);
     });
 });
 

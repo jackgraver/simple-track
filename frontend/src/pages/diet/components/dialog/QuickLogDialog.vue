@@ -3,6 +3,7 @@ import type { Meal } from "~/api/diet/types";
 import { computed, ref, watch } from "vue";
 import { Button, Field, Input } from "~/shared/ui";
 import { toast } from "~/composables/toast/useToast";
+import { replacesMeal } from "~/api/diet/cache";
 import { quickLogVars, useQuickLog } from "~/api/diet/mutations";
 
 const props = defineProps<{
@@ -94,7 +95,6 @@ function submit() {
         toast.push("Enter a label for this meal", "error");
         return;
     }
-    const editId = props.editingMeal?.ID;
     // Optimistic: the day updates and the dialog closes now; a failure rolls back with a Retry toast.
     mutation.mutate({
         ...quickLogVars(
@@ -105,7 +105,7 @@ function submit() {
                 carbs: num(carbs.value, 0),
                 fat: num(fat.value, 0),
                 fiber: num(fiber.value, 0),
-                replace_meal_id: editId != null && editId > 0 ? editId : undefined,
+                ...(props.editingMeal && replacesMeal(props.editingMeal)),
             },
             props.date,
         ),

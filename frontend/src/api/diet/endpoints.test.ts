@@ -40,6 +40,8 @@ describe("diet requests about a day", () => {
 
     it("write to the date they name, never to an offset from today", async () => {
         await endpoints.quickLog({ name: "Snack", calories: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, date: DATE });
+        await endpoints.quickLog({ name: "Snack", calories: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, date: DATE, replace_client_ids: ["c1"] });
+        expect(http.api.post).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ replace_client_ids: ["c1"] }));
         await endpoints.addPlannedMealFromSaved(5, DATE, "c1");
         await endpoints.reorderPlannedMeals([{ id: 1 }, { client_id: "c1" }], DATE);
         await endpoints.setPlannedMealSkipped(9, true, DATE);

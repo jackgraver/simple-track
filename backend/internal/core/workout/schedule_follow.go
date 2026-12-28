@@ -82,9 +82,5 @@ func logsOnSchedule(ctx context.Context, from clock.Day) ([]scheduledLog, error)
 }
 
 func duePlanIDs(plans []models.WorkoutPlan, day clock.Day) []uint {
-	ids := []uint{}
-	for _, p := range duePlansInOrder(plans, day) {
-		ids = append(ids, p.ID)
-	}
-	return ids
+	return planIDsOf(duePlansInOrder(plans, day))
 }

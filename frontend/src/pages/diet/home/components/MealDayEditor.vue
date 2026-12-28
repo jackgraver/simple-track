@@ -107,7 +107,7 @@ async function save() {
                 </Button>
             </template>
             <template v-else-if="row.kind !== 'quick'">
-                <Button size="sm" class="min-w-24" :loading="updateLogged.isPending.value" :disabled="busy || saving || !changed || empty" @click="save">
+                <Button size="sm" class="min-w-24" :loading="updateLogged.isPending.value" :disabled="busy || !changed || empty" @click="save">
                     Save
                 </Button>
                 <Button v-if="row.kind === 'unplanned' && canPlan" size="sm" variant="ghost" :disabled="busy || saving" @click="emit('saveAsMeal')">

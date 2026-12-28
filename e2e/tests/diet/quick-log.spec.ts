@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, test, waitForApi, waitForApiCount } from '../../fixtures';
 import { dayRow } from './logmeal-helpers';
 
 // Diet golden paths through Quick log (a single typed-in meal row): log, edit, delete, each verified
@@ -57,6 +57,32 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
     await expect(logged(page, 'Burger')).toHaveCount(0);
     const today = await api.get<{ day: { loggedMeals: unknown[] } }>('/diet/logs/today');
     expect(today.day.loggedMeals).toHaveLength(1);
+  });
+
+  test('edit a meal still saving, twice: only the last edit is kept', async ({ page, api, e2e }) => {
+    const gate = await e2e.hold(LOG);
+    await quickLog(page, 'Burger', 800);
+    await gate.arrived();
+    const edit = async (from: string, to: string) => {
+      const editButton = page.getByRole('button', { name: 'Edit', exact: true });
+      await logged(page, from).click();
+      await editButton.click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Name').fill(to);
+      await dialog.getByRole('button', { name: 'Save changes' }).click();
+      await expect(logged(page, to)).toBeVisible();
+      await expect(logged(page, from)).toHaveCount(0);
+    };
+    await edit('Burger', 'Salad');
+    await edit('Salad', 'Soup');
+
+    const saved = waitForApiCount(page, LOG, 3);
+    await gate.release();
+    await saved;
+    await page.reload();
+    await expect(logged(page, 'Soup')).toBeVisible();
+    const today = await api.get<{ day: { loggedMeals: { meal: { name: string } }[] } }>('/diet/logs/today');
+    expect(today.day.loggedMeals.map((l) => l.meal.name)).toEqual(['Soup']);
   });
 
   test('delete a logged meal: stays gone, the other meal survives', async ({ page }) => {

@@ -134,8 +134,9 @@ type QuickLogRequest struct {
 	Fat      float32 `json:"fat"`
 	Fiber    float32 `json:"fiber"`
 	dayField
-	ReplaceMealID uint   `json:"replace_meal_id"`
-	ClientID      string `json:"client_id"`
+	ReplaceMealID    uint     `json:"replace_meal_id"`
+	ReplaceClientIDs []string `json:"replace_client_ids"`
+	ClientID         string   `json:"client_id"`
 }
 
 func dayWithTotalsResponse(result DayWithTotals) gin.H {
@@ -168,17 +169,27 @@ func postQuickLog(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
+	for i, id := range req.ReplaceClientIDs {
+		if req.ReplaceClientIDs[i], ok = normalizeClientID(c, id); !ok {
+			return
+		}
+		if replaced := req.ReplaceClientIDs[i]; replaced == "" || replaced == clientID {
+			apierr.BadRequest(c, "replace_client_ids must name other quick logs")
+			return
+		}
+	}
 	result, err := QuickLogDay(c.Request.Context(), QuickLogParams{
-		DisplayName:   displayName,
-		FoodRowName:   fmt.Sprintf("%s [ql-%d]", displayName, time.Now().UnixNano()),
-		Calories:      req.Calories,
-		Protein:       req.Protein,
-		Carbs:         req.Carbs,
-		Fat:           req.Fat,
-		Fiber:         req.Fiber,
-		Date:          date,
-		ReplaceMealID: req.ReplaceMealID,
-		ClientID:      clientID,
+		DisplayName:      displayName,
+		FoodRowName:      fmt.Sprintf("%s [ql-%d]", displayName, time.Now().UnixNano()),
+		Calories:         req.Calories,
+		Protein:          req.Protein,
+		Carbs:            req.Carbs,
+		Fat:              req.Fat,
+		Fiber:            req.Fiber,
+		Date:             date,
+		ReplaceMealID:    req.ReplaceMealID,
+		ReplaceClientIDs: req.ReplaceClientIDs,
+		ClientID:         clientID,
 	})
 	if err != nil {
 		apierr.Respond(c, err)

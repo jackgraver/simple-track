@@ -50,7 +50,16 @@ export interface Meal {
     name: string;
     client_id?: string | null;
     items: MealItem[];
+    /** Only on a quick log still saving, never sent by the server: what saving it replaces. */
+    replaces?: QuickLogReplaces;
 }
+
+/** The logged meal a quick log takes the place of. */
+export type QuickLogReplaces = {
+    replace_meal_id?: number;
+    /** For quick logs still saving when edited. An edit of an edit names both, as either may have failed. */
+    replace_client_ids?: string[];
+};
 
 export interface MealItem {
     ID: number;
@@ -167,7 +176,7 @@ export type UpdatePlanMacrosPayload = {
     fat: number;
 };
 
-export type QuickLogPayload = {
+export type QuickLogPayload = QuickLogReplaces & {
     name: string;
     calories: number;
     protein: number;
@@ -176,7 +185,6 @@ export type QuickLogPayload = {
     fiber: number;
     /** The day to log on, `YYYY-MM-DD`. */
     date: string;
-    replace_meal_id?: number;
     /** Retry-safe: the server creates nothing for a known id and returns the current day. */
     client_id?: string;
 };

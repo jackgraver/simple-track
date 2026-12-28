@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -1278,6 +1279,9 @@ type QuickLogParams struct {
 	Fiber         float32
 	Date          clock.Day
 	ReplaceMealID uint
+	// ReplaceClientIDs names quick logs this one replaces by client_id, for a caller that doesn't know
+	// their ids yet. At most one is still logged: an edit of an edit lists both.
+	ReplaceClientIDs []string
 	// ClientID, when set, makes the call idempotent: if a meal with this id exists, nothing is created.
 	ClientID string
 }
@@ -1289,10 +1293,10 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 			return derr
 		}
 		dayID = day.ID
+		if err := lockQuickLogs(ctx, tx, params); err != nil {
+			return err
+		}
 		if params.ClientID != "" {
-			if err := lockClientID(ctx, tx, "meals", params.ClientID); err != nil {
-				return err
-			}
 			var existing int64
 			if cerr := ownedTx(ctx, tx).Unscoped().Model(&Meal{}).Where("client_id = ?", params.ClientID).Count(&existing).Error; cerr != nil {
 				return cerr
@@ -1326,24 +1330,16 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 		if err := createMealTx(ctx, tx, &meal); err != nil {
 			return err
 		}
-		if params.ReplaceMealID != 0 {
-			var cnt int64
-			if cerr := ownedTx(ctx, tx).Model(&DayLog{}).
-				Where("day_id = ? AND meal_id = ? AND deleted_at IS NULL", dayID, params.ReplaceMealID).
-				Count(&cnt).Error; cerr != nil {
-				return cerr
-			}
-			if cnt != 1 {
-				return ErrInvalidRequest.Withf("replace_meal_id does not match a log on this day")
-			}
-			var log DayLog
-			if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id = ?", dayID, params.ReplaceMealID).First(&log).Error; err != nil {
+		replaced, err := replacedLog(ctx, tx, dayID, params)
+		if err != nil {
+			return err
+		}
+		if replaced != nil {
+			oldMealID := replaced.MealID
+			if err := database.Affected(ownedTx(ctx, tx).Model(replaced).Update("meal_id", meal.ID)); err != nil {
 				return err
 			}
-			if err := database.Affected(ownedTx(ctx, tx).Model(&log).Update("meal_id", meal.ID)); err != nil {
-				return err
-			}
-			return deleteMealIfUnusedTx(ctx, tx, params.ReplaceMealID)
+			return deleteMealIfUnusedTx(ctx, tx, oldMealID)
 		}
 		return tx.Omit(clause.Associations).Create(&DayLog{
 			DayID:  dayID,
@@ -1351,6 +1347,55 @@ func QuickLogMeal(ctx context.Context, params QuickLogParams) (dayID uint, err e
 		}).Error
 	})
 	return dayID, err
+}
+
+// lockQuickLogs locks every client_id the quick log touches, in one order so that two edits of the
+// same meal can't deadlock.
+func lockQuickLogs(ctx context.Context, tx *gorm.DB, params QuickLogParams) error {
+	ids := slices.Clone(params.ReplaceClientIDs)
+	if params.ClientID != "" {
+		ids = append(ids, params.ClientID)
+	}
+	slices.Sort(ids)
+	for _, id := range slices.Compact(ids) {
+		if err := lockClientID(ctx, tx, "meals", id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// replacedLog is the day's log the quick log takes over, or nil when it replaces nothing or nothing
+// it replaces has arrived. A client_id that hasn't arrived is recorded as already deleted, so that
+// quick log does nothing when it does.
+func replacedLog(ctx context.Context, tx *gorm.DB, dayID uint, params QuickLogParams) (*DayLog, error) {
+	var mealIDs []uint
+	if params.ReplaceMealID != 0 {
+		mealIDs = append(mealIDs, params.ReplaceMealID)
+	}
+	for _, clientID := range params.ReplaceClientIDs {
+		var found []uint
+		if err := ownedTx(ctx, tx).Unscoped().Model(&Meal{}).Where("client_id = ?", clientID).Pluck("id", &found).Error; err != nil {
+			return nil, err
+		}
+		if len(found) == 0 {
+			if _, err := createDeletedMealTx(tx, clientID); err != nil {
+				return nil, err
+			}
+		}
+		mealIDs = append(mealIDs, found...)
+	}
+	if len(mealIDs) == 0 {
+		return nil, nil
+	}
+	var logs []DayLog
+	if err := ownedTx(ctx, tx).Where("day_id = ? AND meal_id IN ?", dayID, mealIDs).Find(&logs).Error; err != nil {
+		return nil, err
+	}
+	if len(logs) != 1 {
+		return nil, ErrInvalidRequest.Withf("the meal to replace isn't logged on this day")
+	}
+	return &logs[0], nil
 }
 
 func EditLoggedMeal(ctx context.Context, dayID uint, oldMealID uint, meal *Meal) error {

@@ -120,3 +120,49 @@ func TestPlanned_reorderByClientID(t *testing.T) {
 	do(t, api, h.Alice, http.MethodPost, "/diet/meals/planned/reorder",
 		map[string]any{"planned_meals": []map[string]any{{"client_id": cidB}}, "date": otherDay}, http.StatusBadRequest)
 }
+
+// quickLog logs name on otherDay and returns the names logged that day.
+func quickLog(t *testing.T, api *twousers.API, u twousers.User, name, clientID string, replaceClientIDs ...string) []string {
+	t.Helper()
+	var got struct {
+		Day struct {
+			Logged []struct{ Meal struct{ Name string } } `json:"loggedMeals"`
+		} `json:"day"`
+	}
+	do(t, api, u, http.MethodPost, "/diet/meals/quick-log", map[string]any{
+		"name": name, "calories": 100, "date": otherDay, "client_id": clientID, "replace_client_ids": replaceClientIDs,
+	}, http.StatusOK).JSON(t, &got)
+	names := []string{}
+	for _, l := range got.Day.Logged {
+		names = append(names, l.Meal.Name)
+	}
+	return names
+}
+
+func TestQuickLog_replaceByClientID(t *testing.T) {
+	h, api := dietAPI(t)
+	A := h.Alice
+
+	quickLog(t, api, A, "Burger", cidA)
+	expectIDs(t, "edited after the create", quickLog(t, api, A, "Salad", cidB, cidA), "Salad")
+	expectIDs(t, "the edit retried", quickLog(t, api, A, "Salad", cidB, cidA), "Salad")
+	expectIDs(t, "the create retried", quickLog(t, api, A, "Burger", cidA), "Salad")
+	expectIDs(t, "an edit of the edit", quickLog(t, api, A, "Soup", cidC, cidA, cidB), "Soup")
+	do(t, api, A, http.MethodPost, "/diet/meals/quick-log", map[string]any{
+		"name": "Late", "date": otherDay, "replace_client_ids": []string{cidA},
+	}, http.StatusBadRequest)
+
+	const early, edit, again = "6f1c2c1e-0000-4000-8000-0000000000d4", "6f1c2c1e-0000-4000-8000-0000000000e5", "6f1c2c1e-0000-4000-8000-0000000000f6"
+	expectIDs(t, "edited before the create", quickLog(t, api, A, "Pie", edit, early), "Soup", "Pie")
+	expectIDs(t, "the create arriving late", quickLog(t, api, A, "Cake", early), "Soup", "Pie")
+
+	const lost = "6f1c2c1e-0000-4000-8000-0000000000a7"
+	expectIDs(t, "an edit of an edit that never arrived", quickLog(t, api, A, "Tart", again, edit, lost), "Soup", "Tart")
+	expectIDs(t, "that edit arriving late", quickLog(t, api, A, "Lost", lost, edit), "Soup", "Tart")
+
+	for _, bad := range []string{"nope", "", cidC} {
+		do(t, api, A, http.MethodPost, "/diet/meals/quick-log", map[string]any{
+			"name": "Bad", "date": otherDay, "client_id": cidC, "replace_client_ids": []string{bad},
+		}, http.StatusBadRequest)
+	}
+}

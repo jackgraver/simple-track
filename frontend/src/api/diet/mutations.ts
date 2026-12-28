@@ -341,7 +341,8 @@ export function useQuickLog() {
             if (mealId !== null) quickLogMealIds.set(v.client_id, mealId);
             reconcileDay(data, v, qc, h);
         },
-        invalidate: monthSummaries,
+        // The rollback may restore a row whose own save failed or got its real id in the meantime.
+        invalidate: (v, data) => (data || !v.replace_client_ids ? monthSummaries() : [...monthSummaries(), dayKey(v)]),
         scope: dayScope,
         retry: 1, // client_id makes a replay create nothing
         errorMessage: (_e, v) => `Couldn’t log ${v.name}`,
