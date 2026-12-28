@@ -6,7 +6,8 @@ import { useDietLogsToday } from "~/api/diet/queries";
 import { useDeleteLoggedMeal } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { LOG_TYPE, EDIT_TYPE, EDIT_LOGGED_TYPE } from "~/pages/diet/logmeal/logmealMode";
-import { withDietDayOffsetQuery, ymdForDayOffset } from "~/utils/dateUtil";
+import { withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { offsetToDate } from "~/utils/today";
 import { mealHasQuickEntryFood } from "~/utils/dietMealQuickLog";
 import QuickLogDialog from "~/pages/diet/components/dialog/QuickLogDialog.vue";
 import SaveAsMealDialog from "~/pages/diet/components/dialog/SaveAsMealDialog.vue";
@@ -33,7 +34,7 @@ export function useDietDayMealHandlers(getOffset: () => number) {
                 title: "Edit quick log",
                 component: QuickLogDialog,
                 componentProps: {
-                    date: data.value?.day.date ?? ymdForDayOffset(getOffset()),
+                    date: data.value?.day.date ?? offsetToDate(getOffset()),
                     editingMeal: meal,
                 },
             });

@@ -160,21 +160,6 @@ func TestDayWithTotalsHelpers(t *testing.T) {
 	}
 }
 
-func TestFindMealPlanDayByRowIDOrToday(t *testing.T) {
-	db := testutil.SetupTestDB(t)
-	ctx := testutil.Ctx(db)
-	plan := testutil.SeedPlan(t, db, "P")
-	day := testutil.SeedDay(t, db, testutil.Today(), plan.ID)
-	byID, err := diet.FindMealPlanDayByRowIDOrToday(ctx, day.ID)
-	if err != nil || byID.ID != day.ID {
-		t.Fatalf("byID %+v err %v", byID, err)
-	}
-	today, err := diet.FindMealPlanDayByRowIDOrToday(ctx, 0)
-	if err != nil || today.ID == 0 {
-		t.Fatalf("today %+v err %v", today, err)
-	}
-}
-
 func TestFoodAndCompositeServices(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
 	created, err := diet.CreateFood(ctx, &diet.Food{

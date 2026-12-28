@@ -57,9 +57,10 @@ import { toast } from "~/composables/toast/useToast";
 import { searchListKeys } from "~/api/search/keys";
 import { parseDietDayOffsetQuery, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import type { CopyMode, CopyPair, CopyResult, Food, Meal, PlannedMeal, PlannedRef, SavedMeal } from "~/api/diet/types";
+import type { Ymd } from "~/utils/day";
 
 /** The day a mutation targets, `YYYY-MM-DD`: its cache key and its request, fixed when the caller builds the variables. */
-type DayVars = { date: string };
+type DayVars = { date: Ymd };
 
 const dayKey = (v: DayVars) => dietKeys.days.day(v.date);
 
@@ -227,7 +228,7 @@ export function useReorderPlannedMealsAt() {
     });
 }
 
-type CopyDayVars = DayVars & { fromDate: string; rows: Pick<PlannedMeal, "meal" | "saved_meal_id">[]; client_id: string };
+type CopyDayVars = DayVars & { fromDate: Ymd; rows: Pick<PlannedMeal, "meal" | "saved_meal_id">[]; client_id: string };
 
 /** One day's meals onto an empty day, shown at once. The server answers with ids (for Undo), so the day refetches. */
 export function useCopyPlannedDayAt() {
@@ -321,7 +322,7 @@ function afterMealLogNavigate(router: ReturnType<typeof useRouter>) {
 export type QuickLogVars = DayVars & QuickLogEntry;
 
 /** Build the variables at call time: fixes the retry-safe `client_id`. */
-export function quickLogVars(payload: Omit<QuickLogPayload, 'date' | 'client_id'>, date: string): QuickLogVars {
+export function quickLogVars(payload: Omit<QuickLogPayload, 'date' | 'client_id'>, date: Ymd): QuickLogVars {
     return { ...payload, date, client_id: newClientId() };
 }
 
@@ -405,7 +406,7 @@ export function useCreateMeal() {
             log,
         }: {
             meal: Meal;
-            log?: { date: string; saveToLibrary?: boolean };
+            log?: { date: Ymd; saveToLibrary?: boolean };
         }) => createMeal(meal, log),
         onSuccess: (_, variables) => {
             invalidateDietQueries(queryClient);

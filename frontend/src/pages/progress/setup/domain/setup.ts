@@ -1,4 +1,5 @@
-import type { Day, HabitTarget, Phase, PhaseKind, StrengthGoal } from '~/api/progress/types';
+import type { HabitTarget, Phase, PhaseKind, StrengthGoal } from '~/api/progress/types';
+import { addDays, formatYmd, type Ymd } from '~/utils/day';
 
 export const PHASE_KINDS: { value: PhaseKind; label: string }[] = [
     { value: 'cut', label: 'Cut' },
@@ -56,10 +57,6 @@ export type PhaseStat = {
     label: string;
 };
 
-function addDays(day: Day, n: number): Day {
-    return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-}
-
 const lb = (n: number) => `${Math.round(n * 10) / 10}`;
 
 export type StatsInput = {
@@ -68,9 +65,9 @@ export type StatsInput = {
     strength: StrengthGoal;
     trend: number | null;
     target: number | null;
-    today: Day;
+    today: Ymd;
     /** The engine's estimate from the actual trend; preferred over the plan's pace when given. */
-    finishOn?: Day | null;
+    finishOn?: Ymd | null;
 };
 
 /** The calorie, weight and strength tiles for a phase, planned or running. */
@@ -103,7 +100,7 @@ function weightStat(i: StatsInput): PhaseStat {
     if (i.kind === 'maintain') return { ...base, value, label: 'hold around the target' };
     const weeks = weeksToTarget(i.trend, i.target, i.rate);
     const finish = i.finishOn ?? (weeks != null ? addDays(i.today, weeks * 7) : null);
-    const when = finish ? ` · around ${formatDay(finish).replace(/, \d{4}$/, '')}` : '';
+    const when = finish ? ` · around ${formatYmd(finish, { month: 'short', day: 'numeric' }, 'en-US')}` : '';
     return { ...base, value, label: `${lb(gap)} lb to ${i.target < i.trend ? 'lose' : 'gain'}${when}` };
 }
 
@@ -306,7 +303,7 @@ export function habitDraftOf(t: HabitTarget | null | undefined): HabitDraft {
 }
 
 /** The version in force on `today`: the newest one that has started. The list is newest first. */
-export function currentHabitTarget(targets: HabitTarget[], today: Day): HabitTarget | null {
+export function currentHabitTarget(targets: HabitTarget[], today: Ymd): HabitTarget | null {
     return targets.find((t) => t.effective_from <= today) ?? null;
 }
 
@@ -320,20 +317,11 @@ export function habitSummary(t: HabitTarget): string {
 
 // ---- dates
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** "2026-12-07" -> "Dec 7, 2026", without going through a Date (no timezone shifts). */
-export function formatDay(day: Day): string {
-    const [y, m, d] = day.split('-').map(Number);
-    if (!y || !m || !d) return day;
-    return `${MONTHS[m - 1]} ${d}, ${y}`;
+/** "Dec 7, 2026". */
+export function formatDay(day: Ymd): string {
+    return formatYmd(day, { month: 'short', day: 'numeric', year: 'numeric' }, 'en-US');
 }
 
 export function phaseSpan(p: Pick<Phase, 'started_on' | 'ended_on'>): string {
     return p.ended_on ? `${formatDay(p.started_on)} – ${formatDay(p.ended_on)}` : `since ${formatDay(p.started_on)}`;
-}
-
-/** Whole days from `from` to `to` (both YYYY-MM-DD), by UTC arithmetic. */
-export function daysBetween(from: Day, to: Day): number {
-    return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }

@@ -21,6 +21,7 @@ import type {
     SavedMealItemPayload,
     UpdatePlanMacrosPayload,
 } from "./types";
+import type { Ymd } from "~/utils/day";
 
 export async function quickLog(payload: QuickLogPayload): Promise<DietLogsTodayResponse> {
     const body: Record<string, unknown> = {
@@ -48,7 +49,7 @@ export async function quickLog(payload: QuickLogPayload): Promise<DietLogsTodayR
 }
 
 export async function getDietDay(
-    date: string,
+    date: Ymd,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.get<DietLogsTodayResponse>(
         "/diet/logs/today",
@@ -60,7 +61,7 @@ export async function getDietDay(
 }
 
 /** Several days in one request; entries come back in the order of `dates`. */
-export async function getDietDays(dates: string[]): Promise<DietLogsTodayResponse[]> {
+export async function getDietDays(dates: Ymd[]): Promise<DietLogsTodayResponse[]> {
     const params = new URLSearchParams();
     for (const d of dates) params.append("date", d);
     const response = await api.get<{ days: DietLogsTodayResponse[] }>("/diet/logs/days", { params });
@@ -108,7 +109,7 @@ export async function deleteLoggedMeal(
 
 export async function deletePlannedMeal(
     meal: PlannedRef,
-    date: string,
+    date: Ymd,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.delete<DietLogsTodayResponse>(
         "/diet/meals/planned",
@@ -125,7 +126,7 @@ export async function deletePlannedMeal(
 export async function setPlannedMealSkipped(
     plannedMealId: number,
     skipped: boolean,
-    date: string,
+    date: Ymd,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.post<DietLogsTodayResponse>("/diet/meals/planned/skip", {
         planned_meal_id: plannedMealId,
@@ -137,7 +138,7 @@ export async function setPlannedMealSkipped(
 
 export async function addPlannedMealFromSaved(
     savedMealId: number,
-    date: string,
+    date: Ymd,
     clientId?: string,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.post<DietLogsTodayResponse>(
@@ -153,7 +154,7 @@ export async function addPlannedMealFromSaved(
 
 export async function reorderPlannedMeals(
     meals: PlannedRef[],
-    date: string,
+    date: Ymd,
 ): Promise<DietLogsTodayResponse> {
     const response = await api.post<DietLogsTodayResponse>(
         "/diet/meals/planned/reorder",
@@ -235,13 +236,13 @@ export async function createCompositeFood(body: {
 
 export async function createMeal(
     meal: Meal,
-    log?: { date: string; saveToLibrary?: boolean },
+    log?: { date: Ymd; saveToLibrary?: boolean },
 ): Promise<CreateMealResponse> {
     const body: {
         meal: Meal;
         log: boolean;
         save_to_library?: boolean;
-        date?: string;
+        date?: Ymd;
     } = {
         meal,
         log: !!log,

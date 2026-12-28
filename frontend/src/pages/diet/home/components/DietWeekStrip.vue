@@ -3,13 +3,14 @@ import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ChevronLeft, ChevronRight } from "lucide-vue-next";
 import { weekLandingOffset, withDietDayOffsetQuery } from "~/utils/dateUtil";
-import { todayDate } from "~/utils/today";
+import { todayYmd } from "~/utils/today";
 import { Button, Card, ErrorState, IconButton, Skeleton, useDelayedFlag, WeekCarousel } from "~/shared/ui";
 import { useShareAccess } from "~/composables/sharing/owners";
 import { useDietDays } from "~/api/diet/queries";
 import { useMonthPlannedSummaries } from "~/api/diet/queries";
 import { averageLogged, dietWeek, formatInt, lastPlannedDay, mealMacros, monthKey, planCoverage, type DietWeekDay } from "../domain/dietDay";
 import { projection, type Projection } from "../domain/dietToday";
+import { formatYmd, parseYmd, type Ymd } from "~/utils/day";
 
 const props = defineProps<{ offset: number }>();
 
@@ -54,11 +55,11 @@ const prevTiles = computed(() => emptyTiles(props.offset + 7));
 const nextTiles = computed(() => emptyTiles(props.offset - 7));
 
 const isCurrentWeek = computed(() => week.value.some((d) => d.isToday));
-const fmtShort = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const fmtShort = (d: Ymd) => formatYmd(d, { month: "short", day: "numeric" });
 const title = computed(() => {
     if (isCurrentWeek.value) return "This week";
-    const first = week.value[0]!.date;
-    const last = week.value[6]!.date;
+    const first = week.value[0]!.key;
+    const last = week.value[6]!.key;
     return `${fmtShort(first)} – ${fmtShort(last)}`;
 });
 
@@ -77,7 +78,7 @@ const goToWeek = (step: 1 | -1) =>
     router.push({ name: "diet", query: withDietDayOffsetQuery(weekLandingOffset(week.value[0]!.offset, step), {}) });
 
 const dayLabel = (t: Tile) => {
-    const date = t.date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+    const date = formatYmd(t.key, { weekday: "long", month: "long", day: "numeric" });
     if (t.isFuture || t.kcal == null) return date;
     if (t.kcal === 0) return `${date}, nothing logged`;
     const vs = t.target > 0 ? ` of ${formatInt(t.target)}` : "";
@@ -85,7 +86,7 @@ const dayLabel = (t: Tile) => {
 };
 
 // How far ahead meals are planned, from this and next month's unlogged-planned counts.
-const months = useMonthPlannedSummaries(() => [monthKey(todayDate()), monthKey(todayDate(), 1)]);
+const months = useMonthPlannedSummaries(() => [monthKey(todayYmd()), monthKey(todayYmd(), 1)]);
 const coverage = computed(() => {
     const [cur, next] = months.value;
     if (!cur?.data || !next?.data) return null;
@@ -93,7 +94,7 @@ const coverage = computed(() => {
     if (!c) return null;
     if (c.kind === "none") return "Nothing planned ahead";
     if (c.kind === "nextWeekEmpty") return "Nothing planned next week";
-    return `Last planned day: ${c.date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}`;
+    return `Last planned day: ${formatYmd(c.day, { weekday: "short", month: "short", day: "numeric" })}`;
 });
 const access = useShareAccess();
 const planRoute = { name: "diet-edit-planned" };
@@ -162,9 +163,9 @@ const tileClass = (t: Tile) => [
                             class="text-2xs font-medium uppercase tracking-wide"
                             :class="t.isToday ? 'text-accent' : 'text-fg-muted'"
                         >
-                            {{ t.isToday ? "Today" : t.date.toLocaleDateString(undefined, { weekday: "short" }) }}
+                            {{ t.isToday ? "Today" : formatYmd(t.key, { weekday: "short" }) }}
                         </span>
-                        <span class="text-base font-semibold tabular-nums">{{ t.date.getDate() }}</span>
+                        <span class="text-base font-semibold tabular-nums">{{ parseYmd(t.key).getDate() }}</span>
                         <span class="flex h-1 w-3/4 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                             <span
                                 class="block h-full shrink-0"

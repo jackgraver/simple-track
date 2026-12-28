@@ -112,19 +112,3 @@ func LogsFrom(ctx context.Context, from clock.Day) ([]models.WorkoutLog, error) 
 	err := database.From(ctx).Scopes(database.Owned(ctx)).Where("date >= ?", from).Order("date ASC").Find(&logs).Error
 	return logs, err
 }
-
-func GetByDateRange(ctx context.Context, start, end clock.Day) ([]models.WorkoutLog, error) {
-	own := database.Owned(ctx)
-	var logs []models.WorkoutLog
-	err := database.From(ctx).WithContext(ctx).Scopes(own).
-		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return own(db).Order("position ASC, id ASC") }).
-		Preload("Cardio", own).
-		Preload("Cardios", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
-		Preload("Exercises", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
-		Preload("Exercises.Sets", own).
-		Preload("Exercises.Exercise").
-		Where("date >= ? AND date <= ?", start, end).
-		Order("date ASC").
-		Find(&logs).Error
-	return logs, err
-}

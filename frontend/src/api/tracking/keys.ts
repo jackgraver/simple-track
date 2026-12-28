@@ -1,3 +1,5 @@
+import type { Ymd } from "~/utils/day";
+
 export const trackingKeys = {
     all: ['tracking'] as const,
     weight: ['tracking', 'weight'] as const,
@@ -8,7 +10,7 @@ export const trackingKeys = {
     grocerySuggestionsAll: ['tracking', 'grocery', 'suggestions'] as const,
     /** Prefix of every per-date water log query. Does not include presets. */
     waterLogsAll: ['tracking', 'water', 'logs'] as const,
-    water: (date: string) => ['tracking', 'water', 'logs', date] as const,
+    water: (date: Ymd) => ['tracking', 'water', 'logs', date] as const,
     waterPresets: ['tracking', 'water', 'presets'] as const,
     mutations: {
         saveActivityLevel: ['tracking', 'mutation', 'activity-level-save'] as const,

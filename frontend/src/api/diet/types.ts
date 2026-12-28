@@ -1,7 +1,8 @@
+import type { Ymd } from "~/utils/day";
+
 export interface DietDay {
     ID: number;
-    /** `YYYY-MM-DD` */
-    date: string;
+    date: Ymd;
     plan: Plan;
     plannedMeals: PlannedMeal[];
     loggedMeals: DayLog[];
@@ -15,8 +16,8 @@ export interface Plan {
     fiber: number;
     carbs: number;
     fat: number;
-    /** First day it applies, `YYYY-MM-DD`; none for a plan that always applied. */
-    effective_from?: string;
+    /** First day it applies; none for a plan that always applied. */
+    effective_from?: Ymd;
 }
 
 export interface PlannedMeal {
@@ -184,7 +185,7 @@ export type QuickLogPayload = QuickLogReplaces & {
     fat: number;
     fiber: number;
     /** The day to log on, `YYYY-MM-DD`. */
-    date: string;
+    date: Ymd;
     /** Retry-safe: the server creates nothing for a known id and returns the current day. */
     client_id?: string;
 };
@@ -207,8 +208,8 @@ export type CreateFoodResponse = {
 
 /** Copy the planned meals of one day onto another (`YYYY-MM-DD`). */
 export interface CopyPair {
-    from_date: string;
-    to_date: string;
+    from_date: Ymd;
+    to_date: Ymd;
 }
 
 /** skip: leave a day that already has planned meals; replace: swap them for the copy. */

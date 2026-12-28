@@ -87,17 +87,9 @@ type ExerciseGroup struct {
 	Max      *models.LoggedExercise `json:"max,omitempty"`
 }
 
-type MonthRange struct {
+type DayRange struct {
 	Start clock.Day `json:"start"`
 	End   clock.Day `json:"end"`
-}
-
-type MonthWorkoutLogsResponse struct {
-	Days   []models.WorkoutLog `json:"days"`
-	Today  clock.Day           `json:"today"`
-	Range  MonthRange          `json:"range"`
-	Month  time.Month          `json:"month"`
-	Offset int                 `json:"offset"`
 }
 
 type PreviousWorkoutResponse struct {
@@ -121,29 +113,6 @@ func filterCheckedToItems(items []string, checked []string) []string {
 	return out
 }
 
-func GetMonthWorkoutLogs(ctx context.Context, monthOffset int) (MonthWorkoutLogsResponse, error) {
-	today, err := userday.Today(ctx)
-	if err != nil {
-		return MonthWorkoutLogsResponse{}, err
-	}
-	y, m, _ := today.Time().Date()
-	startOfMonth := time.Date(y, m+time.Month(monthOffset), 1, 0, 0, 0, 0, time.UTC)
-	endOfMonth := clock.DayOf(startOfMonth.AddDate(0, 1, -1))
-	start := weekStart(clock.DayOf(startOfMonth))
-	end := endOfMonth.AddDays(7 - int(endOfMonth.Weekday()))
-	data, err := workoutrepo.GetByDateRange(ctx, start, end)
-	if err != nil {
-		return MonthWorkoutLogsResponse{}, err
-	}
-	return MonthWorkoutLogsResponse{
-		Days:   data,
-		Today:  today,
-		Range:  MonthRange{Start: start, End: end},
-		Month:  startOfMonth.Month(),
-		Offset: monthOffset,
-	}, nil
-}
-
 const (
 	maxActivityRollingDays = 730
 	maxActivityWeeks       = 104
@@ -154,7 +123,7 @@ var ErrInvalidActivityMode = apierr.Invalid("mode must be year or rolling")
 type WorkoutActivityResponse struct {
 	ActiveDates []string            `json:"active_dates"`
 	DayPlans    map[string][]string `json:"day_plans"`
-	Range       MonthRange          `json:"range"`
+	Range       DayRange            `json:"range"`
 	Mode        string              `json:"mode"`
 }
 
@@ -203,7 +172,7 @@ func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutAct
 	return WorkoutActivityResponse{
 		ActiveDates: active,
 		DayPlans:    dayPlans,
-		Range:       MonthRange{Start: start, End: end},
+		Range:       DayRange{Start: start, End: end},
 		Mode:        mode,
 	}, nil
 }

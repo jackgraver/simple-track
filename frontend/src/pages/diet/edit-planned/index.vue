@@ -113,7 +113,7 @@ const summaryClass = computed(() => {
 });
 const isCurrentWeek = computed(() => week.value.some((d) => d.isToday));
 const rangeLabel = computed(() =>
-    weekRangeLabel(week.value[0]!.date, week.value[6]!.date),
+    weekRangeLabel(week.value[0]!.key, week.value[6]!.key),
 );
 
 const lastWeekKcal = computed(() => {
@@ -175,7 +175,7 @@ const sheetDay = computed(
 const railTarget = (day: PlanDay | null) =>
     day
         ? {
-              label: shortDayLabel(day.date),
+              label: shortDayLabel(day.key),
               plannedKcal: day.planned.calories,
               targetKcal: day.target.calories,
           }
@@ -301,7 +301,7 @@ function reorderTo(day: PlanDay, from: number, to: number) {
 async function clear(day: PlanDay) {
     const n = day.meals.length;
     const ok = await dialogManager.confirm({
-        title: `Clear ${shortDayLabel(day.date)}?`,
+        title: `Clear ${shortDayLabel(day.key)}?`,
         message: `Removes ${n} planned ${n === 1 ? "meal" : "meals"} (${formatInt(sumMacros(day.meals.map((m) => m.macros)).calories)} kcal). Logged meals stay.`,
         confirmText: "Clear day",
         cancelText: "Cancel",
@@ -318,7 +318,7 @@ function copyFromPrevious(from: PlanDay, to: PlanDay) {
         {
             onSuccess: (res) =>
                 toast.push({
-                    message: `Copied ${shortDayLabel(from.date)} to ${shortDayLabel(to.date)}`,
+                    message: `Copied ${shortDayLabel(from.key)} to ${shortDayLabel(to.key)}`,
                     tone: "success",
                     action: {
                         label: "Undo",
@@ -344,7 +344,7 @@ const createDay = computed<PlanDay | null>(() => {
     return view.value === "day" ? selectedDay.value : null;
 });
 const createTarget = computed(() =>
-    createDay.value ? { label: shortDayLabel(createDay.value.date) } : null,
+    createDay.value ? { label: shortDayLabel(createDay.value.key) } : null,
 );
 function onCreated(meal: SavedMeal, addToTarget: boolean) {
     if (addToTarget && createDay.value) addMeals(createDay.value, [meal]);
@@ -583,7 +583,7 @@ function onCopyTo(day: PlanDay) {
             v-model:open="sheetOpen"
             :title="
                 sheetDay
-                    ? `Add to ${shortDayLabel(sheetDay.date)}`
+                    ? `Add to ${shortDayLabel(sheetDay.key)}`
                     : 'Add meals'
             "
             presentation="sheet"

@@ -156,7 +156,7 @@ func SeedPlannedMeal(t *testing.T, db *gorm.DB, dayID, mealID uint, order int, l
 }
 
 // Day is offset days before today for a user with no saved zone.
-func Day(offset int) clock.Day { return clock.DayOf(userday.ServerMidnight(offset)) }
+func Day(offset int) clock.Day { return userday.ServerToday().AddDays(-offset) }
 
 func Today() clock.Day { return Day(0) }
 

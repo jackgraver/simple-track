@@ -25,8 +25,9 @@ const timer = vi.hoisted(() => ({ start: vi.fn(), endSwitch: vi.fn(), cancelSwit
 vi.mock("~/composables/useGlobalRestTimer", () => ({ useGlobalRestTimer: () => timer }));
 
 import { useExerciseLoggingSession } from "./useExerciseLoggingSession";
+import { refreshToday } from "~/utils/today";
 
-const DATE = "2026-11-22";
+const DATE = "2026-11-22" as const;
 const BENCH = 7;
 const KEY = workoutKeys.days.day(DATE);
 
@@ -80,6 +81,7 @@ function openSession(key = KEY, exerciseId = BENCH) {
 beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 10, 22, 12, 0, 0));
+    refreshToday();
     vi.clearAllMocks();
     http.apiGET.mockReset();
     http.apiPOST.mockReset();
@@ -481,6 +483,7 @@ describe("discarding unsaved sets", () => {
     const WAIT_KEY = workoutKeys.days.day("2026-11-23");
     beforeEach(() => {
         vi.setSystemTime(new Date(2026, 10, 23, 12, 0, 0));
+        refreshToday();
     });
     const seed = () => qc.setQueryData(WAIT_KEY, day(logged([set(11, "s0")])));
     const open = () => openSession(WAIT_KEY);

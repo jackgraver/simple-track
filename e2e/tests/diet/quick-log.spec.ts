@@ -55,8 +55,7 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
     await page.reload();
     await expect(logged(page, 'Salad')).toBeVisible();
     await expect(logged(page, 'Burger')).toHaveCount(0);
-    const today = await api.get<{ day: { loggedMeals: unknown[] } }>('/diet/logs/today');
-    expect(today.day.loggedMeals).toHaveLength(1);
+    expect((await api.dietDay()).day.loggedMeals).toHaveLength(1);
   });
 
   test('edit a meal still saving, twice: only the last edit is kept', async ({ page, api, e2e }) => {
@@ -81,8 +80,8 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
     await saved;
     await page.reload();
     await expect(logged(page, 'Soup')).toBeVisible();
-    const today = await api.get<{ day: { loggedMeals: { meal: { name: string } }[] } }>('/diet/logs/today');
-    expect(today.day.loggedMeals.map((l) => l.meal.name)).toEqual(['Soup']);
+    const { day } = await api.dietDay();
+    expect(day.loggedMeals.map((l) => l.meal?.name)).toEqual(['Soup']);
   });
 
   test('delete a logged meal: stays gone, the other meal survives', async ({ page }) => {

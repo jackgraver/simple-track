@@ -6,7 +6,8 @@ import DietDayView from "./home/components/DietDayView.vue";
 import { useDietLogActions } from "./home/composables/useDietLogActions";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { dietDayOptions, useAdjacentDayPrefetch } from "~/api/prefetchDays";
-import { ymdForDayOffset } from "~/utils/dateUtil";
+import { formatYmd } from "~/utils/day";
+import { offsetToDate } from "~/utils/today";
 import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
 import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import { Button, IconButton, Page, type PageLink, useIsDesktop } from "~/shared/ui";
@@ -18,14 +19,14 @@ const isDesktop = useIsDesktop();
 const dateOffset = useDayOffset();
 useAdjacentDayPrefetch(dateOffset, dietDayOptions, isDietHome);
 
-const date = computed(() => new Date(`${ymdForDayOffset(dateOffset.value)}T12:00:00`));
+const date = computed(() => offsetToDate(dateOffset.value));
 const longDate = computed(() =>
-    date.value.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }),
+    formatYmd(date.value, { weekday: "long", month: "long", day: "numeric" }),
 );
 const title = computed(() => {
     if (dateOffset.value === 0) return "Today";
     if (isDesktop.value) return longDate.value;
-    return date.value.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    return formatYmd(date.value, { weekday: "short", month: "short", day: "numeric" });
 });
 
 const { logMealTo, openQuickLog } = useDietLogActions(() => dateOffset.value);

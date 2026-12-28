@@ -6,6 +6,7 @@ import { useCurrentLiftSummary } from "~/api/progress/queries";
 import { hasFeature } from "~/composables/auth/features";
 import { changeText, goalText, percentText, weekChange } from "~/pages/home/domain/home";
 import { Badge, Button, Collapse, ErrorState, ProgressBar, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { formatYmd, type Ymd } from "~/utils/day";
 import { recentSessions } from "../domain/recentSessions";
 
 const loadChartPanel = () => import("~/pages/gym/progression/ExerciseProgressionChartPanel.vue");
@@ -19,8 +20,8 @@ const ExerciseProgressionChartPanel = defineAsyncComponent({
 
 const props = defineProps<{
     exerciseId: number;
-    /** The logging day (YYYY-MM-DD): sessions before it count as earlier ones. */
-    day: string;
+    /** The logging day: sessions before it count as earlier ones. */
+    day: Ymd;
     lastTimeSets?: { weight: number; reps: number }[];
 }>();
 
@@ -39,9 +40,8 @@ const liftChange = computed(() => {
 });
 
 const showChart = ref(false);
-function dayLabel(dayKey: string): string {
-    const [y, m, d] = dayKey.split("-").map(Number);
-    return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+function dayLabel(dayKey: Ymd): string {
+    return formatYmd(dayKey, { weekday: "short", month: "short", day: "numeric" });
 }
 </script>
 

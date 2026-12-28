@@ -169,8 +169,7 @@ func TestWaterLogs_rlsBackstop(t *testing.T) {
 	}
 }
 
-// A day holds several entries. A missing date (tabs on an older build) is the user's today, here
-// still Jan 15 although it is Jan 16 in UTC.
+// A day holds several entries, and is the one named although it is already Jan 16 in UTC.
 func TestWaterLogs_daysAreDatesInAZoneBehindUTC(t *testing.T) {
 	zone, err := time.LoadLocation("America/Edmonton")
 	if err != nil {
@@ -183,15 +182,23 @@ func TestWaterLogs_daysAreDatesInAZoneBehindUTC(t *testing.T) {
 	clock.Set(time.Date(2026, 1, 16, 5, 30, 0, 0, time.UTC))
 
 	for _, body := range []map[string]any{
-		{"amount_oz": 8}, {"amount_oz": 16, "date": "2026-01-15"}, {"amount_oz": 24, "date": "2026-01-14"}, {"amount_oz": 32, "date": "2026-01-16"},
+		{"amount_oz": 8, "date": "2026-01-15"}, {"amount_oz": 16, "date": "2026-01-15"}, {"amount_oz": 24, "date": "2026-01-14"}, {"amount_oz": 32, "date": "2026-01-16"},
 	} {
 		api.Do(h.Alice, http.MethodPost, "/water", body).Status(t, http.StatusOK)
 	}
-	for _, path := range []string{"/water", "/water?date=2026-01-15"} {
-		var out struct{ Logs []struct{ Date string } }
-		api.Do(h.Alice, http.MethodGet, path, nil).Status(t, http.StatusOK).JSON(t, &out)
-		if len(out.Logs) != 2 || out.Logs[0].Date != "2026-01-15" || out.Logs[1].Date != "2026-01-15" {
-			t.Errorf("GET %s = %+v, want the two entries of 2026-01-15", path, out.Logs)
-		}
+	var out struct{ Logs []struct{ Date string } }
+	api.Do(h.Alice, http.MethodGet, "/water?date=2026-01-15", nil).Status(t, http.StatusOK).JSON(t, &out)
+	if len(out.Logs) != 2 || out.Logs[0].Date != "2026-01-15" || out.Logs[1].Date != "2026-01-15" {
+		t.Errorf("GET /water = %+v, want the two entries of 2026-01-15", out.Logs)
+	}
+}
+
+func TestWaterLogs_requireADate(t *testing.T) {
+	h, api := presetAPI(t)
+	for _, path := range []string{"/water", "/water?offset=0", "/water?date=today"} {
+		api.Do(h.Alice, http.MethodGet, path, nil).Status(t, http.StatusBadRequest)
+	}
+	for _, body := range []map[string]any{{"amount_oz": 8}, {"amount_oz": 8, "date": ""}, {"amount_oz": 8, "date": "15/01/2026"}} {
+		api.Do(h.Alice, http.MethodPost, "/water", body).Status(t, http.StatusBadRequest)
 	}
 }

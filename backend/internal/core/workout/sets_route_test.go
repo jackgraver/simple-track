@@ -116,7 +116,7 @@ func TestSetsRoutes_validation(t *testing.T) {
 // The legacy full-replace endpoint must not create a second parent on a double tap.
 func TestLegacyLogExercise_doubleTapNoDuplicate(t *testing.T) {
 	r, ex := setsRouter(t)
-	if code, out := do(t, r, http.MethodGet, "/workout/logs/previous", ""); code != http.StatusOK {
+	if code, out := do(t, r, http.MethodGet, "/workout/logs/previous?date="+today(), ""); code != http.StatusOK {
 		t.Fatalf("GET previous (creates today): %d %v", code, out)
 	}
 	// The legacy client sends workout_log_id from the day view; today's log is id 1 here.

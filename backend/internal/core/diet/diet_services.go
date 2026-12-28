@@ -156,13 +156,6 @@ func QuickLogDay(ctx context.Context, params QuickLogParams) (DayWithTotals, err
 	return DayWithTotalsByID(ctx, int(dayID))
 }
 
-func FindMealPlanDayByRowIDOrToday(ctx context.Context, dayID uint) (*DietDay, error) {
-	if dayID != 0 {
-		return DayByID(ctx, int(dayID))
-	}
-	return findToday(ctx)
-}
-
 func DayWithTotalsForDay(ctx context.Context, day *DietDay) DayWithTotals {
 	return DayWithTotals{Day: day, Totals: CalculateTotals(ctx, day.ID)}
 }

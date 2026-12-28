@@ -9,6 +9,7 @@ import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
 import { macroLine, mealMacros } from "../domain/dietDay";
 import { type ChecklistRow, kcalAfter } from "../domain/dietToday";
 import { displayQty, displayStep, draftMeal, isChanged, withDisplayQty } from "../domain/mealDraft";
+import type { Ymd } from "~/utils/day";
 
 const access = useShareAccess();
 const canLog = computed(() => access.can("diet"));
@@ -17,7 +18,7 @@ const canPlan = computed(() => access.can("diet.plans"));
 const props = defineProps<{
     row: ChecklistRow;
     /** The day shown, `YYYY-MM-DD`. */
-    date: string;
+    date: Ymd;
     dayId: number;
     eatenKcal: number;
     targetKcal: number;

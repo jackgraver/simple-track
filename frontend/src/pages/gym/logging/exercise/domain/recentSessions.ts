@@ -1,7 +1,8 @@
 import type { ProgressionEntry } from "~/api/workout/types";
 import { roundWeightHalfLb } from "~/pages/gym/progression/useProgressionCharts";
+import type { Ymd } from "~/utils/day";
 
-export type RecentSession = { dayKey: string; sets: string[] };
+export type RecentSession = { dayKey: Ymd; sets: string[] };
 
 const setText = (e: Pick<ProgressionEntry, "weight" | "reps">) => `${roundWeightHalfLb(Number(e.weight))} × ${e.reps}`;
 const sideText = (e: ProgressionEntry) => `${e.side === "left" ? "L" : "R"} ${setText(e)}`;
@@ -26,9 +27,9 @@ function daySets(entries: ProgressionEntry[]): string[] {
     return out;
 }
 
-/** The latest `count` days logged before `before` (YYYY-MM-DD), newest first. */
-export function recentSessions(entries: readonly ProgressionEntry[], before: string, count: number): RecentSession[] {
-    const byDay = new Map<string, ProgressionEntry[]>();
+/** The latest `count` days logged before `before`, newest first. */
+export function recentSessions(entries: readonly ProgressionEntry[], before: Ymd, count: number): RecentSession[] {
+    const byDay = new Map<Ymd, ProgressionEntry[]>();
     for (const e of entries) {
         if (e.date >= before) continue;
         const list = byDay.get(e.date);
