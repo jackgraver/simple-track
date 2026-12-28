@@ -7,6 +7,7 @@ import {
     deleteDrinkSizePreset,
     deleteGroceryItem,
     deleteWater,
+    deleteWeight,
     importWeightCsv,
     moveGroceryItemToBottom,
     parseGroceryList,
@@ -28,6 +29,7 @@ import {
     optimisticGroceryItem,
     revertMoveToBottom,
 } from "~/api/tracking/cache/grocery";
+import { progressKeys } from "~/api/progress/keys";
 import { CALLER_TOASTS, queryClient as ownQueryClient } from "~/api/queryClient";
 import {
     type AddWaterVars,
@@ -72,6 +74,30 @@ export function useSaveWeight() {
         },
         invalidate: () => [trackingKeys.weight],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't save weight"),
+    });
+}
+
+export function useDeleteWeight() {
+    return useOptimisticMutation<Pick<BodyWeightLog, "date">, void>({
+        mutationKey: trackingKeys.mutations.deleteWeight,
+        mutationFn: async ({ date }) => {
+            try {
+                await deleteWeight(date);
+            } catch (err) {
+                if (httpStatus(err) !== 404) throw err;
+            }
+        },
+        // Same scope as the day's saves, so deleting a log still being saved waits for it.
+        scope: (v) => ({ id: `weight:${v.date}` }),
+        optimistic: () => [
+            {
+                queryKey: trackingKeys.weight,
+                apply: (old: BodyWeightLog[], vars) => old.filter((r) => r.date !== vars.date),
+                revert: (cur: BodyWeightLog[], vars, snap: BodyWeightLog[]) => revertUpsertByDay(cur, vars.date, snap),
+            },
+        ],
+        invalidate: () => [trackingKeys.weight, progressKeys.weeks],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't delete weight"),
     });
 }
 

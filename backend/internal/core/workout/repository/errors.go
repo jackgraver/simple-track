@@ -18,3 +18,6 @@ var ErrNotInPlan = apierr.New(http.StatusNotFound, "Exercise not in plan")
 // ErrExerciseInUse means a shared exercise can't be deleted because someone's plan or log still
 // uses it.
 var ErrExerciseInUse = apierr.New(http.StatusConflict, "Exercise is still used by a routine or workout")
+
+// ErrProgramActive keeps the schedule from losing the program it runs on.
+var ErrProgramActive = apierr.New(http.StatusConflict, "Make another program active before deleting this one")

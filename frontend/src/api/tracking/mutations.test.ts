@@ -1,10 +1,11 @@
 import { QueryClient } from "@tanstack/vue-query";
+import { AxiosError, type AxiosResponse } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
 
 import { createQueryClient, queryClient as ownClient } from "~/api/queryClient";
 import { trackingKeys } from "./keys";
-import type { GroceryItem, WaterLog, WaterSettings } from "./types";
+import type { BodyWeightLog, GroceryItem, WaterLog, WaterSettings } from "./types";
 
 const api = vi.hoisted(() => ({
     createGroceryItem: vi.fn(),
@@ -12,6 +13,8 @@ const api = vi.hoisted(() => ({
     saveWater: vi.fn(),
     deleteWater: vi.fn(),
     saveWaterSettings: vi.fn(),
+    saveWeight: vi.fn(),
+    deleteWeight: vi.fn(),
 }));
 vi.mock("~/api/tracking/endpoints", () => api);
 vi.mock("~/composables/toast/useToast", () => ({ toast: { push: vi.fn() } }));
@@ -21,7 +24,16 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
     useQueryClient: () => qcRef.qc,
 }));
 
-import { useCompleteGroceryItem, useCreateGroceryItem, useDeleteWater, useSaveWater, useSaveWaterGoal, useSaveWaterUnit } from "./mutations";
+import {
+    useCompleteGroceryItem,
+    useCreateGroceryItem,
+    useDeleteWater,
+    useDeleteWeight,
+    useSaveWater,
+    useSaveWaterGoal,
+    useSaveWaterUnit,
+    useSaveWeight,
+} from "./mutations";
 
 const row = (ID: number, name: string, client_id?: string): GroceryItem => ({ ID, name, completed_at: null, client_id });
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -206,5 +218,47 @@ describe("water settings", () => {
         expect(ownClient.getQueryData<WaterSettings>(key)).toEqual({ goal_oz: 64, display_unit: "ml" });
         expect(qc.getQueryData<WaterSettings>(key)).toEqual({ goal_oz: 90, display_unit: "oz" });
         ownClient.clear();
+    });
+});
+
+describe("useDeleteWeight", () => {
+    const weight = (ID: number, date: BodyWeightLog["date"], weight_lbs = 180): BodyWeightLog => ({ ID, date, weight_lbs });
+    const cached = () => qc.getQueryData<BodyWeightLog[]>(trackingKeys.weight)!;
+    const before = [weight(3, "2026-11-22"), { ...weight(2, "2026-11-21"), bmi: 24 }, weight(1, "2026-11-20")];
+    beforeEach(() => {
+        qc.setQueryData(trackingKeys.weight, before);
+    });
+
+    it("removes the day now and puts it back, metrics included, when the request fails", async () => {
+        let reject!: (e: Error) => void;
+        api.deleteWeight.mockReturnValue(new Promise((_, r) => (reject = r)));
+        scope.run(() => useDeleteWeight())!.mutate({ date: "2026-11-21" });
+        await flush();
+        expect(cached().map((r) => r.ID)).toEqual([3, 1]);
+        reject(new Error("boom"));
+        await flush();
+        expect(cached()).toEqual(before);
+    });
+
+    it("waits for the same day's save", async () => {
+        let resolve!: (r: BodyWeightLog) => void;
+        api.saveWeight.mockReturnValue(new Promise((r) => (resolve = r)));
+        api.deleteWeight.mockResolvedValue(undefined);
+        scope.run(() => useSaveWeight())!.mutate({ date: "2026-11-23", weightLbs: 179 });
+        await flush();
+        scope.run(() => useDeleteWeight())!.mutate({ date: "2026-11-23" });
+        await flush();
+        expect(api.deleteWeight).not.toHaveBeenCalled();
+        resolve(weight(4, "2026-11-23", 179));
+        await flush();
+        expect(api.deleteWeight).toHaveBeenCalledWith("2026-11-23");
+        expect(cached()).toEqual(before);
+    });
+
+    it("counts a day that is already gone as deleted", async () => {
+        api.deleteWeight.mockRejectedValue(new AxiosError("gone", undefined, undefined, undefined, { status: 404 } as AxiosResponse));
+        scope.run(() => useDeleteWeight())!.mutate({ date: "2026-11-21" });
+        await flush();
+        expect(cached().map((r) => r.ID)).toEqual([3, 1]);
     });
 });

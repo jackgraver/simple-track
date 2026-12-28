@@ -4,7 +4,7 @@ import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref, watch } from "vue";
 import { latestWeightLbs, useWeightLogs } from "~/api/tracking/queries";
-import { useSaveWeight } from "~/api/tracking/mutations";
+import { useDeleteWeight, useSaveWeight } from "~/api/tracking/mutations";
 import {
     dayOffsetFromYmd,
     formatDateLong,
@@ -37,6 +37,7 @@ const weightLbs = ref(0);
 const { data: logs, isPending, isError, error, refetch } = useWeightLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveWeight();
+const deleteMutation = useDeleteWeight();
 const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
     rows.value.find((r) => r.date === dateStr.value),
@@ -119,6 +120,24 @@ const metricsForDay = computed(() => {
         { label: "BMR", value: fmt(l.bmr_kcal, " kcal") },
     ].filter((m): m is { label: string; value: string } => m.value != null);
 });
+
+const handleDelete = async () => {
+    const existing = existingLogForDate.value;
+    if (!existing) return;
+    const dateLabel = formatDateLong(`${existing.date}T12:00:00`);
+    const metricsToo = metricsForDay.value.length ? " and the body metrics imported with it" : "";
+    const confirmed = await dialogManager.confirm({
+        title: "Delete weight?",
+        message: `This deletes ${existing.weight_lbs} lbs for ${dateLabel}${metricsToo}.`,
+        confirmText: "Delete",
+        tone: "danger",
+    });
+    if (!confirmed) return;
+    // With no log left there is no default to replace the deleted weight on the slider.
+    if (rows.value.every((r) => r.date === existing.date)) weightLbs.value = 0;
+    deleteMutation.mutate({ date: existing.date });
+    toast.push("Deleted", "success");
+};
 </script>
 <template>
     <Page title="Body weight">
@@ -135,7 +154,10 @@ const metricsForDay = computed(() => {
                     <Input v-model="dateStr" type="date" />
                 </Field>
                 <NumberSlider v-model="weightLbs" label="Weight (lbs)" :step="0.1" :min="sliderMin" :max="sliderMax" />
-                <Button type="submit" variant="primary" :disabled="isPending">Save</Button>
+                <div class="flex gap-2">
+                    <Button v-if="existingLogForDate" variant="danger" @click="handleDelete">Delete</Button>
+                    <Button type="submit" variant="primary" class="flex-1" :disabled="isPending">Save</Button>
+                </div>
             </form>
         </Card>
         <Card v-if="metricsForDay.length">
