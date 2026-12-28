@@ -51,6 +51,19 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     ]);
   });
 
+  test('Save is disabled until the logs load, so it cannot skip the overwrite prompt', async ({ page, api, e2e }) => {
+    await api.saveWeight('2026-01-15', 180);
+    const logs = await e2e.hold('GET /tracking/weight');
+    await page.goto('/gym/weight');
+    await logs.arrived();
+    await expect(saveButton(page)).toBeDisabled();
+
+    await logs.release();
+    await expect(saveButton(page)).toBeEnabled();
+    await expect(weightSlider(page)).toHaveValue('180');
+    expect(await overwritePrompt(page)).toContain('You already logged 180 lbs');
+  });
+
   test('import: pasted Renpho rows are created and updated, and show on their day', async ({ page, api, db }) => {
     await api.saveWeight('2026-01-13', 170); // the import overwrites this day
     const csv = [
