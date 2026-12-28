@@ -6,6 +6,7 @@ import type { WorkoutActivityOpts } from "~/api/workout/types";
 import { ErrorState, SegmentedControl, Skeleton, useDelayedFlag } from "~/shared/ui";
 import { formatDateLong, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { todayDate, todayYmd } from "~/utils/today";
+import { parseYmd } from "~/utils/day";
 
 const router = useRouter();
 
@@ -27,15 +28,6 @@ const viewOptions: { label: string; value: ViewMode }[] = [
     { label: "This year", value: "year" },
     { label: "52 weeks", value: "weeks52" },
 ];
-
-function parseDateOnly(s: string): Date {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-    if (m) {
-        return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    }
-    const d = new Date(s);
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
 
 function dateKey(d: Date): string {
     const y = d.getFullYear();
@@ -71,8 +63,8 @@ const todayKey = computed(() => todayYmd());
 const gridCells = computed(() => {
     const res = data.value;
     if (!res?.range?.start || !res?.range?.end) return [];
-    const rangeStart = parseDateOnly(res.range.start);
-    const rangeEnd = parseDateOnly(res.range.end);
+    const rangeStart = parseYmd(res.range.start);
+    const rangeEnd = parseYmd(res.range.end);
     const gridStart = startOfWeekSunday(rangeStart);
     const gridEnd = endOfWeekSaturday(rangeEnd);
     const cells: {
@@ -139,7 +131,7 @@ function titleForKey(k: string): string {
 
 /** Matches gym `offset` query: 0 = today, positive = that many days in the past, negative = future. */
 function offsetForDateKey(dateKeyStr: string): number {
-    const clicked = parseDateOnly(dateKeyStr);
+    const clicked = parseYmd(dateKeyStr);
     const t0 = todayDate().getTime();
     const t1 = new Date(
         clicked.getFullYear(),

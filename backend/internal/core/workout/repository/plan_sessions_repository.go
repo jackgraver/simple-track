@@ -2,7 +2,6 @@ package workoutrepo
 
 import (
 	"context"
-	"time"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
@@ -18,7 +17,7 @@ type PlanSessions struct {
 // PlanSessionsBefore counts, per plan, the earlier days on which that plan was actually trained:
 // one of its blocks on that day was marked done, had a mobility item checked, a set logged or
 // cardio logged. A day only opened (opening one creates its log) or only skipped doesn't count.
-func PlanSessionsBefore(ctx context.Context, planIDs []uint, day time.Time) (map[uint]PlanSessions, error) {
+func PlanSessionsBefore(ctx context.Context, planIDs []uint, day clock.Day) (map[uint]PlanSessions, error) {
 	out := make(map[uint]PlanSessions, len(planIDs))
 	if len(planIDs) == 0 {
 		return out, nil
@@ -30,7 +29,7 @@ func PlanSessionsBefore(ctx context.Context, planIDs []uint, day time.Time) (map
 	var rows []struct {
 		PlanID   uint
 		Sessions int
-		LastOn   time.Time
+		LastOn   clock.Day
 	}
 	err = database.From(ctx).Raw(`
 SELECT pb.workout_plan_id AS plan_id, COUNT(DISTINCT b.workout_log_id) AS sessions, MAX(l.date) AS last_on
@@ -49,7 +48,7 @@ GROUP BY pb.workout_plan_id`, uid, planIDs, day).Scan(&rows).Error
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.PlanID] = PlanSessions{Count: r.Sessions, LastOn: clock.DayOf(r.LastOn.In(time.Local))}
+		out[r.PlanID] = PlanSessions{Count: r.Sessions, LastOn: r.LastOn}
 	}
 	return out, nil
 }

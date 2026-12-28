@@ -1,11 +1,11 @@
 package workoutrepo_test
 
 import (
+	"testing"
+
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/core/workout/testutil"
-	"be-simpletracker/internal/userday"
-	"testing"
 
 	"gorm.io/gorm"
 )
@@ -13,7 +13,7 @@ import (
 func TestDeleteLoggedSet_removesOrphanExercise(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := userday.ServerMidnight(0)
+	today := testutil.Day(0)
 	ex := models.Exercise{Name: "Fly"}
 	if err := db.Create(&ex).Error; err != nil {
 		t.Fatal(err)

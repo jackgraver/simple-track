@@ -97,7 +97,7 @@ func largeGym(tx *gorm.DB) error {
 			continue
 		}
 		id := p.ID
-		logs = append(logs, workm.WorkoutLog{Owner: o, Date: day(back), WorkoutPlanID: &id})
+		logs = append(logs, workm.WorkoutLog{Owner: o, Date: clock.DayOf(day(back)), WorkoutPlanID: &id})
 	}
 	if err := tx.CreateInBatches(&logs, batch).Error; err != nil {
 		return fmt.Errorf("workout logs: %w", err)
@@ -105,7 +105,7 @@ func largeGym(tx *gorm.DB) error {
 
 	blocks := make([]workm.WorkoutLogBlock, 0, len(logs))
 	for _, l := range logs {
-		done := l.Date
+		done := l.Date.Midnight()
 		blocks = append(blocks, workm.WorkoutLogBlock{Owner: o, WorkoutLogID: l.ID, PlanBlockID: liftsBlock[*l.WorkoutPlanID],
 			Position: 0, Type: workm.BlockTypeLifts, DoneAt: &done})
 	}

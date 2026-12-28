@@ -45,7 +45,7 @@ func (s seeder) owner() database.Owner { return database.Owner{UserID: s.u.ID} }
 
 func (s seeder) workout(date string, cardio int, lifts map[string][]workm.LoggedSet) {
 	s.t.Helper()
-	log := workm.WorkoutLog{Owner: s.owner(), Date: localDay(s.t, date)}
+	log := workm.WorkoutLog{Owner: s.owner(), Date: clock.DayOf(localDay(s.t, date))}
 	s.create(&log)
 	for name, sets := range lifts {
 		le := workm.LoggedExercise{Owner: s.owner(), WorkoutLogID: log.ID, ExerciseID: s.ex[name]}

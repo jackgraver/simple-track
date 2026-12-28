@@ -33,7 +33,7 @@ func TestWeek_liveSummaryFromRawData(t *testing.T) {
 		date   time.Time
 		weight float32
 	}{{local(2026, 11, 20), 195}, {local(2026, 12, 5), 205}} {
-		log := workm.WorkoutLog{Owner: owner, Date: s.date}
+		log := workm.WorkoutLog{Owner: owner, Date: clock.DayOf(s.date)}
 		le := workm.LoggedExercise{Owner: owner, ExerciseID: ex.ID}
 		if err := h.Owner.Omit(clause.Associations).Create(&log).Error; err != nil {
 			t.Fatal(err)

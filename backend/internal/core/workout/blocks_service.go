@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
@@ -229,7 +228,7 @@ type LogBlockInput struct {
 }
 
 // AddLogBlock adds a block to one day's workout only; the plan is never changed.
-func AddLogBlock(ctx context.Context, offset int, in LogBlockInput) (models.WorkoutLogBlock, error) {
+func AddLogBlock(ctx context.Context, day clock.Day, in LogBlockInput) (models.WorkoutLogBlock, error) {
 	kind, err := kindOf(in.Type)
 	if err != nil {
 		return models.WorkoutLogBlock{}, err
@@ -247,11 +246,11 @@ func AddLogBlock(ctx context.Context, offset int, in LogBlockInput) (models.Work
 			return models.WorkoutLogBlock{}, err
 		}
 	}
-	day, err := GetOrCreateToday(ctx, offset)
+	log, err := GetOrCreateDay(ctx, day)
 	if err != nil {
 		return models.WorkoutLogBlock{}, err
 	}
-	return workoutrepo.AddLogBlock(ctx, day.ID, nb)
+	return workoutrepo.AddLogBlock(ctx, log.ID, nb)
 }
 
 type LogBlockPatch struct {
@@ -442,11 +441,11 @@ type prevMaxEntry struct{ previous, max *models.LoggedExercise }
 
 type prevMax struct {
 	ctx   context.Context
-	day   time.Time
+	day   clock.Day
 	cache map[string]prevMaxEntry
 }
 
-func newPrevMax(ctx context.Context, day time.Time) *prevMax {
+func newPrevMax(ctx context.Context, day clock.Day) *prevMax {
 	return &prevMax{ctx: ctx, day: day, cache: map[string]prevMaxEntry{}}
 }
 

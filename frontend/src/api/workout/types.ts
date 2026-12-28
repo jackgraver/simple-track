@@ -184,7 +184,8 @@ export interface Cardio {
 
 export interface WorkoutLog {
     ID: number;
-    date: string; // ISO string for time.Time
+    /** YYYY-MM-DD. */
+    date: string;
     workout_plan_id?: number | null;
     workout_plan?: WorkoutPlan | null;
     workout_plans?: WorkoutPlan[];
@@ -212,6 +213,7 @@ export type LogBlock = FromGo<
     cardio?: Cardio | null;
 };
 
+/** Both YYYY-MM-DD, inclusive. */
 export type WorkoutActivityRange = {
     start: string;
     end: string;
@@ -294,6 +296,7 @@ export type WorkoutTimingOpts = {
 };
 
 export type ProgressionEntry = {
+    /** YYYY-MM-DD. */
     date: string;
     weight: number;
     reps: number;

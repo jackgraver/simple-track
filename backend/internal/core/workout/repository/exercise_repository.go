@@ -1,10 +1,11 @@
 package workoutrepo
 
 import (
-	"be-simpletracker/internal/api/optional"
-	"be-simpletracker/internal/database"
 	"context"
-	"time"
+
+	"be-simpletracker/internal/api/optional"
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/search"
@@ -19,7 +20,7 @@ type ExerciseListResult struct {
 }
 
 type ExerciseProgressionEntry struct {
-	Date   time.Time `json:"date"`
+	Date   clock.Day `json:"date"`
 	Weight float32   `json:"weight"`
 	Reps   uint      `json:"reps"`
 	// Unilateral sets: each side is its own entry; the client pairs them by pair_id (or client_id).

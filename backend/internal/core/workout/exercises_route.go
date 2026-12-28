@@ -150,37 +150,34 @@ type AddExerciseRequest struct {
 	ExerciseID uint `json:"exercise_id"`
 }
 
-func getOrCreateTodayOrAbort(c *gin.Context) (models.WorkoutLog, bool) {
-	today, err := GetOrCreateToday(c.Request.Context(), days.Offset(c))
-	if err != nil {
-		apierr.Respond(c, err)
-		return models.WorkoutLog{}, false
-	}
-	return today, true
-}
-
 func addExerciseToWorkout(c *gin.Context) {
 	var request AddExerciseRequest
 	if !bind.JSON(c, &request) {
 		return
 	}
-	today, ok := getOrCreateTodayOrAbort(c)
-	if !ok {
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
-	for _, ex := range today.Exercises {
+	log, err := GetOrCreateDay(c.Request.Context(), day)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	for _, ex := range log.Exercises {
 		if ex.ExerciseID == request.ExerciseID {
 			apierr.Conflict(c, "Exercise already in workout")
 			return
 		}
 	}
 	newExercise := models.LoggedExercise{
-		WorkoutLogID: today.ID,
+		WorkoutLogID: log.ID,
 		ExerciseID:   request.ExerciseID,
 		Sets:         []models.LoggedSet{},
 		Notes:        "",
 	}
-	err := workoutrepo.CreateLoggedExercise(c.Request.Context(), &newExercise)
+	err = workoutrepo.CreateLoggedExercise(c.Request.Context(), &newExercise)
 	if errors.Is(err, workoutrepo.ErrLoggedExerciseExists) {
 		apierr.Conflict(c, "Exercise already in workout")
 		return
@@ -207,7 +204,12 @@ func removeExerciseFromWorkout(c *gin.Context) {
 	if !bind.JSON(c, &request) {
 		return
 	}
-	err := RemoveLoggedExerciseForDay(c.Request.Context(), days.Offset(c), request.ExerciseID)
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	err = workoutrepo.RemoveLoggedExerciseForDay(c.Request.Context(), day, request.ExerciseID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "Exercise not found in workout")

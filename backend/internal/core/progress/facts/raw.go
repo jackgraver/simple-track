@@ -13,9 +13,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// RawSource reads the current user's raw tables on every call. Weight and steps are stored by date;
-// the gym and diet tables store a day as the server's local midnight, so those are read back in
-// time.Local, the zone that wrote them.
+// RawSource reads the current user's raw tables on every call. The diet tables store a day as the
+// server's local midnight, read back in time.Local, the zone that wrote them; the rest store dates.
 type RawSource struct{}
 
 func NewRawSource() RawSource { return RawSource{} }
@@ -55,7 +54,7 @@ func (RawSource) Load(ctx context.Context, from, to clock.Day, exerciseIDs []uin
 type loader struct {
 	ctx         context.Context
 	first, last clock.Day
-	from, end   time.Time // the same days for the timestamptz tables
+	from, end   time.Time // first and last+1 as the timestamptz tables store them
 	days        map[clock.Day]*engine.DailyFacts
 }
 
@@ -222,7 +221,7 @@ func (l loader) diet() error {
 
 type logRow struct {
 	ID   uint
-	Date time.Time
+	Date clock.Day
 }
 
 type exerciseRow struct {
@@ -254,12 +253,12 @@ func ids[T any](rows []T, id func(T) uint) []uint {
 // exerciseIDs.
 func (l loader) workouts(exerciseIDs []uint) ([]engine.LiftSession, error) {
 	var windowLogs []logRow
-	if err := l.inRange("workout_logs").Select("id, date").Scan(&windowLogs).Error; err != nil {
+	if err := owned(l.ctx, "workout_logs").Where("date BETWEEN ? AND ?", l.first, l.last).Select("id, date").Scan(&windowLogs).Error; err != nil {
 		return nil, err
 	}
 	logDay := map[uint]clock.Day{}
 	for _, r := range windowLogs {
-		logDay[r.ID] = dayOf(r.Date)
+		logDay[r.ID] = r.Date
 	}
 
 	var goalExercises []exerciseRow
@@ -272,12 +271,12 @@ func (l loader) workouts(exerciseIDs []uint) ([]engine.LiftSession, error) {
 	var liftLogs []logRow
 	if len(goalExercises) > 0 {
 		err := owned(l.ctx, "workout_logs").Select("id, date").
-			Where("id IN ? AND date < ?", ids(goalExercises, func(e exerciseRow) uint { return e.WorkoutLogID }), l.end).Scan(&liftLogs).Error
+			Where("id IN ? AND date <= ?", ids(goalExercises, func(e exerciseRow) uint { return e.WorkoutLogID }), l.last).Scan(&liftLogs).Error
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range liftLogs {
-			logDay[r.ID] = dayOf(r.Date)
+			logDay[r.ID] = r.Date
 		}
 	}
 
