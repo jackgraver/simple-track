@@ -46,7 +46,7 @@ export function useFoldWhileDragging(list: Readonly<Ref<HTMLElement | null>>) {
     function slideFromBefore(isFolded: boolean) {
         for (const [handle, before] of topsBefore) {
             const offset = before - topOf(handle);
-            if (handle !== heldHandle && offset) handle.animate({ translate: [`0 ${offset}px`, "0 0"] }, SLIDE);
+            if (Math.abs(offset) >= 1) handle.animate({ translate: [`0 ${offset}px`, "0 0"] }, SLIDE);
         }
         if (isFolded) return;
         for (const content of list.value?.querySelectorAll("[data-step-content]") ?? []) content.animate({ opacity: [0, 1] }, SLIDE);
