@@ -45,7 +45,7 @@ const onFocusOut = (e: FocusEvent) => {
             <Input v-model="type" aria-label="Cardio type" placeholder="e.g. Bike, Run" autocomplete="off" />
         </div>
         <div class="lg:w-52">
-            <NumberField v-model="minutes" label="cardio minutes" unit="min" :min="0" :step="5" :decimals="0" />
+            <NumberField v-model="minutes" label="cardio minutes" unit="min" :min="0" :step="5" :starting-value="5" :decimals="0" />
         </div>
     </form>
 </template>
