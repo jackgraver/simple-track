@@ -8,7 +8,7 @@ import {
 } from "~/api/workout/types";
 import { toast } from "~/composables/toast/useToast";
 import { useSaveExerciseSettings, useUpdateExercise } from "~/api/workout/mutations/routines";
-import { Button, Field, IconButton, Input, NumberField, useSavedFlash } from "~/shared/ui";
+import { Button, Field, IconButton, Input, NumberField, Reveal, useSavedFlash } from "~/shared/ui";
 import { Plus, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import { DEFAULT_WEIGHT_STEP_LBS, defaultBaseWeight, isPlateLoaded } from "~/shared/plates/plates";
@@ -107,17 +107,19 @@ const submit = async () => {
             :disabled="!canEdit"
         />
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Field v-if="plateLoaded" label="Your bar / base weight (lb)" hint="Loaded before any plates. 0 when the bar or sled isn't counted.">
-                <NumberField
-                    v-model="baseWeight"
-                    label="base weight"
-                    :min="0"
-                    :step="5"
-                    :decimals="1"
-                    unit="lb"
-                    :placeholder="`${defaultBaseWeight(loadType)} (default)`"
-                />
-            </Field>
+            <Reveal>
+                <Field v-if="plateLoaded" label="Your bar / base weight (lb)" hint="Loaded before any plates. 0 when the bar or sled isn't counted.">
+                    <NumberField
+                        v-model="baseWeight"
+                        label="base weight"
+                        :min="0"
+                        :step="5"
+                        :decimals="1"
+                        unit="lb"
+                        :placeholder="`${defaultBaseWeight(loadType)} (default)`"
+                    />
+                </Field>
+            </Reveal>
             <Field
                 label="Your weight increase (lb)"
                 :hint="

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
 import type { Frequency, FrequencyUnit } from "~/api/workout/types";
-import { Field, NumberField, Select } from "~/shared/ui";
+import { Field, NumberField, Reveal, Select } from "~/shared/ui";
 import { MAX_EVERY_N, PRESETS, type Now, type PresetKey, frequencyOf, nextText, presetOf, sameFrequency, startChoices, withRule } from "../domain/frequency";
 
 const props = defineProps<{ name: string; frequency: Frequency | undefined; now: Now }>();
@@ -93,17 +93,21 @@ const radioName = useId();
             </div>
         </fieldset>
 
-        <div v-if="preset === 'custom'" class="flex flex-wrap items-end gap-2">
-            <Field label="Every" class="w-40">
-                <NumberField v-model="everyN" :label="`count for ${name}`" :min="1" :max="MAX_EVERY_N[unit]" />
-            </Field>
-            <Field label="Unit" class="w-32">
-                <Select v-model="unitModel" :options="unitOptions" />
-            </Field>
-        </div>
+        <Reveal>
+            <div v-if="preset === 'custom'" class="flex flex-wrap items-end gap-2">
+                <Field label="Every" class="w-40">
+                    <NumberField v-model="everyN" :label="`count for ${name}`" :min="1" :max="MAX_EVERY_N[unit]" />
+                </Field>
+                <Field label="Unit" class="w-32">
+                    <Select v-model="unitModel" :options="unitOptions" />
+                </Field>
+            </div>
+        </Reveal>
 
-        <Field v-if="choices.length > 1" label="Next time" :hint="startHint" class="max-w-xs">
-            <Select v-model="startModel" :options="choices" />
-        </Field>
+        <Reveal>
+            <Field v-if="choices.length > 1" label="Next time" :hint="startHint" class="max-w-xs">
+                <Select v-model="startModel" :options="choices" />
+            </Field>
+        </Reveal>
     </div>
 </template>

@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { offsetToDate } from "~/utils/today";
 import { useWorkoutSchedule } from "~/api/workout/queries";
 import type { PlanSchedule, WorkoutPlan } from "~/api/workout/types";
-import { Field, Input, NumberField, Select } from "~/shared/ui";
+import { Field, Input, NumberField, Reveal, Select } from "~/shared/ui";
 import { formatYmd, toYmd } from "~/utils/day";
 import { type CadenceChoice, CADENCE_OPTIONS, MAX_EVERY, ORDINALS, cadenceChoice, nextDue, scheduleForChoice, scheduleOf } from "../domain/cadence";
 
@@ -89,24 +89,27 @@ const nextText = computed(() => {
         <Field label="Repeats">
             <Select v-model="choiceModel" :options="CADENCE_OPTIONS" />
         </Field>
-        <Field v-if="choice === 'monthly'" label="Which one in the month" hint="Counts the routine's days below, from the 1st.">
-            <Select v-model="ordinalModel" :options="ordinalOptions" />
-        </Field>
-        <form
-            v-else-if="choice !== 'weekly'"
-            ref="box"
-            class="flex flex-col gap-3 lg:flex-row"
-            @submit.prevent
-            @keydown.enter="onEnter"
-            @focusout="onFocusOut"
-        >
-            <Field :label="choice === 'weeks' ? 'Every how many weeks' : 'Every how many days'" class="lg:w-60">
-                <NumberField v-model="every" :min="minEvery" :max="maxEvery" :decimals="0" :unit="choice === 'weeks' ? 'weeks' : 'days'" />
+        <Reveal swap>
+            <Field v-if="choice === 'monthly'" key="monthly" label="Which one in the month" hint="Counts the routine's days below, from the 1st.">
+                <Select v-model="ordinalModel" :options="ordinalOptions" />
             </Field>
-            <Field :label="choice === 'weeks' ? 'Starting the week of' : 'Starting on'" class="min-w-0 flex-1">
-                <Input v-model="anchor" type="date" required />
-            </Field>
-        </form>
+            <form
+                v-else-if="choice !== 'weekly'"
+                key="every"
+                ref="box"
+                class="flex flex-col gap-3 lg:flex-row"
+                @submit.prevent
+                @keydown.enter="onEnter"
+                @focusout="onFocusOut"
+            >
+                <Field :label="choice === 'weeks' ? 'Every how many weeks' : 'Every how many days'" class="lg:w-60">
+                    <NumberField v-model="every" :min="minEvery" :max="maxEvery" :decimals="0" :unit="choice === 'weeks' ? 'weeks' : 'days'" />
+                </Field>
+                <Field :label="choice === 'weeks' ? 'Starting the week of' : 'Starting on'" class="min-w-0 flex-1">
+                    <Input v-model="anchor" type="date" required />
+                </Field>
+            </form>
+        </Reveal>
         <p v-if="nextText" class="m-0 text-xs text-fg-subtle" aria-live="polite">{{ nextText }}</p>
     </div>
 </template>
