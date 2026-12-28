@@ -6,6 +6,7 @@ import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import { EDIT_SAVED_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { useSavedFlash } from "~/shared/ui";
 import { copyName, itemsPayload } from "./domain/savedMeals";
 
 export const editSavedMealTo = (sm: SavedMeal) => ({
@@ -17,6 +18,7 @@ export function useSavedMealActions() {
     const create = useCreateSavedMeal();
     const preview = usePreviewSavedMealDelete();
     const del = useDeleteSavedMeal();
+    const saved = useSavedFlash();
     /** Ids with a duplicate or delete in flight. */
     const busy = ref(new Set<number>());
 
@@ -36,8 +38,8 @@ export function useSavedMealActions() {
         run(sm.ID, async () => {
             const name = copyName(sm.name, all.map((m) => m.name));
             try {
-                await create.mutateAsync({ name, items: itemsPayload(sm.items) });
-                toast.push(`Added ${name}`, "success");
+                const created = await create.mutateAsync({ name, items: itemsPayload(sm.items) });
+                saved.flash(`Added ${name}`, created.saved_meal_id);
             } catch (err) {
                 toast.push(getApiErrorMessage(err, `Couldn’t duplicate ${sm.name}`), "error");
             }
@@ -70,5 +72,5 @@ export function useSavedMealActions() {
             }
         });
 
-    return { busy, duplicate, remove };
+    return { busy, isSaved: saved.isSaved, duplicate, remove };
 }

@@ -123,6 +123,7 @@ const draftStorage = useLogMealDraftStorage({
 });
 
 const {
+    justSaved,
     logMealToDay,
     saveSavedMealTemplate,
     logEditedMeal,
@@ -400,9 +401,10 @@ const primaryAction = computed(() => {
                         class="flex-1 lg:flex-none"
                         variant="primary"
                         :loading="submitting"
+                        :done="justSaved"
                         @click="submit(primaryAction.run)"
                     >
-                        {{ primaryAction.label }}
+                        {{ justSaved ? "Saved" : primaryAction.label }}
                     </Button>
                 </footer>
             </Card>

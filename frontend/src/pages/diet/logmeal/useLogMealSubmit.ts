@@ -1,7 +1,8 @@
 import { getApiErrorMessage } from "~/api/httpError";
-import type { ComputedRef, Ref } from "vue";
+import { computed, type ComputedRef, type Ref } from "vue";
 import type { Meal } from "~/api/diet/types";
 import { toast } from "~/composables/toast/useToast";
+import { announce, useSavedFlash } from "~/shared/ui";
 import {
     useCreateMeal,
     useCreateSavedMeal,
@@ -32,6 +33,8 @@ export function useLogMealSubmit(options: {
     const updateLoggedMealMutation = useUpdateLoggedMeal();
     const updateSavedMealMutation = useUpdateSavedMeal();
 
+    const saved = useSavedFlash();
+
     function resetAfterDraftSubmit() {
         options.draftStorage.clearAndPause();
         options.meal.value = emptyMeal();
@@ -44,12 +47,9 @@ export function useLogMealSubmit(options: {
                 meal: mealToCreate,
                 log: { date: options.date.value, saveToLibrary },
             });
-            toast.push(
-                saveToLibrary
-                    ? "Meal logged and saved for later!"
-                    : "Meal logged!",
-                "success",
-            );
+            // The day view shows the log, but nothing on it says the meal is in the library too.
+            if (saveToLibrary) toast.push("Meal logged and saved for later!", "success");
+            else announce("Meal logged");
             resetAfterDraftSubmit();
         } catch (error: unknown) {
             const message =
@@ -75,7 +75,7 @@ export function useLogMealSubmit(options: {
                     composite_food_id: i.composite_food_id ?? null,
                 })),
             });
-            toast.push("Saved meal created!", "success");
+            saved.flash("Meal saved");
             resetAfterDraftSubmit();
         } catch (error: unknown) {
             const message =
@@ -105,7 +105,7 @@ export function useLogMealSubmit(options: {
                 plannedSourceMealId,
                 dayId,
             });
-            toast.push("Meal Logged Successfully!", "success");
+            announce("Meal logged");
         } catch (error: unknown) {
             const message =
                 getApiErrorMessage(error, "Something went wrong");
@@ -123,7 +123,7 @@ export function useLogMealSubmit(options: {
                 oldMealId: options.routeMealId.value,
                 dayId,
             });
-            toast.push("Meal Updated Successfully!", "success");
+            announce("Meal updated");
         } catch (error: unknown) {
             const message =
                 getApiErrorMessage(error, "Something went wrong");
@@ -150,7 +150,7 @@ export function useLogMealSubmit(options: {
                     composite_food_id: i.composite_food_id ?? null,
                 })),
             });
-            toast.push("Saved meal updated!", "success");
+            saved.flash("Meal saved");
         } catch (error: unknown) {
             const message =
                 getApiErrorMessage(error, "Something went wrong");
@@ -159,6 +159,7 @@ export function useLogMealSubmit(options: {
     }
 
     return {
+        justSaved: computed(() => saved.isSaved()),
         logMealToDay,
         saveSavedMealTemplate,
         logEditedMeal,

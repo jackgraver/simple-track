@@ -53,7 +53,6 @@ import { CALLER_TOASTS } from "~/api/queryClient";
 import { dietKeys } from "./keys";
 import { newClientId } from "~/api/ids";
 import { type CachePatch, type ReconcileHelpers, useOptimisticMutation, useServerMutation } from "~/api/optimistic";
-import { toast } from "~/composables/toast/useToast";
 import { searchListKeys } from "~/api/search/keys";
 import { parseDietDayOffsetQuery, withDietDayOffsetQuery } from "~/utils/dateUtil";
 import type { CopyMode, CopyPair, CopyResult, Food, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
@@ -490,7 +489,6 @@ export function useCreateFood() {
             createFood(vars.food, vars.relatedFoodId),
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: searchListKeys.all });
-            toast.push("Food Created Successfully!", "success");
         },
     });
 }
