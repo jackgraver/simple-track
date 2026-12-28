@@ -5,11 +5,14 @@
 // seeded and nothing is touched, so it is safe to run on every `dev start`.
 // Refuses to run when APP_ENV is production.
 //
-// Usage: go run ./cmd/devseed   (from backend/)
+// With -large it adds two years of history on top (large.go), for performance work.
+//
+// Usage: go run ./cmd/devseed [-large]   (from backend/)
 package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"time"
@@ -41,13 +44,15 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	large := flag.Bool("large", false, "add two years of history (skips if already present)")
+	flag.Parse()
+	if err := run(*large); err != nil {
 		fmt.Fprintf(os.Stderr, "devseed: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(large bool) error {
 	if err := env.Load(); err != nil {
 		return err
 	}
@@ -57,6 +62,9 @@ func run() error {
 	db, err := database.ConnectOwner()
 	if err != nil {
 		return err
+	}
+	if large {
+		return runLarge(db)
 	}
 
 	var n int64
