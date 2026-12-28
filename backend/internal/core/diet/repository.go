@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/query"
@@ -674,7 +673,7 @@ func PlannedMealDeleteByClientID(ctx context.Context, date clock.Day, clientID s
 }
 
 func deletedNow() gorm.Model {
-	return gorm.Model{DeletedAt: gorm.DeletedAt{Time: time.Now(), Valid: true}}
+	return gorm.Model{DeletedAt: gorm.DeletedAt{Time: clock.Now(), Valid: true}}
 }
 
 func createDeletedMealTx(tx *gorm.DB, clientID string) (Meal, error) {
