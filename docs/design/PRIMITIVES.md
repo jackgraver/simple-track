@@ -85,7 +85,9 @@ Checked by tests: every component is exported and rendered by a story
   the old mobile top bar only with `meta.topBar`.
 - **Chart:** `shared/chart/Chart.vue` with `chartTheme()` called inside a `computed`, so it
   re-colours on theme change.
-- **Menu vs DropdownMenu:** `Menu` takes an `items` array for a plain overflow menu.
+- **Menu vs DropdownMenu:** `Menu` takes an `items` array for an overflow menu: plain items, or
+  groups (`{ label?, items }`) with a line between them. Label a group only when its items don't
+  explain themselves ("Move to" above a list of names).
   `DropdownMenu` + `MenuAction`/`MenuLabel`/`MenuSeparator`/`MenuRadioGroup` for anything richer
   (the account menu).
 - **WeekCarousel:** pass neighbour weeks built without fetching, decide where a week lands with
