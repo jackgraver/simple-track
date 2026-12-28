@@ -6,4 +6,4 @@ import (
 )
 
 // Day is offset days before today for a user with no saved zone.
-func Day(offset int) clock.Day { return clock.DayOf(userday.ServerMidnight(offset)) }
+func Day(offset int) clock.Day { return userday.ServerToday().AddDays(-offset) }

@@ -12,26 +12,28 @@ import {
     targetsEqual,
     weightTrendLbPerWeek,
 } from "./targets";
+import { addDays, type Ymd } from "~/utils/day";
 
-const now = new Date("2026-11-20T12:00:00Z");
-const day = (n: number) => new Date(now.getTime() - n * 86400000).toISOString().slice(0, 10);
+const today = "2026-11-20";
+const day = (n: number) => addDays(today, -n);
 
 describe("weightTrendLbPerWeek", () => {
     it("fits a slope in lb/week", () => {
         // −0.1 lb a day = −0.7 lb/wk
         const logs = Array.from({ length: 15 }, (_, i) => ({ date: day(i), weight_lbs: 180 + i * 0.1 }));
-        expect(weightTrendLbPerWeek(logs, now)).toBeCloseTo(-0.7, 5);
+        expect(weightTrendLbPerWeek(logs, today)).toBeCloseTo(-0.7, 5);
     });
     it("needs 3 logs spanning a week", () => {
-        expect(weightTrendLbPerWeek(undefined, now)).toBeNull();
-        expect(weightTrendLbPerWeek([{ date: day(0), weight_lbs: 180 }, { date: day(10), weight_lbs: 181 }], now)).toBeNull();
+        expect(weightTrendLbPerWeek(undefined, today)).toBeNull();
+        expect(weightTrendLbPerWeek([{ date: day(0), weight_lbs: 180 }, { date: day(10), weight_lbs: 181 }], today)).toBeNull();
         const short = [0, 1, 2, 3].map((i) => ({ date: day(i), weight_lbs: 180 }));
-        expect(weightTrendLbPerWeek(short, now)).toBeNull();
+        expect(weightTrendLbPerWeek(short, today)).toBeNull();
     });
-    it("counts a weigh-in from this morning, in any time zone", () => {
-        const morning = new Date(2026, 10, 20, 4, 30);
-        const logs = ["2026-11-20", "2026-11-17", "2026-11-13"].map((date, i) => ({ date, weight_lbs: 180 + i }));
-        expect(weightTrendLbPerWeek(logs, morning)).not.toBeNull();
+    it("counts today's weigh-in, and the window's first day", () => {
+        const logs = [0, 14, 28].map((n) => ({ date: day(n), weight_lbs: 180 + n }));
+        expect(weightTrendLbPerWeek(logs, today)).toBeCloseTo(-7, 5);
+        expect(weightTrendLbPerWeek(logs, day(1))).toBeNull(); // the first log is in the future
+        expect(weightTrendLbPerWeek(logs, day(-1))).toBeNull(); // the last is out of the window
     });
     it("ignores logs outside the window and zero weights", () => {
         const logs = [
@@ -41,7 +43,7 @@ describe("weightTrendLbPerWeek", () => {
             { date: day(14), weight_lbs: 0 },
             { date: day(60), weight_lbs: 150 },
         ];
-        expect(weightTrendLbPerWeek(logs, now)).toBeCloseTo(-1, 5);
+        expect(weightTrendLbPerWeek(logs, today)).toBeCloseTo(-1, 5);
     });
 });
 
@@ -98,7 +100,7 @@ describe("formatters and helpers", () => {
         expect(targetsEqual(a, { ...a, fat: 71 })).toBe(false);
     });
     it("sortPlansByEffective", () => {
-        const plans = [
+        const plans: { ID: number; effective_from?: Ymd }[] = [
             { ID: 1, effective_from: "2026-10-20" },
             { ID: 2 },
             { ID: 3, effective_from: "2026-11-01" },
@@ -106,7 +108,7 @@ describe("formatters and helpers", () => {
         expect(sortPlansByEffective(plans).map((p) => p.ID)).toEqual([3, 1, 2]);
     });
     it("planHistory keeps the last save of each day", () => {
-        const plans = [
+        const plans: { ID: number; effective_from?: Ymd }[] = [
             { ID: 1, effective_from: "2026-10-20" },
             { ID: 2, effective_from: "2026-11-20" },
             { ID: 3, effective_from: "2026-11-20" },

@@ -32,15 +32,16 @@ import {
     setRef,
     type UpdateSetVars,
 } from "~/api/workout/cache/sets";
+import type { Ymd } from "~/utils/day";
 
 /**
  * All writes to one exercise's sets on one day (create, edit, delete, notes) run one after another.
  * An edit or delete of a set that is still being created waits for the create, and the notes save
  * (a full replace on the legacy endpoint) never races a set create. Cache patches apply at once.
  */
-export const setsScope = (v: { date: string; exercise_id: number }) => ({ id: `sets:${v.date}:${v.exercise_id}` });
+export const setsScope = (v: { date: Ymd; exercise_id: number }) => ({ id: `sets:${v.date}:${v.exercise_id}` });
 
-type SetMutationVars = Partial<LogSetVars & UpdateSetVars & SaveNotesVars> & { date?: string };
+type SetMutationVars = Partial<LogSetVars & UpdateSetVars & SaveNotesVars> & { date?: Ymd };
 
 /**
  * Set writes are idempotent, so transient failures retry twice. A 4xx (set deleted elsewhere,
@@ -70,7 +71,7 @@ function dismissFailedSetWrites(qc: QueryClient, v: DeleteSetVars) {
  * What other set mutations still own on this day, so a reconcile doesn't overwrite it. `self` is
  * the reconciling call's variables (TanStack keeps the object identity), excluded from the scan.
  */
-function localSetIntents(qc: QueryClient, date: string, exerciseId: number, self: unknown): LocalSetIntents {
+function localSetIntents(qc: QueryClient, date: Ymd, exerciseId: number, self: unknown): LocalSetIntents {
     const keepFields = new Set<string>();
     const deleting = new Set<string>();
     let keepNotes = false;
@@ -89,7 +90,7 @@ function localSetIntents(qc: QueryClient, date: string, exerciseId: number, self
 
 function reconcileExercise(
     qc: QueryClient,
-    v: { date: string; exercise_id: number; log_block_id?: number | null },
+    v: { date: Ymd; exercise_id: number; log_block_id?: number | null },
     exercise: LoggedExercise,
 ) {
     const intents = localSetIntents(qc, v.date, v.exercise_id, v);

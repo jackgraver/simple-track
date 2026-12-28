@@ -7,6 +7,7 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
@@ -339,9 +340,9 @@ func getPlanSessions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	date, err := clock.ParseDay(c.Query("date"))
+	date, err := days.FromQuery(c)
 	if err != nil {
-		apierr.BadRequest(c, "date must be YYYY-MM-DD")
+		apierr.Respond(c, err)
 		return
 	}
 	info, err := PlanSessionsAsOf(c.Request.Context(), id, date)

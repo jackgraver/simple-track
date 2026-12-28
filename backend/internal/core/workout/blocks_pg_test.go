@@ -215,7 +215,7 @@ func dayView(t *testing.T, api *twousers.API, u twousers.User) []logBlockJSON {
 	var out struct {
 		Blocks []logBlockJSON `json:"blocks"`
 	}
-	api.Do(u, http.MethodGet, "/workout/logs/previous", nil).Status(t, http.StatusOK).JSON(t, fresh(&out))
+	api.Do(u, http.MethodGet, "/workout/logs/previous?date="+today(), nil).Status(t, http.StatusOK).JSON(t, fresh(&out))
 	return out.Blocks
 }
 
@@ -327,7 +327,7 @@ func TestLogBlocks_logBlockByBlock(t *testing.T) {
 	api.Do(h.Alice, http.MethodPut, fmt.Sprintf("/workout/logs/blocks/%d/cardio", logUpper), map[string]any{"minutes": 18}).Status(t, http.StatusBadRequest)
 
 	var added struct{ Block logBlockJSON }
-	api.Do(h.Alice, http.MethodPost, "/workout/logs/blocks", map[string]any{"type": "cardio", "label": "Extra"}).Status(t, http.StatusCreated).JSON(t, &added)
+	api.Do(h.Alice, http.MethodPost, "/workout/logs/blocks?date="+today(), map[string]any{"type": "cardio", "label": "Extra"}).Status(t, http.StatusCreated).JSON(t, &added)
 	if added.Block.PlanBlockID != nil || added.Block.Position != 4 {
 		t.Fatalf("an added block is the day's only: %+v", added.Block)
 	}
@@ -395,15 +395,15 @@ func TestLogBlocks_switchPlanKeepsStartedBlocks(t *testing.T) {
 	var out struct {
 		Blocks []logBlockJSON `json:"blocks"`
 	}
-	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": second.ID}).Status(t, http.StatusOK).JSON(t, fresh(&out))
+	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": second.ID}).Status(t, http.StatusOK).JSON(t, fresh(&out))
 	if got := viewSummary(out.Blocks); got != "0:lifts/+#"+fmt.Sprint(squat.ID)+"(1) 1:cardio/ " {
 		t.Fatalf("switch keeps the started lifts block, drops the untouched warmup: %q", got)
 	}
-	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": first.ID}).Status(t, http.StatusOK).JSON(t, fresh(&out))
+	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": first.ID}).Status(t, http.StatusOK).JSON(t, fresh(&out))
 	if got := viewSummary(out.Blocks); got != "0:lifts/+Squat(1) 1:mobility/ " {
 		t.Fatalf("switching back reuses the started lifts block instead of adding a second one: %q", got)
 	}
-	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": nil}).Status(t, http.StatusOK).JSON(t, fresh(&out))
+	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": nil}).Status(t, http.StatusOK).JSON(t, fresh(&out))
 	if len(out.Blocks) != 1 {
 		t.Fatalf("no plan keeps only started blocks: %q", viewSummary(out.Blocks))
 	}

@@ -10,8 +10,9 @@
  * while any of them is pending.
  */
 import type { QueryClient, QueryKey } from "@tanstack/vue-query";
+import type { Ymd } from "~/utils/day";
 
-type Vars = { date: string };
+type Vars = { date: Ymd };
 
 /** Per client, per chain id: the value the server holds while the chain is still running. */
 const serverValues = new WeakMap<QueryClient, Map<string, unknown>>();
