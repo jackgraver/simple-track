@@ -43,8 +43,7 @@ export function useFoldWhileDragging(list: Readonly<Ref<HTMLElement | null>>) {
                 const page = document.documentElement;
                 const unscrolled = Math.max(0, page.scrollHeight - page.clientHeight - window.scrollY);
                 el.style.minHeight = `${heightBefore - unscrolled}px`;
-            }
-            else window.scrollBy({ top: drift, behavior: "instant" });
+            } else window.scrollBy({ top: drift, behavior: "instant" });
             if (!reduceMotion()) slideFromBefore(isFolded);
         },
         { flush: "post" },

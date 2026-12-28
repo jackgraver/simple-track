@@ -570,6 +570,7 @@ test.describe('gym plans: blocks', { tag: ['@gym'] }, () => {
   });
 
   test('drag a block by its heading: it moves as a whole, is announced and persists', async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1280, height: 1200 }); // clear of the edge, where auto-scroll moves the target
     await openRoutine(page, LEGS, 'Legs');
     await addBlock(page, 'Mobility');
     await addBlock(page, 'Cardio');
