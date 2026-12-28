@@ -5,7 +5,8 @@ import { useId } from "vue";
 // One step of the session timeline on the routine page: a numbered dot on a rail, a heading,
 // and the step's editor. The rail stops at the last step. The dot and heading are the part a
 // SortableItem picks the step up by (`handle="[data-step-handle]"`); `movable` makes them look so.
-// `folded` shrinks the step to one line; the editor is only hidden, so it keeps its state.
+// `folded` shrinks the step to one line; the editor is only hidden, so it keeps its state. Hidden by class
+// and not `v-show`, which Vue applies too late for `useFoldWhileDragging` to measure.
 defineProps<{ step: number; title: string; meta?: string; last?: boolean; movable?: boolean; folded?: boolean }>();
 const id = useId();
 </script>
@@ -14,8 +15,8 @@ const id = useId();
     <section :aria-labelledby="id" class="group/step relative" :class="{ '-mx-2 rounded-card px-2': folded }">
         <span
             v-if="!last"
-            class="absolute bottom-0 w-px bg-line group-data-dnd-dragging/step:hidden"
-            :class="folded ? 'top-9 -bottom-1! left-5' : 'top-7 left-3'"
+            class="absolute w-px bg-line group-data-dnd-dragging/step:hidden"
+            :class="folded ? 'top-9 -bottom-1 left-5' : 'top-7 bottom-0 left-3'"
             aria-hidden="true"
         />
         <div
@@ -38,11 +39,11 @@ const id = useId();
                 <span class="truncate leading-6">{{ title }}</span>
                 <span v-if="meta" class="ml-px truncate text-xs leading-4 font-normal text-fg-muted">{{ meta }}</span>
             </h2>
-            <div v-if="$slots.actions" v-show="!folded" class="-mt-2.5 flex shrink-0 items-center gap-2 lg:-mt-1">
+            <div v-if="$slots.actions" class="-mt-2.5 shrink-0 items-center gap-2 lg:-mt-1" :class="folded ? 'hidden' : 'flex'">
                 <slot name="actions" />
             </div>
         </div>
-        <div v-show="!folded" data-step-content class="flex min-w-0 flex-col gap-3 pt-3 pl-8 lg:pl-9" :class="last ? '' : 'pb-8'">
+        <div data-step-content class="min-w-0 flex-col gap-3 pt-3 pl-8 lg:pl-9" :class="[folded ? 'hidden' : 'flex', { 'pb-8': !last }]">
             <slot />
         </div>
     </section>
