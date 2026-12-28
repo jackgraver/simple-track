@@ -187,6 +187,36 @@ func planOfBlocks(ctx context.Context, tx *gorm.DB, blocks []models.WorkoutLogBl
 	return out, nil
 }
 
+// LogStarted reports whether anything was logged, ticked, marked or edited in the log, including
+// exercises and cardio outside any block (rows from before blocks). It locks the log for the rest
+// of the request, so the answer holds while the caller changes its routines.
+func LogStarted(ctx context.Context, logID uint) (bool, error) {
+	started := false
+	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockLog(ctx, tx, logID); err != nil {
+			return err
+		}
+		for _, logged := range []any{&models.LoggedExercise{}, &models.Cardio{}} {
+			var n int64
+			if err := tx.Model(logged).Scopes(database.Owned(ctx)).Where("workout_log_id = ?", logID).Count(&n).Error; err != nil {
+				return err
+			}
+			if n > 0 {
+				started = true
+				return nil
+			}
+		}
+		blocks, err := logBlocks(ctx, tx, logID)
+		if err != nil || len(blocks) == 0 {
+			return err
+		}
+		untouched, err := untouchedBlockIDs(ctx, tx, blocks)
+		started = len(untouched) != len(blocks)
+		return err
+	})
+	return started, err
+}
+
 func SetLogPlans(ctx context.Context, logID uint, planIDs []uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockLog(ctx, tx, logID); err != nil {

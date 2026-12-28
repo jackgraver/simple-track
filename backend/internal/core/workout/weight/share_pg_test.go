@@ -77,6 +77,7 @@ func TestTrackingShared(t *testing.T) {
 	refused(api.DoFor(B, A, http.MethodPost, "/weight", w), "tracking:write")
 	refused(api.DoFor(B, A, http.MethodPost, "/steps", s), "tracking:write")
 	refused(api.DoFor(B, A, http.MethodPost, "/weight/import", imp), "tracking:write")
+	refused(api.DoFor(B, A, http.MethodDelete, "/weight/2026-11-17", nil), "tracking:write")
 	refused(api.DoFor(carol, A, http.MethodGet, "/weight", nil), "tracking:read")
 
 	// Row-level security holds on its own: with the app's checks skipped, a read grant still
@@ -114,6 +115,10 @@ func TestTrackingShared(t *testing.T) {
 		t.Fatalf("bob's writes for alice landed in his own weights: %+v", got)
 	}
 	refused(api.DoFor(carol, A, http.MethodPost, "/weight", w), "tracking:write")
+	api.DoFor(B, A, http.MethodDelete, "/weight/2026-11-18", nil).Status(t, http.StatusOK)
+	if got := logs(api.Do(A, http.MethodGet, "/weight", nil)); len(got) != 2 {
+		t.Fatalf("alice's weights after bob's delete: %+v, want 2", got)
+	}
 
 	// Revoked: refused, and row-level security shows Bob nothing of Alice's. (Tracking is core, so
 	// there's no feature to turn off.)

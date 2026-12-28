@@ -82,6 +82,18 @@ func renameWorkoutProgram(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"program": program})
 }
 
+func deleteWorkoutProgram(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	if err := workoutrepo.SoftDeleteWorkoutProgram(c.Request.Context(), id); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 func activateWorkoutProgram(c *gin.Context) {
 	id, ok := bind.ID(c, "id")
 	if !ok {

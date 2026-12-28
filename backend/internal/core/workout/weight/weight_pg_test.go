@@ -112,6 +112,38 @@ func TestWeight_importWritesAsTheImportingUser(t *testing.T) {
 	}
 }
 
+func TestWeight_delete(t *testing.T) {
+	h, api := weightAPI(t)
+	log := func(u twousers.User, lbs float64) {
+		t.Helper()
+		api.Do(u, http.MethodPost, "/weight", map[string]any{"date": "2026-01-15", "weight_lbs": lbs}).Status(t, http.StatusOK)
+	}
+	del := func(u twousers.User, date string) *twousers.Response {
+		return api.Do(u, http.MethodDelete, "/weight/"+date, nil)
+	}
+	log(h.Alice, 180)
+
+	del(h.Bob, "2026-01-15").Status(t, http.StatusNotFound)
+	log(h.Bob, 150)
+	del(h.Bob, "2026-01-15").Status(t, http.StatusOK)
+	if a, b := listWeights(t, api, h.Alice), listWeights(t, api, h.Bob); len(a) != 1 || a[0].WeightLbs != 180 || len(b) != 0 {
+		t.Fatalf("after Bob's delete: Alice %+v, Bob %+v", a, b)
+	}
+
+	del(h.Alice, "2026-01-14").Status(t, http.StatusNotFound)
+	del(h.Alice, "2026-02-30").Status(t, http.StatusBadRequest)
+	del(twousers.Anonymous, "2026-01-15").Status(t, http.StatusUnauthorized)
+
+	api.Do(h.Alice, http.MethodPost, "/weight/import", map[string]any{"csv": "Date,Weight(lb),Body Fat Percentage(%)\n2026.01.15,181,18\n"}).
+		Status(t, http.StatusOK)
+	del(h.Alice, "2026-01-15").Status(t, http.StatusOK)
+	del(h.Alice, "2026-01-15").Status(t, http.StatusNotFound)
+	log(h.Alice, 179)
+	if got := listWeights(t, api, h.Alice); len(got) != 1 || got[0].WeightLbs != 179 || got[0].BodyFatPct != nil {
+		t.Fatalf("re-logging a deleted day must not bring back its metrics: %+v", got)
+	}
+}
+
 func TestWeight_rlsBackstop(t *testing.T) {
 	h, api := weightAPI(t)
 	api.Do(h.Alice, http.MethodPost, "/weight", map[string]any{"date": "2026-01-15", "weight_lbs": 180}).Status(t, http.StatusOK)

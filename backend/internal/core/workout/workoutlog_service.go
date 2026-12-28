@@ -35,10 +35,7 @@ func GetOrCreateDay(ctx context.Context, day clock.Day) (models.WorkoutLog, erro
 	if err != nil {
 		return models.WorkoutLog{}, err
 	}
-	planIDs := make([]uint, 0, len(plans))
-	for _, p := range plans {
-		planIDs = append(planIDs, p.ID)
-	}
+	planIDs := planIDsOf(plans)
 	newLog := models.WorkoutLog{Date: day}
 	if len(planIDs) > 0 {
 		newLog.WorkoutPlanID = &planIDs[0]
@@ -489,14 +486,10 @@ func ActivateWorkoutProgram(ctx context.Context, id uint) (*models.WorkoutProgra
 	if _, err := workoutrepo.FindWorkoutProgramByID(ctx, id); err != nil {
 		return nil, fmt.Errorf("program not found: %w", err)
 	}
-	today, err := userday.Today(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := GetOrCreateDay(ctx, today); err != nil {
-		return nil, err
-	}
 	if err := workoutrepo.ActivateWorkoutProgram(ctx, id); err != nil {
+		return nil, err
+	}
+	if err := moveUnstartedTodayToActiveProgram(ctx); err != nil {
 		return nil, err
 	}
 	program, err := workoutrepo.FindWorkoutProgramByID(ctx, id)
@@ -504,6 +497,34 @@ func ActivateWorkoutProgram(ctx context.Context, id uint) (*models.WorkoutProgra
 		return nil, err
 	}
 	return &program, nil
+}
+
+func moveUnstartedTodayToActiveProgram(ctx context.Context) error {
+	today, err := userday.Today(ctx)
+	if err != nil {
+		return err
+	}
+	log, err := GetOrCreateDay(ctx, today)
+	if err != nil {
+		return err
+	}
+	started, err := workoutrepo.LogStarted(ctx, log.ID)
+	if err != nil || started {
+		return err
+	}
+	plans, err := PlansForDate(ctx, today)
+	if err != nil {
+		return err
+	}
+	return workoutrepo.SetLogPlans(ctx, log.ID, planIDsOf(plans))
+}
+
+func planIDsOf(plans []models.WorkoutPlan) []uint {
+	ids := make([]uint, 0, len(plans))
+	for _, p := range plans {
+		ids = append(ids, p.ID)
+	}
+	return ids
 }
 
 func RemoveExerciseFromPlan(ctx context.Context, planID uint, exerciseID uint) error {

@@ -169,6 +169,24 @@ func ActivateWorkoutProgram(ctx context.Context, id uint) error {
 	})
 }
 
+// SoftDeleteWorkoutProgram hides an inactive program and its routines. Past logs keep their plan ids.
+func SoftDeleteWorkoutProgram(ctx context.Context, id uint) error {
+	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		own := database.Owned(ctx)
+		res := tx.Scopes(own).Where("is_active = ?", false).Delete(&models.WorkoutProgram{}, id)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			if err := tx.Scopes(own).First(&models.WorkoutProgram{}, id).Error; err != nil {
+				return err
+			}
+			return ErrProgramActive
+		}
+		return tx.Scopes(own).Where("workout_program_id = ?", id).Delete(&models.WorkoutPlan{}).Error
+	})
+}
+
 func WorkoutPlanExists(ctx context.Context, planID uint) (bool, error) {
 	var n int64
 	err := database.From(ctx).Scopes(database.Owned(ctx)).WithContext(ctx).Model(&models.WorkoutPlan{}).Where("id = ?", planID).Count(&n).Error
@@ -317,9 +335,13 @@ func SoftDeleteWorkoutPlan(ctx context.Context, id uint) error {
 	return nil
 }
 
+// RestoreWorkoutPlan can't bring back a routine whose program is deleted: it would be listed with
+// no program to show it in.
 func RestoreWorkoutPlan(ctx context.Context, id uint) error {
 	res := database.From(ctx).Unscoped().Model(&models.WorkoutPlan{}).Scopes(database.Owned(ctx)).
-		Where("id = ? AND deleted_at IS NOT NULL", id).Update("deleted_at", nil)
+		Where("id = ? AND deleted_at IS NOT NULL", id).
+		Where("NOT EXISTS (SELECT 1 FROM workout_programs p WHERE p.id = workout_plans.workout_program_id AND p.user_id = workout_plans.user_id AND p.deleted_at IS NOT NULL)").
+		Update("deleted_at", nil)
 	if res.Error != nil {
 		return res.Error
 	}

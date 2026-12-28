@@ -117,8 +117,41 @@ test.describe('gym plans: programs', { tag: ['@gym'] }, () => {
     await expect(stripDay(page, 3)).toHaveAccessibleName(/^Wednesday, January 14, rest day/);
   });
 
+  test('delete a program: it goes with its routines, and the active one is shown', async ({ page, api }) => {
+    const { program } = await api.post<{ program: { ID: number } }>('/workout/programs', { name: 'Upper Lower' });
+    await api.createPlan(program.ID, 'Upper', 4);
+    await api.createPlan(program.ID, 'Lower');
+    await page.goto(`/gym/plans?program=${program.ID}`);
+    const shown = page.getByRole('combobox', { name: 'Program' }).locator('option:checked');
+    await expect(shown).toHaveText('Upper Lower');
+
+    const openDelete = async () => {
+      await page.getByRole('button', { name: 'Program actions' }).click();
+      await page.getByRole('menuitem', { name: 'Delete program' }).click();
+    };
+    const dialog = page.getByRole('dialog', { name: 'Delete Upper Lower?' });
+    await openDelete();
+    await expect(dialog).toContainText('Also deletes 2 routines. Logged workouts stay.');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(shown).toHaveText('Upper Lower');
+
+    await openDelete();
+    const deleted = waitForApi(page, 'DELETE /workout/programs/:id');
+    await dialog.getByRole('button', { name: 'Delete program' }).click();
+    await deleted;
+    await expect(page.getByText('Deleted Upper Lower', { exact: true })).toBeVisible();
+    await expect(shown).toHaveText('Push Pull Legs');
+    await page.reload();
+    await expect(shown).toHaveText('Push Pull Legs');
+    await expect(page.getByRole('combobox', { name: 'Program' }).locator('option')).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Program actions' }).click();
+    await expect(page.getByRole('menuitem', { name: "Can't delete the active program" })).toBeDisabled();
+  });
+
   test('empty state: with no programs, "Create a program" makes an active one', async ({ page, db }) => {
-    // No API deletes programs, so the state is arranged in the DB (README principle 7).
+    // The active program can't be deleted, so the state is arranged in the DB (README principle 7).
     for (const t of ['workout_plan_exercises', 'workout_plan_days', 'workout_plans', 'workout_programs']) await db.query(`DELETE FROM ${t}`);
     await page.goto('/gym/plans');
     await expect(page.getByText('No programs yet', { exact: true })).toBeVisible();

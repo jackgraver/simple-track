@@ -2,13 +2,14 @@
 import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
 import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import Chart from "~/shared/chart/Chart.vue";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { useStepLogs } from "~/api/tracking/queries";
 import { useSaveSteps } from "~/api/tracking/mutations";
 import { dateToOffset, offsetToDate } from "~/utils/today";
 import { formatDateLong } from "~/utils/dateUtil";
 import { toYmd } from "~/utils/day";
 import { useDayOffset } from "~/composables/useDayOffset";
+import { usePrefilledInput } from "./usePrefilledInput";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
@@ -26,7 +27,6 @@ const dateStr = computed({
         if (day) offset.value = dateToOffset(day);
     },
 });
-const stepsInput = ref("");
 const { data: logs, isPending, isError, error, refetch } = useStepLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveSteps();
@@ -34,6 +34,8 @@ const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
     rows.value.find((r) => r.date === dateStr.value),
 );
+const savedSteps = computed(() => existingLogForDate.value?.steps.toString() ?? "");
+const stepsInput = usePrefilledInput(offset, savedSteps);
 const stepSeries = computed(() =>
     seriesLastDaysThroughSelectedDay(
         rows.value.map((r) => ({ date: r.date, value: r.steps })),
@@ -69,7 +71,7 @@ const handleSave = async () => {
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
     saveMutation.mutate({ date, steps: n });
     toast.push("Saved", "success");
-    stepsInput.value = "";
+    stepsInput.value = n.toString();
 };
 </script>
 <template>
