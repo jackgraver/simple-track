@@ -117,6 +117,39 @@ test.describe('gym plans: programs', { tag: ['@gym'] }, () => {
     await expect(stripDay(page, 3)).toHaveAccessibleName(/^Wednesday, January 14, rest day/);
   });
 
+  test.describe('make a program active: today', () => {
+    /** The routine on /gym's card for today (the week strip shows the schedule instead). */
+    const expectToday = async (page: Page, routine: string) => {
+      await page.goto('/gym');
+      await expect(page.getByRole('heading', { level: 2, name: routine, exact: true })).toBeVisible();
+    };
+
+    test.beforeEach(async ({ api }) => {
+      const { program } = await api.post<{ program: { ID: number } }>('/workout/programs', { name: 'Upper Lower' });
+      await api.createPlan(program.ID, 'Upper', 4);
+    });
+
+    async function makeActive(page: Page) {
+      await openSchedule(page);
+      await page.getByRole('combobox', { name: 'Program' }).selectOption({ label: 'Upper Lower' });
+      const activated = waitForApi(page, 'POST /workout/programs/:id/activate');
+      await page.getByRole('button', { name: 'Make active' }).click();
+      await activated;
+    }
+
+    test('an untouched today moves onto the new program', async ({ page }) => {
+      await expectToday(page, 'Legs');
+      await makeActive(page);
+      await expectToday(page, 'Upper');
+    });
+
+    test('a started today keeps its routine', async ({ page, api }) => {
+      await api.logSet({ date: '2026-01-15', exerciseId: 9, reps: 5, weight: 225 });
+      await makeActive(page);
+      await expectToday(page, 'Legs');
+    });
+  });
+
   test('empty state: with no programs, "Create a program" makes an active one', async ({ page, db }) => {
     // No API deletes programs, so the state is arranged in the DB (README principle 7).
     for (const t of ['workout_plan_exercises', 'workout_plan_days', 'workout_plans', 'workout_programs']) await db.query(`DELETE FROM ${t}`);
