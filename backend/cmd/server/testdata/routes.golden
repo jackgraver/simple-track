@@ -19,6 +19,7 @@ DELETE  /progress/habit-targets/:id                                  progress   
 DELETE  /progress/phases/:id                                         progress   owner
 DELETE  /sharing/grocery/invites/:list_id                            core       owner
 DELETE  /sharing/grocery/members/:user_id                            core       owner
+DELETE  /time/blocks/:id                                             time       owner
 DELETE  /tracking/grocery/items/:id                                  diet       owner
 DELETE  /tracking/water/:id                                          diet       diet:write
 DELETE  /tracking/water/presets/:id                                  diet       diet.plans:write
@@ -87,6 +88,8 @@ GET     /progress/weeks/current                                      progress   
 GET     /sharing/grants                                              core       owner
 GET     /sharing/grocery                                             core       owner
 GET     /sharing/people                                              core       owner
+GET     /time/blocks                                                 time       owner
+GET     /time/categories                                             time       owner
 GET     /tracking/grocery/items                                      diet       owner
 GET     /tracking/grocery/suggestions                                diet       owner
 GET     /tracking/missed                                             core       owner
@@ -114,6 +117,7 @@ PATCH   /media/catalog/:id                                           media      
 PATCH   /media/comparisons/:id                                       media      media:write
 PATCH   /progress/goals/:id                                          progress   owner
 PATCH   /progress/phases/:id                                         progress   owner
+PATCH   /time/categories/:id                                         time       owner
 PATCH   /tracking/grocery/items/:id/complete                         diet       owner
 PATCH   /tracking/grocery/items/:id/move-to-bottom                   diet       owner
 PATCH   /workout/logs/blocks/:blockId                                core       gym:write
@@ -164,6 +168,8 @@ POST    /progress/phases/:id/end                                     progress   
 POST    /sharing/grocery/invites                                     core       owner
 POST    /sharing/grocery/invites/:list_id/accept                     core       owner
 POST    /sharing/grocery/leave                                       core       owner
+POST    /time/blocks                                                 time       owner
+POST    /time/categories                                             time       owner
 POST    /tracking/grocery/items                                      diet       owner
 POST    /tracking/grocery/items/bulk                                 diet       owner
 POST    /tracking/grocery/items/parse                                diet       owner
@@ -206,6 +212,7 @@ PUT     /progress/macro-ranges                                       progress   
 PUT     /progress/settings                                           progress   owner
 PUT     /progress/week-notes/:start                                  progress   owner
 PUT     /sharing/grants                                              core       owner
+PUT     /time/blocks/:id                                             time       owner
 PUT     /tracking/profile                                            core       owner
 PUT     /tracking/water/presets/:id                                  diet       diet.plans:write
 PUT     /tracking/water/settings                                     diet       diet.plans:write

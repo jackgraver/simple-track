@@ -22,6 +22,7 @@ const (
 	Finances Key = "finances"
 	Media    Key = "media"
 	Progress Key = "progress"
+	Time     Key = "time"
 )
 
 // Feature is a registry entry.
@@ -37,6 +38,7 @@ var All = []Feature{
 	{Key: Finances, Label: "Finances", Default: false},
 	{Key: Media, Label: "Media", Default: true},
 	{Key: Progress, Label: "Progress", Default: false},
+	{Key: Time, Label: "Time", Default: false},
 }
 
 // Lookup returns the registry entry for key.

@@ -28,6 +28,7 @@ import (
 	mediam "be-simpletracker/internal/core/media"
 	"be-simpletracker/internal/core/media/mediatype"
 	moneym "be-simpletracker/internal/core/money"
+	"be-simpletracker/internal/core/timetrack"
 	workm "be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/core/workout/profile"
 	"be-simpletracker/internal/core/workout/steps"
@@ -119,8 +120,9 @@ func seed(tx *gorm.DB, owner uint) error {
 	gym := func(tx *gorm.DB) error { return seedGym(tx, owner) }
 	diet := func(tx *gorm.DB) error { return seedDiet(tx, owner) }
 	prog := func(tx *gorm.DB) error { return seedProgress(tx, owner) }
+	timeBlocks := func(tx *gorm.DB) error { return seedTime(tx, owner) }
 	share := func(tx *gorm.DB) error { return seedSharing(tx, owner) }
-	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money, prog, share} {
+	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money, prog, timeBlocks, share} {
 		if err := f(tx); err != nil {
 			return err
 		}
@@ -552,6 +554,42 @@ func seedProgress(tx *gorm.DB, owner uint) error {
 	rating := 3
 	lastWeek := settings.WeekStart(day).AddDays(-7)
 	return tx.Create(&progressm.WeekNote{Owner: own, WeekStart: lastWeek, DietRating: &rating, Note: "Two dinners out"}).Error
+}
+
+// seedTime plans today and logs its morning, with yesterday logged in full.
+func seedTime(tx *gorm.DB, owner uint) error {
+	own := database.Owner{UserID: owner}
+	ids := map[string]uint{}
+	for i, name := range []string{"Work", "Gym", "Projects", "Leisure", "Chores", "Sleep"} {
+		c := timetrack.Category{Owner: own, Name: name, Color: (i + 1) % 6}
+		if err := tx.Create(&c).Error; err != nil {
+			return err
+		}
+		ids[name] = c.ID
+	}
+	type span struct {
+		category   string
+		start, end float64 // hours after midnight
+	}
+	add := func(day clock.Day, kind timetrack.Kind, spans ...span) error {
+		for _, s := range spans {
+			b := timetrack.Block{Owner: own, Kind: kind, CategoryID: ids[s.category],
+				StartsAt: timetrack.At(day, int(s.start*60)), EndsAt: timetrack.At(day, int(s.end*60))}
+			if err := tx.Create(&b).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	today := userday.ServerToday()
+	yesterday := today.AddDays(-1)
+	plan := []span{{"Work", 9, 12}, {"Gym", 12, 13}, {"Work", 13, 17}, {"Projects", 19, 21}}
+	return errors.Join(
+		add(yesterday, timetrack.Planned, plan...),
+		add(yesterday, timetrack.Actual, span{"Work", 9.25, 12}, span{"Gym", 12.25, 13.5}, span{"Work", 13.5, 17}, span{"Leisure", 19, 20}, span{"Projects", 20, 21.5}, span{"Sleep", 23, 31}),
+		add(today, timetrack.Planned, plan...),
+		add(today, timetrack.Actual, span{"Chores", 7.5, 8}),
+	)
 }
 
 // seedMedia adds the shared catalog entries and the dev login's saves of them (both created by owner).
