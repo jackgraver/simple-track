@@ -1,7 +1,9 @@
 import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { computed, type MaybeRefOrGetter, onScopeDispose, toValue, watch } from "vue";
-import { getAllPlans, getDietDay, getDietDays, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals } from "./endpoints";
+import { getAllPlans, getDietDay, getDietDays, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals, searchMyFoods } from "./endpoints";
 import { dietKeys } from "./keys";
+import type { Food, MyFoodsPage } from "./types";
+import { useServerSearchPages } from "~/composables/useServerSearch";
 import { siblingCount } from "~/api/optimistic";
 import { offsetToDate } from "~/utils/today";
 import type { Ymd } from "~/utils/day";
@@ -164,5 +166,16 @@ export function useMonthPlannedSummaries(months: MaybeRefOrGetter<string[]>, ena
         queries: computed(() =>
             toValue(months).map((m) => ({ ...dietQueries.monthPlannedSummary(m), enabled: toValue(enabled) })),
         ),
+    });
+}
+
+/** "My foods": the foods the caller may edit, ranked for `text` or by name. */
+export function useMyFoods(text: MaybeRefOrGetter<string>) {
+    return useServerSearchPages({
+        key: dietKeys.foods.mine,
+        text,
+        fetch: (q, offset, limit, signal) => searchMyFoods({ q, offset, limit }, signal),
+        items: (page: MyFoodsPage): Food[] => page.foods ?? [],
+        total: (page) => page.total,
     });
 }

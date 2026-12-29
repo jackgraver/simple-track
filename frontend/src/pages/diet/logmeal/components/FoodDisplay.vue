@@ -9,6 +9,7 @@ const props = defineProps<{
 }>();
 
 const isComposite = computed(() => props.item.entry_kind === "composite");
+const isMine = computed(() => !isComposite.value && props.item.is_global === false && props.item.can_edit === true);
 </script>
 
 <template>
@@ -16,6 +17,7 @@ const isComposite = computed(() => props.item.entry_kind === "composite");
         <h3 class="m-0 flex items-center gap-2 text-base font-semibold">
             {{ item.name }}
             <Badge v-if="isComposite" tone="info">Recipe</Badge>
+            <Badge v-else-if="isMine" tone="neutral">Mine</Badge>
         </h3>
         <SimpleMacros
             class="flex-wrap gap-x-3"
