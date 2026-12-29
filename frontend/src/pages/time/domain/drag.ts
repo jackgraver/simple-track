@@ -18,7 +18,8 @@ export function freeGaps(taken: Range[], within: Range): Range[] {
     const gaps: Range[] = [];
     let at = within.from;
     for (const t of [...taken].sort((a, b) => a.from - b.from)) {
-        if (t.from > at) gaps.push({ from: at, to: Math.min(t.from, within.to) });
+        if (t.from >= within.to) break;
+        if (t.from > at) gaps.push({ from: at, to: t.from });
         at = Math.max(at, t.to);
     }
     if (at < within.to) gaps.push({ from: at, to: within.to });
@@ -48,16 +49,16 @@ export function resized(block: Range, taken: Range[], within: Range, edge: Edge,
 
 /**
  * `block` moved so it starts as near `start` as fits: it stops at a neighbour, then jumps past it once
- * the free time beyond is nearer.
+ * the free time beyond is nearer. Null when it fits nowhere, which only happens on another day than its own.
  */
-export function moved(block: Range, taken: Range[], within: Range, start: number): Range {
+export function moved(block: Range, taken: Range[], within: Range, start: number): Range | null {
     const length = block.to - block.from;
     // A block cut by the day's edge keeps the part outside, so it still counts as fitting.
     const room = { from: Math.min(within.from, block.from), to: Math.max(within.to, block.to) };
     const starts = freeGaps(taken, room)
         .filter((g) => g.to - g.from >= length)
         .map((g) => clamp(snap(start), g.from, g.to - length));
-    if (!starts.length) return block;
+    if (!starts.length) return null;
     const from = starts.reduce((best, s) => (Math.abs(s - start) < Math.abs(best - start) ? s : best));
     return { from, to: from + length };
 }

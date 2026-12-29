@@ -1,4 +1,4 @@
-import type { RouteRecordRaw } from "vue-router";
+import type { RouteLocationNormalized, RouteRecordRaw } from "vue-router";
 import type { FeatureKey } from "~/composables/auth/features";
 import { dietQueries } from "~/api/diet/queries";
 import { mediaQueries } from "~/api/media/queries";
@@ -7,6 +7,7 @@ import { restaurantQueries } from "~/api/restaurants/queries";
 import { timeQueries } from "~/api/time/queries";
 import { trackingQueries } from "~/api/tracking/queries";
 import { ROLLING_YEAR_ACTIVITY, workoutQueries } from "~/api/workout/queries";
+import { addDays, startOfWeek } from "~/utils/day";
 import { offsetToDate } from "~/utils/today";
 import { parseDietDayOffsetQuery } from "~/utils/dateUtil";
 import { addQuery } from "~/pages/media/add/addQuery";
@@ -56,6 +57,8 @@ declare module "vue-router" {
     }
 }
 
+const dayOf = (to: Pick<RouteLocationNormalized, "query">) => offsetToDate(parseDietDayOffsetQuery(to.query.offset));
+
 /** Puts a module's routes behind `feature`: it is set once here instead of on every record. */
 function featureRoutes(feature: FeatureKey, records: RouteRecordRaw[]): RouteRecordRaw[] {
     return records.map((record) => ({ ...record, meta: { ...record.meta, feature } }) as RouteRecordRaw);
@@ -95,7 +98,17 @@ export const appRoutes: RouteRecordRaw[] = [
             meta: {
                 breadcrumb: "Time",
                 wide: true,
-                queries: (to) => [timeQueries.categories(), timeQueries.day(offsetToDate(parseDietDayOffsetQuery(to.query.offset)))],
+                queries: (to) => [timeQueries.categories(), timeQueries.blocks(dayOf(to), dayOf(to))],
+            },
+        },
+        {
+            path: "/time/week",
+            name: "time-week",
+            component: () => import("~/pages/time/week.vue"),
+            meta: {
+                breadcrumb: "Week",
+                fill: "width",
+                queries: (to) => [timeQueries.categories(), timeQueries.blocks(startOfWeek(dayOf(to)), addDays(startOfWeek(dayOf(to)), 6))],
             },
         },
     ]),

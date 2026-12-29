@@ -10,5 +10,7 @@ export const timeMutationKeys = {
     saveCategory: ["time", "mutation", "save-category"] as const,
     saveBlock: ["time", "mutation", "save-block"] as const,
     moveBlock: ["time", "mutation", "move-block"] as const,
+    copyPlan: ["time", "mutation", "copy-plan"] as const,
+    undoCopy: ["time", "mutation", "undo-copy"] as const,
     removeBlock: ["time", "mutation", "remove-block"] as const,
 };

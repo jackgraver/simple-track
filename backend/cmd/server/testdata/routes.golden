@@ -171,6 +171,8 @@ POST    /sharing/grocery/invites/:list_id/accept                     core       
 POST    /sharing/grocery/leave                                       core       owner
 POST    /time/blocks                                                 time       owner
 POST    /time/categories                                             time       owner
+POST    /time/plan/copy                                              time       owner
+POST    /time/plan/copy/undo                                         time       owner
 POST    /tracking/grocery/items                                      diet       owner
 POST    /tracking/grocery/items/bulk                                 diet       owner
 POST    /tracking/grocery/items/parse                                diet       owner

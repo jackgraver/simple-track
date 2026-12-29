@@ -1,6 +1,6 @@
 import { api } from "~/api/client";
 import type { Ymd } from "~/utils/day";
-import type { TimeBlock, TimeBlockInput, TimeCategory, TimeCategoryInput } from "./types";
+import type { CopyPair, CopyResult, TimeBlock, TimeBlockInput, TimeCategory, TimeCategoryInput } from "./types";
 
 export async function listTimeCategories() {
     const response = await api.get<{ categories: TimeCategory[] }>("/time/categories");
@@ -35,4 +35,13 @@ export async function updateTimeBlock(id: number, payload: TimeBlockInput) {
 
 export async function deleteTimeBlock(id: number) {
     await api.delete(`/time/blocks/${id}`);
+}
+
+export async function copyTimePlan(pairs: CopyPair[]) {
+    const response = await api.post<CopyResult>("/time/plan/copy", { pairs });
+    return response.data;
+}
+
+export async function undoCopyTimePlan(createdIds: number[]) {
+    await api.post("/time/plan/copy/undo", { created_ids: createdIds });
 }

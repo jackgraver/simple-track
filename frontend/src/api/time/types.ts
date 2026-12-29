@@ -1,4 +1,4 @@
-import type { WallTime } from "~/utils/day";
+import type { WallTime, Ymd } from "~/utils/day";
 
 export type TimeCategory = {
     id: number;
@@ -24,5 +24,11 @@ export type TimeBlock = {
 };
 
 export type TimeBlockInput = Omit<TimeBlock, "id">;
+
+/** Adds the plan of day `from` to day `to`. */
+export type CopyPair = { from: Ymd; to: Ymd };
+
+/** `skipped`: blocks left out because something was planned at that time. */
+export type CopyResult = { created_ids: number[]; skipped: number };
 
 export type TimeCategoryInput = Partial<Omit<TimeCategory, "id">>;

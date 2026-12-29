@@ -12,10 +12,10 @@ export const timeQueries = {
             queryFn: listTimeCategories,
             staleTime: STALE.catalog,
         }),
-    day: (day: Ymd) =>
+    blocks: (from: Ymd, to: Ymd) =>
         queryOptions({
-            queryKey: timeKeys.blocks(day, day),
-            queryFn: () => listTimeBlocks(day, day),
+            queryKey: timeKeys.blocks(from, to),
+            queryFn: () => listTimeBlocks(from, to),
             staleTime: STALE.default,
         }),
 };
@@ -24,6 +24,7 @@ export function useTimeCategories() {
     return useQuery(timeQueries.categories());
 }
 
-export function useTimeDay(day: MaybeRefOrGetter<Ymd>) {
-    return useQuery(computed(() => timeQueries.day(toValue(day))));
+/** Both kinds, for the days `from` to `to` inclusive. */
+export function useTimeBlocks(from: MaybeRefOrGetter<Ymd>, to: MaybeRefOrGetter<Ymd>) {
+    return useQuery(computed(() => timeQueries.blocks(toValue(from), toValue(to))));
 }

@@ -122,7 +122,7 @@ export const navGroups: NavGroup[] = [
         key: "time",
         label: "Time",
         icon: Clock,
-        items: [{ label: "Time", to: "time", keepOffset: true }],
+        items: [{ label: "Time", to: "time", keepOffset: true, alsoActiveOn: ["time-week"] }],
     },
     {
         key: "finance",
