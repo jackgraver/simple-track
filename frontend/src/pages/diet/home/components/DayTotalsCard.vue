@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useShareAccess } from "~/composables/sharing/owners";
 import { computed } from "vue";
-import { TriangleAlert } from "lucide-vue-next";
+import { ChevronDown, TriangleAlert } from "lucide-vue-next";
 import { useWaterLogs } from "~/api/tracking/queries";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { formatDateLong } from "~/utils/dateUtil";
@@ -11,12 +11,15 @@ import { Button, Card, ErrorState, Skeleton, useDelayedFlag, useIsDesktop } from
 import CountUp from "../../components/macrobar/CountUp.vue";
 import type { MacroKey } from "../domain/dietDay";
 import { type Projection, leftOf, projection, projectionValue } from "../domain/dietToday";
+import type { FatPart } from "~/utils/fatBreakdown";
+import FatPeek from "../../components/fat/FatPeek.vue";
 import ProjectionBar, { type BarColour } from "./ProjectionBar.vue";
 import WaterQuickLog from "./WaterQuickLog.vue";
 
 const props = defineProps<{
     dateOffset: number;
     projections: Record<MacroKey, Projection>;
+    fats: FatPart[] | null;
     planName?: string;
     isPending: boolean;
 }>();
@@ -124,13 +127,16 @@ const { isOwn } = useShareAccess();
                     <CountUp :value="leftOf(b.p).value" /> {{ b.unit }}
                     <span class="text-xs font-medium text-fg-muted">{{ leftOf(b.p).word }}</span>
                 </span>
-                <ProjectionBar
-                    v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null"
-                    :projection="b.p"
-                    :colour="b.colour"
-                    :label="b.label"
-                    :value-text="b.value"
-                />
+                <FatPeek v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null" v-slot="{ open }" :split="b.key === 'fat' ? fats : null">
+                    <ProjectionBar
+                        :projection="b.p"
+                        :colour="b.colour"
+                        :label="b.label"
+                        :value-text="b.value"
+                        :split="b.key === 'fat' ? fats : null"
+                        :show-split="open"
+                    />
+                </FatPeek>
                 <span v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null" class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">{{ b.value }}</span>
                 <WaterQuickLog v-if="b.key === 'water'" compact :date="date" :day-label="dayLabelLong" />
             </div>
@@ -163,17 +169,21 @@ const { isOwn } = useShareAccess();
                         <span class="text-fg">{{ b.label }}</span>
                         <span v-if="b.key === 'water' && waterFailed" class="text-xs text-danger">Couldn't load</span>
                         <Skeleton v-else-if="b.key === 'water' && goalPending" :class="{ invisible: !showGoalSkeleton }" width="5rem" />
-                        <span v-else class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">
-                            {{ b.value }}
+                        <span v-else class="flex min-w-0 items-center gap-0.5 text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">
+                            <span class="truncate">{{ b.value }}</span>
+                            <ChevronDown v-if="b.key === 'fat' && fats" aria-hidden="true" class="size-3.5 shrink-0" />
                         </span>
                     </div>
-                    <ProjectionBar
-                        v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null"
-                        :projection="b.p"
-                        :colour="b.colour"
-                        :label="b.label"
-                        :value-text="b.value"
-                    />
+                    <FatPeek v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null" v-slot="{ open }" :split="b.key === 'fat' ? fats : null">
+                        <ProjectionBar
+                            :projection="b.p"
+                            :colour="b.colour"
+                            :label="b.label"
+                            :value-text="b.value"
+                            :split="b.key === 'fat' ? fats : null"
+                            :show-split="open"
+                        />
+                    </FatPeek>
                 </li>
             </ul>
 
