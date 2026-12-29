@@ -352,7 +352,7 @@ func (s *largeSeeder) diet() error {
 	added := database.Creator{CreatedBy: s.own.UserID}
 	extra := make([]dietm.Food, 150)
 	for i := range extra {
-		extra[i] = dietm.Food{Creator: added, Name: fmt.Sprintf("Sample Food %03d", i), ServingType: "g", ServingAmount: 100,
+		extra[i] = dietm.Food{Creator: added, IsGlobal: true, Name: fmt.Sprintf("Sample Food %03d", i), ServingType: "g", ServingAmount: 100,
 			Calories: float32(40 + s.rng.Intn(400)), Protein: float32(s.rng.Intn(30)), Fiber: float32(s.rng.Intn(8)),
 			Carbs: float32(s.rng.Intn(60)), Fat: float32(s.rng.Intn(25))}
 	}
