@@ -251,3 +251,31 @@ func TestCopyPlan_readsEverySourceFirst(t *testing.T) {
 		})
 	}
 }
+
+func TestRepeatBlock_fillsAroundWhatIsThere(t *testing.T) {
+	h, api := timeAPI(t)
+	work := addCategory(t, api, h.Alice, "Work")
+	source := addBlock(t, api, h.Alice, block(Planned, work, "2026-01-12T09:00", "2026-01-12T17:00"))
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-13T12:00", "2026-01-13T13:00")) // in the middle
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-14T08:00", "2026-01-14T18:00")) // all of it
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-15T09:10", "2026-01-15T10:00")) // leaves 10 minutes before
+	log := addBlock(t, api, h.Alice, block(Actual, work, "2026-01-11T09:00", "2026-01-11T17:00"))
+
+	path := fmt.Sprintf("/blocks/%d/repeat", source.ID)
+	var out struct{ Blocks []blockJSON }
+	api.Do(h.Alice, http.MethodPost, path, body{"by_days": []int{-1, 1, 2, 3}}).Status(t, http.StatusOK).JSON(t, &out)
+	want := []string{
+		"2026-01-11T09:00 2026-01-11T17:00",
+		"2026-01-13T09:00 2026-01-13T12:00", "2026-01-13T13:00 2026-01-13T17:00",
+		"2026-01-15T10:00 2026-01-15T17:00",
+	}
+	if got := times(out.Blocks); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("repeated on %v, want %v", got, want)
+	}
+
+	api.Do(h.Bob, http.MethodPost, path, body{"by_days": []int{5}}).NotFound(t)
+	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/blocks/%d/repeat", log.ID), body{"by_days": []int{5}}).NotFound(t)
+	for _, bad := range [][]int{{}, {0}, {1, 1}, {400}} {
+		api.Do(h.Alice, http.MethodPost, path, body{"by_days": bad}).Status(t, http.StatusBadRequest)
+	}
+}

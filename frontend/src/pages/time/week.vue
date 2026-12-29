@@ -58,7 +58,7 @@ const { open, form, edit, add, change } = useBlockEditor(
 const categoriesOpen = ref(false);
 const settingUp = ref(false);
 
-const { copy, copying } = useCopyPlan();
+const { copy, copying, repeat } = useCopyPlan();
 const copyDay = ref<Ymd>();
 const copyOpen = ref(false);
 const links = computed(() => {
@@ -107,6 +107,7 @@ function onMenu(key: string, { kind: of, day }: Lane) {
                 :blocks
                 :now="nowWallTime()"
                 :px-per-hour="48"
+                :repeat
                 :categories="byId"
                 @edit="(block, lane) => edit(block, lane.day)"
                 @add="(lane, slot) => add(lane.kind, lane.day, slot)"

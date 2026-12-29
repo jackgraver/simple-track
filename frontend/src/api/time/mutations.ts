@@ -3,7 +3,7 @@ import { getApiErrorMessage } from "~/api/httpError";
 import { useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import type { Ymd } from "~/utils/day";
 import { removeBlock, upsertBlock } from "./cache";
-import { copyTimePlan, createTimeBlock, createTimeCategory, deleteTimeBlock, undoCopyTimePlan, updateTimeBlock, updateTimeCategory } from "./endpoints";
+import { copyTimePlan, createTimeBlock, createTimeCategory, deleteTimeBlock, repeatTimeBlock, undoCopyTimePlan, updateTimeBlock, updateTimeCategory } from "./endpoints";
 import { timeKeys, timeMutationKeys } from "./keys";
 import type { CopyPair, CopyResult, TimeBlock, TimeBlockInput, TimeCategory, TimeCategoryInput } from "./types";
 
@@ -75,6 +75,16 @@ export function useCopyTimePlan() {
         mutationFn: copyTimePlan,
         invalidate: () => [timeKeys.allBlocks],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't copy the plan"),
+    });
+}
+
+export function useRepeatTimeBlock() {
+    return useServerMutation<{ id: number; byDays: number[] }, TimeBlock[]>({
+        mutationKey: timeMutationKeys.repeatBlock,
+        mutationFn: ({ id, byDays }) => repeatTimeBlock(id, byDays),
+        reconcile: (created, _v, qc) => patchBlocks(qc, (list, from, to) => created.reduce((all, b) => upsertBlock(all, b, from, to), list)),
+        invalidate: () => [timeKeys.allBlocks],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't repeat that block"),
     });
 }
 

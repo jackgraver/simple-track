@@ -52,6 +52,48 @@ test.describe('time: the week', { tag: ['@time'] }, () => {
       expect(await planned(api)).toEqual(['15T09:00-10:00', '16T10:00-11:00']);
     });
 
+    test('dragging a side edge repeats a block across days, filling around what is there', async ({ page, api }) => {
+      await plan(api, '12T09:00', '12T17:00');
+      await plan(api, '13T12:00', '13T13:00');
+      const before = await planned(api);
+      await page.goto('/time/week');
+      const block = day(page, 'Monday').getByRole('button').first();
+      const box = (await block.boundingBox())!;
+      const target = (await day(page, 'Wednesday').boundingBox())!;
+      const grabEdge = async () => {
+        await page.mouse.move(box.x + box.width - 3, box.y + 100);
+        await page.mouse.down();
+        await page.mouse.move(target.x + 30, box.y + 100, { steps: 10 });
+        await expect(page.locator('[data-ghost]')).toHaveCount(3);
+      };
+      await grabEdge();
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      await expect(page.locator('[data-ghost]')).toHaveCount(0);
+      expect(await planned(api)).toEqual(before);
+
+      await grabEdge();
+      const saved = waitForApi(page, 'POST /time/blocks/:id/repeat');
+      await page.mouse.up();
+      await saved;
+      await expect(page.getByText('Repeated on 2 days', { exact: true })).toBeVisible();
+      await expect(page.locator('[data-ghost]')).toHaveCount(0);
+      expect(await planned(api)).toEqual(['12T09:00-17:00', '13T09:00-12:00', '13T12:00-13:00', '13T13:00-17:00', '14T09:00-17:00']);
+
+      const undone = waitForApi(page, 'POST /time/plan/copy/undo');
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await undone;
+      expect(await planned(api)).toEqual(before);
+    });
+
+    test('a block leaves no strip of its lane that looks free', async ({ page, api }) => {
+      await plan(api, '15T09:00', '15T10:00');
+      await page.goto('/time/week');
+      const lane = (await day(page, 'Thursday').boundingBox())!;
+      const block = (await day(page, 'Thursday').getByRole('button').first().boundingBox())!;
+      expect([block.x, block.width]).toEqual([lane.x, lane.width]);
+    });
+
     test("a night's sleep moves whole, by the part in the next morning", async ({ page, api }) => {
       await plan(api, '12T23:00', '13T07:00');
       await page.goto('/time/week');

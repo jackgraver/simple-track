@@ -11,7 +11,7 @@ import { useTimelineDrag } from "./useTimelineDrag";
 
 type TitledLane = Lane & { title: string };
 
-const props = defineProps<{ lanes: TitledLane[]; blocks: TimeBlock[]; now: WallTime; pxPerHour: number; categories: Map<number, TimeCategory> }>();
+const props = defineProps<{ lanes: TitledLane[]; blocks: TimeBlock[]; now: WallTime; pxPerHour: number; categories: Map<number, TimeCategory>; /** With it, planned blocks can be repeated on the other days. */ repeat?: (block: TimeBlock, byDays: number[]) => Promise<unknown> }>();
 const emit = defineEmits<{ edit: [block: TimeBlock, lane: Lane]; add: [lane: Lane, slot: Range]; change: [block: TimeBlock, lane: Lane, range: Range] }>();
 defineSlots<{ header: (props: { lane: TitledLane }) => unknown }>();
 
@@ -30,13 +30,14 @@ const hours = computed(() => {
     return out;
 });
 
-const { preview, draw, grab } = useTimelineDrag({
+const { preview, ghosts, draw, grab } = useTimelineDrag({
     lanes: () => props.lanes,
     blocks: () => props.blocks,
     visible: () => range.value,
     pxPerHour: () => props.pxPerHour,
     onDrawn: (lane, slot) => emit("add", lane, slot),
     onChanged: (block, lane, to) => emit("change", block, lane, to),
+    onRepeated: async (block, byDays) => props.repeat?.(block, byDays),
 });
 const isDragged = (s: Span) => preview.value?.block?.id === s.block.id;
 
@@ -47,7 +48,7 @@ const shownBlocks = computed(() => {
     const at = { starts_at: wallTimeOn(p.lane.day, p.from), ends_at: wallTimeOn(p.lane.day, p.to) };
     return props.blocks.map((b) => (b.id === p.block!.id ? { ...b, ...at } : b));
 });
-const columns = computed(() => props.lanes.map((lane) => ({ lane, now: nowIn(lane), spans: spansOf(shownBlocks.value, lane.kind, lane.day) })));
+const columns = computed(() => props.lanes.map((lane) => ({ lane, now: nowIn(lane), spans: spansOf(shownBlocks.value, lane.kind, lane.day), ghosts: spansOf(ghosts.value, lane.kind, lane.day) })));
 
 /** Not the copy that a drag shows, so edits start from what is saved. */
 const saved = (s: Span) => props.blocks.find((b) => b.id === s.block.id) ?? s.block;
@@ -76,7 +77,7 @@ function addAt(event: MouseEvent, lane: Lane, spans: Span[]) {
         </div>
         <!-- Dragging and clicking are shortcuts: the header's Add and a block's own form do the same from the keyboard. -->
         <div
-            v-for="{ lane, spans, now: nowAt } in columns"
+            v-for="{ lane, spans, ghosts: added, now: nowAt } in columns"
             :key="lane.key"
             :data-lane="lane.key"
             role="group"
@@ -100,7 +101,7 @@ function addAt(event: MouseEvent, lane: Lane, spans: Span[]) {
                 type="button"
                 :aria-label="describe(s)"
                 :title="describe(s)"
-                class="absolute inset-x-1 flex cursor-grab flex-col justify-start overflow-hidden rounded-control-inner border-0 border-l-4 bg-surface px-2 py-0 text-left text-xs text-fg transition-opacity duration-100 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent"
+                class="group absolute inset-x-0 flex cursor-grab flex-col justify-start overflow-hidden rounded-control-inner border-0 border-l-4 bg-surface px-2 py-0 text-left text-xs text-fg transition-opacity duration-100 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent"
                 :class="[toneOf(categoryOf(s)?.color).edge, isDragged(s) ? 'z-raised cursor-grabbing shadow-overlay' : '']"
                 :style="{ top: px(s.from - range.from), height: px(s.to - s.from) }"
                 @pointerdown="grab($event, lane, saved(s))"
@@ -112,6 +113,12 @@ function addAt(event: MouseEvent, lane: Lane, spans: Span[]) {
                     <span v-if="s.block.label" class="text-fg-muted"> {{ s.block.label }}</span>
                 </span>
                 <span v-if="heightOf(s.to - s.from) >= 40" class="relative truncate text-fg-muted tabular-nums">{{ formatRange(s.from, s.to) }}</span>
+                <template v-if="repeat && lane.kind === 'planned'">
+                    <span aria-hidden="true" data-edge="side" class="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize"></span>
+                    <span aria-hidden="true" data-edge="side" title="Drag across days to repeat" class="absolute inset-y-0 right-0 flex w-2.5 cursor-ew-resize items-center justify-center">
+                        <span class="h-1/2 max-h-6 w-1 rounded-full bg-fg-muted opacity-0 transition-opacity duration-100 group-hover:opacity-100"></span>
+                    </span>
+                </template>
                 <span
                     v-for="edge in draggableEdges(s, lane.day)"
                     :key="edge"
@@ -123,9 +130,20 @@ function addAt(event: MouseEvent, lane: Lane, spans: Span[]) {
             </button>
             <!-- eslint-enable vue/no-restricted-html-elements -->
             <div
+                v-for="g in added"
+                :key="g.from"
+                data-ghost
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-x-0 overflow-hidden rounded-control-inner border border-dashed border-accent px-2 text-xs text-fg"
+                :class="toneOf(categoryOf(g)?.color).tint"
+                :style="{ top: px(g.from - range.from), height: px(g.to - g.from) }"
+            >
+                {{ categoryOf(g)?.name }}
+            </div>
+            <div
                 v-if="preview && !preview.block && preview.lane.key === lane.key"
                 aria-hidden="true"
-                class="pointer-events-none absolute inset-x-1 overflow-hidden rounded-control-inner border border-accent bg-accent-soft px-2 text-xs text-accent tabular-nums"
+                class="pointer-events-none absolute inset-x-0 overflow-hidden rounded-control-inner border border-accent bg-accent-soft px-2 text-xs text-accent tabular-nums"
                 :style="{ top: px(preview.from - range.from), height: px(preview.to - preview.from) }"
             >
                 {{ formatRange(preview.from, preview.to) }}

@@ -516,6 +516,8 @@ planned or a logged (`actual`) block in one of the user's categories.
   the service checks first only for a better message.
 - Copying a day or week adds planned blocks around what's there and never replaces any. A block belongs to
   the day it starts in. The response lists what was made, which is what Undo deletes.
+- Repeating one block on other days (dragging its side edge) does split it to fill the free time around
+  what's there. The page previews the split (`pieces` in `domain/drag.ts`); the server decides it.
 - Times are wall-clock (`timestamp` without a zone, `"2026-12-28T09:00"` on the wire), so a plan for 9:00
   stays at 9:00 wherever it's read. A block may cross the 4 a.m. day start (sleep) and then shows in both
   days, cut at the edge.

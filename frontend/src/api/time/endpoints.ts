@@ -45,3 +45,9 @@ export async function copyTimePlan(pairs: CopyPair[]) {
 export async function undoCopyTimePlan(createdIds: number[]) {
     await api.post("/time/plan/copy/undo", { created_ids: createdIds });
 }
+
+/** Adds a planned block again on the days `byDays` away, around what is planned there. Returns the new blocks. */
+export async function repeatTimeBlock(id: number, byDays: number[]) {
+    const response = await api.post<{ blocks: TimeBlock[] }>(`/time/blocks/${id}/repeat`, { by_days: byDays });
+    return response.data.blocks;
+}

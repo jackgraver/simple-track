@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimeBlock } from "~/api/time/types";
-import { draggableEdges, drawn, freeGaps, moved, resized, type Range } from "./drag";
+import { draggableEdges, drawn, freeGaps, moved, pieces, resized, type Range } from "./drag";
 import { spansOf, wallTimeOn } from "./timeDay";
 
 const h = (hours: number) => hours * 60;
@@ -66,6 +66,12 @@ describe("moving", () => {
         expect(moved(sleep, taken, DAY, h(21))).toEqual(r(21, 29.5));
         expect(moved(sleep, taken, DAY, h(24))).toEqual(sleep);
     });
+});
+
+it("repeats a block around what the day has", () => {
+    expect(pieces(r(9, 17), [r(12, 13)])).toEqual([r(9, 12), r(13, 17)]);
+    expect(pieces(r(9, 10), [r(12, 13)])).toEqual([r(9, 10)]);
+    expect(pieces(r(9, 10), [r(8, 9.9)])).toEqual([]);
 });
 
 it("can't resize a block where the day cuts it", () => {

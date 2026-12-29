@@ -1,6 +1,7 @@
-import { onScopeDispose, ref, watch } from "vue";
+import { computed, onScopeDispose, shallowRef, watch } from "vue";
 import type { TimeBlock } from "~/api/time/types";
-import { drawn, fullRange, moved, resized, type Edge, type Range } from "./domain/drag";
+import { daysBetween } from "~/utils/day";
+import { drawn, fullRange, moved, pieces, resized, type Edge, type Range } from "./domain/drag";
 import { wallTimeOn, type Lane } from "./domain/timeDay";
 
 /** Movement before a press becomes a drag; less is a click. */
@@ -12,9 +13,13 @@ const SCROLL_PX_PER_FRAME = 10;
 /** `from` and `to` are on the lane's day. */
 export type DragPreview = Range & { lane: Lane; /** Null while drawing a new block. */ block: TimeBlock | null };
 
+/** A block being repeated on every day from its own (`source`) to `to`. */
+type Repeat = { block: TimeBlock; source: Lane; to: Lane };
+
 type Drag = {
     lane: Lane;
     block: TimeBlock | null;
+    repeats?: boolean;
     /** Follows the pointer into the other lanes of its kind. */
     changesLane: boolean;
     /** Where the block would be with the pointer at `at` minutes. Null where it doesn't fit. */
@@ -23,8 +28,10 @@ type Drag = {
 };
 
 /**
- * Mouse dragging on a vertical time scale: draw a new block, move one (between days too), or drag an
- * edge. Lanes are siblings marked `data-lane` with their key. Touch is left to scroll the page. `preview` is what to show in place of the dragged block.
+ * Mouse dragging on a vertical time scale: draw a new block, move one (between days too), drag its top
+ * or bottom edge to resize, or a side edge to repeat it on other days. Lanes are siblings marked
+ * `data-lane` with their key. Touch is left to scroll the page. `preview` is what to show in place of
+ * the dragged block, `ghosts` what repeating it would add.
  */
 export function useTimelineDrag(options: {
     lanes: () => Lane[];
@@ -34,8 +41,11 @@ export function useTimelineDrag(options: {
     pxPerHour: () => number;
     onDrawn: (lane: Lane, range: Range) => void;
     onChanged: (block: TimeBlock, lane: Lane, range: Range) => void;
+    /** Settles once the new blocks are in `blocks`, or it failed. */
+    onRepeated: (block: TimeBlock, byDays: number[]) => Promise<unknown>;
 }) {
-    const preview = ref<DragPreview | null>(null);
+    const preview = shallowRef<DragPreview | null>(null);
+    const repeat = shallowRef<Repeat | null>(null);
     let stop: (() => void) | undefined;
 
     const minutesAt = (y: number, lane: HTMLElement) =>
@@ -62,6 +72,10 @@ export function useTimelineDrag(options: {
         const update = () => {
             // Measured each time, since the page scrolls under the pointer.
             const lane = (drag.changesLane && nearestLane(x, el, drag.lane.kind)) || drag.lane;
+            if (drag.repeats && drag.block) {
+                if (repeat.value?.to.key !== lane.key) repeat.value = { block: drag.block, source: drag.lane, to: lane };
+                return;
+            }
             const range = drag.rangeAt(minutesAt(y, el), lane);
             const shown = preview.value;
             if (!range || (shown && shown.lane.key === lane.key && shown.from === range.from && shown.to === range.to)) return;
@@ -91,6 +105,10 @@ export function useTimelineDrag(options: {
             const dragged = active;
             stop?.();
             if (!dragged) return;
+            if (drag.repeats) {
+                void finishRepeat(commit);
+                return;
+            }
             if (!commit || !shown) {
                 preview.value = null;
                 return;
@@ -137,6 +155,32 @@ export function useTimelineDrag(options: {
         };
     }
 
+    const repeatLanes = computed(() => {
+        const r = repeat.value;
+        if (!r) return [];
+        const lanes = options.lanes().filter((l) => l.kind === r.source.kind);
+        const [a, b] = [r.source, r.to].map((lane) => lanes.findIndex((l) => l.key === lane.key)).sort((x, y) => x - y);
+        return lanes.slice(a, b! + 1).filter((l) => l.key !== r.source.key);
+    });
+    const ghosts = computed(() =>
+        repeatLanes.value.flatMap((lane) => {
+            const { block, source } = repeat.value!;
+            return pieces(fullRange(block, source.day), taken(lane)).map((p) => ({
+                ...block,
+                starts_at: wallTimeOn(lane.day, p.from),
+                ends_at: wallTimeOn(lane.day, p.to),
+            }));
+        }),
+    );
+
+    async function finishRepeat(commit: boolean) {
+        const done = repeat.value;
+        const byDays = done ? repeatLanes.value.map((l) => daysBetween(done.source.day, l.day)) : [];
+        // The ghosts stay until the new blocks replace them.
+        if (commit && done && byDays.length) await options.onRepeated(done.block, byDays);
+        if (repeat.value === done) repeat.value = null;
+    }
+
     const taken = (lane: Lane, except?: TimeBlock) =>
         options.blocks().filter((b) => b.kind === lane.kind && b.id !== except?.id).map((b) => fullRange(b, lane.day));
 
@@ -151,7 +195,11 @@ export function useTimelineDrag(options: {
     function grab(event: PointerEvent, lane: Lane, block: TimeBlock) {
         const el = (event.currentTarget as HTMLElement).parentElement!;
         const full = fullRange(block, lane.day);
-        const edge = (event.target as HTMLElement).closest<HTMLElement>("[data-edge]")?.dataset.edge as Edge | undefined;
+        const edge = (event.target as HTMLElement).closest<HTMLElement>("[data-edge]")?.dataset.edge as Edge | "side" | undefined;
+        if (edge === "side") {
+            begin(event, { lane, block, repeats: true, changesLane: true, rangeAt: () => full, cursor: "ew-resize" }, el);
+            return;
+        }
         if (edge) {
             const rangeAt = (at: number) => resized(full, taken(lane, block), options.visible(), edge, at);
             begin(event, { lane, block, changesLane: false, rangeAt, cursor: "ns-resize" }, el);
@@ -163,11 +211,13 @@ export function useTimelineDrag(options: {
     }
 
     watch(options.blocks, () => {
-        if (!stop) preview.value = null;
+        if (stop) return;
+        preview.value = null;
+        repeat.value = null;
     });
     onScopeDispose(() => stop?.());
 
-    return { preview, draw, grab };
+    return { preview, ghosts, draw, grab };
 }
 
 /** The browser sends a click after a drag that ends on the element it began on. */

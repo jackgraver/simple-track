@@ -2,6 +2,7 @@ package timetrack
 
 import (
 	"context"
+	"time"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
@@ -14,6 +15,9 @@ import (
 const (
 	maxCopyPairs = 62
 	maxDeleteIDs = 2000
+	maxRepeats   = 31
+	// minPiece is the shortest free time a repeated block is squeezed into.
+	minPiece = 15 * time.Minute
 )
 
 // CopyPair copies the plan of day From onto day To.
@@ -85,7 +89,59 @@ func CopyPlan(ctx context.Context, pairs []CopyPair) (CopyResult, error) {
 	return res, err
 }
 
-// UndoCopy deletes the planned blocks a copy made. Ones deleted since, or not the caller's, are ignored.
+// RepeatBlock adds a planned block again at the same time on other days, `byDays` away from its own.
+// Where something is already planned it fills the free time around it, so one block can become several.
+func RepeatBlock(ctx context.Context, id uint, byDays []int) ([]Block, error) {
+	if len(byDays) == 0 || len(byDays) > maxRepeats {
+		return nil, apierr.Invalidf("between 1 and %d days to repeat on", maxRepeats)
+	}
+	seen := map[int]bool{}
+	for _, n := range byDays {
+		if n == 0 || n < -maxRepeats || n > maxRepeats || seen[n] {
+			return nil, apierr.Invalidf("by_days must be different days, at most %d away", maxRepeats)
+		}
+		seen[n] = true
+	}
+	created := []Block{}
+	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		planned := func() *gorm.DB { return tx.Scopes(database.Owned(ctx)).Where("kind = ?", Planned) }
+		var source Block
+		if err := planned().First(&source, id).Error; err != nil {
+			return err
+		}
+		for _, n := range byDays {
+			at, end := source.StartsAt.AddDays(n), source.EndsAt.AddDays(n)
+			var taken []Block
+			if err := planned().Where("starts_at < ? AND ends_at > ?", end, at).Order("starts_at").Find(&taken).Error; err != nil {
+				return err
+			}
+			fill := func(until WallTime) error {
+				if until.Sub(at) < minPiece {
+					return nil
+				}
+				b := Block{Kind: Planned, CategoryID: source.CategoryID, Label: source.Label, StartsAt: at, EndsAt: until}
+				if err := tx.Omit(clause.Associations).Create(&b).Error; err != nil {
+					return blockError(err)
+				}
+				created = append(created, b)
+				return nil
+			}
+			for _, t := range taken {
+				if err := fill(t.StartsAt); err != nil {
+					return err
+				}
+				at = t.EndsAt
+			}
+			if err := fill(end); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return created, err
+}
+
+// UndoCopy deletes the planned blocks a copy or a repeat made. Ones deleted since, or not the caller's, are ignored.
 func UndoCopy(ctx context.Context, ids []uint) error {
 	if len(ids) == 0 || len(ids) > maxDeleteIDs {
 		return apierr.Invalidf("between 1 and %d ids", maxDeleteIDs)

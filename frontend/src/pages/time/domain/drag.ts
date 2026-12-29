@@ -63,6 +63,11 @@ export function moved(block: Range, taken: Range[], within: Range, start: number
     return { from, to: from + length };
 }
 
+/** The free pieces of `block`'s time on a day, for repeating it there. The server splits it the same way. */
+export function pieces(block: Range, taken: Range[]): Range[] {
+    return freeGaps(taken, block).filter((g) => g.to - g.from >= STEP);
+}
+
 /** The edges that can be dragged: not one that is only where the day cuts the block. */
 export function draggableEdges(span: Span, day: Ymd): Edge[] {
     const full = fullRange(span.block, day);

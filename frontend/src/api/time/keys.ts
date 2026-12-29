@@ -11,6 +11,7 @@ export const timeMutationKeys = {
     saveBlock: ["time", "mutation", "save-block"] as const,
     moveBlock: ["time", "mutation", "move-block"] as const,
     copyPlan: ["time", "mutation", "copy-plan"] as const,
+    repeatBlock: ["time", "mutation", "repeat-block"] as const,
     undoCopy: ["time", "mutation", "undo-copy"] as const,
     removeBlock: ["time", "mutation", "remove-block"] as const,
 };
