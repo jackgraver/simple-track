@@ -46,7 +46,7 @@ type SavedMeal struct {
 	Items []SavedMealItem `json:"items" gorm:"constraint:OnDelete:CASCADE;"`
 	// Score is the search rank (internal/search) when the list answers a text query.
 	Score float64 `json:"score,omitempty" gorm:"-"`
-	// PlannedCount is how often it was planned on a day in the last SavedMealUsageWindow (logged or not).
+	// PlannedCount is how often it was planned on a day in the last SavedMealUsageDays (logged or not).
 	PlannedCount int `json:"planned_count" gorm:"-"`
 	// LastPlannedAt is when it was last added to a plan.
 	LastPlannedAt *time.Time `json:"last_planned_at,omitempty" gorm:"-"`

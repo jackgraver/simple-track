@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useShareAccess } from "~/composables/sharing/owners";
 import { computed } from "vue";
 import { ChevronDown, TriangleAlert } from "lucide-vue-next";
 import { useWaterLogs } from "~/api/tracking/queries";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
-import { formatDateLong, ymdForDayOffset } from "~/utils/dateUtil";
+import { formatDateLong } from "~/utils/dateUtil";
+import { formatYmd } from "~/utils/day";
+import { offsetToDate } from "~/utils/today";
 import { Button, Card, ErrorState, Skeleton, useDelayedFlag, useIsDesktop } from "~/shared/ui";
 import CountUp from "../../components/macrobar/CountUp.vue";
 import type { MacroKey } from "../domain/dietDay";
@@ -24,10 +27,10 @@ const props = defineProps<{
 const showSkeleton = useDelayedFlag(() => props.isPending);
 const isDesktop = useIsDesktop();
 
-const dateStr = computed(() => ymdForDayOffset(props.dateOffset));
-const dayLabelLong = computed(() => formatDateLong(`${dateStr.value}T12:00:00`));
+const date = computed(() => offsetToDate(props.dateOffset));
+const dayLabelLong = computed(() => formatDateLong(date.value));
 const dayShort = computed(() =>
-    new Date(`${dateStr.value}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }),
+    formatYmd(date.value, { weekday: "short", month: "short", day: "numeric" }),
 );
 
 const kcal = computed(() => props.projections.calories);
@@ -60,19 +63,27 @@ const macroBars = computed<Bar[]>(() =>
     ).map(([k, label]) => bar(k, label, k, props.projections[k], "g")),
 );
 
-// Water lives in tracking, with its own goal in local prefs. It can't be planned yet, so its
-// planned segment stays empty.
-const { goalOz, formatVolumeFromOz } = useWaterPrefs();
-const water = useWaterLogs(dateStr);
+// Water lives in tracking, with its own goal. It can't be planned yet, so its planned segment stays empty.
+const waterPrefs = useWaterPrefs();
+const { displayUnit, formatVolumeFromOz } = waterPrefs;
+const water = useWaterLogs(date);
 const waterOz = computed(() => (water.data.value ?? []).reduce((s, row) => s + row.amount_oz, 0));
-const waterUnit = computed(() => formatVolumeFromOz(goalOz.value).unit);
+const waterFailed = computed(() => water.isError.value || waterPrefs.isError.value);
+const waterError = computed(() => water.error.value ?? waterPrefs.error.value);
+const goalPending = waterPrefs.isPending;
+const showGoalSkeleton = useDelayedFlag(goalPending);
+function refetchWater() {
+    if (water.isError.value) void water.refetch();
+    if (waterPrefs.isError.value) waterPrefs.refetch();
+}
 const waterBar = computed<Bar>(() => {
     const drunk = formatVolumeFromOz(waterOz.value).value;
-    const goal = formatVolumeFromOz(goalOz.value).value;
+    const goal = formatVolumeFromOz(waterPrefs.goalOz.value ?? 0).value;
     const p = projection(drunk, 0, goal);
-    return { ...bar("water", "Water", "water", p, waterUnit.value), value: `${drunk} / ${goal} ${waterUnit.value}`, warn: false };
+    return { ...bar("water", "Water", "water", p, displayUnit.value), value: `${drunk} / ${goal} ${displayUnit.value}`, warn: false };
 });
 const tiles = computed(() => [...macroBars.value, waterBar.value]);
+const { isOwn } = useShareAccess();
 </script>
 
 <template>
@@ -100,21 +111,34 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                 <span class="truncate text-xs tabular-nums" :class="kcal.projectedOver ? 'text-warn' : 'text-fg-muted'">{{ projectionValue(kcal) }}</span>
                 <p v-if="kcal.noTarget" class="m-0 text-sm text-fg-muted">
                     No targets for this day.
-                    <Button variant="ghost" size="sm" :to="{ name: 'diet-targets' }">Set targets</Button>
+                    <Button v-if="isOwn" variant="ghost" size="sm" :to="{ name: 'diet-targets' }">Set targets</Button>
                 </p>
             </div>
             <div v-for="b in tiles" :key="b.key" class="flex min-w-0 flex-col gap-1.5 p-4">
                 <span class="text-xs text-fg-muted">{{ b.label }}</span>
-                <span v-if="b.key === 'water' && water.isError.value" class="text-sm text-danger">Couldn't load</span>
+                <span v-if="b.key === 'water' && waterFailed" class="flex items-center gap-2 text-sm text-danger">
+                    Couldn't load
+                    <Button variant="ghost" size="sm" aria-label="Retry loading water" @click="refetchWater">Retry</Button>
+                </span>
+                <div v-else-if="b.key === 'water' && goalPending" class="flex h-7 items-center" aria-busy="true">
+                    <Skeleton v-if="showGoalSkeleton" width="5rem" />
+                </div>
                 <span v-else class="truncate text-lg font-semibold text-fg tabular-nums">
                     <CountUp :value="leftOf(b.p).value" /> {{ b.unit }}
                     <span class="text-xs font-medium text-fg-muted">{{ leftOf(b.p).word }}</span>
                 </span>
-                <FatPeek v-slot="{ open }" :split="b.key === 'fat' ? fats : null">
-                    <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" :split="b.key === 'fat' ? fats : null" :show-split="open" />
+                <FatPeek v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null" v-slot="{ open }" :split="b.key === 'fat' ? fats : null">
+                    <ProjectionBar
+                        :projection="b.p"
+                        :colour="b.colour"
+                        :label="b.label"
+                        :value-text="b.value"
+                        :split="b.key === 'fat' ? fats : null"
+                        :show-split="open"
+                    />
                 </FatPeek>
-                <span class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">{{ b.value }}</span>
-                <WaterQuickLog v-if="b.key === 'water'" compact :date-str="dateStr" :day-label="dayLabelLong" />
+                <span v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null" class="truncate text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">{{ b.value }}</span>
+                <WaterQuickLog v-if="b.key === 'water'" compact :date="date" :day-label="dayLabelLong" />
             </div>
         </div>
 
@@ -135,7 +159,7 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                 <ProjectionBar :projection="kcal" colour="calories" size="md" label="Calories" :value-text="projectionValue(kcal, 'kcal')" />
                 <p v-if="kcal.noTarget" class="m-0 text-sm text-fg-muted">
                     No targets for this day.
-                    <Button variant="ghost" size="sm" :to="{ name: 'diet-targets' }">Set targets</Button>
+                    <Button v-if="isOwn" variant="ghost" size="sm" :to="{ name: 'diet-targets' }">Set targets</Button>
                 </p>
             </div>
 
@@ -143,26 +167,34 @@ const tiles = computed(() => [...macroBars.value, waterBar.value]);
                 <li v-for="b in tiles" :key="b.key" class="flex min-w-0 flex-col gap-1" :class="b.key === 'water' ? 'col-span-2' : ''">
                     <div class="flex items-baseline justify-between gap-2 text-sm">
                         <span class="text-fg">{{ b.label }}</span>
-                        <span v-if="b.key === 'water' && water.isError.value" class="text-xs text-danger">Couldn't load</span>
+                        <span v-if="b.key === 'water' && waterFailed" class="text-xs text-danger">Couldn't load</span>
+                        <Skeleton v-else-if="b.key === 'water' && goalPending" :class="{ invisible: !showGoalSkeleton }" width="5rem" />
                         <span v-else class="flex min-w-0 items-center gap-0.5 text-xs tabular-nums" :class="b.warn ? 'text-warn' : 'text-fg-muted'">
                             <span class="truncate">{{ b.value }}</span>
                             <ChevronDown v-if="b.key === 'fat' && fats" aria-hidden="true" class="size-3.5 shrink-0" />
                         </span>
                     </div>
-                    <FatPeek v-slot="{ open }" :split="b.key === 'fat' ? fats : null">
-                    <ProjectionBar :projection="b.p" :colour="b.colour" :label="b.label" :value-text="b.value" :split="b.key === 'fat' ? fats : null" :show-split="open" />
-                </FatPeek>
+                    <FatPeek v-if="b.key !== 'water' || waterPrefs.goalOz.value !== null" v-slot="{ open }" :split="b.key === 'fat' ? fats : null">
+                        <ProjectionBar
+                            :projection="b.p"
+                            :colour="b.colour"
+                            :label="b.label"
+                            :value-text="b.value"
+                            :split="b.key === 'fat' ? fats : null"
+                            :show-split="open"
+                        />
+                    </FatPeek>
                 </li>
             </ul>
 
             <ErrorState
-                v-if="water.isError.value"
+                v-if="waterFailed"
                 compact
                 title="Couldn't load water"
-                :error="water.error.value"
-                @retry="water.refetch()"
+                :error="waterError"
+                @retry="refetchWater"
             />
-            <WaterQuickLog v-else :date-str="dateStr" :day-label="dayLabelLong" />
+            <WaterQuickLog v-else :date="date" :day-label="dayLabelLong" />
         </div>
     </Card>
 </template>

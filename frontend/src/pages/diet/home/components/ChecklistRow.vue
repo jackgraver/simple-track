@@ -3,16 +3,22 @@ import { computed, nextTick, useId, useTemplateRef, watch } from "vue";
 import { ChevronDown, ChevronRight, Circle, CircleCheck, Dot } from "lucide-vue-next";
 import { isTempId } from "~/api/diet/cache";
 import { Badge, IconButton, ListRow } from "~/shared/ui";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { formatInt, macroLine, mealMacros } from "../domain/dietDay";
 import type { ChecklistRow } from "../domain/dietToday";
 import MealDayEditor from "./MealDayEditor.vue";
+import type { Ymd } from "~/utils/day";
+
+const access = useShareAccess();
+const canLog = computed(() => access.can("diet"));
 
 const props = defineProps<{
     row: ChecklistRow;
     isNext: boolean;
     /** What logging it would leave of the kcal target (planned, not logged). */
     after: string | null;
-    dateOffset: number;
+    /** The day shown, `YYYY-MM-DD`. */
+    date: Ymd;
     dayId: number;
     eatenKcal: number;
     targetKcal: number;
@@ -56,6 +62,7 @@ const nameClass = computed(() =>
 const rowLabel = computed(() =>
     [`${props.row.meal.name} ${subtitle.value}`, tag.value, props.row.logged ? null : props.after].filter(Boolean).join(", "),
 );
+const eatenLabel = computed(() => (props.row.logged ? "Eaten" : "Not eaten"));
 </script>
 
 <template>
@@ -71,7 +78,7 @@ const rowLabel = computed(() =>
     >
         <template #start>
             <IconButton
-                v-if="row.kind === 'planned'"
+                v-if="row.kind === 'planned' && canLog"
                 :label="`${row.meal.name} eaten`"
                 :aria-pressed="row.logged"
                 @click="emit('toggle')"
@@ -79,6 +86,11 @@ const rowLabel = computed(() =>
                 <CircleCheck v-if="row.logged" class="text-success" />
                 <Circle v-else class="text-fg-subtle" />
             </IconButton>
+            <span v-else-if="row.kind === 'planned'" class="flex size-touch items-center justify-center lg:size-row">
+                <CircleCheck v-if="row.logged" class="size-5 text-success" aria-hidden="true" />
+                <Circle v-else class="size-5 text-fg-subtle" aria-hidden="true" />
+                <span class="sr-only">{{ eatenLabel }}</span>
+            </span>
             <span v-else class="flex size-touch items-center justify-center text-fg-subtle lg:size-row" aria-hidden="true">
                 <Dot class="size-6" />
             </span>
@@ -104,7 +116,7 @@ const rowLabel = computed(() =>
                 <MealDayEditor
                     :key="editorKey"
                     :row="row"
-                    :date-offset="dateOffset"
+                    :date="date"
                     :day-id="dayId"
                     :eaten-kcal="eatenKcal"
                     :target-kcal="targetKcal"

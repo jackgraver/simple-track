@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/search"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -129,33 +132,17 @@ type compositeFoodBody struct {
 	} `json:"items"`
 }
 
-// respondErr answers an error from the diet services: our own sentinels with their messages, a
-// missing or someone else's row as the shared 404, anything else as a logged 500.
-func respondErr(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, ErrUnknownFood):
-		apierr.BadRequest(c, "unknown food or recipe in the request")
-	case errors.Is(err, ErrForbidden):
-		apierr.Forbidden(c, "only the person who added this, or an admin, can do that")
-	case errors.Is(err, ErrFoodNameTaken), errors.Is(err, ErrFoodInUse), errors.Is(err, ErrCompositeNameTaken), errors.Is(err, ErrPlannedMealLogged):
-		apierr.Conflict(c, err.Error())
-	case errors.Is(err, ErrInvalidRequest):
-		apierr.BadRequest(c, err.Error())
-	default:
-		apierr.NotFoundOrInternal(c, err)
-	}
-}
-
 type QuickLogRequest struct {
-	Name          string  `json:"name" binding:"required"`
-	Calories      float32 `json:"calories"`
-	Protein       float32 `json:"protein"`
-	Carbs         float32 `json:"carbs"`
-	Fat           float32 `json:"fat"`
-	Fiber         float32 `json:"fiber"`
-	Offset        int     `json:"offset"`
-	ReplaceMealID uint    `json:"replace_meal_id"`
-	ClientID      string  `json:"client_id"`
+	Name     string  `json:"name" binding:"required"`
+	Calories float32 `json:"calories"`
+	Protein  float32 `json:"protein"`
+	Carbs    float32 `json:"carbs"`
+	Fat      float32 `json:"fat"`
+	Fiber    float32 `json:"fiber"`
+	dayField
+	ReplaceMealID    uint     `json:"replace_meal_id"`
+	ReplaceClientIDs []string `json:"replace_client_ids"`
+	ClientID         string   `json:"client_id"`
 }
 
 func dayWithTotalsResponse(result DayWithTotals) gin.H {
@@ -171,8 +158,7 @@ func dayWithTotalsResponse(result DayWithTotals) gin.H {
 
 func postQuickLog(c *gin.Context) {
 	var req QuickLogRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	displayName := strings.TrimSpace(req.Name)
@@ -184,20 +170,35 @@ func postQuickLog(c *gin.Context) {
 	if !ok {
 		return
 	}
+	date, err := req.day()
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	for i, id := range req.ReplaceClientIDs {
+		if req.ReplaceClientIDs[i], ok = normalizeClientID(c, id); !ok {
+			return
+		}
+		if replaced := req.ReplaceClientIDs[i]; replaced == "" || replaced == clientID {
+			apierr.BadRequest(c, "replace_client_ids must name other quick logs")
+			return
+		}
+	}
 	result, err := QuickLogDay(c.Request.Context(), QuickLogParams{
-		DisplayName:   displayName,
-		FoodRowName:   fmt.Sprintf("%s [ql-%d]", displayName, time.Now().UnixNano()),
-		Calories:      req.Calories,
-		Protein:       req.Protein,
-		Carbs:         req.Carbs,
-		Fat:           req.Fat,
-		Fiber:         req.Fiber,
-		Offset:        req.Offset,
-		ReplaceMealID: req.ReplaceMealID,
-		ClientID:      clientID,
+		DisplayName:      displayName,
+		FoodRowName:      fmt.Sprintf("%s [ql-%d]", displayName, time.Now().UnixNano()),
+		Calories:         req.Calories,
+		Protein:          req.Protein,
+		Carbs:            req.Carbs,
+		Fat:              req.Fat,
+		Fiber:            req.Fiber,
+		Date:             date,
+		ReplaceMealID:    req.ReplaceMealID,
+		ReplaceClientIDs: req.ReplaceClientIDs,
+		ClientID:         clientID,
 	})
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
@@ -205,8 +206,7 @@ func postQuickLog(c *gin.Context) {
 
 func postFood(c *gin.Context) {
 	var req CreateFoodRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	if msg := req.validate(); msg != "" {
@@ -220,19 +220,10 @@ func postFood(c *gin.Context) {
 	}
 	createdFood, err := CreateFood(c.Request.Context(), &food, req.RelatedFoodID, req.IsGlobal)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"food": createdFood})
-}
-
-func parseFoodID(c *gin.Context) (uint, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil || id == 0 {
-		apierr.BadRequest(c, "invalid food id")
-		return 0, false
-	}
-	return uint(id), true
 }
 
 // listMyFoods is the "My foods" page: the foods the caller may edit, searchable and paged.
@@ -244,22 +235,21 @@ func listMyFoods(c *gin.Context) {
 	}
 	foods, total, err := FoodsEditable(c.Request.Context(), q)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"foods": foods, "total": total})
 }
 
-// PutFood edits a food: the admin a global one, a creator their own private one (403 for anyone
-// else). is_global is admin-only, and a global food someone else has used can't go private (409).
+// putFood edits a food: the admin a global one, a creator their own private one (403 for anyone
+// else). is_global is admin-only, and a global food someone else uses can't go private (409).
 func putFood(c *gin.Context) {
-	id, ok := parseFoodID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var req updateFoodRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	if msg := req.validate(); msg != "" {
@@ -273,21 +263,21 @@ func putFood(c *gin.Context) {
 		IsGlobal:     req.IsGlobal,
 	})
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"food": food})
 }
 
-// DeleteFood removes a food: the admin a global one, a creator their own private one (403 for
+// deleteFood removes a food: the admin a global one, a creator their own private one (403 for
 // anyone else). Meals that used it keep showing it.
 func deleteFood(c *gin.Context) {
-	id, ok := parseFoodID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
-	if err := DeleteFood(c.Request.Context(), id); err != nil {
-		respondErr(c, err)
+	if err := FoodDelete(c.Request.Context(), id); err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -362,14 +352,14 @@ func getAllFoods(c *gin.Context) {
 		foodQ.Limit, foodQ.Offset = limit+offset, 0
 		compositeQ.Limit, compositeQ.Offset = limit+offset, 0
 	}
-	foods, err := AllFoodsForPicker(ctx, foodQ)
+	foods, err := FoodsSearch(ctx, foodQ)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
-	composites, err := AllCompositeFoods(ctx, compositeQ)
+	composites, err := CompositeFoodsSearch(ctx, compositeQ)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	if q.HasText() {
@@ -425,8 +415,7 @@ func mergeRanked(foods []FoodWithVariants, composites []CompositeFood, limit, of
 
 func postNewCompositeFood(c *gin.Context) {
 	var body compositeFoodBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if strings.TrimSpace(body.Name) == "" || len(body.Items) == 0 {
@@ -437,23 +426,23 @@ func postNewCompositeFood(c *gin.Context) {
 	for _, it := range body.Items {
 		cf.Items = append(cf.Items, CompositeFoodItem{FoodID: it.FoodID, Amount: it.Amount})
 	}
-	id, err := CreateCompositeFood(c.Request.Context(), &cf)
+	id, err := CompositeFoodCreate(c.Request.Context(), &cf)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	loaded, err := CompositeFoodByID(c.Request.Context(), id)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"composite_food": compositeToResponse(*loaded)})
 }
 
 func getAllMeals(c *gin.Context) {
-	meals, err := AllMeals(c.Request.Context(), parseExcludeIDs(c))
+	meals, err := MealsAll(c.Request.Context(), parseExcludeIDs(c))
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"meals": meals})
@@ -465,9 +454,9 @@ func getAllSavedMeals(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	saved, err := AllSavedMeals(c.Request.Context(), q)
+	saved, err := SavedMealsSearch(c.Request.Context(), q)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"saved_meals": saved})
@@ -475,40 +464,37 @@ func getAllSavedMeals(c *gin.Context) {
 
 func postNewSavedMeal(c *gin.Context) {
 	var body savedMealBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	sm := body.toModel()
-	id, err := CreateSavedMeal(c.Request.Context(), &sm)
+	id, err := SavedMealCreate(c.Request.Context(), &sm)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"saved_meal_id": id})
 }
 
 func deleteSavedMeal(c *gin.Context) {
-	idStr := c.Param("id")
-	id64, err := strconv.ParseUint(idStr, 10, 64)
-	if err != nil || id64 == 0 {
-		apierr.BadRequest(c, "invalid saved meal id")
+	id64, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
-	id := uint(id64)
+	id := id64
 	force := strings.ToLower(strings.TrimSpace(c.Query("force"))) == "true"
 	if _, err := SavedMealByID(c.Request.Context(), id); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "saved meal not found")
 			return
 		}
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	if !force {
 		info, err := SavedMealPlannedUsageInfo(c.Request.Context(), id)
 		if err != nil {
-			respondErr(c, err)
+			apierr.Respond(c, err)
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
@@ -521,26 +507,24 @@ func deleteSavedMeal(c *gin.Context) {
 			apierr.NotFound(c, "saved meal not found")
 			return
 		}
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
 func getSavedMeal(c *gin.Context) {
-	idStr := c.Param("id")
-	id64, err := strconv.ParseUint(idStr, 10, 64)
-	if err != nil || id64 == 0 {
-		apierr.BadRequest(c, "invalid saved meal id")
+	id64, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
-	sm, err := SavedMealByID(c.Request.Context(), uint(id64))
+	sm, err := SavedMealByID(c.Request.Context(), id64)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "saved meal not found")
 			return
 		}
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	for i := range sm.Items {
@@ -550,15 +534,12 @@ func getSavedMeal(c *gin.Context) {
 }
 
 func putSavedMeal(c *gin.Context) {
-	idStr := c.Param("id")
-	id64, err := strconv.ParseUint(idStr, 10, 64)
-	if err != nil || id64 == 0 {
-		apierr.BadRequest(c, "invalid saved meal id")
+	id64, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 	var req savedMealBody
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "invalid body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	if req.Name == "" || len(req.Items) == 0 {
@@ -566,17 +547,17 @@ func putSavedMeal(c *gin.Context) {
 		return
 	}
 	body := req.toModel()
-	if err := ReplaceSavedMeal(c.Request.Context(), uint(id64), &body); err != nil {
+	if err := SavedMealReplace(c.Request.Context(), id64, &body); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "saved meal not found")
 			return
 		}
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
-	updated, err := SavedMealByID(c.Request.Context(), uint(id64))
+	updated, err := SavedMealByID(c.Request.Context(), id64)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	for i := range updated.Items {
@@ -600,15 +581,13 @@ func savedMealFromMealTemplate(m *Meal) *SavedMeal {
 }
 
 func getMeal(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid ID")
+	id, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
-	meal, err := MealByID(c.Request.Context(), uint(id))
+	meal, err := MealByID(c.Request.Context(), id)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, meal)
@@ -618,29 +597,39 @@ type CreateMealRequest struct {
 	Meal          mealBody `json:"meal"`
 	Log           bool     `json:"log"`
 	SaveToLibrary bool     `json:"save_to_library"`
-	Offset        int      `json:"offset"`
+	dayField
 }
 
 func postNewMeal(c *gin.Context) {
 	var req CreateMealRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	clientID, ok := normalizeClientID(c, req.Meal.ClientID)
 	if !ok {
 		return
 	}
+	if req.Log && req.SaveToLibrary && !auth.NeedMore(c, sharing.DietPlans, sharing.Write) {
+		return
+	}
+	var date clock.Day
+	if req.Log {
+		var err error
+		if date, err = req.day(); err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+	}
 	meal := req.Meal.toModel(clientID)
-	mealID, err := CreateMeal(c.Request.Context(), &meal)
+	mealID, err := MealCreate(c.Request.Context(), &meal)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	if req.Log {
-		day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+		day, err := FindDayByDate(c.Request.Context(), date)
 		if err != nil {
-			respondErr(c, err)
+			apierr.Respond(c, err)
 			return
 		}
 		if day == nil {
@@ -651,14 +640,14 @@ func postNewMeal(c *gin.Context) {
 			DayID:  day.ID,
 			MealID: mealID,
 		}); err != nil {
-			respondErr(c, err)
+			apierr.Respond(c, err)
 			return
 		}
 	}
 	if req.Log && req.SaveToLibrary {
 		sm := savedMealFromMealTemplate(&meal)
-		if _, err := CreateSavedMeal(c.Request.Context(), sm); err != nil {
-			respondErr(c, err)
+		if _, err := SavedMealCreate(c.Request.Context(), sm); err != nil {
+			apierr.Respond(c, err)
 			return
 		}
 	}
@@ -667,27 +656,35 @@ func postNewMeal(c *gin.Context) {
 
 type LogPlannedMealRequest struct {
 	MealID uint `json:"meal_id"`
-	// DayID is the diet day row id to log on. 0 (legacy clients) means today.
+	// DayID is the diet day row id to log on.
 	DayID uint `json:"day_id"`
+}
+
+// dayByRowID loads the day a body names by its row id, and answers the request itself when it can't.
+func dayByRowID(c *gin.Context, id uint) (*DietDay, bool) {
+	if id == 0 {
+		apierr.BadRequest(c, "day_id is required")
+		return nil, false
+	}
+	day, err := DayByID(c.Request.Context(), int(id))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		apierr.NotFound(c, "Day not found")
+		return nil, false
+	}
+	if err != nil {
+		apierr.Respond(c, err)
+		return nil, false
+	}
+	return day, true
 }
 
 func postLogPlanned(c *gin.Context) {
 	var req LogPlannedMealRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
-	day, err := FindMealPlanDayByRowIDOrToday(c.Request.Context(), req.DayID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			apierr.NotFound(c, "Day not found")
-			return
-		}
-		respondErr(c, err)
-		return
-	}
-	if day == nil {
-		apierr.NotFound(c, "Day not found")
+	day, ok := dayByRowID(c, req.DayID)
+	if !ok {
 		return
 	}
 	if err := LogPlannedMeal(c.Request.Context(), day.ID, req.MealID); err != nil {
@@ -695,12 +692,12 @@ func postLogPlanned(c *gin.Context) {
 			apierr.NotFound(c, "Planned meal not found on this day")
 			return
 		}
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
@@ -715,27 +712,21 @@ type EditLoggedMealRequest struct {
 
 func postLogEdited(c *gin.Context) {
 	var req EditLoggedMealRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	clientID, ok := normalizeClientID(c, req.Meal.ClientID)
 	if !ok {
 		return
 	}
+	day, ok := dayByRowID(c, req.DayID)
+	if !ok {
+		return
+	}
 	meal := req.Meal.toModel(clientID)
-	newMealID, err := CreateMeal(c.Request.Context(), &meal)
+	newMealID, err := MealCreate(c.Request.Context(), &meal)
 	if err != nil {
-		respondErr(c, err)
-		return
-	}
-	day, err := FindMealPlanDayByRowIDOrToday(c.Request.Context(), req.DayID)
-	if err != nil {
-		respondErr(c, err)
-		return
-	}
-	if day == nil {
-		apierr.NotFound(c, "Day not found")
+		apierr.Respond(c, err)
 		return
 	}
 	if req.PlannedSourceMealID != 0 {
@@ -744,12 +735,12 @@ func postLogEdited(c *gin.Context) {
 		err = CreateDayMeal(c.Request.Context(), &DayLog{DayID: day.ID, MealID: newMealID})
 	}
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
@@ -757,17 +748,11 @@ func postLogEdited(c *gin.Context) {
 
 func postEditLogged(c *gin.Context) {
 	var req EditLoggedMealRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
-	day, err := FindMealPlanDayByRowIDOrToday(c.Request.Context(), req.DayID)
-	if err != nil {
-		respondErr(c, err)
-		return
-	}
-	if day == nil {
-		apierr.NotFound(c, "Day not found")
+	day, ok := dayByRowID(c, req.DayID)
+	if !ok {
 		return
 	}
 	clientID, ok := normalizeClientID(c, req.Meal.ClientID)
@@ -776,12 +761,12 @@ func postEditLogged(c *gin.Context) {
 	}
 	meal := req.Meal.toModel(clientID)
 	if err := EditLoggedMeal(c.Request.Context(), day.ID, req.OldMealID, &meal); err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
@@ -794,45 +779,34 @@ type DeleteLoggedMealRequest struct {
 
 func deleteLoggedMeal(c *gin.Context) {
 	var req DeleteLoggedMealRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
-	day, err := FindMealPlanDayByRowIDOrToday(c.Request.Context(), req.DayID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			apierr.NotFound(c, "Day not found")
-			return
-		}
-		respondErr(c, err)
-		return
-	}
-	if day == nil {
-		apierr.NotFound(c, "Day not found")
+	day, ok := dayByRowID(c, req.DayID)
+	if !ok {
 		return
 	}
 	if err := DeleteLoggedMeal(c.Request.Context(), day.ID, req.MealID); err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
 }
 
 type AddPlannedFromSavedRequest struct {
-	SavedMealID uint   `json:"saved_meal_id"`
-	Offset      int    `json:"offset"`
-	ClientID    string `json:"client_id"`
+	SavedMealID uint `json:"saved_meal_id"`
+	dayField
+	ClientID string `json:"client_id"`
 }
 
 func postPlannedFromSaved(c *gin.Context) {
 	var req AddPlannedFromSavedRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	if req.SavedMealID == 0 {
@@ -843,13 +817,18 @@ func postPlannedFromSaved(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := PlanSavedMeal(c.Request.Context(), req.Offset, req.SavedMealID, clientID); err != nil {
-		respondErr(c, err)
+	date, err := req.day()
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+	if err := PlanSavedMeal(c.Request.Context(), date, req.SavedMealID, clientID); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	day, err := FindDayByDate(c.Request.Context(), date)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	if day == nil {
@@ -858,56 +837,90 @@ func postPlannedFromSaved(c *gin.Context) {
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
 }
 
 type CopyPlannedDayRequest struct {
-	FromOffset int   `json:"from_offset"`
-	ToOffsets  []int `json:"to_offsets"`
+	FromDate string   `json:"from_date"`
+	ToDates  []string `json:"to_dates"`
 }
 
-// PostPlannedCopyDay appends the source day's planned meals to each target day.
+// postPlannedCopyDay appends the source day's planned meals to each target day.
 func postPlannedCopyDay(c *gin.Context) {
 	var req CopyPlannedDayRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
-	if len(req.ToOffsets) == 0 {
-		apierr.BadRequest(c, "to_offsets is required")
-		return
-	}
-	if len(req.ToOffsets) > 62 {
+	if len(req.ToDates) > 62 {
 		apierr.BadRequest(c, "at most 62 target days")
 		return
 	}
-	n, err := CopyPlannedMeals(c.Request.Context(), req.FromOffset, req.ToOffsets)
-	if err != nil {
-		respondErr(c, err)
+	if len(req.ToDates) == 0 {
+		apierr.BadRequest(c, "to_dates is required")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"copied_meals": n, "days": len(req.ToOffsets)})
+	from, err := days.RequireField("from_date", req.FromDate)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	to, err := parseDays("to_dates", req.ToDates)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	n, err := CopyPlannedMeals(c.Request.Context(), from, to)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"copied_meals": n, "days": len(to)})
+}
+
+type copyPairBody struct {
+	FromDate string `json:"from_date"`
+	ToDate   string `json:"to_date"`
 }
 
 type CopyPlannedRequest struct {
-	Pairs []CopyPair `json:"pairs"`
-	Mode  CopyMode   `json:"mode"`
+	Pairs []copyPairBody `json:"pairs"`
+	Mode  CopyMode       `json:"mode"`
+}
+
+func (r CopyPlannedRequest) pairs() ([]CopyPair, error) {
+	out := make([]CopyPair, len(r.Pairs))
+	for i, p := range r.Pairs {
+		from, err := days.RequireField("from_date", p.FromDate)
+		if err != nil {
+			return nil, err
+		}
+		to, err := days.RequireField("to_date", p.ToDate)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = CopyPair{From: from, To: to}
+	}
+	return out, nil
 }
 
 // postPlannedCopy copies planned days onto other days (week and rotation copies are built by the
 // client as day pairs). The response's ids are what /planned/copy/undo takes back.
 func postPlannedCopy(c *gin.Context) {
 	var req CopyPlannedRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
-	res, err := CopyPlannedPairs(c.Request.Context(), req.Pairs, req.Mode)
+	pairs, err := req.pairs()
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
+		return
+	}
+	res, err := CopyPlannedPairs(c.Request.Context(), pairs, req.Mode)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -920,39 +933,55 @@ type UndoPlannedCopyRequest struct {
 
 func postPlannedCopyUndo(c *gin.Context) {
 	var req UndoPlannedCopyRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	if err := UndoPlannedCopy(c.Request.Context(), req.CreatedIDs, req.ReplacedIDs); err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
+// ReorderPlannedMealsRequest lists the day's planned meals in order, as PlannedMeals or, when all are
+// known by id, PlannedMealIDs.
 type ReorderPlannedMealsRequest struct {
-	Offset         int    `json:"offset"`
-	PlannedMealIDs []uint `json:"planned_meal_ids"`
+	dayField
+	PlannedMealIDs []uint       `json:"planned_meal_ids"`
+	PlannedMeals   []PlannedRef `json:"planned_meals"`
 }
 
 func postPlannedReorder(c *gin.Context) {
 	var req ReorderPlannedMealsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
-	if len(req.PlannedMealIDs) == 0 {
-		apierr.BadRequest(c, "planned_meal_ids is required")
+	refs := req.PlannedMeals
+	for _, id := range req.PlannedMealIDs {
+		refs = append(refs, PlannedRef{ID: id})
+	}
+	if len(refs) == 0 {
+		apierr.BadRequest(c, "planned_meals is required")
 		return
 	}
-	if err := ReorderPlannedMeals(c.Request.Context(), req.Offset, req.PlannedMealIDs); err != nil {
-		respondErr(c, err)
-		return
+	for i := range refs {
+		var ok bool
+		if refs[i].ClientID, ok = normalizeClientID(c, refs[i].ClientID); !ok {
+			return
+		}
 	}
-	day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+	date, err := req.day()
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
+		return
+	}
+	if err := ReorderPlannedMeals(c.Request.Context(), date, refs); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	day, err := FindDayByDate(c.Request.Context(), date)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 	if day == nil {
@@ -961,34 +990,49 @@ func postPlannedReorder(c *gin.Context) {
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
 }
 
+// DeletePlannedMealRequest names the planned meal by id or, before the client knows it, by client_id.
 type DeletePlannedMealRequest struct {
-	PlannedMealID uint `json:"planned_meal_id"`
-	Offset        int  `json:"offset"`
+	PlannedMealID uint   `json:"planned_meal_id"`
+	ClientID      string `json:"client_id"`
+	dayField
 }
 
 func deletePlannedMeal(c *gin.Context) {
 	var req DeletePlannedMealRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
-	if req.PlannedMealID == 0 {
-		apierr.BadRequest(c, "planned_meal_id is required")
+	clientID, ok := normalizeClientID(c, req.ClientID)
+	if !ok {
 		return
 	}
-	if err := DeletePlannedMeal(c.Request.Context(), req.Offset, req.PlannedMealID); err != nil {
-		respondErr(c, err)
+	if req.PlannedMealID == 0 && clientID == "" {
+		apierr.BadRequest(c, "planned_meal_id or client_id is required")
 		return
 	}
-	day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+	date, err := req.day()
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
+		return
+	}
+	if req.PlannedMealID != 0 {
+		err = DeletePlannedMeal(c.Request.Context(), date, req.PlannedMealID)
+	} else {
+		err = PlannedMealDeleteByClientID(c.Request.Context(), date, clientID)
+	}
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	day, err := FindDayByDate(c.Request.Context(), date)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 	if day == nil {
@@ -997,7 +1041,7 @@ func deletePlannedMeal(c *gin.Context) {
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
@@ -1006,26 +1050,30 @@ func deletePlannedMeal(c *gin.Context) {
 type SkipPlannedMealRequest struct {
 	PlannedMealID uint `json:"planned_meal_id"`
 	Skipped       bool `json:"skipped"`
-	Offset        int  `json:"offset"`
+	dayField
 }
 
 func postPlannedSkip(c *gin.Context) {
 	var req SkipPlannedMealRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	if req.PlannedMealID == 0 {
 		apierr.BadRequest(c, "planned_meal_id is required")
 		return
 	}
-	if err := SetPlannedMealSkipped(c.Request.Context(), req.Offset, req.PlannedMealID, req.Skipped); err != nil {
-		respondErr(c, err)
+	date, err := req.day()
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
-	day, err := FindMealPlanDay(c.Request.Context(), clock.ZerodTime(req.Offset))
+	if err := SetPlannedMealSkipped(c.Request.Context(), date, req.PlannedMealID, req.Skipped); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	day, err := FindDayByDate(c.Request.Context(), date)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	if day == nil {
@@ -1034,7 +1082,7 @@ func postPlannedSkip(c *gin.Context) {
 	}
 	result, err := ReloadDayWithTotals(c.Request.Context(), day)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))
@@ -1047,14 +1095,12 @@ type UpdatePlannedMealRequest struct {
 
 // putPlannedMeal changes what one day's planned meal holds, for that day only.
 func putPlannedMeal(c *gin.Context) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "Invalid ID")
+	id, ok := bind.ID(c, "id")
+	if !ok {
 		return
 	}
 	var req UpdatePlannedMealRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	if len(req.Items) == 0 {
@@ -1062,14 +1108,14 @@ func putPlannedMeal(c *gin.Context) {
 		return
 	}
 	meal := mealBody{Name: strings.TrimSpace(req.Name), Items: req.Items}.toModel("")
-	pm, err := UpdatePlannedMealItems(c.Request.Context(), uint(id), meal.Name, meal.Items)
+	pm, err := UpdatePlannedMealItems(c.Request.Context(), id, meal.Name, meal.Items)
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	result, err := DayWithTotalsByID(c.Request.Context(), int(pm.DayID))
 	if err != nil {
-		respondErr(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dayWithTotalsResponse(result))

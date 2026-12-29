@@ -1,12 +1,14 @@
 package money
 
 import (
-	"be-simpletracker/internal/clock"
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
 	"strings"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -208,19 +210,19 @@ func applyAccountInput(account *Account, input AccountInput, now time.Time) {
 
 func validateAccount(db *gorm.DB, account Account) error {
 	if account.Name == "" {
-		return invalid("name is required")
+		return apierr.Invalidf("name is required")
 	}
 	if !account.Kind.Valid() {
-		return invalid("unknown account kind %q", account.Kind)
+		return apierr.Invalidf("unknown account kind %q", account.Kind)
 	}
 	if account.ContributionTypeID != nil {
 		if account.Kind.IsLiability() {
-			return invalid("liability accounts cannot have a contribution type")
+			return apierr.Invalidf("liability accounts cannot have a contribution type")
 		}
 		var contributionType ContributionType
 		if err := db.First(&contributionType, *account.ContributionTypeID).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return invalid("contribution type not found")
+				return apierr.Invalidf("contribution type not found")
 			}
 			return err
 		}
@@ -271,13 +273,13 @@ type BalanceEntry struct {
 func SetBalances(ctx context.Context, date time.Time, entries []BalanceEntry) error {
 	db := database.From(ctx)
 	if len(entries) == 0 {
-		return invalid("no balances given")
+		return apierr.Invalidf("no balances given")
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		for _, entry := range entries {
 			if err := accountExists(ctx, tx, entry.AccountID); err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
-					return invalid("account %d not found", entry.AccountID)
+					return apierr.Invalidf("account %d not found", entry.AccountID)
 				}
 				return err
 			}
@@ -354,10 +356,10 @@ func CreateTransaction(ctx context.Context, accountID uint, input TransactionInp
 		input.Kind = TransactionDeposit
 	}
 	if !input.Kind.Valid() {
-		return nil, invalid("kind must be deposit or withdrawal")
+		return nil, apierr.Invalidf("kind must be deposit or withdrawal")
 	}
 	if input.Amount <= 0 {
-		return nil, invalid("amount must be positive")
+		return nil, apierr.Invalidf("amount must be positive")
 	}
 	transaction := AccountTransaction{
 		AccountID: accountID,
@@ -394,7 +396,7 @@ func applyTransactionToBalance(ctx context.Context, tx *gorm.DB, accountID uint,
 	switch {
 	case err == nil:
 		if transaction.Date.Format(time.DateOnly) < latest.Date.Format(time.DateOnly) {
-			return invalid("cannot update the balance from a transaction before the latest balance (%s)", latest.Date.Format(time.DateOnly))
+			return apierr.Invalidf("cannot update the balance from a transaction before the latest balance (%s)", latest.Date.Format(time.DateOnly))
 		}
 		current = latest.Balance
 	case !errors.Is(err, gorm.ErrRecordNotFound):

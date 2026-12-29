@@ -18,6 +18,13 @@ $RECYCLE.BIN/
 # Air live-reload
 backend/tmp/
 
+# `go build ./cmd/...` output
+backend/devseed
+backend/devuser
+backend/e2eseed
+backend/migrate
+backend/server
+
 # Binaries
 *.exe
 *.exe~

@@ -11,7 +11,7 @@ const props = defineProps<{
 }>();
 
 const isComposite = computed(() => props.item.entry_kind === "composite");
-const isMine = computed(() => !isComposite.value && props.item.is_global === false);
+const isMine = computed(() => !isComposite.value && props.item.is_global === false && props.item.can_edit === true);
 const fats = computed(() => (isComposite.value ? null : fatSplit([{ food: props.item, amount: 1 }])));
 </script>
 

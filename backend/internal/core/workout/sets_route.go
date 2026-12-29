@@ -5,9 +5,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 
@@ -21,8 +23,8 @@ import (
 
 type logSetRequest struct {
 	ClientID string `json:"client_id"`
-	// Date is the workout day as YYYY-MM-DD (server local time). Required: resolving the day
-	// from ?offset= at request time would put a replay that crosses midnight on a different
+	// Date is the workout day as YYYY-MM-DD. Required: resolving the day
+	// at request time would put a replay that crosses midnight on a different
 	// workout log, which then fails as a client_id conflict instead of returning the stored set.
 	Date       string `json:"date"`
 	ExerciseID uint   `json:"exercise_id"`
@@ -45,8 +47,7 @@ type logSetRequest struct {
 // with created=false. Responds with the full logged exercise so the client can reconcile.
 func logSet(c *gin.Context) {
 	var req logSetRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	clientID, ok := normalizeClientID(req.ClientID)
@@ -58,13 +59,9 @@ func logSet(c *gin.Context) {
 		apierr.BadRequest(c, "exercise_id is required")
 		return
 	}
-	if req.Date == "" {
-		apierr.BadRequest(c, "date is required (YYYY-MM-DD)")
-		return
-	}
-	day, err := time.ParseInLocation("2006-01-02", req.Date, time.Local)
+	day, err := days.Require(req.Date)
 	if err != nil {
-		apierr.BadRequest(c, "date must be YYYY-MM-DD")
+		apierr.Respond(c, err)
 		return
 	}
 	side, ok := models.NormalizeSide(req.Side)
@@ -94,12 +91,8 @@ func logSet(c *gin.Context) {
 		Side:        side,
 		PairID:      pairID,
 	})
-	switch {
-	case errors.Is(err, ErrExerciseNotFound):
-		apierr.NotFound(c, "Exercise not found")
-		return
-	case err != nil:
-		respondError(c, err)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -119,7 +112,7 @@ type updateSetRequest struct {
 	// PairID, when present, moves a side into another set number's pair (a uuid); "" clears it.
 	PairID *string `json:"pair_id"`
 	// PlateSetup: absent leaves it alone, null clears it.
-	PlateSetup models.Optional[models.PlateSetup] `json:"plate_setup"`
+	PlateSetup optional.Field[models.PlateSetup] `json:"plate_setup"`
 }
 
 // UpdateSet handles PATCH /workout/sets/:id, where :id is the numeric set id or its client_id.
@@ -131,8 +124,7 @@ func updateSet(c *gin.Context) {
 		return
 	}
 	var req updateSetRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		apierr.BadRequest(c, "Invalid request body")
+	if !bind.JSON(c, &req) {
 		return
 	}
 	if req.Side != nil {
@@ -162,13 +154,13 @@ func updateSet(c *gin.Context) {
 			apierr.NotFound(c, "not found")
 			return
 		}
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"exercise": exercise, "set": set})
 }
 
-// DeleteSet handles DELETE /workout/sets/:id (numeric id or client_id). A set that is already
+// deleteSet handles DELETE /workout/sets/:id (numeric id or client_id). A set that is already
 // gone returns 200 with deleted=false, so retries and double taps are safe.
 func deleteSet(c *gin.Context) {
 	ref, ok := parseSetRef(c.Param("id"))
@@ -176,9 +168,9 @@ func deleteSet(c *gin.Context) {
 		apierr.BadRequest(c, "id must be a set id or client_id")
 		return
 	}
-	res, err := DeleteSet(c.Request.Context(), ref)
+	res, err := workoutrepo.DeleteSet(c.Request.Context(), ref)
 	if err != nil {
-		apierr.Internal(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

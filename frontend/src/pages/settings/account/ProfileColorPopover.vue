@@ -8,6 +8,7 @@ import { getApiErrorMessage } from "~/api/httpError";
 import { profileColor, username } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";
 import { Avatar, ColorPicker, Popover } from "~/shared/ui";
+import { PROFILE_COLOURS } from "./profileColours.gen";
 
 const open = defineModel<boolean>("open", { default: false });
 
@@ -55,7 +56,27 @@ onBeforeUnmount(() => void flush());
         <template #trigger>
             <Avatar :name="username ?? ''" :color="profileColor || null" size="lg" />
         </template>
-        <ColorPicker v-model="profileColor" />
+        <div class="flex w-56 flex-col gap-3">
+            <fieldset class="grid grid-cols-4">
+                <legend class="sr-only">Profile colour</legend>
+                <label
+                    v-for="c in PROFILE_COLOURS"
+                    :key="c.value"
+                    :title="c.name"
+                    class="group relative flex min-h-touch cursor-pointer items-center justify-center"
+                >
+                    <!-- eslint-disable-next-line vue/no-restricted-html-elements -- sr-only native radio per colour (radio-card pattern, PRIMITIVES.md) -->
+                    <input v-model="profileColor" type="radio" name="profile-color" class="sr-only" :value="c.value" />
+                    <span
+                        aria-hidden="true"
+                        class="size-8 rounded-full ring-offset-2 ring-offset-surface group-has-checked:ring-2 group-has-checked:ring-fg group-has-focus-visible:outline-2 group-has-focus-visible:outline-offset-4 group-has-focus-visible:outline-accent"
+                        :style="{ backgroundColor: c.value }"
+                    />
+                    <span class="sr-only">{{ c.name }}</span>
+                </label>
+            </fieldset>
+            <ColorPicker v-model="profileColor" />
+        </div>
         <span class="sr-only" role="status">{{ saving ? "Saving colour" : "" }}</span>
     </Popover>
 </template>

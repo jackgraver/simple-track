@@ -84,7 +84,7 @@ func StartPhase(ctx context.Context, in PhaseInput) (*models.Phase, error) {
 		}
 	}
 	if err := database.CreateInSavepoint(db, &row); err != nil {
-		if isUniqueViolation(err) {
+		if database.IsUniqueViolation(err) {
 			return nil, conflict("another phase was started at the same time")
 		}
 		return nil, err

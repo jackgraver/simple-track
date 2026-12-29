@@ -1,26 +1,26 @@
 package water
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
-	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-// Errors from CreateWaterLog that the client caused (400, message shown as is).
-var (
-	ErrPresetNotFound = errors.New("preset not found")
-)
+// ErrPresetNotFound: CreateWaterLog was given a preset that is missing or someone else's.
+var ErrPresetNotFound = apierr.Invalid("preset not found")
 
 // CreateWaterLog inserts a log. With a non-empty clientID it is idempotent: a replay returns the
 // existing row (even if it was deleted since) and creates nothing.
 //
 // Everything is the current user's: the client_id lookup (the same client_id from two users is two
 // rows), the preset (someone else's reads as missing), and the new row's owner.
-func CreateWaterLog(ctx context.Context, date time.Time, amountOz float64, presetID *uint, clientID string) (*WaterLog, error) {
+func CreateWaterLog(ctx context.Context, date clock.Day, amountOz float64, presetID *uint, clientID string) (*WaterLog, error) {
 	db := database.From(ctx)
 	if clientID != "" {
 		if row, err := findByClientID(ctx, db, clientID); err != nil || row != nil {
@@ -75,7 +75,7 @@ func findByClientID(ctx context.Context, db *gorm.DB, clientID string) (*WaterLo
 	return &row, nil
 }
 
-func ListWaterLogsForDate(ctx context.Context, date time.Time) ([]WaterLog, error) {
+func ListWaterLogsForDate(ctx context.Context, date clock.Day) ([]WaterLog, error) {
 	db := database.From(ctx)
 	var rows []WaterLog
 	err := db.Scopes(database.Owned(ctx)).Where("date = ?", date).Preload("Preset", database.Owned(ctx)).Order("created_at DESC").Find(&rows).Error
@@ -94,10 +94,9 @@ func DeleteWaterLogByClientID(ctx context.Context, clientID string) error {
 	return database.Affected(database.From(ctx).Scopes(database.Owned(ctx)).Where("client_id = ?", clientID).Delete(&WaterLog{}))
 }
 
-// Errors from the preset functions that the client caused (400, message shown as is).
 var (
-	ErrPresetNameRequired = errors.New("name is required")
-	ErrAmountNotPositive  = errors.New("amount_oz must be positive")
+	ErrPresetNameRequired = apierr.Invalid("name is required")
+	ErrAmountNotPositive  = apierr.Invalid("amount_oz must be positive")
 )
 
 // Drink size presets are owned (migration 0011): every query is scoped to the current user with

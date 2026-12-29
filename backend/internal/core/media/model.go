@@ -67,6 +67,9 @@ type UserMedia struct {
 	// Priority ranks the user's planned saves, 1 = next up; nil unless planned (see placePlanned).
 	// Gaps are fine: only the order matters.
 	Priority *int
+	// AnchorScore is a 1-10 score the user gave this save to calibrate its type's ranking
+	// (ranking.Scale); nil for most saves.
+	AnchorScore *int
 }
 
 func (UserMedia) TableName() string { return "user_media" }

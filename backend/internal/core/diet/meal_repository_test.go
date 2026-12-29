@@ -150,7 +150,7 @@ func TestAddPlannedMealFromSavedMeal(t *testing.T) {
 			Amount: 1,
 		}},
 	}
-	if err := diet.AddPlannedMealFromSavedMeal(ctx, 0, sm.ID, meal, ""); err != nil {
+	if err := diet.AddPlannedMealFromSavedMeal(ctx, testutil.Today(), sm.ID, meal, ""); err != nil {
 		t.Fatal(err)
 	}
 	count, err := diet.CountUnloggedPlannedBySavedMealID(ctx, sm.ID)

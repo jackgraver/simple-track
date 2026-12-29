@@ -1,4 +1,4 @@
-import type { CopyMode, CopyPair } from "~/api/diet/types";
+import type { CopyMode } from "~/api/diet/types";
 
 /**
  * Copying plans onto days picked on a calendar. Offsets are diet day offsets (0 = today, positive =
@@ -33,6 +33,9 @@ export function sourceSundays(source: CopySource, sunday: number): number[] {
 export function sourceDays(source: CopySource, sunday: number): number[] {
     return sourceSundays(source, sunday).flatMap((s) => Array.from({ length: 7 }, (_, d) => s - d));
 }
+
+/** Copy day `from` onto day `to`, as offsets. */
+export type OffsetPair = { from: number; to: number };
 
 export type Target = { from: number; to: number; tag: "A" | "B" | null };
 
@@ -74,7 +77,7 @@ export function classify(
     const kinds = new Map<number, { kind: DayKind; tag: "A" | "B" | null }>();
     const isSource = new Set(sources);
     for (const s of isSource) kinds.set(s, { kind: "source", tag: null });
-    const pairs: CopyPair[] = [];
+    const pairs: OffsetPair[] = [];
     let fill = 0;
     let replace = 0;
     let keep = 0;

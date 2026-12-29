@@ -35,13 +35,13 @@ func TestTrackingMigrationBackfill(t *testing.T) {
 	seed := `INSERT INTO users (username, password, email, is_admin, created_at) VALUES
 			('owner', 'x', 'o@x', true, now()), ('other', 'x', 'p@x', false, now());
 		INSERT INTO body_weight_logs (date, weight_lbs, created_at, deleted_at) VALUES
-			('2026-01-01', 180, now(), NULL), ('2026-01-02', 181, now(), now());
-		INSERT INTO step_logs (date, steps, created_at) VALUES ('2026-01-01', 5000, now());
+			('2026-01-01 07:00:00+00', 180, now(), NULL), ('2026-01-02 07:00:00+00', 181, now(), now());
+		INSERT INTO step_logs (date, steps, created_at) VALUES ('2026-01-01 07:00:00+00', 5000, now());
 		INSERT INTO drink_size_presets (name, amount_oz, created_at, user_id)
 			SELECT 'Glass', 8, now(), id FROM users WHERE username = 'owner';
 		INSERT INTO water_logs (date, amount_oz, preset_id, client_id, created_at) VALUES
-			('2026-01-01', 8, 1, '6f1c2c1e-0000-4000-8000-000000000001', now()),
-			('2026-01-01', 8, NULL, NULL, now());
+			('2026-01-01 07:00:00+00', 8, 1, '6f1c2c1e-0000-4000-8000-000000000001', now()),
+			('2026-01-01 07:00:00+00', 8, NULL, NULL, now());
 		INSERT INTO grocery_items (name, client_id, created_at, deleted_at) VALUES
 			('Milk', '11111111-1111-4111-8111-111111111111', now(), NULL), ('Old', NULL, now(), now());
 		INSERT INTO user_profiles (height_in, age, sex, activity_level, created_at, deleted_at) VALUES

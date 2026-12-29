@@ -16,7 +16,7 @@ provideField({ id, describedBy: () => describedBy.value, invalid: () => !!props.
 <template>
     <div class="flex flex-col gap-1.5">
         <label :for="id" class="text-xs font-medium text-fg-muted">
-            {{ label }}<span v-if="required" aria-hidden="true" class="text-fg-subtle"> *</span>
+            {{ label }}<span v-if="required" aria-hidden="true" class="text-danger"> *</span>
         </label>
         <slot />
         <p v-if="hint && !error" :id="hintId" class="m-0 text-xs text-fg-subtle">{{ hint }}</p>

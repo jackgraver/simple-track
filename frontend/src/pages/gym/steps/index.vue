@@ -1,40 +1,42 @@
 <script setup lang="ts">
+import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
+import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import Chart from "~/shared/chart/Chart.vue";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { useStepLogs } from "~/api/tracking/queries";
 import { useSaveSteps } from "~/api/tracking/mutations";
-import {
-    dayOffsetFromYmd,
-    formatDateLong,
-    ymdForDayOffset,
-} from "~/utils/dateUtil";
+import { dateToOffset, offsetToDate } from "~/utils/today";
+import { formatDateLong } from "~/utils/dateUtil";
+import { toYmd } from "~/utils/day";
 import { useDayOffset } from "~/composables/useDayOffset";
+import { usePrefilledInput } from "./usePrefilledInput";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
     buildTrackingBarChart,
     trackingChartLabel,
     seriesLastDaysThroughSelectedDay,
-    trackingDayKey,
 } from "~/pages/gym/trackingLogChart";
-import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 
 const offset = useDayOffset();
 const dateStr = computed({
-    get: () => ymdForDayOffset(offset.value),
-    set: (ymd: string) => {
-        const next = dayOffsetFromYmd(ymd);
-        if (next !== null) offset.value = next;
+    get: () => offsetToDate(offset.value),
+    set: (picked: string) => {
+        const day = toYmd(picked);
+        if (day) offset.value = dateToOffset(day);
     },
 });
-const stepsInput = ref("");
 const { data: logs, isPending, isError, error, refetch } = useStepLogs();
 const showSkeleton = useDelayedFlag(() => isPending.value);
 const saveMutation = useSaveSteps();
+const saved = useSavedFlash();
 const rows = computed(() => logs.value ?? []);
 const existingLogForDate = computed(() =>
-    rows.value.find((r) => trackingDayKey(r.date) === dateStr.value),
+    rows.value.find((r) => r.date === dateStr.value),
 );
+const savedSteps = computed(() => existingLogForDate.value?.steps.toString() ?? "");
+const stepsInput = usePrefilledInput(offset, savedSteps);
 const stepSeries = computed(() =>
     seriesLastDaysThroughSelectedDay(
         rows.value.map((r) => ({ date: r.date, value: r.steps })),
@@ -46,15 +48,20 @@ const stepChart = computed(() => {
     return buildTrackingBarChart(s.labels, s.values, "Steps");
 });
 const stepChartLabel = computed(() => trackingChartLabel("Steps per day", stepSeries.value));
+const access = useShareAccess();
+const canWrite = computed(() => access.can("tracking"));
+const switcherShown = useSwitcherShown();
 const handleSave = async () => {
     const n = Number.parseInt(stepsInput.value.replace(/\s/g, ""), 10);
     if (Number.isNaN(n) || n < 0) {
         toast.push("Enter a valid step count", "error");
         return;
     }
+    // The day on screen now: it can roll over while the overwrite prompt is open.
+    const date = dateStr.value;
     const existing = existingLogForDate.value;
     if (existing) {
-        const dateLabel = formatDateLong(`${dateStr.value}T12:00:00`);
+        const dateLabel = formatDateLong(date);
         const confirmed = await dialogManager.confirm({
             title: "Overwrite steps?",
             message: `You already logged ${existing.steps.toLocaleString()} steps for ${dateLabel}. Are you sure you want to overwrite?`,
@@ -63,14 +70,15 @@ const handleSave = async () => {
         if (!confirmed) return;
     }
     // Optimistic: the chart and list update now; a failure rolls back with a Retry toast.
-    saveMutation.mutate({ date: dateStr.value, steps: n });
-    toast.push("Saved", "success");
-    stepsInput.value = "";
+    saveMutation.mutate({ date, steps: n });
+    saved.flash("Steps saved");
+    stepsInput.value = n.toString();
 };
 </script>
 <template>
     <Page title="Steps">
-        <Card>
+        <template v-if="switcherShown" #actions><ModuleOwnerSwitcher /></template>
+        <Card v-if="canWrite">
             <form class="flex flex-col gap-3" @submit.prevent="handleSave">
                 <Field label="Date">
                     <Input v-model="dateStr" type="date" />
@@ -78,7 +86,7 @@ const handleSave = async () => {
                 <Field label="Steps">
                     <Input v-model="stepsInput" inputmode="numeric" autocomplete="off" placeholder="e.g. 8420" />
                 </Field>
-                <Button type="submit" variant="primary">Save</Button>
+                <Button type="submit" variant="primary" :disabled="isPending" :done="saved.isSaved()" done-label="Saved">Save</Button>
             </form>
         </Card>
         <ErrorState v-if="isError" :error="error" title="Couldn't load your step history" @retry="refetch()" />

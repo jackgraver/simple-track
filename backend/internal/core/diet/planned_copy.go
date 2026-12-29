@@ -2,7 +2,6 @@ package diet
 
 import (
 	"context"
-	"fmt"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
@@ -11,12 +10,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// CopyPair copies the planned meals of day From, logged or not, onto day To (day offsets, 0 = today,
-// positive = past).
-type CopyPair struct {
-	From int `json:"from"`
-	To   int `json:"to"`
-}
+// CopyPair copies the planned meals of day From, logged or not, onto day To.
+type CopyPair struct{ From, To clock.Day }
 
 type CopyMode string
 
@@ -47,29 +42,29 @@ func (m CopyMode) valid() bool { return m == CopySkip || m == CopyReplace }
 func CopyPlannedPairs(ctx context.Context, pairs []CopyPair, mode CopyMode) (CopyResult, error) {
 	res := CopyResult{CreatedIDs: []uint{}, ReplacedIDs: []uint{}}
 	if !mode.valid() {
-		return res, fmt.Errorf("%w: mode must be skip or replace", ErrInvalidRequest)
+		return res, ErrInvalidRequest.Withf("mode must be skip or replace")
 	}
 	if len(pairs) == 0 || len(pairs) > MaxCopyPairs {
-		return res, fmt.Errorf("%w: between 1 and %d pairs", ErrInvalidRequest, MaxCopyPairs)
+		return res, ErrInvalidRequest.Withf("between 1 and %d pairs", MaxCopyPairs)
 	}
-	targets := make(map[int]bool, len(pairs))
+	targets := make(map[clock.Day]bool, len(pairs))
 	for _, p := range pairs {
 		if p.From == p.To {
-			return res, fmt.Errorf("%w: a day can't be copied onto itself", ErrInvalidRequest)
+			return res, ErrInvalidRequest.Withf("a day can't be copied onto itself")
 		}
 		if targets[p.To] {
-			return res, fmt.Errorf("%w: each target day may appear once", ErrInvalidRequest)
+			return res, ErrInvalidRequest.Withf("each target day may appear once")
 		}
 		targets[p.To] = true
 	}
 
 	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
-		sources := map[int][]PlannedMeal{}
+		sources := map[clock.Day][]PlannedMeal{}
 		for _, p := range pairs {
 			if _, ok := sources[p.From]; ok {
 				continue
 			}
-			planned, err := plannedForOffset(ctx, tx, p.From)
+			planned, err := plannedOn(ctx, tx, p.From)
 			if err != nil {
 				return err
 			}
@@ -80,7 +75,7 @@ func CopyPlannedPairs(ctx context.Context, pairs []CopyPair, mode CopyMode) (Cop
 			if len(src) == 0 {
 				continue
 			}
-			day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, clock.ZerodTime(p.To))
+			day, err := findOrCreateDay(ctx, tx, p.To)
 			if err != nil {
 				return err
 			}
@@ -125,8 +120,8 @@ func CopyPlannedPairs(ctx context.Context, pairs []CopyPair, mode CopyMode) (Cop
 	return res, err
 }
 
-func plannedForOffset(ctx context.Context, tx *gorm.DB, offset int) ([]PlannedMeal, error) {
-	day, err := findOrCreateDietDayForCalendarDateInTx(ctx, tx, clock.ZerodTime(offset))
+func plannedOn(ctx context.Context, tx *gorm.DB, on clock.Day) ([]PlannedMeal, error) {
+	day, err := findOrCreateDay(ctx, tx, on)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +159,7 @@ func copyMeal(src Meal) Meal {
 // undo never takes away a log. Ids that aren't the caller's are ignored.
 func UndoPlannedCopy(ctx context.Context, createdIDs, replacedIDs []uint) error {
 	if len(createdIDs)+len(replacedIDs) > MaxCopyUndoIDs {
-		return fmt.Errorf("%w: at most %d ids", ErrInvalidRequest, MaxCopyUndoIDs)
+		return ErrInvalidRequest.Withf("at most %d ids", MaxCopyUndoIDs)
 	}
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		if len(createdIDs) > 0 {

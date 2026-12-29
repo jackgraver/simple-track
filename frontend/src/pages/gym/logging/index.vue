@@ -3,7 +3,8 @@ import { useWorkoutStore } from "./store/useWorkoutStore";
 import BlockSessionView from "./components/BlockSessionView.vue";
 import { useRoute, useRouter } from "vue-router";
 import { computed } from "vue";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
+import { formatYmd } from "~/utils/day";
 import { ErrorState, SkeletonList, useDelayedFlag } from "~/shared/ui";
 import { useLoggingRouteContext } from "./composables/useLoggingRouteContext";
 import { dialogManager } from "~/composables/dialog/useDialog";
@@ -48,8 +49,7 @@ const setupRoute = computed(() => {
 const dateLabel = computed(() => {
     if (offset.value === 0) return "Today";
     if (offset.value === 1) return "Yesterday";
-    const [y, m, day] = offsetToDate(offset.value).split("-").map(Number);
-    return new Date(y, m - 1, day).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+    return formatYmd(offsetToDate(offset.value), { weekday: "long", month: "short", day: "numeric" });
 });
 
 const finish = async () => {
@@ -92,6 +92,8 @@ const openCardio = (blockId: number) => {
             :routine-of="routineOf"
             :setup-route="setupRoute"
             :adding-block="addingBlock"
+            :not-due="data?.not_due"
+            :date="offsetToDate(offset)"
             @open-exercise="openExercise"
             @open-cardio="openCardio"
             @add-exercise="addExerciseToBlock"

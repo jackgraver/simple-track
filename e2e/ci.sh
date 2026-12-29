@@ -17,7 +17,8 @@ npx playwright install chromium >/dev/null || exit 1
 npm run lint || exit 1
 
 start=$(date +%s)
-CI=1 E2E_WORKERS="${E2E_WORKERS:-6}" npx playwright test
+# The whole machine budget (infra/slots.ts): one worker per physical core on the dev machine.
+CI=1 E2E_WORKERS="${E2E_WORKERS:-12}" npx playwright test
 status=$?
 secs=$(( $(date +%s) - start ))
 
@@ -37,6 +38,8 @@ if [[ $status -ne 0 ]]; then
   keep="$STATE/runs/$(date +%Y%m%d-%H%M%S)-$commit"
   mkdir -p "$keep"
   cp -r test-results playwright-report "$keep"/ 2>/dev/null
+  # Names start with a timestamp, so the glob is oldest first.
+  ls -1d "$STATE"/runs/*/ | head -n -10 | xargs -r rm -rf
   echo "e2e: FAILED (exit $status). Report kept in $keep (failures.md, playwright-report/)."
   if [[ "${E2E_BLOCKING:-0}" == 1 ]]; then exit "$status"; fi
   echo "e2e: non-blocking (E2E_BLOCKING=0), so the pipeline continues."

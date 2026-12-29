@@ -17,7 +17,6 @@ const props = defineProps<{
     trend: number | null;
     weightLbs: number;
     hasProfile: boolean;
-    activitySaving: boolean;
 }>();
 const activity = defineModel<ActivityLevel>("activity", { required: true });
 const emit = defineEmits<{ retryIntake: [] }>();
@@ -138,7 +137,6 @@ const markers = computed(() =>
                             :options="activityOptions"
                             size="sm"
                             aria-label="Activity level"
-                            :disabled="activitySaving"
                         />
                     </div>
                 </li>

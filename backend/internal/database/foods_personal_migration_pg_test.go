@@ -31,6 +31,9 @@ func TestFoodsPersonalBackfill(t *testing.T) {
 	if err := db.Exec(seed).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Exec("UPDATE foods SET variant_group_id = 1 WHERE id IN (2, 4)").Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := migrateTo(t, dsn, version); err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +44,14 @@ func TestFoodsPersonalBackfill(t *testing.T) {
 	}
 	if want := []uint{1, 2, 4}; !reflect.DeepEqual(global, want) {
 		t.Fatalf("global foods %v, want %v", global, want)
+	}
+
+	var grouped []uint
+	if err := db.Raw("SELECT id FROM foods WHERE variant_group_id = 2 ORDER BY id").Scan(&grouped).Error; err != nil {
+		t.Fatal(err)
+	}
+	if want := []uint{2, 4}; !reflect.DeepEqual(grouped, want) {
+		t.Fatalf("foods in the group numbered by its first food %v, want %v", grouped, want)
 	}
 
 	sqlDB, err := sql.Open("pgx", dsn)

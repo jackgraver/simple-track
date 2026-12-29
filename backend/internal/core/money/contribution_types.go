@@ -1,11 +1,13 @@
 package money
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"errors"
 	"strings"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -24,7 +26,7 @@ type ContributionTypeInput struct {
 	WithdrawalsRestoreRoom bool     `json:"withdrawals_restore_room"`
 }
 
-// RoomInput is the caller's own figures for a type. All nil clears them.
+// RoomInput is the owner's figures for a type. All nil clears them.
 type RoomInput struct {
 	StartYear       *int     `json:"start_year"`
 	OpeningRoomYear *int     `json:"opening_room_year"`
@@ -35,7 +37,7 @@ func (r RoomInput) empty() bool {
 	return r.StartYear == nil && r.OpeningRoomYear == nil && r.OpeningRoom == nil
 }
 
-// ContributionTypeCreateInput creates a type with the caller's own room figures in one go.
+// ContributionTypeCreateInput creates a type with the owner's room figures in one go.
 type ContributionTypeCreateInput struct {
 	ContributionTypeInput
 	RoomInput
@@ -48,7 +50,7 @@ type AccountRef struct {
 
 type ContributionTypeSummary struct {
 	ContributionType
-	// The caller's own room figures for this type (null when they have none).
+	// The owner's room figures for this type (null when they have none).
 	StartYear       *int     `json:"start_year"`
 	OpeningRoomYear *int     `json:"opening_room_year"`
 	OpeningRoom     *float64 `json:"opening_room"`
@@ -154,9 +156,9 @@ func roomFor(contributionType ContributionType, room *ContributionRoom, birthYea
 	return &summary, ""
 }
 
-// contributionFlows totals the caller's deposits and withdrawals per contribution type and year
+// contributionFlows totals the owner's deposits and withdrawals per contribution type and year
 // across their own (non-deleted) accounts assigned to that type. Deposits are scoped to the
-// caller; the composite FK guarantees each deposit's account has the same owner.
+// owner; the composite FK guarantees each deposit's account has the same owner.
 func contributionFlows(ctx context.Context, db *gorm.DB) (map[uint]map[int]YearFlow, error) {
 	type row struct {
 		TypeID uint
@@ -237,7 +239,7 @@ func UpdateContributionType(ctx context.Context, id uint, input ContributionType
 	return &contributionType, nil
 }
 
-// SetContributionRoom replaces the caller's own room figures for a type (all nil clears them).
+// SetContributionRoom replaces the owner's room figures for a type (all nil clears them).
 func SetContributionRoom(ctx context.Context, id uint, input RoomInput) error {
 	db := database.From(ctx)
 	if err := validateRoom(input); err != nil {
@@ -252,7 +254,7 @@ func SetContributionRoom(ctx context.Context, id uint, input RoomInput) error {
 	})
 }
 
-// saveRoom upserts the caller's room row for a type; an empty input removes it.
+// saveRoom upserts the owner's room row for a type; an empty input removes it.
 func saveRoom(ctx context.Context, tx *gorm.DB, typeID uint, input RoomInput) error {
 	var row ContributionRoom
 	err := tx.Scopes(database.Owned(ctx)).Where("investment_account_type_id = ?", typeID).First(&row).Error
@@ -286,14 +288,14 @@ type PresetInput struct {
 }
 
 // CreateContributionTypeFromPreset creates a contribution type with the preset's rules and limit
-// schedule in one go, plus the caller's own room figures. The catalog is shared: when a type with
+// schedule in one go, plus the owner's room figures. The catalog is shared: when a type with
 // that name already exists (another user added their TFSA first) it is reused as is and only the
-// caller's room figures are saved.
+// owner's room figures are saved.
 func CreateContributionTypeFromPreset(ctx context.Context, input PresetInput) (*ContributionType, error) {
 	db := database.From(ctx)
 	preset, ok := findContributionPreset(input.Key)
 	if !ok {
-		return nil, invalid("unknown preset %q", input.Key)
+		return nil, apierr.Invalidf("unknown preset %q", input.Key)
 	}
 	name := strings.TrimSpace(input.Name)
 	if name == "" {
@@ -360,7 +362,7 @@ func DeleteContributionType(ctx context.Context, id uint) error {
 		return err
 	}
 	if count > 0 {
-		return invalid("this contribution type is assigned to %d account(s); reassign them first", count)
+		return apierr.Invalidf("this contribution type is assigned to %d account(s); reassign them first", count)
 	}
 	err = db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Unscoped().Where("investment_account_type_id = ?", id).Delete(&ContributionLimit{}).Error; err != nil {
@@ -370,7 +372,7 @@ func DeleteContributionType(ctx context.Context, id uint) error {
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
-		return invalid("this contribution type is still assigned to other users' accounts")
+		return apierr.Invalidf("this contribution type is still assigned to other users' accounts")
 	}
 	return err
 }
@@ -383,10 +385,10 @@ func UpsertContributionLimit(ctx context.Context, contributionTypeID uint, year 
 	}
 	db := database.From(ctx)
 	if !validYear(year) {
-		return nil, invalid("year must be between 1900 and 9999")
+		return nil, apierr.Invalidf("year must be between 1900 and 9999")
 	}
 	if annualLimit < 0 {
-		return nil, invalid("annual limit must not be negative")
+		return nil, apierr.Invalidf("annual limit must not be negative")
 	}
 	var contributionType ContributionType
 	if err := db.First(&contributionType, contributionTypeID).Error; err != nil {
@@ -439,7 +441,7 @@ func applyContributionTypeInput(contributionType *ContributionType, input Contri
 
 func validateContributionType(db *gorm.DB, contributionType ContributionType) error {
 	if contributionType.Name == "" {
-		return invalid("name is required")
+		return apierr.Invalidf("name is required")
 	}
 	var existing int64
 	if err := db.Model(&ContributionType{}).
@@ -448,29 +450,42 @@ func validateContributionType(db *gorm.DB, contributionType ContributionType) er
 		return err
 	}
 	if existing > 0 {
-		return invalid("a contribution type named %q already exists", contributionType.Name)
+		return apierr.Invalidf("a contribution type named %q already exists", contributionType.Name)
 	}
 	if contributionType.EligibilityAge != nil && (*contributionType.EligibilityAge < 0 || *contributionType.EligibilityAge > 120) {
-		return invalid("eligibility age must be between 0 and 120")
+		return apierr.Invalidf("eligibility age must be between 0 and 120")
 	}
 	if contributionType.CarryForwardCap != nil && *contributionType.CarryForwardCap < 0 {
-		return invalid("carry-forward cap must not be negative")
+		return apierr.Invalidf("carry-forward cap must not be negative")
 	}
 	if contributionType.LifetimeLimit != nil && *contributionType.LifetimeLimit < 0 {
-		return invalid("lifetime limit must not be negative")
+		return apierr.Invalidf("lifetime limit must not be negative")
 	}
 	return nil
 }
 
 func validateRoom(room RoomInput) error {
 	if room.StartYear != nil && !validYear(*room.StartYear) {
-		return invalid("start year must be between 1900 and 9999")
+		return apierr.Invalidf("start year must be between 1900 and 9999")
 	}
 	if (room.OpeningRoomYear == nil) != (room.OpeningRoom == nil) {
-		return invalid("opening room needs both a year and an amount")
+		return apierr.Invalidf("opening room needs both a year and an amount")
 	}
 	if room.OpeningRoomYear != nil && !validYear(*room.OpeningRoomYear) {
-		return invalid("opening room year must be between 1900 and 9999")
+		return apierr.Invalidf("opening room year must be between 1900 and 9999")
 	}
 	return nil
+}
+
+// caller is the signed-in user; without one, shared-catalog checks can't be made.
+func caller(ctx context.Context) (database.Identity, error) {
+	id, ok := database.CurrentIdentity(ctx)
+	if !ok {
+		return database.Identity{}, database.ErrNoIdentity
+	}
+	return id, nil
+}
+
+func validYear(year int) bool {
+	return year >= 1900 && year <= 9999
 }

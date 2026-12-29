@@ -8,7 +8,7 @@ withDefaults(
         align?: "start" | "center" | "end";
         side?: "top" | "right" | "bottom" | "left";
         width?: "sm" | "md";
-        shape?: "row" | "circle";
+        shape?: "row" | "circle" | "chip";
         triggerLabel?: string;
         active?: boolean;
     }>(),
@@ -20,6 +20,7 @@ const widths = { sm: "min-w-48", md: "min-w-64" } as const;
 const shapes = {
     row: "w-full gap-2.5 rounded-control px-2 py-1.5",
     circle: "size-touch justify-center rounded-full",
+    chip: "min-h-touch gap-2 rounded-full py-0.5 pr-2.5 pl-0.5 lg:min-h-row",
 } as const;
 </script>
 

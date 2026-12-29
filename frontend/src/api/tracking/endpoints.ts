@@ -9,7 +9,9 @@ import type {
     StepLog,
     UserProfile,
     WaterLog,
+    WaterSettings,
 } from '~/api/tracking/types';
+import type { Ymd } from '~/utils/day';
 
 export async function fetchProfile(): Promise<UserProfile | null> {
     const res = await apiGET<{ profile: UserProfile | null }>('/tracking/profile');
@@ -39,12 +41,16 @@ export async function importWeightCsv(csv: string): Promise<WeightImportResult> 
     return apiPOST<WeightImportResult>('/tracking/weight/import', { csv });
 }
 
-export async function saveWeight(date: string, weightLbs: number): Promise<BodyWeightLog> {
+export async function saveWeight(date: Ymd, weightLbs: number): Promise<BodyWeightLog> {
     const res = await apiPOST<{ log: BodyWeightLog }>('/tracking/weight', {
-        date: date || undefined,
+        date,
         weight_lbs: weightLbs,
     });
     return res.log;
+}
+
+export async function deleteWeight(date: BodyWeightLog['date']): Promise<void> {
+    await apiDELETE(`/tracking/weight/${date}`);
 }
 
 export async function fetchStepLogs(limit?: number): Promise<StepLog[]> {
@@ -114,28 +120,27 @@ export async function fetchGrocerySuggestions(query: string, signal?: AbortSigna
     return res.suggestions ?? [];
 }
 
-export async function saveSteps(date: string, steps: number): Promise<StepLog> {
+export async function saveSteps(date: Ymd, steps: number): Promise<StepLog> {
     const res = await apiPOST<{ log: StepLog }>('/tracking/steps', {
-        date: date || undefined,
+        date,
         steps,
     });
     return res.log;
 }
 
-export async function fetchWaterLogs(date?: string): Promise<WaterLog[]> {
-    const params = date ? { date } : undefined;
-    const res = await apiGET<{ logs: WaterLog[] }>('/tracking/water', { params });
+export async function fetchWaterLogs(date: Ymd): Promise<WaterLog[]> {
+    const res = await apiGET<{ logs: WaterLog[] }>('/tracking/water', { params: { date } });
     return res.logs ?? [];
 }
 
 export async function saveWater(
-    date: string,
+    date: Ymd,
     amountOz: number,
     presetId?: number,
     clientId?: string,
 ): Promise<WaterLog> {
     const body: Record<string, unknown> = {
-        date: date || undefined,
+        date,
         amount_oz: amountOz,
     };
     if (clientId) body.client_id = clientId;
@@ -179,4 +184,17 @@ export async function updateDrinkSizePreset(
 
 export async function deleteDrinkSizePreset(id: number): Promise<void> {
     await apiDELETE(`/tracking/water/presets/${id}`);
+}
+
+export async function fetchWaterSettings(): Promise<WaterSettings> {
+    return (await apiGET<{ settings: WaterSettings }>('/tracking/water/settings')).settings;
+}
+
+export async function saveWaterSettings(changes: Partial<WaterSettings>): Promise<WaterSettings> {
+    return (await apiPUT<{ settings: WaterSettings }>('/tracking/water/settings', changes)).settings;
+}
+
+/** Fills in only the settings the user never chose. */
+export async function importWaterSettings(saved: Partial<WaterSettings>): Promise<WaterSettings> {
+    return (await apiPOST<{ settings: WaterSettings }>('/tracking/water/settings/import', saved)).settings;
 }

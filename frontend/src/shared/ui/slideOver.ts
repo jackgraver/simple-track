@@ -1,8 +1,11 @@
-import { animate, motionValue, type MotionValue } from "motion-v";
+import { animate, motionValue, useTransform, type MotionValue } from "motion-v";
 import { ref, watch } from "vue";
 import { reduceMotion, slideTransition, type SlideTuning } from "./motion";
 
 export type SlideOver = ReturnType<typeof createSlideOver>;
+type Edge = "left" | "bottom";
+
+const clamp = (p: number) => Math.min(1, Math.max(0, p));
 
 /**
  * State and motion for a panel that slides in from a screen edge (Drawer.vue from the left, a
@@ -53,7 +56,7 @@ export function createSlideOver(size: () => number, tuning: SlideTuning) {
         present.value = true;
         open.value = true;
         fading.value = false;
-        progress.jump(Math.min(1, Math.max(0, px / size())));
+        progress.jump(clamp(px / size()));
     }
 
     // Changes that didn't come through settle/follow (v-model, `open.value = false`).
@@ -63,8 +66,17 @@ export function createSlideOver(size: () => number, tuning: SlideTuning) {
 }
 
 /** Transform for a panel: hidden off its edge at progress 0, in place at 1, never past it. */
-export function slideOffset(panel: SlideOver, edge: "left" | "bottom", p: number): string {
+function slideOffset(panel: SlideOver, edge: Edge, p: number): string {
     if (panel.fading.value) return "0%";
-    const hidden = (1 - Math.min(1, Math.max(0, p))) * 100;
+    const hidden = (1 - clamp(p)) * 100;
     return edge === "left" ? `${-hidden}%` : `${hidden}%`;
+}
+
+/** Motion values for a panel on `edge` and the scrim behind it. Call in setup. */
+export function useSlideStyles(panel: SlideOver, edge: Edge) {
+    return {
+        offset: useTransform(panel.progress, (p) => slideOffset(panel, edge, p)),
+        opacity: useTransform(panel.progress, (p) => (panel.fading.value ? clamp(p) : 1)),
+        scrimOpacity: useTransform(panel.progress, clamp),
+    };
 }

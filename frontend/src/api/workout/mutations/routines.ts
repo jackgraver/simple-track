@@ -10,11 +10,14 @@ import {
     BLOCK_FIELDS,
     findPlan,
     insertBlock,
+    moveDay,
     patchRoutine,
     type ProgramsData,
     removeBlock,
     removeBlockExercise,
+    removeProgram,
     reorderBlockExercises,
+    setBlockExerciseFrequency,
     reorderBlocks,
     restoreFields,
     unassignDay,
@@ -26,9 +29,12 @@ import type {
     Exercise,
     ExerciseInput,
     ExerciseSettings,
+    Frequency,
     PlanBlockConfig,
+    PlanSchedule,
     WorkoutPlan,
 } from "~/api/workout/types";
+import { keepOwner } from "~/api/owner";
 import { CALLER_TOASTS } from "~/api/queryClient";
 
 /**
@@ -66,6 +72,26 @@ export function useRenameRoutine() {
         invalidate: settleKeys,
         scope,
         errorMessage: () => "Couldn’t rename the routine",
+    });
+}
+
+const SCHEDULE_FIELDS: (keyof WorkoutPlan)[] = ["schedule_kind", "schedule_every", "schedule_anchor"];
+
+export function useSetRoutineSchedule() {
+    return useOptimisticMutation({
+        mutationKey: ["workout", "mutations", "setRoutineSchedule"],
+        mutationFn: ({ planId, schedule }: { planId: number; schedule: PlanSchedule }) =>
+            endpoints.setPlanSchedule(planId, schedule),
+        optimistic: (v) => [
+            routinePatch(
+                v,
+                (p) => ({ ...p, schedule_kind: v.schedule.kind, schedule_every: v.schedule.every, schedule_anchor: v.schedule.anchor }),
+                SCHEDULE_FIELDS,
+            ),
+        ],
+        invalidate: settleKeys,
+        scope,
+        errorMessage: () => "Couldn’t change how often the routine runs",
     });
 }
 
@@ -122,6 +148,22 @@ export function useUpdatePlanBlock() {
         invalidate: settleKeys,
         scope,
         errorMessage: () => "Couldn’t save the block",
+    });
+}
+
+type ExerciseFrequencyVars = { planId: number; blockId: number; exerciseId: number; frequency: Frequency };
+
+export function useSetPlanExerciseFrequency() {
+    return useOptimisticMutation({
+        mutationKey: ["workout", "mutations", "setPlanExerciseFrequency"],
+        mutationFn: ({ planId, blockId, exerciseId, frequency }: ExerciseFrequencyVars) =>
+            endpoints.setPlanExerciseFrequency(planId, blockId, exerciseId, frequency),
+        optimistic: (v) => [
+            routinePatch(v, (p, x) => setBlockExerciseFrequency(p, x.blockId, x.exerciseId, x.frequency), BLOCK_FIELDS),
+        ],
+        invalidate: settleKeys,
+        scope,
+        errorMessage: () => "Couldn’t change how often the exercise comes up",
     });
 }
 
@@ -185,6 +227,7 @@ export function useAddBlockExercise() {
     return useOptimisticMutation({
         mutationKey: ["workout", "mutations", "addBlockExercise"],
         mutationFn: async ({ planId, blockId, exercise, index }: AddExerciseVars) => {
+            const asOwner = keepOwner();
             try {
                 await endpoints.addPlanBlockExercise(planId, blockId, exercise.ID);
             } catch (err) {
@@ -193,7 +236,7 @@ export function useAddBlockExercise() {
             if (index === undefined) return;
             const block = findPlan(qc.getQueryData<ProgramsData>(PROGRAMS), planId)?.blocks?.find((b) => b.id === blockId);
             const order = block?.exercises?.map((e) => e.ID);
-            if (order) await endpoints.reorderPlanBlockExercises(planId, blockId, order);
+            if (order) await asOwner(() => endpoints.reorderPlanBlockExercises(planId, blockId, order));
         },
         optimistic: () => [
             {
@@ -212,6 +255,7 @@ export function useAddBlockExercise() {
 }
 
 type DayVars = { planId: number; dayOfWeek: number };
+type MoveDayVars = { planId: number; fromDay: number; toDay: number };
 
 export function useAssignPlanDay() {
     return useOptimisticMutation({
@@ -225,6 +269,25 @@ export function useAssignPlanDay() {
                 revert: (cur: ProgramsData, x: DayVars, snap: ProgramsData) =>
                     restoreFields(cur, snap, [x.planId], ASSIGN_FIELDS),
             } satisfies CachePatch<DayVars, ProgramsData>,
+        ],
+        invalidate: settleKeys,
+        scope,
+        errorMessage: () => "Couldn’t change the day",
+    });
+}
+
+/** One write, so a failure leaves the routine on the day it came from. */
+export function useMovePlanDay() {
+    return useOptimisticMutation({
+        mutationKey: ["workout", "mutations", "movePlanDay"],
+        mutationFn: ({ planId, fromDay, toDay }: MoveDayVars) => endpoints.assignPlanDay(planId, toDay, fromDay),
+        optimistic: () => [
+            {
+                queryKey: PROGRAMS,
+                apply: (old: ProgramsData, x: MoveDayVars) => moveDay(old, x.planId, x.fromDay, x.toDay),
+                revert: (cur: ProgramsData, x: MoveDayVars, snap: ProgramsData) =>
+                    restoreFields(cur, snap, [x.planId], ASSIGN_FIELDS),
+            } satisfies CachePatch<MoveDayVars, ProgramsData>,
         ],
         invalidate: settleKeys,
         scope,
@@ -309,6 +372,18 @@ export function useRenameWorkoutProgram() {
     });
 }
 
+export function useDeleteWorkoutProgram() {
+    return useServerMutation({
+        mutationKey: ["workout", "mutations", "deleteWorkoutProgram"],
+        mutationFn: (id: number) => endpoints.deleteWorkoutProgram(id),
+        reconcile: (_data, id, qc) => {
+            qc.setQueryData<ProgramsData>(PROGRAMS, (old) => old && removeProgram(old, id));
+        },
+        invalidate: settleKeys,
+        errorMessage: false,
+    });
+}
+
 export function useActivateWorkoutProgram() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -327,6 +402,9 @@ export function useCreateWorkoutPlan() {
         meta: CALLER_TOASTS,
         mutationFn: ({ programId, name, dayOfWeek }: { programId: number; name: string; dayOfWeek: number | null }) =>
             endpoints.createWorkoutPlan(programId, name, dayOfWeek),
-        onSuccess: () => invalidateWorkoutPrograms(queryClient),
+        onSuccess: () => {
+            invalidateWorkoutPrograms(queryClient);
+            void queryClient.invalidateQueries({ queryKey: workoutKeys.days.all });
+        },
     });
 }

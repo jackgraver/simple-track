@@ -60,7 +60,6 @@ type meBody struct {
 	ID       uint   `json:"id"`
 	Username string `json:"username"`
 	Admin    bool   `json:"admin"`
-	GinUser  string `json:"gin_user"`
 	Error    string `json:"error"`
 }
 
@@ -72,7 +71,7 @@ func serve(t *testing.T, cookie string) (int, meBody) {
 	r.Use(database.Middleware(usersDB))
 	r.GET("/workout/x", AuthMiddleware(usersDB), func(c *gin.Context) {
 		u := MustUser(c.Request.Context())
-		c.JSON(http.StatusOK, gin.H{"id": u.ID, "username": u.Username, "admin": u.IsAdmin, "gin_user": c.GetString("username")})
+		c.JSON(http.StatusOK, gin.H{"id": u.ID, "username": u.Username, "admin": u.IsAdmin})
 	})
 	req := httptest.NewRequest(http.MethodGet, "/workout/x", nil)
 	if cookie != "" {
@@ -107,7 +106,7 @@ func TestAuthMiddleware_validToken_putsUserOnContext(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status %d body %+v", code, body)
 	}
-	if body.ID != wanda.ID || body.Username != "wanda" || !body.Admin || body.GinUser != "wanda" {
+	if body.ID != wanda.ID || body.Username != "wanda" || !body.Admin {
 		t.Fatalf("context user: got %+v want id=%d wanda admin", body, wanda.ID)
 	}
 }

@@ -1,0 +1,32 @@
+import type { MediaItem } from "./types";
+
+/** A media item for tests: every field filled, `over` wins. */
+export const mediaItem = (ID: number, over: Partial<MediaItem> = {}): MediaItem => ({
+    ID,
+    CreatedAt: "",
+    UpdatedAt: "",
+    type: "movie",
+    title: `t${ID}`,
+    creator: "",
+    release_year: null,
+    genres: "",
+    cover_url: "",
+    synopsis: "",
+    status: "planned",
+    rating: null,
+    review: "",
+    favorite: false,
+    progress: null,
+    length: null,
+    started_at: null,
+    finished_at: null,
+    times_consumed: 0,
+    priority: null,
+    anchor_score: null,
+    source: "",
+    external_id: "",
+    media_item_id: ID,
+    created_by: 1,
+    can_edit_catalog: true,
+    ...over,
+});

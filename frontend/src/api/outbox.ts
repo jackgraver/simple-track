@@ -1,5 +1,6 @@
 import { hashKey, type QueryKey } from "@tanstack/vue-query";
 
+import type { Owner } from "~/api/owner";
 import { currentUserId } from "~/utils/userStorage";
 
 /** Bump when the shape of stored `vars` or entries changes; the replayer drops other versions. */
@@ -8,6 +9,8 @@ export const OUTBOX_VERSION = "1";
 export type OutboxEntry = {
     id: string;
     user: number;
+    /** Whose data the write is about (owner.ts): it replays as them even after switching back. Absent: the user's own. */
+    owner?: number;
     mutationKey: QueryKey;
     vars: { client_id: string } & Record<string, unknown>;
     /** Strictly increasing across sessions: replay order = tap order. */
@@ -68,8 +71,10 @@ function enqueue<T>(fallback: T, run: (store: IDBObjectStore) => Promise<T>, mod
     return safe;
 }
 
-export function outboxId(user: number, mutationKey: QueryKey, clientId: string): string {
-    return `${user}|${hashKey(mutationKey)}|${clientId}`;
+/** Your own entries keep the id they had before sharing, so entries stored by an older build still match. */
+export function outboxId(user: number, mutationKey: QueryKey, clientId: string, owner: Owner = null): string {
+    const base = `${user}|${hashKey(mutationKey)}|${clientId}`;
+    return owner === null ? base : `${base}|${owner}`;
 }
 
 function clientIdOf(vars: unknown): string | null {
@@ -81,13 +86,13 @@ function clientIdOf(vars: unknown): string | null {
  * Store a call's vars. Synchronous up to the point the write is queued, so call order = seq order.
  * Writing an existing entry (a replay) overwrites it but keeps its seq and createdAt.
  */
-export function putOutbox(mutationKey: QueryKey, vars: unknown): void {
+export function putOutbox(mutationKey: QueryKey, vars: unknown, owner: Owner = null): void {
     const user = currentUserId.value;
     const clientId = clientIdOf(vars);
     if (user === null || clientId === null) return;
     const seq = nextSeq();
     const createdAt = Date.now();
-    const id = outboxId(user, mutationKey, clientId);
+    const id = outboxId(user, mutationKey, clientId, owner);
     if (!persistAsked) {
         persistAsked = true;
         try {
@@ -103,6 +108,7 @@ export function putOutbox(mutationKey: QueryKey, vars: unknown): void {
             const entry: OutboxEntry = {
                 id,
                 user,
+                ...(owner !== null && { owner }),
                 mutationKey,
                 vars: JSON.parse(JSON.stringify(vars)),
                 seq: existing?.seq ?? seq,
@@ -116,11 +122,11 @@ export function putOutbox(mutationKey: QueryKey, vars: unknown): void {
 }
 
 /** Only if the stored vars are still these: a later call on the same client_id (a second edit) overwrote them. */
-export function removeOutbox(mutationKey: QueryKey, vars: unknown): void {
+export function removeOutbox(mutationKey: QueryKey, vars: unknown, owner: Owner = null): void {
     const user = currentUserId.value;
     const clientId = clientIdOf(vars);
     if (user === null || clientId === null) return;
-    const id = outboxId(user, mutationKey, clientId);
+    const id = outboxId(user, mutationKey, clientId, owner);
     const stored = JSON.stringify(vars);
     void enqueue(
         undefined,

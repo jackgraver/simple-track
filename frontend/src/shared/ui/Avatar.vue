@@ -5,7 +5,7 @@ withDefaults(
     defineProps<{
         name: string;
         src?: string | null;
-        size?: "sm" | "md" | "lg";
+        size?: "xs" | "sm" | "md" | "lg";
         /** A user's own colour (#rrggbb). Unset, the fill is the default violet gradient. */
         color?: string | null;
         /** Set false when the avatar stands alone, without the name beside it. */
@@ -14,7 +14,7 @@ withDefaults(
     { size: "md", decorative: true },
 );
 
-const sizes = { sm: "size-7", md: "size-9", lg: "size-16" } as const;
+const sizes = { xs: "size-4", sm: "size-7", md: "size-9", lg: "size-16" } as const;
 </script>
 
 <template>

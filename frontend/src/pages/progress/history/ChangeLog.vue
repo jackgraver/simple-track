@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { usePhases, useProgressChanges, useProgressWeek } from "~/api/progress/queries";
-import { addDays } from "~/pages/home/domain/home";
+import { shortDay } from "~/pages/home/domain/home";
+import { addDays } from "~/utils/day";
 import { Badge, Card, EmptyState, ErrorState, Skeleton, useDelayedFlag } from "~/shared/ui";
-import { groupChangesByMonth, historyStart, shortDay, sourceLabel } from "./domain/history";
+import { groupChangesByMonth, historyStart, sourceLabel } from "./domain/history";
 
 const current = useProgressWeek("current");
 const phases = usePhases();
-const from = computed(() => (current.data.value && phases.data.value ? historyStart(phases.data.value, current.data.value.start) : ""));
-const to = computed(() => (current.data.value ? addDays(current.data.value.start, 6) : ""));
+const from = computed(() => (current.data.value && phases.data.value ? historyStart(phases.data.value, current.data.value.start) : null));
+const to = computed(() => (current.data.value ? addDays(current.data.value.start, 6) : null));
 const changes = useProgressChanges(from, to);
 const enabledReady = computed(() => !!from.value && !!to.value);
 const showSkeleton = useDelayedFlag(() => !enabledReady.value || changes.isPending.value);

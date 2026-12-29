@@ -3,10 +3,11 @@ import { toast } from "~/composables/toast/useToast";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useRouter } from "vue-router";
 import { useDietLogsToday } from "~/api/diet/queries";
-import { dayRef, useDeleteLoggedMeal } from "~/api/diet/mutations";
+import { useDeleteLoggedMeal } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { LOG_TYPE, EDIT_TYPE, EDIT_LOGGED_TYPE } from "~/pages/diet/logmeal/logmealMode";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
+import { offsetToDate } from "~/utils/today";
 import { mealHasQuickEntryFood } from "~/utils/dietMealQuickLog";
 import QuickLogDialog from "~/pages/diet/components/dialog/QuickLogDialog.vue";
 import SaveAsMealDialog from "~/pages/diet/components/dialog/SaveAsMealDialog.vue";
@@ -21,12 +22,6 @@ export function useDietDayMealHandlers(getOffset: () => number) {
         meal: Meal | null,
         type: typeof LOG_TYPE | typeof EDIT_TYPE | typeof EDIT_LOGGED_TYPE,
     ) => {
-        // A row still saving has a temp id: editing it would send a fresh entry without
-        // `replace_meal_id` and the server would keep both. Wait for the real id.
-        if (meal && type !== LOG_TYPE && isTempId(meal.ID)) {
-            toast.push("Still saving, try again in a moment");
-            return;
-        }
         if (type === LOG_TYPE) {
             router.push({
                 name: "diet-log",
@@ -39,10 +34,15 @@ export function useDietDayMealHandlers(getOffset: () => number) {
                 title: "Edit quick log",
                 component: QuickLogDialog,
                 componentProps: {
-                    dateOffset: getOffset(),
+                    date: data.value?.day.date ?? offsetToDate(getOffset()),
                     editingMeal: meal,
                 },
             });
+            return;
+        }
+        // A planned meal still saving: the edit page loads the meal by its id.
+        if (meal && isTempId(meal.ID)) {
+            toast.push("Still saving, try again in a moment");
             return;
         }
         const rowDayId = data.value?.day.ID;
@@ -74,7 +74,7 @@ export function useDietDayMealHandlers(getOffset: () => number) {
             mealId: meal.ID,
             mealClientId: meal.client_id,
             dayId: data.value.day.ID,
-            ...dayRef(getOffset()),
+            date: data.value.day.date,
         });
     };
 

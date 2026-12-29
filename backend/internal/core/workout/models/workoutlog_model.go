@@ -1,8 +1,8 @@
 package models
 
 import (
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
-	"time"
 
 	"gorm.io/gorm"
 )
@@ -12,7 +12,7 @@ import (
 type WorkoutLog struct {
 	gorm.Model
 	database.Owner
-	Date          time.Time         `json:"date"`
+	Date          clock.Day         `json:"date" gorm:"type:date"`
 	WorkoutPlanID *uint             `json:"workout_plan_id"`
 	WorkoutPlan   *WorkoutPlan      `json:"workout_plan" gorm:"foreignKey:WorkoutPlanID"`
 	WorkoutPlans  []WorkoutPlan     `json:"workout_plans" gorm:"-"`

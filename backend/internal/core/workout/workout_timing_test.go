@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 )
@@ -13,7 +14,7 @@ var timingDay = time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
 func row(workout, logged, exercise uint, name string, at time.Duration) workoutrepo.TimedSetRow {
 	return workoutrepo.TimedSetRow{
 		WorkoutLogID:     workout,
-		LogDate:          timingDay,
+		LogDate:          clock.DayOf(timingDay),
 		LoggedExerciseID: logged,
 		ExerciseID:       exercise,
 		ExerciseName:     name,
@@ -31,7 +32,7 @@ func TestComputeWorkoutTimingStats_basic(t *testing.T) {
 		row(1, 11, 2, "Squat", 10*m),
 		row(1, 11, 2, "Squat", 12*m),
 	}
-	got := workout.ComputeWorkoutTimingStats(rows)
+	got := workout.ComputeWorkoutTimingStats(time.UTC, rows)
 
 	if got.Workout.Count != 1 || got.Workout.AvgSeconds != 12*60 {
 		t.Fatalf("workout = %+v, want 1 x 720s", got.Workout)
@@ -64,7 +65,7 @@ func TestComputeWorkoutTimingStats_supersetTransitionUsesLatestOtherSet(t *testi
 		row(1, 10, 1, "Curl", 2*m),
 		row(1, 11, 2, "Pushdown", 3*m),
 	}
-	got := workout.ComputeWorkoutTimingStats(rows)
+	got := workout.ComputeWorkoutTimingStats(time.UTC, rows)
 	if got.Transition.Count != 1 || got.Transition.AvgSeconds != 60 {
 		t.Fatalf("transition = %+v, want 1 x 60s", got.Transition)
 	}
@@ -88,7 +89,7 @@ func TestComputeWorkoutTimingStats_excludesBackfilledAndBulkEntered(t *testing.T
 	single := []workoutrepo.TimedSetRow{row(3, 30, 1, "Bench", 0)}
 	rows := append(append(backfilled, bulk...), single...)
 
-	got := workout.ComputeWorkoutTimingStats(rows)
+	got := workout.ComputeWorkoutTimingStats(time.UTC, rows)
 	if got.Workout.Count != 0 || got.SetInterval.Count != 0 || got.Transition.Count != 0 {
 		t.Fatalf("expected nothing counted, got %+v", got)
 	}
@@ -108,7 +109,7 @@ func TestComputeWorkoutTimingStats_dropsOutlierGaps(t *testing.T) {
 		row(1, 10, 1, "Bench", 45*m), // left and came back: not a set interval
 		row(1, 11, 2, "Squat", 48*m),
 	}
-	got := workout.ComputeWorkoutTimingStats(rows)
+	got := workout.ComputeWorkoutTimingStats(time.UTC, rows)
 	if got.SetInterval.Count != 1 || got.SetInterval.AvgSeconds != 180 {
 		t.Fatalf("set interval = %+v, want 1 x 180s", got.SetInterval)
 	}
@@ -120,10 +121,30 @@ func TestComputeWorkoutTimingStats_dropsOutlierGaps(t *testing.T) {
 func TestComputeWorkoutTimingStats_cardioExtendsTheWorkout(t *testing.T) {
 	m := time.Minute
 	rows := []workoutrepo.TimedSetRow{row(1, 10, 1, "Bench", 0), row(1, 10, 1, "Bench", 3*m)}
-	bike := workoutrepo.TimedCardioRow{WorkoutLogID: 1, LogDate: timingDay, CreatedAt: timingDay.Add(18*time.Hour + 20*m)}
-	backfilled := workoutrepo.TimedCardioRow{WorkoutLogID: 1, LogDate: timingDay, CreatedAt: timingDay.Add(72 * time.Hour)}
-	got := workout.ComputeWorkoutTimingStats(rows, bike, backfilled)
+	bike := workoutrepo.TimedCardioRow{WorkoutLogID: 1, LogDate: clock.DayOf(timingDay), CreatedAt: timingDay.Add(18*time.Hour + 20*m)}
+	backfilled := workoutrepo.TimedCardioRow{WorkoutLogID: 1, LogDate: clock.DayOf(timingDay), CreatedAt: timingDay.Add(72 * time.Hour)}
+	got := workout.ComputeWorkoutTimingStats(time.UTC, rows, bike, backfilled)
 	if got.Workout.AvgSeconds != 20*60 {
 		t.Fatalf("workout = %+v, want 20 min (sets then bike)", got.Workout)
+	}
+}
+
+func TestComputeWorkoutTimingStats_dayIsInTheUsersZone(t *testing.T) {
+	tokyo, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 8:00 on the log's day in Tokyo is still the evening before in UTC.
+	morning := time.Date(2026, 3, 10, 8, 0, 0, 0, tokyo)
+	var rows []workoutrepo.TimedSetRow
+	for i := range 3 {
+		rows = append(rows, workoutrepo.TimedSetRow{WorkoutLogID: 1, LogDate: clock.DayOf(timingDay), LoggedExerciseID: 1, ExerciseID: 1,
+			SetCreatedAt: morning.Add(time.Duration(i) * 3 * time.Minute)})
+	}
+	if got := workout.ComputeWorkoutTimingStats(tokyo, rows); got.Workout.Count != 1 {
+		t.Errorf("in Tokyo: %+v, want the workout counted", got)
+	}
+	if got := workout.ComputeWorkoutTimingStats(time.UTC, rows); got.Workout.Count != 0 {
+		t.Errorf("in UTC: %+v, want it left out as logged before the day", got)
 	}
 }

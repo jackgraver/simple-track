@@ -3,7 +3,6 @@ import type { HabitTarget } from '~/api/progress/types';
 import {
     browserTimezone,
     currentHabitTarget,
-    daysBetween,
     dailyKcalFor,
     defaultStrengthFor,
     formatDay,
@@ -11,6 +10,8 @@ import {
     hasErrors,
     kindForTarget,
     isValidTimezone,
+    macroRangesEqual,
+    macroRangesOf,
     movedGoalIds,
     PLAN_PRESETS,
     planLabel,
@@ -18,14 +19,15 @@ import {
     phaseSpan,
     rateLabel,
     suggestTimezone,
-    todayIn,
     validateGoal,
     validateHabits,
+    validateMacroRanges,
     validatePhase,
     weekRangeLabel,
     weekdayLabel,
     weeksToTarget,
 } from './setup';
+import type { Ymd } from '~/utils/day';
 
 describe('rates', () => {
     it('offers plans whose rate fits the kind', () => {
@@ -173,7 +175,7 @@ describe('habits', () => {
             sessions: expect.any(String),
         });
     });
-    const t = (effective_from: string, steps: number | null): HabitTarget => ({
+    const t = (effective_from: Ymd, steps: number | null): HabitTarget => ({
         ID: 1,
         effective_from,
         steps_per_day: steps,
@@ -192,18 +194,23 @@ describe('habits', () => {
     });
 });
 
+describe('macro ranges', () => {
+    const none = macroRangesOf(undefined);
+    it('are optional, and a minimum above its maximum is an error', () => {
+        expect(validateMacroRanges(none)).toEqual({});
+        expect(validateMacroRanges({ ...none, protein_min_g: 140, fat_min_g: 60, fat_max_g: 60 })).toEqual({});
+        expect(validateMacroRanges({ ...none, fat_min_g: 80, fat_max_g: 50 })).toEqual({ fat: expect.any(String) });
+    });
+    it('compare bound by bound', () => {
+        expect(macroRangesEqual(none, { ...none })).toBe(true);
+        expect(macroRangesEqual(none, { ...none, fat_min_g: 0 })).toBe(false);
+    });
+});
+
 describe('dates', () => {
     it('formats without timezone shifts', () => {
         expect(formatDay('2026-12-07')).toBe('Dec 7, 2026');
         expect(phaseSpan({ started_on: '2026-10-01', ended_on: null })).toBe('since Oct 1, 2026');
         expect(phaseSpan({ started_on: '2026-10-01', ended_on: '2026-11-30' })).toBe('Oct 1, 2026 – Nov 30, 2026');
-    });
-    it('counts days', () => {
-        expect(daysBetween('2026-12-01', '2026-12-08')).toBe(7);
-    });
-    it('finds today in a zone', () => {
-        const now = new Date('2026-12-07T03:00:00Z');
-        expect(todayIn('UTC', now)).toBe('2026-12-07');
-        expect(todayIn('America/Toronto', now)).toBe('2026-12-06');
     });
 });

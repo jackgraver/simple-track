@@ -26,18 +26,18 @@ const base = (over: Partial<WorkoutLogsPreviousResponse> = {}): WorkoutLogsPrevi
 
 describe("add / remove exercise", () => {
     it("appends an ad-hoc group, attaches to a planned one, ignores a logged one", () => {
-        expect(addExerciseGroup(base(), { date: "d", exerciseId: 1 })).toEqual(base());
-        const added = addExerciseGroup(base(), { date: "d", exerciseId: 1, exercise: ex(1) });
+        expect(addExerciseGroup(base(), { date: "2026-11-22", exerciseId: 1 })).toEqual(base());
+        const added = addExerciseGroup(base(), { date: "2026-11-22", exerciseId: 1, exercise: ex(1) });
         expect(added.planned_exercises[0].logged).toMatchObject({ exercise_id: 1, ID: 0, sets: [] });
         const planned = base({ planned_exercises: [{ planned: ex(2) }] });
-        const p2 = addExerciseGroup(planned, { date: "d", exerciseId: 2, exercise: ex(2) });
+        const p2 = addExerciseGroup(planned, { date: "2026-11-22", exerciseId: 2, exercise: ex(2) });
         expect(p2.planned_exercises).toHaveLength(1);
         expect(p2.planned_exercises[0].logged?.exercise_id).toBe(2);
         const logged = base({ planned_exercises: [{ logged: lg(3) }] });
-        expect(addExerciseGroup(logged, { date: "d", exerciseId: 3, exercise: ex(3) })).toBe(logged);
+        expect(addExerciseGroup(logged, { date: "2026-11-22", exerciseId: 3, exercise: ex(3) })).toBe(logged);
     });
     it("swaps the temporary row for the saved one", () => {
-        const d = addExerciseGroup(base(), { date: "d", exerciseId: 1, exercise: ex(1) });
+        const d = addExerciseGroup(base(), { date: "2026-11-22", exerciseId: 1, exercise: ex(1) });
         expect(applyAddedExercise(d, 1, lg(1)).planned_exercises[0].logged?.ID).toBe(91);
     });
     it("removes ad-hoc groups, keeps planned ones, ignores unlogged ones", () => {

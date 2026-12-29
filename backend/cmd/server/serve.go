@@ -21,7 +21,7 @@ const (
 	writeTimeout      = 45 * time.Second  // handler + response
 	idleTimeout       = 120 * time.Second // keep-alive between requests
 	// shutdownTimeout is how long in-flight requests get to finish after SIGTERM. Keep it under
-	// the container's stop grace period (stop_grace_period in docker-compose.vps.yml, 30 s),
+	// the container's stop grace period (stop_grace_period in deploy/docker-compose.vps.yml, 30 s),
 	// after which Docker sends SIGKILL.
 	shutdownTimeout = 25 * time.Second
 )

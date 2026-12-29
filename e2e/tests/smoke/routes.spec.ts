@@ -1,4 +1,4 @@
-import { expect, test } from '../../fixtures';
+import { expect, pageSettled, test } from '../../fixtures';
 
 // Every top-level page renders for a signed-in user, with no console errors, page errors or 5xx
 // (the fixtures' console guard fails the test on any of those).
@@ -21,35 +21,44 @@ const routes = [
   '/diet/saved-meals',
   '/diet/targets',
   '/diet/water-presets',
+  '/diet/restaurants',
   '/grocery',
   '/finances',
   '/finances/rules',
   '/media',
-  '/media/new',
+  '/media/rank',
   '/settings/profile',
   '/settings/account',
+  '/settings/sharing',
   '/settings/users',
 ];
 
-for (const route of routes) {
-  test(`${route} renders`, { tag: '@smoke' }, async ({ page }) => {
-    await page.goto(route);
-    await expect(page.getByRole('main')).toBeVisible();
-    await page.waitForLoadState('networkidle'); // let the page's queries land so a 5xx is seen
-    await expect(page).toHaveURL(new RegExp(route.replace(/\//g, '\\/') + '(\\?|$)'));
-  });
-}
+const atRoute = (route: string) => new RegExp(route.replace(/\//g, '\\/') + '(\\?|$)');
+
+test.describe('desktop', () => {
+  test.skip(({ isMobile }) => isMobile, 'the 360px tests below load every page on a phone');
+
+  for (const route of routes) {
+    test(`${route} renders`, { tag: '@smoke' }, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByRole('main')).toBeVisible();
+      await pageSettled(page); // so a 5xx is seen
+      await expect(page).toHaveURL(atRoute(route));
+    });
+  }
+});
 
 test.describe('at 360px, light theme', () => {
   test.use({ viewport: { width: 360, height: 780 } });
   test.skip(({ isMobile }) => !isMobile, 'a phone-width check');
 
   for (const route of routes) {
-    test(`${route} has no horizontal overflow`, { tag: '@smoke' }, async ({ page }) => {
+    test(`${route} renders with no horizontal overflow`, { tag: '@smoke' }, async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('st:theme', 'light'));
       await page.goto(route);
       await expect(page.getByRole('main')).toBeVisible();
-      await page.waitForLoadState('networkidle');
+      await pageSettled(page);
+      await expect(page).toHaveURL(atRoute(route));
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
       const cutOff = await page.evaluate(() => {
         const main = document.querySelector('main')!;

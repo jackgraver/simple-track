@@ -12,7 +12,7 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
     await expect(page.getByRole('checkbox')).toHaveCount(0);
   });
 
-  test('add several items; they persist in order across a reload', async ({ page }) => {
+  test('add several items; they persist across a reload', { tag: ['@smoke'] }, async ({ page }) => {
     await page.goto('/grocery');
     for (const name of ['Milk', 'Eggs']) {
       const saved = waitForApi(page, 'POST /tracking/grocery/items');
@@ -41,19 +41,6 @@ test.describe('grocery list', { tag: ['@grocery'] }, () => {
     // Completing keeps the row (history/suggestions), it only stamps completed_at.
     const { rows } = await db.query('SELECT completed_at FROM grocery_items WHERE id = $1', [milk.ID]);
     expect(rows[0].completed_at).not.toBeNull();
-  });
-
-  // The page has no delete control today; deletion is API-only. Pin that a deleted item is gone from
-  // the UI after a load, and that the delete is soft (deleted_at set, row kept).
-  test('an item deleted through the API is gone from the list', async ({ page, api, db }) => {
-    const milk = await api.createGroceryItem('Milk');
-    await api.createGroceryItem('Eggs');
-    await api.deleteGroceryItem(milk.ID);
-    await page.goto('/grocery');
-    await expect(row(page, 'Eggs')).toBeVisible();
-    await expect(row(page, 'Milk')).toHaveCount(0);
-    const { rows } = await db.query('SELECT deleted_at FROM grocery_items WHERE id = $1', [milk.ID]);
-    expect(rows[0].deleted_at).not.toBeNull();
   });
 
   test('Paste list: items already on the list start unticked; only the new ones are added and persist', async ({ page, api }) => {

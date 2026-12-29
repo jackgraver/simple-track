@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useHabitTargets, useProgressSettings } from "~/api/progress/queries";
+import { useHabitTargets } from "~/api/progress/queries";
 import { useDeleteHabitTarget, useSaveHabitTargets } from "~/api/progress/mutations";
+import type { HabitTarget } from "~/api/progress/types";
 import { toast } from "~/composables/toast/useToast";
 import {
     Badge,
@@ -18,19 +19,22 @@ import {
     Section,
     SkeletonList,
     useDelayedFlag,
+    useSavedFlash,
 } from "~/shared/ui";
 import { Trash2 } from "lucide-vue-next";
-import { currentHabitTarget, formatDay, habitDraftEqual, habitDraftOf, habitSummary, todayIn, validateHabits } from "./domain/setup";
+import { todayYmd } from "~/utils/today";
+import { currentHabitTarget, formatDay, habitDraftEqual, habitDraftOf, habitSummary, validateHabits } from "./domain/setup";
 
 const targets = useHabitTargets();
-const settings = useProgressSettings();
 const showSkeleton = useDelayedFlag(targets.isPending);
 const save = useSaveHabitTargets();
 const remove = useDeleteHabitTarget();
+const restore = useSaveHabitTargets();
 
-const today = computed(() => todayIn(settings.data.value?.timezone ?? "UTC"));
+const today = computed(() => todayYmd());
 const current = computed(() => currentHabitTarget(targets.data.value ?? [], today.value));
-const saved = computed(() => habitDraftOf(current.value));
+const savedDraft = computed(() => habitDraftOf(current.value));
+const saved = useSavedFlash();
 
 const steps = ref<number | null>(null);
 const cardio = ref<number | null>(null);
@@ -39,7 +43,7 @@ const reason = ref("");
 const tried = ref(false);
 
 watch(
-    saved,
+    savedDraft,
     (d) => {
         steps.value = d.steps;
         cardio.value = d.cardio;
@@ -50,7 +54,7 @@ watch(
 
 const draft = computed(() => ({ steps: steps.value, cardio: cardio.value, sessions: sessions.value }));
 const errors = computed(() => validateHabits(draft.value));
-const dirty = computed(() => !habitDraftEqual(draft.value, saved.value));
+const dirty = computed(() => !habitDraftEqual(draft.value, savedDraft.value));
 const invalid = computed(() => Object.keys(errors.value).length > 0);
 
 function submit() {
@@ -67,10 +71,28 @@ function submit() {
             onSuccess: () => {
                 reason.value = "";
                 tried.value = false;
-                toast.push("Targets saved", "success");
+                saved.flash("Targets saved");
+                // Saving replaces the version of the same day, so a late Undo would overwrite this one.
+                if (undoToast !== null) toast.dismiss(undoToast);
             },
         },
     );
+}
+
+let undoToast: number | null = null;
+function del(target: HabitTarget) {
+    remove.mutate(target.ID, {
+        onSuccess: () => {
+            const { effective_from, steps_per_day, cardio_minutes_per_week, sessions_per_week, reason } = target;
+            undoToast = toast.push({
+                message: `Deleted the targets from ${formatDay(effective_from)}`,
+                action: {
+                    label: "Undo",
+                    onClick: () => restore.mutate({ effective_from, steps_per_day, cardio_minutes_per_week, sessions_per_week, reason }),
+                },
+            });
+        },
+    });
 }
 </script>
 
@@ -102,7 +124,7 @@ function submit() {
                         <Input v-model="reason" placeholder="e.g. new job, more walking" />
                     </Field>
                     <div class="flex lg:justify-end">
-                        <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="save.isPending.value" :disabled="!dirty">
+                        <Button type="submit" variant="primary" size="lg" class="max-lg:w-full" :loading="save.isPending.value" :done="saved.isSaved()" done-label="Targets saved" :disabled="!dirty && !saved.isSaved()">
                             Save targets
                         </Button>
                     </div>
@@ -125,7 +147,7 @@ function submit() {
                             <IconButton
                                 variant="danger"
                                 :label="`Delete the version from ${formatDay(t.effective_from)}`"
-                                @click="remove.mutate(t.ID)"
+                                @click="del(t)"
                             >
                                 <Trash2 />
                             </IconButton>

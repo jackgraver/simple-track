@@ -1,16 +1,18 @@
 package workoutrepo
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"time"
+
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
 )
 
 type TimedSetRow struct {
 	WorkoutLogID     uint      `gorm:"column:workout_log_id"`
-	LogDate          time.Time `gorm:"column:log_date"`
+	LogDate          clock.Day `gorm:"column:log_date"`
 	LoggedExerciseID uint      `gorm:"column:logged_exercise_id"`
 	ExerciseID       uint      `gorm:"column:exercise_id"`
 	ExerciseName     string    `gorm:"column:exercise_name"`
@@ -18,8 +20,8 @@ type TimedSetRow struct {
 }
 
 type TimedSetsFilter struct {
-	Start   time.Time
-	Before  *time.Time
+	Start   clock.Day
+	Before  *clock.Day
 	PlanIDs []uint
 }
 
@@ -60,7 +62,7 @@ func (f TimedSetsFilter) scope(q *gorm.DB, uid uint) *gorm.DB {
 
 type TimedCardioRow struct {
 	WorkoutLogID uint      `gorm:"column:workout_log_id"`
-	LogDate      time.Time `gorm:"column:log_date"`
+	LogDate      clock.Day `gorm:"column:log_date"`
 	CreatedAt    time.Time `gorm:"column:created_at"`
 }
 

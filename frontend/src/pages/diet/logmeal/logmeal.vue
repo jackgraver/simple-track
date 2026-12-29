@@ -18,6 +18,7 @@ import {
 import { computed, nextTick, ref, watch } from "vue";
 import { useMeal, useSavedMeal } from "~/api/diet/queries";
 import { useDietLogsToday } from "~/api/diet/queries";
+import { offsetToDate } from "~/utils/today";
 import SavedMealDisplay from "./components/SavedMealDisplay.vue";
 import SavedMealPeek from "./components/SavedMealPeek.vue";
 import { savedMealToMeal } from "~/utils/savedMealToMeal";
@@ -38,6 +39,9 @@ import {
 } from "./useEditableMeal";
 import { useLogMealDraftStorage } from "./useLogMealDraftStorage";
 import { useLogMealSubmit } from "./useLogMealSubmit";
+import { useShareAccess } from "~/composables/sharing/owners";
+
+const access = useShareAccess();
 
 const {
     dayOffset,
@@ -87,6 +91,9 @@ const mealLoadError = computed(() => {
 });
 
 const { data: dayLogs } = useDietLogsToday(dayOffset);
+const date = computed(() => dayLogs.value?.day.date ?? offsetToDate(dayOffset.value));
+// A link without `dayId` still means the day in its `offset`.
+const editDayId = computed(() => mealLogDayId.value ?? dayLogs.value?.day.ID);
 
 const {
     meal,
@@ -117,6 +124,7 @@ const draftStorage = useLogMealDraftStorage({
 });
 
 const {
+    justSaved,
     logMealToDay,
     saveSavedMealTemplate,
     logEditedMeal,
@@ -124,10 +132,10 @@ const {
     saveEditedSavedMeal,
 } = useLogMealSubmit({
     meal,
-    dayOffset,
+    date,
     editVariant,
     routeMealId: id,
-    mealLogDayId,
+    mealLogDayId: editDayId,
     draftStorage,
 });
 
@@ -391,7 +399,7 @@ const primaryAction = computed(() => {
                 <footer
                     class="sticky bottom-above-tabbar z-raised flex shrink-0 items-center gap-2 rounded-b-card border-t border-line bg-surface p-4 lg:static lg:justify-end"
                 >
-                    <Menu v-if="pageMode === PAGE_MODE.log" :items="logMenuItems" @select="submit(() => logMealToDay(true))">
+                    <Menu v-if="pageMode === PAGE_MODE.log && access.can('diet.plans')" :items="logMenuItems" @select="submit(() => logMealToDay(true))">
                         <IconButton label="More log options" variant="secondary" :disabled="submitting">
                             <MoreVertical class="size-5" />
                         </IconButton>
@@ -401,6 +409,8 @@ const primaryAction = computed(() => {
                         class="flex-1 lg:flex-none"
                         variant="primary"
                         :loading="submitting"
+                        :done="justSaved"
+                        done-label="Saved"
                         @click="submit(primaryAction.run)"
                     >
                         {{ primaryAction.label }}

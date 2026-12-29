@@ -3,17 +3,29 @@ package media
 import (
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/ratelimit"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/media/lookup"
 	"be-simpletracker/internal/core/media/mediatype"
 	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/search"
+	"be-simpletracker/internal/sharing"
+	"be-simpletracker/internal/upstream"
 
 	"github.com/gin-gonic/gin"
+)
+
+var (
+	needsRead  = auth.Need(sharing.Media, sharing.Read)
+	needsWrite = auth.Need(sharing.Media, sharing.Write)
 )
 
 type handlers struct {
@@ -22,26 +34,38 @@ type handlers struct {
 
 // registerRoutes adds the media routes; lookupService is the one dependency they share. The
 // lookup routes never call database.From, so they run without a database transaction while they
-// wait on the external sources.
+// wait on the external sources. They and the catalog edits stay owner-only: neither touches the
+// owner's library.
 func registerRoutes(group *gin.RouterGroup, lookupService *lookup.Service) {
 	h := handlers{lookup: lookupService}
-	group.GET("", h.list)
-	group.POST("", h.create)
-	group.GET("/meta", h.meta)
-	group.GET("/stats", h.stats)
-	group.GET("/lookup", h.lookupSearch)
-	group.GET("/lookup/details", h.lookupDetails)
-	group.GET("/catalog", h.catalogSearch)
-	group.POST("/catalog/:id/save", h.catalogSave)
+	group.GET("", needsRead, h.list)
+	group.POST("", needsWrite, h.create)
+	group.GET("/meta", needsRead, h.meta)
+	group.GET("/stats", needsRead, h.stats)
+	// The sources' rate limits are shared by everyone, so nobody gets to use them up alone.
+	lookupLimit := ratelimit.PerUser(1, 10)
+	group.GET("/lookup", lookupLimit, h.lookupSearch)
+	group.GET("/lookup/details", lookupLimit, h.lookupDetails)
+	group.GET("/catalog", needsRead, h.catalogSearch)
+	group.POST("/catalog/:id/save", needsWrite, h.catalogSave)
 	group.PATCH("/catalog/:id", h.catalogUpdate)
 	group.DELETE("/catalog/:id", h.catalogDelete)
-	group.PUT("/planned/order", h.reorderPlanned)
-	group.GET("/:id", h.get)
-	group.PATCH("/:id", h.update)
-	group.DELETE("/:id", h.delete)
+	group.PUT("/planned/order", needsWrite, h.reorderPlanned)
+	group.GET("/ranking", needsRead, h.ranking)
+	group.POST("/ranking/moves", needsWrite, h.moveInRanking)
+	group.DELETE("/ranking/moves/:id", needsWrite, h.clearMove)
+	group.GET("/compare/next", needsRead, h.nextComparison)
+	group.GET("/compare/place", needsRead, h.placeItem)
+	group.GET("/comparisons", needsRead, h.listComparisons)
+	group.POST("/comparisons", needsWrite, h.createComparison)
+	group.PATCH("/comparisons/:id", needsWrite, h.updateComparison)
+	group.DELETE("/comparisons/:id", needsWrite, h.deleteComparison)
+	group.GET("/:id", needsRead, h.get)
+	group.PATCH("/:id", needsWrite, h.update)
+	group.DELETE("/:id", needsWrite, h.delete)
 }
 
-// list supports ?type=&status=&favorite=true|false&sort=updated|created|title|rating|finished|release|priority
+// list supports ?type=&status=a,b&favorite=true|false&sort=updated|created|title|rating|finished|release|priority
 // plus the internal/search params (q, limit, offset, exclude) and returns the caller's own saves:
 // ranked for q (sort ignored), else in sort order, all of them unless limit is given.
 func (h *handlers) list(c *gin.Context) {
@@ -52,9 +76,11 @@ func (h *handlers) list(c *gin.Context) {
 	}
 	filter := ListFilter{
 		Type:   c.Query("type"),
-		Status: c.Query("status"),
 		Sort:   c.Query("sort"),
 		Search: q,
+	}
+	if raw := c.Query("status"); raw != "" {
+		filter.Statuses = strings.Split(raw, ",")
 	}
 	if raw := c.Query("favorite"); raw != "" {
 		fav, err := strconv.ParseBool(raw)
@@ -66,7 +92,7 @@ func (h *handlers) list(c *gin.Context) {
 	}
 	items, err := ListMedia(c.Request.Context(), filter)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	for i := range items {
@@ -81,12 +107,11 @@ type reorderBody struct {
 
 func (h *handlers) reorderPlanned(c *gin.Context) {
 	var body reorderBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if err := ReorderPlanned(c.Request.Context(), body.IDs); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -99,20 +124,20 @@ func (h *handlers) meta(c *gin.Context) {
 func (h *handlers) stats(c *gin.Context) {
 	stats, err := GetMediaStats(c.Request.Context(), clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"stats": stats})
 }
 
 func (h *handlers) get(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	item, err := GetMedia(c.Request.Context(), id)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	item.CoverURL = h.safeCover(item.CoverURL)
@@ -124,8 +149,7 @@ func (h *handlers) get(c *gin.Context) {
 // already had it saved.
 func (h *handlers) create(c *gin.Context) {
 	var body MediaInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if !h.coverOK(c, body.CatalogInput) {
@@ -133,7 +157,7 @@ func (h *handlers) create(c *gin.Context) {
 	}
 	item, created, err := CreateMedia(c.Request.Context(), body, clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	h.respondSave(c, item, created)
@@ -150,18 +174,17 @@ func (h *handlers) respondSave(c *gin.Context, item *Entry, created bool) {
 
 // update changes the caller's own fields of a save. Catalog fields go through PATCH /catalog/:id.
 func (h *handlers) update(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var body PersonalInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	item, err := UpdateMedia(c.Request.Context(), id, body, clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	item.CoverURL = h.safeCover(item.CoverURL)
@@ -170,12 +193,12 @@ func (h *handlers) update(c *gin.Context) {
 
 // delete removes the caller's save; the catalog entry stays.
 func (h *handlers) delete(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	if err := DeleteMedia(c.Request.Context(), id); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -191,7 +214,7 @@ func (h *handlers) catalogSearch(c *gin.Context) {
 	}
 	items, err := SearchCatalog(c.Request.Context(), q, c.Query("type"))
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	for i := range items {
@@ -202,7 +225,7 @@ func (h *handlers) catalogSearch(c *gin.Context) {
 
 // catalogSave saves an existing catalog entry for the caller (optional personal fields in the body).
 func (h *handlers) catalogSave(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
@@ -215,7 +238,7 @@ func (h *handlers) catalogSave(c *gin.Context) {
 	}
 	item, created, err := SaveCatalogItem(c.Request.Context(), id, body, clock.Now())
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	h.respondSave(c, item, created)
@@ -223,13 +246,12 @@ func (h *handlers) catalogSave(c *gin.Context) {
 
 // catalogUpdate edits a catalog entry (its creator or an admin).
 func (h *handlers) catalogUpdate(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	var body CatalogInput
-	if err := c.ShouldBindJSON(&body); err != nil {
-		apierr.BadRequest(c, "invalid request body")
+	if !bind.JSON(c, &body) {
 		return
 	}
 	if !h.coverOK(c, body) {
@@ -237,7 +259,7 @@ func (h *handlers) catalogUpdate(c *gin.Context) {
 	}
 	item, err := UpdateCatalog(c.Request.Context(), id, body)
 	if err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	item.CoverURL = h.safeCover(item.CoverURL)
@@ -246,12 +268,12 @@ func (h *handlers) catalogUpdate(c *gin.Context) {
 
 // catalogDelete removes a catalog entry for everyone (admin only).
 func (h *handlers) catalogDelete(c *gin.Context) {
-	id, ok := parseID(c)
+	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
 	if err := DeleteCatalog(c.Request.Context(), id); err != nil {
-		respondError(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -276,28 +298,21 @@ func (h *handlers) safeCover(u string) string {
 	return ""
 }
 
-func parseID(c *gin.Context) (uint, bool) {
-	value, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		apierr.BadRequest(c, "invalid id")
-		return 0, false
-	}
-	return uint(value), true
-}
-
-func respondError(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, ErrInvalid):
-		apierr.BadRequest(c, err.Error())
-	case errors.Is(err, ErrForbidden):
-		apierr.Forbidden(c, "forbidden")
-	default:
-		apierr.NotFoundOrInternal(c, err)
-	}
-}
-
-// lookupSearch returns candidate matches: ?type=movie&q=heat
+// lookupSearch returns candidate matches: ?type=movie&q=heat. Without a type it searches every
+// source and lists the types whose source failed in "failed", so the rest still show.
 func (h *handlers) lookupSearch(c *gin.Context) {
+	if c.Query("type") == "" {
+		results, failed := h.lookup.SearchAll(c.Request.Context(), c.Query("q"))
+		failedTypes := make([]mediatype.Type, 0, len(failed))
+		for _, f := range failed {
+			failedTypes = append(failedTypes, f.Type)
+			if c.Request.Context().Err() == nil {
+				logx.From(c).Warn("media lookup source failed", "event", "media.lookup_source_failed", "type", f.Type, "detail", upstream.Detail(f.Err))
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"results": results, "failed": failedTypes})
+		return
+	}
 	results, err := h.lookup.Search(c.Request.Context(), mediatype.Type(c.Query("type")), c.Query("q"))
 	if err != nil {
 		respondLookupError(c, err)
@@ -334,7 +349,181 @@ func respondLookupError(c *gin.Context, err error) {
 		if route == "" {
 			route = "(no route)"
 		}
-		logx.From(c).Error("media lookup failed", "event", "media.lookup_failed", "method", c.Request.Method, "route", route, "status", status, "detail", lookup.Detail(err))
+		logx.From(c).Error("media lookup failed", "event", "media.lookup_failed", "method", c.Request.Method, "route", route, "status", status, "detail", upstream.Detail(err))
 	}
 	c.JSON(status, gin.H{"error": msg})
+}
+
+// ranking: ?type= (required). The caller's completed saves of that type, ranked from their
+// comparisons.
+func (h *handlers) ranking(c *gin.Context) {
+	r, err := GetRanking(c.Request.Context(), c.Query("type"))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.respondRanking(c, r)
+}
+
+func (h *handlers) respondRanking(c *gin.Context, r *Ranking) {
+	for i := range r.Items {
+		r.Items[i].CoverURL = h.safeCover(r.Items[i].CoverURL)
+	}
+	c.JSON(http.StatusOK, gin.H{"ranking": r})
+}
+
+// moveInRanking puts a save between two others by hand (MoveInput) and returns the new ranking.
+func (h *handlers) moveInRanking(c *gin.Context) {
+	var body MoveInput
+	if !bind.JSON(c, &body) {
+		return
+	}
+	r, err := MoveInRanking(c.Request.Context(), body)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.respondRanking(c, r)
+}
+
+// clearMove: :id is the save. Its place goes back to its answers.
+func (h *handlers) clearMove(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	if err := ClearMove(c.Request.Context(), id); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// nextComparison: ?type= (required) and skip=12-34,56-78 (save id pairs not to ask now).
+// {"pair": null} when there is nothing left to compare.
+func (h *handlers) nextComparison(c *gin.Context) {
+	var skip []SavePair
+	for _, raw := range strings.Split(c.Query("skip"), ",") {
+		if raw == "" {
+			continue
+		}
+		a, b, ok := strings.Cut(raw, "-")
+		left, errA := strconv.ParseUint(a, 10, 64)
+		right, errB := strconv.ParseUint(b, 10, 64)
+		if !ok || errA != nil || errB != nil {
+			apierr.BadRequest(c, "invalid skip")
+			return
+		}
+		skip = append(skip, SavePair{uint(left), uint(right)})
+	}
+	pair, err := NextComparison(c.Request.Context(), c.Query("type"), skip, rand.Float64)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	if pair != nil {
+		for i := range pair {
+			pair[i].CoverURL = h.safeCover(pair[i].CoverURL)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"pair": pair})
+}
+
+// placeItem: ?id= (a completed save) and skip=12,34 (saves not to ask about now). Where the save
+// belongs in its type's ranking so far, and who to compare it with next.
+func (h *handlers) placeItem(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Query("id"), 10, 64)
+	if err != nil {
+		apierr.BadRequest(c, "invalid id")
+		return
+	}
+	var skip []uint
+	for _, raw := range strings.Split(c.Query("skip"), ",") {
+		if raw == "" {
+			continue
+		}
+		s, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			apierr.BadRequest(c, "invalid skip")
+			return
+		}
+		skip = append(skip, uint(s))
+	}
+	p, err := PlaceItem(c.Request.Context(), uint(id), skip)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	for _, e := range []*Entry{&p.Item, p.Opponent, p.Above, p.Below} {
+		if e != nil {
+			e.CoverURL = h.safeCover(e.CoverURL)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"placement": p})
+}
+
+// listComparisons: ?type= (optional). The caller's answers, newest first.
+func (h *handlers) listComparisons(c *gin.Context) {
+	items, err := ListComparisons(c.Request.Context(), c.Query("type"))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	for i := range items {
+		h.safeSides(&items[i])
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (h *handlers) createComparison(c *gin.Context) {
+	var body ComparisonInput
+	if !bind.JSON(c, &body) {
+		return
+	}
+	item, err := CreateComparison(c.Request.Context(), body)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.safeSides(item)
+	c.JSON(http.StatusCreated, gin.H{"item": item})
+}
+
+type comparisonUpdateBody struct {
+	Outcome ComparisonOutcome `json:"outcome" binding:"required"`
+}
+
+func (h *handlers) updateComparison(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	var body comparisonUpdateBody
+	if !bind.JSON(c, &body) {
+		return
+	}
+	item, err := UpdateComparison(c.Request.Context(), id, body.Outcome)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.safeSides(item)
+	c.JSON(http.StatusOK, gin.H{"item": item})
+}
+
+func (h *handlers) deleteComparison(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	if err := DeleteComparison(c.Request.Context(), id); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *handlers) safeSides(e *ComparisonEntry) {
+	e.Left.CoverURL = h.safeCover(e.Left.CoverURL)
+	e.Right.CoverURL = h.safeCover(e.Right.CoverURL)
 }

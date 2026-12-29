@@ -24,7 +24,7 @@ func (s *Service) CoverAllowed(rawURL string) bool {
 	if len(rawURL) > 2048 {
 		return false
 	}
-	for _, base := range []string{s.TMDBImageBase, s.OpenLibCovers} {
+	for _, base := range s.coverBases {
 		if base != "" && strings.HasPrefix(rawURL, strings.TrimRight(base, "/")+"/") {
 			return true
 		}

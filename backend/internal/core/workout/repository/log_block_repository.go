@@ -1,9 +1,11 @@
 package workoutrepo
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
 	"time"
+
+	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
 
@@ -185,6 +187,36 @@ func planOfBlocks(ctx context.Context, tx *gorm.DB, blocks []models.WorkoutLogBl
 	return out, nil
 }
 
+// LogStarted reports whether anything was logged, ticked, marked or edited in the log, including
+// exercises and cardio outside any block (rows from before blocks). It locks the log for the rest
+// of the request, so the answer holds while the caller changes its routines.
+func LogStarted(ctx context.Context, logID uint) (bool, error) {
+	started := false
+	err := database.From(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockLog(ctx, tx, logID); err != nil {
+			return err
+		}
+		for _, logged := range []any{&models.LoggedExercise{}, &models.Cardio{}} {
+			var n int64
+			if err := tx.Model(logged).Scopes(database.Owned(ctx)).Where("workout_log_id = ?", logID).Count(&n).Error; err != nil {
+				return err
+			}
+			if n > 0 {
+				started = true
+				return nil
+			}
+		}
+		blocks, err := logBlocks(ctx, tx, logID)
+		if err != nil || len(blocks) == 0 {
+			return err
+		}
+		untouched, err := untouchedBlockIDs(ctx, tx, blocks)
+		started = len(untouched) != len(blocks)
+		return err
+	})
+	return started, err
+}
+
 func SetLogPlans(ctx context.Context, logID uint, planIDs []uint) error {
 	return database.From(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockLog(ctx, tx, logID); err != nil {
@@ -345,7 +377,7 @@ func AddLogBlock(ctx context.Context, logID uint, in NewLogBlock) (models.Workou
 			return err
 		}
 		if len(existing) >= MaxBlocks {
-			return Invalid("a workout can have at most %d blocks", MaxBlocks)
+			return apierr.Invalidf("a workout can have at most %d blocks", MaxBlocks)
 		}
 		block = models.WorkoutLogBlock{
 			WorkoutLogID:  logID,
@@ -463,7 +495,7 @@ func liftsBlockFor(ctx context.Context, tx *gorm.DB, logID, exerciseID uint, req
 			return 0, err
 		}
 		if block.Type != models.BlockTypeLifts {
-			return 0, Invalid("exercises are logged in a lifts block")
+			return 0, apierr.Invalidf("exercises are logged in a lifts block")
 		}
 		return block.ID, adoptBlocklessRow(ctx, tx, logID, exerciseID, block.ID)
 	}
@@ -535,7 +567,7 @@ func firstOrNewLogBlock(ctx context.Context, tx *gorm.DB, logID uint, t models.B
 		}
 	}
 	if len(blocks) >= MaxBlocks {
-		return 0, Invalid("a workout can have at most %d blocks", MaxBlocks)
+		return 0, apierr.Invalidf("a workout can have at most %d blocks", MaxBlocks)
 	}
 	block := models.WorkoutLogBlock{WorkoutLogID: logID, Position: len(blocks), Type: t}
 	if err := tx.Omit(clause.Associations).Create(&block).Error; err != nil {

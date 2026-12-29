@@ -32,8 +32,8 @@ var requestPathAllowed = map[string][]string{
 	// The session lookup runs on the pool before the request has a user, so the request
 	// transaction still begins lazily; login and register run outside it so bcrypt doesn't hold a
 	// connection.
-	"internal/core/auth/auth_middleware.go": {"database.WithDB", "func AuthMiddleware(", "func Gate(", "func OutsideRequestTx("},
-	"internal/core/auth/auth_api.go":        {"func RegisterRoutes("},
+	"internal/core/auth/auth_middleware.go":   {"database.WithDB", "func AuthMiddleware(", "func Gate(", "func OutsideRequestTx("},
+	"internal/core/auth/accounts/auth_api.go": {"func RegisterRoutes("},
 }
 
 func TestRequestCodeUsesFrom(t *testing.T) {
