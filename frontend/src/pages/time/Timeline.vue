@@ -127,7 +127,7 @@ function addAt(event: MouseEvent, lane: Lane, spans: Span[]) {
                 </span>
                 <template v-if="repeat && lane.kind === 'planned'">
                     <span
-                        v-for="side in ['left-0', 'right-0']"
+                        v-for="side in ['left-0 pl-1.5', 'right-0']"
                         :key="side"
                         aria-hidden="true"
                         data-edge="side"
