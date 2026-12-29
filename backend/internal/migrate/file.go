@@ -21,6 +21,7 @@ package migrate
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -57,7 +58,11 @@ func Load(fsys fs.FS) ([]Migration, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := sortAndCheck(migrations); err != nil {
+	err = sortAndCheck(migrations)
+	if errors.Is(err, errDuplicateVersion) {
+		return nil, fmt.Errorf("%w (in dev: move yours with `migrate renumber`)", err)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return migrations, nil
@@ -86,12 +91,14 @@ func parseAll(fsys fs.FS) ([]Migration, error) {
 	return migrations, nil
 }
 
+var errDuplicateVersion = errors.New("duplicate migration version")
+
 func sortAndCheck(migrations []Migration) error {
 	sort.Slice(migrations, func(i, j int) bool { return migrations[i].Version < migrations[j].Version })
 	for i, m := range migrations {
 		if want := i + 1; m.Version != want {
 			if i > 0 && m.Version == migrations[i-1].Version {
-				return fmt.Errorf("duplicate migration version %04d: %s and %s", m.Version, migrations[i-1].Filename(), m.Filename())
+				return fmt.Errorf("%w %04d: %s and %s", errDuplicateVersion, m.Version, migrations[i-1].Filename(), m.Filename())
 			}
 			return fmt.Errorf("migration versions must be 1..N without gaps: expected %04d, found %s", want, m.Filename())
 		}

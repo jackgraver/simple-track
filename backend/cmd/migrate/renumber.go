@@ -47,7 +47,7 @@ func renumber(ctx context.Context, dir, old, newVersion string) error {
 	if err := migrate.Renumber(ctx, db, dir, landed, old, to, logf); err != nil {
 		return err
 	}
-	fmt.Println("migrate: renumbered; update anything else that names the old number (tests, docs), then run `migrate up`")
+	fmt.Println("migrate: renumbered; update anything else that names the old number (tests, docs), then run `migrate up`, or restart the dev stack if it had failed to start")
 	return nil
 }
 
