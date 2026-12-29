@@ -125,6 +125,10 @@ _jwt="$DEV_STATE/jwt-secret"
 export JWT_SECRET="$(cat "$_jwt")"
 unset _jwt
 export DEV_AUTH_USER=dev
+# Browser scripts sign in as dev once per context, all from 127.0.0.1, so the production limits
+# (per username and per IP) would lock them out.
+export LOGIN_RATE_LIMIT_MAX_USERNAME=10000
+export LOGIN_RATE_LIMIT_MAX_IP=10000
 
 # Frontend: vite proxies /api to this slot's backend.
 export VITE_PROXY_TARGET="$DEV_BACKEND_URL"
