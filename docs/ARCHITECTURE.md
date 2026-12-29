@@ -507,13 +507,15 @@ zone, starting at 4 a.m., so a workout or snack past midnight counts for the day
 
 ### Time tracking
 
-`internal/core/timetrack`, page `/time`, feature `time` (off by default). A `time_blocks` row is a
+`internal/core/timetrack`, pages `/time` and `/time/week`, feature `time` (off by default). A `time_blocks` row is a
 planned or a logged (`actual`) block in one of the user's categories.
 
 - The plan and the log are separate: logging never edits the plan. A logged block may link to the planned
   one it fulfilled, and loses the link when that is deleted.
 - Blocks of one kind never overlap, so totals add up to real hours. Two exclusion constraints enforce it;
   the service checks first only for a better message.
+- Copying a day or week adds planned blocks around what's there and never replaces any. A block belongs to
+  the day it starts in. The response lists what was made, which is what Undo deletes.
 - Times are wall-clock (`timestamp` without a zone, `"2026-12-28T09:00"` on the wire), so a plan for 9:00
   stays at 9:00 wherever it's read. A block may cross the 4 a.m. day start (sleep) and then shows in both
   days, cut at the edge.

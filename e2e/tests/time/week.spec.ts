@@ -77,7 +77,7 @@ test.describe('time: the week', { tag: ['@time'] }, () => {
     await form.getByRole('checkbox', { name: 'Mon, Jan 19' }).click();
     await form.getByRole('button', { name: 'Copy', exact: true }).click();
     await expect(form).toHaveCount(0);
-    await expect(page.getByText('Copied 3 blocks, left out 1 that overlapped your plan')).toBeVisible();
+    await expect(page.getByText('Copied 3 blocks, left out 1 that overlapped your plan', { exact: true })).toBeVisible();
     const before = ['15T09:00-10:00', '15T14:00-15:00', '16T09:30-10:30'];
     expect(await planned(api)).toEqual([...before, '16T14:00-15:00', '19T09:00-10:00', '19T14:00-15:00']);
 
@@ -116,9 +116,9 @@ test.describe('time: the week', { tag: ['@time'] }, () => {
 
   test('the view switch keeps the day', async ({ page }) => {
     await page.goto('/time?offset=-7');
-    await page.getByRole('radio', { name: 'Week' }).click();
+    await page.getByRole('group', { name: 'View' }).getByText('Week').click();
     await expect(page.getByRole('heading', { name: 'Jan 18 – Jan 24' })).toBeVisible();
-    await page.getByRole('radio', { name: 'Day' }).click();
+    await page.getByRole('group', { name: 'View' }).getByText('Day').click();
     await expect(page.getByRole('heading', { name: 'Thu, Jan 22' })).toBeVisible();
   });
 });

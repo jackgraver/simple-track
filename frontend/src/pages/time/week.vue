@@ -116,10 +116,9 @@ function onMenu(key: string, { kind: of, day }: Lane) {
                     <Button
                         size="sm"
                         variant="ghost"
-                        :class="lane.day === todayYmd() ? 'text-accent' : ''"
                         :aria-label="`Open ${lane.title}`"
                         :to="{ name: 'time', query: withDietDayOffsetQuery(dateToOffset(lane.day), {}) }"
-                        >{{ formatYmd(lane.day, { weekday: "short", day: "numeric" }) }}</Button
+                        ><span :class="lane.day === todayYmd() ? 'text-accent' : ''">{{ formatYmd(lane.day, { weekday: "short", day: "numeric" }) }}</span></Button
                     >
                     <Menu :items="menuFor(lane)" @select="onMenu($event, lane)">
                         <IconButton :label="`Options for ${lane.title}`" size="sm"><MoreVertical class="size-4" /></IconButton>
