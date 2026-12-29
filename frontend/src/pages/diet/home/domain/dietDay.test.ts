@@ -9,6 +9,7 @@ import {
     isMeaningfullyOver,
     macroLine,
     mealMacros,
+    monthKey,
     remaining,
 } from "./dietDay";
 
@@ -76,10 +77,10 @@ describe("format", () => {
 
 describe("dietWeek", () => {
     // Friday 20 Nov 2026
-    const now = new Date(2026, 10, 20, 20, 0);
+    const today = "2026-11-20";
 
     it("returns Sunday to Saturday around today", () => {
-        const w = dietWeek(0, now);
+        const w = dietWeek(0, today);
         expect(w.map((d) => d.key)).toEqual([
             "2026-11-15",
             "2026-11-16",
@@ -95,7 +96,7 @@ describe("dietWeek", () => {
     });
 
     it("follows the selected day into another week", () => {
-        const w = dietWeek(7, now);
+        const w = dietWeek(7, today);
         expect(w[0]!.key).toBe("2026-11-08");
         expect(w.find((d) => d.isSelected)?.key).toBe("2026-11-13");
         expect(w.some((d) => d.isToday)).toBe(false);
@@ -110,21 +111,29 @@ describe("averageLogged", () => {
 });
 
 describe("plan coverage", () => {
-    const now = new Date(2026, 11, 13, 10); // Sun Dec 13
+    const today = "2026-12-13"; // Sun Dec 13
     const month = (days: number[], len = 31) => Array.from({ length: len }, (_, i) => (days.includes(i + 1) ? 1 : 0));
 
     it("finds the last planned day from today on, across this month and next", () => {
-        expect(lastPlannedDay(month([2, 16]), month([]), now)).toEqual(new Date(2026, 11, 16));
-        expect(lastPlannedDay(month([16]), month([3]), now)).toEqual(new Date(2027, 0, 3));
-        expect(lastPlannedDay(month([2, 12]), month([]), now)).toBeNull(); // only past days
-        expect(lastPlannedDay(month([13]), month([]), now)).toEqual(new Date(2026, 11, 13));
+        expect(lastPlannedDay(month([2, 16]), month([]), today)).toEqual("2026-12-16");
+        expect(lastPlannedDay(month([16]), month([3]), today)).toEqual("2027-01-03");
+        expect(lastPlannedDay(month([2, 12]), month([]), today)).toBeNull(); // only past days
+        expect(lastPlannedDay(month([13]), month([]), today)).toEqual("2026-12-13");
     });
 
     it("speaks up only when the plan runs out within about a week", () => {
-        expect(planCoverage(null, now)).toEqual({ kind: "none" });
-        expect(planCoverage(new Date(2026, 11, 19), now)).toEqual({ kind: "nextWeekEmpty" }); // this Saturday
-        expect(planCoverage(new Date(2026, 11, 17), now)).toEqual({ kind: "lastDay", date: new Date(2026, 11, 17) });
-        expect(planCoverage(new Date(2026, 11, 24), now)).toEqual({ kind: "lastDay", date: new Date(2026, 11, 24) });
-        expect(planCoverage(new Date(2026, 11, 26), now)).toBeNull(); // planned through next week
+        expect(planCoverage(null, today)).toEqual({ kind: "none" });
+        expect(planCoverage("2026-12-19", today)).toEqual({ kind: "nextWeekEmpty" }); // this Saturday
+        expect(planCoverage("2026-12-17", today)).toEqual({ kind: "lastDay", day: "2026-12-17" });
+        expect(planCoverage("2026-12-24", today)).toEqual({ kind: "lastDay", day: "2026-12-24" });
+        expect(planCoverage("2026-12-26", today)).toBeNull(); // planned through next week
+    });
+});
+
+describe("monthKey", () => {
+    it("names the month, or a later one across a year end and from the 31st", () => {
+        expect(monthKey("2026-01-31")).toBe("2026-01");
+        expect(monthKey("2026-01-31", 1)).toBe("2026-02");
+        expect(monthKey("2026-12-05", 1)).toBe("2027-01");
     });
 });

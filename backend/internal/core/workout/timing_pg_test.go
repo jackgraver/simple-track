@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/workout/testutil"
 	"be-simpletracker/internal/database/twousers"
 )
 
@@ -32,7 +32,7 @@ func TestWorkoutTiming_perPlanBeforeADay(t *testing.T) {
 	bench := createExercise(t, api, h.Alice, "Bench", nil)
 	push := newPlan(t, api, h.Alice, "Push")
 	pull := newPlan(t, api, h.Alice, "Pull")
-	week := clock.ZerodTime(0).AddDate(0, 0, -7).Format("2006-01-02")
+	week := testutil.Day(7).String()
 	for range 3 {
 		logSetOn(t, api, h.Alice, bench.ID, week)
 		logSetOn(t, api, h.Alice, bench.ID, today())

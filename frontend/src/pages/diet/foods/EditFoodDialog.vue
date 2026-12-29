@@ -5,7 +5,7 @@ import { useUpdateFood } from "~/api/diet/mutations";
 import { getApiErrorMessage } from "~/api/httpError";
 import { isAdmin } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";
-import { Button, Toggle } from "~/shared/ui";
+import { announce, Button, Toggle } from "~/shared/ui";
 import FoodFormFields from "./FoodFormFields.vue";
 import { useFoodForm } from "./useFoodForm";
 
@@ -29,7 +29,7 @@ async function save() {
             id: props.food.ID,
             input: isAdmin.value ? { ...input, is_global: isGlobal.value } : input,
         });
-        toast.push("Food saved", "success");
+        announce("Food saved");
         props.onResolve("saved");
     } catch (error) {
         toast.push(getApiErrorMessage(error, "Couldn’t save the food"), "error");
@@ -43,7 +43,7 @@ async function save() {
         <div v-if="isAdmin" class="flex flex-col gap-1">
             <Toggle v-model="isGlobal" label="Global (everyone can use it)" />
             <p class="m-0 text-xs text-fg-muted">
-                A global food someone else has logged stays global.
+                A global food stays global while someone else has it in a meal, saved meal or recipe.
             </p>
         </div>
         <div class="flex flex-col-reverse gap-2 lg:flex-row lg:justify-between">

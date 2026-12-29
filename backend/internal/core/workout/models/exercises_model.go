@@ -1,8 +1,10 @@
 package models
 
 import (
-	"be-simpletracker/internal/database"
 	"time"
+
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
 )
@@ -23,7 +25,7 @@ type LoggedExercise struct {
 	// LoggedBy is who logged it for the owner; nil when the owner did. Set by a trigger.
 	LoggedBy      *uint     `json:"logged_by,omitempty" gorm:"<-:false"`
 	PercentChange float32   `json:"percent_change" gorm:"-"`
-	LogDate       time.Time `json:"log_date,omitempty" gorm:"-"`
+	LogDate       clock.Day `json:"log_date,omitempty" gorm:"-"`
 }
 
 func (l LoggedExercise) TableName() string { return "logged_exercises" }

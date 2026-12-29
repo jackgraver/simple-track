@@ -12,6 +12,10 @@
 // Applied versions are recorded in the schema_migrations table together with a
 // checksum of the up section, so an applied migration that is later edited is
 // detected instead of silently diverging from the database.
+//
+// The old server keeps running for a moment after a migration, so changing a table's columns
+// can cause a few one-off 500s ("cached plan must not change result type"). That is accepted:
+// docs/ARCHITECTURE.md, "Old code on the new schema".
 package migrate
 
 import (

@@ -1,5 +1,4 @@
 import { apiDELETE, apiGET, apiPATCH, apiPOST, apiPUT } from "~/api/client";
-import { dayParams } from "~/api/workout/dates";
 import { searchParams } from "~/composables/useServerSearch";
 import type {
     BlockType,
@@ -30,6 +29,7 @@ import type {
     WorkoutTimingOpts,
     WorkoutTimingStats,
 } from "./types";
+import type { Ymd } from "~/utils/day";
 
 export async function getWorkoutPrograms(): Promise<{ programs: WorkoutProgram[] }> {
     return apiGET<{ programs: WorkoutProgram[] }>("/workout/programs");
@@ -41,6 +41,10 @@ export async function createWorkoutProgram(name: string): Promise<{ program: Wor
 
 export async function renameWorkoutProgram(id: number, name: string): Promise<{ program: WorkoutProgram }> {
     return apiPATCH<{ program: WorkoutProgram }>(`/workout/programs/${id}`, { name });
+}
+
+export async function deleteWorkoutProgram(id: number): Promise<void> {
+    await apiDELETE(`/workout/programs/${id}`);
 }
 
 export async function activateWorkoutProgram(id: number): Promise<{ program: WorkoutProgram }> {
@@ -62,11 +66,11 @@ export async function setPlanSchedule(planId: number, schedule: PlanSchedule): P
     return apiPUT<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/schedule`, schedule);
 }
 
-export async function getPlanSessions(planId: number, date: string): Promise<PlanSessions> {
+export async function getPlanSessions(planId: number, date: Ymd): Promise<PlanSessions> {
     return apiGET<PlanSessions>(`/workout/plans/${planId}/sessions`, { params: { date } });
 }
 
-export async function getSchedule(from: string, to: string): Promise<ScheduleRange> {
+export async function getSchedule(from: Ymd, to: Ymd): Promise<ScheduleRange> {
     return apiGET<ScheduleRange>("/workout/schedule", { params: { from, to } });
 }
 
@@ -130,8 +134,9 @@ export async function removePlanBlockExercise(planId: number, blockId: number, e
     await apiDELETE(`/workout/plans/${planId}/blocks/${blockId}/exercises/${exerciseId}`);
 }
 
-export async function assignPlanDay(planId: number, dayOfWeek: number): Promise<{ plan: WorkoutPlan }> {
-    return apiPOST<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/assign-day`, { day_of_week: dayOfWeek });
+/** With `fromDay`, moves the routine off that day in the same write. */
+export async function assignPlanDay(planId: number, dayOfWeek: number, fromDay?: number): Promise<{ plan: WorkoutPlan }> {
+    return apiPOST<{ plan: WorkoutPlan }>(`/workout/plans/${planId}/assign-day`, { day_of_week: dayOfWeek, from_day_of_week: fromDay });
 }
 
 export async function unassignPlanDay(planId: number, dayOfWeek: number): Promise<{ plan: WorkoutPlan }> {
@@ -161,9 +166,9 @@ export async function getExerciseProgression(id: number): Promise<{ progression:
     return apiGET<{ progression: ProgressionEntry[] }>(`/workout/exercises/progression/${id}`);
 }
 
-/** The day's workout; the offset is derived from the date when the request is sent. */
-export async function getWorkoutDay(date: string): Promise<WorkoutLogsPreviousResponse> {
-    return apiGET<WorkoutLogsPreviousResponse>("/workout/logs/previous", { params: dayParams(date) });
+/** The day's workout. */
+export async function getWorkoutDay(date: Ymd): Promise<WorkoutLogsPreviousResponse> {
+    return apiGET<WorkoutLogsPreviousResponse>("/workout/logs/previous", { params: { date } });
 }
 
 function activityParams(o: WorkoutActivityOpts) {
@@ -192,28 +197,28 @@ export async function getWorkoutTiming(o: WorkoutTimingOpts): Promise<WorkoutTim
     });
 }
 
-export async function switchWorkoutPlan(date: string, planIds: number[]): Promise<WorkoutLogsPreviousResponse> {
+export async function switchWorkoutPlan(date: Ymd, planIds: number[]): Promise<WorkoutLogsPreviousResponse> {
     return apiPATCH<WorkoutLogsPreviousResponse>(
         "/workout/logs/switch-plan",
         { plan_ids: planIds },
-        { params: dayParams(date) },
+        { params: { date } },
     );
 }
 
-export async function addExerciseToDay(date: string, exerciseId: number): Promise<LoggedExercise> {
+export async function addExerciseToDay(date: Ymd, exerciseId: number): Promise<LoggedExercise> {
     return (
         await apiPOST<{ exercise: LoggedExercise }>(
             "/workout/exercises/add",
             { exercise_id: exerciseId },
-            { params: dayParams(date) },
+            { params: { date } },
         )
     ).exercise;
 }
 
-export async function removeExerciseFromDay(date: string, exerciseId: number): Promise<{ success?: boolean }> {
+export async function removeExerciseFromDay(date: Ymd, exerciseId: number): Promise<{ success?: boolean }> {
     return apiDELETE<{ success?: boolean }>("/workout/exercises/remove", {
         data: { exercise_id: exerciseId },
-        params: dayParams(date),
+        params: { date },
     });
 }
 
@@ -237,8 +242,8 @@ export async function deleteSet(ref: string): Promise<DeleteSetResponse> {
 
 const blockUrl = (id: number) => `/workout/logs/blocks/${id}`;
 
-export async function addLogBlock(date: string, type: BlockType): Promise<SavedLogBlock> {
-    return (await apiPOST<{ block: SavedLogBlock }>("/workout/logs/blocks", { type }, { params: dayParams(date) })).block;
+export async function addLogBlock(date: Ymd, type: BlockType): Promise<SavedLogBlock> {
+    return (await apiPOST<{ block: SavedLogBlock }>("/workout/logs/blocks", { type }, { params: { date } })).block;
 }
 
 export async function patchLogBlock(

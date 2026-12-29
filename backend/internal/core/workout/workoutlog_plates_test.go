@@ -6,7 +6,6 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/optional"
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
@@ -87,7 +86,7 @@ func TestPlateSetup_logPatchAndClear(t *testing.T) {
 	ex := setsTestExercise(t, db, "Bench")
 	setup := &models.PlateSetup{Base: 45, Mode: models.PlateModePerSide, Plates: map[string]int{"45": 1, "2.5": 1}}
 	res, err := workout.LogSet(ctx, workout.LogSetInput{
-		ClientID: clientID(40), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 5, Weight: 140, PlateSetup: setup,
+		ClientID: clientID(40), Day: testutil.Day(0), ExerciseID: ex.ID, Reps: 5, Weight: 140, PlateSetup: setup,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +127,7 @@ func TestPlateSetup_rejectedOnLogAndPatch(t *testing.T) {
 	bad := models.PlateSetup{Mode: "both"}
 	var invalid *apierr.Error
 	_, err := workout.LogSet(ctx, workout.LogSetInput{
-		ClientID: clientID(41), Day: clock.ZerodTime(0), ExerciseID: ex.ID, Reps: 5, Weight: 45, PlateSetup: &bad,
+		ClientID: clientID(41), Day: testutil.Day(0), ExerciseID: ex.ID, Reps: 5, Weight: 45, PlateSetup: &bad,
 	})
 	if !errors.As(err, &invalid) {
 		t.Fatalf("log: want a validation error, got %v", err)

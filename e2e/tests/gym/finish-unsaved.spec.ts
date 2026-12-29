@@ -132,7 +132,7 @@ test.describe('gym finish with unsaved sets', { tag: ['@gym'] }, () => {
     await gate.arrived();
     await expect(dialog.getByRole('listitem')).toHaveAttribute('aria-busy', 'true');
     await expect(dialog.getByRole('listitem')).not.toContainText("Didn't save");
-    await expect(dialog.getByRole('button', { name: 'Saving…', exact: true })).toHaveAttribute('aria-busy', 'true');
+    await expect(dialog.getByRole('button', { name: 'Retry set', exact: true })).toHaveAttribute('aria-busy', 'true');
 
     const saved = waitForApi(page, SETS);
     await gate.release();

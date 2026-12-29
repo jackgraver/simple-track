@@ -1,0 +1,79 @@
+# The perf stack (dev/perf/README.md): production images behind Caddy, on their own Postgres.
+# Every host port is a random free one on loopback, so stacks of different checkouts can coexist.
+x-dsn: &dsn
+  DATABASE_URL_PRODUCTION: postgresql://simpletrack_app:perf_app@postgres:5432/perf?sslmode=disable
+  DATABASE_ALLOW_INSECURE: "true"
+  APP_ENV: production
+  TZ: ${TZ:?run through dev perf:up}
+
+services:
+  postgres:
+    image: postgres:16-alpine # same as prod
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all"]
+    environment:
+      POSTGRES_DB: perf
+      POSTGRES_PASSWORD: postgres
+    ports: ["127.0.0.1::5432"]
+    healthcheck:
+      # TCP: the image's first-run init has a temporary server on the unix socket only.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "perf"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  migrate:
+    build: ../../backend
+    profiles: [tools]
+    environment:
+      <<: *dsn
+      DATABASE_OWNER_URL: postgresql://postgres:postgres@postgres:5432/perf?sslmode=disable
+    command: ["/app/migrate", "up"]
+
+  backend:
+    build: ../../backend
+    environment:
+      <<: *dsn
+      LISTEN_ADDR: 0.0.0.0:8080
+      JWT_SECRET: perf-stack-only-perf-stack-only-perf-stack-only
+      CORS_ORIGINS: https://perf.test
+      AUTH_COOKIE_SAMESITE: lax
+      AUTH_COOKIE_SECURE: "true"
+      LOOKUP_DISABLED: tmdb,openlibrary,anilist,itunes
+    ports: ["127.0.0.1::8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  frontend:
+    build: ../../frontend
+
+  caddy:
+    image: caddy:2-alpine
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    ports: ["127.0.0.1::443"]
+    depends_on:
+      backend: { condition: service_healthy }
+      frontend: { condition: service_started }
+
+configs:
+  # Inline rather than a bind mount, which SELinux hosts refuse. The parts of deploy/Caddyfile
+  # that affect timing: compression and the /api split.
+  caddyfile:
+    content: |
+      {
+        skip_install_trust
+      }
+      perf.test {
+        tls internal
+        encode zstd gzip
+        handle_path /api/* {
+          reverse_proxy backend:8080
+        }
+        handle {
+          reverse_proxy frontend:3000
+        }
+      }

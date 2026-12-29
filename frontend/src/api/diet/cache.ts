@@ -9,7 +9,7 @@
  * back under Planned, whether it was logged as is or with changes.
  */
 import type { DietLogsTodayResponse } from './types';
-import type { DayLog, Food, Meal, PlannedMeal, SavedMeal } from '~/api/diet/types';
+import type { DayLog, Food, Meal, PlannedMeal, PlannedRef, QuickLogReplaces, SavedMeal } from '~/api/diet/types';
 
 export type Totals = Pick<
     DietLogsTodayResponse,
@@ -26,6 +26,12 @@ export function tempId(): number {
 
 export function isTempId(id: number): boolean {
     return id < 0;
+}
+
+/** Null while a copied row is saving: its tag (`applyCopyPlanned`) isn't a client_id the server knows. */
+export function plannedRef(p: Pick<PlannedMeal, 'ID' | 'client_id'>): PlannedRef | null {
+    if (!isTempId(p.ID)) return { id: p.ID };
+    return p.client_id && !p.client_id.includes('#') ? { client_id: p.client_id } : null;
 }
 
 export function macrosOf(meal: Meal): MacroSet {
@@ -140,7 +146,7 @@ export function revertUnlog(
     return shift(withDay(cur, { loggedMeals: next, plannedMeals: planned }), macrosOf(row.meal), 1);
 }
 
-export type QuickLogEntry = {
+export type QuickLogEntry = QuickLogReplaces & {
     client_id: string;
     name: string;
     calories: number;
@@ -148,8 +154,23 @@ export type QuickLogEntry = {
     carbs: number;
     fat: number;
     fiber: number;
-    replace_meal_id?: number;
 };
+
+/** What a quick log made by editing `meal` replaces. */
+export function replacesMeal(meal: Meal): QuickLogReplaces {
+    if (!isTempId(meal.ID)) return { replace_meal_id: meal.ID };
+    return {
+        ...meal.replaces,
+        replace_client_ids: [...(meal.replaces?.replace_client_ids ?? []), ...(meal.client_id ? [meal.client_id] : [])],
+    };
+}
+
+function replacedMealId(day: DietLogsTodayResponse, e: QuickLogReplaces): number | undefined {
+    const row = day.day.loggedMeals?.find(
+        (l) => mealIdOf(l) === e.replace_meal_id || e.replace_client_ids?.includes(l.meal?.client_id ?? ''),
+    );
+    return row && mealIdOf(row);
+}
 
 function quickMeal(e: QuickLogEntry): Meal {
     const food: Food = {
@@ -169,6 +190,7 @@ function quickMeal(e: QuickLogEntry): Meal {
         ID: mealId,
         name: e.name,
         client_id: e.client_id,
+        replaces: { replace_meal_id: e.replace_meal_id, replace_client_ids: e.replace_client_ids },
         items: [
             {
                 ID: tempId(),
@@ -187,12 +209,10 @@ export function applyQuickLog(old: DietLogsTodayResponse, e: QuickLogEntry): Die
     const logged = old.day.loggedMeals ?? [];
     if (logged.some((l) => l.meal?.client_id === e.client_id)) return old;
     let at = logged.length;
-    if (e.replace_meal_id) {
-        const idx = logged.findIndex((l) => mealIdOf(l) === e.replace_meal_id);
-        if (idx >= 0) {
-            at = idx;
-            next = applyUnlog(old, e.replace_meal_id);
-        }
+    const replaced = replacedMealId(old, e);
+    if (replaced !== undefined) {
+        at = logged.findIndex((l) => mealIdOf(l) === replaced);
+        next = applyUnlog(old, replaced);
     }
     const meal = quickMeal(e);
     const row: DayLog = {
@@ -215,8 +235,9 @@ export function revertQuickLog(
     const row = logged.find((l) => l.meal?.client_id === e.client_id);
     let next = cur;
     if (row) next = shift(withDay(cur, { loggedMeals: logged.filter((l) => l !== row) }), macrosOf(row.meal), -1);
-    if (e.replace_meal_id) next = revertUnlog(next, e.replace_meal_id, snapshot);
-    return next;
+    const replaced = replacedMealId(snapshot, e);
+    const editedAgain = logged.some((l) => l.meal?.replaces?.replace_client_ids?.includes(e.client_id));
+    return replaced === undefined || editedAgain ? next : revertUnlog(next, replaced, snapshot);
 }
 
 function nextOrder(planned: PlannedMeal[]): number {
@@ -280,6 +301,17 @@ export function revertDeletePlanned(
     if (!row || planned.some((p) => p.ID === plannedMealId)) return cur;
     // display_order is kept on rows, so display order is restored by the readers' sort.
     return withDay(cur, { plannedMeals: [...planned, row] });
+}
+
+/** Put deleted rows back as they were; `display_order` is on the rows, so the readers' sort places them. */
+export function applyRestorePlanned(old: DietLogsTodayResponse, rows: PlannedMeal[]): DietLogsTodayResponse {
+    const planned = old.day.plannedMeals ?? [];
+    const missing = rows.filter((r) => !planned.some((p) => p.ID === r.ID));
+    return missing.length ? withDay(old, { plannedMeals: [...planned, ...missing] }) : old;
+}
+
+export function revertRestorePlanned(cur: DietLogsTodayResponse, rows: PlannedMeal[]): DietLogsTodayResponse {
+    return rows.reduce((day, r) => applyDeletePlanned(day, r.ID), cur);
 }
 
 export function applySkipPlanned(

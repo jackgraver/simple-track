@@ -59,6 +59,13 @@ a site-wide `header` block, `handle_path /api/*` with a `request_body` limit -> 
   (`/health`, `/auth/me`, ...), so the browser calls `/api/auth/me` and the backend sees `/auth/me`.
   The Vite dev proxy does the same rewrite, so dev and prod behave alike.
 - **`/version.json`** goes to nginx and is served unauthenticated; j-cicd's post-deploy check reads it.
+- **Deploy gaps:** compose stops each old container before its replacement listens, so for a few
+  seconds connections are refused. `lb_try_duration` makes Caddy hold and retry those requests
+  (8 s for the API, below the SPA's 10 s request timeout; 15 s for the frontend) instead of answering
+  502. A request that never connected is retried whatever its method; one that breaks after connecting
+  is retried only if it's a GET, so a write is never sent twice. Writes can therefore still get a 502
+  in the moments when Docker's port proxy accepts connections but the container doesn't (it resets
+  them). The cost: when a container is really down, the 502 arrives only after that wait.
 - No CDN sits in front of Caddy.
 - **Security headers** (whole site, set only here; nginx adds just HSTS and cache headers):
   - `Content-Security-Policy`: scripts and everything else from `'self'` only. The one inline
@@ -132,6 +139,18 @@ ships with every release, `deploy.agent_spec`) names it with `pre_swap.service: 
 `image_from: backend`, and maps each image to its compose service. Change those there, in the same
 PR as the code; the copies in the VPS agent config only apply to releases from before the spec.
 
+**Old code on the new schema.** Between `pre_swap` and the container swap (about 2 s) the old
+backend runs against the migrated database. When a migration adds, drops or retypes a column, each
+prepared `SELECT *` on that table that a pooled connection has cached fails once with
+`cached plan must not change result type` (SQLSTATE `0A000`) and the request returns 500; pgx then
+drops the statement and the next run works. This is accepted (simple-track-198): the SPA retries
+most failed reads (`shouldRetryQuery`), a failed write rolls back whole, and the new container
+starts with fresh connections. A retry on the server can't be per statement, because the error
+aborts the request's transaction, and a pgx mode that doesn't cache statements (`DescribeExec`)
+costs a round trip and a parse on every query. In dev the same 500s show up once after
+`migrate up` under a running backend. Queries that name a dropped column, or can't read its new
+type, fail for the whole window, not once.
+
 - **HTTP server** (`cmd/server/serve.go`): read-header 5 s, read 30 s, write 45 s, idle 120 s.
   On SIGTERM it stops accepting connections, lets in-flight requests finish for up to 25 s,
   then closes the DB pool. `stop_grace_period: 30s` on the backend service gives it that time
@@ -189,12 +208,13 @@ VPS; rollbacks never revert the database.
 
 ### Database roles
 
-Two roles, each with its own connection string in the backend container's environment:
+Three roles; the first two have their own connection strings:
 
 | Role | Env var | Used by | Can |
 |---|---|---|---|
 | owner (`POSTGRES_USER`, `simpletracker`; a superuser in the postgres image) | `DATABASE_OWNER_URL` | `/app/migrate` (pre_swap, `migrate` service); in dev also devseed, devuser, e2eseed, pgweb, `dev test` | everything; owns every table |
 | `simpletrack_app` | `DATABASE_URL_PRODUCTION` (`DATABASE_URL` in dev/e2e) | the server | `SELECT/INSERT/UPDATE/DELETE` on tables, `USAGE/SELECT` on sequences, read-only `schema_migrations`; no DDL, no `TRUNCATE`, no ownership, no `BYPASSRLS` |
+| `simpletrack_readonly` | none (local socket in the Postgres container) | `./bin/dev prod:query`, `prod:schema` | `SELECT` on tables, across all users (`BYPASSRLS`), except `users.password` and `user_setup_tokens` |
 
 - The app role exists so row-level security (multi-user project) applies to the server: RLS
   doesn't apply to table owners or superusers. In production the server **refuses to start**
@@ -214,6 +234,13 @@ Two roles, each with its own connection string in the backend container's enviro
 - Dev (`dev/env.sh`) and the e2e suite (`e2e/infra/postgres.ts`) use the same split, with fixed
   local passwords. The e2e build's `/__e2e/reset` uses its own owner connection, since
   `TRUNCATE ... RESTART IDENTITY` needs ownership.
+- `simpletrack_readonly` (migration `0056_readonly_role.sql`) has `LOGIN` but no password, so it only
+  works where `pg_hba.conf` trusts the connection: inside the Postgres container. `prod:query` and `prod:schema` get
+  there with ssh + `docker exec`. Its missing write privileges are the safeguard; read-only
+  transactions and the 15s `statement_timeout` are role defaults a query could change. New tables are
+  readable automatically, but a new `users` column needs `GRANT SELECT (col) ON users TO
+  simpletrack_readonly` (`TestReadonlyRole` fails without it), and a new table holding secrets
+  needs a `REVOKE`.
 
 ## Multi-user data model
 
@@ -257,7 +284,7 @@ Three kinds of table:
 
 | Kind | Tables | Rule |
 |---|---|---|
-| **Owned** | days, plans, meals, planned_meals, saved_meals, body_weight_logs, step_logs, water_logs, drink_size_presets, grocery_items, investment_accounts, workout_logs, workout_programs, workout_plans, user_profiles (1:1), plus new per-user tables (user_media, exercise settings, personal account-type room) | `user_id bigint NOT NULL REFERENCES users`, visible/writable only by that user |
+| **Owned** | days, plans, meals, planned_meals, saved_meals, body_weight_logs, step_logs, water_logs, drink_size_presets, grocery_items, investment_accounts, workout_logs, workout_programs, workout_plans, user_profiles (1:1), water_settings (1:1), plus new per-user tables (user_media, exercise settings, personal account-type room) | `user_id bigint NOT NULL REFERENCES users`, visible/writable only by that user |
 | **Owned children** | day_logs, meal_items, saved_meal_items, logged_exercises, logged_sets, cardios, account_balances, investment_deposits, workout_plan_days, workout_plan_exercises | Also carry `user_id`, enforced equal to the parent's with a composite FK `(parent_id, user_id) -> parent(id, user_id)` (parent gets a `UNIQUE (id, user_id)`). Each query filters its own table without joining to the parent. |
 | **Shared catalog** | foods, composite_foods, composite_food_items, exercises, investment_account_types (rules part), investment_contribution_rules, media_items (catalog part) | Everyone reads. Anyone signed in can add (`created_by` = them). Creator or admin can edit. **Only admin deletes.** |
 
@@ -396,7 +423,7 @@ steps) and finances. Other modules are still owner-only.
   Catalog search needs read (it marks the owner's saves), and saving needs write, which adds any
   new catalog entry as the signed-in user. External lookups and catalog edits stay owner-only.
 - **Tracking**: `tracking` has `body_weight_logs` and `step_logs` (both with `logged_by`). Write
-  covers logging a day and the Renpho import. The profile (`/tracking/profile`) stays owner-only.
+  covers logging a day, deleting a weigh-in and the Renpho import. The profile (`/tracking/profile`) stays owner-only.
 - **Finances**: everything is on `finances` (accounts, balances, transactions, room figures), with
   no parts. Contribution types and limits stay a catalog (editing them needs write on `finances`
   and acts as the signed-in user); room figures and the birth year behind them are the owner's.
@@ -454,14 +481,43 @@ steps) and finances. Other modules are still owner-only.
   is asked when one fails. `LOOKUP_DISABLED=itunes,...` switches providers off.
 - Moving a package doesn't move its URLs; the route snapshot catches any change.
 
+### What day it is
+
+One rule for gym, diet, tracking and progress, on both sides: the day in the signed-in user's time
+zone, starting at 4 a.m., so a workout or snack past midnight counts for the day before.
+
+- The zone is `progress_settings.timezone`, or the server's (`TZ`) until the user saves one.
+  `/auth/me` sends it to the SPA, which also applies it on saving the settings.
+- Request code gets today from `internal/userday`, never from `clock.Now()`'s date. The SPA uses
+  `frontend/src/utils/today.ts`, whose today changes on a tick (each minute, on focus) so the whole
+  screen and what it sends agree.
+- Gym, diet and tracking requests name the day they mean: `date=YYYY-MM-DD` (read with
+  `days.FromQuery` or `days.Require`), or `month=YYYY-MM`. A missing or malformed one is a 400, never
+  today. Page URLs keep `?offset=` (days before today), which the SPA turns into a day.
+- When acting on someone else's data (sharing), the day is still the signed-in user's.
+- `clock.Day` is a calendar day, sent as `"YYYY-MM-DD"` and stored in a `date` column, whatever the
+  server's `TZ`. A policy that reads a column blocks changing its type, so such a migration drops and
+  recreates the policy (`0061_diet_date_columns.sql`).
+- In the SPA a day is a `Ymd` (`utils/day.ts`), not a `string`: `toYmd` checks one where it enters
+  (URL, input), and `addDays`, `daysBetween`, `formatYmd` and `parseYmd` work on it. Never
+  `new Date(day)`, which reads it as UTC.
+- Money and media dates are plain calendar dates the user picks, stored as timestamps at the server's
+  midnight; they don't follow the 4 a.m. rule, except that money's dates are optional and an empty one
+  is this today.
+
 ### Rules for new code
 
 Enforced by tests (`internal/database/{guard,rules,ownerkit_pg}_test.go`,
-`internal/api/apierr/rules_test.go`, `cmd/devseed/main_pg_test.go`, `migrations/migrations_test.go`):
+`internal/api/apierr/rules_test.go`, `internal/userday/guard_test.go`, `cmd/devseed/main_pg_test.go`,
+`migrations/migrations_test.go`):
 `database.From(ctx)` instead of `GetDB()` in request code; RLS and a NOT NULL `user_id` FK on every
 table; request DTOs instead of gorm models; `Omit(clause.Associations)` on writes; advisory locks
 through `database.XactLock`; no raw errors in 500s; owned preloads scoped; `Select("*")` writes omit
-`user_id`; Postgres tests through `pgtest`; devseed fills every table; no GRANTs in migrations.
+`user_id`; Postgres tests through `pgtest`; devseed fills every table; no GRANTs in migrations; days
+from `userday`, not from the clock or `time.Local`.
+
+Enforced by ESLint (`frontend/eslint/noDayAsMoment.js`): no `new Date(day)`, `Date.parse(day)` or
+`toISOString().slice(0, 10)`. It needs types, so it only sees days typed `Ymd`.
 
 Not enforced:
 - Per-user uniques on every owned table.

@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import type { ChartData, ChartOptions } from "chart.js";
 import { computed, ref } from "vue";
-import type { Day, LiftSummary, ProgressChange, StrengthGoal } from "~/api/progress/types";
+import type { LiftSummary, ProgressChange, StrengthGoal } from "~/api/progress/types";
 import Chart from "~/shared/chart/Chart.vue";
 import { markerFooter } from "~/shared/chart/markers";
 import { chartTheme, withAlpha } from "~/shared/chart/theme";
 import { Badge, Button, Card, Disclosure, EmptyState, ProgressBar } from "~/shared/ui";
 import ChangeList from "./ChangeList.vue";
 import { changeMarkers, changeText, E1RM_EXPLAINER, goalText, liftChartData, liftMarkers, markerLabel, percentText, setText, shortDay, trajectoryText, weekChange } from "./domain/home";
+import type { Ymd } from "~/utils/day";
 
-const props = defineProps<{ lifts: LiftSummary[]; weekStart: Day; strengthGoal?: StrengthGoal | null; changes?: ProgressChange[] }>();
+const props = defineProps<{ lifts: LiftSummary[]; weekStart: Ymd; strengthGoal?: StrengthGoal | null; changes?: ProgressChange[] }>();
 
 const rows = computed(() =>
     props.lifts.map((l) => {

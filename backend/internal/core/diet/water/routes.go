@@ -19,6 +19,9 @@ func Register(group *gin.RouterGroup) {
 	group.GET("", needsRead, getWater)
 	group.POST("", needsWrite, postWater)
 	group.DELETE("/:id", needsWrite, deleteWater)
+	group.GET("/settings", needsRead, getSettings)
+	group.PUT("/settings", needsPlans, putSettings)
+	group.POST("/settings/import", postSettingsImport)
 	p := group.Group("/presets")
 	{
 		p.GET("", needsRead, getPresets)
@@ -29,10 +32,9 @@ func Register(group *gin.RouterGroup) {
 }
 
 func getWater(c *gin.Context) {
-	dateStr := c.Query("date")
-	date, err := days.Parse(dateStr)
+	date, err := days.FromQuery(c)
 	if err != nil {
-		apierr.BadRequest(c, "invalid date")
+		apierr.Respond(c, err)
 		return
 	}
 	rows, err := ListWaterLogsForDate(c.Request.Context(), date)
@@ -55,9 +57,9 @@ func postWater(c *gin.Context) {
 	if !bind.JSON(c, &body) {
 		return
 	}
-	date, err := days.Parse(body.Date)
+	date, err := days.Require(body.Date)
 	if err != nil {
-		apierr.BadRequest(c, "invalid date")
+		apierr.Respond(c, err)
 		return
 	}
 	if body.ClientID != "" {

@@ -2,48 +2,55 @@
 import { computed } from "vue";
 import { useShareAccess } from "~/composables/sharing/owners";
 import { useRouter } from "vue-router";
-import { List as ListIcon, Pencil, Plus } from "lucide-vue-next";
+import { Check, List as ListIcon, Pencil, Plus } from "lucide-vue-next";
 import { newClientId } from "~/api/ids";
 import { useDrinkSizePresets } from "~/api/tracking/queries";
 import { useSaveWater } from "~/api/tracking/mutations";
 import type { DrinkSizePreset } from "~/api/tracking/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
-import { Button, IconButton, Skeleton, useDelayedFlag } from "~/shared/ui";
+import { Button, IconButton, SavedNote, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 import LogWaterDialog from "../../components/dialog/LogWaterDialog.vue";
 import WaterLogsDialog from "../../components/dialog/WaterLogsDialog.vue";
+import type { Ymd } from "~/utils/day";
 
 /** compact: two presets and icon buttons for Other and the entries (the desktop water tile). */
-const props = defineProps<{ dateStr: string; dayLabel: string; compact?: boolean }>();
+const props = defineProps<{ date: Ymd; dayLabel: string; compact?: boolean }>();
 
 const router = useRouter();
-const { formatVolumeFromOz } = useWaterPrefs();
+const { formatVolumeFromOz, isPending: unitPending } = useWaterPrefs();
 const vol = (oz: number) => {
     const v = formatVolumeFromOz(oz);
     return `${v.value} ${v.unit}`;
 };
-const { data: presets, isPending, isError } = useDrinkSizePresets();
+const { data: presets, isPending: presetsPending, isError } = useDrinkSizePresets();
+const isPending = computed(() => presetsPending.value || unitPending.value);
 const showSkeleton = useDelayedFlag(isPending);
 const save = useSaveWater();
 
+const saved = useSavedFlash();
+const CUSTOM = "custom";
+
 /** Optimistic: the entry is in the cache before the request returns; a failure rolls back with a Retry toast. */
 function logPreset(p: DrinkSizePreset) {
-    save.mutate({ client_id: newClientId(), date: props.dateStr, amountOz: p.amount_oz, presetId: p.ID, preset: p });
+    save.mutate({ client_id: newClientId(), date: props.date, amountOz: p.amount_oz, presetId: p.ID, preset: p });
+    saved.flash(`Logged ${vol(p.amount_oz)} of water`, p.ID);
 }
 
-function openCustom() {
-    void dialogManager.custom<boolean>({
+async function openCustom() {
+    const logged = await dialogManager.custom<boolean>({
         title: "Log water",
         component: LogWaterDialog,
-        componentProps: { dateStr: props.dateStr },
+        componentProps: { date: props.date },
     });
+    if (logged) saved.flash("Water logged", CUSTOM);
 }
 
 function openEntries() {
     void dialogManager.custom<void>({
         title: "Water log",
         component: WaterLogsDialog,
-        componentProps: { dateStr: props.dateStr, dayLabel: props.dayLabel },
+        componentProps: { date: props.date, dayLabel: props.dayLabel },
     });
 }
 const access = useShareAccess();
@@ -67,7 +74,10 @@ const otherLabel = computed(() => ((presets.value ?? []).length ? "Other amount"
                     :aria-label="`Log ${p.name}, ${vol(p.amount_oz)} of water`"
                     @click="logPreset(p)"
                 >
-                    +{{ formatVolumeFromOz(p.amount_oz).value }}
+                    <span class="inline-flex items-center">
+                        <Check v-if="saved.isSaved(p.ID)" class="size-3 text-success" aria-hidden="true" />
+                        <template v-else>+</template>{{ formatVolumeFromOz(p.amount_oz).value }}
+                    </span>
                 </Button>
             </template>
             <Button v-else-if="!isError && canPlan" variant="ghost" size="sm" @click="router.push({ name: 'diet-water-presets' })">
@@ -75,6 +85,7 @@ const otherLabel = computed(() => ((presets.value ?? []).length ? "Other amount"
             </Button>
             <IconButton size="sm" :label="otherLabel" @click="openCustom"><Pencil /></IconButton>
         </template>
+        <SavedNote :show="saved.isSaved(CUSTOM)">Logged</SavedNote>
         <IconButton size="sm" :label="`Water entries for ${dayLabel}`" @click="openEntries"><ListIcon /></IconButton>
     </div>
     <div v-else class="flex flex-wrap items-center gap-2">
@@ -91,7 +102,10 @@ const otherLabel = computed(() => ((presets.value ?? []).length ? "Other amount"
                     :aria-label="`Log ${p.name}, ${vol(p.amount_oz)} of water`"
                     @click="logPreset(p)"
                 >
-                    <template #icon-left><Plus class="size-4" /></template>
+                    <template #icon-left>
+                        <Check v-if="saved.isSaved(p.ID)" class="size-4 text-success" aria-hidden="true" />
+                        <Plus v-else class="size-4" />
+                    </template>
                     {{ vol(p.amount_oz) }}
                 </Button>
                 <Button variant="ghost" size="sm" @click="openCustom">Other</Button>
@@ -106,6 +120,7 @@ const otherLabel = computed(() => ((presets.value ?? []).length ? "Other amount"
                 </Button>
             </template>
         </template>
+        <SavedNote :show="saved.isSaved(CUSTOM)">Logged</SavedNote>
         <IconButton class="ml-auto" size="sm" :label="`Water entries for ${dayLabel}`" @click="openEntries">
             <ListIcon />
         </IconButton>

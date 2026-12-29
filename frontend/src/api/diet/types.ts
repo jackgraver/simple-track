@@ -1,6 +1,8 @@
+import type { Ymd } from "~/utils/day";
+
 export interface DietDay {
     ID: number;
-    date: string;
+    date: Ymd;
     plan: Plan;
     plannedMeals: PlannedMeal[];
     loggedMeals: DayLog[];
@@ -14,7 +16,8 @@ export interface Plan {
     fiber: number;
     carbs: number;
     fat: number;
-    effective_from?: string;
+    /** First day it applies; none for a plan that always applied. */
+    effective_from?: Ymd;
 }
 
 export interface PlannedMeal {
@@ -27,6 +30,9 @@ export interface PlannedMeal {
     saved_meal_id?: number | null;
     client_id?: string | null;
 }
+
+/** How a request names a planned meal: by the client_id it was created with until its id is known. */
+export type PlannedRef = { id: number } | { client_id: string };
 
 export interface DayLog {
     ID: number;
@@ -45,7 +51,16 @@ export interface Meal {
     name: string;
     client_id?: string | null;
     items: MealItem[];
+    /** Only on a quick log still saving, never sent by the server: what saving it replaces. */
+    replaces?: QuickLogReplaces;
 }
+
+/** The logged meal a quick log takes the place of. */
+export type QuickLogReplaces = {
+    replace_meal_id?: number;
+    /** For quick logs still saving when edited. An edit of an edit names both, as either may have failed. */
+    replace_client_ids?: string[];
+};
 
 export interface MealItem {
     ID: number;
@@ -177,15 +192,15 @@ export type UpdatePlanMacrosPayload = {
     fat: number;
 };
 
-export type QuickLogPayload = {
+export type QuickLogPayload = QuickLogReplaces & {
     name: string;
     calories: number;
     protein: number;
     carbs: number;
     fat: number;
     fiber: number;
-    offset?: number;
-    replace_meal_id?: number;
+    /** The day to log on, `YYYY-MM-DD`. */
+    date: Ymd;
     /** Retry-safe: the server creates nothing for a known id and returns the current day. */
     client_id?: string;
 };
@@ -206,10 +221,10 @@ export type CreateFoodResponse = {
     food: Food;
 };
 
-/** Copy the planned meals of day `from` onto day `to` (day offsets). */
+/** Copy the planned meals of one day onto another (`YYYY-MM-DD`). */
 export interface CopyPair {
-    from: number;
-    to: number;
+    from_date: Ymd;
+    to_date: Ymd;
 }
 
 /** skip: leave a day that already has planned meals; replace: swap them for the copy. */

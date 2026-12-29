@@ -11,6 +11,8 @@ const props = defineProps<{
     pending?: boolean;
     disabled?: boolean;
     error?: boolean;
+    /** Just added or changed: tints the row for as long as it is true (see `useSavedFlash`). */
+    saved?: boolean;
     /** Hover and selection draw a rounded block inset from the list's edges, not a full-width band. */
     inset?: boolean;
     /** No rounded top/bottom corners: the list doesn't start or end at a card edge (a card header sits above it). */
@@ -77,6 +79,14 @@ const interactive = computed(() => !props.disabled && (!!props.to || clickable.v
         </span>
         <Transition leave-active-class="transition-opacity duration-250 ease-out" leave-to-class="opacity-0">
             <span v-if="justSaved" aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-success"></span>
+        </Transition>
+        <Transition leave-active-class="transition-opacity duration-250 ease-out" leave-to-class="opacity-0">
+            <span
+                v-if="saved"
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-0 bg-success-soft"
+                :class="square ? '' : 'group-first:rounded-t-card group-last:rounded-b-card'"
+            ></span>
         </Transition>
         <!-- Always visible, at every width: a sibling of the main element so a clickable row can hold a
              44px IconButton or a Menu trigger without nesting buttons. -->

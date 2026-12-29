@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, test, waitForApi, waitForApiCount } from '../../fixtures';
 import { dragReorder } from '../../fixtures/drag';
 
 // /gym/plans (the week schedule + routine library) and a routine's page (/gym/plans/:programId/days/:id).
@@ -117,8 +117,41 @@ test.describe('gym plans: programs', { tag: ['@gym'] }, () => {
     await expect(stripDay(page, 3)).toHaveAccessibleName(/^Wednesday, January 14, rest day/);
   });
 
+  test('delete a program: it goes with its routines, and the active one is shown', async ({ page, api }) => {
+    const { program } = await api.post<{ program: { ID: number } }>('/workout/programs', { name: 'Upper Lower' });
+    await api.createPlan(program.ID, 'Upper', 4);
+    await api.createPlan(program.ID, 'Lower');
+    await page.goto(`/gym/plans?program=${program.ID}`);
+    const shown = page.getByRole('combobox', { name: 'Program' }).locator('option:checked');
+    await expect(shown).toHaveText('Upper Lower');
+
+    const openDelete = async () => {
+      await page.getByRole('button', { name: 'Program actions' }).click();
+      await page.getByRole('menuitem', { name: 'Delete program' }).click();
+    };
+    const dialog = page.getByRole('dialog', { name: 'Delete Upper Lower?' });
+    await openDelete();
+    await expect(dialog).toContainText('Also deletes 2 routines. Logged workouts stay.');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(shown).toHaveText('Upper Lower');
+
+    await openDelete();
+    const deleted = waitForApi(page, 'DELETE /workout/programs/:id');
+    await dialog.getByRole('button', { name: 'Delete program' }).click();
+    await deleted;
+    await expect(page.getByText('Deleted Upper Lower', { exact: true })).toBeVisible();
+    await expect(shown).toHaveText('Push Pull Legs');
+    await page.reload();
+    await expect(shown).toHaveText('Push Pull Legs');
+    await expect(page.getByRole('combobox', { name: 'Program' }).locator('option')).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Program actions' }).click();
+    await expect(page.getByRole('menuitem', { name: "Can't delete the active program" })).toBeDisabled();
+  });
+
   test('empty state: with no programs, "Create a program" makes an active one', async ({ page, db }) => {
-    // No API deletes programs, so the state is arranged in the DB (README principle 7).
+    // The active program can't be deleted, so the state is arranged in the DB (README principle 7).
     for (const t of ['workout_plan_exercises', 'workout_plan_days', 'workout_plans', 'workout_programs']) await db.query(`DELETE FROM ${t}`);
     await page.goto('/gym/plans');
     await expect(page.getByText('No programs yet', { exact: true })).toBeVisible();
@@ -458,17 +491,34 @@ test.describe('gym plans: scheduling', { tag: ['@gym'] }, () => {
     await expectDay(page, false, 4, 'Legs');
   });
 
-  test('drag a day onto another day moves the routine (desktop)', async ({ page, isMobile }) => {
+  test('drag a day onto another day moves the routine at once (desktop)', async ({ page, e2e, isMobile }) => {
     test.skip(isMobile, 'drag and drop is desktop only (the day columns render at lg)');
     await openSchedule(page);
-    const assigned = waitForApi(page, 'POST /workout/plans/:id/assign-day');
-    const cleared = waitForApi(page, 'DELETE /workout/plans/:id/assign-day');
+    const gate = await e2e.hold('POST /workout/plans/:id/assign-day');
+    const moved = waitForApi(page, 'POST /workout/plans/:id/assign-day');
     await dayCell(page, false, 3).getByText('Pull', { exact: true }).dragTo(dayCell(page, false, 2));
-    await assigned;
-    await cleared;
+    await gate.arrived();
+    await expectDay(page, false, 2, 'Pull');
+    await expectDay(page, false, 3, null);
+    await gate.release();
+    await moved;
     await page.reload();
     await expectDay(page, false, 2, 'Pull');
     await expectDay(page, false, 3, null);
+  });
+
+  test('a failed move leaves the routine on its day (desktop)', async ({ page, e2e, isMobile }) => {
+    test.skip(isMobile, 'drag and drop is desktop only (the day columns render at lg)');
+    await openSchedule(page);
+    // The second half: the new day is written, then taking the old one off fails.
+    await e2e.fault({ table: 'workout_plan_days', op: 'delete', times: 1 });
+    await dayCell(page, false, 3).getByText('Pull', { exact: true }).dragTo(dayCell(page, false, 2));
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    await expectDay(page, false, 3, 'Pull');
+    await expectDay(page, false, 2, null);
+    await page.reload();
+    await expectDay(page, false, 3, 'Pull');
+    await expectDay(page, false, 2, null);
   });
 });
 
@@ -498,12 +548,53 @@ test.describe('gym plans: blocks', { tag: ['@gym'] }, () => {
     await expect(moves).toHaveText(['Cat cow', 'Leg swings'].map((t) => new RegExp(t)));
 
     const saved = waitForApi(page, BLOCK);
-    await mobility.getByRole('button', { name: 'Remove Cat cow' }).click();
+    await mobility.getByRole('button', { name: 'Cat cow' }).click();
+    await mobility.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(moves).toHaveText([/Leg swings/]);
     await saved;
     await page.reload();
     await expect(moves).toHaveText([/Leg swings/]);
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
+  });
+
+  test('mobility moves: drag and rapid Move up/down keep the final order, with the add row still working', async ({ page, api, e2e, isMobile }) => {
+    await api.addPlanBlock(LEGS, { type: 'mobility', label: 'Warmup', mobility_items: ['Cat cow', 'Leg swings', 'Hip circles', 'Ankle rocks'] });
+    await openRoutine(page, LEGS, 'Legs');
+    const mobility = page.getByRole('region', { name: /^Warmup/ });
+    const moves = mobility.getByRole('listitem').filter({ hasNot: page.getByRole('textbox') });
+    const row = (name: string) => moves.filter({ hasText: name });
+    const expectMoves = (names: string[]) => expect(moves).toHaveText(names.map((n) => new RegExp(n)));
+
+    const dragged = waitForApi(page, BLOCK);
+    await row('Cat cow').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await dragReorder(page, row('Cat cow'), row('Hip circles'), isMobile);
+    await dragged;
+    await expectMoves(['Leg swings', 'Hip circles', 'Cat cow', 'Ankle rocks']);
+
+    const firstSave = await e2e.hold(BLOCK);
+    const allSaved = waitForApiCount(page, BLOCK, 4);
+    await row('Ankle rocks').getByRole('button', { name: 'Ankle rocks' }).click();
+    const up = mobility.getByRole('button', { name: 'Move Ankle rocks up' });
+    await up.focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
+    await expect(up).toBeDisabled();
+    const down = mobility.getByRole('button', { name: 'Move Ankle rocks down' });
+    await expect(down).toBeFocused();
+    await page.keyboard.press('Enter');
+    const finalOrder = ['Leg swings', 'Ankle rocks', 'Hip circles', 'Cat cow'];
+    await expectMoves(finalOrder);
+    await firstSave.arrived();
+    await firstSave.release();
+    await allSaved;
+    await page.reload();
+    await expectMoves(finalOrder);
+
+    const added = waitForApi(page, BLOCK);
+    await mobility.getByRole('textbox', { name: 'Add to Warmup' }).fill('Pigeon');
+    await mobility.getByRole('textbox', { name: 'Add to Warmup' }).press('Enter');
+    await added;
+    await page.reload();
+    await expectMoves([...finalOrder, 'Pigeon']);
   });
 
   test('cardio: type and typed minutes save on Enter', async ({ page }) => {
@@ -534,5 +625,75 @@ test.describe('gym plans: blocks', { tag: ['@gym'] }, () => {
     await page.reload();
     await expect(page.getByRole('region', { name: /^(Lifts|Cardio)/ })).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Cardio/]);
     await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
+  });
+
+  test('drag a block by its heading: it moves as a whole, is announced and persists', async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1280, height: 1200 }); // clear of the edge, where auto-scroll moves the target
+    await openRoutine(page, LEGS, 'Legs');
+    await addBlock(page, 'Mobility');
+    await addBlock(page, 'Cardio');
+    const block = page.getByRole('region', { name: /^(Lifts|Mobility|Cardio)/ });
+    const heading = (name: string) => page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) });
+    await expect(block).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Mobility/, /^\s*3\s*Cardio/]);
+
+    const up = waitForApi(page, 'PUT /workout/plans/:id/blocks/reorder');
+    await dragReorder(page, heading('Cardio'), heading('Lifts'), isMobile, { foldsOnPickup: true });
+    await up;
+    await expect(block).toHaveText([/^\s*1\s*Cardio/, /^\s*2\s*Lifts/, /^\s*3\s*Mobility/]);
+    await expect(page.getByText('Cardio moved to number 1')).toBeAttached();
+    await expect(page.getByText('Back Squat')).toBeVisible(); // the next drag measures the opened blocks
+
+    const down = waitForApi(page, 'PUT /workout/plans/:id/blocks/reorder');
+    await dragReorder(page, heading('Lifts'), heading('Mobility'), isMobile, { foldsOnPickup: true });
+    await down;
+    const order = [/^\s*1\s*Cardio/, /^\s*2\s*Mobility/, /^\s*3\s*Lifts/];
+    await expect(block).toHaveText(order);
+    await page.reload();
+    await expect(block).toHaveText(order);
+    await expectLifts(page, ['Back Squat', 'Romanian Deadlift', 'Leg Press', 'Leg Curl']);
+  });
+
+  test('holding a block folds every block and keeps its heading under the pointer; Escape puts it back', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'mouse and Escape');
+    await openRoutine(page, LEGS, 'Legs');
+    await addBlock(page, 'Cardio');
+    const heading = page.getByRole('heading', { level: 2, name: /^Cardio/ });
+    const exercise = page.getByText('Back Squat');
+    const before = (await heading.boundingBox())!;
+    const pointer = { x: before.x + 20, y: before.y + before.height / 2 };
+    await page.mouse.move(pointer.x, pointer.y);
+    await page.mouse.down();
+    await page.mouse.move(pointer.x, pointer.y + 8, { steps: 2 });
+    await expect(exercise).toBeHidden();
+    const held = (await page.locator('[data-dnd-dragging]').boundingBox())!;
+    expect(held.y).toBeLessThan(pointer.y + 8);
+    expect(held.y + held.height).toBeGreaterThan(pointer.y + 8);
+
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(exercise).toBeVisible();
+    await expect(page.getByRole('region', { name: /^(Lifts|Cardio)/ })).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Cardio/]);
+  });
+
+  test('drag an exercise inside a block: only the exercise moves, even past the next block', async ({ page, isMobile }) => {
+    await openRoutine(page, LEGS, 'Legs');
+    await addBlock(page, 'Mobility');
+    const blockReorders: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/blocks/reorder')) blockReorders.push(r.url());
+    });
+    const row = lifts(page).getByRole('listitem').filter({ hasText: 'Back Squat' });
+    const reordered = waitForApi(page, 'PUT /workout/plans/:id/blocks/:blockId/exercises/reorder');
+    await dragReorder(page, row, lifts(page).getByRole('listitem').filter({ hasText: 'Leg Press' }), isMobile);
+    await reordered;
+    await expectLifts(page, ['Romanian Deadlift', 'Leg Press', 'Back Squat', 'Leg Curl']);
+
+    const again = waitForApi(page, 'PUT /workout/plans/:id/blocks/:blockId/exercises/reorder');
+    const first = lifts(page).getByRole('listitem').filter({ hasText: 'Romanian Deadlift' });
+    await dragReorder(page, first, page.getByRole('heading', { level: 2, name: /^Mobility/ }), isMobile);
+    await again;
+    await expectLifts(page, ['Leg Press', 'Back Squat', 'Leg Curl', 'Romanian Deadlift']);
+    await expect(page.getByRole('region', { name: /^(Lifts|Mobility)/ })).toHaveText([/^\s*1\s*Lifts/, /^\s*2\s*Mobility/]);
+    expect(blockReorders).toEqual([]);
   });
 });

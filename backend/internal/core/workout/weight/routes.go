@@ -7,6 +7,7 @@ import (
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/api/query"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/sharing"
 
@@ -18,6 +19,7 @@ func Register(group *gin.RouterGroup) {
 	group.GET("", needsRead, getWeights)
 	group.POST("", needsWrite, postWeight)
 	group.POST("/import", needsWrite, importWeights)
+	group.DELETE("/:date", needsWrite, deleteWeight)
 }
 
 func getWeights(c *gin.Context) {
@@ -40,9 +42,9 @@ func postWeight(c *gin.Context) {
 	if !bind.JSON(c, &body) {
 		return
 	}
-	date, err := days.Parse(body.Date)
+	date, err := days.Require(body.Date)
 	if err != nil {
-		apierr.BadRequest(c, "invalid date")
+		apierr.Respond(c, err)
 		return
 	}
 	row, err := UpsertBodyWeight(c.Request.Context(), date, body.WeightLbs)
@@ -51,6 +53,19 @@ func postWeight(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"log": row})
+}
+
+func deleteWeight(c *gin.Context) {
+	date, err := clock.ParseDay(c.Param("date"))
+	if err != nil {
+		apierr.BadRequest(c, "date must be YYYY-MM-DD")
+		return
+	}
+	if err := DeleteBodyWeight(c.Request.Context(), date); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
 type importWeightsBody struct {

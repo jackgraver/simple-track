@@ -1,7 +1,6 @@
 package workout
 
 import (
-	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/sharing"
 
@@ -15,13 +14,13 @@ var (
 )
 
 func Register(group *gin.RouterGroup) {
-	dayOffsetMiddleware := days.OffsetMiddleware()
 	{
 		programs := group.Group("/programs")
 		{
 			programs.GET("", needsRead, getAllWorkoutPrograms)
 			programs.POST("", needsPlans, createWorkoutProgram)
 			programs.PATCH("/:id", needsPlans, renameWorkoutProgram)
+			programs.DELETE("/:id", needsPlans, deleteWorkoutProgram)
 			programs.POST("/:id/activate", needsPlans, activateWorkoutProgram)
 			programs.POST("/:id/plans", needsPlans, createWorkoutPlan)
 		}
@@ -57,21 +56,20 @@ func Register(group *gin.RouterGroup) {
 			exercises.PUT("/:id/settings", needsWrite, saveExerciseSettings)
 			exercises.DELETE("/:id", needsWrite, deleteExercise)
 			exercises.POST("/log", needsWrite, logExercise)
-			exercises.POST("/add", needsWrite, dayOffsetMiddleware, addExerciseToWorkout)
-			exercises.DELETE("/remove", needsWrite, dayOffsetMiddleware, removeExerciseFromWorkout)
+			exercises.POST("/add", needsWrite, addExerciseToWorkout)
+			exercises.DELETE("/remove", needsWrite, removeExerciseFromWorkout)
 			exercises.DELETE("/sets/:id", needsWrite, deleteLoggedSet)
 			exercises.GET("/progression/:id", needsRead, getExerciseProgression)
 		}
 		sets := group.Group("/sets")
 		{
-			sets.POST("", needsWrite, dayOffsetMiddleware, logSet)
+			sets.POST("", needsWrite, logSet)
 			sets.PATCH("/:id", needsWrite, updateSet)
 			sets.DELETE("/:id", needsWrite, deleteSet)
 		}
-		logs := group.Group("/logs", dayOffsetMiddleware)
+		logs := group.Group("/logs")
 		{
 			logs.GET("/today", needsRead, getWorkoutToday)
-			logs.GET("/month", needsRead, getWorkoutMonth)
 			logs.GET("/previous", needsRead, getPreviousWorkout)
 			logs.GET("/activity", needsRead, getWorkoutActivity)
 			logs.GET("/timing", needsRead, getWorkoutTimingStats)

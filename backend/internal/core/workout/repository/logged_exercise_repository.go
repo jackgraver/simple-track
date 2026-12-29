@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
@@ -168,7 +168,7 @@ func UpdateLoggedExerciseWithSets(ctx context.Context, exercise models.LoggedExe
 	})
 }
 
-func RemoveLoggedExerciseForDay(ctx context.Context, day time.Time, exerciseID uint) error {
+func RemoveLoggedExerciseForDay(ctx context.Context, day clock.Day, exerciseID uint) error {
 	res := database.From(ctx).WithContext(ctx).Unscoped().Scopes(database.Owned(ctx)).
 		Where(
 			"exercise_id = ? AND workout_log_id IN (?)",
@@ -237,7 +237,7 @@ func attachWorkoutLogDate(ctx context.Context, exerciseLog *models.LoggedExercis
 	return nil
 }
 
-func GetPreviousExerciseLog(ctx context.Context, day time.Time, exercise string, offset int) (models.LoggedExercise, error) {
+func GetPreviousExerciseLog(ctx context.Context, day clock.Day, exercise string, offset int) (models.LoggedExercise, error) {
 	own := database.Owned(ctx)
 	uid, err := callerID(ctx)
 	if err != nil {
@@ -248,7 +248,6 @@ func GetPreviousExerciseLog(ctx context.Context, day time.Time, exercise string,
 		Joins("JOIN workout_logs ON workout_logs.id = logged_exercises.workout_log_id AND workout_logs.user_id = ?", uid).
 		Joins("JOIN exercises ON exercises.id = logged_exercises.exercise_id").
 		Where("exercises.name = ?", exercise).
-		Where("workout_logs.date != ?", day).
 		Where("workout_logs.date < ?", day).
 		Preload("Sets", func(db *gorm.DB) *gorm.DB { return setsInLoggedOrder(own(db)) }).
 		Preload("Exercise").
@@ -268,7 +267,7 @@ func GetPreviousExerciseLog(ctx context.Context, day time.Time, exercise string,
 	return exerciseLog, nil
 }
 
-func GetMaxExerciseLog(ctx context.Context, day time.Time, exercise string) (models.LoggedExercise, error) {
+func GetMaxExerciseLog(ctx context.Context, day clock.Day, exercise string) (models.LoggedExercise, error) {
 	own := database.Owned(ctx)
 	uid, err := callerID(ctx)
 	if err != nil {
@@ -280,7 +279,6 @@ func GetMaxExerciseLog(ctx context.Context, day time.Time, exercise string) (mod
 		Joins("JOIN exercises ON exercises.id = logged_exercises.exercise_id").
 		Joins("JOIN logged_sets ON logged_sets.logged_exercise_id = logged_exercises.id AND logged_sets.user_id = ?", uid).
 		Where("exercises.name = ?", exercise).
-		Where("workout_logs.date != ?", day).
 		Where("workout_logs.date < ?", day).
 		Where("workout_logs.deleted_at IS NULL").
 		Where("exercises.deleted_at IS NULL").

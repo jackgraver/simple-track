@@ -26,12 +26,20 @@ export function patchRoutine(data: ProgramsData, planId: number, patch: (p: Work
     return mapPlans(data, (p) => (p.ID === planId ? patch(p) : p));
 }
 
+export function removeProgram(data: ProgramsData, programId: number): ProgramsData {
+    return { ...data, programs: data.programs.filter((prog) => prog.ID !== programId) };
+}
+
 export function assignDay(data: ProgramsData, planId: number, dow: number): ProgramsData {
     return patchRoutine(data, planId, (p) =>
         daysOf(p).includes(dow)
             ? p
             : { ...withDays(p, [...daysOf(p), dow]), assigned_at: { ...p.assigned_at, [dow]: new Date().toISOString() } },
     );
+}
+
+export function moveDay(data: ProgramsData, planId: number, from: number, to: number): ProgramsData {
+    return unassignDay(assignDay(data, planId, to), planId, from);
 }
 
 export function unassignDay(data: ProgramsData, planId: number, dow: number): ProgramsData {

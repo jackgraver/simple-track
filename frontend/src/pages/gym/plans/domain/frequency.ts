@@ -1,5 +1,6 @@
 import type { Frequency, FrequencyUnit, NotDueItem, PlanSessions } from "~/api/workout/types";
 import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
+import { addDays, daysBetween, type Ymd } from "~/utils/day";
 
 export const EVERY_SESSION: Frequency = { every_n: 1, every_offset: 0, every_unit: "session" };
 export const MAX_EVERY_N: Record<FrequencyUnit, number> = { session: 12, week: 12, month: 12 };
@@ -50,46 +51,34 @@ export function presetOf(f: Frequency): PresetKey {
     return PRESETS.find((p) => p.unit === every_unit && p.n === every_n)?.key ?? "custom";
 }
 
-/** What "next time" is measured against: today (YYYY-MM-DD) and the routine's sessions, if known. */
-export type Now = { today: string; sessions: PlanSessions | null | undefined };
+/** What "next time" is measured against: today and the routine's sessions, if known. */
+export type Now = { today: Ymd; sessions: PlanSessions | null | undefined };
 
-const DAY_MS = 86_400_000;
-const EPOCH_SUNDAY = Date.UTC(1970, 0, 4) / DAY_MS;
-
-function dayNumber(date: string): number {
-    const [y, m, d] = date.split("-").map(Number);
-    return Date.UTC(y, m - 1, d) / DAY_MS;
-}
-
-function dateOf(day: number): string {
-    return new Date(day * DAY_MS).toISOString().slice(0, 10);
-}
+const EPOCH_SUNDAY = "1970-01-04";
 
 /** Week (Sunday to Saturday) or month index since the epoch, as the server counts them. */
-export function periodOf(date: string, unit: "week" | "month"): number {
+export function periodOf(date: Ymd, unit: "week" | "month"): number {
     if (unit === "month") {
         const [y, m] = date.split("-").map(Number);
         return y * 12 + m - 1;
     }
-    const day = dayNumber(date);
-    const sunday = day - new Date(day * DAY_MS).getUTCDay();
-    return Math.round((sunday - EPOCH_SUNDAY) / 7);
+    return Math.floor(daysBetween(EPOCH_SUNDAY, date) / 7);
 }
 
-export function periodStart(p: number, unit: "week" | "month"): string {
-    if (unit === "month") return `${Math.floor(p / 12)}-${String((p % 12) + 1).padStart(2, "0")}-01`;
-    return dateOf(EPOCH_SUNDAY + 7 * p);
+export function periodStart(p: number, unit: "week" | "month"): Ymd {
+    if (unit === "month") return `${Math.floor(p / 12)}-${String((p % 12) + 1).padStart(2, "0")}-01` as Ymd;
+    return addDays(EPOCH_SUNDAY, 7 * p);
 }
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 
-function shortDate(date: string): string {
+function shortDate(date: Ymd): string {
     const [, m, d] = date.split("-").map(Number);
     return `${d} ${MONTHS[m - 1].slice(0, 3)}`;
 }
 
 /** How a period j steps from now reads: "this week", "next month", "week of 18 Jan", "in March". */
-function periodText(unit: "week" | "month", j: number, today: string): string {
+function periodText(unit: "week" | "month", j: number, today: Ymd): string {
     if (j === 0) return `this ${unit}`;
     if (j === 1) return `next ${unit}`;
     const start = periodStart(periodOf(today, unit) + j, unit);
@@ -161,7 +150,7 @@ export function withRule(unit: FrequencyUnit, n: number, now: Now): Frequency {
 }
 
 /** "1RM test (in 2 sessions) · Mobility (next session) · Deload (week of 18 Jan)". */
-export function notDueLine(items: NotDueItem[], today: string): string {
+export function notDueLine(items: NotDueItem[], today: Ymd): string {
     return items
         .map((i) => {
             const name = i.name.trim() || (i.block_type ? BLOCK_KINDS[i.block_type].label : "Block");

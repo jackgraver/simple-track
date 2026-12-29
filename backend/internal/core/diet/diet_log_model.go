@@ -1,8 +1,7 @@
 package diet
 
 import (
-	"time"
-
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -12,7 +11,7 @@ import (
 type DietDay struct {
 	gorm.Model
 	database.Owner
-	Date         time.Time     `json:"date" gorm:"not null"`
+	Date         clock.Day     `json:"date" gorm:"not null"`
 	PlanID       uint          `json:"plan_id"`
 	Plan         Plan          `gorm:"foreignKey:PlanID" json:"plan"`
 	PlannedMeals []PlannedMeal `gorm:"foreignKey:DayID" json:"plannedMeals"`

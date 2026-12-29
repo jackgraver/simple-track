@@ -11,8 +11,14 @@ const USER_PREFIX = "st:u:";
 const OWNER_KEY = "st:owner";
 export const LAST_ROUTE_COOKIE = "st_last_route";
 
+/**
+ * Where the water goal and unit lived before the server stored them. Nothing writes it any more:
+ * `loadWaterSettings` uploads what is left in it once, for the user recorded in OWNER_KEY.
+ */
+export const LEGACY_WATER_PREFS_KEY = "simple-track-water-prefs";
+
 /** Keys written before storage was per-user. Removed on sign-out and when ownership is unknown. */
-const LEGACY_KEYS = ["st:last-route", "gym-rest-timer:global"];
+const LEGACY_KEYS = ["st:last-route", "gym-rest-timer:global", LEGACY_WATER_PREFS_KEY];
 const LEGACY_PREFIXES = [
     "simpletracker:workout:hidden-exercises:",
     "simpletracker:diet:logmeal-draft:",
@@ -67,7 +73,7 @@ function expireLastRouteCookie(): void {
 
 /**
  * Removes every user-scoped key (current and legacy) from localStorage and sessionStorage, the
- * last-route cookie, and forgets the current user. Call on logout and when the session expires.
+ * last-route cookie, and forgets the current user. Call on logout.
  */
 export function clearUserStorage(): void {
     for (const store of stores()) {
@@ -86,6 +92,26 @@ export function clearUserStorage(): void {
     userId.value = null;
 }
 
+/**
+ * clearUserStorage for a session that expired. A water goal not uploaded yet stays, along with whose it
+ * is: the same user signing back in still uploads it, and anyone else signing in clears it.
+ */
+export function clearExpiredUserStorage(): void {
+    let kept: [string, string | null][] = [];
+    try {
+        kept = [LEGACY_WATER_PREFS_KEY, OWNER_KEY].map((key) => [key, window.localStorage.getItem(key)]);
+    } catch {
+        // storage unavailable
+    }
+    clearUserStorage();
+    if (kept[0]?.[1] == null) return;
+    try {
+        for (const [key, value] of kept) if (value !== null) window.localStorage.setItem(key, value);
+    } catch {
+        // storage unavailable
+    }
+}
+
 /** Forget the user in memory only (reads return nothing); stored data is left for clearUserStorage. */
 export function forgetUser(): void {
     userId.value = null;
@@ -94,11 +120,16 @@ export function forgetUser(): void {
 /**
  * Record who is signed in. If the stored owner is a different user, or there is none (data from
  * before this existed has unknown ownership), the previous data is cleared first.
+ *
+ * Except a water goal with no recorded owner, which the first user to sign in keeps: older builds
+ * left it behind when a session expired, so clearing it would lose the goal of anyone signing back in.
  */
 export function setUserStorageOwner(id: number): void {
     let stored: string | null = null;
+    let unownedWaterPrefs: string | null = null;
     try {
         stored = window.localStorage.getItem(OWNER_KEY);
+        if (stored === null) unownedWaterPrefs = window.localStorage.getItem(LEGACY_WATER_PREFS_KEY);
     } catch {
         // storage unavailable: nothing persisted to leak either
     }
@@ -106,6 +137,7 @@ export function setUserStorageOwner(id: number): void {
         clearUserStorage();
         try {
             window.localStorage.setItem(OWNER_KEY, String(id));
+            if (unownedWaterPrefs !== null) window.localStorage.setItem(LEGACY_WATER_PREFS_KEY, unownedWaterPrefs);
         } catch {
             // storage unavailable
         }

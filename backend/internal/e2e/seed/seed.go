@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	authm "be-simpletracker/internal/core/auth/models"
 	dietm "be-simpletracker/internal/core/diet"
 	workm "be-simpletracker/internal/core/workout/models"
@@ -33,7 +34,7 @@ const (
 // the server clock and the browser clock to it. Mirrored in e2e/fixtures (E2E_EPOCH).
 func Epoch() time.Time { return time.Date(2026, 1, 15, 12, 0, 0, 0, time.Local) }
 
-// EpochDay is local midnight of Epoch, the day boundary the API uses (clock.ZerodTime).
+// EpochDay is local midnight of Epoch.
 func EpochDay() time.Time {
 	e := Epoch()
 	return time.Date(e.Year(), e.Month(), e.Day(), 0, 0, 0, 0, time.Local)
@@ -193,6 +194,6 @@ func seedDiet(tx *gorm.DB) error {
 	if err := tx.Create(&foods).Error; err != nil {
 		return err
 	}
-	from := EpochDay().AddDate(0, 0, -60)
+	from := clock.DayOf(EpochDay()).AddDays(-60)
 	return tx.Create(&dietm.Plan{Owner: owner, Name: "Maintenance", Calories: 2500, Protein: 180, Fiber: 35, Carbs: 280, Fat: 70, EffectiveFrom: &from}).Error
 }

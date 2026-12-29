@@ -30,7 +30,7 @@ func planNames(d multiDayJSON) string {
 func setDayPlans(t *testing.T, api *twousers.API, u twousers.User, ids []uint, want int) multiDayJSON {
 	t.Helper()
 	var out multiDayJSON
-	api.Do(u, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_ids": ids}).Status(t, want).JSON(t, fresh(&out))
+	api.Do(u, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_ids": ids}).Status(t, want).JSON(t, fresh(&out))
 	return out
 }
 
@@ -47,7 +47,7 @@ func TestLogBlocks_sharedDayRunsEveryRoutine(t *testing.T) {
 	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/workout/plans/%d/blocks/%d/exercises", core.ID, coreLifts.ID), map[string]any{"exercise_id": plank.ID}).Status(t, http.StatusOK)
 
 	var day multiDayJSON
-	api.Do(h.Alice, http.MethodGet, "/workout/logs/previous", nil).Status(t, http.StatusOK).JSON(t, &day)
+	api.Do(h.Alice, http.MethodGet, "/workout/logs/previous?date="+today(), nil).Status(t, http.StatusOK).JSON(t, &day)
 	if got := viewSummary(day.Blocks); got != "0:mobility/ 1:lifts/+Bench 2:lifts/Core+Plank " {
 		t.Fatalf("both routines' blocks, in program order: %q", got)
 	}
@@ -89,7 +89,7 @@ func TestLogBlocks_setDayPlansRefusesOthersRoutines(t *testing.T) {
 	theirs := newPlan(t, api, h.Bob, "Theirs")
 	setDayPlans(t, api, h.Alice, []uint{mine.ID, theirs.ID}, http.StatusNotFound)
 	var day multiDayJSON
-	api.Do(h.Alice, http.MethodGet, "/workout/logs/previous", nil).Status(t, http.StatusOK).JSON(t, &day)
+	api.Do(h.Alice, http.MethodGet, "/workout/logs/previous?date="+today(), nil).Status(t, http.StatusOK).JSON(t, &day)
 	if planNames(day) != "Mine" {
 		t.Fatalf("a refused request changes nothing: %q", planNames(day))
 	}

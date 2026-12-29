@@ -1,9 +1,10 @@
 package workoutrepo
 
 import (
-	"be-simpletracker/internal/database"
 	"context"
-	"time"
+
+	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/database"
 
 	"be-simpletracker/internal/core/workout/models"
 
@@ -11,7 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func LoadByDate(ctx context.Context, date time.Time) (models.WorkoutLog, error) {
+func LoadByDate(ctx context.Context, date clock.Day) (models.WorkoutLog, error) {
 	own := database.Owned(ctx)
 	var workoutDay models.WorkoutLog
 	err := database.From(ctx).WithContext(ctx).Scopes(own).
@@ -48,7 +49,7 @@ func LoadByDate(ctx context.Context, date time.Time) (models.WorkoutLog, error) 
 // an ID and nil is returned. idx_workout_logs_user_date (migration 0017) is the backstop.
 func CreateMinimalIfMissing(ctx context.Context, log *models.WorkoutLog, planIDs []uint) error {
 	return database.From(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := database.XactLock(ctx, tx, "workout_logs.date", log.Date.Format("2006-01-02")); err != nil {
+		if err := database.XactLock(ctx, tx, "workout_logs.date", log.Date.String()); err != nil {
 			return err
 		}
 		var count int64
@@ -105,18 +106,9 @@ func attachLogPlans(ctx context.Context, log *models.WorkoutLog) error {
 	return nil
 }
 
-func GetByDateRange(ctx context.Context, start, end time.Time) ([]models.WorkoutLog, error) {
-	own := database.Owned(ctx)
+// LogsFrom lists the workout logs dated from or later, without what's in them.
+func LogsFrom(ctx context.Context, from clock.Day) ([]models.WorkoutLog, error) {
 	var logs []models.WorkoutLog
-	err := database.From(ctx).WithContext(ctx).Scopes(own).
-		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return own(db).Order("position ASC, id ASC") }).
-		Preload("Cardio", own).
-		Preload("Cardios", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
-		Preload("Exercises", func(db *gorm.DB) *gorm.DB { return own(db).Order("id ASC") }).
-		Preload("Exercises.Sets", own).
-		Preload("Exercises.Exercise").
-		Where("date >= ? AND date <= ?", start, end).
-		Order("date ASC").
-		Find(&logs).Error
+	err := database.From(ctx).Scopes(database.Owned(ctx)).Where("date >= ?", from).Order("date ASC").Find(&logs).Error
 	return logs, err
 }

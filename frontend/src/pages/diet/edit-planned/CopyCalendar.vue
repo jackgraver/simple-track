@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { dateAtDietDayOffset } from "~/utils/dateUtil";
+import { formatYmd, parseYmd, type Ymd } from "~/utils/day";
+import { offsetToDate } from "~/utils/today";
 import { ChevronRight } from "lucide-vue-next";
 import { Button } from "~/shared/ui";
 import { clickDay, toggleGroup, type CalendarPick } from "./domain/calendarPick";
@@ -38,24 +39,24 @@ const KIND_CLASS: Record<DayKind, string> = {
     idle: "border-transparent text-fg hover:bg-surface-3",
 };
 
-const dateLabel = (d: Date) => d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+const dateLabel = (d: Ymd) => formatYmd(d, { weekday: "short", month: "short", day: "numeric" });
 
 const rows = computed(() =>
     props.sundays.map((s, i) => {
         const cells = Array.from({ length: 7 }, (_, d) => {
             const offset = s - d;
-            const date = dateAtDietDayOffset(offset);
+            const date = offsetToDate(offset);
             const k = props.kinds.get(offset) ?? { kind: (offset > 0 ? "past" : "idle") as DayKind, tag: null };
             const can = props.selectable(offset);
             const picked = pick.value.days.has(offset);
             const parts = [dateLabel(date), KIND_TEXT[k.kind], props.planned.has(offset) ? "has meals" : ""].filter(Boolean);
-            return { offset, date, day: date.getDate(), ...k, can, picked, label: parts.join(", "), cls: KIND_CLASS[k.kind] };
+            return { offset, date, day: parseYmd(date).getDate(), ...k, can, picked, label: parts.join(", "), cls: KIND_CLASS[k.kind] };
         });
         const first = cells.find((c) => c.day === 1) ?? (i === 0 ? cells[0] : undefined);
         return {
             sunday: s,
-            month: first ? first.date.toLocaleDateString(undefined, { month: "short" }) : "",
-            label: `Week of ${dateAtDietDayOffset(s).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`,
+            month: first ? formatYmd(first.date, { month: "short" }) : "",
+            label: `Week of ${formatYmd(offsetToDate(s), { month: "short", day: "numeric" })}`,
             cells,
         };
     }),

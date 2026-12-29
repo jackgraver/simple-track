@@ -1,3 +1,6 @@
+import { addDays, daysBetween, formatYmd, type Ymd } from "~/utils/day";
+import { todayYmd } from "~/utils/today";
+
 // Derived numbers for /diet/targets: weight trend, recent intake, observed maintenance and the macro split.
 // Pure functions so the page template only formats and lays out.
 
@@ -14,26 +17,23 @@ export type Targets = {
 /** kcal per lb of body weight, the usual rule of thumb for energy balance. */
 export const KCAL_PER_LB = 3500;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
  * Least-squares slope of weight over time, in lb per week, from logs inside the last `windowDays`.
  * Null when there are fewer than 3 logs or they span less than a week (too noisy to mean anything).
  */
 export function weightTrendLbPerWeek(
-    logs: { date: string; weight_lbs: number }[] | undefined,
-    now: Date = new Date(),
+    logs: { date: Ymd; weight_lbs: number }[] | undefined,
+    today: Ymd = todayYmd(),
     windowDays = 28,
 ): number | null {
     if (!logs) return null;
-    const cutoff = now.getTime() - windowDays * DAY_MS;
+    const from = addDays(today, -windowDays);
     const pts = logs
-        .filter((l) => l.weight_lbs > 0)
-        .map((l) => ({ t: new Date(l.date).getTime(), w: l.weight_lbs }))
-        .filter((p) => Number.isFinite(p.t) && p.t >= cutoff && p.t <= now.getTime());
+        .filter((l) => l.weight_lbs > 0 && l.date >= from && l.date <= today)
+        .map((l) => ({ t: daysBetween(from, l.date), w: l.weight_lbs }));
     if (pts.length < 3) return null;
     const ts = pts.map((p) => p.t);
-    if (Math.max(...ts) - Math.min(...ts) < 7 * DAY_MS) return null;
+    if (Math.max(...ts) - Math.min(...ts) < 7) return null;
     const n = pts.length;
     const meanT = ts.reduce((a, b) => a + b, 0) / n;
     const meanW = pts.reduce((a, p) => a + p.w, 0) / n;
@@ -44,7 +44,7 @@ export function weightTrendLbPerWeek(
         den += (p.t - meanT) ** 2;
     }
     if (den === 0) return null;
-    return (num / den) * 7 * DAY_MS;
+    return (num / den) * 7;
 }
 
 export type IntakeSummary = {
@@ -131,28 +131,25 @@ export function fmtTrend(lbPerWeek: number): string {
     return `${r < 0 ? "↓" : "↑"}${Math.abs(r)} lb/wk`;
 }
 
-/** "Oct 20" from an ISO date. Empty for missing/invalid. */
-export function fmtSince(iso: string | undefined | null): string {
-    if (!iso) return "";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+/** "Oct 20". Empty for none. */
+export function fmtSince(day: Ymd | undefined | null): string {
+    if (!day) return "";
+    return formatYmd(day, { month: "short", day: "numeric" }, "en-US");
 }
 
 /** Plans newest first by effective date (undated last). */
-export function sortPlansByEffective<T extends { ID: number; effective_from?: string }>(plans: T[]): T[] {
-    const t = (p: T) => (p.effective_from ? new Date(p.effective_from).getTime() : -Infinity);
-    return [...plans].sort((a, b) => t(b) - t(a) || b.ID - a.ID);
+export function sortPlansByEffective<T extends { ID: number; effective_from?: Ymd }>(plans: T[]): T[] {
+    return [...plans].sort((a, b) => (b.effective_from ?? "").localeCompare(a.effective_from ?? "") || b.ID - a.ID);
 }
 
 /**
- * History rows: newest first, one per effective day. Each save creates a new plan dated today, so
- * several saves in a day leave several rows; only the last one (highest ID) was ever in effect.
+ * History rows: newest first, one per effective day. Saves before same-day versions were replaced
+ * left several rows for a day; only the last one (highest ID) stayed in effect.
  */
-export function planHistory<T extends { ID: number; effective_from?: string }>(plans: T[]): T[] {
+export function planHistory<T extends { ID: number; effective_from?: Ymd }>(plans: T[]): T[] {
     const seen = new Set<string>();
     return sortPlansByEffective(plans).filter((p) => {
-        const key = p.effective_from ? new Date(p.effective_from).toDateString() : `undated-${p.ID}`;
+        const key = p.effective_from ?? `undated-${p.ID}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;

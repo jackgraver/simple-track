@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/core/workout/testutil"
@@ -13,12 +12,12 @@ import (
 func TestGetOrCreateToday_returnsExistingLog(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := clock.ZerodTime(0)
+	today := testutil.Day(0)
 	wl := models.WorkoutLog{Date: today}
 	if err := db.Create(&wl).Error; err != nil {
 		t.Fatal(err)
 	}
-	got, err := workout.GetOrCreateToday(ctx, 0)
+	got, err := workout.GetOrCreateDay(ctx, testutil.Day(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +29,7 @@ func TestGetOrCreateToday_returnsExistingLog(t *testing.T) {
 func TestGetOrCreateToday_createsLogWithPlanForDay(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := clock.ZerodTime(0)
+	today := testutil.Day(0)
 	dow := int(today.Weekday())
 	var program models.WorkoutProgram
 	if err := db.Where("is_active = ?", true).First(&program).Error; err != nil {
@@ -40,7 +39,7 @@ func TestGetOrCreateToday_createsLogWithPlanForDay(t *testing.T) {
 	if err := db.Create(&plan).Error; err != nil {
 		t.Fatal(err)
 	}
-	got, err := workout.GetOrCreateToday(ctx, 0)
+	got, err := workout.GetOrCreateDay(ctx, testutil.Day(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +51,7 @@ func TestGetOrCreateToday_createsLogWithPlanForDay(t *testing.T) {
 func TestSwitchPlan_updatesPlanAndReturnsView(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := clock.ZerodTime(0)
+	today := testutil.Day(0)
 	dow := int(today.Weekday())
 	plan := models.WorkoutPlan{Name: "Legs", DayOfWeek: &dow}
 	if err := db.Create(&plan).Error; err != nil {
@@ -70,7 +69,7 @@ func TestSwitchPlan_updatesPlanAndReturnsView(t *testing.T) {
 		t.Fatal(err)
 	}
 	planID := plan.ID
-	res, err := workout.SwitchPlan(ctx, 0, &planID)
+	res, err := workout.SwitchPlan(ctx, testutil.Day(0), &planID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +84,7 @@ func TestSwitchPlan_updatesPlanAndReturnsView(t *testing.T) {
 func TestSwitchPlan_rejectsMissingPlan(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
 	missing := uint(9999)
-	_, err := workout.SwitchPlan(ctx, 0, &missing)
+	_, err := workout.SwitchPlan(ctx, testutil.Day(0), &missing)
 	if err == nil || !strings.Contains(err.Error(), "workout plan not found") {
 		t.Fatalf("expected not found error, got %v", err)
 	}
@@ -94,8 +93,8 @@ func TestSwitchPlan_rejectsMissingPlan(t *testing.T) {
 func TestGetPreviousWorkoutView_includesPreviousLog(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := clock.ZerodTime(0)
-	yesterday := clock.ZerodTime(1)
+	today := testutil.Day(0)
+	yesterday := testutil.Day(1)
 	ex := models.Exercise{Name: "Deadlift"}
 	if err := db.Create(&ex).Error; err != nil {
 		t.Fatal(err)
@@ -133,7 +132,7 @@ func TestGetPreviousWorkoutView_includesPreviousLog(t *testing.T) {
 	if err := db.Create(&models.LoggedSet{LoggedExerciseID: leToday.ID, Reps: 5, Weight: 145}).Error; err != nil {
 		t.Fatal(err)
 	}
-	res, err := workout.GetPreviousWorkoutView(ctx, 0)
+	res, err := workout.GetPreviousWorkoutView(ctx, testutil.Day(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,25 +148,6 @@ func TestGetPreviousWorkoutView_includesPreviousLog(t *testing.T) {
 	}
 	if len(group.Max.Sets) != 1 || group.Max.Sets[0].Weight != 140 {
 		t.Fatalf("max sets %+v", group.Max.Sets)
-	}
-}
-
-func TestGetMonthWorkoutLogs_returnsLogsInRange(t *testing.T) {
-	db := testutil.SetupTestDB(t)
-	ctx := testutil.Ctx(db)
-	today := clock.ZerodTime(0)
-	if err := db.Create(&models.WorkoutLog{Date: today}).Error; err != nil {
-		t.Fatal(err)
-	}
-	res, err := workout.GetMonthWorkoutLogs(ctx, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Days) < 1 {
-		t.Fatalf("expected at least one day, got %+v", res.Days)
-	}
-	if res.Offset != 0 {
-		t.Fatalf("offset %d", res.Offset)
 	}
 }
 

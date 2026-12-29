@@ -135,7 +135,7 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
     });
   });
 
-  // The gym day rolls over at 4 a.m.: a session past midnight stays on its day.
+  // The day rolls over at 4 a.m.: a session past midnight stays on its day.
   async function resumeAt(page: Page, e2e: { setClock(d: Date): Promise<void> }, at: Date) {
     await openExercise(page, LEGS.squat);
     await expect(logButton(page, 1)).toBeVisible();
@@ -158,7 +158,7 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
     await logButton(page, 1).click();
     await saved;
     const { rows } = await db.query(
-      `SELECT to_char(d.date AT TIME ZONE 'America/Toronto', 'YYYY-MM-DD') AS day FROM logged_sets s
+      `SELECT to_char(d.date, 'YYYY-MM-DD') AS day FROM logged_sets s
          JOIN logged_exercises e ON e.id = s.logged_exercise_id
          JOIN workout_logs d ON d.id = e.workout_log_id`,
     );

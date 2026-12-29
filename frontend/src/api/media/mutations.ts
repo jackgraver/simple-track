@@ -69,7 +69,10 @@ export function useQuickUpdateMedia() {
                 if (siblingsPending(q.queryKey) === 0) client.setQueryData<MediaItem[]>(q.queryKey, (l) => l && replaceRow(l, { id }, item));
             }
         },
-        invalidate: () => [mediaKeys.stats, mediaKeys.lists, mediaKeys.preferences],
+        // The rollback puts back what was shown before, which may be an earlier edit that failed too.
+        invalidate: ({ id }, saved) => [
+            mediaKeys.stats, mediaKeys.lists, mediaKeys.preferences, ...(saved ? [] : [mediaKeys.detail(id)]),
+        ],
         errorMessage: (err) => getApiErrorMessage(err, "Failed to update"),
     });
 }

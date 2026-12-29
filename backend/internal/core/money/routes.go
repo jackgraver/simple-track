@@ -453,9 +453,9 @@ func parseYearParam(c *gin.Context) (int, bool) {
 
 // parseDate parses YYYY-MM-DD; an empty string means today.
 func parseDate(c *gin.Context, value string) (time.Time, bool) {
-	date, err := days.Parse(value)
+	date, err := days.Parse(c.Request.Context(), value)
 	if err != nil {
-		apierr.BadRequest(c, "invalid date, expected YYYY-MM-DD")
+		apierr.Respond(c, err)
 		return time.Time{}, false
 	}
 	return date, true

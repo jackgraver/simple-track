@@ -42,7 +42,8 @@ Node comes from mise: prefix with `mise exec --` if `node` is not on PATH. One r
 time (a lock in `.cache/`). Different worktrees can run at once, up to a machine-wide budget of workers
 (half the cores, 12 on the dev machine, so two default runs); a run beyond that prints `waiting for
 other e2e runs` and starts when there is room. A run claims its configured workers, however few tests
-it has, so `--workers=1` or `2` gets a single spec in sooner. The suite never touches the dev
+it has. Run a spec or two with `--workers=2`: runs of 1 or 2 workers have 4 slots of their own on top of the
+budget, so they don't wait for a merge to finish. The suite never touches the dev
 stack, so it runs whether or not `dev start` is up.
 
 Timings on the dev machine (24 cores, 6 workers): setup is ~60ms when everything is cached, ~3s for a

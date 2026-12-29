@@ -16,7 +16,6 @@ const props = defineProps<{
     addLabel: string | null;
     addText: string | null;
     busyMealIds: Set<number>;
-    /** Temp (unsaved) meals can't be reordered yet. */
     canReorder: boolean;
     /** The meal whose peek is open, if it's on this day. */
     peekId: number | null;
@@ -35,7 +34,7 @@ const emit = defineEmits<{
     peek: [mealId: number, el: HTMLElement];
 }>();
 
-const label = computed(() => shortDayLabel(props.day.date));
+const label = computed(() => shortDayLabel(props.day.key));
 /** A past day whose routine wasn't logged. */
 const missedWorkout = computed(() => !!props.workout?.names && props.day.isPast && !props.workout.trained);
 const canCopyPrevious = computed(
@@ -183,7 +182,7 @@ const macros = computed(() =>
         </Sortable>
 
         <Button v-if="canCopyPrevious" size="sm" variant="secondary" @click="emit('copyFromPrevious')">
-            <span class="truncate">Same as {{ weekdayShort(previous!.date) }}</span>
+            <span class="truncate">Same as {{ weekdayShort(previous!.key) }}</span>
         </Button>
 
         <span class="flex-1" aria-hidden="true"></span>

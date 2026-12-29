@@ -22,6 +22,7 @@ DELETE  /sharing/grocery/members/:user_id                            core       
 DELETE  /tracking/grocery/items/:id                                  diet       owner
 DELETE  /tracking/water/:id                                          diet       diet:write
 DELETE  /tracking/water/presets/:id                                  diet       diet.plans:write
+DELETE  /tracking/weight/:date                                       core       tracking:write
 DELETE  /workout/exercises/:id                                       core       gym:write
 DELETE  /workout/exercises/remove                                    core       gym:write
 DELETE  /workout/exercises/sets/:id                                  core       gym:write
@@ -32,6 +33,7 @@ DELETE  /workout/plans/:id/assign-day                                core       
 DELETE  /workout/plans/:id/blocks/:blockId                           core       gym.plans:write
 DELETE  /workout/plans/:id/blocks/:blockId/exercises/:exerciseId     core       gym.plans:write
 DELETE  /workout/plans/:id/exercises/remove                          core       gym.plans:write
+DELETE  /workout/programs/:id                                        core       gym.plans:write
 DELETE  /workout/sets/:id                                            core       gym:write
 GET     /admin/auth-events                                           admin      owner
 GET     /admin/users                                                 admin      owner
@@ -73,6 +75,7 @@ GET     /money/contribution-types                                    finances   
 GET     /money/contribution-types/:id                                finances   finances:read
 GET     /money/contribution-types/presets                            finances   finances:read
 GET     /money/net-worth/history                                     finances   finances:read
+GET     /progress/calorie-preview                                    progress   owner
 GET     /progress/changes                                            progress   owner
 GET     /progress/goals                                              progress   owner
 GET     /progress/habit-targets                                      progress   owner
@@ -92,11 +95,11 @@ GET     /tracking/profile                                            core       
 GET     /tracking/steps                                              core       tracking:read
 GET     /tracking/water                                              diet       diet:read
 GET     /tracking/water/presets                                      diet       diet:read
+GET     /tracking/water/settings                                     diet       diet:read
 GET     /tracking/weight                                             core       tracking:read
 GET     /workout/exercises/all                                       core       gym:read
 GET     /workout/exercises/progression/:id                           core       gym:read
 GET     /workout/logs/activity                                       core       gym:read
-GET     /workout/logs/month                                          core       gym:read
 GET     /workout/logs/previous                                       core       gym:read
 GET     /workout/logs/timing                                         core       gym:read
 GET     /workout/logs/today                                          core       gym:read
@@ -168,6 +171,7 @@ POST    /tracking/grocery/items/parse                                diet       
 POST    /tracking/steps                                              core       tracking:write
 POST    /tracking/water                                              diet       diet:write
 POST    /tracking/water/presets                                      diet       diet.plans:write
+POST    /tracking/water/settings/import                              diet       owner
 POST    /tracking/weight                                             core       tracking:write
 POST    /tracking/weight/import                                      core       tracking:write
 POST    /workout/exercises                                           core       gym:write
@@ -199,11 +203,13 @@ PUT     /money/contribution-types/:id                                finances   
 PUT     /money/contribution-types/:id/limits/:year                   finances   finances:write
 PUT     /money/contribution-types/:id/room                           finances   finances:write
 PUT     /progress/goals/order                                        progress   owner
+PUT     /progress/macro-ranges                                       progress   owner
 PUT     /progress/settings                                           progress   owner
 PUT     /progress/week-notes/:start                                  progress   owner
 PUT     /sharing/grants                                              core       owner
 PUT     /tracking/profile                                            core       owner
 PUT     /tracking/water/presets/:id                                  diet       diet.plans:write
+PUT     /tracking/water/settings                                     diet       diet.plans:write
 PUT     /workout/exercises/:id                                       core       gym:write
 PUT     /workout/exercises/:id/cues                                  core       gym:write
 PUT     /workout/exercises/:id/settings                              core       gym:write

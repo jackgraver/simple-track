@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Queries that cost this checkout's dev database the most. Args: [total|mean|calls] [limit] | reset"
+set -euo pipefail
+source dev/perf/top-queries.sh
+top_queries "$DEV_DB_NAME" docker exec -i simple-track-dev-pg psql -U postgres -- "$@"
