@@ -4,6 +4,7 @@ import { dietQueries } from "~/api/diet/queries";
 import { mediaQueries } from "~/api/media/queries";
 import { moneyQueries } from "~/api/money/queries";
 import { restaurantQueries } from "~/api/restaurants/queries";
+import { timeQueries } from "~/api/time/queries";
 import { trackingQueries } from "~/api/tracking/queries";
 import { ROLLING_YEAR_ACTIVITY, workoutQueries } from "~/api/workout/queries";
 import { offsetToDate } from "~/utils/today";
@@ -84,6 +85,18 @@ export const appRoutes: RouteRecordRaw[] = [
             name: "progress-history",
             component: () => import("~/pages/progress/history/index.vue"),
             meta: { breadcrumb: "Progress history", backTo: "home" },
+        },
+    ]),
+    ...featureRoutes("time", [
+        {
+            path: "/time",
+            name: "time",
+            component: () => import("~/pages/time/index.vue"),
+            meta: {
+                breadcrumb: "Time",
+                wide: true,
+                queries: (to) => [timeQueries.categories(), timeQueries.day(offsetToDate(parseDietDayOffsetQuery(to.query.offset)))],
+            },
         },
     ]),
     ...featureRoutes("diet", [{

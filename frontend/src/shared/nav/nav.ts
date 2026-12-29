@@ -1,6 +1,6 @@
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { Clapperboard, Dumbbell, House, Utensils, Wallet } from "lucide-vue-next";
+import { Clapperboard, Clock, Dumbbell, House, Utensils, Wallet } from "lucide-vue-next";
 
 export type NavItem = {
     /** Short name: the mobile header title. */
@@ -112,6 +112,12 @@ export const navGroups: NavGroup[] = [
                 to: "grocery",
             },
         ],
+    },
+    {
+        key: "time",
+        label: "Time",
+        icon: Clock,
+        items: [{ label: "Time", to: "time", keepOffset: true }],
     },
     {
         key: "finance",

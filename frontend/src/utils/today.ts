@@ -1,5 +1,5 @@
 import { shallowRef } from "vue";
-import { addDays, daysBetween, localYmd, type Ymd } from "./day";
+import { addDays, daysBetween, localYmd, type WallTime, type Ymd } from "./day";
 
 /**
  * What day it is for the signed-in user, everywhere in the app. The server applies the same rule
@@ -12,20 +12,32 @@ export const DAY_START_HOUR = 4;
 /** Null uses the device's zone: before /auth/me answers, or for a zone this browser doesn't know. */
 let zoneParts: Intl.DateTimeFormat | null = null;
 
+/** Year, month (0-based), day, hour and minute on the user's clock. */
+function clockParts(now: Date): [number, number, number, number, number] {
+    if (!zoneParts) return [now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes()];
+    const p = Object.fromEntries(zoneParts.formatToParts(now).map((x) => [x.type, Number(x.value)]));
+    return [p.year!, p.month! - 1, p.day!, p.hour!, p.minute!];
+}
+
 function computeToday(now: Date): Ymd {
-    let [year, month, day, hour] = [now.getFullYear(), now.getMonth(), now.getDate(), now.getHours()];
-    if (zoneParts) {
-        const p = Object.fromEntries(zoneParts.formatToParts(now).map((x) => [x.type, Number(x.value)]));
-        [year, month, day, hour] = [p.year!, p.month! - 1, p.day!, p.hour!];
-    }
+    const [year, month, day, hour] = clockParts(now);
     return localYmd(new Date(year, month, hour < DAY_START_HOUR ? day - 1 : day));
 }
 
+function computeWallTime(now: Date): WallTime {
+    const [year, month, day, hour, minute] = clockParts(now);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${localYmd(new Date(year, month, day))}T${pad(hour)}:${pad(minute)}` as WallTime;
+}
+
 const current = shallowRef(computeToday(new Date()));
+const currentWallTime = shallowRef(computeWallTime(new Date()));
 
 /** Re-reads the clock; computeds over `todayYmd` re-run when the day changes. */
 export function refreshToday(): void {
-    current.value = computeToday(new Date());
+    const now = new Date();
+    current.value = computeToday(now);
+    currentWallTime.value = computeWallTime(now);
 }
 
 /** Sets the user's saved time zone (from /auth/me, or after saving it in settings). */
@@ -40,6 +52,7 @@ export function setDayZone(timezone: string | null | undefined): void {
                 month: "numeric",
                 day: "numeric",
                 hour: "numeric",
+                minute: "numeric",
             });
         } catch {
             // Unknown here ("Local" from a dev server without TZ): the device's zone.
@@ -61,6 +74,11 @@ if (typeof document !== "undefined") {
  */
 export function todayYmd(now?: Date): Ymd {
     return now ? computeToday(now) : current.value;
+}
+
+/** What the user's clock shows, or showed at `now`. Without `now` it is reactive, on the same tick as `todayYmd`. */
+export function nowWallTime(now?: Date): WallTime {
+    return now ? computeWallTime(now) : currentWallTime.value;
 }
 
 /**
