@@ -29,7 +29,7 @@ type Category struct {
 
 func (Category) TableName() string { return "time_categories" }
 
-// Block is a stretch of time in one layer. Blocks of a layer never overlap (migration 0065).
+// Block is a stretch of time in one layer. Blocks of a layer never overlap (migration 0066).
 type Block struct {
 	ID        uint      `json:"id" gorm:"primaryKey"`
 	CreatedAt time.Time `json:"-"`
