@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/vue-query";
 import { getApiErrorMessage } from "~/api/httpError";
-import { useServerMutation } from "~/api/optimistic";
+import { useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import type { Ymd } from "~/utils/day";
 import { removeBlock, upsertBlock } from "./cache";
 import { createTimeBlock, createTimeCategory, deleteTimeBlock, updateTimeBlock, updateTimeCategory } from "./endpoints";
@@ -37,6 +37,25 @@ export function useSaveTimeBlock() {
         reconcile: (saved, _v, qc) => patchBlocks(qc, (list, from, to) => upsertBlock(list, saved, from, to)),
         invalidate: () => [timeKeys.allBlocks],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't save that time"),
+    });
+}
+
+/** A block dragged to new times on `day`, shown there at once. One at a time per block, so quick drags land in order. */
+export function useMoveTimeBlock() {
+    return useOptimisticMutation<{ day: Ymd; before: TimeBlock; after: TimeBlock }, TimeBlock>({
+        mutationKey: timeMutationKeys.moveBlock,
+        mutationFn: ({ after: { id, ...payload } }) => updateTimeBlock(id, payload),
+        scope: ({ after }) => ({ id: `time:block:${after.id}` }),
+        optimistic: ({ day }) => [
+            {
+                queryKey: timeKeys.blocks(day, day),
+                apply: (old: TimeBlock[], { after }) => upsertBlock(old, after, day, day),
+                revert: (current: TimeBlock[], { before }) => upsertBlock(current, before, day, day),
+                alwaysRevert: true,
+            },
+        ],
+        invalidate: () => [timeKeys.allBlocks],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't move that block"),
     });
 }
 
