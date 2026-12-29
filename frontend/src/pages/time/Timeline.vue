@@ -53,6 +53,12 @@ const columns = computed(() => props.lanes.map((lane) => ({ lane, now: nowIn(lan
 /** Not the copy that a drag shows, so edits start from what is saved. */
 const saved = (s: Span) => props.blocks.find((b) => b.id === s.block.id) ?? s.block;
 
+/** The grip of an edge under the pointer. Hidden during a drag, which passes over other blocks' edges. */
+const pill = computed(() => [
+    "rounded-full bg-fg-muted opacity-0 transition-opacity duration-100",
+    preview.value || ghosts.value.length ? "" : "group-hover/edge:opacity-100",
+]);
+
 const categoryOf = (s: Span) => props.categories.get(s.block.category_id);
 const describe = (s: Span) => [categoryOf(s)?.name, s.block.label, formatRange(s.from, s.to)].filter(Boolean).join(", ");
 
@@ -101,22 +107,35 @@ function addAt(event: MouseEvent, lane: Lane, spans: Span[]) {
                 type="button"
                 :aria-label="describe(s)"
                 :title="describe(s)"
-                class="group absolute inset-x-0 flex cursor-grab flex-col justify-start overflow-hidden rounded-control-inner border-0 border-l-4 bg-surface px-2 py-0 text-left text-xs text-fg transition-opacity duration-100 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent"
-                :class="[toneOf(categoryOf(s)?.color).edge, isDragged(s) ? 'z-raised cursor-grabbing shadow-overlay' : '']"
+                class="absolute inset-x-0 cursor-grab border-0 bg-transparent p-0 text-left text-xs text-fg transition-opacity duration-100 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent"
+                :class="isDragged(s) ? 'z-raised cursor-grabbing' : ''"
                 :style="{ top: px(s.from - range.from), height: px(s.to - s.from) }"
                 @pointerdown="grab($event, lane, saved(s))"
                 @click="emit('edit', saved(s), lane)"
             >
-                <span aria-hidden="true" class="absolute inset-0" :class="toneOf(categoryOf(s)?.color).tint"></span>
-                <span class="relative truncate" :class="heightOf(s.to - s.from) >= 24 ? 'pt-1' : ''">
-                    <span class="font-medium">{{ categoryOf(s)?.name }}</span>
-                    <span v-if="s.block.label" class="text-fg-muted"> {{ s.block.label }}</span>
+                <!-- Narrower than the button, so the margin beside it still belongs to the block. -->
+                <span
+                    class="absolute inset-x-1 inset-y-0 flex flex-col overflow-hidden rounded-control-inner border-l-4 bg-surface px-2"
+                    :class="[toneOf(categoryOf(s)?.color).edge, isDragged(s) ? 'shadow-overlay' : '']"
+                >
+                    <span aria-hidden="true" class="absolute inset-0" :class="toneOf(categoryOf(s)?.color).tint"></span>
+                    <span class="relative truncate" :class="heightOf(s.to - s.from) >= 24 ? 'pt-1' : ''">
+                        <span class="font-medium">{{ categoryOf(s)?.name }}</span>
+                        <span v-if="s.block.label" class="text-fg-muted"> {{ s.block.label }}</span>
+                    </span>
+                    <span v-if="heightOf(s.to - s.from) >= 40" class="relative truncate text-fg-muted tabular-nums">{{ formatRange(s.from, s.to) }}</span>
                 </span>
-                <span v-if="heightOf(s.to - s.from) >= 40" class="relative truncate text-fg-muted tabular-nums">{{ formatRange(s.from, s.to) }}</span>
                 <template v-if="repeat && lane.kind === 'planned'">
-                    <span aria-hidden="true" data-edge="side" class="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize"></span>
-                    <span aria-hidden="true" data-edge="side" title="Drag across days to repeat" class="absolute inset-y-0 right-0 flex w-2.5 cursor-ew-resize items-center justify-center">
-                        <span class="h-1/2 max-h-6 w-1 rounded-full bg-fg-muted opacity-0 transition-opacity duration-100 group-hover:opacity-100"></span>
+                    <span
+                        v-for="side in ['left-0', 'right-0']"
+                        :key="side"
+                        aria-hidden="true"
+                        data-edge="side"
+                        title="Drag across days to repeat"
+                        class="group/edge absolute inset-y-0 flex w-4 cursor-ew-resize items-center justify-center"
+                        :class="side"
+                    >
+                        <span class="h-1/2 max-h-6 w-1" :class="pill"></span>
                     </span>
                 </template>
                 <span
@@ -124,9 +143,11 @@ function addAt(event: MouseEvent, lane: Lane, spans: Span[]) {
                     :key="edge"
                     aria-hidden="true"
                     :data-edge="edge"
-                    class="absolute inset-x-0 cursor-ns-resize"
+                    class="group/edge absolute inset-x-0 flex cursor-ns-resize items-center justify-center"
                     :class="[edge === 'from' ? 'top-0' : 'bottom-0', heightOf(s.to - s.from) >= 24 ? 'h-2' : 'h-1']"
-                ></span>
+                >
+                    <span class="h-1 w-6" :class="pill"></span>
+                </span>
             </button>
             <!-- eslint-enable vue/no-restricted-html-elements -->
             <div
@@ -134,7 +155,7 @@ function addAt(event: MouseEvent, lane: Lane, spans: Span[]) {
                 :key="g.from"
                 data-ghost
                 aria-hidden="true"
-                class="pointer-events-none absolute inset-x-0 overflow-hidden rounded-control-inner border border-dashed border-accent px-2 text-xs text-fg"
+                class="pointer-events-none absolute inset-x-1 overflow-hidden rounded-control-inner border border-dashed border-accent px-2 text-xs text-fg"
                 :class="toneOf(categoryOf(g)?.color).tint"
                 :style="{ top: px(g.from - range.from), height: px(g.to - g.from) }"
             >
@@ -143,7 +164,7 @@ function addAt(event: MouseEvent, lane: Lane, spans: Span[]) {
             <div
                 v-if="preview && !preview.block && preview.lane.key === lane.key"
                 aria-hidden="true"
-                class="pointer-events-none absolute inset-x-0 overflow-hidden rounded-control-inner border border-accent bg-accent-soft px-2 text-xs text-accent tabular-nums"
+                class="pointer-events-none absolute inset-x-1 overflow-hidden rounded-control-inner border border-accent bg-accent-soft px-2 text-xs text-accent tabular-nums"
                 :style="{ top: px(preview.from - range.from), height: px(preview.to - preview.from) }"
             >
                 {{ formatRange(preview.from, preview.to) }}

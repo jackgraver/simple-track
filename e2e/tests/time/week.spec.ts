@@ -86,12 +86,24 @@ test.describe('time: the week', { tag: ['@time'] }, () => {
       expect(await planned(api)).toEqual(before);
     });
 
-    test('a block leaves no strip of its lane that looks free', async ({ page, api }) => {
-      await plan(api, '15T09:00', '15T10:00');
+    test('the margin beside a block belongs to it, and only the edge under the pointer shows its grip', async ({ page, api }) => {
+      await plan(api, '15T09:00', '15T11:00');
       await page.goto('/time/week');
+      const block = day(page, 'Thursday').getByRole('button').first();
       const lane = (await day(page, 'Thursday').boundingBox())!;
-      const block = (await day(page, 'Thursday').getByRole('button').first().boundingBox())!;
-      expect([block.x, block.width]).toEqual([lane.x, lane.width]);
+      const box = (await block.boundingBox())!;
+      expect([box.x, box.width]).toEqual([lane.x, lane.width]);
+
+      const shownGrips = () =>
+        block.locator('[data-edge] > span').evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity === '1'));
+      const [w, h] = [box.width, box.height];
+      // left, right, top, bottom
+      for (const [i, [x, y]] of [[2, h / 2], [w - 2, h / 2], [w / 2, 3], [w / 2, h - 3]].entries()) {
+        await page.mouse.move(box.x + x!, box.y + y!);
+        await expect.poll(shownGrips).toEqual([0, 1, 2, 3].map((n) => n === i));
+      }
+      await page.mouse.move(box.x + w / 2, box.y + h / 2);
+      await expect.poll(shownGrips).toEqual([false, false, false, false]);
     });
 
     test("a night's sleep moves whole, by the part in the next morning", async ({ page, api }) => {
