@@ -32,6 +32,11 @@ func DayAt(t time.Time, loc *time.Location) Day {
 	return day
 }
 
+// StartIn is the instant d begins for someone in loc: the earliest t for which DayAt(t, loc) is d.
+func (d Day) StartIn(loc *time.Location) time.Time {
+	return time.Date(d.t.Year(), d.t.Month(), d.t.Day(), DayStartHour, 0, 0, 0, loc)
+}
+
 func ParseDay(s string) (Day, error) {
 	t, err := time.Parse(dayLayout, s)
 	if err != nil {

@@ -16,7 +16,7 @@ import (
 
 func progressAPI(t *testing.T) (*twousers.Harness, *twousers.API) {
 	h := twousers.New(t)
-	clock.Set(time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)) // a Monday
+	clock.Set(time.Date(2026, 12, 7, 15, 0, 0, 0, time.Local)) // a Monday
 	t.Cleanup(clock.Reset)
 	return h, h.Router(func(g *gin.RouterGroup) { RegisterRoutes(g.Group("/progress")) })
 }

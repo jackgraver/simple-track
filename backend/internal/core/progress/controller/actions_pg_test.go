@@ -388,6 +388,58 @@ func TestChanges_mergesAndDeduplicates(t *testing.T) {
 	get(h.Alice, "from=2026-12-07&to=2026-12-01", http.StatusBadRequest)
 }
 
+func TestActions_justAfterMidnightBelongToTheDayBefore(t *testing.T) {
+	for _, zone := range []string{"America/Edmonton", "Asia/Tokyo"} {
+		t.Run(zone, func(t *testing.T) {
+			h, api := progressAPI(t)
+			loc, err := time.LoadLocation(zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			api.Do(h.Alice, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 1, "timezone": zone}).Status(t, http.StatusOK)
+			api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "maintain", "started_on": "2026-11-01", "target_rate_lbs": 0}).
+				Status(t, http.StatusOK)
+			for _, a := range []struct {
+				at     time.Time
+				steps  int
+				reason string
+			}{
+				{time.Date(2026, 11, 30, 3, 30, 0, 0, loc), 7000, "before the week"},
+				{time.Date(2026, 11, 30, 4, 30, 0, 0, loc), 8000, "week's first hour"},
+				{time.Date(2026, 12, 7, 3, 30, 0, 0, loc), 9000, "week's last hour"},
+				{time.Date(2026, 12, 7, 4, 30, 0, 0, loc), 10000, "after the week"},
+			} {
+				clock.Set(a.at)
+				act(t, api, h.Alice, "steps_target", map[string]any{"steps_per_day": a.steps}, a.reason, http.StatusOK)
+			}
+
+			var out struct{ Changes []service.ChangeItem }
+			api.Do(h.Alice, http.MethodGet, "/progress/changes?from=2026-11-30&to=2026-12-06", nil).Status(t, http.StatusOK).JSON(t, &out)
+			var got []string
+			for _, c := range out.Changes {
+				got = append(got, c.Date.String()+" "+c.Source+" "+c.Reason)
+			}
+			if want := []string{"2026-12-06 action week's last hour", "2026-11-30 action week's first hour"}; !slices.Equal(got, want) {
+				t.Errorf("changes: %q, want %q", got, want)
+			}
+
+			clock.Set(time.Date(2026, 12, 14, 12, 0, 0, 0, loc))
+			api.Do(h.Alice, http.MethodGet, "/progress/weeks/2026-11-30", nil).Status(t, http.StatusOK)
+			var raw []byte
+			if err := h.Owner.Raw("SELECT actions FROM week_snapshots WHERE user_id = ? AND week_start = ?", h.Alice.ID, "2026-11-30").Row().Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			var snap []models.Action
+			if err := json.Unmarshal(raw, &snap); err != nil {
+				t.Fatal(err)
+			}
+			if len(snap) != 2 || snap[0].Reason != "week's first hour" || snap[1].Reason != "week's last hour" {
+				t.Errorf("snapshot actions: %+v", snap)
+			}
+		})
+	}
+}
+
 func TestChanges_aStartPhaseActionHidesTheImpliedEnd(t *testing.T) {
 	h, api := progressAPI(t)
 	api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "gain", "started_on": "2026-11-01", "target_rate_lbs": 0.25}).

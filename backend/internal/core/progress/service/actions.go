@@ -8,7 +8,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
@@ -319,11 +318,9 @@ func actionChange(settings models.Settings, a models.Action) ChangeItem {
 // actionsForWeek is the week's actions: those it prompted, and the unattributed ones taken during it.
 func actionsForWeek(ctx context.Context, settings models.Settings, start clock.Day) ([]models.Action, error) {
 	loc := settings.Location()
-	from := time.Date(start.Time().Year(), start.Time().Month(), start.Time().Day(), 0, 0, 0, 0, loc)
-	to := from.AddDate(0, 0, 7)
 	rows := []models.Action{}
 	err := database.From(ctx).Scopes(database.Owned(ctx)).
-		Where("week_start = ? OR (week_start IS NULL AND created_at >= ? AND created_at < ?)", start, from, to).
+		Where("week_start = ? OR (week_start IS NULL AND created_at >= ? AND created_at < ?)", start, start.StartIn(loc), start.AddDays(7).StartIn(loc)).
 		Order("created_at, id").Find(&rows).Error
 	return rows, err
 }

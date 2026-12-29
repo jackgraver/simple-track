@@ -37,8 +37,7 @@ type WeekView struct {
 // WeekClosesAt is the end of the week's grace period: when the day after it ends,
 // in the user's timezone.
 func WeekClosesAt(s models.Settings, start clock.Day) time.Time {
-	end := start.AddDays(6).Time()
-	return time.Date(end.Year(), end.Month(), end.Day()+2, clock.DayStartHour, 0, 0, 0, s.Location())
+	return start.AddDays(8).StartIn(s.Location())
 }
 
 func weekStatus(s models.Settings, start clock.Day) string {
