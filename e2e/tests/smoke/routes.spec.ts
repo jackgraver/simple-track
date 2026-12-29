@@ -8,6 +8,7 @@ const routes = [
   '/home',
   '/progress/setup',
   '/progress/history',
+  '/time',
   '/gym',
   '/gym/plans',
   '/gym/logging',

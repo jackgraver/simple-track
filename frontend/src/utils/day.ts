@@ -4,6 +4,9 @@
  */
 export type Ymd = `${number}-${number}-${number}`;
 
+/** What a clock on the wall shows, `2026-12-28T09:00`, with no zone. Compares and sorts as text. */
+export type WallTime = `${Ymd}T${number}:${number}`;
+
 const DAY_MS = 86_400_000;
 
 function utcMs(day: Ymd): number {
