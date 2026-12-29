@@ -29,7 +29,7 @@ test('kinds of fat set on a food split the fat bar on the log page and the day',
   await logged;
 
   await page.goto('/diet');
-  const segments = page.getByRole('progressbar', { name: 'Fat' }).locator('.bg-fat-saturated').locator('..');
+  const segments = page.getByRole('progressbar', { name: 'Fat' }).getByTestId('fat-segments');
   await expect(segments).toHaveCSS('opacity', '0');
   await split.click();
   await expect(segments).toHaveCSS('opacity', '1');
