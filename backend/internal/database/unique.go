@@ -19,3 +19,11 @@ func IsUniqueViolationOn(err error, constraint string) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == constraint
 }
+
+const exclusionViolation = "23P01"
+
+// IsExclusionViolation reports a row an EXCLUDE constraint refused (overlapping ranges).
+func IsExclusionViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == exclusionViolation
+}

@@ -13,7 +13,7 @@ component catalogue and also run as browser tests with axe.
 
 ## Data layer (`src/api/`)
 
-Each domain (`account`, `diet`, `media`, `money`, `progress`, `restaurants`, `search`, `sharing`, `tracking`, `workout`) uses the same file names:
+Each domain (`account`, `diet`, `media`, `money`, `progress`, `restaurants`, `search`, `sharing`, `time`, `tracking`, `workout`) uses the same file names:
 `types.ts` (wire types), `endpoints.ts` (plain fetchers, the only domain file that imports
 `~/api/client`), `keys.ts` (query and mutation keys), `queries.ts` (`queryOptions` + read hooks),
 `mutations.ts` or `mutations/` (write hooks) and `cache.ts` or `cache/` (pure cache patches, tested).

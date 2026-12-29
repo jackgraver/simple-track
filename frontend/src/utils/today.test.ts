@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { computed } from "vue";
-import { dateToOffset, offsetToDate, refreshToday, setDayZone, todayYmd } from "./today";
+import { dateToOffset, nowWallTime, offsetToDate, refreshToday, setDayZone, todayYmd } from "./today";
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -27,6 +27,13 @@ describe("today", () => {
         setDayZone("Local");
         expect(todayYmd(new Date(2026, 0, 15, 3, 59))).toBe("2026-01-14");
         expect(todayYmd(new Date(2026, 0, 15, 4, 0))).toBe("2026-01-15");
+    });
+
+    it("reads the user's clock, not the device's, with the calendar date past midnight", () => {
+        setDayZone("Asia/Tokyo");
+        expect(nowWallTime(new Date("2026-01-15T16:05:00Z"))).toBe("2026-01-16T01:05");
+        setDayZone(null);
+        expect(nowWallTime(new Date(2026, 0, 15, 9, 30))).toBe("2026-01-15T09:30");
     });
 
     it("day offsets count from the same today", () => {

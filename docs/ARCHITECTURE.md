@@ -505,6 +505,19 @@ zone, starting at 4 a.m., so a workout or snack past midnight counts for the day
   midnight; they don't follow the 4 a.m. rule, except that money's dates are optional and an empty one
   is this today.
 
+### Time tracking
+
+`internal/core/timetrack`, page `/time`, feature `time` (off by default). A `time_blocks` row is a
+planned or a logged (`actual`) block in one of the user's categories.
+
+- The plan and the log are separate: logging never edits the plan. A logged block may link to the planned
+  one it fulfilled, and loses the link when that is deleted.
+- Blocks of one kind never overlap, so totals add up to real hours. Two exclusion constraints enforce it;
+  the service checks first only for a better message.
+- Times are wall-clock (`timestamp` without a zone, `"2026-12-28T09:00"` on the wire), so a plan for 9:00
+  stays at 9:00 wherever it's read. A block may cross the 4 a.m. day start (sleep) and then shows in both
+  days, cut at the edge.
+
 ### Rules for new code
 
 Enforced by tests (`internal/database/{guard,rules,ownerkit_pg}_test.go`,
