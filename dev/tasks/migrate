@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run the migration tool against the dev DB (up, down, redo, status, new NAME, ...), or `rehearse` on a copy of prod"
+#MISE description="Run the migration tool against the dev DB (up, down, redo, status, new NAME, renumber OLD NEW, ...), or `rehearse` on a copy of prod"
 #MISE dir="{{config_root}}/backend"
 if [[ "${1:-}" == rehearse ]]; then
   shift

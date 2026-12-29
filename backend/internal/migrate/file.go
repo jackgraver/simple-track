@@ -53,6 +53,17 @@ var (
 // Load reads and validates every .sql file at the root of fsys. Versions must
 // run 1..N without gaps or duplicates.
 func Load(fsys fs.FS) ([]Migration, error) {
+	migrations, err := parseAll(fsys)
+	if err != nil {
+		return nil, err
+	}
+	if err := sortAndCheck(migrations); err != nil {
+		return nil, err
+	}
+	return migrations, nil
+}
+
+func parseAll(fsys fs.FS) ([]Migration, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return nil, fmt.Errorf("read migrations: %w", err)
@@ -72,16 +83,20 @@ func Load(fsys fs.FS) ([]Migration, error) {
 		}
 		migrations = append(migrations, m)
 	}
+	return migrations, nil
+}
+
+func sortAndCheck(migrations []Migration) error {
 	sort.Slice(migrations, func(i, j int) bool { return migrations[i].Version < migrations[j].Version })
 	for i, m := range migrations {
 		if want := i + 1; m.Version != want {
 			if i > 0 && m.Version == migrations[i-1].Version {
-				return nil, fmt.Errorf("duplicate migration version %04d: %s and %s", m.Version, migrations[i-1].Filename(), m.Filename())
+				return fmt.Errorf("duplicate migration version %04d: %s and %s", m.Version, migrations[i-1].Filename(), m.Filename())
 			}
-			return nil, fmt.Errorf("migration versions must be 1..N without gaps: expected %04d, found %s", want, m.Filename())
+			return fmt.Errorf("migration versions must be 1..N without gaps: expected %04d, found %s", want, m.Filename())
 		}
 	}
-	return migrations, nil
+	return nil
 }
 
 // Parse parses a single migration file. filename must match NNNN_snake_name.sql.

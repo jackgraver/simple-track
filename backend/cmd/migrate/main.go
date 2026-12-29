@@ -7,6 +7,7 @@
 //	migrate check            exit 1 unless the database is fully migrated
 //	migrate baseline VERSION mark 1..VERSION applied without running them
 //	migrate new NAME         create the next migration file in -dir
+//	migrate renumber OLD NEW move a migration in -dir off a number that main took (dev)
 //
 // The migrations are embedded at build time, so a deployed binary always
 // applies exactly the set it shipped with. The database is chosen the same way
@@ -40,6 +41,8 @@ commands:
   check              exit 1 unless the database is fully migrated
   baseline VERSION   mark 1..VERSION as applied without running them
   new NAME           create the next migration file in -dir
+  renumber OLD NEW   renumber this branch's migration OLD (version or file name) and its later
+                     ones after a collision with main, in -dir and in the dev database
 
 flags:
 `
@@ -52,14 +55,18 @@ func main() {
 }
 
 func run() error {
-	dir := flag.String("dir", "migrations", "migrations directory (only used by `new`)")
+	dir := flag.String("dir", "migrations", "migrations directory (only used by `new` and `renumber`)")
 	timeout := flag.Duration("timeout", 10*time.Minute, "give up after this long")
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), usage)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	if flag.NArg() < 1 || flag.NArg() > 2 {
+	maxArgs := 2
+	if flag.Arg(0) == "renumber" {
+		maxArgs = 3
+	}
+	if flag.NArg() < 1 || flag.NArg() > maxArgs {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -74,6 +81,7 @@ func run() error {
 			return err
 		}
 		fmt.Println("created", path)
+		warnUnmerged(*dir)
 		return nil
 	}
 
@@ -81,6 +89,10 @@ func run() error {
 	defer cancel()
 	ctx, cancelTimeout := context.WithTimeout(ctx, *timeout)
 	defer cancelTimeout()
+
+	if cmd == "renumber" {
+		return renumber(ctx, *dir, arg, flag.Arg(2))
+	}
 
 	gdb, err := database.ConnectOwner()
 	if err != nil {
@@ -92,9 +104,7 @@ func run() error {
 	}
 	defer db.Close()
 
-	m, err := migrate.New(db, migrations.FS, func(format string, args ...any) {
-		fmt.Printf(format+"\n", args...)
-	})
+	m, err := migrate.New(db, migrations.FS, logf)
 	if err != nil {
 		return err
 	}
@@ -146,6 +156,8 @@ func run() error {
 	}
 	return nil
 }
+
+func logf(format string, args ...any) { fmt.Printf(format+"\n", args...) }
 
 // ensureAppLogin lets the server's role (database.AppRole) log in with the password in the app
 // DSN (DATABASE_URL / DATABASE_URL_PRODUCTION). The migrations create the role without a

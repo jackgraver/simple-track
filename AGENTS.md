@@ -130,6 +130,11 @@ server, which refuses to start while any are pending, and into `cmd/migrate`, wh
 - `./bin/dev migrate new <name>` creates the next file. Fill in `-- migrate:up` and
   `-- migrate:down` (or `-- migrate:down irreversible`).
 - `./bin/dev migrate up | down [n] | redo | status | check`.
+- `./bin/dev migrate renumber <old> <new>` is for when another migration landed on your number: `git fetch`,
+  merge `origin/main`, then give it the first number after main's last migration. It renames your file (the
+  one not on `origin/main`) and your later ones, relabels them in this checkout's dev database and applies
+  main's migrations that are now below them, so dev data survives. If the file was already renamed, the same
+  command only fixes the database. Don't edit `schema_migrations` by hand.
 - `./bin/dev migrate rehearse` runs this checkout's pending migrations on a throwaway local copy of
   the prod database (about 10 seconds; prod is only read). Use it for any migration that changes or
   constrains existing rows: `--compare "<sql>"` shows a query's result before and after, `--check "<sql>"`

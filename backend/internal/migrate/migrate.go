@@ -278,7 +278,7 @@ func (s State) changedErr() error {
 	for i, c := range s.Changed {
 		names[i] = c.Filename()
 	}
-	return fmt.Errorf("applied migration(s) were edited after running: %s; put changes in a new migration (in dev: `migrate redo` if it's the latest)",
+	return fmt.Errorf("applied migration(s) were edited after running: %s; put changes in a new migration (in dev: `migrate redo` if it's the latest, `migrate renumber` if it got a new number)",
 		strings.Join(names, ", "))
 }
 
