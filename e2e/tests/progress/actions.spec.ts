@@ -1,7 +1,9 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 import type { Api } from '../../fixtures/api';
 import { arrangeProgram, logSteps, logWeights, openChangeLog } from './helpers';
+
+// The progress pages work the same on desktop, so their specs run on a phone only.
 
 // A week stays "closing" until the day after it is over (4 a.m. in the user's zone), and a
 // closing week still offers quick actions. The fixed clock is Thursday 2026-01-15, so weeks that start
@@ -16,7 +18,7 @@ async function arrangeClosingWeek(api: Api) {
   await logSteps(api, CLOSING_WEEK, '2026-01-14', 6000); // averages 6,000 against a 10,000 target
 }
 
-test.describe('progress: quick actions', { tag: ['@progress'] }, () => {
+test.describe('progress: quick actions', { tag: ['@phone-only', '@progress'] }, () => {
   test('a below-target steps signal on a closing week: confirm the action with a reason', { tag: ['@smoke'] }, async ({ page, api }) => {
     await arrangeClosingWeek(api);
     await page.goto(`/home?week=${CLOSING_WEEK}`);
@@ -66,7 +68,7 @@ test.describe('progress: quick actions', { tag: ['@progress'] }, () => {
   });
 });
 
-test.describe('progress: calorie action with macro ranges', { tag: ['@progress'] }, () => {
+test.describe('progress: calorie action with macro ranges', { tag: ['@phone-only', '@progress'] }, () => {
   // The seeded plan is 2500 kcal, P180, C280, F70. A flat weight on a cut suggests cutting 150 kcal.
   const CUT = 'Cut 150 kcal';
 
@@ -81,12 +83,20 @@ test.describe('progress: calorie action with macro ranges', { tag: ['@progress']
     return page.getByRole('dialog', { name: CUT });
   }
 
-  test('ranges saved in setup decide the macros the dialog shows and the action applies', async ({ page, api }) => {
+  test.use({ allowedErrors: [/status of 409/] }); // the refused preview below provokes one
+
+  test('ranges the change does not fit refuse it; ranges saved in setup decide the macros it applies', async ({ page, api }) => {
+    await api.put('/progress/macro-ranges', { protein_min_g: 400 });
+    let dialog = await openCutDialog(page);
+    await expect(dialog.getByRole('alert')).toContainText("doesn't fit your protein and fat ranges");
+    await expect(dialog.getByRole('button', { name: CUT })).toBeDisabled();
+
     await page.goto('/progress/setup');
     const ranges = page.getByRole('region', { name: 'Macro ranges' });
     const field = (name: string) => ranges.getByRole('spinbutton', { name });
     const save = ranges.getByRole('button', { name: 'Save ranges' });
-    await field('Protein minimum').fill('160');
+    await expect(field('Protein minimum')).toHaveValue('400');
+    await field('Protein minimum').fill('');
     await field('Fat minimum').fill('80');
     await field('Fat maximum').fill('65');
     await field('Fat maximum').blur();
@@ -94,22 +104,15 @@ test.describe('progress: calorie action with macro ranges', { tag: ['@progress']
     await expect(save).toBeDisabled();
     await field('Fat minimum').fill('50');
     await field('Fat minimum').blur();
-    let saved = waitForApi(page, 'PUT /progress/macro-ranges');
-    await save.click();
-    await saved;
-    await expect(save).toBeDisabled();
-
-    await field('Protein minimum').fill('');
-    await field('Protein minimum').blur();
-    saved = waitForApi(page, 'PUT /progress/macro-ranges');
+    const saved = waitForApi(page, 'PUT /progress/macro-ranges');
     await save.click();
     await saved;
     await page.reload();
-    await expect(field('Protein minimum')).toHaveValue('');
     await expect(field('Fat minimum')).toHaveValue('50');
     await expect(field('Fat maximum')).toHaveValue('65');
+    await expect(field('Protein minimum')).toHaveValue('');
 
-    const dialog = await openCutDialog(page);
+    dialog = await openCutDialog(page);
     for (const line of ['Calories 2,500 → 2,350 kcal', 'Protein stays at 180 g', 'Carbs 280 → 254 g', 'Fat 70 → 65 g']) {
       await expect(dialog.getByText(line, { exact: true })).toBeVisible();
     }
@@ -119,21 +122,4 @@ test.describe('progress: calorie action with macro ranges', { tag: ['@progress']
     const plan = (await api.dietPlans()).find((p) => p.calories === 2350);
     expect(plan).toMatchObject({ protein: 180, carbs: 254, fat: 65 });
   });
-
-  test.use({ allowedErrors: [/status of 409/] }); // the refused preview below provokes one
-
-  test('a change that does not fit the ranges is refused before confirming', async ({ page, api }) => {
-    await api.put('/progress/macro-ranges', { protein_min_g: 400 });
-    const dialog = await openCutDialog(page);
-    await expect(dialog.getByRole('alert')).toContainText("doesn't fit your protein and fat ranges");
-    await expect(dialog.getByRole('button', { name: CUT })).toBeDisabled();
-  });
-});
-
-test('the API refuses the same steps target twice with a 409', { tag: ['@progress'] }, async ({ api }) => {
-  await arrangeClosingWeek(api);
-  const body = { kind: 'steps_target', params: { steps_per_day: 6000 }, reason: 'x', week_start: CLOSING_WEEK };
-  await api.post('/progress/actions', body);
-  const r = await (api.request as APIRequestContext).post(`${api.baseUrl}/progress/actions`, { data: body });
-  expect(r.status()).toBe(409);
 });

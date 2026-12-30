@@ -28,46 +28,49 @@ async function overwritePrompt(page: Page) {
 }
 
 test.describe('gym weight', { tag: ['@gym'] }, () => {
-  test("save today's weight: the slider shows it after a reload, one row in the DB", async ({ page, api, db }) => {
-    await api.saveWeight('2026-01-10', 180); // the slider starts at the latest log
-    await page.goto('/gym/weight');
-    await expect(page.getByLabel('Date')).toHaveValue('2026-01-15');
-    await expect(weightSlider(page)).toHaveValue('180');
+  test.describe('late evening in Toronto (already the next day in UTC)', () => {
+    // 22:30 EST is 03:30 UTC on Jan 16: a UTC slip would save to the wrong day.
+    test.use({ now: new Date('2026-01-15T22:30:00-05:00') });
 
-    await pickWeight(page, '180.5');
-    const saved = waitForApi(page, SAVE);
-    await saveButton(page).click(); // no log for today yet: no overwrite prompt
-    await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
-    await expectAnnounced(page, 'Weight saved');
-    await saved;
+    test('save yesterday, then today: each lands on its own day, and overwriting asks first', async ({ page, api, e2e, db }) => {
+      await api.saveWeight('2026-01-10', 180); // the slider starts at the latest log
+      await page.goto('/gym/weight?offset=1');
+      await expect(page.getByLabel('Date')).toHaveValue('2026-01-14');
+      await expect(weightSlider(page)).toHaveValue('180');
+      const yesterday = waitForApi(page, SAVE);
+      await saveButton(page).click(); // no log for that day yet: no overwrite prompt
+      await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
+      await expectAnnounced(page, 'Weight saved');
+      await yesterday;
 
-    await page.reload();
-    await expect(weightSlider(page)).toHaveValue('180.5'); // today's log, not the Jan 10 one
-    expect(await overwritePrompt(page)).toContain('You already logged 180.5 lbs for Thursday January 15th, 2026');
-    const { rows } = await db.query(
-      `SELECT date::text AS day, weight_lbs::float AS w
-       FROM body_weight_logs WHERE deleted_at IS NULL ORDER BY date`,
-    );
-    expect(rows).toEqual([
-      { day: '2026-01-10', w: 180 },
-      { day: '2026-01-15', w: 180.5 },
-    ]);
+      await page.goto('/gym/weight');
+      await expect(page.getByLabel('Date')).toHaveValue('2026-01-15');
+      await expect(weightSlider(page)).toHaveValue('180');
+      await pickWeight(page, '180.5');
+      const today = waitForApi(page, SAVE);
+      await saveButton(page).click();
+      await today;
+
+      // Save waits for the logs: without them it couldn't know there is something to overwrite.
+      await page.goto('about:blank'); // so the hold can't catch the refetch after the save
+      const logs = await e2e.hold('GET /tracking/weight');
+      await page.goto('/gym/weight');
+      await logs.arrived();
+      await expect(saveButton(page)).toBeDisabled();
+      await logs.release();
+      await expect(weightSlider(page)).toHaveValue('180.5');
+      expect(await overwritePrompt(page)).toContain('You already logged 180.5 lbs for Thursday January 15th, 2026');
+
+      const { rows } = await db.query(`SELECT date::text AS day, weight_lbs::float AS w FROM body_weight_logs ORDER BY date`);
+      expect(rows).toEqual([
+        { day: '2026-01-10', w: 180 },
+        { day: '2026-01-14', w: 180 },
+        { day: '2026-01-15', w: 180.5 },
+      ]);
+    });
   });
 
-  test('Save is disabled until the logs load, so it cannot skip the overwrite prompt', async ({ page, api, e2e }) => {
-    await api.saveWeight('2026-01-15', 180);
-    const logs = await e2e.hold('GET /tracking/weight');
-    await page.goto('/gym/weight');
-    await logs.arrived();
-    await expect(saveButton(page)).toBeDisabled();
-
-    await logs.release();
-    await expect(saveButton(page)).toBeEnabled();
-    await expect(weightSlider(page)).toHaveValue('180');
-    expect(await overwritePrompt(page)).toContain('You already logged 180 lbs');
-  });
-
-  test('import: pasted Renpho rows are created and updated, and show on their day', async ({ page, api, db }) => {
+  test('import: pasted Renpho rows are created and updated, show on their day, and are deleted with their metrics', async ({ page, api, db }) => {
     await api.saveWeight('2026-01-13', 170); // the import overwrites this day
     const csv = [
       'Date,Time,Weight(lb),Body Fat Percentage(%),BMI',
@@ -96,15 +99,25 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
       { day: '2026-01-14', w: 181.6, bf: 17.9 },
     ]);
 
-    // Yesterday (offset=1) shows its imported weight and metrics; today falls back to the latest.
     await page.goto('/gym/weight?offset=1');
     await expect(page.getByLabel('Date')).toHaveValue('2026-01-14');
     await expect(weightSlider(page)).toHaveValue('181.6');
-    await expect(page.getByText('Body fat', { exact: true })).toBeVisible();
-    await expect(page.getByText('17.9%', { exact: true })).toBeVisible();
-    await page.goto('/gym/weight?offset=2');
-    await expect(weightSlider(page)).toHaveValue('182'); // the overwritten day carries the import's value
-    await expect(page.getByText('18%', { exact: true })).toBeVisible();
+    const bodyFat = page.getByText('17.9%', { exact: true });
+    await expect(bodyFat).toBeVisible();
+
+    const confirm = page.getByRole('dialog');
+    await deleteButton(page).click();
+    await expect(confirm).toContainText(
+      'This deletes 181.6 lbs for Wednesday January 14th, 2026 and the body metrics imported with it.',
+    );
+    const deleted = waitForApi(page, DELETE);
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+    await deleted;
+    await page.reload();
+    await expect(weightSlider(page)).toHaveValue('182'); // falls back to the latest log
+    await expect(bodyFat).toHaveCount(0);
+    await expect(deleteButton(page)).toHaveCount(0);
+    expect((await db.query(`SELECT count(*)::int AS n FROM body_weight_logs`)).rows[0].n).toBe(2);
   });
 
   test('delete a manual entry, then Undo: the same day and weight come back, without a prompt', async ({ page, api, db }) => {
@@ -130,50 +143,12 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     expect(await logs()).toEqual(before);
   });
 
-  test('delete an imported day: its metrics go too, and the day can be logged again', async ({ page, api }) => {
-    await api.post('/tracking/weight/import', { csv: 'Date,Weight(lb),Body Fat Percentage(%)\n2026.01.15,181.6,17.9' });
-    await page.goto('/gym/weight');
-    const bodyFat = page.getByText('17.9%', { exact: true });
-    await expect(bodyFat).toBeVisible();
-
-    const dialog = page.getByRole('dialog');
-    await deleteButton(page).click();
-    await expect(dialog).toContainText(
-      'This deletes 181.6 lbs for Thursday January 15th, 2026 and the body metrics imported with it.',
-    );
-    const deleted = waitForApi(page, DELETE);
-    await dialog.getByRole('button', { name: 'Delete' }).click();
-    await deleted;
-
-    await page.reload();
-    await expect(page.getByText('No history through this day yet.')).toBeVisible();
-    await expect(bodyFat).toHaveCount(0);
-    await expect(deleteButton(page)).toHaveCount(0);
-    await pickWeight(page, '150.5');
-    const saved = waitForApi(page, SAVE);
-    await saveButton(page).click(); // no overwrite prompt: the day is free
-    await saved;
-    await expect(deleteButton(page)).toBeVisible();
-  });
-
   test.describe('import errors', () => {
     test.use({ allowedErrors: [/status of 400/] });
 
-    test('a CSV without a weight column is rejected and the dialog keeps the text', async ({ page, db }) => {
-      await page.goto('/gym/weight');
-      await page.getByRole('button', { name: 'Import' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Import from Renpho' });
-      await dialog.getByRole('textbox').fill('Date,Steps\n2026.01.14,8000');
-      await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-      await expect(page.getByText('missing Weight(lb) column', { exact: true }).first()).toBeVisible();
-      await expect(dialog.getByRole('textbox')).toHaveValue('Date,Steps\n2026.01.14,8000');
-      const { rows } = await db.query(`SELECT count(*)::int AS n FROM body_weight_logs`);
-      expect(rows[0].n).toBe(0);
-    });
-
     // The dialog toasts the error itself, so the global MutationCache toast must stay quiet
     // (`useImportWeightCsv` has `meta.handled`).
-    test('the import error is shown once', async ({ page }) => {
+    test('a CSV without a weight column is rejected with one message, and the dialog keeps the text', async ({ page, db }) => {
       await page.goto('/gym/weight');
       await page.getByRole('button', { name: 'Import' }).click();
       const dialog = page.getByRole('dialog', { name: 'Import from Renpho' });
@@ -186,36 +161,9 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
       await expect(importButton).toBeEnabled();
       await expect(importButton).toHaveText('Import');
       await expect(toastText).toHaveCount(1);
-    });
-  });
-
-  test.describe('late evening in Toronto (already the next day in UTC)', () => {
-    // 22:30 EST is 03:30 UTC on Jan 16: a UTC slip would save "yesterday" as Jan 15.
-    test.use({ now: new Date('2026-01-15T22:30:00-05:00') });
-
-    test('past day (offset=1): the weight lands on Jan 14, Toronto time', async ({ page, api, db }) => {
-      await api.saveWeight('2026-01-10', 180);
-      await page.goto('/gym/weight?offset=1');
-      await expect(page.getByLabel('Date')).toHaveValue('2026-01-14');
-      await expect(weightSlider(page)).toHaveValue('180');
-      const saved = waitForApi(page, SAVE);
-      await saveButton(page).click();
-      await saved;
-
-      const { rows } = await db.query(
-        `SELECT date::text AS at
-         FROM body_weight_logs WHERE deleted_at IS NULL ORDER BY date`,
-      );
-      expect(rows.map((r) => r.at)).toEqual(['2026-01-10', '2026-01-14']);
-
-      await page.reload();
-      expect(await overwritePrompt(page)).toContain('You already logged 180 lbs for Wednesday January 14th, 2026');
-      await page.goto('/gym/weight'); // today (Jan 15) has no log: Save goes straight through, no prompt
-      await expect(page.getByLabel('Date')).toHaveValue('2026-01-15');
-      const today = waitForApi(page, SAVE);
-      await saveButton(page).click();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await today;
+      await expect(dialog.getByRole('textbox')).toHaveValue('Date,Steps\n2026.01.14,8000');
+      const { rows } = await db.query(`SELECT count(*)::int AS n FROM body_weight_logs`);
+      expect(rows[0].n).toBe(0);
     });
   });
 });

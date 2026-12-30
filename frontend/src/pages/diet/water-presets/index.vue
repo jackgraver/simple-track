@@ -14,6 +14,7 @@ import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { Pencil, Trash2 } from "lucide-vue-next";
+import { parseAmount, parseSize } from "./domain/waterAmount";
 import {
     Button,
     Card,
@@ -86,8 +87,8 @@ const unit = computed({
 });
 
 function applyGoalFromInput() {
-    const n = Number.parseFloat(goalInput.value.replace(/\s/g, ""));
-    if (Number.isNaN(n) || n <= 0) {
+    const n = parseAmount(goalInput.value);
+    if (n === null) {
         toast.push("Enter a positive goal", "error");
         syncGoalInputFromPrefs();
         return;
@@ -99,17 +100,13 @@ function applyGoalFromInput() {
 }
 
 async function createPreset() {
-    const name = newName.value.trim();
-    const n = Number.parseFloat(newAmount.value.replace(/\s/g, ""));
-    if (!name) {
-        toast.push("Name is required", "error");
+    const size = parseSize(newName.value, newAmount.value);
+    if ("error" in size) {
+        toast.push(size.error, "error");
         return;
     }
-    if (Number.isNaN(n) || n <= 0) {
-        toast.push("Enter a valid amount", "error");
-        return;
-    }
-    const oz = ozFromDisplayAmount(n, displayUnit.value);
+    const { name } = size;
+    const oz = ozFromDisplayAmount(size.amount, displayUnit.value);
     try {
         const created = await createMut.mutateAsync({ name, amountOz: oz });
         saved.flash(`${name} added`, created.ID);
@@ -134,17 +131,13 @@ function cancelEdit() {
 async function saveEdit() {
     const id = editingId.value;
     if (id == null) return;
-    const name = editName.value.trim();
-    const n = Number.parseFloat(editAmount.value.replace(/\s/g, ""));
-    if (!name) {
-        toast.push("Name is required", "error");
+    const size = parseSize(editName.value, editAmount.value);
+    if ("error" in size) {
+        toast.push(size.error, "error");
         return;
     }
-    if (Number.isNaN(n) || n <= 0) {
-        toast.push("Enter a valid amount", "error");
-        return;
-    }
-    const oz = ozFromDisplayAmount(n, displayUnit.value);
+    const { name } = size;
+    const oz = ozFromDisplayAmount(size.amount, displayUnit.value);
     try {
         await updateMut.mutateAsync({ id, name, amountOz: oz });
         saved.flash(`${name} saved`, id);

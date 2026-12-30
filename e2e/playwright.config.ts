@@ -8,8 +8,8 @@ const DESKTOP_ONLY = /\/tests\/(examples|finances|optimistic|scale|search)\//;
 
 /** Gym and diet specs whose pages work the same on desktop: phone only, where they're used most. */
 const MOBILE_ONLY = [
-  /\/tests\/gym\/(?!(home|logging|plans)\.spec)/,
-  /\/tests\/diet\/(logmeal-edit|logmeal-saved-foods|quick-log|saved-meals|water-presets)\.spec/,
+  /\/tests\/gym\/(?!plans\.spec)/,
+  /\/tests\/diet\/(fat-breakdown|home-edit|home-logging|logmeal-edit|logmeal-saved-foods|quick-log|restaurants|saved-meals|water-presets)\.spec/,
 ];
 
 export default defineConfig({
@@ -41,7 +41,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: MOBILE_ONLY },
-    { name: 'mobile', use: { ...devices['Pixel 7'] }, testIgnore: DESKTOP_ONLY },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: MOBILE_ONLY, grepInvert: /@phone-only/ },
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, testIgnore: DESKTOP_ONLY, grepInvert: /@desktop-only/ },
   ],
 });

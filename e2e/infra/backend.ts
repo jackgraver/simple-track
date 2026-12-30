@@ -56,7 +56,11 @@ export function backendEnv(databaseUrl: string, ownerUrl: string, listen: string
   };
 }
 
-/** Start the e2e server binary against `databaseUrl` on a free port; resolves once /health is 200. */
+/**
+ * Start the e2e server binary against `databaseUrl`; resolves once /health is 200. The server picks
+ * its own port and we read it from its log. Picking a free one here first let two workers get the same
+ * port, and the loser then passed its health check against the other worker's backend and database.
+ */
 export async function startBackend(
   name: string,
   databaseUrl: string,
@@ -65,48 +69,51 @@ export async function startBackend(
 ): Promise<Backend> {
   fs.mkdirSync(LOG_DIR, { recursive: true });
   const logFile = path.join(LOG_DIR, `${name}.log`);
-  for (let attempt = 0; ; attempt++) {
-    const port = await freePort();
-    const out = fs.openSync(logFile, 'w');
-    const child = spawn(path.join(BIN_DIR, 'server'), [], {
-      cwd: CACHE_DIR, // no .env here: everything comes from the env below
-      env: { ...backendEnv(databaseUrl, ownerUrl, `127.0.0.1:${port}`), ...extraEnv },
-      // stdin is never written to. The kernel closes it when this process dies, however that
-      // happens, and the server exits on that (E2E_EXIT_WITH_PARENT).
-      stdio: ['pipe', out, out],
-    });
-    fs.closeSync(out);
-    const url = `http://127.0.0.1:${port}`;
-    let exited = false;
-    child.on('exit', () => (exited = true));
-    const deadline = Date.now() + 20_000;
-    while (!exited && Date.now() < deadline) {
-      try {
-        const r = await fetch(`${url}/health`);
-        if (r.ok) {
-          return {
-            url,
-            port,
-            logFile,
-            process: child,
-            stop: () =>
-              new Promise<void>((resolve) => {
-                if (exited) return resolve();
-                child.once('exit', () => resolve());
-                child.kill('SIGTERM');
-                setTimeout(() => child.kill('SIGKILL'), 3000).unref();
-              }),
-          };
-        }
-      } catch {
-        // not listening yet
-      }
-      await sleep(25);
+  const out = fs.openSync(logFile, 'w');
+  const child = spawn(path.join(BIN_DIR, 'server'), [], {
+    cwd: CACHE_DIR, // no .env here: everything comes from the env below
+    env: { ...backendEnv(databaseUrl, ownerUrl, '127.0.0.1:0'), ...extraEnv },
+    // stdin is never written to. The kernel closes it when this process dies, however that
+    // happens, and the server exits on that (E2E_EXIT_WITH_PARENT).
+    stdio: ['pipe', out, out],
+  });
+  fs.closeSync(out);
+  let exited = false;
+  child.on('exit', () => (exited = true));
+  const deadline = Date.now() + 20_000;
+  while (!exited && Date.now() < deadline) {
+    const port = listeningPort(logFile);
+    if (port && (await healthy(port))) {
+      return {
+        url: `http://127.0.0.1:${port}`,
+        port,
+        logFile,
+        process: child,
+        stop: () =>
+          new Promise<void>((resolve) => {
+            if (exited) return resolve();
+            child.once('exit', () => resolve());
+            child.kill('SIGTERM');
+            setTimeout(() => child.kill('SIGKILL'), 3000).unref();
+          }),
+      };
     }
-    child.kill('SIGKILL');
-    const log = fs.readFileSync(logFile, 'utf8');
-    // The free port can be taken between probing and binding: retry on a fresh one.
-    if (attempt < 3 && /address already in use/.test(log)) continue;
-    throw new Error(`backend ${name} did not become healthy:\n${log.slice(-3000)}`);
+    await sleep(25);
+  }
+  child.kill('SIGKILL');
+  throw new Error(`backend ${name} did not become healthy:\n${fs.readFileSync(logFile, 'utf8').slice(-3000)}`);
+}
+
+/** The port in the server's "server listening" log line (backend/cmd/server/serve.go), once it's there. */
+function listeningPort(logFile: string): number | undefined {
+  const m = /event=server\.listening addr=127\.0\.0\.1:(\d+)\n/.exec(fs.readFileSync(logFile, 'utf8'));
+  return m ? Number(m[1]) : undefined;
+}
+
+async function healthy(port: number): Promise<boolean> {
+  try {
+    return (await fetch(`http://127.0.0.1:${port}/health`)).ok;
+  } catch {
+    return false;
   }
 }

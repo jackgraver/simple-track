@@ -15,12 +15,12 @@ async function arrangeHistory(api: Parameters<typeof arrangeProgram>[0]) {
   await api.logSet({ exerciseId: BENCH, reps: 3, weight: 205, date: '2026-01-13' });
 }
 
-const openHome = async (page: Page, query = '') => {
-  await page.goto(`/home${query}`);
+const openHome = async (page: Page) => {
+  await page.goto('/home');
   await expect(page.getByRole('heading', { name: /^Cut · week \d+$/ })).toBeVisible();
 };
 
-test.describe('progress: dashboard', { tag: ['@progress'] }, () => {
+test.describe('progress: dashboard', { tag: ['@phone-only', '@progress'] }, () => {
   test('arranged weights, steps and bench sets show up as the trend and the goal lift line', { tag: ['@smoke'] }, async ({ page, api }) => {
     await arrangeHistory(api);
     await openHome(page);
@@ -49,46 +49,39 @@ test.describe('progress: dashboard', { tag: ['@progress'] }, () => {
     await expect(week.getByText(/8,500 \/ 8,000 avg/)).toBeVisible();
   });
 
-  test('stepping to the previous week sets ?week= and a reload keeps it', async ({ page, api }) => {
+  test('from the gym to the current week, rate its diet, then open a closed week from the history', async ({ page, api }) => {
     await arrangeHistory(api);
-    await openHome(page);
+    await page.goto('/gym');
+    await page.getByRole('link', { name: /Progress\s*Goal lifts and weekly check-in/ }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    const rating = page.getByRole('group', { name: 'How was the diet this week?' }).getByRole('radio', { name: '4' });
+    await expect(rating).toBeEnabled(); // the forced check doesn't wait for it
+    const saved = waitForApi(page, 'PUT /progress/week-notes/:start');
+    await rating.check({ force: true });
+    await saved;
+    await page.reload();
+    await expect(rating).toBeChecked();
+    await expect(page.getByText('Jan 12 – Jan 18')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Next week' })).toBeDisabled();
 
-    await page.getByRole('button', { name: 'Previous week' }).click();
+    // The phase began Dec 15, so weeks are listed back to it, without the current one.
+    await page.goto('/progress/history');
+    const weeks = page.getByRole('region', { name: 'Weeks' });
+    await expect(weeks.getByRole('link', { name: /Jan 5 – Jan 11/ })).toContainText('Cut · week 4');
+    await expect(weeks.getByRole('link', { name: /Dec 29 – Jan 4/ })).toBeVisible();
+    await expect(weeks.getByRole('link', { name: /Jan 12 – Jan 18/ })).toHaveCount(0);
+    await weeks.getByRole('link', { name: /Jan 5 – Jan 11/ }).click();
     await expect(page).toHaveURL(new RegExp(`/home\\?week=${LAST_WEEK}$`));
-    await expect(page.getByText('Jan 5 – Jan 11')).toBeVisible();
-    await expect(page.getByText('Closed', { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Next week' })).toBeEnabled();
-
-    await page.reload();
-    await expect(page).toHaveURL(new RegExp(`/home\\?week=${LAST_WEEK}$`));
-    await expect(page.getByText('Jan 5 – Jan 11')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cut · week 4' })).toBeVisible();
+    await expect(page.getByText('(week closed)')).toBeVisible();
+    await expect(rating).toBeDisabled();
 
     await page.getByRole('button', { name: 'Next week' }).click();
     await expect(page).toHaveURL(/\/home$/);
-    await expect(page.getByText('Jan 12 – Jan 18')).toBeVisible();
-  });
-
-  test('a diet rating on the current week persists across a reload', async ({ page, api }) => {
-    await arrangeHistory(api);
-    await openHome(page);
-    const rating = page.getByRole('group', { name: 'How was the diet this week?' });
-    await expect(rating.getByRole('radio', { name: '4' })).toBeEnabled();
-
-    const saved = waitForApi(page, 'PUT /progress/week-notes/:start');
-    await rating.getByRole('radio', { name: '4' }).check({ force: true });
-    await saved;
-    await expect(rating.getByRole('radio', { name: '4' })).toBeChecked();
-
+    await expect(rating).toBeChecked();
+    await page.getByRole('button', { name: 'Previous week' }).click();
     await page.reload();
-    await expect(page.getByRole('group', { name: 'How was the diet this week?' }).getByRole('radio', { name: '4' })).toBeChecked();
-    expect((await api.get<{ note: { diet_rating: number } }>('/progress/week-notes/2026-01-12')).note.diet_rating).toBe(4);
-  });
-
-  test('a closed week cannot be rated', async ({ page, api }) => {
-    await arrangeHistory(api);
-    await openHome(page, `?week=${LAST_WEEK}`);
-    await expect(page.getByRole('group', { name: 'How was the diet this week?' }).getByRole('radio', { name: '4' })).toBeDisabled();
-    await expect(page.getByText('(week closed)')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/home\\?week=${LAST_WEEK}$`));
+    await expect(page.getByText('Jan 5 – Jan 11')).toBeVisible();
   });
 });

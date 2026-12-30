@@ -2,7 +2,8 @@ import { expect, test } from '../../fixtures';
 
 // Feature toggles: the admin switches a feature off for one user, and that user can neither see
 // nor use it (the API refuses it too). The seeded dev user is the admin.
-test('admin switches media off for a user -> hidden and refused for them', { tag: ['@auth'] }, async ({ page, context, api, db, isMobile }) => {
+// The phone's drawer shows the same nav (tests/aria), so this runs on desktop only.
+test('admin switches media off for a user -> hidden and refused for them', { tag: ['@desktop-only', '@auth'] }, async ({ page, context, api, db }) => {
   const created = await api.post<{ link: { path: string } }>('/admin/users', { username: 'ava' });
   const token = created.link.path.split('/setup/')[1];
   await api.post('/auth/setup', { token, password: 'ava-password-1' });
@@ -33,7 +34,6 @@ test('admin switches media off for a user -> hidden and refused for them', { tag
 
   await page.goto('/media');
   await expect(page).toHaveURL(/\/gym/);
-  if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
   const nav = page.getByRole('navigation', { name: 'Main' }).first();
   await expect(nav).toContainText('Grocery List');
   await expect(nav).not.toContainText('Media');
@@ -51,7 +51,6 @@ test('admin switches media off for a user -> hidden and refused for them', { tag
   const refreshed = page.waitForResponse((r) => r.url().endsWith('/api/auth/me') && r.ok());
   await nav.getByRole('link', { name: 'Weight Log' }).click();
   await refreshed;
-  if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
   await expect(page.getByRole('navigation', { name: 'Main' }).first()).toContainText('Media');
   expect(await page.evaluate(() => (window as unknown as { stillHere?: boolean }).stillHere)).toBe(true);
 });

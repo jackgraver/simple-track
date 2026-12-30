@@ -152,6 +152,37 @@ describe("deleting sets whose create failed", () => {
     });
 });
 
+describe("editing a set whose create failed", () => {
+    it("re-sends the create with the new values, and no edit", async () => {
+        // Its own day: earlier tests leave never-settling POSTs queued in the (module-level) scope of DATE.
+        const EDIT_KEY = workoutKeys.days.day("2026-11-24");
+        vi.setSystemTime(new Date(2026, 10, 24, 12, 0, 0));
+        refreshToday();
+        qc.setQueryData(EDIT_KEY, day());
+        http.apiPOST.mockRejectedValue(new Error("offline"));
+        const s = openSession(EDIT_KEY);
+        s.commitWeightFromInput(45);
+        s.commitRepsFromInput(8);
+        s.addNextSet();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(s.loggedSets.map((r) => [r.reps, r.status])).toEqual([[8, "error"]]);
+        const failed = http.apiPOST.mock.calls[0]![1];
+
+        http.apiPOST.mockReset();
+        http.apiPOST.mockImplementation(async (_url: string, body: LoggedSet) => {
+            const saved = { ...body, ID: 11 };
+            return { exercise: logged([saved]), set: saved, created: true, first_set_of_day: true };
+        });
+        s.editSet(0);
+        s.commitRepsFromInput(11);
+        expect(s.addNextSet()).toBe(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(http.apiPOST.mock.calls).toEqual([["/workout/sets", { ...failed, reps: 11 }]]);
+        expect(http.apiPATCH).not.toHaveBeenCalled();
+        expect(s.loggedSets.map((r) => [r.weight, r.reps, r.status])).toEqual([[45, 11, "success"]]);
+    });
+});
+
 describe("reps default for the next set", () => {
     it("follows the previous set of this session, not last session's reps", async () => {
         const lastSession = logged([set(1, "p0", 12), set(2, "p1", 12), set(3, "p2", 12)]);
@@ -801,6 +832,34 @@ describe("moving a logged set to the other side", () => {
         await settle();
         expect(http.apiPATCH.mock.calls).toStrictEqual([["/workout/sets/a", { ...free, weight: 100, reps: 8 }]]);
         expect(s.currentSide).toBe("left"); // the ignored pick doesn't reach the draft
+    });
+});
+
+describe("the draft follows the same side", () => {
+    const pair = () => [sided("a", "left", "a", 100, 9), sided("b", "right", "a", 100, 7)];
+    const editReps = async (s: ReturnType<typeof openSession>, index: number, reps: number) => {
+        s.editSet(index);
+        s.commitRepsFromInput(reps);
+        expect(s.addNextSet()).toBe(true);
+        await settle();
+    };
+
+    it("editing the left set before a left draft moves it, over reps changed by hand", async () => {
+        serve(pulldown, pair());
+        const s = openSession(KEY, PULLDOWN);
+        expect([s.currentSide, s.currentReps]).toEqual(["left", 9]);
+        s.commitRepsFromInput(5);
+        await editReps(s, 0, 11);
+        expect([s.currentSide, s.currentReps]).toEqual(["left", 11]);
+    });
+
+    it("editing the right set, though it was logged last, leaves a left draft alone", async () => {
+        serve(pulldown, pair());
+        const s = openSession(KEY, PULLDOWN);
+        s.commitRepsFromInput(13);
+        await editReps(s, 1, 4);
+        expect(s.loggedSets[1]?.reps).toBe(4);
+        expect([s.currentSide, s.currentReps]).toEqual(["left", 13]);
     });
 });
 

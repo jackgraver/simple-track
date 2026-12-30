@@ -211,6 +211,9 @@ export const test = base.extend<Fixtures & Options, { stack: WorkerStack }>({
   },
 });
 
+/** Built files (hashed names, so they never change) already fetched by this worker: ~80 requests per test. */
+const builtFiles = new Map<string, { status: number; headers: Record<string, string>; body: Buffer }>();
+
 /**
  * Every context goes through the front door to this worker's backend, signed in with `authToken`
  * (the dev bypass value or a real session), and is hermetic.
@@ -244,7 +247,14 @@ async function prepareContext(context: BrowserContext, stack: WorkerStack, baseU
     async (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
       try {
-        return await route.fulfill({ response: await route.fetch() });
+        const { pathname } = new URL(route.request().url());
+        const cached = builtFiles.get(pathname);
+        if (cached) return await route.fulfill(cached);
+        const res = await route.fetch();
+        if (pathname.startsWith('/assets/') && res.ok()) {
+          builtFiles.set(pathname, { status: res.status(), headers: res.headers(), body: await res.body() });
+        }
+        return await route.fulfill({ response: res });
       } catch {
         return route.fallback();
       }
@@ -336,6 +346,12 @@ export function waitForApi(page: Page, route: string) {
     (r) => r.request().method() === method.toUpperCase() && re.test(new URL(r.url()).pathname + '?') && r.ok(),
   );
 }
+
+/**
+ * Skip past feedback that blocks the next click: a toast over the button (3-6s) or a Save button that
+ * still reads "Saved" (2s). Assert the feedback first. Without this the click waits in real time.
+ */
+export const feedbackGone = (page: Page): Promise<void> => page.clock.runFor(7_000);
 
 /**
  * What the app read out to screen readers (frontend `announce`), e.g. a save confirmed in place. The

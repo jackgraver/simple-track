@@ -462,9 +462,12 @@ func TestUpdatePlanMacrosReplacesTodaysVersion(t *testing.T) {
 	if len(plans) != 2 || plans[0].Calories != base.Calories || plans[0].EffectiveFrom != nil || plans[1].Calories != 2200 {
 		t.Fatalf("plans %+v, want the untouched undated plan and one version for today", plans)
 	}
-	past, err := diet.FindDayByDate(ctx, yesterday.Date)
-	if err != nil || past.PlanID != base.ID {
-		t.Fatalf("yesterday %+v err %v, want plan %d", past, err, base.ID)
+	// The older day has no row until it's opened here.
+	for _, date := range []clock.Day{yesterday.Date, today.AddDays(-5)} {
+		past, err := diet.FindDayByDate(ctx, date)
+		if err != nil || past.PlanID != base.ID {
+			t.Fatalf("%v: %+v err %v, want plan %d", date, past, err, base.ID)
+		}
 	}
 }
 
