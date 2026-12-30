@@ -9,11 +9,16 @@ const DESKTOP_ONLY = /\/tests\/(examples|finances|optimistic|scale|search)\//;
 /** Gym and diet specs whose pages work the same on desktop: phone only, where they're used most. */
 const MOBILE_ONLY = [
 <<<<<<< HEAD
+<<<<<<< HEAD
   /\/tests\/gym\/(?!(logging|plans)\.spec)/,
 =======
   /\/tests\/gym\/(?!(home|plans)\.spec)/,
 >>>>>>> origin/test/e2e-gym-logging-199
   /\/tests\/diet\/(logmeal-edit|logmeal-saved-foods|quick-log|saved-meals|water-presets)\.spec/,
+=======
+  /\/tests\/gym\/(?!(home|logging|plans)\.spec)/,
+  /\/tests\/diet\/(fat-breakdown|home-edit|home-logging|logmeal-edit|logmeal-saved-foods|quick-log|restaurants|saved-meals|water-presets)\.spec/,
+>>>>>>> origin/test/e2e-diet-199
 ];
 
 export default defineConfig({

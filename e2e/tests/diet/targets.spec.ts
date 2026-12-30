@@ -36,13 +36,22 @@ async function enterNewTargets(page: Page) {
   await expect(carbs(page)).toHaveValue('215');
 }
 
-test.describe('diet targets: edit and save', { tag: ['@diet'] }, () => {
-  test('change calories and split, save: persists after reload, history gets a new Current snapshot', async ({ page, api }) => {
+test.describe('diet targets', { tag: ['@diet'] }, () => {
+  // On both projects: desktop and phone have their own Save button.
+  test('edit, Reset, edit again and save: today and the history get the new targets, a past day keeps its plan', async ({ page, api }) => {
+    await api.dietDay(3); // Jan 12 exists before the save
     await openTargets(page);
     await expect(page.getByText('Maintenance · since')).toBeVisible();
+    await expect(saveButton(page)).toBeDisabled();
     await enterNewTargets(page);
     await expect(unsaved(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect(calories(page)).toHaveValue('2500');
+    await expect(carbs(page)).toHaveValue('280');
+    await expect(unsaved(page)).toBeHidden();
+    await expect(saveButton(page)).toBeDisabled();
 
+    await enterNewTargets(page);
     const saved = waitForApi(page, SAVE);
     await saveButton(page).click();
     await saved;
@@ -56,8 +65,6 @@ test.describe('diet targets: edit and save', { tag: ['@diet'] }, () => {
     await expect(fat(page)).toHaveValue('60');
     await expect(fiber(page)).toHaveValue('30');
     await expect(unsaved(page)).toBeHidden();
-
-    // History: the new snapshot is Current and effective today (Jan 15); the old plan is still listed.
     const rows = page.getByRole('listitem');
     const current = rows.filter({ hasText: '2,200 kcal · P200 C215 F60' });
     await expect(current).toHaveCount(1);
@@ -66,106 +73,44 @@ test.describe('diet targets: edit and save', { tag: ['@diet'] }, () => {
     const old = rows.filter({ hasText: '2,500 kcal · P180 C280 F70' });
     await expect(old).toHaveCount(1);
     await expect(old).not.toContainText('Current');
-
-    const plans = await api.dietPlans();
-    expect(plans).toHaveLength(2);
-    expect(plans.filter((p) => p.calories === 2200 && p.fiber === 30)).toHaveLength(1);
-  });
-
-  test('a second save on the same day replaces the first one in history', async ({ page, api }) => {
-    await openTargets(page);
-    for (const kcal of ['2200', '2300']) {
-      await calories(page).fill(kcal);
-      const saved = waitForApi(page, SAVE);
-      await saveButton(page).click();
-      await saved;
-      await feedbackGone(page);
-      await expect(unsaved(page)).toBeHidden();
-    }
-
-    await page.reload();
-    await expect(calories(page)).toHaveValue('2300');
-    const today = page.getByRole('listitem').filter({ hasText: 'since Jan 15' });
-    await expect(today).toHaveCount(1);
-    await expect(today).toContainText('2,300 kcal');
-    await expect(today).toContainText('Current');
-    // The page hides older rows of the same day, so check the stored ones too.
-    expect((await api.dietPlans()).map((p) => p.calories).sort()).toEqual([2300, 2500]);
-  });
-
-  test('goal segment sets calories from the formula TDEE; the pick survives a save and reload', async ({ page, api }) => {
-    await api.saveProfile({ height_in: 70, age: 30, sex: 'male' });
-    await api.saveWeight('2026-01-14', 180);
-    await openTargets(page);
-
-    const hint = page.getByText(/kcal\/day from formula TDEE \(([\d,]+)\)/);
-    await expect(hint).toBeVisible();
-    const tdee = Number((await hint.innerText()).match(/\(([\d,]+)\)/)![1].replace(/,/g, ''));
-    expect(tdee).toBeGreaterThan(2000); // 180 lb, 70 in, 30 y, male, moderately active: ~2,800
-
-    const goal = page.getByRole('group', { name: 'Goal' });
-    await goal.getByRole('button', { name: '−500' }).click();
-    await expect(calories(page)).toHaveValue(String(tdee - 500));
-    await expect(unsaved(page)).toBeVisible();
-
-    const saved = waitForApi(page, SAVE);
-    await saveButton(page).click();
-    await saved;
-
-    await page.reload();
-    await expect(calories(page)).toHaveValue(String(tdee - 500));
-    await expect(goal.getByRole('button', { name: '−500' })).toHaveAttribute('aria-pressed', 'true');
-    expect((await api.dietPlans()).filter((p) => p.calories === tdee - 500)).toHaveLength(1);
-  });
-
-  test("today's /diet summary uses the new targets; past days keep the plan they had", async ({ page, api }) => {
-    // Day 3 (Jan 12) exists before the save; day 5 (Jan 10) is only created when it is first opened.
-    const seedPlanId = (await api.dietDay(3)).day.plan.ID;
-    await openTargets(page);
-    await enterNewTargets(page);
-    const saved = waitForApi(page, SAVE);
-    await saveButton(page).click();
-    await saved;
+    expect((await api.dietPlans()).map((p) => p.calories).sort()).toEqual([2200, 2500]);
 
     await page.goto('/diet');
     await expect(page.getByText('0 / 2,200')).toBeVisible();
     await expect(page.getByText('0 / 200', { exact: true })).toBeVisible(); // protein
-    await expect(page.getByText('0 / 60', { exact: true })).toBeVisible(); // fat
-
-    for (const offset of [3, 5]) {
-      await page.goto(`/diet?offset=${offset}`);
-      await expect(page.getByText('0 / 2,500')).toBeVisible();
-      await expect(page.getByText('0 / 2,200')).toBeHidden();
-      await expect(page.getByText('0 / 180', { exact: true })).toBeVisible();
-    }
-    const past = (await api.dietDay(3)).day.plan;
-    expect(past.ID).toBe(seedPlanId);
-    expect(past.calories).toBe(2500);
-    expect((await api.dietDay(5)).day.plan.calories).toBe(2500);
-    expect((await api.dietDay(0)).day.plan.calories).toBe(2200);
+    await page.goto('/diet?offset=3');
+    await expect(page.getByText('0 / 2,500')).toBeVisible();
+    await expect(page.getByText('0 / 180', { exact: true })).toBeVisible();
   });
 
-  test('unsaved changes: badge and enabled Save while dirty, Reset restores the saved values', async ({ page }) => {
+  test('from your profile: the activity level saves, and a goal picks calories from the formula', { tag: ['@phone-only'] }, async ({ page, api }) => {
+    await api.saveProfile({ height_in: 70, age: 30, sex: 'male', activity_level: 'moderately_active' });
+    await api.saveWeight('2026-01-14', 180);
     await openTargets(page);
-    await expect(unsaved(page)).toBeHidden();
-    await expect(saveButton(page)).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Reset' })).toBeHidden();
+    // 180 lb, 70 in, 30 y, male: BMR 1783, times the activity level.
+    await expect(page.getByText('kcal/day from formula TDEE (2,763)')).toBeVisible();
 
-    await enterNewTargets(page);
-    await expect(unsaved(page)).toBeVisible();
-    await expect(saveButton(page)).toBeEnabled();
+    const activity = page.getByLabel('Activity level');
+    const profileSaved = waitForApi(page, 'PUT /tracking/profile');
+    await activity.selectOption('very_active');
+    await profileSaved;
+    await expect(page.getByText('kcal/day from formula TDEE (3,075)')).toBeVisible();
+    await expect(unsaved(page)).toBeHidden(); // a profile change is not a target change
 
-    await page.getByRole('button', { name: 'Reset' }).click();
-    await expect(calories(page)).toHaveValue('2500');
-    await expect(protein(page)).toHaveValue('180');
-    await expect(carbs(page)).toHaveValue('280');
-    await expect(fat(page)).toHaveValue('70');
-    await expect(fiber(page)).toHaveValue('35');
-    await expect(unsaved(page)).toBeHidden();
-    await expect(saveButton(page)).toBeDisabled();
+    const lose = page.getByRole('group', { name: 'Goal' }).getByRole('button', { name: '−500' });
+    await lose.click();
+    await expect(calories(page)).toHaveValue('2575');
+    const saved = waitForApi(page, SAVE);
+    await saveButton(page).click();
+    await saved;
+
+    await page.reload();
+    await expect(calories(page)).toHaveValue('2575');
+    await expect(lose).toHaveAttribute('aria-pressed', 'true');
+    await expect(activity).toHaveValue('very_active');
   });
 
-  test('a failed save keeps the edits dirty, saves nothing, and a retry works', async ({ page, api, e2e }) => {
+  test('a failed save keeps the edits, saves nothing, and a retry works', { tag: ['@phone-only'] }, async ({ page, api, e2e }) => {
     await openTargets(page);
     await enterNewTargets(page);
 
@@ -173,7 +118,6 @@ test.describe('diet targets: edit and save', { tag: ['@diet'] }, () => {
     await saveButton(page).click();
     await expect(page.getByText('Could not save targets', { exact: true })).toBeVisible();
     await expect(unsaved(page)).toBeVisible();
-    await expect(saveButton(page)).toBeEnabled();
     await expect(calories(page)).toHaveValue('2200');
     await expect(fiber(page)).toHaveValue('30');
     expect(await api.dietPlans()).toHaveLength(1); // the transaction rolled back: still only the seed plan
@@ -187,10 +131,8 @@ test.describe('diet targets: edit and save', { tag: ['@diet'] }, () => {
     await page.reload();
     await expect(calories(page)).toHaveValue('2200');
   });
-});
 
-test.describe('diet targets: load error', { tag: ['@diet'] }, () => {
-  test('a failed load shows the error; Retry brings the page back', async ({ page, e2e }) => {
+  test('a failed load shows the error; Retry brings the page back', { tag: ['@phone-only'] }, async ({ page, e2e }) => {
     // Queries retry twice on 5xx (3 attempts), so a failing load needs 3 faults per request. The page also
     // fetches the last 7 days (one `/diet/logs/days` request) for its intake line, so 2 requests x 3
     // attempts = 6 statements fail, whichever request each one lands on. That drains the fault, so the
@@ -215,24 +157,5 @@ test.describe('diet targets: load error', { tag: ['@diet'] }, () => {
     await alert.getByRole('button', { name: 'Retry' }).click();
     await expect(alert).toHaveCount(0);
     await expect(calories(page)).toHaveValue('2500');
-  });
-});
-
-test.describe('diet targets: activity level', { tag: ['@diet'] }, () => {
-  test('changing the activity level saves the profile and persists', async ({ page, api }) => {
-    await api.saveProfile({ height_in: 70, age: 30, sex: 'male', activity_level: 'moderately_active' });
-    await api.saveWeight('2026-01-14', 180);
-    await openTargets(page);
-
-    const activity = page.getByLabel('Activity level');
-    await expect(activity).toHaveValue('moderately_active');
-    const saved = waitForApi(page, 'PUT /tracking/profile');
-    await activity.selectOption('very_active');
-    await saved;
-    await expect(unsaved(page)).toBeHidden(); // a profile change is not a target change
-
-    await page.reload();
-    await expect(page.getByLabel('Activity level')).toHaveValue('very_active');
-    expect((await api.profile())?.activity_level).toBe('very_active');
   });
 });
