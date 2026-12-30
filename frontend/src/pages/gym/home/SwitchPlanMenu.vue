@@ -21,11 +21,12 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ pick: [plans: WorkoutPlan[], preview?: WorkoutLogsPreviousResponse] }>();
 
-/** Previews lock the day one at a time on the server, so a long list isn't fetched whole. */
-const MAX_OTHER_PREVIEWS = 6;
+/** Previews lock the day one at a time on the server, so a very long program isn't fetched whole. */
+const MAX_PREVIEWS = 10;
 
 const isOpen = ref(false);
 const showOthers = ref(false);
+const openProgram = ref<number | null>(null);
 const multiple = ref(false);
 const selection = ref<WorkoutPlan[]>([]);
 const open = computed({
@@ -62,6 +63,7 @@ const isCurrent = (plans: WorkoutPlan[]) =>
 
 function onOpen() {
     showOthers.value = false;
+    openProgram.value = null;
     multiple.value = props.current.length > 1;
     selection.value = [...props.current];
     previews.reset();
@@ -70,19 +72,30 @@ function onOpen() {
 }
 
 watch(
-    () => showOthers.value && otherGroups.value,
-    (groups) => {
-        if (!groups) return;
-        for (const plan of groups.flatMap((g) => g.plans).slice(0, MAX_OTHER_PREVIEWS)) previews.load([plan.ID]);
+    () => {
+        if (!showOthers.value) return undefined;
+        const groups = otherGroups.value;
+        return groups.length === 1 ? groups[0] : groups.find((g) => g.id === openProgram.value);
+    },
+    (group) => {
+        for (const plan of group?.plans.slice(0, MAX_PREVIEWS) ?? []) if (!isCurrent([plan])) previews.load([plan.ID]);
     },
 );
 
+const onPlans = computed(() => (multiple.value ? selection.value : props.current));
+
 const rowProps = (plan: WorkoutPlan) => ({
     plan,
-    on: has(multiple.value ? selection.value : props.current, plan),
+    on: has(onPlans.value, plan),
     multiple: multiple.value,
     planned: has(props.scheduled, plan) ? `Planned for ${props.dayName}` : undefined,
 });
+
+function countNote(plans: WorkoutPlan[]) {
+    const on = plans.filter((p) => has(onPlans.value, p)).length;
+    if (on) return multiple.value ? `${on} selected` : "Current";
+    return `${plans.length} ${plans.length === 1 ? "plan" : "plans"}`;
+}
 
 const choose = (plans: WorkoutPlan[]) => emit("pick", plans, previews.get(idsOf(plans)));
 
@@ -117,12 +130,32 @@ function retry(e: Event) {
         <SwitchPlanMenuItem v-for="p in programPlans" :key="p.ID" v-bind="rowProps(p)" @select="(e) => onRow(e, p)" />
         <MenuSeparator v-if="programPlans.length" />
         <MenuAction v-if="current.length && !multiple" :icon="Moon" @select="choose([])">Make it a rest day</MenuAction>
-        <MenuDisclosure v-model:open="showOthers" label="Other plans" :icon="Plus" :loading="plansQuery.isPending.value">
+        <MenuDisclosure
+            v-model:open="showOthers"
+            label="Other plans"
+            :icon="Plus"
+            :loading="plansQuery.isPending.value"
+            :style="{ '--menu-footer-height': multiple ? '6.25rem' : '0px' }"
+        >
             <MenuAction v-if="plansQuery.isError.value" :icon="RotateCw" @select="retry">Couldn’t load plans. Retry</MenuAction>
-            <div v-for="group in otherGroups" :key="group.id" role="group" :aria-label="group.name">
-                <MenuLabel>{{ group.name }}</MenuLabel>
-                <SwitchPlanMenuItem v-for="p in group.plans" :key="p.ID" v-bind="rowProps(p)" @select="(e) => onRow(e, p)" />
-            </div>
+            <template v-for="group in otherGroups" :key="group.id">
+                <div v-if="otherGroups.length === 1" role="group" :aria-label="group.name">
+                    <MenuLabel>{{ group.name }}</MenuLabel>
+                    <SwitchPlanMenuItem v-for="p in group.plans" :key="p.ID" v-bind="rowProps(p)" @select="(e) => onRow(e, p)" />
+                </div>
+                <MenuDisclosure
+                    v-else
+                    nested
+                    :label="group.name"
+                    :note="countNote(group.plans)"
+                    :open="openProgram === group.id"
+                    @update:open="(on) => (openProgram = on ? group.id : null)"
+                >
+                    <div role="group" :aria-label="group.name" class="ml-3 border-l border-line pl-1">
+                        <SwitchPlanMenuItem v-for="p in group.plans" :key="p.ID" v-bind="rowProps(p)" @select="(e) => onRow(e, p)" />
+                    </div>
+                </MenuDisclosure>
+            </template>
             <MenuAction v-if="plansQuery.isSuccess.value && !otherGroups.length" :to="{ name: 'gym-plans' }">
                 Create another plan
             </MenuAction>

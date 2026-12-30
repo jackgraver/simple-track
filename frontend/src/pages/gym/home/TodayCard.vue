@@ -259,7 +259,7 @@ watch(pendingSwitch, (now, before) => {
                     :align="phase === 'rest' ? 'start' : 'end'"
                     @pick="switchTo"
                 >
-                    <Button size="lg" v-bind="trigger" :loading="switching" :done="switched.isSaved(date)">
+                    <Button size="lg" v-bind="trigger" :loading="switching" quiet-done :done="switched.isSaved(date)">
                         <template #icon-left><ArrowLeftRight aria-hidden="true" class="size-4" /></template>
                         {{ phase === "rest" ? "Train anyway" : "Switch" }}
                     </Button>

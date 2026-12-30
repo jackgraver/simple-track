@@ -49,6 +49,10 @@ export const Done: Story = {
     }),
 };
 
+export const QuietDone: Story = {
+    args: { variant: "secondary", done: true, quietDone: true },
+};
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function statesShownAfterClick(button: HTMLElement) {

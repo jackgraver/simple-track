@@ -44,6 +44,7 @@ Checked by tests: every component is exported and rendered by a story
   bottom of the content; on desktop the same button sits inline, right-aligned. `done` confirms a
   save in place (success tint + check, `done-label` says what happened): hold it ~650ms, then close or
   move on (`useSavedFlash().hold`). On a page that stays open it shows for 1.5s (`flash`).
+  `quiet-done` tints only the check, for a secondary control whose result shows elsewhere (gym Switch).
   `loading` makes the button inert at once, but the spinner shows only after 200ms and then stays at
   least 400ms, so a fast save goes straight to done. Keep the slot's label the same throughout:
   swapping it for "Saving…" or "Saved" yourself brings back the jump this timing avoids. Put an icon
@@ -95,7 +96,7 @@ Checked by tests: every component is exported and rendered by a story
   explain themselves ("Move to" above a list of names).
   `DropdownMenu` + `MenuAction`/`MenuLabel`/`MenuSeparator`/`MenuRadioGroup` for anything richer
   (the account menu). `MenuDisclosure` keeps rarely used rows behind one row and grows the menu in
-  place (the gym's "Other plans").
+  place (the gym's "Other plans"); `nested` for one inside another.
 - **WeekCarousel:** pass neighbour weeks built without fetching, decide where a week lands with
   `weekLandingOffset`, and keep it mounted while a week loads. A swipe never selects a day.
 - **ProgressBar vs ProgressRing:** a bar for a value against a target inside a row or card

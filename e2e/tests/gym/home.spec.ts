@@ -79,6 +79,25 @@ test.describe('gym home: today card', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('group', { name: 'Travel' }).getByRole('menuitem', { name: 'Hotel gym' })).toBeVisible();
   });
 
+  test('with several other programs, each opens to its own plans, one at a time', async ({ page, api }) => {
+    for (const [program, plan] of [['Travel', 'Hotel gym'], ['Strength', 'Workout A']]) {
+      const r = await api.post<{ program: { ID: number } }>('/workout/programs', { name: program });
+      await api.createPlan(r.program.ID, plan);
+    }
+    await openHome(page);
+    await page.getByRole('button', { name: 'Switch workout' }).click();
+    await page.getByRole('menuitem', { name: 'Other plans' }).click();
+    const travel = page.getByRole('menuitem', { name: /^Travel/ });
+    await travel.click();
+    await expect(page.getByRole('menuitem', { name: 'Hotel gym' })).toBeVisible();
+    await page.getByRole('menuitem', { name: /^Strength/ }).click();
+    await expect(travel).toHaveAttribute('aria-expanded', 'false');
+    const saved = waitForApi(page, SWITCH);
+    await page.getByRole('menuitem', { name: 'Workout A' }).click();
+    await saved;
+    await expect(planHeading(page, 'Workout A')).toBeVisible();
+  });
+
   test('multiple plans: ticked together and saved once; the menu then opens with both ticked', async ({ page }) => {
     await openHome(page);
     const change = page.getByRole('button', { name: 'Switch workout' });

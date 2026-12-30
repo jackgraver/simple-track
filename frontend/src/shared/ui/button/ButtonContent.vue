@@ -50,7 +50,7 @@ const swap = {
         <span v-if="phase !== 'idle' || $slots['icon-left']" class="relative inline-flex shrink-0">
             <Transition v-bind="swap">
                 <Loader2 v-if="phase === 'pending'" aria-hidden="true" class="size-4 animate-spin" />
-                <Check v-else-if="phase === 'done'" aria-hidden="true" class="size-4" />
+                <Check v-else-if="phase === 'done'" aria-hidden="true" class="size-4 text-success" />
                 <span v-else class="inline-flex"><slot name="icon-left" /></span>
             </Transition>
         </span>
