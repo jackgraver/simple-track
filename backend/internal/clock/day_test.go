@@ -38,3 +38,23 @@ func TestDayJSONAndScan(t *testing.T) {
 		}
 	}
 }
+
+func TestStartInIsTheFirstInstantOfTheDay(t *testing.T) {
+	for _, zone := range []string{"UTC", "America/Edmonton", "Asia/Tokyo", "Pacific/Kiritimati", "Pacific/Pago_Pago"} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// 2026-03-08 and 2026-11-01 are DST changes in Edmonton.
+		for _, s := range []string{"2026-03-08", "2026-11-01", "2026-12-07"} {
+			day := *mustDay(s)
+			start := day.StartIn(loc)
+			if got := DayAt(start, loc); got != day {
+				t.Errorf("%s %s: the start %v is on %v", zone, s, start, got)
+			}
+			if got := DayAt(start.Add(-time.Nanosecond), loc); got != day.AddDays(-1) {
+				t.Errorf("%s %s: just before the start is on %v", zone, s, got)
+			}
+		}
+	}
+}
