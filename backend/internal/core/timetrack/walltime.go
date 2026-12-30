@@ -34,6 +34,9 @@ func At(day clock.Day, minutes int) WallTime {
 // DayStart is when day begins for the user (clock.DayStartHour).
 func DayStart(day clock.Day) WallTime { return At(day, clock.DayStartHour*60) }
 
+// AddDays keeps the time of day.
+func (w WallTime) AddDays(n int) WallTime { return WallTime{w.t.AddDate(0, 0, n)} }
+
 func (w WallTime) String() string               { return w.t.Format(wireLayout) }
 func (w WallTime) IsZero() bool                 { return w.t.IsZero() }
 func (w WallTime) Sub(o WallTime) time.Duration { return w.t.Sub(o.t) }

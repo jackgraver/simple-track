@@ -179,3 +179,103 @@ func TestCategories_renameArchiveAndDuplicates(t *testing.T) {
 		t.Fatalf("archived = %+v, want only archived changed", out.Category)
 	}
 }
+
+func copyDays(t *testing.T, api *twousers.API, u twousers.User, pairs ...string) (ids []uint, skipped int) {
+	t.Helper()
+	in := []body{}
+	for i := 0; i < len(pairs); i += 2 {
+		in = append(in, body{"from": pairs[i], "to": pairs[i+1]})
+	}
+	var out CopyResult
+	api.Do(u, http.MethodPost, "/plan/copy", body{"pairs": in}).Status(t, http.StatusOK).JSON(t, &out)
+	return out.CreatedIDs, out.Skipped
+}
+
+func times(blocks []blockJSON) []string {
+	out := []string{}
+	for _, b := range blocks {
+		out = append(out, b.StartsAt+" "+b.EndsAt)
+	}
+	return out
+}
+
+func TestCopyPlan_fitsAroundWhatIsThereAndCanBeUndone(t *testing.T) {
+	h, api := timeAPI(t)
+	work := addCategory(t, api, h.Alice, "Work")
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-14T23:00", "2026-01-15T07:00")) // the 14th's
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-15T09:00", "2026-01-15T10:00"))
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-15T14:00", "2026-01-15T15:00"))
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-15T23:00", "2026-01-16T07:00"))
+	addBlock(t, api, h.Alice, block(Actual, work, "2026-01-15T11:00", "2026-01-15T12:00"))
+	kept := addBlock(t, api, h.Alice, block(Planned, work, "2026-01-20T09:30", "2026-01-20T09:45"))
+
+	ids, skipped := copyDays(t, api, h.Alice, "2026-01-15", "2026-01-20")
+	if len(ids) != 2 || skipped != 1 {
+		t.Fatalf("copied %v, skipped %d, want 2 and 1", ids, skipped)
+	}
+	want := []string{"2026-01-20T09:30 2026-01-20T09:45", "2026-01-20T14:00 2026-01-20T15:00", "2026-01-20T23:00 2026-01-21T07:00"}
+	if got := times(blocksOn(t, api, h.Alice, "2026-01-20")); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("the 20th = %v, want %v", got, want)
+	}
+
+	undo := body{"created_ids": ids}
+	api.Do(h.Bob, http.MethodPost, "/plan/copy/undo", undo).Status(t, http.StatusNoContent)
+	if got := blocksOn(t, api, h.Alice, "2026-01-20"); len(got) != 3 {
+		t.Fatalf("Bob's undo left Alice %+v", got)
+	}
+	api.Do(h.Alice, http.MethodPost, "/plan/copy/undo", undo).Status(t, http.StatusNoContent)
+	if got := blocksOn(t, api, h.Alice, "2026-01-20"); len(got) != 1 || got[0].ID != kept.ID {
+		t.Fatalf("after undo: %+v, want only the block that was there", got)
+	}
+}
+
+func TestCopyPlan_readsEverySourceFirst(t *testing.T) {
+	h, api := timeAPI(t)
+	work := addCategory(t, api, h.Alice, "Work")
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-15T09:00", "2026-01-15T10:00"))
+	ids, _ := copyDays(t, api, h.Alice, "2026-01-15", "2026-01-16", "2026-01-16", "2026-01-17")
+	if len(ids) != 1 || len(blocksOn(t, api, h.Alice, "2026-01-17")) != 0 {
+		t.Fatalf("copied %v, want the 17th to get what the 16th had before", ids)
+	}
+	if ids, _ := copyDays(t, api, h.Bob, "2026-01-15", "2026-01-16"); len(ids) != 0 {
+		t.Fatalf("Bob copied Alice's plan: %v", ids)
+	}
+	for name, pairs := range map[string][]body{
+		"none":        {},
+		"onto itself": {{"from": "2026-01-15", "to": "2026-01-15"}},
+		"twice":       {{"from": "2026-01-15", "to": "2026-01-18"}, {"from": "2026-01-16", "to": "2026-01-18"}},
+		"no day":      {{"from": "2026-01-15"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api.Do(h.Alice, http.MethodPost, "/plan/copy", body{"pairs": pairs}).Status(t, http.StatusBadRequest)
+		})
+	}
+}
+
+func TestRepeatBlock_fillsAroundWhatIsThere(t *testing.T) {
+	h, api := timeAPI(t)
+	work := addCategory(t, api, h.Alice, "Work")
+	source := addBlock(t, api, h.Alice, block(Planned, work, "2026-01-12T09:00", "2026-01-12T17:00"))
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-13T12:00", "2026-01-13T13:00")) // in the middle
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-14T08:00", "2026-01-14T18:00")) // all of it
+	addBlock(t, api, h.Alice, block(Planned, work, "2026-01-15T09:10", "2026-01-15T10:00")) // leaves 10 minutes before
+	log := addBlock(t, api, h.Alice, block(Actual, work, "2026-01-11T09:00", "2026-01-11T17:00"))
+
+	path := fmt.Sprintf("/blocks/%d/repeat", source.ID)
+	var out struct{ Blocks []blockJSON }
+	api.Do(h.Alice, http.MethodPost, path, body{"by_days": []int{-1, 1, 2, 3}}).Status(t, http.StatusOK).JSON(t, &out)
+	want := []string{
+		"2026-01-11T09:00 2026-01-11T17:00",
+		"2026-01-13T09:00 2026-01-13T12:00", "2026-01-13T13:00 2026-01-13T17:00",
+		"2026-01-15T10:00 2026-01-15T17:00",
+	}
+	if got := times(out.Blocks); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("repeated on %v, want %v", got, want)
+	}
+
+	api.Do(h.Bob, http.MethodPost, path, body{"by_days": []int{5}}).NotFound(t)
+	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/blocks/%d/repeat", log.ID), body{"by_days": []int{5}}).NotFound(t)
+	for _, bad := range [][]int{{}, {0}, {1, 1}, {400}} {
+		api.Do(h.Alice, http.MethodPost, path, body{"by_days": bad}).Status(t, http.StatusBadRequest)
+	}
+}

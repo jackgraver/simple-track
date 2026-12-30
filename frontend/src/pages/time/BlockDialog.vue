@@ -10,7 +10,7 @@ import { draftOf, overlapOf, payloadOf, type BlockDraft } from "./domain/draft";
 import { DAY_TO, formatClock, formatDuration, formatRange, STEP } from "./domain/timeDay";
 import { toneOf } from "./domain/tones";
 
-const props = defineProps<{ day: Ymd; initial: BlockDraft; blocks: TimeBlock[]; categories: TimeCategory[] }>();
+const props = defineProps<{ day: Ymd; /** The days it can go on; just `day` without it. */ days?: Ymd[]; initial: BlockDraft; blocks: TimeBlock[]; categories: TimeCategory[] }>();
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ editCategories: [] }>();
 
@@ -21,22 +21,24 @@ const EARLIEST = -12 * 60;
 const save = useSaveTimeBlock();
 const remove = useDeleteTimeBlock();
 const draft = ref<BlockDraft>({ ...props.initial });
+const day = ref(props.day);
 const submitted = ref(false);
 const radioName = useId();
 
 watch(open, (v) => {
     if (!v) return;
     draft.value = { ...props.initial };
+    day.value = props.day;
     submitted.value = false;
 });
 
 const title = computed(() => `${draft.value.id ? "Edit" : "Add"} ${draft.value.kind === "planned" ? "planned time" : "logged time"}`);
 const choices = computed(() => props.categories.filter((c) => !c.archived || c.id === props.initial.categoryId));
 const needsCategory = computed(() => submitted.value && draft.value.categoryId === null);
-const overlap = computed(() => overlapOf(draft.value, props.blocks, props.day));
+const overlap = computed(() => overlapOf(draft.value, props.blocks, day.value));
 const overlapText = computed(() => {
     if (!overlap.value) return undefined;
-    const other = draftOf(overlap.value, props.day);
+    const other = draftOf(overlap.value, day.value);
     const name = props.categories.find((c) => c.id === other.categoryId)?.name ?? "another block";
     return `Overlaps ${name}, ${formatRange(other.from, other.to)}`;
 });
@@ -46,7 +48,15 @@ function steps(from: number, to: number, current: number): number[] {
     for (let at = from; at <= to; at += STEP) out.push(at);
     return out.includes(current) ? out : [...out, current].sort((a, b) => a - b);
 }
-const dayName = (minutes: number) => formatYmd(addDays(props.day, Math.floor(minutes / DAY_MINUTES)), { weekday: "long" });
+const dayName = (minutes: number) => formatYmd(addDays(day.value, Math.floor(minutes / DAY_MINUTES)), { weekday: "long" });
+
+const dayOptions = computed(() => props.days?.map((value) => ({ value, label: formatYmd(value, { weekday: "long", month: "short", day: "numeric" }) })));
+const pickedDay = computed({
+    get: () => day.value,
+    set: (d: Ymd | "") => {
+        if (d) day.value = d;
+    },
+});
 
 const startOptions = computed(() =>
     steps(EARLIEST, DAY_TO - STEP, draft.value.from).map((value) => ({ value, label: formatClock(value), group: dayName(value) })),
@@ -76,7 +86,7 @@ async function submit() {
     const { id, categoryId } = draft.value;
     if (categoryId === null || overlap.value || save.isPending.value) return;
     try {
-        await save.mutateAsync({ id, payload: payloadOf(draft.value, categoryId, props.day) });
+        await save.mutateAsync({ id, payload: payloadOf(draft.value, categoryId, day.value) });
         announce(draft.value.kind === "planned" ? "Planned" : "Logged");
         open.value = false;
     } catch {
@@ -120,6 +130,7 @@ async function onDelete() {
                 </div>
                 <p v-if="needsCategory" role="alert" class="m-0 text-xs text-danger">Pick a category</p>
             </fieldset>
+            <Field v-if="dayOptions" label="Day"><Select v-model="pickedDay" :options="dayOptions" /></Field>
             <div class="grid grid-cols-2 gap-4">
                 <Field label="From" :error="overlapText"><Select v-model="start" :options="startOptions" /></Field>
                 <Field label="To"><Select v-model="end" :options="endOptions" /></Field>

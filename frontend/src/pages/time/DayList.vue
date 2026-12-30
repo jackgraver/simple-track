@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // Phone: one layer at a time, as rows.
-import { Check, Plus } from "lucide-vue-next";
+import { Plus } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import type { TimeBlock, TimeCategory, TimeKind } from "~/api/time/types";
 import { Button, Card, EmptyState, List, ListRow, SegmentedControl } from "~/shared/ui";
+import BlockRow from "./BlockRow.vue";
 import { formatDuration, formatRange, withGaps, type Span } from "./domain/timeDay";
-import { toneOf } from "./domain/tones";
 
 const props = defineProps<{ planned: Span[]; actual: Span[]; now: number | null; isToday: boolean; categories: Map<number, TimeCategory> }>();
 const emit = defineEmits<{ edit: [block: TimeBlock]; add: [kind: TimeKind, slot?: { from: number; to: number }] }>();
@@ -35,15 +35,7 @@ const slotOf = (gap: { from: number; to: number }) => ({ from: gap.from, to: Mat
                         <template #subtitle>{{ formatRange(row.from, row.to) }}</template>
                         <template #trailing>{{ formatDuration(row.to - row.from) }}</template>
                     </ListRow>
-                    <ListRow v-else @click="emit('edit', row.block)">
-                        <template #leading><span aria-hidden="true" class="size-3 rounded-full" :class="toneOf(categoryOf(row)?.color).dot"></span></template>
-                        {{ categoryOf(row)?.name }}<span v-if="row.block.label" class="text-fg-muted"> · {{ row.block.label }}</span>
-                        <template #subtitle>{{ formatRange(row.from, row.to) }}</template>
-                        <template #trailing>
-                            <span v-if="done.has(row.block.id)" class="flex items-center gap-1 text-success"><Check aria-hidden="true" class="size-4" />Done</span>
-                            {{ formatDuration(row.to - row.from) }}
-                        </template>
-                    </ListRow>
+                    <BlockRow v-else :span="row" :category="categoryOf(row)" :done="done.has(row.block.id)" @click="emit('edit', row.block)" />
                 </template>
             </List>
             <EmptyState v-else :title="kind === 'planned' ? 'Nothing planned' : 'Nothing logged'" />

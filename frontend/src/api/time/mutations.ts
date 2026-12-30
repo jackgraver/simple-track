@@ -3,9 +3,9 @@ import { getApiErrorMessage } from "~/api/httpError";
 import { useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import type { Ymd } from "~/utils/day";
 import { removeBlock, upsertBlock } from "./cache";
-import { createTimeBlock, createTimeCategory, deleteTimeBlock, updateTimeBlock, updateTimeCategory } from "./endpoints";
+import { copyTimePlan, createTimeBlock, createTimeCategory, deleteTimeBlock, repeatTimeBlock, undoCopyTimePlan, updateTimeBlock, updateTimeCategory } from "./endpoints";
 import { timeKeys, timeMutationKeys } from "./keys";
-import type { TimeBlock, TimeBlockInput, TimeCategory, TimeCategoryInput } from "./types";
+import type { CopyPair, CopyResult, TimeBlock, TimeBlockInput, TimeCategory, TimeCategoryInput } from "./types";
 
 /** No id creates. */
 type Save<T> = { id?: number; payload: T };
@@ -40,17 +40,17 @@ export function useSaveTimeBlock() {
     });
 }
 
-/** A block dragged to new times on `day`, shown there at once. One at a time per block, so quick drags land in order. */
+/** A block dragged to new times, shown there at once in the cached list for the days `from` to `to`. One at a time per block, so quick drags land in order. */
 export function useMoveTimeBlock() {
-    return useOptimisticMutation<{ day: Ymd; before: TimeBlock; after: TimeBlock }, TimeBlock>({
+    return useOptimisticMutation<{ from: Ymd; to: Ymd; before: TimeBlock; after: TimeBlock }, TimeBlock>({
         mutationKey: timeMutationKeys.moveBlock,
         mutationFn: ({ after: { id, ...payload } }) => updateTimeBlock(id, payload),
         scope: ({ after }) => ({ id: `time:block:${after.id}` }),
-        optimistic: ({ day }) => [
+        optimistic: ({ from, to }) => [
             {
-                queryKey: timeKeys.blocks(day, day),
-                apply: (old: TimeBlock[], { after }) => upsertBlock(old, after, day, day),
-                revert: (current: TimeBlock[], { before }) => upsertBlock(current, before, day, day),
+                queryKey: timeKeys.blocks(from, to),
+                apply: (old: TimeBlock[], { after }) => upsertBlock(old, after, from, to),
+                revert: (current: TimeBlock[], { before }) => upsertBlock(current, before, from, to),
                 alwaysRevert: true,
             },
         ],
@@ -66,5 +66,33 @@ export function useDeleteTimeBlock() {
         reconcile: (_d, id, qc) => patchBlocks(qc, (list) => removeBlock(list, id)),
         invalidate: () => [timeKeys.allBlocks],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't delete that time"),
+    });
+}
+
+export function useCopyTimePlan() {
+    return useServerMutation<CopyPair[], CopyResult>({
+        mutationKey: timeMutationKeys.copyPlan,
+        mutationFn: copyTimePlan,
+        invalidate: () => [timeKeys.allBlocks],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't copy the plan"),
+    });
+}
+
+export function useRepeatTimeBlock() {
+    return useServerMutation<{ id: number; byDays: number[] }, TimeBlock[]>({
+        mutationKey: timeMutationKeys.repeatBlock,
+        mutationFn: ({ id, byDays }) => repeatTimeBlock(id, byDays),
+        reconcile: (created, _v, qc) => patchBlocks(qc, (list, from, to) => created.reduce((all, b) => upsertBlock(all, b, from, to), list)),
+        invalidate: () => [timeKeys.allBlocks],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't repeat that block"),
+    });
+}
+
+export function useUndoCopyTimePlan() {
+    return useServerMutation<number[], void>({
+        mutationKey: timeMutationKeys.undoCopy,
+        mutationFn: undoCopyTimePlan,
+        invalidate: () => [timeKeys.allBlocks],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't undo the copy"),
     });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimeBlock } from "~/api/time/types";
-import { draggableEdges, drawn, freeGaps, moved, resized, type Range } from "./drag";
+import { draggableEdges, drawn, freeGaps, moved, pieces, resized, type Range } from "./drag";
 import { spansOf, wallTimeOn } from "./timeDay";
 
 const h = (hours: number) => hours * 60;
@@ -13,6 +13,7 @@ describe("freeGaps", () => {
         expect(freeGaps(taken, DAY)).toEqual([r(7, 9), r(10, 12), r(13, 23)]);
         expect(freeGaps([r(5, 8), r(22, 28)], DAY)).toEqual([r(8, 22)]);
         expect(freeGaps([r(7, 23)], DAY)).toEqual([]);
+        expect(freeGaps([r(-15, -14), r(33, 34), r(36, 37)], DAY)).toEqual([DAY]);
     });
 });
 
@@ -54,9 +55,10 @@ describe("moving", () => {
         expect(moved(block, taken, DAY, h(12.25))).toEqual(r(13, 14));
     });
 
-    it("skips gaps it doesn't fit in, and stays put when none is left", () => {
+    it("skips gaps it doesn't fit in, and stays put when only its own is left", () => {
         expect(moved(r(14, 17), taken, DAY, h(10))).toEqual(r(13, 16));
         expect(moved(r(10, 12), [r(7, 10), r(12, 23)], DAY, h(15))).toEqual(r(10, 12));
+        expect(moved(r(10, 12), [r(7, 11), r(11.5, 23)], DAY, h(15))).toBeNull();
     });
 
     it("moves a night's sleep by the part in this day", () => {
@@ -64,6 +66,12 @@ describe("moving", () => {
         expect(moved(sleep, taken, DAY, h(21))).toEqual(r(21, 29.5));
         expect(moved(sleep, taken, DAY, h(24))).toEqual(sleep);
     });
+});
+
+it("repeats a block around what the day has", () => {
+    expect(pieces(r(9, 17), [r(12, 13)])).toEqual([r(9, 12), r(13, 17)]);
+    expect(pieces(r(9, 10), [r(12, 13)])).toEqual([r(9, 10)]);
+    expect(pieces(r(9, 10), [r(8, 9.9)])).toEqual([]);
 });
 
 it("can't resize a block where the day cuts it", () => {

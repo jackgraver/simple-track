@@ -37,6 +37,9 @@ export function formatDuration(minutes: number): string {
 /** A block as this day sees it: `from` and `to` stop at the day's edges. */
 export type Span = { block: TimeBlock; from: number; to: number };
 
+/** A column of the timeline: one kind of block on one day. */
+export type Lane = { key: string; kind: TimeKind; day: Ymd };
+
 export function spansOf(blocks: TimeBlock[], kind: TimeKind, day: Ymd): Span[] {
     return blocks
         .filter((b) => b.kind === kind)
