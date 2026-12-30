@@ -105,6 +105,7 @@ GET     /workout/exercises/all                                       core       
 GET     /workout/exercises/progression/:id                           core       gym:read
 GET     /workout/logs/activity                                       core       gym:read
 GET     /workout/logs/previous                                       core       gym:read
+GET     /workout/logs/switch-preview                                 core       gym:write
 GET     /workout/logs/timing                                         core       gym:read
 GET     /workout/logs/today                                          core       gym:read
 GET     /workout/plans/:id/sessions                                  core       gym:read
