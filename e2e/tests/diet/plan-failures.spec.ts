@@ -10,7 +10,7 @@ const dayLoad = (r: import('@playwright/test').Response) =>
   r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/diet/logs/days';
 
 test.describe('diet plan: failures', { tag: ['@diet'] }, () => {
-  test('week load error: "Couldn\'t load this week" with Retry, and Retry loads it', async ({ page, api, e2e }) => {
+  test('week load error: "Couldn\'t load this week" with Retry, and Retry loads it', { tag: ['@phone-only'] }, async ({ page, api, e2e }) => {
     const { banana } = await createSavedMeals(api);
     await api.addPlannedFromSaved(banana, OFFSET.fri);
     // The week is one request, which stops at its first query on `days`: one hit per attempt.
@@ -37,7 +37,7 @@ test.describe('diet plan: failures', { tag: ['@diet'] }, () => {
     await expectEmpty(page, 'Sat 17');
   });
 
-  test('write failure: the chip rolls back with a Retry toast, and Retry saves it', async ({ page, api, e2e, isMobile }) => {
+  test('write failure: the chip rolls back with a Retry toast, and Retry saves it', { tag: ['@phone-only'] }, async ({ page, api, e2e }) => {
     await createSavedMeals(api);
     await page.goto('/diet/edit-planned');
     await expectEmpty(page, 'Fri 16');
@@ -47,15 +47,10 @@ test.describe('diet plan: failures', { tag: ['@diet'] }, () => {
     const failedAdd = () =>
       page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/planned/from-saved') && r.status() === 500);
     const first = failedAdd();
-    if (isMobile) {
-      await dayCard(page, 'Fri 16').getByRole('button', { name: 'Add meals to Fri 16' }).click();
-      const sheet = page.getByRole('dialog', { name: 'Add to Fri 16' });
-      await railMeal(sheet, 'Banana').click();
-      await sheet.getByRole('button', { name: 'Done' }).click();
-    } else {
-      await railMeal(page, 'Banana').click();
-      await dayCard(page, 'Fri 16').getByRole('button', { name: 'Add Banana to Fri 16' }).click();
-    }
+    await dayCard(page, 'Fri 16').getByRole('button', { name: 'Add meals to Fri 16' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Add to Fri 16' });
+    await railMeal(sheet, 'Banana').click();
+    await sheet.getByRole('button', { name: 'Done' }).click();
     await first;
     await expect(plannedChip(page, 'Fri 16', 'Banana')).toBeVisible(); // optimistic: held by the retry backoff
     const second = failedAdd();

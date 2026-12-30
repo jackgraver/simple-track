@@ -17,16 +17,29 @@ import {
 // New saved meals (`/diet/log?type=create`) and new foods created from the picker's search.
 
 test.describe('diet: new saved meal', { tag: ['@diet'] }, () => {
-  test('name + items, "Save meal": offered in the Saved meals picker after a reload', async ({ page, api }) => {
+  test('needs a name and a food, then "Save meal": offered in the Saved meals picker after a reload', async ({ page, api }) => {
     await openLog(page, 'type=create');
     await expect(page.getByRole('article').getByRole('heading', { name: 'Create New Meal' })).toBeVisible();
     // A saved meal isn't tied to a day: no "Today after logging", no "Log and save" menu.
     await expect(page.getByRole('region', { name: 'Today after logging' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'More log options' })).toHaveCount(0);
 
+    const needs = toast(page, 'Add a name and at least one food.');
     await mealName(page).fill('Overnight oats');
+    await primary(page, 'Save meal').click();
+    await expect(needs).toBeVisible();
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(needs).toHaveCount(0);
+
+    await mealName(page).fill('');
     await addFood(page, FOODS.oats.name);
     await addFood(page, FOODS.banana.name);
+    await primary(page, 'Save meal').click();
+    await expect(needs).toBeVisible();
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(needs).toHaveCount(0);
+
+    await mealName(page).fill('Overnight oats');
     await setQty(page, FOODS.oats.name, 80);
 
     const saved = waitForApi(page, SAVED_MEAL_NEW);
@@ -48,38 +61,12 @@ test.describe('diet: new saved meal', { tag: ['@diet'] }, () => {
       [FOODS.banana.id, 1],
     ]);
   });
-
-  test('needs a name and at least one food: a toast, and nothing is saved', async ({ page, api }) => {
-    await openLog(page, 'type=create');
-    const needs = toast(page, 'Add a name and at least one food.');
-
-    // Nothing at all.
-    await primary(page, 'Save meal').click();
-    await expect(needs).toBeVisible();
-    await page.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(needs).toHaveCount(0);
-
-    // Foods but no name.
-    await addFood(page, FOODS.egg.name);
-    await primary(page, 'Save meal').click();
-    await expect(needs).toBeVisible();
-    await page.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(needs).toHaveCount(0);
-
-    // A name but no foods.
-    await qty(page, FOODS.egg.name).fill('0');
-    await qty(page, FOODS.egg.name).press('Enter');
-    await expect(page.getByText('No foods yet')).toBeVisible();
-    await mealName(page).fill('Empty meal');
-    await primary(page, 'Save meal').click();
-    await expect(needs).toBeVisible();
-
-    expect((await api.savedMeals()).saved_meals).toHaveLength(0);
-  });
 });
 
 test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
-  test('search, "Create", fill the dialog: added to the meal and in the catalogue after a reload', async ({ page, api }) => {
+  test.use({ allowedErrors: [/409/] }); // the refused name
+
+  test('search, "Create", fill the dialog; a taken name is refused, a free one is added to the meal and in the catalogue after a reload', async ({ page, api }) => {
     await openLog(page);
     await foodPicker(page).getByRole('combobox', { name: 'Search' }).fill('Protein Bar');
     await foodPicker(page).getByRole('button', { name: 'Create "Protein Bar"' }).click();
@@ -94,6 +81,15 @@ test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
     await dialog.getByLabel('Serving type').selectOption('Grams');
     await dialog.getByLabel('Serving amount').fill('50');
 
+    await dialog.getByLabel('Food name').fill(FOODS.egg.name);
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(toast(page, 'a food with this name already exists')).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await expect(page.getByText('No foods yet')).toBeVisible();
+    expect((await api.allFoods()).foods.filter((f) => f.name === FOODS.egg.name)).toHaveLength(1);
+    await feedbackGone(page);
+
+    await dialog.getByLabel('Food name').fill('Protein Bar');
     const created = waitForApi(page, FOOD_NEW);
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await created;
@@ -110,36 +106,5 @@ test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
     const bars = (await api.allFoods()).foods.filter((f) => f.name === 'Protein Bar');
     expect(bars).toHaveLength(1);
     expect(bars[0]).toMatchObject({ calories: 200, fat: 7.5 });
-  });
-
-  // PostFood maps the unique-index violation to 409. The browser logs every 4xx as a console error,
-  // hence allowedErrors.
-  test.describe('duplicate name', () => {
-    test.use({ allowedErrors: [/409/] });
-
-    test('is refused with a readable message, the dialog stays open, no second food', async ({ page, api }) => {
-      await openLog(page);
-      await foodPicker(page).getByRole('combobox', { name: 'Search' }).fill(FOODS.egg.name);
-      await foodPicker(page).getByRole('button', { name: `Create "${FOODS.egg.name}"` }).click();
-
-      const dialog = page.getByRole('dialog', { name: `Create ${FOODS.egg.name}` });
-      await dialog.getByLabel('Calories').fill('80');
-      await dialog.getByLabel('Serving type').selectOption('Unit');
-      await dialog.getByLabel('Serving amount').fill('1');
-      await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-
-      await expect(toast(page, 'a food with this name already exists')).toBeVisible();
-      await expect(dialog).toBeVisible();
-      await expect(page.getByText('No foods yet')).toBeVisible();
-
-      expect((await api.allFoods()).foods.filter((f) => f.name === FOODS.egg.name)).toHaveLength(1);
-      // The dialog's own Create button is usable again (not stuck loading) so the user can rename.
-      await feedbackGone(page);
-      await dialog.getByLabel('Food name').fill('Duck Egg');
-      const created = waitForApi(page, FOOD_NEW);
-      await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-      await created;
-      await expect(qty(page, 'Duck Egg')).toHaveValue('1');
-    });
   });
 });

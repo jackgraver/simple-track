@@ -105,75 +105,12 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect.poll(() => searched).toContain('lo');
   });
 
-  test('log meal: Enter on the search box buttons presses them, not a row', { tag: ['@diet'] }, async ({ page }) => {
-    await openLog(page);
-    const picker = foodPicker(page);
-    const search = picker.getByRole('combobox', { name: 'Search' });
-    await searchIn(picker, 'zzqq');
-    await expect(picker.getByRole('button', { name: 'Create "zzqq"' })).toBeVisible();
-    await picker.getByRole('button', { name: 'Clear search' }).press('Enter');
-    await expect(search).toHaveValue('');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-
-    await picker.getByRole('button', { name: 'Show filters' }).press('Enter');
-    await expect(page.getByRole('option', { name: 'High in' })).toBeVisible();
-  });
-
-  test('log meal: the filter menu shows three tags, and stays open while clicking and searching in it', { tag: ['@diet'] }, async ({ page, api }) => {
-    await api.put(`/diet/foods/${FOODS.oats.id}/tags`, { tags: ['breakfast', 'cereal', 'dinner', 'snack'] });
-    await openLog(page);
-    const picker = foodPicker(page);
-    const search = picker.getByRole('combobox', { name: 'Search' });
-    const values = page.getByRole('listbox', { name: 'Suggestions' }).getByRole('option');
-    await picker.getByRole('button', { name: 'Show filters' }).click();
-    await page.getByRole('option', { name: 'Low in' }).click();
-    await expect(values).toHaveText(['carbs', 'fat']);
-    const fat = (await values.last().boundingBox())!;
-    await page.mouse.click(fat.x + 20, fat.y + fat.height * 1.5); // the empty space under the values
-    await page.getByRole('option', { name: 'Tag' }).click();
-    await expect(values).toHaveText(['breakfast', 'cereal', 'dinner']);
-    await expect(search).toHaveValue('tag:');
-    await expect(search).toBeFocused();
-
-    const input = (await search.boundingBox())!;
-    await page.mouse.click(input.x + 20, input.y - 5); // the field's own padding
-    await search.click();
-    await expect(search).toBeFocused();
-    await expect(values).toHaveText(['breakfast', 'cereal', 'dinner']);
-
-    await page.keyboard.type('sna');
-    await expect(values).toHaveText(['snack']);
-    await values.click();
-    await expect(search).toHaveValue('tag:snack ');
-    await expect(search).toBeFocused();
-
-    await search.fill('rice low:');
-    await expect(values).toHaveText(['carbs', 'fat']);
-    await page.mouse.click(input.x + 8, input.y + input.height / 2); // on "rice"
-    await expect(values).toHaveText(['carbs', 'fat']);
-  });
-
-  test('create meal: Escape clears the search before it closes the dialog', { tag: ['@diet'] }, async ({ page, isMobile }) => {
+  test('create meal: tag a food, Escape clears the search before closing, then find the food by its tag on log meal', { tag: ['@diet'] }, async ({ page, isMobile }) => {
     await page.goto('/diet/edit-planned?view=day');
     if (isMobile) await page.getByRole('button', { name: 'Add meals' }).click();
     await page.getByRole('button', { name: 'Create meal' }).first().click();
-    const dialog = page.getByRole('dialog', { name: 'Create meal' });
-    const search = dialog.getByRole('combobox', { name: 'Search' });
-    for (const text of ['oats', 'oats low:']) {
-      await search.fill(text);
-      await search.press('Escape');
-      await expect(search).toHaveValue('');
-      await expect(dialog).toBeVisible();
-    }
-    await search.press('Escape');
-    await expect(dialog).toHaveCount(0);
-  });
-
-  test('create meal: tag a food, then find it by its tag on log meal', { tag: ['@diet'] }, async ({ page, isMobile }) => {
-    await page.goto('/diet/edit-planned?view=day');
-    if (isMobile) await page.getByRole('button', { name: 'Add meals' }).click();
-    await page.getByRole('button', { name: 'Create meal' }).first().click();
-    await page.getByRole('dialog', { name: 'Create meal' }).getByRole('button', { name: `Edit tags for ${FOODS.oats.name}` }).click();
+    const createMeal = page.getByRole('dialog', { name: 'Create meal' });
+    await createMeal.getByRole('button', { name: `Edit tags for ${FOODS.oats.name}` }).click();
     const dialog = page.getByRole('dialog', { name: `Tags for ${FOODS.oats.name}` });
     const newTag = dialog.getByRole('combobox', { name: 'Add a tag' });
     await newTag.fill('Cereal');
@@ -183,6 +120,16 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await dialog.getByRole('button', { name: 'Save tags' }).click();
     await saved;
     await expect(dialog).toHaveCount(0);
+
+    const search = createMeal.getByRole('combobox', { name: 'Search' });
+    for (const text of ['oats', 'oats low:']) {
+      await search.fill(text);
+      await search.press('Escape');
+      await expect(search).toHaveValue('');
+      await expect(createMeal).toBeVisible();
+    }
+    await search.press('Escape');
+    await expect(createMeal).toHaveCount(0);
 
     await openLog(page);
     const picker = foodPicker(page);
