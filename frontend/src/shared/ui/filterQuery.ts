@@ -4,6 +4,8 @@ export type QueryFilter = {
     key: string;
     label: string;
     values: readonly string[];
+    /** Text colour of a value in the suggestions, e.g. a macro's. */
+    valueClass?: Readonly<Record<string, string>>;
     tone: "accent" | "warn" | "success";
     /** Request parameter the picked values go to, comma-separated, each with `paramPrefix`. */
     param: string;
@@ -22,12 +24,24 @@ export type QueryToken = {
     match?: string;
 };
 
-export type Suggestion = { label: string; hint?: string; insert: string };
-export type Suggestions = { heading: string; start: number; end: number; items: Suggestion[]; picksValue: boolean };
+export type Choice = { filter: QueryFilter; value: string };
+export type Suggestions = {
+    /** The text a picked choice replaces. */
+    start: number;
+    end: number;
+    /** The filter whose values these are; unset when a plain word matched values of any filter. */
+    filter?: QueryFilter;
+    choices: Choice[];
+    /** What was typed after the colon. */
+    typedValue: string;
+    /** A filter was asked for, so Enter picks a value rather than a search result. */
+    picksValue: boolean;
+};
 
-const MAX_SUGGESTIONS = 8;
+const MAX_MATCHES = 8;
+const MIN_WORD_LENGTH = 2;
 const unquote = (s: string) => s.replace(/"/g, "").trim().toLowerCase();
-const filterText = (f: QueryFilter, value: string) => `${f.key}:${/\s/.test(value) ? `"${value}"` : value}`;
+export const filterText = ({ filter: f, value }: Choice) => `${f.key}:${/\s/.test(value) ? `"${value}"` : value}`;
 
 export function tokenize(text: string, filters: readonly QueryFilter[]): QueryToken[] {
     return [...text.matchAll(/([a-z]+):("[^"]*"?|\S*)|\S+/gi)].map((m) => {
@@ -69,15 +83,15 @@ export function filterParams(tokens: readonly QueryToken[]): Record<string, stri
     return params;
 }
 
-const keySuggestion = (f: QueryFilter): Suggestion => ({ label: `${f.key}:`, hint: f.label, insert: `${f.key}:` });
+export const usableFilters = (filters: readonly QueryFilter[]) => filters.filter((f) => f.values.length);
 
-export const allKeys = (text: string, filters: readonly QueryFilter[]): Suggestions => ({
-    heading: "Filters",
-    start: text.length,
-    end: text.length,
-    items: filters.filter((f) => f.values.length).map(keySuggestion),
-    picksValue: false,
-});
+/** The filter's values that aren't in the text yet; the token being replaced doesn't count. */
+export function freeChoices(filter: QueryFilter, tokens: readonly QueryToken[], replacedFrom: number): Choice[] {
+    const used = tokens.filter((t) => t.filter === filter && t.start !== replacedFrom).map((t) => t.match);
+    return filter.values.filter((v) => !used.includes(v)).map((value) => ({ filter, value }));
+}
+
+const startsWith = (typed: string) => (c: Choice) => c.value.toLowerCase().startsWith(typed);
 
 export function suggest(text: string, caret: number, filters: readonly QueryFilter[]): Suggestions | null {
     const tokens = tokenize(text, filters);
@@ -86,29 +100,33 @@ export function suggest(text: string, caret: number, filters: readonly QueryFilt
     const { start, end, filter } = token;
 
     if (filter && caret > start + filter.key.length) {
-        const typed = unquote(text.slice(start + filter.key.length + 1, caret));
-        const used = tokens.filter((t) => t !== token && t.filter === filter).map((t) => t.match);
-        const free = filter.values.filter((v) => !used.includes(v) && v.toLowerCase().includes(typed));
-        const isComplete = free.length === 1 && free[0] === token.match;
-        if (!free.length || isComplete) return null;
-        const startsWithTyped = (v: string) => Number(v.toLowerCase().startsWith(typed));
-        const items = free
-            .sort((a, b) => startsWithTyped(b) - startsWithTyped(a))
-            .slice(0, MAX_SUGGESTIONS)
-            .map((v) => ({ label: v, insert: `${filterText(filter, v)} ` }));
-        return { heading: filter.label, start, end, items, picksValue: true };
+        const typedValue = unquote(text.slice(start + filter.key.length + 1, caret));
+        const matching = freeChoices(filter, tokens, start).filter((c) => c.value.toLowerCase().includes(typedValue));
+        const isComplete = matching.length === 1 && matching[0]?.value === token.match;
+        if (!matching.length || isComplete) return null;
+        const first = startsWith(typedValue);
+        const choices = matching.sort((a, b) => Number(first(b)) - Number(first(a)));
+        return { start, end, filter, choices, typedValue, picksValue: true };
     }
 
-    const typed = text.slice(start, caret).toLowerCase();
-    const available = filters.filter((f) => f.values.length);
-    const items = available.filter((f) => f.key.startsWith(typed)).map(keySuggestion);
-    if (typed.length >= 2) {
-        for (const f of available) {
-            for (const v of f.values) {
-                if (!v.toLowerCase().startsWith(typed)) continue;
-                items.push({ label: filterText(f, v), hint: f.label, insert: `${filterText(f, v)} ` });
-            }
-        }
-    }
-    return items.length ? { heading: "Filters", start, end, items: items.slice(0, MAX_SUGGESTIONS), picksValue: false } : null;
+    const word = text.slice(start, caret).toLowerCase();
+    if (word.length < MIN_WORD_LENGTH) return null;
+    const usable = usableFilters(filters);
+    const named = usable.find((f) => f.key.startsWith(word));
+    const choices = named
+        ? freeChoices(named, tokens, start)
+        : usable.flatMap((f) => freeChoices(f, tokens, start).filter(startsWith(word))).slice(0, MAX_MATCHES);
+    return choices.length ? { start, end, filter: named, choices, typedValue: "", picksValue: false } : null;
+}
+
+/** Every filter, to add at the end of the text. A filter left without a value there ("low:") is replaced. */
+export function browse(text: string, filters: readonly QueryFilter[]): Suggestions | null {
+    const tokens = tokenize(text, filters);
+    const last = tokens[tokens.length - 1];
+    const unfinished = last?.filter && last.match === undefined ? last : undefined;
+    const start = unfinished?.start ?? text.length;
+    const usable = usableFilters(filters);
+    const filter = unfinished?.filter ?? usable.find((f) => freeChoices(f, tokens, start).length) ?? usable[0];
+    if (!filter) return null;
+    return { start, end: text.length, filter, choices: freeChoices(filter, tokens, start), typedValue: "", picksValue: true };
 }

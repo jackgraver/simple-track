@@ -78,7 +78,7 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(search).toBeEnabled(); // pressSequentially doesn't wait for it
 
     await search.pressSequentially('hi');
-    await page.getByRole('option', { name: 'high:' }).click();
+    await page.getByRole('option', { name: 'High in' }).click();
     await page.getByRole('option', { name: 'protein' }).click();
     await expect(search).toHaveValue('high:protein ');
     await expect(rows(picker).nth(0)).toContainText(FOODS.chicken.name);
@@ -127,7 +127,7 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await picker.getByRole('button', { name: 'Show filters' }).press('Enter');
-    await expect(page.getByRole('option', { name: 'high:' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'High in' })).toBeVisible();
   });
 
   test('create meal: tag a food, then find it by its tag on log meal', { tag: ['@diet'] }, async ({ page, isMobile }) => {

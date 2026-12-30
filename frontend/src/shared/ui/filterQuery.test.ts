@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeFiltersText, filterParams, mayBecomeFilter, plainText, type QueryFilter, suggest, tokenize } from "./filterQuery";
+import { browse, completeFiltersText, filterParams, filterText, mayBecomeFilter, plainText, type QueryFilter, suggest, tokenize } from "./filterQuery";
 
 const filters: QueryFilter[] = [
     { key: "high", label: "High in", values: ["protein", "carbs"], tone: "accent", param: "nutrients", paramPrefix: "high-" },
@@ -7,7 +7,7 @@ const filters: QueryFilter[] = [
     { key: "tag", label: "Tag", values: ["cereal", "meal prep"], tone: "success", param: "tags" },
 ];
 const parse = (text: string) => tokenize(text, filters);
-const labels = (text: string, caret = text.length) => suggest(text, caret, filters)?.items.map((i) => i.label) ?? [];
+const labels = (text: string, caret = text.length) => suggest(text, caret, filters)?.choices.map(filterText) ?? [];
 
 describe("parsing", () => {
     it("separates filters from the search text", () => {
@@ -23,6 +23,11 @@ describe("parsing", () => {
         expect(plainText(tokens)).toBe("oat");
         expect(filterParams(tokens)).toEqual({});
     });
+    it("ignores filters left without a value", () => {
+        const tokens = parse("low: tag: cereal");
+        expect(plainText(tokens)).toBe("cereal");
+        expect(filterParams(tokens)).toEqual({});
+    });
     it("keeps complete filters when the text is cleared", () => {
         expect(completeFiltersText(parse("oat high:protein tag:nope"))).toBe("high:protein ");
     });
@@ -36,18 +41,31 @@ describe("mayBecomeFilter", () => {
 });
 
 describe("suggestions", () => {
-    it("offers keys and values for a plain word", () => {
-        expect(labels("oat hi")).toEqual(["high:"]);
+    it("offers a filter's values for the start of its name, and matching values for another word", () => {
+        expect(labels("oat hi")).toEqual(["high:protein", "high:carbs"]);
         expect(labels("car")).toEqual(["high:carbs", "low:carbs"]);
+        expect(labels("h")).toEqual([]);
         expect(labels("chicken")).toEqual([]);
         expect(labels("high:protein ")).toEqual([]);
     });
     it("offers a key's values after the colon, minus those already used", () => {
-        expect(labels("high:")).toEqual(["protein", "carbs"]);
-        expect(labels("high:protein high:")).toEqual(["carbs"]);
+        expect(labels("high:")).toEqual(["high:protein", "high:carbs"]);
+        expect(labels("high:protein high:")).toEqual(["high:carbs"]);
         expect(labels("high:protein")).toEqual([]);
     });
     it("quotes a value with a space and replaces the whole token", () => {
-        expect(suggest("a tag:pre b", 9, filters)).toMatchObject({ start: 2, end: 9, items: [{ insert: 'tag:"meal prep" ' }] });
+        const s = suggest("a tag:pre b", 9, filters);
+        expect(s).toMatchObject({ start: 2, end: 9 });
+        expect(s?.choices.map(filterText)).toEqual(['tag:"meal prep"']);
+    });
+});
+
+describe("browse", () => {
+    it("adds at the end, starting with the first filter that has values left", () => {
+        expect(browse("oats", filters)).toMatchObject({ start: 4, end: 4, filter: { key: "high" } });
+        expect(browse("high:protein high:carbs ", filters)).toMatchObject({ start: 24, filter: { key: "low" } });
+    });
+    it("replaces a filter left without a value", () => {
+        expect(browse("oats low: ", filters)).toMatchObject({ start: 5, end: 10, filter: { key: "low" } });
     });
 });
