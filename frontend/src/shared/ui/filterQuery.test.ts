@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { browse, completeFiltersText, filterParams, filterText, mayBecomeFilter, plainText, type QueryFilter, suggest, tokenize } from "./filterQuery";
+import { browse, browseSuggestions, completeFiltersText, filterParams, filterText, mayBecomeFilter, plainText, type QueryFilter, suggest, tokenize } from "./filterQuery";
 
 const filters: QueryFilter[] = [
     { key: "high", label: "High in", values: ["protein", "carbs"], tone: "accent", param: "nutrients", paramPrefix: "high-" },
@@ -62,10 +62,23 @@ describe("suggestions", () => {
 
 describe("browse", () => {
     it("adds at the end, starting with the first filter that has values left", () => {
-        expect(browse("oats", filters)).toMatchObject({ start: 4, end: 4, filter: { key: "high" } });
-        expect(browse("high:protein high:carbs ", filters)).toMatchObject({ start: 24, filter: { key: "low" } });
+        expect(browse("oats", filters)).toMatchObject({ start: 4, end: 4, key: "high" });
+        expect(browse("high:protein high:carbs ", filters)).toMatchObject({ start: 24, key: "low" });
     });
     it("replaces a filter left without a value", () => {
-        expect(browse("oats low: ", filters)).toMatchObject({ start: 5, end: 10, filter: { key: "low" } });
+        expect(browse("oats low: ", filters)).toMatchObject({ start: 5, end: 10, key: "low" });
+    });
+
+    const tagged: QueryFilter[] = [{ ...filters[2]!, values: ["breakfast", "cereal", "dinner", "meal prep", "snack"] }];
+    const open = { text: "oats low: x", start: 5, end: 9, key: "tag", chosen: true };
+    const search = (typed: string, chosen = true) => browseSuggestions({ ...open, chosen }, `oats low:${typed} x`, tagged);
+    it("shows three values, narrowed by what's typed after choosing the filter", () => {
+        expect(search("")?.choices.map((c) => c.value)).toEqual(["breakfast", "cereal", "dinner"]);
+        expect(search("sna")).toMatchObject({ start: 5, end: 12, choices: [{ value: "snack" }] });
+    });
+    it("ends when the typing is for the food search", () => {
+        expect(search("sna", false)).toBeNull();
+        expect(search("chicken")).toBeNull();
+        expect(browseSuggestions(open, "oats", tagged)).toBeNull();
     });
 });

@@ -38,7 +38,7 @@ export type Suggestions = {
     picksValue: boolean;
 };
 
-const MAX_MATCHES = 8;
+const MAX_VALUES = 3;
 const MIN_WORD_LENGTH = 2;
 const unquote = (s: string) => s.replace(/"/g, "").trim().toLowerCase();
 export const filterText = ({ filter: f, value }: Choice) => `${f.key}:${/\s/.test(value) ? `"${value}"` : value}`;
@@ -85,13 +85,15 @@ export function filterParams(tokens: readonly QueryToken[]): Record<string, stri
 
 export const usableFilters = (filters: readonly QueryFilter[]) => filters.filter((f) => f.values.length);
 
-/** The filter's values that aren't in the text yet; the token being replaced doesn't count. */
-export function freeChoices(filter: QueryFilter, tokens: readonly QueryToken[], replacedFrom: number): Choice[] {
+/** The filter's values containing `typed` that aren't in the text yet; the token being replaced doesn't count. */
+function freeChoices(filter: QueryFilter, tokens: readonly QueryToken[], replacedFrom: number, typed = ""): Choice[] {
     const used = tokens.filter((t) => t.filter === filter && t.start !== replacedFrom).map((t) => t.match);
-    return filter.values.filter((v) => !used.includes(v)).map((value) => ({ filter, value }));
+    const startsWithTyped = (v: string) => Number(v.toLowerCase().startsWith(typed));
+    return filter.values
+        .filter((v) => !used.includes(v) && v.toLowerCase().includes(typed))
+        .sort((a, b) => startsWithTyped(b) - startsWithTyped(a))
+        .map((value) => ({ filter, value }));
 }
-
-const startsWith = (typed: string) => (c: Choice) => c.value.toLowerCase().startsWith(typed);
 
 export function suggest(text: string, caret: number, filters: readonly QueryFilter[]): Suggestions | null {
     const tokens = tokenize(text, filters);
@@ -101,32 +103,54 @@ export function suggest(text: string, caret: number, filters: readonly QueryFilt
 
     if (filter && caret > start + filter.key.length) {
         const typedValue = unquote(text.slice(start + filter.key.length + 1, caret));
-        const matching = freeChoices(filter, tokens, start).filter((c) => c.value.toLowerCase().includes(typedValue));
+        const matching = freeChoices(filter, tokens, start, typedValue);
         const isComplete = matching.length === 1 && matching[0]?.value === token.match;
         if (!matching.length || isComplete) return null;
-        const first = startsWith(typedValue);
-        const choices = matching.sort((a, b) => Number(first(b)) - Number(first(a)));
-        return { start, end, filter, choices, typedValue, picksValue: true };
+        return { start, end, filter, choices: matching.slice(0, MAX_VALUES), typedValue, picksValue: true };
     }
 
     const word = text.slice(start, caret).toLowerCase();
     if (word.length < MIN_WORD_LENGTH) return null;
     const usable = usableFilters(filters);
     const named = usable.find((f) => f.key.startsWith(word));
+    const startsWithWord = (c: Choice) => c.value.toLowerCase().startsWith(word);
     const choices = named
-        ? freeChoices(named, tokens, start)
-        : usable.flatMap((f) => freeChoices(f, tokens, start).filter(startsWith(word))).slice(0, MAX_MATCHES);
+        ? freeChoices(named, tokens, start).slice(0, MAX_VALUES)
+        : usable.flatMap((f) => freeChoices(f, tokens, start, word).filter(startsWithWord).slice(0, MAX_VALUES));
     return choices.length ? { start, end, filter: named, choices, typedValue: "", picksValue: false } : null;
 }
 
-/** Every filter, to add at the end of the text. A filter left without a value there ("low:") is replaced. */
-export function browse(text: string, filters: readonly QueryFilter[]): Suggestions | null {
+/** The filter menu held open on one filter, whatever the caret is in. */
+export type Browsing = {
+    /** The text when it opened, and the part of it a picked value replaces. */
+    text: string;
+    start: number;
+    end: number;
+    key: string;
+    /** The user chose this filter, so what they type next searches its values. */
+    chosen: boolean;
+};
+
+/** Opens at the end of the text. A filter left without a value there ("low:") is replaced. */
+export function browse(text: string, filters: readonly QueryFilter[]): Browsing | null {
     const tokens = tokenize(text, filters);
     const last = tokens[tokens.length - 1];
     const unfinished = last?.filter && last.match === undefined ? last : undefined;
     const start = unfinished?.start ?? text.length;
     const usable = usableFilters(filters);
     const filter = unfinished?.filter ?? usable.find((f) => freeChoices(f, tokens, start).length) ?? usable[0];
-    if (!filter) return null;
-    return { start, end: text.length, filter, choices: freeChoices(filter, tokens, start), typedValue: "", picksValue: true };
+    return filter ? { text, start, end: text.length, key: filter.key, chosen: false } : null;
+}
+
+/** Null once the text has changed in a way that isn't searching the chosen filter's values. */
+export function browseSuggestions(b: Browsing, text: string, filters: readonly QueryFilter[]): Suggestions | null {
+    const filter = usableFilters(filters).find((f) => f.key === b.key);
+    const before = b.text.slice(0, b.end);
+    const after = b.text.slice(b.end);
+    if (!filter || text.length < b.text.length || !text.startsWith(before) || !text.endsWith(after)) return null;
+    const end = text.length - after.length;
+    const typedValue = unquote(text.slice(b.end, end));
+    const choices = freeChoices(filter, tokenize(text, filters), b.start, typedValue).slice(0, MAX_VALUES);
+    if (typedValue && !(b.chosen && choices.length)) return null;
+    return { start: b.start, end, filter, choices, typedValue, picksValue: true };
 }

@@ -130,6 +130,34 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(page.getByRole('option', { name: 'High in' })).toBeVisible();
   });
 
+  test('log meal: the filter menu shows three tags, and stays open while clicking and searching in it', { tag: ['@diet'] }, async ({ page, api }) => {
+    await api.put(`/diet/foods/${FOODS.oats.id}/tags`, { tags: ['breakfast', 'cereal', 'dinner', 'snack'] });
+    await openLog(page);
+    const picker = foodPicker(page);
+    const search = picker.getByRole('combobox', { name: 'Search' });
+    const values = page.getByRole('listbox', { name: 'Suggestions' }).getByRole('option');
+    await picker.getByRole('button', { name: 'Show filters' }).click();
+    await page.getByRole('option', { name: 'Low in' }).click();
+    await expect(values).toHaveText(['carbs', 'fat']);
+    const fat = (await values.last().boundingBox())!;
+    await page.mouse.click(fat.x + 20, fat.y + fat.height * 1.5); // the empty space under the values
+    await page.getByRole('option', { name: 'Tag' }).click();
+    await expect(values).toHaveText(['breakfast', 'cereal', 'dinner']);
+    await expect(search).toBeFocused();
+
+    const input = (await search.boundingBox())!;
+    await page.mouse.click(input.x + 20, input.y - 5); // the field's own padding
+    await search.click();
+    await expect(search).toBeFocused();
+    await expect(values).toHaveText(['breakfast', 'cereal', 'dinner']);
+
+    await page.keyboard.type('sna');
+    await expect(values).toHaveText(['snack']);
+    await values.click();
+    await expect(search).toHaveValue('tag:snack ');
+    await expect(search).toBeFocused();
+  });
+
   test('create meal: tag a food, then find it by its tag on log meal', { tag: ['@diet'] }, async ({ page, isMobile }) => {
     await page.goto('/diet/edit-planned?view=day');
     if (isMobile) await page.getByRole('button', { name: 'Add meals' }).click();
