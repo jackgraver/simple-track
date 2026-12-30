@@ -128,7 +128,7 @@ function retry(e: Event) {
             </MenuAction>
         </MenuDisclosure>
         <MenuAction v-if="!multiple" :icon="Layers" @select="(e: Event) => setMultiple(e, true)">Do multiple plans</MenuAction>
-        <div v-else class="sticky -bottom-1 -mx-1 -mb-1 border-t border-line bg-surface p-1">
+        <div v-else class="sticky -bottom-1 -mx-1 mt-1 -mb-1 border-t border-line bg-surface p-1">
             <MenuAction :icon="Undo2" @select="(e: Event) => setMultiple(e, false)">Pick just one</MenuAction>
             <MenuAction :icon="Check" :disabled="isCurrent(selection)" @select="choose(selection)">
                 <span class="font-medium">{{ selection.length ? `Use ${planNames(selection)}` : "Make it a rest day" }}</span>

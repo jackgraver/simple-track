@@ -20,15 +20,20 @@ function toggle(e: Event) {
 </script>
 
 <template>
-    <MenuAction :icon="icon" :loading="open && loading" :aria-expanded="open" @select="toggle">
-        {{ label }}
-        <template #trailing>
-            <ChevronDown
-                aria-hidden="true"
-                class="size-4 transition-transform duration-250 ease-out motion-reduce:transition-none"
-                :class="open ? 'rotate-180' : ''"
-            />
-        </template>
-    </MenuAction>
-    <Collapse :open="open && !loading" follow><slot /></Collapse>
+    <div>
+        <!-- Stays in view above a long list, so it can always be closed. -->
+        <div class="sticky -top-1 z-10 bg-surface">
+            <MenuAction :icon="icon" :loading="open && loading" :aria-expanded="open" @select="toggle">
+                {{ label }}
+                <template #trailing>
+                    <ChevronDown
+                        aria-hidden="true"
+                        class="size-4 transition-transform duration-250 ease-out motion-reduce:transition-none"
+                        :class="open ? 'rotate-180' : ''"
+                    />
+                </template>
+            </MenuAction>
+        </div>
+        <Collapse :open="open && !loading" follow class="scroll-mt-11 lg:scroll-mt-10"><slot /></Collapse>
+    </div>
 </template>
