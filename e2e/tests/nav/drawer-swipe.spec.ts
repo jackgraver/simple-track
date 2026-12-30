@@ -13,24 +13,20 @@ test.describe('mobile nav drawer: swipe to open', { tag: ['@phone-only', '@nav']
     await expect(monday(page)).toHaveAccessibleName(/January 12/);
   });
 
-  test('a right swipe from mid-screen opens it, a left swipe on it closes it', async ({ page }) => {
+  test('a right swipe from mid-screen opens it, a left swipe on it closes it; other swipes leave it closed', async ({ page }) => {
     const { height } = page.viewportSize()!;
-    await touchSwipe(page, { x: 120, y: height - 150 }, { x: 320, y: height - 140 });
-    await expect(drawer(page)).toBeVisible();
+    const y = height - 150;
+    await touchSwipe(page, { x: 6, y }, { x: 250, y }); // from the screen edge
+    await touchSwipe(page, { x: 320, y }, { x: 100, y });
+    await touchSwipe(page, { x: 120, y }, { x: 170, y: y - 60 }); // a diagonal scroll
+    await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible();
+    await expect(drawer(page)).toBeHidden();
+
+    await touchSwipe(page, { x: 120, y }, { x: 320, y: y + 10 });
     await expect(drawer(page).getByRole('navigation', { name: 'Main' })).toBeVisible();
 
     // Far enough to close by distance: on a busy machine the swipe is too slow to count as a flick.
     await touchSwipe(page, { x: 280, y: height / 2 }, { x: 10, y: height / 2 });
-    await expect(drawer(page)).toBeHidden();
-  });
-
-  test('the screen edge, a left swipe and a diagonal scroll leave it closed', async ({ page }) => {
-    const { height } = page.viewportSize()!;
-    const y = height - 150;
-    await touchSwipe(page, { x: 6, y }, { x: 250, y });
-    await touchSwipe(page, { x: 320, y }, { x: 100, y });
-    await touchSwipe(page, { x: 120, y }, { x: 170, y: y - 60 });
-    await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible();
     await expect(drawer(page)).toBeHidden();
   });
 

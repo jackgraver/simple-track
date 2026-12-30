@@ -12,7 +12,7 @@ async function expectSort(page: Page, value: string) {
 // bottom, the view opens in priority order, and the card menu moves an item (the only control on
 // touch; desktop also drags). The view and sort live in the URL, so a reload and a visit to an item keep them.
 
-test('rank the Want to list from the card menu, and the order persists', { tag: ['@media'] }, async ({ page, api, isMobile }) => {
+test('rank the Want to list from the card menu, and the order persists', { tag: ['@phone-only', '@media'] }, async ({ page, api }) => {
   for (const title of ['Alpha', 'Bravo', 'Charlie']) {
     await api.post('/media', { type: 'movie', title });
   }
@@ -40,8 +40,7 @@ test('rank the Want to list from the card menu, and the order persists', { tag: 
   await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: /Want to/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(titles).toHaveText(['Charlie', 'Alpha', 'Bravo']);
   await titles.first().click();
-  if (!isMobile) await page.getByRole('link', { name: /Open full page/ }).click(); // desktop opens the side panel first
-  await page.getByRole('button', { name: 'Back', exact: true }).last().click(); // the form's Back (phones also have one in the header)
+  await page.getByRole('button', { name: 'Back', exact: true }).last().click(); // the form's Back (the header has one too)
   await expect(page).toHaveURL(/\/media\?view=planned/);
   await expectSort(page, 'priority');
   await expect(titles).toHaveText(['Charlie', 'Alpha', 'Bravo']);
@@ -52,7 +51,7 @@ test('rank the Want to list from the card menu, and the order persists', { tag: 
   await expect(page.getByRole('button', { name: 'Reorder Bravo' })).toHaveCount(0);
 });
 
-// Drag picks a card up (mouse, or a long-press on touch), the others slide aside, and the drop saves.
+// Drag picks a card up (mouse, or a long-press on touch), the others slide aside, and the drop saves. The gesture differs, so both projects run it.
 test('drag a card to rank it, and the order persists', { tag: ['@media'] }, async ({ page, api, isMobile }) => {
   for (const title of ['Alpha', 'Bravo', 'Charlie']) {
     await api.post('/media', { type: 'movie', title });

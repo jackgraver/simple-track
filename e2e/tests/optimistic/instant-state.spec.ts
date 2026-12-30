@@ -1,4 +1,4 @@
-import { expect, test } from '../../fixtures';
+import { expect, feedbackGone, test, waitForApi } from '../../fixtures';
 
 // Optimistic UI: hold the request, assert the instant state, release, then assert the state
 // after a reload. The hold makes "before the server answered" deterministic (no sleeps).
@@ -7,42 +7,34 @@ import { expect, test } from '../../fixtures';
 
 test.describe('optimistic UI', { tag: ['@optimistic'] }, () => {
   test.describe('grocery', { tag: ['@grocery'] }, () => {
-    test('add: row shows busy while held, settles on release, persists', async ({ page, e2e }) => {
+    test('add, then tick off: both show before the server answers, and persist', async ({ page, e2e }) => {
       await page.goto('/grocery');
-      const gate = await e2e.hold('POST /tracking/grocery/items');
+      const adding = await e2e.hold('POST /tracking/grocery/items');
       const input = page.getByRole('textbox', { name: 'Add grocery item' });
       await input.fill('Milk');
       await input.press('Enter');
-      await gate.arrived();
-
+      await adding.arrived();
       const row = page.getByRole('listitem').filter({ hasText: 'Milk' });
-      await expect(row).toBeVisible();
       await expect(row).toHaveAttribute('aria-busy', 'true');
-
-      await gate.release();
+      await adding.release();
       await expect(row).not.toHaveAttribute('aria-busy', 'true'); // settled: safe to reload
       await page.reload();
-      await expect(page.getByRole('listitem').filter({ hasText: 'Milk' })).toBeVisible();
-    });
 
-    test('complete: checked at once, saved with the batch, item gone after reload', async ({ page, api, e2e }) => {
-      await api.createGroceryItem('Eggs');
-      await page.goto('/grocery');
-      const gate = await e2e.hold(`PATCH /tracking/grocery/items/:id/complete`);
-      const box = page.getByRole('checkbox', { name: 'Eggs' });
+      const completing = await e2e.hold('PATCH /tracking/grocery/items/:id/complete');
+      const box = page.getByRole('checkbox', { name: 'Milk' });
       await box.check();
       await expect(box).toBeChecked(); // at once; the save waits for the batch timer
-      await expect(page.getByText('Eggs', { exact: true })).toBeVisible();
-
+      await expect(row).toBeVisible();
       await page.clock.runFor(2_000); // past the batch delay: the save goes out and the row leaves
-      await gate.arrived();
-      await expect(page.getByText('Eggs', { exact: true })).toHaveCount(0); // before the server answered
+      await completing.arrived();
+      await expect(row).toHaveCount(0); // before the server answered
 
-      const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/complete'));
-      await gate.release();
+      const saved = waitForApi(page, 'PATCH /tracking/grocery/items/:id/complete');
+      await completing.release();
       await saved;
       await page.reload();
-      await expect(page.getByText('Eggs', { exact: true })).toHaveCount(0);
+      await expect(input).toBeVisible();
+      await expect(row).toHaveCount(0);
     });
   });
 
@@ -60,6 +52,7 @@ test.describe('optimistic UI', { tag: ['@optimistic'] }, () => {
       await save.click();
       await gate.arrived();
       await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+      await feedbackGone(page);
       await save.click();
       await expect(overwrite).toBeVisible(); // today's log exists only optimistically
       await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();

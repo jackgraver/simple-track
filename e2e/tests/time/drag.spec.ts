@@ -8,7 +8,6 @@ const HOUR = 60;
 
 // The timeline is desktop only.
 test.describe('time: dragging on the timeline', { tag: ['@desktop-only', '@time'] }, () => {
-
   let work: number;
   test.beforeEach(async ({ api }) => {
     work = (await api.post<{ category: { id: number } }>('/time/categories', { name: 'Work', color: 1 })).category.id;
@@ -43,11 +42,12 @@ test.describe('time: dragging on the timeline', { tag: ['@desktop-only', '@time'
     await saved;
   }
 
-  test('a block moves, stops at its neighbour, and Undo puts it back', async ({ page, api }) => {
+  // Where a block may go (neighbours, snapping, edges) is tested in pages/time/domain/drag.test.ts.
+  test('a block moves, Undo puts it back, and an edge resizes it', async ({ page, api }) => {
     await page.goto('/time');
-    await press(page, first(page), 30, HOUR);
+    await press(page, first(page), 30, 2.4 * HOUR); // stops at its neighbour
     await drop(page);
-    expect(await planned(api)).toEqual(['10:00-11:00', '12:00-13:00']);
+    expect(await planned(api)).toEqual(['11:00-12:00', '12:00-13:00']);
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     const undone = waitForApi(page, 'PUT /time/blocks/:id');
@@ -55,13 +55,6 @@ test.describe('time: dragging on the timeline', { tag: ['@desktop-only', '@time'
     await undone;
     expect(await planned(api)).toEqual(['09:00-10:00', '12:00-13:00']);
 
-    await press(page, first(page), 30, 2.4 * HOUR);
-    await drop(page);
-    expect(await planned(api)).toEqual(['11:00-12:00', '12:00-13:00']);
-  });
-
-  test('an edge resizes the block', async ({ page, api }) => {
-    await page.goto('/time');
     await press(page, first(page), -3, 0.75 * HOUR);
     await drop(page);
     expect(await planned(api)).toEqual(['09:00-10:45', '12:00-13:00']);
@@ -70,19 +63,7 @@ test.describe('time: dragging on the timeline', { tag: ['@desktop-only', '@time'
     expect(await planned(api)).toEqual(['08:00-10:45', '12:00-13:00']);
   });
 
-  test('dragging over free time adds a block with those times', async ({ page, api }) => {
-    await page.goto('/time');
-    await press(page, lane(page), 3 * HOUR + 2, 1.5 * HOUR); // the timeline starts at 7:00
-    await page.mouse.up();
-    const form = page.getByRole('dialog', { name: 'Add planned time' });
-    await form.getByText('Work', { exact: true }).click();
-    const saved = waitForApi(page, 'POST /time/blocks');
-    await form.getByRole('button', { name: 'Save' }).click();
-    await saved;
-    expect(await planned(api)).toEqual(['09:00-10:00', '10:00-11:30', '12:00-13:00']);
-  });
-
-  test('Esc cancels a drag, and a click still opens the block', async ({ page, api }) => {
+  test('Esc cancels a drag, a click opens the block, and dragging over free time adds one', async ({ page, api }) => {
     await page.goto('/time');
     await press(page, first(page), 30, HOUR);
     await page.keyboard.press('Escape');
@@ -93,6 +74,17 @@ test.describe('time: dragging on the timeline', { tag: ['@desktop-only', '@time'
 
     await first(page).click();
     await expect(page.getByRole('dialog', { name: 'Edit planned time' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await press(page, lane(page), 3 * HOUR + 2, 1.5 * HOUR); // the timeline starts at 7:00
+    await page.mouse.up();
+    const form = page.getByRole('dialog', { name: 'Add planned time' });
+    await form.getByText('Work', { exact: true }).click();
+    const saved = waitForApi(page, 'POST /time/blocks');
+    await form.getByRole('button', { name: 'Save' }).click();
+    await saved;
+    expect(await planned(api)).toEqual(['09:00-10:00', '10:00-11:30', '12:00-13:00']);
   });
 
   test.describe('refused by the server', () => {

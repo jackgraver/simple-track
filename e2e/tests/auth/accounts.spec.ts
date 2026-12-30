@@ -3,11 +3,12 @@ import { expect, expectAnnounced, test } from '../../fixtures';
 // Accounts (multi-user lane C6): the admin creates an account with a username only, texts the
 // one-time link, the person sets a password through it and is signed in, and the link is dead
 // afterwards. The seeded dev user is the admin (signed in through the bypass cookie).
+// The link is opened on a phone, and the pages work the same on desktop.
 // A dead link answers 410, which the browser logs as a failed resource.
 // One regex: a two-element array would read as Playwright's [value, options] fixture tuple.
 test.use({ allowedErrors: [/status of (401|410)/] });
 
-test('create user -> open link -> set password -> signed in -> link no longer works', { tag: ['@auth', '@smoke'] }, async ({ page, context, db }) => {
+test('create user -> open link -> set password -> signed in -> link no longer works', { tag: ['@phone-only', '@auth', '@smoke'] }, async ({ page, context, db }) => {
   await page.goto('/settings/users');
   await expect(page.getByRole('heading', { name: 'Users' }).first()).toBeVisible();
 
@@ -66,7 +67,7 @@ test('create user -> open link -> set password -> signed in -> link no longer wo
   expect(events.map((e) => e.event)).toEqual(['user_created', 'setup_link_created', 'setup_link_used']);
 });
 
-test('the admin can disable an account, which signs it out', { tag: '@auth' }, async ({ page, api, db }) => {
+test('the admin can disable an account, which signs it out', { tag: ['@phone-only', '@auth'] }, async ({ page, api, db }) => {
   // Arrange: an account with a password, through the API's setup flow.
   const created = await api.post<{ link: { path: string } }>('/admin/users', { username: 'leo' });
   const token = created.link.path.split('/setup/')[1];
@@ -90,7 +91,7 @@ test('the admin can disable an account, which signs it out', { tag: '@auth' }, a
 test.describe('signed out', () => {
   test.use({ authenticated: false });
 
-  test('a made-up setup link shows that it no longer works', { tag: '@auth' }, async ({ page }) => {
+  test('a made-up setup link shows that it no longer works', { tag: ['@phone-only', '@auth'] }, async ({ page }) => {
     await page.goto('/setup/not-a-real-token');
     await expect(page.getByText('This link no longer works')).toBeVisible();
     await page.getByRole('link', { name: 'Go to sign in' }).click();
