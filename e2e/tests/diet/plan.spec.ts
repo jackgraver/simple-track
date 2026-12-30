@@ -41,8 +41,8 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     await expect(page.getByRole('button', { name: 'Oats bowl eaten', pressed: false })).toBeVisible();
   });
 
-  test('pick several meals, then + on several days adds them in pick order', async ({ page, api, isMobile }) => {
-    test.skip(isMobile, 'the rail is desktop only (lg breakpoint)');
+  // The rail is desktop only (lg breakpoint).
+  test('pick several meals, then + on several days adds them in pick order', { tag: ['@desktop-only'] }, async ({ page, api }) => {
     await createSavedMeals(api);
     await openPlan(page);
 
@@ -65,8 +65,8 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     expect(await api.plannedMeals(OFFSET.thu)).toEqual([]);
   });
 
-  test('drag a meal to reorder the day: order persists', async ({ page, api, isMobile }) => {
-    test.skip(isMobile, 'week columns sit side by side only at lg; touch drags need a long press');
+  // Week columns sit side by side only at lg; touch drags need a long press.
+  test('drag a meal to reorder the day: order persists', { tag: ['@desktop-only'] }, async ({ page, api }) => {
     const { oats, banana, chicken } = await createSavedMeals(api);
     for (const id of [oats, banana, chicken]) await api.addPlannedFromSaved(id, OFFSET.fri);
     await openPlan(page);
@@ -307,8 +307,8 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
 });
 
 test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
-  test('Most planned puts the most used first; search filters; Fits says what is left', async ({ page, api, isMobile }) => {
-    test.skip(isMobile, 'the rail is desktop only (lg breakpoint)');
+  // The rail is desktop only (lg breakpoint).
+  test('Most planned puts the most used first; search filters; Fits says what is left', { tag: ['@desktop-only'] }, async ({ page, api }) => {
     const { chicken, banana } = await createSavedMeals(api);
     for (const off of [OFFSET.mon, OFFSET.tue, OFFSET.wed]) await api.addPlannedFromSaved(chicken, off);
     await api.addPlannedFromSaved(banana, OFFSET.mon);
@@ -327,8 +327,8 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
     await expect(rail(page).getByText('2,500 kcal left on Fri 16')).toBeVisible();
   });
 
-  test('peek shows what is in a meal in a popover', async ({ page, api, isMobile }) => {
-    test.skip(isMobile, 'the rail is desktop only (lg breakpoint)');
+  // The rail is desktop only (lg breakpoint).
+  test('peek shows what is in a meal in a popover', { tag: ['@desktop-only'] }, async ({ page, api }) => {
     await createSavedMeals(api);
     await openPlan(page);
     await rail(page).getByRole('button', { name: "Show what's in Chicken and rice" }).click();
@@ -339,8 +339,8 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
     await expect(peek).toHaveCount(0);
   });
 
-  test('Frequent lists the often-planned meals first, then Others by name', async ({ page, api, isMobile }) => {
-    test.skip(isMobile, 'the rail is desktop only (lg breakpoint)');
+  // The rail is desktop only (lg breakpoint).
+  test('Frequent lists the often-planned meals first, then Others by name', { tag: ['@desktop-only'] }, async ({ page, api }) => {
     const { chicken } = await createSavedMeals(api);
     for (const off of [OFFSET.mon, OFFSET.tue]) await api.addPlannedFromSaved(chicken, off);
     await openPlan(page);
@@ -354,8 +354,8 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
     ]);
   });
 
-  test('the peek moves between meals without closing', async ({ page, api, isMobile }) => {
-    test.skip(isMobile, 'the rail is desktop only (lg breakpoint)');
+  // The rail is desktop only (lg breakpoint).
+  test('the peek moves between meals without closing', { tag: ['@desktop-only'] }, async ({ page, api }) => {
     await createSavedMeals(api);
     await openPlan(page);
     await rail(page).getByRole('button', { name: "Show what's in Chicken and rice" }).click();

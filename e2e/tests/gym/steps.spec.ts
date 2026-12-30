@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, feedbackGone, test, waitForApi } from '../../fixtures';
 
 // /gym/steps has no history list (a 14-day canvas bar chart). What the page shows for a saved day is the
 // prefilled input and the overwrite prompt ("You already logged 8,420 steps for …"), so persistence is
@@ -51,6 +51,7 @@ test.describe('gym steps', { tag: ['@gym'] }, () => {
     const saved = waitForApi(page, SAVE);
     await saveButton(page).click();
     await saved;
+    await feedbackGone(page);
     await stepsInput(page).fill('7000');
     await saveButton(page).click();
     const dialog = page.getByRole('dialog');

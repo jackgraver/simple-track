@@ -6,9 +6,9 @@ const drawer = (page: Page) => page.getByRole('dialog', { name: 'Navigation' });
 const days = (page: Page) => page.getByRole('list', { name: 'Days this week' });
 const monday = (page: Page) => days(page).getByRole('link', { name: /^Monday,/ });
 
-test.describe('mobile nav drawer: swipe to open', { tag: ['@nav'] }, () => {
-  test.beforeEach(async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'touch gesture, phones only');
+// Touch gesture, phones only.
+test.describe('mobile nav drawer: swipe to open', { tag: ['@phone-only', '@nav'] }, () => {
+  test.beforeEach(async ({ page }) => {
     await page.goto('/gym');
     await expect(monday(page)).toHaveAccessibleName(/January 12/);
   });

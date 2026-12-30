@@ -77,8 +77,8 @@ test.describe('diet plan: failures', { tag: ['@diet'] }, () => {
     expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Banana']); // once: no duplicate from the retries
   });
 
-  test('meals still saving can be reordered and removed; both go out behind the adds', async ({ page, api, e2e, isMobile }) => {
-    test.skip(isMobile, 'the rail is desktop only (lg breakpoint)');
+  // The rail is desktop only (lg breakpoint).
+  test('meals still saving can be reordered and removed; both go out behind the adds', { tag: ['@desktop-only'] }, async ({ page, api, e2e }) => {
     const { oats } = await createSavedMeals(api);
     await api.addPlannedFromSaved(oats, OFFSET.fri);
     await page.goto('/diet/edit-planned');

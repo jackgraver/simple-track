@@ -22,13 +22,11 @@ async function slowDrag(page: Page, from: { x: number; y: number }, distance: nu
   await touchSwipe(page, from, { x: from.x, y: from.y + distance }, Math.ceil(distance / 3));
 }
 
-test.describe('bottom sheet: swipe down to close', { tag: ['@ui'] }, () => {
+// Touch gesture, phones only.
+test.describe('bottom sheet: swipe down to close', { tag: ['@phone-only', '@ui'] }, () => {
   // The suite's reduced motion swaps the slide for a fade, which would hide a sheet left out of place.
   test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
-  test.beforeEach(({ isMobile }) => {
-    test.skip(!isMobile, 'touch gesture, phones only');
-  });
 
   test('a short fast flick down closes it', async ({ page }) => {
     const { grip } = await openSheet(page);

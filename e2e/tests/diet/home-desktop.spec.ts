@@ -4,8 +4,8 @@ import { BOWL, BREAKFAST, eatenButton, LOG_PLANNED, logButton, loggedRow, planMe
 // /diet on a desktop: the detail panel beside the meal list, its keyboard, and the week band's
 // plan-coverage line (simple-track-150.5). Epoch: Thursday 2026-01-15; the week ends Sat Jan 17.
 
-test.describe('diet home: desktop', { tag: ['@diet'] }, () => {
-  test.skip(({ isMobile }) => isMobile, 'the detail panel and week band are desktop only');
+// The detail panel and week band are desktop only.
+test.describe('diet home: desktop', { tag: ['@desktop-only', '@diet'] }, () => {
 
   test('the panel shows the next meal; ↑ ↓ move, Space logs, Enter opens the full meal page', async ({ page, api }) => {
     await planMeal(api, BREAKFAST);

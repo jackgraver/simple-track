@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, feedbackGone, test, waitForApi } from '../../fixtures';
 import type { Api } from '../../fixtures/api';
 import { arrangeProgram, logSteps, logWeights, openChangeLog } from './helpers';
 
@@ -102,6 +102,7 @@ test.describe('progress: calorie action with macro ranges', { tag: ['@progress']
     await field('Protein minimum').fill('');
     await field('Protein minimum').blur();
     saved = waitForApi(page, 'PUT /progress/macro-ranges');
+    await feedbackGone(page);
     await save.click();
     await saved;
     await page.reload();

@@ -13,10 +13,8 @@ async function showToast(page: Page) {
   return { x: box.x + 10, y: box.y + box.height / 2 };
 }
 
-test.describe('toast: swipe down to dismiss', { tag: ['@ui'] }, () => {
-  test.beforeEach(({ isMobile }) => {
-    test.skip(!isMobile, 'touch gesture, phones only');
-  });
+// Touch gesture, phones only.
+test.describe('toast: swipe down to dismiss', { tag: ['@phone-only', '@ui'] }, () => {
 
   test('a short fast flick down dismisses it', async ({ page }) => {
     const at = await showToast(page);

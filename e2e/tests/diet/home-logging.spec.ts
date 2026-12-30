@@ -74,8 +74,8 @@ test.describe('diet home: log a planned meal', { tag: ['@diet'] }, () => {
     expect(await logCount(db)).toBe(0);
   });
 
-  test('Log next logs the first planned meal; rows keep their place until a reload', async ({ page, api }) => {
-    test.skip(!test.info().project.use.isMobile, 'the Log next bar is phone only');
+  // The Log next bar is phone only.
+  test('Log next logs the first planned meal; rows keep their place until a reload', { tag: ['@phone-only'] }, async ({ page, api }) => {
     await planMeal(api, BREAKFAST);
     await planMeal(api, BOWL);
     await page.goto('/diet');
@@ -94,8 +94,8 @@ test.describe('diet home: log a planned meal', { tag: ['@diet'] }, () => {
     expect(await rowNames(page)).toEqual([BOWL.name, BREAKFAST.name]); // what's next on top
   });
 
-  test('phone: the Log next bar is in view without scrolling, even with a long day', async ({ page, api, isMobile }) => {
-    test.skip(!isMobile, 'the bar is phone only');
+  // The bar is phone only.
+  test('phone: the Log next bar is in view without scrolling, even with a long day', { tag: ['@phone-only'] }, async ({ page, api }) => {
     for (let i = 0; i < 6; i++) await planMeal(api, { ...BOWL, name: `${BOWL.name} ${i + 1}` });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/diet');

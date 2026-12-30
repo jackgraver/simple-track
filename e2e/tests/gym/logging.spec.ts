@@ -216,8 +216,8 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('option', { name: 'Face Pull' })).toBeVisible();
   });
 
-  test('mobile: on a short phone the Log button is pinned inside the viewport', async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'sticky bar is a phone layout');
+  // Sticky bar is a phone layout.
+  test('mobile: on a short phone the Log button is pinned inside the viewport', { tag: ['@phone-only'] }, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 480 });
     await open(page);
     const log = logButton(page, 1);

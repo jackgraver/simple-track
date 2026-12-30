@@ -41,7 +41,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: MOBILE_ONLY },
-    { name: 'mobile', use: { ...devices['Pixel 7'] }, testIgnore: DESKTOP_ONLY },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: MOBILE_ONLY, grepInvert: /@phone-only/ },
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, testIgnore: DESKTOP_ONLY, grepInvert: /@desktop-only/ },
   ],
 });

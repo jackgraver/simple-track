@@ -1,4 +1,4 @@
-import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, feedbackGone, test, waitForApi } from '../../fixtures';
 import {
   FOODS,
   FOOD_NEW,
@@ -134,6 +134,7 @@ test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
 
       expect((await api.allFoods()).foods.filter((f) => f.name === FOODS.egg.name)).toHaveLength(1);
       // The dialog's own Create button is usable again (not stuck loading) so the user can rename.
+      await feedbackGone(page);
       await dialog.getByLabel('Food name').fill('Duck Egg');
       const created = waitForApi(page, FOOD_NEW);
       await dialog.getByRole('button', { name: 'Create', exact: true }).click();

@@ -288,10 +288,16 @@ gym that is every spec except `home`, `logging` and `plans`, so a new gym spec i
 it's added there. Keep a spec on both when its page has separate desktop controls (`useIsDesktop`, e.g.
 the Save button on diet targets): the other project never clicks them.
 
+A single test or `describe` that makes sense on one project gets the tag `@desktop-only` or
+`@phone-only`, with a comment saying why. Don't use `test.skip(isMobile)`: it sets up the database and
+page before skipping.
+
 ### Keeping it fast
 
 - Wait for a page's data with `pageSettled(page)`, not `networkidle` (which adds 500ms of silence).
 - Show a query's error state with `failAllAttempts`, which skips the ~3s of retry backoff.
+- A click right after a toast or a save can wait seconds in real time for the toast to clear or the
+  button to leave "Saved". Assert the feedback, then `feedbackGone(page)`.
 - Server logic (search ranking, validation, permissions) belongs in Go tests. Keep one browser test
   that the UI is wired to it.
 - The fixtures turn off the app's idle preloading of other pages' code, and traces leave out the

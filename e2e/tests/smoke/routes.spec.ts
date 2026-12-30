@@ -36,8 +36,8 @@ const routes = [
 
 const atRoute = (route: string) => new RegExp(route.replace(/\//g, '\\/') + '(\\?|$)');
 
-test.describe('desktop', () => {
-  test.skip(({ isMobile }) => isMobile, 'the 360px tests below load every page on a phone');
+// The 360px tests below load every page on a phone.
+test.describe('desktop', { tag: ['@desktop-only'] }, () => {
 
   for (const route of routes) {
     test(`${route} renders`, { tag: '@smoke' }, async ({ page }) => {
@@ -49,9 +49,9 @@ test.describe('desktop', () => {
   }
 });
 
-test.describe('at 360px, light theme', () => {
+// A phone-width check.
+test.describe('at 360px, light theme', { tag: ['@phone-only'] }, () => {
   test.use({ viewport: { width: 360, height: 780 } });
-  test.skip(({ isMobile }) => !isMobile, 'a phone-width check');
 
   for (const route of routes) {
     test(`${route} renders with no horizontal overflow`, { tag: '@smoke' }, async ({ page }) => {

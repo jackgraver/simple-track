@@ -262,6 +262,8 @@ test.describe('diet water goal and unit', { tag: ['@diet'] }, () => {
 
   test('values saved on the device are uploaded once, from any page', async ({ page, api }) => {
     await page.goto('/gym');
+    // Signed in and rendered, so the reload is the load that uploads, not this one.
+    await expect(page.getByRole('list', { name: 'Days this week' })).toBeVisible();
     await savedOnDevice(page, { goalOz: 100, displayUnit: 'ml' });
     const uploaded = waitForApi(page, IMPORT_SETTINGS);
     await page.reload();

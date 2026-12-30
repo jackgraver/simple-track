@@ -49,8 +49,8 @@ test.describe('diet home: day navigation', { tag: ['@diet'] }, () => {
   });
 });
 
-test.describe('diet home: week strip', { tag: ['@diet'] }, () => {
-  test.skip(({ isMobile }) => isMobile, 'the week strip is desktop only; phones get the day switcher');
+// The week strip is desktop only; phones get the day switcher.
+test.describe('diet home: week strip', { tag: ['@desktop-only', '@diet'] }, () => {
   test('tiles show their kcal, the summary counts logged days, and paging works', async ({ page, api }) => {
     await api.quickLog({ name: 'Today meal', calories: 500, daysAgo: 0 });
     await api.quickLog({ name: 'Yesterday meal', calories: 700, daysAgo: 1 });
@@ -127,8 +127,8 @@ const ATTEMPTS = 3;
 const dayRead = (r: import('@playwright/test').Response) =>
   r.request().method() === 'GET' && /\/api\/diet\/logs\/(today|days)$/.test(new URL(r.url()).pathname);
 
-test.describe('diet home: load error', { tag: ['@diet'] }, () => {
-  test.skip(({ isMobile }) => isMobile, 'counts the week strip\'s requests, which phones do not make');
+// Counts the week strip's requests, which phones do not make.
+test.describe('diet home: load error', { tag: ['@desktop-only', '@diet'] }, () => {
   test('"Couldn\'t load this day" recovers with Retry', async ({ page, api, e2e }) => {
     await api.quickLog({ name: 'Lunch', calories: 600 });
     await e2e.fault({ table: 'days', op: 'query', times: REQUESTS * ATTEMPTS });

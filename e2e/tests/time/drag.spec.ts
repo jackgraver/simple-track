@@ -6,8 +6,8 @@ const DAY = '2026-01-15';
 /** The timeline's scale. */
 const HOUR = 60;
 
-test.describe('time: dragging on the timeline', { tag: ['@time'] }, () => {
-  test.skip(({ isMobile }) => isMobile, 'the timeline is desktop only');
+// The timeline is desktop only.
+test.describe('time: dragging on the timeline', { tag: ['@desktop-only', '@time'] }, () => {
 
   let work: number;
   test.beforeEach(async ({ api }) => {

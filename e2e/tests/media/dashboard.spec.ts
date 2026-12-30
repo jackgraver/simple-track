@@ -7,7 +7,8 @@ type Item = { ID: number; title: string; status: string; progress: number | null
 const planned = async (api: { get: <T>(p: string) => Promise<T> }) =>
   (await api.get<{ items: Item[] }>('/media?status=planned&sort=priority')).items.map((i) => i.title);
 
-test('Up next narrows to a type, ranks within it, and a move keeps the other types in place', { tag: ['@media'] }, async ({ page, api, isMobile }) => {
+// The reorder menu is on the Library on touch.
+test('Up next narrows to a type, ranks within it, and a move keeps the other types in place', { tag: ['@desktop-only', '@media'] }, async ({ page, api }) => {
   await api.post('/media', { type: 'book', title: 'Piranesi' });
   await api.post('/media', { type: 'anime', title: 'Dungeon Meshi' });
   await api.post('/media', { type: 'book', title: 'Hyperion' });
@@ -20,7 +21,6 @@ test('Up next narrows to a type, ranks within it, and a move keeps the other typ
   await expect(titles).toHaveText(['Piranesi', 'Hyperion']);
   await expect(upNext.getByText('#2')).toBeVisible();
 
-  test.skip(isMobile, 'the reorder menu is on the Library on touch');
   const saved = waitForApi(page, 'PUT /media/planned/order');
   await upNext.locator('[data-media-id]').filter({ hasText: 'Hyperion' }).hover();
   await page.getByRole('button', { name: 'Reorder Hyperion' }).click();
@@ -55,8 +55,8 @@ test('Now: step progress and finish from the card', { tag: ['@media'] }, async (
   expect(items).toMatchObject([{ title: 'Severance', progress: 9 }]);
 });
 
-test('desktop: an item opens in the side panel, in the URL, and Escape closes it', { tag: ['@media'] }, async ({ page, api, isMobile }) => {
-  test.skip(isMobile, 'a phone opens the item page instead');
+// A phone opens the item page instead.
+test('desktop: an item opens in the side panel, in the URL, and Escape closes it', { tag: ['@desktop-only', '@media'] }, async ({ page, api }) => {
   await api.post('/media', { type: 'book', title: 'Piranesi' });
   await api.post('/media', { type: 'book', title: 'Hyperion' });
   await page.goto('/media');
