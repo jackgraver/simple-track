@@ -201,6 +201,14 @@
 /* Flush on the tab bar, for full-width sticky bars. Not `bottom-tabbar`: the spacing token wins that name. */
 @utility bottom-at-tabbar { bottom: calc(var(--spacing-tabbar) + env(safe-area-inset-bottom)); }
 
+/* Focus ring of a bordered field; colour it with `outline-*`. One stroke over the border, because a border
+   plus a `ring` are two curves whose antialiased edges leave gaps at the corners (worst in Firefox). */
+@utility field-focus {
+    outline-style: solid;
+    outline-width: 2px;
+    outline-offset: -1px;
+}
+
 /* Lights text up in its own colour without changing its size. */
 @utility text-glow {
     text-shadow:

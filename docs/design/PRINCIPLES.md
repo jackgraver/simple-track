@@ -92,7 +92,7 @@ Every view that loads data shows all of these. A primitive exists for each one.
 ## 7. Accessibility basics
 - Contrast: body text ≥ 4.5:1, large text and icons ≥ 3:1, in **both** themes.
 - Visible focus on everything interactive (`focus-visible` ring in `accent`). Never strip
-  `outline` without a replacement.
+  `outline` without a replacement. Bordered fields use `field-focus`, not a `ring` around the border.
 - Real elements: `<button>` for actions, `<a>`/RouterLink for navigation, `<label for>` on
   every input. Icon-only buttons need `aria-label`. Dialogs trap focus and restore it on close.
 - Touch targets ≥ 44×44px on mobile. Don't rely on hover for anything essential (desktop-only

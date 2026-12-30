@@ -87,12 +87,12 @@ const control = computed(() =>
     </div>
     <div
         v-else
-        class="flex items-center gap-2 rounded-control border bg-surface-2 px-3 transition-colors duration-150 focus-within:ring-1"
+        class="flex items-center gap-2 rounded-control border bg-surface-2 px-3 transition-colors duration-150 focus-within:field-focus"
         :class="[
             props.size === 'sm' ? 'min-h-touch lg:min-h-control-sm' : 'min-h-touch lg:min-h-row',
             props.invalid || field?.invalid()
-                ? 'border-danger ring-danger focus-within:border-danger'
-                : 'border-line-strong ring-accent focus-within:border-accent',
+                ? 'border-danger outline-danger focus-within:border-danger'
+                : 'border-line-strong outline-accent focus-within:border-accent',
             disabled ? 'cursor-not-allowed opacity-50' : '',
         ]"
     >

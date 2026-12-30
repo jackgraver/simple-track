@@ -146,7 +146,7 @@ function onBlur() {
 <template>
     <div class="flex flex-col gap-1">
         <div
-            class="flex min-h-touch items-center rounded-control border border-line-strong bg-surface-2 pl-3 ring-accent transition-colors duration-150 focus-within:border-accent focus-within:ring-1 lg:min-h-row"
+            class="flex min-h-touch items-center rounded-control border border-line-strong bg-surface-2 pl-3 outline-accent transition-colors duration-150 focus-within:border-accent focus-within:field-focus lg:min-h-row"
             :class="disabled ? 'cursor-not-allowed opacity-50' : ''"
         >
             <div class="relative flex min-w-0 flex-1 items-center overflow-hidden text-base lg:text-sm">
