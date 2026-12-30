@@ -43,9 +43,9 @@ export const mealName =(page: Page) => page.getByRole('textbox', { name: 'Meal n
 
 /** Search the food picker and tap the matching row (adds one serving, or one more if already in). */
 export async function addFood(page: Page, name: string) {
-  await foodPicker(page).getByRole('textbox', { name: 'Search' }).fill(name);
+  await foodPicker(page).getByRole('combobox', { name: 'Search' }).fill(name);
   await foodPicker(page).getByRole('button', { name: new RegExp(`^${escapeRe(name)}`) }).click();
-  await expect(foodPicker(page).getByRole('textbox', { name: 'Search' })).toHaveValue('');
+  await expect(foodPicker(page).getByRole('combobox', { name: 'Search' })).toHaveValue('');
 }
 
 /** The item list of the meal being built. */

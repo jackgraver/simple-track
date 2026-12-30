@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { expect, test } from '../../fixtures';
+import { expect, test, waitForApi } from '../../fixtures';
 import { FOODS, foodPicker, openLog } from './logmeal-helpers';
 
 // Personal foods (simple-track-1): a user's foods are private to them, the admin keeps the global
@@ -70,6 +70,44 @@ test.describe('the admin', () => {
   });
 });
 
+test('tags set while editing a food are kept, and find it on log meal', { tag: ['@diet'] }, async ({ page }) => {
+  await openMyFoods(page);
+  await row(page, FOODS.oats.name).getByRole('button').first().click();
+  const dialog = page.getByRole('dialog', { name: `Edit ${FOODS.oats.name}` });
+  const newTag = dialog.getByRole('combobox', { name: 'Add a tag' });
+  await newTag.fill('Cereal');
+  await newTag.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Remove cereal' })).toBeVisible();
+  await newTag.fill('meal prep'); // left in the input: Save adds it
+  const saved = waitForApi(page, 'PUT /diet/foods/:id/tags');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await saved;
+  await expect(dialog).toHaveCount(0);
+
+  await page.reload();
+  await row(page, FOODS.oats.name).getByRole('button').first().click();
+  await expect(dialog.getByRole('button', { name: 'Remove meal prep' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Remove cereal' }).click();
+  const removed = waitForApi(page, 'PUT /diet/foods/:id/tags');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await removed;
+
+  // The tag is now offered on another food, by searching for it.
+  await expect(dialog).toHaveCount(0);
+  await row(page, FOODS.rice.name).getByRole('button').first().click();
+  const rice = page.getByRole('dialog', { name: `Edit ${FOODS.rice.name}` });
+  await rice.getByRole('combobox', { name: 'Add a tag' }).fill('prep');
+  await page.getByRole('option', { name: 'meal prep' }).click();
+  await expect(rice.getByRole('button', { name: 'Remove meal prep' })).toBeVisible();
+  await expect(rice.getByRole('combobox', { name: 'Add a tag' })).toHaveValue('');
+  await page.keyboard.press('Escape');
+
+  await openLog(page);
+  await foodPicker(page).getByRole('combobox', { name: 'Search' }).fill('tag:"meal prep" ');
+  await expect(foodPicker(page).getByRole('button', { name: new RegExp(`^${FOODS.oats.name}`) })).toContainText('meal prep');
+  await expect(foodPicker(page).getByRole('button', { name: new RegExp(`^${FOODS.rice.name}`) })).toHaveCount(0);
+});
+
 test('a user sees only their own foods, marked Mine in the picker, and the admin never sees them', { tag: ['@diet'] }, async ({ page, context, api }) => {
   await createZoe(api);
   await context.clearCookies({ name: 'auth_token' });
@@ -93,9 +131,9 @@ test('a user sees only their own foods, marked Mine in the picker, and the admin
   await expect(row(page, 'Local Market Orange Juice')).not.toContainText('Global');
 
   await openLog(page);
-  await foodPicker(page).getByRole('textbox', { name: 'Search' }).fill('orange juice');
+  await foodPicker(page).getByRole('combobox', { name: 'Search' }).fill('orange juice');
   await expect(foodPicker(page).getByRole('button', { name: /^Local Market Orange Juice/ })).toContainText('Mine');
-  await foodPicker(page).getByRole('textbox', { name: 'Search' }).fill(FOODS.oats.name);
+  await foodPicker(page).getByRole('combobox', { name: 'Search' }).fill(FOODS.oats.name);
   await expect(foodPicker(page).getByRole('button', { name: new RegExp(`^${FOODS.oats.name}`) })).not.toContainText('Mine');
 
   const adminFoods = await api.get<{ foods: { name: string }[] }>('/diet/foods?q=orange');

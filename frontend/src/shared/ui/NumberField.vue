@@ -57,12 +57,12 @@ const stepper =
             <Minus aria-hidden="true" class="size-5" />
         </NumberFieldDecrement>
         <div
-            class="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-control border bg-surface-2 px-3 transition-colors duration-150 focus-within:ring-1"
+            class="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-control border bg-surface-2 px-3 transition-colors duration-150 focus-within:field-focus"
             :class="[
                 'min-h-touch lg:min-h-row',
                 props.invalid || field?.invalid()
-                    ? 'border-danger ring-danger focus-within:border-danger'
-                    : 'border-line-strong ring-accent focus-within:border-accent',
+                    ? 'border-danger outline-danger focus-within:border-danger'
+                    : 'border-line-strong outline-focus focus-within:border-focus',
                 disabled ? 'cursor-not-allowed opacity-50' : '',
             ]"
             :aria-disabled="disabled || undefined"
