@@ -1,5 +1,7 @@
 import type { QueryClient } from "@tanstack/vue-query";
 import type { RouteLocationNormalized } from "vue-router";
+import { clientFor } from "~/api/queryClient";
+import { selectedOwner } from "~/composables/sharing/selection";
 
 /** Max time a navigation waits for a route's primary queries (DESIGN.md "Prefetch"). */
 export const NAV_BUDGET_MS = 150;
@@ -92,4 +94,9 @@ export async function warmNavigation(qc: Prefetcher, to: NavLike, from: NavLike)
         return;
     }
     await warmRoute(qc, to);
+}
+
+/** The cache a route's queries go to: the owner its module shows (OwnerScope). */
+export function routeClient(route: Pick<RouteLike, "meta">): QueryClient {
+    return clientFor(selectedOwner(route.meta.share));
 }

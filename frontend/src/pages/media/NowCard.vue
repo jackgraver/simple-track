@@ -7,7 +7,7 @@ import { progressInfo } from "./domain/dashboard";
 import { MEDIA_TYPE_LABELS, MEDIA_TYPE_PLURALS } from "./labels";
 import MediaCard from "./MediaCard.vue";
 
-const props = defineProps<{ item: MediaItem; to: RouteLocationRaw; next: MediaItem | null; selected?: boolean }>();
+const props = defineProps<{ item: MediaItem; to: RouteLocationRaw; next: MediaItem | null; selected?: boolean; canWrite: boolean }>();
 const emit = defineEmits<{ step: [progress: number]; finish: []; "show-next": [type: MediaType] }>();
 
 const progress = computed(() => progressInfo(props.item));
@@ -18,7 +18,7 @@ const subtitle = computed(() => progress.value.label || [MEDIA_TYPE_LABELS[props
     <MediaCard :item :to :selected :subtitle show-progress>
         <template #footer>
             <div class="flex flex-col gap-1.5">
-                <div class="grid gap-1.5" :class="progress.step ? 'grid-cols-2' : 'grid-cols-1'">
+                <div v-if="canWrite" class="grid gap-1.5" :class="progress.step ? 'grid-cols-2' : 'grid-cols-1'">
                     <Button v-if="progress.step" size="sm" :aria-label="`${progress.step.label} on ${item.title}`" @click="emit('step', progress.step.next)">
                         {{ progress.step.label }}
                     </Button>

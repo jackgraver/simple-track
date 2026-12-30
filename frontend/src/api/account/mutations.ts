@@ -51,7 +51,12 @@ export function useSetUserFeature() {
 }
 
 export function useUpdateProfileColor() {
-    return useMutation({ meta: CALLER_TOASTS, mutationFn: updateProfileColor });
+    const qc = useQueryClient();
+    return useMutation({
+        meta: CALLER_TOASTS,
+        mutationFn: updateProfileColor,
+        onSettled: () => void qc.invalidateQueries({ queryKey: accountKeys.users }),
+    });
 }
 
 export function useChangePassword() {

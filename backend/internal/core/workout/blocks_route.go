@@ -7,6 +7,7 @@ import (
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/core/workout/models"
+	workoutrepo "be-simpletracker/internal/core/workout/repository"
 
 	"github.com/gin-gonic/gin"
 )
@@ -216,7 +217,12 @@ func addLogBlock(c *gin.Context) {
 	if !bind.JSON(c, &req) {
 		return
 	}
-	block, err := AddLogBlock(c.Request.Context(), days.Offset(c), LogBlockInput{
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	block, err := AddLogBlock(c.Request.Context(), day, LogBlockInput{
 		Type:          req.Type,
 		Label:         req.Label,
 		MobilityItems: req.MobilityItems,
@@ -264,7 +270,7 @@ func deleteLogBlock(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := DeleteLogBlock(c.Request.Context(), blockID); err != nil {
+	if err := workoutrepo.DeleteLogBlock(c.Request.Context(), blockID); err != nil {
 		apierr.Respond(c, err)
 		return
 	}

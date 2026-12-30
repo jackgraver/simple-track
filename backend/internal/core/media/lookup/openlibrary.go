@@ -3,11 +3,33 @@ package lookup
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"be-simpletracker/internal/core/media/mediatype"
+	"be-simpletracker/internal/upstream"
 )
+
+// openLibrary looks up books.
+type openLibrary struct {
+	api    *upstream.Client
+	covers string
+}
+
+func newOpenLibrary(cfg Config) *openLibrary {
+	return &openLibrary{
+		covers: cfg.OpenLibCovers,
+		api: upstream.New(upstream.Config{
+			Name: "Open Library", BaseURL: cfg.OpenLibBase,
+			Rate: 1, Burst: 5, // 1 a second without a contact address in the User-Agent
+		}),
+	}
+}
+
+func (p *openLibrary) Name() string { return "openlibrary" }
 
 const olSearchFields = "key,title,author_name,first_publish_year,cover_i,number_of_pages_median,subject"
 
@@ -21,25 +43,25 @@ type olDoc struct {
 	Subject          []string `json:"subject"`
 }
 
-func (s *Service) olCover(id int, size string) string {
+func (p *openLibrary) cover(id int, size string) string {
 	if id <= 0 {
 		return ""
 	}
-	return fmt.Sprintf("%s/b/id/%d-%s.jpg", s.OpenLibCovers, id, size)
+	return fmt.Sprintf("%s/b/id/%d-%s.jpg", p.covers, id, size)
 }
 
-func (s *Service) olSearch(ctx context.Context, q string, limit int) ([]olDoc, error) {
+func (p *openLibrary) search(ctx context.Context, q string, limit int) ([]olDoc, error) {
 	var resp struct {
 		Docs []olDoc `json:"docs"`
 	}
 	params := url.Values{"q": {q}, "limit": {fmt.Sprint(limit)}, "fields": {olSearchFields}}
-	if err := s.getJSON(ctx, withQuery(s.OpenLibBase+"/search.json", params), nil, &resp); err != nil {
+	if err := p.api.Get(ctx, "/search.json", params, &resp); err != nil {
 		return nil, err
 	}
 	return resp.Docs, nil
 }
 
-func (s *Service) olResult(d olDoc, coverSize string) Result {
+func (p *openLibrary) result(d olDoc, coverSize string) Result {
 	return Result{
 		Source:      "openlibrary",
 		ExternalID:  d.Key,
@@ -47,45 +69,47 @@ func (s *Service) olResult(d olDoc, coverSize string) Result {
 		Creator:     joinLimit(d.AuthorName, 2),
 		ReleaseYear: intPtr(d.FirstPublishYear),
 		Genres:      olGenres(d.Subject),
-		CoverURL:    s.olCover(d.CoverID, coverSize),
+		CoverURL:    p.cover(d.CoverID, coverSize),
 		Length:      intPtr(d.Pages),
 	}
 }
 
-func (s *Service) openLibrarySearch(ctx context.Context, query string) ([]Result, error) {
-	docs, err := s.olSearch(ctx, query, maxResults)
+func (p *openLibrary) Search(ctx context.Context, _ mediatype.Type, query string) ([]Result, error) {
+	docs, err := p.search(ctx, query, maxResults)
 	if err != nil {
 		return nil, err
 	}
 	results := make([]Result, 0, len(docs))
 	for _, d := range docs {
-		results = append(results, s.olResult(d, "M"))
+		results = append(results, p.result(d, "M"))
 	}
 	return results, nil
 }
 
 var olWorkKeyRe = regexp.MustCompile(`^/works/OL\d+W$`)
 
-func (s *Service) openLibraryDetails(ctx context.Context, key string) (*Result, error) {
+func (p *openLibrary) Details(ctx context.Context, key string) (*Result, error) {
 	if !olWorkKeyRe.MatchString(key) {
 		return nil, fmt.Errorf("%w: bad open library key %q", ErrNotFound, key)
 	}
-	docs, err := s.olSearch(ctx, "key:"+key, 1)
+	docs, err := p.search(ctx, "key:"+key, 1)
 	if err != nil {
 		return nil, err
 	}
 	if len(docs) == 0 {
 		return nil, ErrNotFound
 	}
-	r := s.olResult(docs[0], "L")
+	r := p.result(docs[0], "L")
 
 	// The search index has no description; the work record does.
 	var work struct {
 		Description json.RawMessage `json:"description"`
 	}
-	if err := s.getJSON(ctx, s.OpenLibBase+key+".json", nil, &work); err == nil {
-		r.Synopsis = olDescription(work.Description)
+	// Failing beats answering without it: the answer is cached, then saved to the catalog.
+	if err := p.api.Get(ctx, key+".json", nil, &work); err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
 	}
+	r.Synopsis = olDescription(work.Description)
 	return &r, nil
 }
 

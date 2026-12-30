@@ -166,7 +166,7 @@ func AppDSN() (string, error) {
 		}
 		return d, nil
 	}
-	return env.StringOr("DATABASE_URL_DEVELOPMENT", "postgres://postgres:postgres@localhost:5432/simpletracker_dev?sslmode=disable"), nil
+	return env.StringOr("DATABASE_URL_DEVELOPMENT", "postgres://postgres:postgres@localhost:5430/simpletracker_dev?sslmode=disable"), nil
 }
 
 // OwnerDSN is the schema owner's connection string: DATABASE_OWNER_URL, else AppDSN.

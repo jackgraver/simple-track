@@ -1,4 +1,4 @@
-import type { Exercise, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
+import type { Exercise, Frequency, PlanBlock, WorkoutPlan, WorkoutProgram } from "~/api/workout/types";
 
 /**
  * Pure cache patches for routine (workout plan) edits, applied to the cached
@@ -26,12 +26,20 @@ export function patchRoutine(data: ProgramsData, planId: number, patch: (p: Work
     return mapPlans(data, (p) => (p.ID === planId ? patch(p) : p));
 }
 
+export function removeProgram(data: ProgramsData, programId: number): ProgramsData {
+    return { ...data, programs: data.programs.filter((prog) => prog.ID !== programId) };
+}
+
 export function assignDay(data: ProgramsData, planId: number, dow: number): ProgramsData {
     return patchRoutine(data, planId, (p) =>
         daysOf(p).includes(dow)
             ? p
             : { ...withDays(p, [...daysOf(p), dow]), assigned_at: { ...p.assigned_at, [dow]: new Date().toISOString() } },
     );
+}
+
+export function moveDay(data: ProgramsData, planId: number, from: number, to: number): ProgramsData {
+    return unassignDay(assignDay(data, planId, to), planId, from);
 }
 
 export function unassignDay(data: ProgramsData, planId: number, dow: number): ProgramsData {
@@ -69,6 +77,13 @@ function mapBlock(p: WorkoutPlan, blockId: number, fn: (b: PlanBlock) => PlanBlo
 
 export function updateBlock(p: WorkoutPlan, blockId: number, patch: Partial<PlanBlock>): WorkoutPlan {
     return mapBlock(p, blockId, (b) => ({ ...b, ...patch }));
+}
+
+export function setBlockExerciseFrequency(p: WorkoutPlan, blockId: number, exerciseId: number, frequency: Frequency): WorkoutPlan {
+    return mapBlock(p, blockId, (b) => ({
+        ...b,
+        exercises: (b.exercises ?? []).map((e) => (e.ID === exerciseId ? { ...e, frequency } : e)),
+    }));
 }
 
 export function removeBlock(p: WorkoutPlan, blockId: number): WorkoutPlan {

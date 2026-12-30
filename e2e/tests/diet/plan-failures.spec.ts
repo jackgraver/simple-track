@@ -1,5 +1,5 @@
 import { expect, test, waitForApi } from '../../fixtures';
-import { createSavedMeals, dayCard, expectEmpty, OFFSET, plannedChip, railMeal } from './plan-helpers';
+import { ADD, createSavedMeals, dayCard, expectEmpty, OFFSET, plannedChip, railMeal } from './plan-helpers';
 
 // /diet/edit-planned: a failed load shows Retry, a failed write rolls back (and Retry saves it).
 // Queries retry twice on 5xx (3 attempts, ~1s then ~2s backoff), the plan writes once (2 attempts), so
@@ -75,5 +75,40 @@ test.describe('diet plan: failures', { tag: ['@diet'] }, () => {
     await page.reload();
     await expect(plannedChip(page, 'Fri 16', 'Banana')).toBeVisible();
     expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Banana']); // once: no duplicate from the retries
+  });
+
+  test('meals still saving can be reordered and removed; both go out behind the adds', async ({ page, api, e2e, isMobile }) => {
+    test.skip(isMobile, 'the rail is desktop only (lg breakpoint)');
+    const { oats } = await createSavedMeals(api);
+    await api.addPlannedFromSaved(oats, OFFSET.fri);
+    await page.goto('/diet/edit-planned');
+    await expect(plannedChip(page, 'Fri 16', 'Oats bowl')).toBeVisible();
+
+    const gate = await e2e.hold(ADD);
+    await railMeal(page, 'Banana').click();
+    await railMeal(page, 'Chicken and rice').click({ modifiers: ['ControlOrMeta'] });
+    await dayCard(page, 'Fri 16').getByRole('button', { name: 'Add 2 meals to Fri 16' }).click();
+    await gate.arrived();
+    await page.keyboard.press('Escape');
+
+    const peekAction = async (meal: string, name: string) => {
+      await plannedChip(page, 'Fri 16', meal).click();
+      await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+    };
+    await peekAction('Chicken and rice', 'Earlier');
+    await expect(dayCard(page, 'Fri 16').getByRole('button', { name: /^2\. Chicken and rice/ })).toBeVisible();
+    await peekAction('Oats bowl', 'Later');
+    await expect(dayCard(page, 'Fri 16').getByRole('button', { name: /^1\. Chicken and rice/ })).toBeVisible();
+    await peekAction('Banana', 'Remove');
+    await expect(plannedChip(page, 'Fri 16', 'Banana')).toHaveCount(0);
+    await expect(page.getByText('Removed Banana from Fri 16').first()).toBeVisible(); // the toast; it is also read out
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0); // it restores by id, which Banana doesn't have yet
+
+    const removed = waitForApi(page, 'DELETE /diet/meals/planned');
+    await gate.release();
+    await removed;
+    await page.reload();
+    await expect(plannedChip(page, 'Fri 16', 'Chicken and rice')).toBeVisible();
+    expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Chicken and rice', 'Oats bowl']);
   });
 });

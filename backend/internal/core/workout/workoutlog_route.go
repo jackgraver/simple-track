@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
@@ -16,38 +15,27 @@ import (
 )
 
 func getWorkoutToday(c *gin.Context) {
-	day, err := GetOrCreateToday(c.Request.Context(), days.Offset(c))
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	log, err := GetOrCreateDay(c.Request.Context(), day)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, day)
-}
-
-func getWorkoutMonth(c *gin.Context) {
-	offset, err := query.Int(c, query.IntVar{
-		Key:        "monthoffset",
-		Default:    0,
-		ErrInvalid: "monthoffset must be an integer",
-	})
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-
-	data, err := GetMonthWorkoutLogs(c.Request.Context(), offset)
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-
-	c.JSON(http.StatusOK, data)
+	c.JSON(http.StatusOK, log)
 }
 
 func getPreviousWorkout(c *gin.Context) {
-	offset := days.Offset(c)
-	payload, err := GetPreviousWorkoutView(c.Request.Context(), offset)
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	payload, err := GetPreviousWorkoutView(c.Request.Context(), day)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -62,17 +50,20 @@ type switchPlanRequest struct {
 }
 
 func switchPlan(c *gin.Context) {
-	offset := days.Offset(c)
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
 	var req switchPlanRequest
 	if !bind.JSON(c, &req) {
 		return
 	}
 	var payload PreviousWorkoutResponse
-	var err error
 	if req.PlanIDs != nil {
-		payload, err = SetDayPlans(c.Request.Context(), offset, *req.PlanIDs)
+		payload, err = SetDayPlans(c.Request.Context(), day, *req.PlanIDs)
 	} else {
-		payload, err = SwitchPlan(c.Request.Context(), offset, req.PlanID)
+		payload, err = SwitchPlan(c.Request.Context(), day, req.PlanID)
 	}
 	if err != nil {
 		apierr.Respond(c, err)
@@ -122,7 +113,7 @@ func getWorkoutTimingStats(c *gin.Context) {
 		}
 	}
 	if raw := c.Query("before"); raw != "" {
-		before, err := time.ParseInLocation("2006-01-02", raw, clock.Now().Location())
+		before, err := clock.ParseDay(raw)
 		if err != nil {
 			apierr.BadRequest(c, "before must be YYYY-MM-DD")
 			return

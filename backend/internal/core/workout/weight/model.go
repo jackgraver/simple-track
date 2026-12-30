@@ -3,6 +3,7 @@ package weight
 import (
 	"time"
 
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -13,7 +14,7 @@ import (
 type BodyWeightLog struct {
 	gorm.Model
 	database.Owner
-	Date      time.Time `json:"date" gorm:"not null"`
+	Date      clock.Day `json:"date" gorm:"not null"`
 	WeightLbs float64   `json:"weight_lbs" gorm:"not null"`
 
 	MeasuredAt *time.Time `json:"measured_at"`
@@ -44,6 +45,8 @@ type BodyWeightLog struct {
 	TargetOptimalMuscleMassLbs *float64 `json:"target_optimal_muscle_mass_lbs"`
 	TargetOptimalFatMassLbs    *float64 `json:"target_optimal_fat_mass_lbs"`
 	Remarks                    *string  `json:"remarks"`
+	// LoggedBy is who logged it for the owner; nil when the owner did. Set by a trigger.
+	LoggedBy *uint `json:"logged_by,omitempty" gorm:"<-:false"`
 }
 
 func (BodyWeightLog) TableName() string { return "body_weight_logs" }

@@ -54,7 +54,7 @@ func eachStore(t *testing.T, config LoginProtectionConfig, fn func(t *testing.T,
 	start := time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
 	t.Run("memory", func(t *testing.T) {
 		e := &limiterEnv{t: t, ctx: context.Background(), now: start}
-		store := newMemoryLimiterStore()
+		store := NewMemoryLimiterStore()
 		store.now = func() time.Time { return e.now }
 		e.rowCount = func() int { return len(store.rows) }
 		e.p = NewLoginProtection(config, store, nil)
@@ -63,7 +63,7 @@ func eachStore(t *testing.T, config LoginProtectionConfig, fn func(t *testing.T,
 	t.Run("postgres", func(t *testing.T) {
 		db := limiterDB(t)
 		e := &limiterEnv{t: t, ctx: database.WithDB(context.Background(), db), now: start}
-		store := newPostgresLimiterStore("login", []byte("test secret"))
+		store := NewPostgresLimiterStore("login", []byte("test secret"))
 		store.now = func() time.Time { return e.now }
 		e.rowCount = func() int { return countLimiterRows(t, db) }
 		e.p = NewLoginProtection(config, store, nil)
@@ -204,7 +204,7 @@ func TestLoginProtectionUsernameBackoffSerializesParallelSources(t *testing.T) {
 }
 
 func TestLoginProtectionWaitUsesInjectedSleep(t *testing.T) {
-	protection := NewLoginProtection(LoginProtectionConfig{}, newMemoryLimiterStore(), nil)
+	protection := NewLoginProtection(LoginProtectionConfig{}, NewMemoryLimiterStore(), nil)
 	var slept time.Duration
 	protection.sleep = func(_ context.Context, d time.Duration) { slept += d }
 	protection.Wait(context.Background(), 0)
@@ -391,7 +391,7 @@ func TestLoginProtectionCleanupKeepsLiveState(t *testing.T) {
 func TestLoginAttemptLogContainsAuditFieldsOnly(t *testing.T) {
 	var output bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
-	protection := NewLoginProtection(LoginProtectionConfig{}, newMemoryLimiterStore(), logger)
+	protection := NewLoginProtection(LoginProtectionConfig{}, NewMemoryLimiterStore(), logger)
 	protection.LogAttempt(context.Background(), "invalid_credentials", "192.0.2.1", "alice", true)
 	logged := output.String()
 	for _, value := range []string{"auth.login", "invalid_credentials", "192.0.2.1", "alice"} {
@@ -408,7 +408,7 @@ func TestLoginAttemptLogContainsAuditFieldsOnly(t *testing.T) {
 
 func TestLoginAttemptLogOmitsUnknownUsername(t *testing.T) {
 	var output bytes.Buffer
-	protection := NewLoginProtection(LoginProtectionConfig{}, newMemoryLimiterStore(), slog.New(slog.NewJSONHandler(&output, nil)))
+	protection := NewLoginProtection(LoginProtectionConfig{}, NewMemoryLimiterStore(), slog.New(slog.NewJSONHandler(&output, nil)))
 	protection.LogAttempt(context.Background(), "invalid_credentials", "192.0.2.1", "hunter2-typed-as-username", false)
 	logged := output.String()
 	if strings.Contains(logged, "hunter2") || !strings.Contains(logged, `"username":"unknown"`) {

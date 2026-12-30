@@ -9,7 +9,7 @@ import { MEDIA_TYPE_ICONS } from "../mediaTypeIcons";
 import RankMoveMenu from "./RankMoveMenu.vue";
 import ScorePicker from "./ScorePicker.vue";
 
-const props = defineProps<{ type: MediaType }>();
+const props = defineProps<{ type: MediaType; canWrite: boolean }>();
 const emit = defineEmits<{ compare: []; place: [id: number] }>();
 
 const query = useMediaRanking(() => props.type);
@@ -71,8 +71,8 @@ function intervalStyle(item: RankedMediaItem) {
     <div v-else-if="ranking" class="flex flex-col gap-6" :class="query.isPlaceholderData.value ? 'opacity-60' : ''">
         <div class="flex flex-col items-start gap-2 lg:flex-row lg:items-center lg:justify-between">
             <p class="m-0 text-sm text-fg-muted">
-                <template v-if="ranking.items.length === 0">Nothing ranked yet. Place an item to start.</template>
-                <template v-else-if="ranking.comparisons === 0">Ranked by hand so far. Compare items to get scores.</template>
+                <template v-if="ranking.items.length === 0">Nothing ranked yet.{{ canWrite ? " Place an item to start." : "" }}</template>
+                <template v-else-if="ranking.comparisons === 0">Ranked by hand so far.{{ canWrite ? " Compare items to get scores." : "" }}</template>
                 <template v-else>
                     From <span class="tabular-nums">{{ ranking.comparisons }}</span>
                     {{ ranking.comparisons === 1 ? "answer" : "answers" }}.
@@ -81,11 +81,11 @@ function intervalStyle(item: RankedMediaItem) {
                         (<Pin aria-hidden="true" class="inline size-3 align-baseline" /><span class="sr-only">pinned</span>) and where
                         the rest rank around {{ anchorCount === 1 ? "it" : "them" }}.
                     </template>
-                    <template v-else-if="ranking.items.length > 1">Score the marked items 1–10 and every ranked item gets a score.</template>
+                    <template v-else-if="ranking.items.length > 1 && canWrite">Score the marked items 1–10 and every ranked item gets a score.</template>
                     Scores show their likely range; a new tier starts once an item is clearly below the tier's top.
                 </template>
             </p>
-            <Button v-if="ranking.items.length > 1" size="sm" class="shrink-0" @click="emit('compare')">Compare more</Button>
+            <Button v-if="ranking.items.length > 1 && canWrite" size="sm" class="shrink-0" @click="emit('compare')">Compare more</Button>
         </div>
         <section v-if="ranking.unplaced.length" aria-labelledby="unplaced" class="flex flex-col gap-2">
             <h2 id="unplaced" class="m-0 text-sm font-semibold text-fg-muted">
@@ -93,7 +93,7 @@ function intervalStyle(item: RankedMediaItem) {
             </h2>
             <Card padding="none">
                 <List>
-                    <ListRow v-for="item in ranking.unplaced" :key="item.ID" @click="emit('place', item.ID)">
+                    <ListRow v-for="item in ranking.unplaced" :key="item.ID" v-on="canWrite ? { click: () => emit('place', item.ID) } : {}">
                         <template #leading>
                             <span class="block h-12 w-8 shrink-0 overflow-hidden rounded-control border border-line bg-surface-2">
                                 <CoverImage :src="item.cover_url" alt="">
@@ -106,7 +106,7 @@ function intervalStyle(item: RankedMediaItem) {
                             </span>
                         </template>
                         {{ item.title }}
-                        <template #trailing>
+                        <template v-if="canWrite" #trailing>
                             <span class="text-sm font-medium text-accent">Place</span>
                         </template>
                     </ListRow>
@@ -150,7 +150,7 @@ function intervalStyle(item: RankedMediaItem) {
                                 </template>
                             </span>
                         </template>
-                        <template #end>
+                        <template v-if="canWrite" #end>
                             <ScorePicker
                                 :item
                                 :suggested="suggested.has(item.ID)"

@@ -1,3 +1,18 @@
+import type { BlockType, Frequency as GoFrequency, WorkoutLogBlock, WorkoutPlanBlock } from "./blocks.gen";
+import type { Ymd } from "~/utils/day";
+
+export type { BlockType };
+
+/**
+ * A generated type `G` without the fields in `Drop` and with those in `Fix` retyped, for what tygo can't
+ * express. A field named here that no longer exists in Go is a type error.
+ */
+type FromGo<G, Drop extends keyof G, Fix extends { [K in keyof Fix]: K extends keyof G ? unknown : never }> = Omit<
+    G,
+    Drop | keyof Fix
+> &
+    Fix;
+
 export interface PlannedSet {
     ID: number;
     planned_exercise_id: number;
@@ -20,23 +35,53 @@ export interface WorkoutPlan {
     day_of_week: number | null; // 0=Sunday, 1=Monday, ..., 6=Saturday, null=unassigned
     assigned_days?: number[];
     assigned_at?: Record<number, string>;
+    /** Older cached rows may lack these; treat missing as plain weekly. */
+    schedule_kind?: ScheduleKind;
+    schedule_every?: number;
+    schedule_anchor?: Ymd | null;
     blocks?: PlanBlock[];
     exercises: Exercise[];
 }
 
-export type BlockType = "mobility" | "lifts" | "cardio";
+/** By hand: tygo types it as string, because the Go constants (UnitWeek) don't start with the type's name. */
+export type FrequencyUnit = "session" | "week" | "month";
 
-export interface PlanBlock {
-    id: number;
-    workout_plan_id: number;
-    position: number;
-    type: BlockType;
-    label: string;
-    mobility_items?: string[];
-    cardio_type?: string | null;
-    cardio_minutes?: number | null;
-    exercises?: Exercise[];
+/**
+ * In sessions, an item is due on session k (1-based) of its routine when (k - 1) % every_n ==
+ * every_offset. In weeks (Sunday to Saturday) or months, it's due on the first session of each period p
+ * (counted from the epoch) where p % every_n == every_offset. A missing unit means sessions.
+ */
+export type Frequency = FromGo<GoFrequency, never, { every_unit?: FrequencyUnit }>;
+
+/** `GET /workout/plans/:id/sessions`: the routine's next session number and when it was last trained. */
+export interface PlanSessions {
+    next_session: number;
+    last_on: Ymd | null;
 }
+
+/**
+ * How often a routine comes round. weekly: on its weekdays every `every` weeks, counted from the week
+ * holding `anchor`. every_n_days: every `every` days from `anchor`, weekdays ignored. monthly: the
+ * `every`-th (1-5) of its weekdays in each month.
+ */
+export type ScheduleKind = "weekly" | "every_n_days" | "monthly";
+
+export interface PlanSchedule {
+    kind: ScheduleKind;
+    every: number;
+    anchor: Ymd | null;
+}
+
+/** `GET /workout/schedule`: YYYY-MM-DD to the ids of the active program's routines due that day, in order. */
+export interface ScheduleRange {
+    days: Record<Ymd, number[]>;
+}
+
+export type PlanBlock = FromGo<
+    WorkoutPlanBlock,
+    "Owner" | "created_at" | "updated_at",
+    { frequency?: Frequency }
+>;
 
 export interface WorkoutProgram {
     ID: number;
@@ -106,6 +151,8 @@ export interface Exercise {
     base_weight?: number | null;
     /** The signed-in user's weight change per step; null means 5 lb. */
     weight_step?: number | null;
+    /** Only on a plan block's exercises: how often it comes up in that routine. */
+    frequency?: Frequency;
     /** Exercises are shared: only their creator (or an admin) may change the shared fields. */
     can_edit?: boolean;
     created_by?: number;
@@ -138,7 +185,7 @@ export interface Cardio {
 
 export interface WorkoutLog {
     ID: number;
-    date: string; // ISO string for time.Time
+    date: Ymd;
     workout_plan_id?: number | null;
     workout_plan?: WorkoutPlan | null;
     workout_plans?: WorkoutPlan[];
@@ -156,31 +203,25 @@ export type ExerciseGroup = {
 };
 
 /** One block of the day's workout, in order (`GET /workout/logs/previous` -> `blocks`). */
-export type LogBlock = {
-    id: number;
-    workout_log_id: number;
-    plan_block_id: number | null;
-    position: number;
-    type: BlockType;
-    label: string;
-    mobility_items?: string[];
-    mobility_checked?: string[];
-    done_at: string | null;
-    skipped_at?: string | null;
-    skipped_exercise_ids?: number[];
+export type LogBlock = FromGo<
+    WorkoutLogBlock,
+    "Owner" | "created_at" | "updated_at",
+    { plan_block_id: number | null; done_at: string | null; skipped_at?: string | null }
+> & {
     exercises?: ExerciseGroup[];
     planned_cardio?: PlannedCardio;
     cardio?: Cardio | null;
 };
 
+/** Inclusive. */
 export type WorkoutActivityRange = {
-    start: string;
-    end: string;
+    start: Ymd;
+    end: Ymd;
 };
 
 export type WorkoutActivityResponse = {
-    active_dates: string[];
-    day_plans?: Record<string, string[]>;
+    active_dates: Ymd[];
+    day_plans?: Record<Ymd, string[]>;
     range: WorkoutActivityRange;
     mode: string;
 };
@@ -193,7 +234,7 @@ export type DurationStat = {
 
 export type WorkoutTimingStats = {
     days: number;
-    start: string;
+    start: Ymd;
     workout: DurationStat;
     set_interval: DurationStat;
     transition: DurationStat;
@@ -205,7 +246,23 @@ export type WorkoutLogsPreviousResponse = {
     day: WorkoutLog;
     planned_exercises: ExerciseGroup[];
     blocks: LogBlock[];
+    /** Plan blocks and exercises left out of this day because they only come up every few sessions. */
+    not_due?: NotDueItem[];
 };
+
+export interface NotDueItem {
+    plan_id: number;
+    /** The plan block's id, for a whole block; absent for one exercise. */
+    block_id?: number;
+    block_type?: BlockType;
+    exercise_id?: number;
+    name: string;
+    every_unit?: FrequencyUnit;
+    /** In sessions: sessions of the routine until it's due again (1 = next session). */
+    next_in?: number;
+    /** In weeks or months: the first day of the period it next comes up in. */
+    next_on?: Ymd;
+}
 
 export type SavedLogBlock = Omit<LogBlock, "exercises" | "planned_cardio" | "cardio">;
 
@@ -234,12 +291,12 @@ export type WorkoutActivityOpts = {
 export type WorkoutTimingOpts = {
     days: number;
     planIds: readonly number[];
-    /** YYYY-MM-DD: only logs dated before it. */
-    before: string | null;
+    /** Only logs dated before it. */
+    before: Ymd | null;
 };
 
 export type ProgressionEntry = {
-    date: string;
+    date: Ymd;
     weight: number;
     reps: number;
     /** Unilateral sides: each side is its own entry; pairs collapse to one set (see `normalizeEntries`). */
@@ -253,6 +310,7 @@ export type PlanBlockConfig = {
     mobility_items?: string[];
     cardio_type?: string;
     cardio_minutes?: number;
+    frequency?: Frequency;
 };
 
 export type CreatePlanBlockBody = PlanBlockConfig & {
@@ -260,6 +318,8 @@ export type CreatePlanBlockBody = PlanBlockConfig & {
     /** Insert here (0 = first); omitted appends. With `exercise_ids` this recreates a deleted block. */
     position?: number;
     exercise_ids?: number[];
+    /** By exercise id, for exercises in `exercise_ids` that aren't every session. */
+    exercise_frequency?: Record<number, Frequency>;
 };
 
 export type ExerciseInput = {
@@ -267,7 +327,7 @@ export type ExerciseInput = {
     rep_rollover: number;
     cues: string;
     load_type?: ExerciseLoadType;
-    /** Update only: omitted keeps the current value. */
+    /** Omitted: false on create, the current value on update. */
     unilateral?: boolean;
 };
 
@@ -281,7 +341,7 @@ export type ExerciseSettings = {
 
 export type LogSetBody = {
     client_id: string;
-    date: string;
+    date: Ymd;
     exercise_id: number;
     log_block_id?: number;
     reps: number;

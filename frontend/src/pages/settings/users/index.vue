@@ -11,6 +11,7 @@ import { getApiErrorMessage } from "~/api/httpError";
 import { username as me } from "~/composables/auth/session";
 import { toast } from "~/composables/toast/useToast";
 import {
+    announce,
     Avatar,
     Badge,
     Button,
@@ -123,7 +124,7 @@ async function onMenu(u: AdminUser, key: string) {
         } else {
             const disabled = key === "disable";
             await setDisabled.mutateAsync({ id: u.id, disabled });
-            toast.push(disabled ? `${u.username} is disabled and signed out` : `${u.username} can sign in again`, "success");
+            announce(disabled ? `${u.username} is disabled and signed out` : `${u.username} can sign in again`);
         }
     } catch (err) {
         toast.push(getApiErrorMessage(err, "That didn't work"), "error");
@@ -157,7 +158,7 @@ async function onMenu(u: AdminUser, key: string) {
             <Card v-else padding="none">
                 <List>
                     <ListRow v-for="u in users.data.value" :key="u.id" :pending="busyId === u.id">
-                        <template #leading><Avatar :name="u.username" size="sm" /></template>
+                        <template #leading><Avatar :name="u.username" :color="u.profile_color" size="sm" /></template>
                         <span class="font-medium">{{ u.username }}</span>
                         <template #subtitle>
                             {{ status(u) }}<template v-if="featureNote(u)"> · {{ featureNote(u) }}</template>

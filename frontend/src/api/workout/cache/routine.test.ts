@@ -7,8 +7,10 @@ import {
     assignDay,
     findPlan,
     insertBlock,
+    moveDay,
     removeBlock,
     removeBlockExercise,
+    removeProgram,
     reorderBlockExercises,
     reorderBlocks,
     restoreFields,
@@ -54,6 +56,15 @@ describe("unassignDay", () => {
         const next = unassignDay(data(), 1, 1);
         expect(days(next, 1)).toEqual([]);
         expect(next.programs[0]!.plans[0]!.day_of_week).toBeNull();
+    });
+});
+
+describe("moveDay", () => {
+    it("swaps one day for the other and keeps the routine's other days", () => {
+        const next = moveDay(data(), 2, 3, 1);
+        expect(days(next, 2)).toEqual([1, 5]);
+        expect(days(next, 1)).toEqual([1]);
+        expect(restoreFields(next, data(), [2], ASSIGN_FIELDS).programs[0]!.plans[1]!.assigned_days).toEqual([3, 5]);
     });
 });
 
@@ -124,6 +135,14 @@ describe("blocks", () => {
         const back = restoreFields(cur, snap, [1], BLOCK_FIELDS).programs[0]!.plans[0]!;
         expect(ids(back)).toEqual([1, 2, 3, 4]);
         expect(exIds(back)).toEqual([10, 11, 12]);
+    });
+});
+
+describe("removeProgram", () => {
+    it("drops only that program, with its routines", () => {
+        const data = { programs: [{ ID: 1, plans: [{ ID: 10 }] }, { ID: 2, plans: [{ ID: 20 }] }] } as unknown as ProgramsData;
+        expect(removeProgram(data, 1).programs).toEqual([data.programs[1]]);
+        expect(removeProgram(data, 3)).toEqual(data);
     });
 });
 

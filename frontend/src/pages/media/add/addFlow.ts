@@ -120,6 +120,8 @@ export type AddDraft = {
 };
 
 export const DRAFT_KEY = "media:add:draft";
+/** A draft for someone else's list is kept apart from yours. */
+export const draftKey = (owner: number | null) => (owner === null ? DRAFT_KEY : `${DRAFT_KEY}:${owner}`);
 export const DRAFT_TTL_MS = 10 * 60_000;
 
 type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -129,13 +131,13 @@ export function isBlankDraft(d: AddDraft): boolean {
     return d.step.kind === "search" && !d.q.trim();
 }
 
-export function saveDraft(storage: DraftStorage, draft: AddDraft, now = Date.now()): void {
-    if (isBlankDraft(draft)) storage.removeItem(DRAFT_KEY);
-    else storage.setItem(DRAFT_KEY, JSON.stringify({ at: now, draft }));
+export function saveDraft(storage: DraftStorage, draft: AddDraft, now = Date.now(), key = DRAFT_KEY): void {
+    if (isBlankDraft(draft)) storage.removeItem(key);
+    else storage.setItem(key, JSON.stringify({ at: now, draft }));
 }
 
-export function loadDraft(storage: DraftStorage, now = Date.now()): AddDraft | null {
-    const raw = storage.getItem(DRAFT_KEY);
+export function loadDraft(storage: DraftStorage, now = Date.now(), key = DRAFT_KEY): AddDraft | null {
+    const raw = storage.getItem(key);
     if (!raw) return null;
     try {
         const { at, draft } = JSON.parse(raw) as { at: number; draft: AddDraft };
@@ -143,10 +145,10 @@ export function loadDraft(storage: DraftStorage, now = Date.now()): AddDraft | n
     } catch {
         // A draft we can't read is as good as none.
     }
-    storage.removeItem(DRAFT_KEY);
+    storage.removeItem(key);
     return null;
 }
 
-export function clearDraft(storage: DraftStorage): void {
-    storage.removeItem(DRAFT_KEY);
+export function clearDraft(storage: DraftStorage, key = DRAFT_KEY): void {
+    storage.removeItem(key);
 }

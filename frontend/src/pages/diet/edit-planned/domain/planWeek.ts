@@ -1,5 +1,7 @@
-import type { DayLog, DietLogsTodayResponse, Meal, PlannedMeal, SavedMeal } from "~/api/diet/types";
+import { plannedRef } from "~/api/diet/cache";
+import type { DayLog, DietLogsTodayResponse, Meal, PlannedMeal, PlannedRef, SavedMeal } from "~/api/diet/types";
 import { formatInt, mealMacros, type DietWeekDay, type Macros } from "~/pages/diet/home/domain/dietDay";
+import { formatYmd, parseYmd, type Ymd } from "~/utils/day";
 
 /**
  * How a day's plan sits against its kcal target.
@@ -22,13 +24,16 @@ export type PlanMealRow = {
     meal: Meal;
 };
 
+/** `ref` is null while the server has no name for the row yet. */
+export type PlannedRow = PlanMealRow & { ref: PlannedRef | null };
+
 /** The gym routine(s) on a day: scheduled, or what was logged on a past day. Empty names: rest day. */
 export type DayWorkout = { names: string; trained: boolean };
 
 export type PlanDay = DietWeekDay & {
     isPast: boolean;
     /** Still to eat: the editable plan. */
-    meals: PlanMealRow[];
+    meals: PlannedRow[];
     /** Already logged, planned or not. Read-only here. */
     logged: PlanMealRow[];
     /** Logged and still-planned meals together. */
@@ -95,7 +100,7 @@ const toRow = (p: PlannedMeal | DayLog): PlanMealRow => ({
 });
 
 export function buildPlanDay(day: DietWeekDay, data: DietLogsTodayResponse | undefined): PlanDay {
-    const meals = sortPlanned(data?.day.plannedMeals ?? []).map(toRow);
+    const meals = sortPlanned(data?.day.plannedMeals ?? []).map((p): PlannedRow => ({ ...toRow(p), ref: plannedRef(p) }));
     const logged = [...(data?.day.loggedMeals ?? [])]
         .sort((a, b) => (a.CreatedAt ?? "").localeCompare(b.CreatedAt ?? "") || a.ID - b.ID)
         .map(toRow);
@@ -159,16 +164,17 @@ export function formatWeekSummary(s: WeekSummary): { text: string; tone: "warn" 
 }
 
 /** "Sat 21" */
-export function shortDayLabel(d: Date): string {
-    return `${d.toLocaleDateString(undefined, { weekday: "short" })} ${d.getDate()}`;
+export function shortDayLabel(day: Ymd): string {
+    return `${weekdayShort(day)} ${parseYmd(day).getDate()}`;
 }
 
 /** "Nov 16 – 22" or "Nov 30 – Dec 6" */
-export function weekRangeLabel(first: Date, last: Date): string {
-    const m = (d: Date) => d.toLocaleDateString(undefined, { month: "short" });
-    return m(first) === m(last)
-        ? `${m(first)} ${first.getDate()} – ${last.getDate()}`
-        : `${m(first)} ${first.getDate()} – ${m(last)} ${last.getDate()}`;
+export function weekRangeLabel(first: Ymd, last: Ymd): string {
+    const month = (d: Ymd) => formatYmd(d, { month: "short" });
+    const n = (d: Ymd) => parseYmd(d).getDate();
+    return month(first) === month(last)
+        ? `${month(first)} ${n(first)} – ${n(last)}`
+        : `${month(first)} ${n(first)} – ${month(last)} ${n(last)}`;
 }
 
 /** Short status for screen readers and badges. */
@@ -226,11 +232,11 @@ export function sameSequenceDays(days: PlanDay[], day: PlanDay): PlanDay[] {
 }
 
 /** "Mon", for compact lists of days. */
-export function weekdayShort(d: Date): string {
-    return d.toLocaleDateString(undefined, { weekday: "short" });
+export function weekdayShort(day: Ymd): string {
+    return formatYmd(day, { weekday: "short" });
 }
 
 /** "Wednesday, Dec 16" */
-export function longDayLabel(d: Date): string {
-    return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+export function longDayLabel(day: Ymd): string {
+    return formatYmd(day, { weekday: "long", month: "short", day: "numeric" });
 }

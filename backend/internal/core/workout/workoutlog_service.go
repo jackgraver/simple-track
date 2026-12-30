@@ -9,22 +9,21 @@ import (
 	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/database"
-	"be-simpletracker/internal/search"
+	"be-simpletracker/internal/sharing"
+	"be-simpletracker/internal/userday"
 
 	"gorm.io/gorm"
 )
 
-func GetOrCreateToday(ctx context.Context, offset int) (models.WorkoutLog, error) {
-	return GetOrCreateDay(ctx, clock.ZerodTime(offset))
-}
-
-// GetOrCreateDay loads the workout log for day (local midnight), creating it with the routines
+// GetOrCreateDay loads the workout log for day, creating it with the routines
 // due that day if missing. Concurrent callers for the same day get one row.
-func GetOrCreateDay(ctx context.Context, day time.Time) (models.WorkoutLog, error) {
+func GetOrCreateDay(ctx context.Context, day clock.Day) (models.WorkoutLog, error) {
 	workoutDay, err := workoutrepo.LoadByDate(ctx, day)
 	if err == nil {
 		return workoutDay, nil
@@ -32,14 +31,11 @@ func GetOrCreateDay(ctx context.Context, day time.Time) (models.WorkoutLog, erro
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.WorkoutLog{}, err
 	}
-	plans, err := PlansForDate(ctx, clock.DayOf(day))
+	plans, err := PlansForDate(ctx, day)
 	if err != nil {
 		return models.WorkoutLog{}, err
 	}
-	planIDs := make([]uint, 0, len(plans))
-	for _, p := range plans {
-		planIDs = append(planIDs, p.ID)
-	}
+	planIDs := planIDsOf(plans)
 	newLog := models.WorkoutLog{Date: day}
 	if len(planIDs) > 0 {
 		newLog.WorkoutPlanID = &planIDs[0]
@@ -50,15 +46,15 @@ func GetOrCreateDay(ctx context.Context, day time.Time) (models.WorkoutLog, erro
 	return workoutrepo.LoadByDate(ctx, day)
 }
 
-func SwitchPlan(ctx context.Context, offset int, planID *uint) (PreviousWorkoutResponse, error) {
+func SwitchPlan(ctx context.Context, day clock.Day, planID *uint) (PreviousWorkoutResponse, error) {
 	if planID == nil {
-		return SetDayPlans(ctx, offset, nil)
+		return SetDayPlans(ctx, day, nil)
 	}
-	return SetDayPlans(ctx, offset, []uint{*planID})
+	return SetDayPlans(ctx, day, []uint{*planID})
 }
 
-func SetDayPlans(ctx context.Context, offset int, planIDs []uint) (PreviousWorkoutResponse, error) {
-	day, err := GetOrCreateToday(ctx, offset)
+func SetDayPlans(ctx context.Context, day clock.Day, planIDs []uint) (PreviousWorkoutResponse, error) {
+	log, err := GetOrCreateDay(ctx, day)
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
@@ -78,10 +74,10 @@ func SetDayPlans(ctx context.Context, offset int, planIDs []uint) (PreviousWorko
 		}
 		ids = append(ids, id)
 	}
-	if err := workoutrepo.SetLogPlans(ctx, day.ID, ids); err != nil {
+	if err := workoutrepo.SetLogPlans(ctx, log.ID, ids); err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
-	return GetPreviousWorkoutView(ctx, offset)
+	return GetPreviousWorkoutView(ctx, day)
 }
 
 type ExerciseGroup struct {
@@ -91,17 +87,9 @@ type ExerciseGroup struct {
 	Max      *models.LoggedExercise `json:"max,omitempty"`
 }
 
-type MonthRange struct {
-	Start time.Time `json:"start"`
-	End   time.Time `json:"end"`
-}
-
-type MonthWorkoutLogsResponse struct {
-	Days   []models.WorkoutLog `json:"days"`
-	Today  time.Time           `json:"today"`
-	Range  MonthRange          `json:"range"`
-	Month  time.Month          `json:"month"`
-	Offset int                 `json:"offset"`
+type DayRange struct {
+	Start clock.Day `json:"start"`
+	End   clock.Day `json:"end"`
 }
 
 type PreviousWorkoutResponse struct {
@@ -125,25 +113,6 @@ func filterCheckedToItems(items []string, checked []string) []string {
 	return out
 }
 
-func GetMonthWorkoutLogs(ctx context.Context, monthOffset int) (MonthWorkoutLogsResponse, error) {
-	today := clock.Now()
-	startOfMonth := clock.MonthStart(monthOffset)
-	endOfMonth := startOfMonth.AddDate(0, 1, -1)
-	start := startOfMonth.AddDate(0, 0, -int(startOfMonth.Weekday()))
-	end := endOfMonth.AddDate(0, 0, 7-int(endOfMonth.Weekday()))
-	data, err := workoutrepo.GetByDateRange(ctx, start, end)
-	if err != nil {
-		return MonthWorkoutLogsResponse{}, err
-	}
-	return MonthWorkoutLogsResponse{
-		Days:   data,
-		Today:  today,
-		Range:  MonthRange{Start: start, End: end},
-		Month:  startOfMonth.Month(),
-		Offset: monthOffset,
-	}, nil
-}
-
 const (
 	maxActivityRollingDays = 730
 	maxActivityWeeks       = 104
@@ -154,7 +123,7 @@ var ErrInvalidActivityMode = apierr.Invalid("mode must be year or rolling")
 type WorkoutActivityResponse struct {
 	ActiveDates []string            `json:"active_dates"`
 	DayPlans    map[string][]string `json:"day_plans"`
-	Range       MonthRange          `json:"range"`
+	Range       DayRange            `json:"range"`
 	Mode        string              `json:"mode"`
 }
 
@@ -162,16 +131,17 @@ func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutAct
 	if mode != "year" && mode != "rolling" {
 		return WorkoutActivityResponse{}, ErrInvalidActivityMode
 	}
-	now := clock.Now()
-	loc := now.Location()
-	end := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
-	var start time.Time
+	end, err := userday.Today(ctx)
+	if err != nil {
+		return WorkoutActivityResponse{}, err
+	}
+	var start clock.Day
 
 	switch mode {
 	case "year":
-		y := now.Year()
-		start = time.Date(y, 1, 1, 0, 0, 0, 0, loc)
-		end = time.Date(y, 12, 31, 0, 0, 0, 0, loc)
+		y := end.Time().Year()
+		start = clock.DayOf(time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC))
+		end = clock.DayOf(time.Date(y, 12, 31, 0, 0, 0, 0, time.UTC))
 	case "rolling":
 		w := weeks
 		if w < 1 {
@@ -180,7 +150,7 @@ func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutAct
 		if w > maxActivityWeeks {
 			w = maxActivityWeeks
 		}
-		start = end.AddDate(0, 0, -(w*7 - 1))
+		start = end.AddDays(-(w*7 - 1))
 	}
 
 	dates, err := workoutrepo.DatesWithLoggedSets(ctx, start, end)
@@ -189,8 +159,7 @@ func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutAct
 	}
 	active := make([]string, 0, len(dates))
 	for _, d := range dates {
-		d = d.In(loc)
-		active = append(active, time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc).Format("2006-01-02"))
+		active = append(active, d.String())
 	}
 	byDate, err := workoutrepo.LogPlanNames(ctx, start, end)
 	if err != nil {
@@ -198,13 +167,12 @@ func GetWorkoutActivity(ctx context.Context, mode string, weeks int) (WorkoutAct
 	}
 	dayPlans := make(map[string][]string, len(byDate))
 	for d, names := range byDate {
-		d = d.In(loc)
-		dayPlans[time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc).Format("2006-01-02")] = names
+		dayPlans[d.String()] = names
 	}
 	return WorkoutActivityResponse{
 		ActiveDates: active,
 		DayPlans:    dayPlans,
-		Range:       MonthRange{Start: start, End: end},
+		Range:       DayRange{Start: start, End: end},
 		Mode:        mode,
 	}, nil
 }
@@ -243,32 +211,37 @@ func upsertBlockCardio(ctx context.Context, logID, blockID uint, minutes int, ct
 	return &existing, nil
 }
 
-func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutResponse, error) {
-	today, err := GetOrCreateToday(ctx, offset)
+func GetPreviousWorkoutView(ctx context.Context, day clock.Day) (PreviousWorkoutResponse, error) {
+	log, err := GetOrCreateDay(ctx, day)
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
-	if len(today.WorkoutPlans) > 0 && !today.Date.Before(clock.ZerodTime(0)) {
-		planIDs := make([]uint, 0, len(today.WorkoutPlans))
-		for _, p := range today.WorkoutPlans {
+	today, err := userday.Today(ctx)
+	if err != nil {
+		return PreviousWorkoutResponse{}, err
+	}
+	// A viewer sees the log as it is; the next person who can log syncs it.
+	if len(log.WorkoutPlans) > 0 && !day.Before(today) && auth.Can(ctx, sharing.Gym, sharing.Write) {
+		planIDs := make([]uint, 0, len(log.WorkoutPlans))
+		for _, p := range log.WorkoutPlans {
 			planIDs = append(planIDs, p.ID)
 		}
-		changed, err := workoutrepo.SyncUntouchedLog(ctx, today.ID, planIDs)
+		changed, err := workoutrepo.SyncUntouchedLog(ctx, log.ID, planIDs)
 		if err != nil {
 			return PreviousWorkoutResponse{}, err
 		}
 		if changed {
-			if today, err = workoutrepo.LoadByDate(ctx, today.Date); err != nil {
+			if log, err = workoutrepo.LoadByDate(ctx, day); err != nil {
 				return PreviousWorkoutResponse{}, err
 			}
 		}
 	}
-	pm := newPrevMax(ctx, today.Date)
-	sessions, err := sessionsForDay(ctx, today.WorkoutPlans, today.Date)
+	pm := newPrevMax(ctx, day)
+	sessions, err := sessionsForDay(ctx, log.WorkoutPlans, day)
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
-	logged := today.Exercises
+	logged := log.Exercises
 	loggedMap := make(map[string]models.LoggedExercise)
 	for _, l := range logged {
 		if l.Exercise != nil {
@@ -277,9 +250,10 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	}
 	var planned []models.Exercise
 	plannedNames := map[string]bool{}
-	for _, p := range today.WorkoutPlans {
+	for _, p := range log.WorkoutPlans {
 		for _, e := range p.Exercises {
-			if _, isLogged := loggedMap[e.Name]; !isLogged && sessions.exerciseNextIn(p.ID, e) > 0 {
+			_, isLogged := loggedMap[e.Name]
+			if _, off := sessions.exerciseNotDue(p.ID, e); off && !isLogged {
 				continue
 			}
 			if !plannedNames[e.Name] {
@@ -291,8 +265,8 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 	results := make([]ExerciseGroup, 0)
 	for _, p := range planned {
 		group := ExerciseGroup{Planned: &p}
-		if log, ok := loggedMap[p.Name]; ok {
-			group.Logged = &log
+		if l, ok := loggedMap[p.Name]; ok {
+			group.Logged = &l
 			delete(loggedMap, p.Name)
 		}
 		group.Previous, group.Max = pm.get(p.Name)
@@ -307,25 +281,13 @@ func GetPreviousWorkoutView(ctx context.Context, offset int) (PreviousWorkoutRes
 		group.Previous, group.Max = pm.get(l.Exercise.Name)
 		results = append(results, group)
 	}
-	blocks, notDue := logBlockViews(&today, pm, sessions)
+	blocks, notDue := logBlockViews(&log, pm, sessions)
 	return PreviousWorkoutResponse{
 		Blocks:           blocks,
-		Day:              today,
+		Day:              log,
 		PlannedExercises: results,
 		NotDue:           notDue,
 	}, nil
-}
-
-func LogExercise(ctx context.Context, exercise *models.LoggedExercise) error {
-	return workoutrepo.CreateLoggedExercise(ctx, exercise)
-}
-
-func UpdateLoggedExercise(ctx context.Context, exercise models.LoggedExercise) error {
-	return workoutrepo.UpdateLoggedExerciseWithSets(ctx, exercise)
-}
-
-func RemoveLoggedExerciseForDay(ctx context.Context, offset int, exerciseID uint) error {
-	return workoutrepo.RemoveLoggedExerciseForDay(ctx, clock.ZerodTime(offset), exerciseID)
 }
 
 // ErrExerciseNotFound is returned when a set is logged for an exercise id that doesn't exist.
@@ -333,7 +295,7 @@ var ErrExerciseNotFound = apierr.New(http.StatusNotFound, "Exercise not found")
 
 type LogSetInput struct {
 	ClientID    string
-	Day         time.Time // local midnight of the workout day
+	Day         clock.Day
 	LogBlockID  *uint
 	ExerciseID  uint
 	Reps        uint
@@ -416,27 +378,13 @@ func UpdateSet(ctx context.Context, ref workoutrepo.SetRef, patch workoutrepo.Se
 	return set, exercise, nil
 }
 
-// DeleteSet removes one set; a missing set is reported as Deleted=false, not an error.
-func DeleteSet(ctx context.Context, ref workoutrepo.SetRef) (workoutrepo.DeleteSetResult, error) {
-	return workoutrepo.DeleteSet(ctx, ref)
-}
-
-func DeleteLoggedSet(ctx context.Context, setID uint) error {
-	return workoutrepo.DeleteLoggedSet(ctx, setID)
-}
-
-// DeleteExercise soft-deletes a shared exercise (admin only).
-func DeleteExercise(ctx context.Context, id uint) error {
-	return workoutrepo.DeleteExercise(ctx, id)
-}
-
 // ExerciseSettingsInput is a change to the caller's own settings for a shared exercise. A nil
 // MachineSettings leaves them alone; an unset Optional leaves that weight alone, a null one resets
 // it to the default.
 type ExerciseSettingsInput struct {
 	MachineSettings *[]models.MachineSetting
-	BaseWeight      models.Optional[float32]
-	WeightStep      models.Optional[float32]
+	BaseWeight      optional.Field[float32]
+	WeightStep      optional.Field[float32]
 }
 
 // SaveExerciseSettings stores the caller's own settings for a shared exercise. Blank machine
@@ -475,35 +423,6 @@ func cleanMachineSettings(settings []models.MachineSetting) ([]models.MachineSet
 		return nil, apierr.Invalidf("at most 20 machine settings per exercise")
 	}
 	return clean, nil
-}
-
-func GetAllExercises(ctx context.Context, excludeIDs []uint) ([]models.Exercise, error) {
-	return workoutrepo.FindAllExercises(ctx, excludeIDs)
-}
-
-var (
-	ErrForbidden     = workoutrepo.ErrForbidden
-	ErrExerciseInUse = workoutrepo.ErrExerciseInUse
-)
-
-type ExerciseProgressionEntry = workoutrepo.ExerciseProgressionEntry
-
-func GetExerciseProgression(ctx context.Context, exerciseID uint) ([]ExerciseProgressionEntry, error) {
-	return workoutrepo.GetExerciseProgression(ctx, exerciseID)
-}
-
-func LoadPlanWithOrderedExercises(ctx context.Context, planID uint) (*models.WorkoutPlan, error) {
-	return workoutrepo.LoadPlanWithOrderedExercises(ctx, planID)
-}
-
-func GetAllWorkoutPlans(ctx context.Context) ([]models.WorkoutPlan, error) {
-	return workoutrepo.FindAllWorkoutPlans(ctx)
-}
-
-// GetAllWorkoutPrograms lists the caller's programs. A new account has none: the plans page shows
-// its "No programs yet" state and the first program created becomes the active one.
-func GetAllWorkoutPrograms(ctx context.Context) ([]models.WorkoutProgram, error) {
-	return workoutrepo.FindAllWorkoutPrograms(ctx)
 }
 
 func CreateWorkoutProgram(ctx context.Context, name string) (*models.WorkoutProgram, error) {
@@ -567,9 +486,6 @@ func ActivateWorkoutProgram(ctx context.Context, id uint) (*models.WorkoutProgra
 	if _, err := workoutrepo.FindWorkoutProgramByID(ctx, id); err != nil {
 		return nil, fmt.Errorf("program not found: %w", err)
 	}
-	if _, err := GetOrCreateToday(ctx, 0); err != nil {
-		return nil, err
-	}
 	if err := workoutrepo.ActivateWorkoutProgram(ctx, id); err != nil {
 		return nil, err
 	}
@@ -580,8 +496,12 @@ func ActivateWorkoutProgram(ctx context.Context, id uint) (*models.WorkoutProgra
 	return &program, nil
 }
 
-func AddExerciseToPlan(ctx context.Context, planID uint, exerciseID uint) error {
-	return workoutrepo.AddExerciseToPlan(ctx, planID, exerciseID)
+func planIDsOf(plans []models.WorkoutPlan) []uint {
+	ids := make([]uint, 0, len(plans))
+	for _, p := range plans {
+		ids = append(ids, p.ID)
+	}
+	return ids
 }
 
 func RemoveExerciseFromPlan(ctx context.Context, planID uint, exerciseID uint) error {
@@ -593,11 +513,12 @@ func RemoveExerciseFromPlan(ctx context.Context, planID uint, exerciseID uint) e
 	return workoutrepo.RemoveExerciseFromPlan(ctx, planID, exerciseID)
 }
 
-func ReorderPlanExercises(ctx context.Context, planID uint, exerciseIDs []uint) error {
-	return workoutrepo.ReorderPlanExercises(ctx, planID, exerciseIDs)
+func CreateExercise(ctx context.Context, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
+	return CreateExerciseWithUnilateral(ctx, name, repRollover, cues, false, loadTypes...)
 }
 
-func CreateExercise(ctx context.Context, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
+// CreateExerciseWithUnilateral is CreateExercise that also sets one-side-at-a-time logging.
+func CreateExerciseWithUnilateral(ctx context.Context, name string, repRollover uint, cues string, unilateral bool, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
 	loadType := models.ExerciseLoadType("")
 	if len(loadTypes) > 0 {
 		loadType = loadTypes[0]
@@ -607,21 +528,12 @@ func CreateExercise(ctx context.Context, name string, repRollover uint, cues str
 		RepRollover: repRollover,
 		Cues:        cues,
 		LoadType:    models.NormalizeExerciseLoadType(loadType),
+		Unilateral:  unilateral,
 	}
 	if err := workoutrepo.CreateExercise(ctx, &exercise); err != nil {
 		return nil, err
 	}
 	return &exercise, nil
-}
-
-func UpdateExercise(ctx context.Context, id uint, name string, repRollover uint, cues string, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
-	return workoutrepo.UpdateExercise(ctx, id, name, repRollover, cues, loadTypes...)
-}
-
-// UpdateExerciseWithUnilateral is UpdateExercise that can also turn one-side-at-a-time logging on
-// or off (nil keeps it) in the same write. Logged sets keep their sides.
-func UpdateExerciseWithUnilateral(ctx context.Context, id uint, name string, repRollover uint, cues string, unilateral *bool, loadTypes ...models.ExerciseLoadType) (*models.Exercise, error) {
-	return workoutrepo.UpdateExerciseWithUnilateral(ctx, id, name, repRollover, cues, unilateral, loadTypes...)
 }
 
 func AssignPlanToDay(ctx context.Context, planID uint, dayOfWeek int) (*models.WorkoutPlan, error) {
@@ -685,6 +597,14 @@ func clearPlanDay(ctx context.Context, planID uint, dayOfWeek *int) (*models.Wor
 
 // PlansForDate lists the active program's routines due on day, in the order the day runs them.
 func PlansForDate(ctx context.Context, day clock.Day) ([]models.WorkoutPlan, error) {
+	plans, err := activeProgramPlans(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return duePlansInOrder(plans, day), nil
+}
+
+func activeProgramPlans(ctx context.Context) ([]models.WorkoutPlan, error) {
 	program, err := workoutrepo.FindActiveWorkoutProgram(ctx)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -692,25 +612,7 @@ func PlansForDate(ctx context.Context, day clock.Day) ([]models.WorkoutPlan, err
 	if err != nil {
 		return nil, err
 	}
-	plans, err := workoutrepo.FindWorkoutPlansByProgram(ctx, program.ID)
-	if err != nil {
-		return nil, err
-	}
-	return duePlansInOrder(plans, day), nil
-}
-
-func UpdateExerciseCues(ctx context.Context, exerciseID uint, cues string) (*models.Exercise, error) {
-	return workoutrepo.UpdateExerciseCues(ctx, exerciseID, cues)
-}
-
-type ExerciseListResult = workoutrepo.ExerciseListResult
-
-func ListExercises(ctx context.Context, q search.Query) (ExerciseListResult, error) {
-	return workoutrepo.ListExercises(ctx, q)
-}
-
-func LoadLoggedExercise(ctx context.Context, id uint) (models.LoggedExercise, error) {
-	return workoutrepo.LoadLoggedExercise(ctx, id)
+	return workoutrepo.FindWorkoutPlansByProgram(ctx, program.ID)
 }
 
 func RenameWorkoutPlan(ctx context.Context, id uint, name string) (*models.WorkoutPlan, error) {
@@ -722,10 +624,6 @@ func RenameWorkoutPlan(ctx context.Context, id uint, name string) (*models.Worko
 		return nil, err
 	}
 	return workoutrepo.LoadPlanWithOrderedExercises(ctx, id)
-}
-
-func DeleteWorkoutPlan(ctx context.Context, id uint) error {
-	return workoutrepo.SoftDeleteWorkoutPlan(ctx, id)
 }
 
 func RestoreWorkoutPlan(ctx context.Context, id uint) (*models.WorkoutPlan, error) {
@@ -741,7 +639,7 @@ func RestoreWorkoutPlan(ctx context.Context, id uint) (*models.WorkoutPlan, erro
 // previousAndMax loads an exercise's previous and best logs before day. Both are best effort
 // (missing or failed lookups leave them nil); Optional keeps a failed one from aborting the
 // request transaction.
-func previousAndMax(ctx context.Context, day time.Time, exercise string) (previous, max *models.LoggedExercise) {
+func previousAndMax(ctx context.Context, day clock.Day, exercise string) (previous, max *models.LoggedExercise) {
 	_ = database.Optional(ctx, func() error {
 		prev, err := workoutrepo.GetPreviousExerciseLog(ctx, day, exercise, 0)
 		if err == nil {

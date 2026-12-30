@@ -1,7 +1,8 @@
 import { computed, type MaybeRefOrGetter, ref, toValue, watch } from "vue";
 import { useDietLogsToday } from "~/api/diet/queries";
-import { dayRef, useDeleteLoggedMeal, useLogPlannedMeal, useSkipPlannedMeal } from "~/api/diet/mutations";
+import { useDeleteLoggedMeal, useLogPlannedMeal, useSkipPlannedMeal } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
+import { fatSplit } from "~/utils/fatBreakdown";
 import { type MacroKey } from "../domain/dietDay";
 import {
     type ChecklistRow,
@@ -34,6 +35,7 @@ export function useDietToday(offset: MaybeRefOrGetter<number>) {
     const next = computed(() => nextPlanned(ordered.value));
 
     const eaten = computed(() => eatenTotals(data.value));
+    const fats = computed(() => fatSplit((data.value?.day.loggedMeals ?? []).flatMap((l) => l.meal?.items ?? [])));
     const planned = computed(() => plannedLeft(rows.value));
     const target = (k: MacroKey) => data.value?.day.plan?.[k] ?? 0;
     const projections = computed(() => {
@@ -50,14 +52,14 @@ export function useDietToday(offset: MaybeRefOrGetter<number>) {
 
     // Optimistic both ways; a failure rolls back with the mutation's Retry toast.
     function toggle(row: ChecklistRow) {
-        const dayId = data.value?.day.ID;
-        if (!dayId) return;
-        const day = dayRef(toValue(offset));
+        const day = data.value?.day;
+        if (!day?.ID) return;
+        const on = { dayId: day.ID, date: day.date };
         if (!row.logged) {
             if (isTempId(row.planned.meal_id)) return;
-            logMutation.mutate({ mealId: row.planned.meal_id, dayId, ...day });
+            logMutation.mutate({ mealId: row.planned.meal_id, ...on });
         } else {
-            unlogMutation.mutate({ mealId: row.log.meal_id, mealClientId: row.meal.client_id, dayId, ...day });
+            unlogMutation.mutate({ mealId: row.log.meal_id, mealClientId: row.meal.client_id, ...on });
         }
     }
 
@@ -66,9 +68,10 @@ export function useDietToday(offset: MaybeRefOrGetter<number>) {
     }
 
     function toggleSkip(row: ChecklistRow) {
-        if (row.logged || isTempId(row.planned.ID)) return;
-        skipMutation.mutate({ plannedMealId: row.planned.ID, skipped: !row.skipped, ...dayRef(toValue(offset)) });
+        const date = data.value?.day.date;
+        if (!date || row.logged || isTempId(row.planned.ID)) return;
+        skipMutation.mutate({ plannedMealId: row.planned.ID, skipped: !row.skipped, date });
     }
 
-    return { query, rows: ordered, next, eaten, projections, toggle, toggleSkip, logNext };
+    return { query, rows: ordered, next, eaten, fats, projections, toggle, toggleSkip, logNext };
 }

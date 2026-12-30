@@ -51,6 +51,8 @@ function pick(o: ComboboxOption) {
     const ex = catalog.items.value.find((e) => e.ID === o.value);
     picked.value = { id: o.value as number, name: o.label, load_type: ex?.load_type, base_weight: ex?.base_weight };
     weight.value = null;
+    // Picking unmounts the search box before it can report that it was cleared.
+    search.value = "";
 }
 
 function add() {
@@ -64,7 +66,6 @@ function add() {
                 weight.value = null;
                 reps.value = 5;
                 tried.value = false;
-                search.value = "";
             },
         },
     );
@@ -97,6 +98,7 @@ function save(g: LiftGoal) {
 function del(g: LiftGoal) {
     remove.mutate(g.ID, {
         onSuccess: () => {
+            // No Undo: lifts count towards a goal from the day it was created, so a new one could lose "achieved".
             toast.push(`Removed ${g.exercise_name}`, "success");
         },
     });

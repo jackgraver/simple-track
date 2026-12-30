@@ -33,3 +33,17 @@ export function newClientId(): string {
     if (typeof c?.randomUUID === "function") return c.randomUUID();
     return uuidV4From(randomBytes(c));
 }
+
+/**
+ * Row id until the server assigns one. Derived from the `client_id`, so cache patches stay pure and
+ * can re-run. Negative, so it never collides with a server id.
+ */
+export function tempIdFor(clientId: string): number {
+    let h = 0;
+    for (let i = 0; i < clientId.length; i++) h = (Math.imul(h, 31) + clientId.charCodeAt(i)) | 0;
+    return -(Math.abs(h) + 1);
+}
+
+export function isTempId(id: number): boolean {
+    return id < 0;
+}

@@ -24,20 +24,19 @@ import {
     useSavedMeals,
 } from "~/api/diet/queries";
 import {
-    dayRef,
     useAddPlannedFromSavedAt,
     useCopyPlannedDayAt,
     useUndoPlannedCopy,
     useDeletePlannedMealAt,
     useReorderPlannedMealsAt,
+    useRestorePlannedMealsAt,
 } from "~/api/diet/mutations";
 import { isTempId } from "~/api/diet/cache";
 import { newClientId } from "~/api/ids";
 import type { SavedMeal } from "~/api/diet/types";
-import { dialogManager } from "~/composables/dialog/useDialog";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
-import { dietWeek, formatInt } from "~/pages/diet/home/domain/dietDay";
+import { dietWeek } from "~/pages/diet/home/domain/dietDay";
 import { useGymWeek } from "~/pages/gym/home/useGymWeek";
 import {
     Button,
@@ -60,12 +59,11 @@ import MealRail from "./MealRail.vue";
 import PlanDayColumn from "./PlanDayColumn.vue";
 import { toast } from "~/composables/toast/useToast";
 import { EMPTY_SELECTION, type Selection } from "./domain/mealRail";
-import type { DayWorkout } from "./domain/planWeek";
+import type { DayWorkout, PlannedRow } from "./domain/planWeek";
 import {
     buildPlanDay,
     formatWeekSummary,
     shortDayLabel,
-    sumMacros,
     weekRangeLabel,
     weekSummary,
     type PlanDay,
@@ -114,7 +112,7 @@ const summaryClass = computed(() => {
 });
 const isCurrentWeek = computed(() => week.value.some((d) => d.isToday));
 const rangeLabel = computed(() =>
-    weekRangeLabel(week.value[0]!.date, week.value[6]!.date),
+    weekRangeLabel(week.value[0]!.key, week.value[6]!.key),
 );
 
 const lastWeekKcal = computed(() => {
@@ -176,7 +174,7 @@ const sheetDay = computed(
 const railTarget = (day: PlanDay | null) =>
     day
         ? {
-              label: shortDayLabel(day.date),
+              label: shortDayLabel(day.key),
               plannedKcal: day.planned.calories,
               targetKcal: day.target.calories,
           }
@@ -201,6 +199,7 @@ watch(isDesktop, (d) => {
 // Edits are optimistic; each day's writes run in order.
 const addMeal = useAddPlannedFromSavedAt();
 const removeMeal = useDeletePlannedMealAt();
+const restoreMeals = useRestorePlannedMealsAt();
 const reorder = useReorderPlannedMealsAt();
 const copyDay = useCopyPlannedDayAt();
 const undoCopy = useUndoPlannedCopy();
@@ -220,7 +219,7 @@ function addMeals(day: PlanDay, meals: SavedMeal[]) {
     for (const sm of meals)
         addMeal.mutate({
             savedMeal: sm,
-            ...dayRef(day.offset),
+            date: day.key,
             client_id: newClientId(),
         });
     if (meals.length) flashAdded(day.offset);
@@ -274,47 +273,59 @@ function onColumnAdd(day: PlanDay) {
     sheetOpen.value = true;
 }
 
+/**
+ * Gone at once, with Undo straight away: it queues behind the deletes (same day scope). Undo restores
+ * rows by id, so it's only offered when none of them was still saving.
+ */
+function removeRows(day: PlanDay, rows: PlannedRow[], message: string) {
+    const removable = rows.filter((r) => r.ref);
+    if (!removable.length) return;
+    const planned = dietDays.days.value[days.value.indexOf(day)]?.day.plannedMeals ?? [];
+    const restorable = planned.filter((p) => !isTempId(p.ID) && removable.some((r) => r.id === p.ID));
+    for (const { id, ref } of removable) {
+        if (ref) removeMeal.mutate({ plannedMealId: id, ref, date: day.key, client_id: newClientId() });
+    }
+    toast.push({
+        message,
+        action:
+            restorable.length === removable.length
+                ? { label: "Undo", onClick: () => restoreMeals.mutate({ date: day.key, rows: restorable }) }
+                : undefined,
+    });
+}
+
 function remove(day: PlanDay, mealId: number) {
-    if (isTempId(mealId)) return; // still saving
-    removeMeal.mutate({
-        plannedMealId: mealId,
-        ...dayRef(day.offset),
+    const row = day.meals.find((m) => m.id === mealId);
+    if (row) removeRows(day, [row], `Removed ${row.name} from ${shortDayLabel(day.key)}`);
+}
+
+function clear(day: PlanDay) {
+    removeRows(day, day.meals, `Cleared ${shortDayLabel(day.key)}`);
+}
+
+const canReorder = (day: PlanDay) => day.meals.every((m) => m.ref);
+
+function reorderTo(day: PlanDay, from: number, to: number) {
+    if (from === to || !canReorder(day)) return;
+    const meals = [...day.meals];
+    const [moved] = meals.splice(from, 1);
+    meals.splice(to, 0, moved!);
+    reorder.mutate({
+        ids: meals.map((m) => m.id),
+        refs: meals.flatMap((m) => m.ref ?? []),
+        date: day.key,
         client_id: newClientId(),
     });
-}
-
-function sendOrder(day: PlanDay, ids: number[]) {
-    reorder.mutate({ ids, ...dayRef(day.offset), client_id: newClientId() });
-}
-function reorderTo(day: PlanDay, from: number, to: number) {
-    if (from === to || day.meals.some((m) => isTempId(m.id))) return;
-    const ids = day.meals.map((m) => m.id);
-    const [id] = ids.splice(from, 1);
-    ids.splice(to, 0, id!);
-    sendOrder(day, ids);
-}
-
-async function clear(day: PlanDay) {
-    const n = day.meals.length;
-    const ok = await dialogManager.confirm({
-        title: `Clear ${shortDayLabel(day.date)}?`,
-        message: `Removes ${n} planned ${n === 1 ? "meal" : "meals"} (${formatInt(sumMacros(day.meals.map((m) => m.macros)).calories)} kcal). Logged meals stay.`,
-        confirmText: "Clear day",
-        cancelText: "Cancel",
-        tone: "danger",
-    });
-    if (!ok) return;
-    for (const m of day.meals) remove(day, m.id);
 }
 
 function copyFromPrevious(from: PlanDay, to: PlanDay) {
     if (from.meals.some((m) => isTempId(m.id))) return; // the server would copy without them
     copyDay.mutate(
-        { ...dayRef(to.offset), from: from.offset, rows: from.meals.map((m) => ({ meal: m.meal })), client_id: newClientId() },
+        { date: to.key, fromDate: from.key, rows: from.meals.map((m) => ({ meal: m.meal })), client_id: newClientId() },
         {
             onSuccess: (res) =>
                 toast.push({
-                    message: `Copied ${shortDayLabel(from.date)} to ${shortDayLabel(to.date)}`,
+                    message: `Copied ${shortDayLabel(from.key)} to ${shortDayLabel(to.key)}`,
                     tone: "success",
                     action: {
                         label: "Undo",
@@ -340,7 +351,7 @@ const createDay = computed<PlanDay | null>(() => {
     return view.value === "day" ? selectedDay.value : null;
 });
 const createTarget = computed(() =>
-    createDay.value ? { label: shortDayLabel(createDay.value.date) } : null,
+    createDay.value ? { label: shortDayLabel(createDay.value.key) } : null,
 );
 function onCreated(meal: SavedMeal, addToTarget: boolean) {
     if (addToTarget && createDay.value) addMeals(createDay.value, [meal]);
@@ -565,7 +576,7 @@ function onCopyTo(day: PlanDay) {
                                     days[i - 1] &&
                                     copyFromPrevious(days[i - 1]!, day)
                                 "
-                                :can-reorder="!day.meals.some((m) => isTempId(m.id))"
+                                :can-reorder="canReorder(day)"
                                 @reorder="(from, to) => reorderTo(day, from, to)"
                                 @remove="(id) => remove(day, id)"
                             />
@@ -579,7 +590,7 @@ function onCopyTo(day: PlanDay) {
             v-model:open="sheetOpen"
             :title="
                 sheetDay
-                    ? `Add to ${shortDayLabel(sheetDay.date)}`
+                    ? `Add to ${shortDayLabel(sheetDay.key)}`
                     : 'Add meals'
             "
             presentation="sheet"

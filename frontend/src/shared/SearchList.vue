@@ -20,11 +20,12 @@ const props = defineProps<{
     /** Ids already in the target list: shown muted with "Already in list" and not selectable. */
     existing?: readonly number[];
     autoFocus?: boolean;
+    initialSearch?: string;
     /** No side padding: the search box and row highlights span the full width; row text keeps its inset. */
     flush?: boolean;
 }>();
 
-const search = ref("");
+const search = ref(props.initialSearch ?? "");
 const searchInput = ref<{ $el: HTMLElement } | null>(null);
 const hasAutoFocused = ref(false);
 const itemsContainer = ref<HTMLElement | null>(null);

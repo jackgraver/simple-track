@@ -19,6 +19,8 @@ const props = withDefaults(
         align?: "start" | "center" | "end";
         reference?: HTMLElement | null;
         keepOpenOn?: string;
+        /** Leave focus where it is when the panel opens and closes, for panels that open on hover. */
+        keepFocus?: boolean;
     }>(),
     { side: "bottom", align: "start", reference: undefined, keepOpenOn: undefined },
 );
@@ -36,6 +38,10 @@ watch(
     },
 );
 onBeforeUnmount(() => clearTimeout(timer));
+
+function onAutoFocus(event: Event) {
+    if (props.keepFocus) event.preventDefault();
+}
 
 function onOutside(event: Event) {
     const target = event.target;
@@ -62,6 +68,8 @@ function onOutside(event: Event) {
                 :collision-padding="8"
                 :data-slide="sliding || undefined"
                 class="z-popover rounded-card border border-line bg-surface p-3 shadow-raised"
+                @open-auto-focus="onAutoFocus"
+                @close-auto-focus="onAutoFocus"
                 @pointer-down-outside="onOutside"
                 @focus-outside="onOutside"
             >

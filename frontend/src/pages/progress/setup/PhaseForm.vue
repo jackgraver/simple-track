@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useProgressWeek } from "~/api/progress/queries";
 import type { PhaseInput, PhaseKind, StrengthGoal } from "~/api/progress/types";
 import { Button, Field, NumberField, Reveal, SegmentedControl } from "~/shared/ui";
+import { todayYmd } from "~/utils/today";
 import PhaseStats from "./PhaseStats.vue";
 import {
     MAX_RATE,
@@ -11,12 +12,10 @@ import {
     STRENGTH_GOALS,
     STRENGTH_OPTIONS,
     defaultPlan,
-    browserTimezone,
     hasErrors,
     kindForTarget,
     kindLabel,
     phaseStats,
-    todayIn,
     validatePhase,
 } from "./domain/setup";
 
@@ -87,7 +86,7 @@ const stats = computed(() =>
         strength: strength.value,
         trend: trend.value,
         target: targetWeight.value,
-        today: todayIn(browserTimezone() ?? "UTC"),
+        today: todayYmd(),
     }),
 );
 const planLegend = computed(() => `${kindLabel(kind.value)} plan`);
@@ -136,16 +135,18 @@ function submit() {
                         </label>
                     </div>
                 </fieldset>
-                <template v-if="plan === 'custom'">
-                    <Field label="Pace (lb per week)" :error="tried ? errors.rate : undefined">
-                        <NumberField v-model="customPace" label="pace" :step="0.05" :min="0" :max="MAX_RATE" unit="lb/wk" />
-                    </Field>
-                    <div class="flex flex-col gap-1.5">
-                        <span aria-hidden="true" class="text-xs font-medium text-fg-muted">Strength</span>
-                        <SegmentedControl v-model="customStrength" label="Strength" :options="STRENGTH_OPTIONS" />
-                        <p class="m-0 text-xs text-fg-muted">{{ strengthHint }}</p>
+                <Reveal>
+                    <div v-if="plan === 'custom'" class="flex flex-col gap-5">
+                        <Field label="Pace (lb per week)" :error="tried ? errors.rate : undefined">
+                            <NumberField v-model="customPace" label="pace" :step="0.05" :min="0" :max="MAX_RATE" unit="lb/wk" />
+                        </Field>
+                        <div class="flex flex-col gap-1.5">
+                            <span aria-hidden="true" class="text-xs font-medium text-fg-muted">Strength</span>
+                            <SegmentedControl v-model="customStrength" label="Strength" :options="STRENGTH_OPTIONS" />
+                            <p class="m-0 text-xs text-fg-muted">{{ strengthHint }}</p>
+                        </div>
                     </div>
-                </template>
+                </Reveal>
                 <PhaseStats :stats="stats" />
             </div>
         </Reveal>

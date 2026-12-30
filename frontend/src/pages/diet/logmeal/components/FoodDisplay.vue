@@ -3,12 +3,16 @@ import { computed } from "vue";
 import type { Food } from "~/api/diet/types";
 import SimpleMacros from "~/shared/SimpleMacros.vue";
 import { Badge } from "~/shared/ui";
+import FatPeek from "~/pages/diet/components/fat/FatPeek.vue";
+import { fatSplit } from "~/utils/fatBreakdown";
 
 const props = defineProps<{
     item: Food & { entry_kind?: string };
 }>();
 
 const isComposite = computed(() => props.item.entry_kind === "composite");
+const isMine = computed(() => !isComposite.value && props.item.is_global === false && props.item.can_edit === true);
+const fats = computed(() => (isComposite.value ? null : fatSplit([{ food: props.item, amount: 1 }])));
 </script>
 
 <template>
@@ -16,6 +20,7 @@ const isComposite = computed(() => props.item.entry_kind === "composite");
         <h3 class="m-0 flex items-center gap-2 text-base font-semibold">
             {{ item.name }}
             <Badge v-if="isComposite" tone="info">Recipe</Badge>
+            <Badge v-else-if="isMine" tone="neutral">Mine</Badge>
         </h3>
         <SimpleMacros
             class="flex-wrap gap-x-3"
@@ -24,6 +29,12 @@ const isComposite = computed(() => props.item.entry_kind === "composite");
             :fat="item.fat"
             :carbs="item.carbs"
             :fiber="item.fiber"
-        />
+        >
+            <template v-if="fats" #fat="{ text }">
+                <FatPeek :split="fats" hover-only class="text-sm">
+                    <span class="text-sm text-macro-fat decoration-dotted underline-offset-4 lg:underline">{{ text }}</span>
+                </FatPeek>
+            </template>
+        </SimpleMacros>
     </div>
 </template>

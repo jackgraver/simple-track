@@ -3,26 +3,30 @@ import { computed } from "vue";
 import type { WaterLog } from "~/api/tracking/types";
 import { useWaterLogs } from "~/api/tracking/queries";
 import { useDeleteWater } from "~/api/tracking/mutations";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { Trash2 } from "lucide-vue-next";
 import { EmptyState, ErrorState, IconButton, List, ListRow, SkeletonList, useDelayedFlag } from "~/shared/ui";
+import type { Ymd } from "~/utils/day";
 
 const props = defineProps<{
-    dateStr: string;
+    date: Ymd;
     dayLabel: string;
 }>();
 
 const {
     data: logs,
-    isPending,
+    isPending: logsPending,
     isError,
     error,
     refetch,
-} = useWaterLogs(() => props.dateStr);
-const showSkeleton = useDelayedFlag(isPending);
+} = useWaterLogs(() => props.date);
+const access = useShareAccess();
 const deleteMutation = useDeleteWater();
 
-const { displayUnit, formatVolumeFromOz } = useWaterPrefs();
+const { displayUnit, formatVolumeFromOz, isPending: unitPending } = useWaterPrefs();
+const isPending = computed(() => logsPending.value || unitPending.value);
+const showSkeleton = useDelayedFlag(isPending);
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
@@ -59,7 +63,7 @@ function isUnsaved(log: WaterLog): boolean {
 
 /** Any row can be deleted: one still being saved is deleted by client_id once its create is through. */
 function removeLog(log: WaterLog) {
-    deleteMutation.mutate({ id: log.ID, date: props.dateStr, client_id: log.client_id });
+    deleteMutation.mutate({ id: log.ID, date: props.date, client_id: log.client_id });
 }
 </script>
 
@@ -79,7 +83,7 @@ function removeLog(log: WaterLog) {
             title="No water logged"
             description="Use Log Water to add an entry for this day."
         />
-        <List v-else-if="sortedLogs.length">
+        <List v-else-if="!isPending && sortedLogs.length">
             <ListRow
                 v-for="log in sortedLogs"
                 :key="log.ID"
@@ -87,7 +91,7 @@ function removeLog(log: WaterLog) {
             >
                 <span class="font-semibold tabular-nums">{{ amountLine(log) }}</span>
                 <template #subtitle>{{ formatTime(log) }}</template>
-                <template #end>
+                <template v-if="access.can('diet')" #end>
                     <IconButton
                         variant="danger"
                         :label="`Delete water entry ${amountLine(log)}`"

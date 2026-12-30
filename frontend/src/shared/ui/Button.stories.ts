@@ -1,8 +1,10 @@
+import { expect, userEvent, within } from "storybook/test";
 import { createRouter, createMemoryHistory, routerKey, routeLocationKey, routerViewLocationKey } from "vue-router";
-import { provide } from "vue";
+import { provide, ref } from "vue";
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
 import { Plus } from "lucide-vue-next";
 import Button from "./Button.vue";
+import { useSavedFlash } from "./useSavedFlash";
 
 const variants = ["primary", "secondary", "ghost", "danger", "danger-solid"] as const;
 const sizes = ["sm", "md", "lg"] as const;
@@ -37,14 +39,87 @@ export const DangerSolid: Story = { args: { variant: "danger-solid" } };
 export const Loading: Story = { args: { loading: true } };
 export const Disabled: Story = { args: { disabled: true } };
 
-/** After a successful save, in place of a toast: the label says what happened, held ~650ms before the view moves on. */
+/** `done-label` says what happened. Hold it ~650ms before the view moves on. */
 export const Done: Story = {
-    args: { done: true, block: true },
+    args: { done: true, doneLabel: "Added", block: true },
     render: (args) => ({
         components: { Button },
         setup: () => ({ args }),
-        template: `<Button v-bind="args">Added</Button>`,
+        template: `<Button v-bind="args">Add to list</Button>`,
     }),
+};
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function statesShownAfterClick(button: HTMLElement) {
+    const shown: string[] = [];
+    const sample = () => {
+        const state = button.classList.contains("text-success") ? "done" : button.classList.contains("cursor-progress") ? "pending" : "idle";
+        if (shown[shown.length - 1] !== state) shown.push(state);
+    };
+    await userEvent.click(button);
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    while (button.ariaDisabled) {
+        sample();
+        await new Promise(requestAnimationFrame);
+    }
+    sample();
+    return shown;
+}
+
+/** Click each: a fast save skips the spinner, a slow one shows it, a failed one goes back to its label. */
+export const Saving: Story = {
+    render: () => ({
+        components: { Button },
+        setup() {
+            const saved = useSavedFlash();
+            const loading = ref("");
+            const saves = [
+                { name: "Fast", ms: 40 },
+                { name: "Slow", ms: 1000 },
+                { name: "Failed", ms: 700, fails: true },
+            ];
+            async function save({ name, ms, fails }: (typeof saves)[number]) {
+                loading.value = name;
+                await wait(ms);
+                loading.value = "";
+                if (!fails) saved.flash("Saved", name);
+            }
+            return { saves, save, loading, isSaved: saved.isSaved };
+        },
+        template: `<div class="flex gap-2">
+            <Button v-for="s in saves" :key="s.name" variant="primary" :loading="loading === s.name" :done="isSaved(s.name)" done-label="Saved" @click="save(s)">{{ s.name }} save</Button>
+        </div>`,
+    }),
+    play: async ({ canvasElement }) => {
+        const button = (name: string) => within(canvasElement).getByRole("button", { name });
+        const fast = await statesShownAfterClick(button("Fast save"));
+        await expect(fast).toEqual(["idle", "done", "idle"]);
+        const slow = await statesShownAfterClick(button("Slow save"));
+        await expect(slow).toEqual(["idle", "pending", "done", "idle"]);
+        const failed = await statesShownAfterClick(button("Failed save"));
+        await expect(failed).toEqual(["idle", "pending", "idle"]);
+    },
+};
+
+/** A button that can load is as big as one that can't, and one that can't has no extra markup. */
+export const SameSizeWhenIdle: Story = {
+    render: () => ({
+        components: { Button, Plus },
+        setup: () => ({ sizes }),
+        template: `<div class="flex flex-col items-start gap-2"><div v-for="s in sizes" :key="s" class="flex gap-2">
+            <Button :size="s">Add food</Button><Button :size="s" :loading="false">Add food</Button>
+            <Button :size="s"><template #icon-left><Plus class="size-4" /></template>Add food</Button><Button :size="s" :done="false"><template #icon-left><Plus class="size-4" /></template>Add food</Button>
+        </div></div>`,
+    }),
+    play: async ({ canvasElement }) => {
+        const buttons = within(canvasElement).getAllByRole("button");
+        for (let i = 0; i < buttons.length; i += 2) {
+            const [plain, stateful] = [buttons[i]!.getBoundingClientRect(), buttons[i + 1]!.getBoundingClientRect()];
+            await expect([stateful.width, stateful.height]).toEqual([plain.width, plain.height]);
+            await expect(buttons[i]!.querySelector("span")).toBeNull();
+        }
+    },
 };
 
 export const WithIcons: Story = {

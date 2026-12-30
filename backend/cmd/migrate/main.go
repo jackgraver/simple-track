@@ -1,12 +1,13 @@
 // Command migrate applies the SQL migrations in backend/migrations.
 //
 //	migrate up [VERSION]     apply pending migrations (up to VERSION)
-//	migrate down [STEPS]     roll back the latest STEPS migrations (default 1)
-//	migrate redo             roll back and re-apply the latest migration (dev)
+//	migrate down [STEPS]     roll back the last STEPS migrations that ran (default 1)
+//	migrate redo             roll back and re-apply the migration that ran last (dev)
 //	migrate status           list applied and pending migrations
 //	migrate check            exit 1 unless the database is fully migrated
-//	migrate baseline VERSION mark 1..VERSION applied without running them
-//	migrate new NAME         create the next migration file in -dir
+//	migrate baseline VERSION mark migrations up to VERSION applied without running them
+//	migrate new NAME         create a migration file in -dir, timestamped now
+//	migrate restamp [NAME]   give this branch's migrations a new timestamp (dev)
 //
 // The migrations are embedded at build time, so a deployed binary always
 // applies exactly the set it shipped with. The database is chosen the same way
@@ -34,12 +35,14 @@ const usage = `usage: migrate [flags] <command> [arg]
 
 commands:
   up [VERSION]       apply pending migrations (all, or up to VERSION)
-  down [STEPS]       roll back the latest STEPS migrations (default 1)
-  redo               roll back and re-apply the latest migration
+  down [STEPS]       roll back the last STEPS migrations that ran (default 1)
+  redo               roll back and re-apply the migration that ran last
   status             list applied and pending migrations
   check              exit 1 unless the database is fully migrated
-  baseline VERSION   mark 1..VERSION as applied without running them
-  new NAME           create the next migration file in -dir
+  baseline VERSION   mark migrations up to VERSION as applied without running them
+  new NAME           create a migration file in -dir, timestamped now
+  restamp [NAME]     give the migrations that aren't on origin/main (all, or the one called
+                     NAME) a new timestamp, in -dir and in the dev database
 
 flags:
 `
@@ -52,7 +55,7 @@ func main() {
 }
 
 func run() error {
-	dir := flag.String("dir", "migrations", "migrations directory (only used by `new`)")
+	dir := flag.String("dir", "migrations", "migrations directory (only used by `new` and `restamp`)")
 	timeout := flag.Duration("timeout", 10*time.Minute, "give up after this long")
 	flag.Usage = func() {
 		fmt.Fprint(flag.CommandLine.Output(), usage)
@@ -82,6 +85,10 @@ func run() error {
 	ctx, cancelTimeout := context.WithTimeout(ctx, *timeout)
 	defer cancelTimeout()
 
+	if cmd == "restamp" {
+		return restamp(ctx, *dir, arg)
+	}
+
 	gdb, err := database.ConnectOwner()
 	if err != nil {
 		return err
@@ -92,9 +99,7 @@ func run() error {
 	}
 	defer db.Close()
 
-	m, err := migrate.New(db, migrations.FS, func(format string, args ...any) {
-		fmt.Printf(format+"\n", args...)
-	})
+	m, err := migrate.New(db, migrations.FS, logf)
 	if err != nil {
 		return err
 	}
@@ -146,6 +151,8 @@ func run() error {
 	}
 	return nil
 }
+
+func logf(format string, args ...any) { fmt.Printf(format+"\n", args...) }
 
 // ensureAppLogin lets the server's role (database.AppRole) log in with the password in the app
 // DSN (DATABASE_URL / DATABASE_URL_PRODUCTION). The migrations create the role without a
@@ -202,8 +209,8 @@ func printStatus(ctx context.Context, m *migrate.Migrator) error {
 		}
 	}
 	for _, u := range s.Unknown {
-		fmt.Printf("  UNKNOWN   %04d_%s.sql  (in database, no file in this binary)\n", u.Version, u.Name)
+		fmt.Printf("  UNKNOWN   %s  (in database, no file in this binary)\n", u.Filename())
 	}
-	fmt.Printf("\ndatabase at %04d, latest %04d, %d pending\n", s.Current(), m.Latest(), len(s.Pending))
+	fmt.Printf("\n%d applied, %d pending\n", len(s.Applied), len(s.Pending))
 	return nil
 }

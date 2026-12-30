@@ -1,10 +1,12 @@
-import { getCurrentInstance, effectScope, watch } from "vue";
-import { hashKey, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/vue-query";
+import { createApp, getCurrentInstance, effectScope, watch, type App } from "vue";
+import { hashKey, useQueryClient, VUE_QUERY_CLIENT, type QueryClient, type QueryKey } from "@tanstack/vue-query";
 
 import { toast } from "~/composables/toast/useToast";
 import { currentUserId } from "~/utils/userStorage";
 
 import { listOutbox, OUTBOX_VERSION, removeOutbox } from "./outbox";
+import type { Owner } from "./owner";
+import { clientFor } from "./queryClient";
 
 export type DurableHook = {
     mutate: (vars: never) => void;
@@ -37,36 +39,52 @@ function isLive(qc: QueryClient, mutationKey: QueryKey, clientId: string): boole
         });
 }
 
+/**
+ * Re-issue the user's stored writes. An entry about someone else's data goes through their cache
+ * (`clientOf`), so it is sent as them even if the module has since switched back.
+ */
 export async function replayOutbox(
     user: number,
-    qc: QueryClient,
-    instantiate: (factory: () => DurableHook) => DurableHook,
+    clientOf: (owner: Owner) => QueryClient,
+    instantiate: (factory: () => DurableHook, qc: QueryClient) => DurableHook,
 ): Promise<void> {
     const entries = await listOutbox(user);
     const hooks = new Map<string, DurableHook>();
     let discarded = false;
     for (const entry of entries) {
+        const owner = entry.owner ?? null;
         const hash = hashKey(entry.mutationKey);
         const factory = registry.get(hash);
         if (entry.appVersion !== OUTBOX_VERSION) {
-            removeOutbox(entry.mutationKey, entry.vars);
+            removeOutbox(entry.mutationKey, entry.vars, owner);
             discarded = true;
             continue;
         }
         // Kept, not dropped: a hook registered late (a lazy chunk) must not cost the user their sets.
         if (!factory) continue;
+        const qc = clientOf(owner);
         if (isLive(qc, entry.mutationKey, entry.vars.client_id)) continue;
-        let hook = hooks.get(hash);
-        if (!hook) hooks.set(hash, (hook = instantiate(factory)));
+        const hookId = `${owner ?? ""}|${hash}`;
+        let hook = hooks.get(hookId);
+        if (!hook) hooks.set(hookId, (hook = instantiate(factory, qc)));
         hook.mutate(entry.vars as never);
     }
     if (discarded) toast.push(DISCARDED_MESSAGE, "info");
+}
+
+/** An app context that gives `useQueryClient()` `qc` and everything else from `app`. */
+function contextWith(app: App, qc: QueryClient): App {
+    const child = createApp({});
+    Object.setPrototypeOf(child._context.provides, app._context.provides);
+    child.provide(VUE_QUERY_CLIENT, qc);
+    return child;
 }
 
 /** Mount once at the app root. Replays the signed-in user's stored writes, once per sign-in. */
 export function useOutboxReplayer(): void {
     const qc = useQueryClient();
     const app = getCurrentInstance()?.appContext.app;
+    const clientOf = (owner: Owner) => (owner === null ? qc : clientFor(owner));
     const scope = effectScope(true);
     let replayedFor: number | null = null;
 
@@ -79,9 +97,10 @@ export function useOutboxReplayer(): void {
             }
             if (user === replayedFor) return;
             replayedFor = user;
-            void replayOutbox(user, qc, (factory) => {
+            void replayOutbox(user, clientOf, (factory, client) => {
                 const run = () => scope.run(factory)!;
-                return app ? app.runWithContext(run) : run();
+                if (!app) return run();
+                return (client === qc ? app : contextWith(app, client)).runWithContext(run);
             });
         },
         { immediate: true },

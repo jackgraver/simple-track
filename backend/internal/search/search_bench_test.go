@@ -21,7 +21,7 @@ import (
 // exercise picker, in a transaction of its own, like a request.
 //
 //	cd backend
-//	TEST_DATABASE_URL=$(../bin/dev env | awk '/^postgres/{print $2}') \
+//	TEST_DATABASE_URL=$(../bin/dev env | awk '/^tests/{print $2}') \
 //	  go test ./internal/search -run '^$' -bench Run -benchtime 50x
 //
 // Narrow it with e.g. -bench 'Run/rows=50000/q=crl$'. Without TEST_DATABASE_URL it is skipped.

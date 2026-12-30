@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
-#MISE description="Run the migration tool against the dev DB (up, down, redo, status, new NAME, ...)"
+#MISE description="Run the migration tool against the dev DB (up, down, redo, status, new NAME, restamp, ...), `verify` this branch's against main's, or `rehearse` on a copy of prod"
 #MISE dir="{{config_root}}/backend"
+if [[ "${1:-}" == rehearse ]]; then
+  shift
+  exec ../dev/migrate-rehearse "$@"
+fi
+if [[ "${1:-}" == verify ]]; then
+  # -count=1: the result also depends on origin/main, which Go's test cache doesn't see.
+  TEST_DATABASE_REQUIRED=1 exec go test -count=1 -run '^TestLandedThenNew$' ./internal/migrate
+fi
 exec go run ./cmd/migrate "$@"

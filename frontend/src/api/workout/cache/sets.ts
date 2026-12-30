@@ -15,6 +15,7 @@ import type {
     SetSide,
     WorkoutLogsPreviousResponse,
 } from "~/api/workout/types";
+import type { Ymd } from "~/utils/day";
 
 type Day = WorkoutLogsPreviousResponse;
 
@@ -45,12 +46,12 @@ function fieldsOf(v: SetFields): SetFields {
 /** `POST /workout/sets`. `created_at` (the row's `CreatedAt` until the server answers) is fixed at tap time so re-applying the patch is idempotent. */
 /** `log_block_id`: the lifts block the exercise is logged in (omitted: the server picks, see `LogSet`). */
 type InBlock = { log_block_id?: number | null };
-export type LogSetVars = SetFields & InBlock & { client_id: string; date: string; exercise_id: number; created_at: string };
+export type LogSetVars = SetFields & InBlock & { client_id: string; date: Ymd; exercise_id: number; created_at: string };
 /** `PATCH /workout/sets/:ref`. `client_id` is the set's key (see `setKey`). */
-export type UpdateSetVars = SetFields & InBlock & { client_id: string; date: string; exercise_id: number };
+export type UpdateSetVars = SetFields & InBlock & { client_id: string; date: Ymd; exercise_id: number };
 /** `DELETE /workout/sets/:ref`. `client_id` is the set's key. */
-export type DeleteSetVars = InBlock & { client_id: string; date: string; exercise_id: number };
-export type SaveNotesVars = InBlock & { date: string; exercise_id: number; notes: string };
+export type DeleteSetVars = InBlock & { client_id: string; date: Ymd; exercise_id: number };
+export type SaveNotesVars = InBlock & { date: Ymd; exercise_id: number; notes: string };
 
 const ID_PREFIX = "id:";
 
@@ -340,9 +341,9 @@ export const EMPTY_SET_INTENTS: SetIntentState = {
 export function deriveSetRows(
     sets: readonly LoggedSet[] | undefined,
     intents: SetIntentState,
-    target: InBlock & { date: string; exercise_id: number },
+    target: InBlock & { date: Ymd; exercise_id: number },
 ): SetRow[] {
-    const mine = <T extends InBlock & { date: string; exercise_id: number }>(v: T) =>
+    const mine = <T extends InBlock & { date: Ymd; exercise_id: number }>(v: T) =>
         v.date === target.date &&
         v.exercise_id === target.exercise_id &&
         (target.log_block_id == null || v.log_block_id == null || v.log_block_id === target.log_block_id);

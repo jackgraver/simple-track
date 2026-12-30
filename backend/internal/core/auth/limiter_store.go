@@ -52,7 +52,8 @@ type memoryLimiterStore struct {
 	now  func() time.Time
 }
 
-func newMemoryLimiterStore() *memoryLimiterStore {
+// NewMemoryLimiterStore returns an empty store of its own.
+func NewMemoryLimiterStore() *memoryLimiterStore {
 	return &memoryLimiterStore{rows: map[string]limiterRow{}, now: time.Now}
 }
 
@@ -91,7 +92,7 @@ func (s *memoryLimiterStore) cleanup(context.Context) error {
 	return nil
 }
 
-// postgresLimiterStore keeps the rows in login_limiter (migration 0042), shared by every backend
+// postgresLimiterStore keeps the rows in login_limiter, shared by every backend
 // node. Keys and members are stored as HMAC-SHA256 digests, so client addresses and attempted
 // usernames never reach the table.
 type postgresLimiterStore struct {
@@ -104,7 +105,9 @@ type postgresLimiterStore struct {
 // while update waited for their locks.
 const limiterRowsRetries = 3
 
-func newPostgresLimiterStore(scope string, secret []byte) *postgresLimiterStore {
+// NewPostgresLimiterStore returns the store every backend node shares. scope separates limiters with
+// their own budgets.
+func NewPostgresLimiterStore(scope string, secret []byte) *postgresLimiterStore {
 	mac := hmac.New(sha256.New, secret)
 	mac.Write([]byte("simple-track login limiter v1"))
 	return &postgresLimiterStore{scope: scope, key: mac.Sum(nil)}

@@ -6,6 +6,7 @@ export const FEATURE_KEYS = [
     "finances",
     "media",
     "progress",
+    "time",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];

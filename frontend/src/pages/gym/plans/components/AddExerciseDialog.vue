@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { onlineManager } from "@tanstack/vue-query";
-import { getApiErrorMessage } from "~/api/httpError";
+import { ref } from "vue";
 import type { Exercise, WorkoutPlan } from "~/api/workout/types";
 import SearchList from "~/shared/SearchList.vue";
-import { toast } from "~/composables/toast/useToast";
-import { useAddBlockExercise, useCreateExercise } from "~/api/workout/mutations/routines";
+import { useAddBlockExercise } from "~/api/workout/mutations/routines";
+import CreateExerciseForm from "./CreateExerciseForm.vue";
 
 const props = defineProps<{
     plan: WorkoutPlan;
@@ -14,7 +13,9 @@ const props = defineProps<{
 }>();
 
 const addToPlan = useAddBlockExercise();
-const createExerciseMutation = useCreateExercise();
+
+const step = ref<"search" | "create">("search");
+const typedName = ref("");
 
 /** Optimistic: the row is in the block at once and the dialog closes; a failure rolls back with Retry. */
 const addExerciseToPlan = async (exercise: Exercise): Promise<boolean> => {
@@ -23,31 +24,26 @@ const addExerciseToPlan = async (exercise: Exercise): Promise<boolean> => {
     return true;
 };
 
-const createExercise = async (name: string) => {
-    if (!name.trim()) return false;
-    // A new exercise needs the server (names are unique), so it can't wait in the offline queue.
-    if (!onlineManager.isOnline()) {
-        toast.push("You're offline. Creating an exercise needs a connection; pick one from the list instead.", "error");
-        return false;
-    }
-    try {
-        // Create and add in one step: typing a name that isn't in the library means "this one".
-        const created = await createExerciseMutation.mutateAsync({ name: name.trim(), rep_rollover: 10, cues: "" });
-        return addExerciseToPlan(created);
-    } catch (err: unknown) {
-        const message = getApiErrorMessage(err, "Something went wrong");
-        toast.push("Failed to create exercise: " + message, "error");
-        return false;
-    }
+const openCreate = async (name: string) => {
+    typedName.value = name;
+    step.value = "create";
+    return false;
 };
 </script>
 
 <template>
-    <div class="flex max-h-[60vh] min-h-72 flex-col">
+    <CreateExerciseForm
+        v-if="step === 'create'"
+        :initial-name="typedName"
+        @created="addExerciseToPlan"
+        @back="step = 'search'"
+    />
+    <div v-else class="flex max-h-[60vh] min-h-72 flex-col">
         <SearchList
             route="workout/exercises/all"
+            :initial-search="typedName"
             :onSelect="addExerciseToPlan"
-            :onCreate="createExercise"
+            :onCreate="openCreate"
             create-label="Create and add"
             :existing="plan.exercises.map((e) => e.ID)"
             auto-focus

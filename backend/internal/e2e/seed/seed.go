@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"be-simpletracker/internal/clock"
 	authm "be-simpletracker/internal/core/auth/models"
 	dietm "be-simpletracker/internal/core/diet"
 	workm "be-simpletracker/internal/core/workout/models"
@@ -33,19 +34,19 @@ const (
 // the server clock and the browser clock to it. Mirrored in e2e/fixtures (E2E_EPOCH).
 func Epoch() time.Time { return time.Date(2026, 1, 15, 12, 0, 0, 0, time.Local) }
 
-// EpochDay is local midnight of Epoch, the day boundary the API uses (clock.ZerodTime).
+// EpochDay is local midnight of Epoch.
 func EpochDay() time.Time {
 	e := Epoch()
 	return time.Date(e.Year(), e.Month(), e.Day(), 0, 0, 0, 0, time.Local)
 }
 
-// Reset truncates every table except schema_migrations (restarting ID sequences) and reseeds,
-// in one transaction.
+// Reset truncates every table except those migrations fill (schema_migrations, sharing_nodes),
+// restarting ID sequences, and reseeds, in one transaction.
 func Reset(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		var tables []string
 		if err := tx.Raw(`SELECT quote_ident(tablename) FROM pg_tables
-			WHERE schemaname = 'public' AND tablename <> 'schema_migrations' ORDER BY tablename`).
+			WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', 'sharing_nodes') ORDER BY tablename`).
 			Scan(&tables).Error; err != nil {
 			return err
 		}
@@ -188,11 +189,11 @@ func seedDiet(tx *gorm.DB) error {
 	}
 	foods := make([]dietm.Food, len(defs))
 	for i, d := range defs {
-		foods[i] = dietm.Food{Creator: added, Name: d.name, ServingType: d.serving, ServingAmount: d.amt, Calories: d.cal, Protein: d.p, Fiber: d.fib, Carbs: d.c, Fat: d.fat}
+		foods[i] = dietm.Food{Creator: added, IsGlobal: true, Name: d.name, ServingType: d.serving, ServingAmount: d.amt, Calories: d.cal, Protein: d.p, Fiber: d.fib, Carbs: d.c, Fat: d.fat}
 	}
 	if err := tx.Create(&foods).Error; err != nil {
 		return err
 	}
-	from := EpochDay().AddDate(0, 0, -60)
+	from := clock.DayOf(EpochDay()).AddDays(-60)
 	return tx.Create(&dietm.Plan{Owner: owner, Name: "Maintenance", Calories: 2500, Protein: 180, Fiber: 35, Carbs: 280, Fat: 70, EffectiveFrom: &from}).Error
 }

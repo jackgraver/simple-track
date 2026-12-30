@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { CopyMode } from "~/api/diet/types";
-import { dateAtDietDayOffset } from "~/utils/dateUtil";
+import { formatYmd } from "~/utils/day";
+import { offsetToDate } from "~/utils/today";
 import { Button, ErrorState, Overlay, SegmentedControl, Skeleton } from "~/shared/ui";
 import CopyCalendar from "./CopyCalendar.vue";
 import { setDays, type CalendarPick } from "./domain/calendarPick";
@@ -48,7 +49,7 @@ const changed = computed(() => result.value.pairs.length);
 const tooMany = computed(() => changed.value > MAX_COPY_DAYS);
 const summary = computed(() => (loading.value ? "" : copySummary(result.value, pick.value.days.size)));
 
-const short = (o: number) => dateAtDietDayOffset(o).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const short = (o: number) => formatYmd(offsetToDate(o), { month: "short", day: "numeric" });
 const sourceText = computed(() => {
     const [a, b] = sourceWeeks.value;
     const range = (s: number) => `${short(s)} – ${short(s - 6)}`;

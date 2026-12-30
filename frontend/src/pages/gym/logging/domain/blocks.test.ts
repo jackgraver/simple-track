@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LogBlock } from "~/api/workout/types";
+import { liftRows } from "~/pages/gym/blocks/lifts/rows";
 import {
     blockDetail,
     blockName,
@@ -8,7 +9,6 @@ import {
     blockWorkDone,
     buildBlockSteps,
     finishPlan,
-    liftRows,
     nextBlockIndex,
 } from "./blocks";
 

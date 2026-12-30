@@ -21,7 +21,7 @@ vi.mock("@tanstack/vue-query", async (orig) => ({
 import { retrySetWrite, useDeleteSet, useLogSet, useSaveExerciseNotes, useSetIntents, useUpdateSet } from "./sets";
 import { workoutQueries } from "../queries";
 
-const DATE = "2026-11-22";
+const DATE = "2026-11-22" as const;
 const BENCH = 7;
 const KEY = workoutKeys.days.day(DATE);
 
@@ -342,7 +342,7 @@ describe("useSaveExerciseNotes", () => {
         const notes = scope.run(() => useSaveExerciseNotes())!;
         notes.mutate({ date: DATE, exercise_id: BENCH, notes: "n" });
         await flush();
-        expect(http.apiGET).toHaveBeenCalledWith("/workout/logs/previous", { params: { offset: expect.any(Number), date: DATE } });
+        expect(http.apiGET).toHaveBeenCalledWith("/workout/logs/previous", { params: { date: DATE } });
         const sent = http.apiPOST.mock.calls[0][1].exercise.sets as LoggedSet[];
         expect(sent.map((s) => [s.ID, s.reps])).toEqual([
             [1, 8],
@@ -405,6 +405,6 @@ describe("rev-g2 fixes", () => {
     it("#7: the day query names the day by date, as the set POST does", async () => {
         http.apiGET.mockResolvedValue(day());
         await qc.fetchQuery(workoutQueries.day(DATE));
-        expect(http.apiGET).toHaveBeenCalledWith("/workout/logs/previous", { params: expect.objectContaining({ date: DATE }) });
+        expect(http.apiGET).toHaveBeenCalledWith("/workout/logs/previous", { params: { date: DATE } });
     });
 });
