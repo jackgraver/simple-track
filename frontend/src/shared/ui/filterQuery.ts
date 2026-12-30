@@ -32,7 +32,6 @@ export type Suggestions = {
     /** The filter whose values these are; unset when a plain word matched values of any filter. */
     filter?: QueryFilter;
     choices: Choice[];
-    /** What was typed after the colon. */
     typedValue: string;
     /** A filter was asked for, so Enter picks a value rather than a search result. */
     picksValue: boolean;
@@ -105,7 +104,8 @@ export function suggest(text: string, caret: number, filters: readonly QueryFilt
         const typedValue = unquote(text.slice(start + filter.key.length + 1, caret));
         const matching = freeChoices(filter, tokens, start, typedValue);
         const isComplete = matching.length === 1 && matching[0]?.value === token.match;
-        if (!matching.length || isComplete) return null;
+        const noneFound = !matching.length && (typedValue || !filter.values.length);
+        if (noneFound || isComplete) return null;
         return { start, end, filter, choices: matching.slice(0, MAX_VALUES), typedValue, picksValue: true };
     }
 
@@ -120,37 +120,16 @@ export function suggest(text: string, caret: number, filters: readonly QueryFilt
     return choices.length ? { start, end, filter: named, choices, typedValue: "", picksValue: false } : null;
 }
 
-/** The filter menu held open on one filter, whatever the caret is in. */
-export type Browsing = {
-    /** The text when it opened, and the part of it a picked value replaces. */
-    text: string;
-    start: number;
-    end: number;
-    key: string;
-    /** The user chose this filter, so what they type next searches its values. */
-    chosen: boolean;
-};
-
-/** Opens at the end of the text. A filter left without a value there ("low:") is replaced. */
-export function browse(text: string, filters: readonly QueryFilter[]): Browsing | null {
+/** Every filter, to add at the end of the text. A filter left without a value there ("low:") is replaced. */
+export function browse(text: string, filters: readonly QueryFilter[]): Suggestions | null {
     const tokens = tokenize(text, filters);
     const last = tokens[tokens.length - 1];
     const unfinished = last?.filter && last.match === undefined ? last : undefined;
     const start = unfinished?.start ?? text.length;
     const usable = usableFilters(filters);
-    const filter = unfinished?.filter ?? usable.find((f) => freeChoices(f, tokens, start).length) ?? usable[0];
-    return filter ? { text, start, end: text.length, key: filter.key, chosen: false } : null;
-}
-
-/** Null once the text has changed in a way that isn't searching the chosen filter's values. */
-export function browseSuggestions(b: Browsing, text: string, filters: readonly QueryFilter[]): Suggestions | null {
-    const filter = usableFilters(filters).find((f) => f.key === b.key);
-    const before = b.text.slice(0, b.end);
-    const after = b.text.slice(b.end);
-    if (!filter || text.length < b.text.length || !text.startsWith(before) || !text.endsWith(after)) return null;
-    const end = text.length - after.length;
-    const typedValue = unquote(text.slice(b.end, end));
-    const choices = freeChoices(filter, tokenize(text, filters), b.start, typedValue).slice(0, MAX_VALUES);
-    if (typedValue && !(b.chosen && choices.length)) return null;
-    return { start: b.start, end, filter, choices, typedValue, picksValue: true };
+    const filter =
+        usable.find((f) => f === unfinished?.filter) ?? usable.find((f) => freeChoices(f, tokens, start).length) ?? usable[0];
+    if (!filter) return null;
+    const choices = freeChoices(filter, tokens, start).slice(0, MAX_VALUES);
+    return { start, end: text.length, filter, choices, typedValue: "", picksValue: true };
 }

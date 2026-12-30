@@ -4,11 +4,9 @@
 // text with colours, so nothing in the mirror may change a letter's width (no padding, no font weight).
 import { ChevronRight, ListFilter, X } from "lucide-vue-next";
 import { PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot } from "reka-ui";
-import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
+import { computed, ref, shallowRef, useId, watch } from "vue";
 import {
     browse,
-    type Browsing,
-    browseSuggestions,
     type Choice,
     filterText,
     type QueryFilter,
@@ -33,10 +31,9 @@ const field = ref<HTMLElement | null>(null);
 const caret = ref(0);
 const scrollLeft = ref(0);
 const focused = ref(false);
-const dismissed = ref(false);
-const browsing = shallowRef<Browsing | null>(null);
-/** Arrow keys are moving in the left column. */
-const inFilters = ref(false);
+/** Suggestions shown wherever the caret is, until the text changes. */
+const held = shallowRef<Suggestions | null>(null);
+const inFilterColumn = ref(false);
 const activeIndex = ref(-1);
 const listId = useId();
 
@@ -72,23 +69,26 @@ const segments = computed(() => {
     return out.filter((s) => s.text);
 });
 
-const suggestions = computed(() =>
-    browsing.value
-        ? browseSuggestions(browsing.value, model.value, props.filters)
-        : suggest(model.value, caret.value, props.filters),
-);
-const open = computed(() => focused.value && !dismissed.value && !!suggestions.value);
+const suggestions = computed(() => held.value ?? suggest(model.value, caret.value, props.filters));
+const open = computed(() => focused.value && !!suggestions.value);
 const filterColumn = computed(() => (suggestions.value?.filter ? usableFilters(props.filters) : []));
-const current = computed(() => suggestions.value?.filter);
+const currentKey = computed(() => suggestions.value?.filter?.key);
+const currentIndex = computed(() => filterColumn.value.findIndex((f) => f.key === currentKey.value));
 const choices = computed(() => suggestions.value?.choices ?? []);
 
 // Enter must still pick a search result after a plain word.
 watch(suggestions, (s) => (activeIndex.value = s?.picksValue ? 0 : -1));
+watch(open, (isOpen) => !isOpen && (inFilterColumn.value = false));
+watch(model, (text) => {
+    held.value = null;
+    // The parent replaced the text, which puts the caret at its end.
+    if (input.value && input.value.value !== text) caret.value = text.length;
+});
 
 const optionId = (column: "filter" | "value", index: number) => `${listId}-${column}-${index}`;
 const activeId = computed(() => {
     if (!open.value) return undefined;
-    if (inFilters.value) return optionId("filter", filterColumn.value.findIndex((f) => f === current.value));
+    if (inFilterColumn.value) return optionId("filter", currentIndex.value);
     return choices.value[activeIndex.value] ? optionId("value", activeIndex.value) : undefined;
 });
 
@@ -101,21 +101,14 @@ function syncCaret() {
 
 function onInput() {
     model.value = input.value?.value ?? "";
-    dismissed.value = false;
-    inFilters.value = false;
-    if (!suggestions.value) browsing.value = null;
+    inFilterColumn.value = false;
     syncCaret();
-}
-
-/** Keeps the menu on `filter` wherever the caret goes. The text only changes once a value is picked. */
-function holdOpen(s: Suggestions, filter: QueryFilter, chosen: boolean) {
-    browsing.value = { text: model.value, start: s.start, end: s.end, key: filter.key, chosen };
 }
 
 function onInputClick() {
     const s = open.value ? suggestions.value : null;
     syncCaret();
-    if (s?.filter && !suggestions.value) holdOpen(s, s.filter, false);
+    if (s?.filter && !suggestions.value) held.value = s;
 }
 
 /** The input is shorter than the field: a press beside it, or on a button, must not blur it. */
@@ -125,14 +118,15 @@ function onFieldMousedown(e: MouseEvent) {
     if (e.target instanceof Element && !e.target.closest("button")) input.value?.focus();
 }
 
-async function setText(text: string, caretAt: number) {
+function setText(text: string, caretAt: number) {
+    const el = input.value;
+    if (!el) return;
+    // Written to the element now, so the menu doesn't close for a moment while the caret is behind the text.
+    el.value = text;
+    el.focus();
+    el.setSelectionRange(caretAt, caretAt);
     model.value = text;
-    dismissed.value = false;
-    browsing.value = null;
-    inFilters.value = false;
-    await nextTick();
-    input.value?.focus();
-    input.value?.setSelectionRange(caretAt, caretAt);
+    held.value = null;
     syncCaret();
 }
 
@@ -143,33 +137,37 @@ function replaceToken(inserted: string) {
     const gap = before && !/\s$/.test(before) ? " " : "";
     const after = model.value.slice(s.end);
     const text = before + gap + inserted;
-    void setText(text + (inserted.endsWith(" ") ? after.trimStart() : after), text.length);
+    setText(text + (inserted.endsWith(" ") ? after.trimStart() : after), text.length);
 }
 
 const accept = (choice: Choice) => replaceToken(`${filterText(choice)} `);
 
+/** Puts `key:` in the text, ready for a value to be typed or picked. */
 function chooseFilter(filter: QueryFilter | undefined) {
-    if (filter && suggestions.value) holdOpen(suggestions.value, filter, true);
+    const s = suggestions.value;
+    if (!s || !filter) return;
+    const prefix = `${filter.key}:`;
+    const isInText = model.value.slice(s.start, s.end).toLowerCase().startsWith(prefix);
+    if (isInText) setText(model.value, s.start + prefix.length);
+    else replaceToken(prefix);
 }
 
-function showValues(filter: QueryFilter) {
+function showValues(filter: QueryFilter | undefined) {
     chooseFilter(filter);
-    inFilters.value = false;
+    inFilterColumn.value = false;
 }
 
 function browseFilters() {
     input.value?.focus();
-    dismissed.value = false;
-    inFilters.value = false;
-    browsing.value = browse(model.value, props.filters);
+    inFilterColumn.value = false;
+    held.value = browse(model.value, props.filters);
 }
 
 const wrap = (index: number, length: number) => (index + length) % length;
 
 function moveActive(step: 1 | -1) {
-    if (inFilters.value) {
-        const column = filterColumn.value;
-        chooseFilter(column[wrap(column.findIndex((f) => f === current.value) + step, column.length)]);
+    if (inFilterColumn.value) {
+        chooseFilter(filterColumn.value[wrap(currentIndex.value + step, filterColumn.value.length)]);
     } else if (choices.value.length) {
         const from = activeIndex.value === -1 && step === -1 ? 0 : activeIndex.value;
         activeIndex.value = wrap(from + step, choices.value.length);
@@ -179,23 +177,24 @@ function moveActive(step: 1 | -1) {
 /** Left and Right switch columns, unless there's a typed value for them to move the caret in. */
 function canSwitchColumn() {
     const s = suggestions.value;
-    return !!s?.filter && !s.typedValue && (inFilters.value || activeIndex.value >= 0);
+    return !!s?.filter && !s.typedValue && (inFilterColumn.value || activeIndex.value >= 0);
 }
 
 function handleKey(e: KeyboardEvent): boolean {
+    if (e.key === "Escape" && !e.isComposing && (model.value || open.value)) {
+        setText("", 0);
+        return true;
+    }
     const s = suggestions.value;
     if (!open.value || !s) return false;
-    const active = inFilters.value ? undefined : choices.value[activeIndex.value];
+    const active = inFilterColumn.value ? undefined : choices.value[activeIndex.value];
     const isTab = e.key === "Tab" && !e.shiftKey;
     if (e.key === "ArrowDown") moveActive(1);
     else if (e.key === "ArrowUp") moveActive(-1);
-    else if (e.key === "Escape") {
-        dismissed.value = true;
-        browsing.value = null;
-    } else if (e.key === "ArrowLeft" && canSwitchColumn()) inFilters.value = true;
-    else if (inFilters.value && current.value && (isTab || e.key === "Enter" || e.key === "ArrowRight")) showValues(current.value);
+    else if (e.key === "ArrowLeft" && canSwitchColumn()) inFilterColumn.value = true;
+    else if (inFilterColumn.value && (isTab || e.key === "Enter" || e.key === "ArrowRight")) showValues(filterColumn.value[currentIndex.value]);
     else if (active && (isTab || e.key === "Enter")) accept(active);
-    else if (isTab && s.filter && !s.picksValue) replaceToken(`${s.filter.key}:`);
+    else if (isTab && s.filter && !s.picksValue) chooseFilter(s.filter);
     else if (isTab && choices.value[0]) accept(choices.value[0]);
     else return false;
     return true;
@@ -212,7 +211,7 @@ const optionClass =
 
 function onBlur() {
     focused.value = false;
-    browsing.value = null;
+    held.value = null;
 }
 </script>
 
@@ -292,12 +291,12 @@ function onBlur() {
                                 :id="optionId('filter', i)"
                                 :key="f.key"
                                 role="option"
-                                :aria-selected="f === current"
-                                :class="[optionClass, f !== current ? 'text-fg-muted' : inFilters ? 'bg-surface-3 text-fg' : 'bg-surface-2 text-fg']"
+                                :aria-selected="i === currentIndex"
+                                :class="[optionClass, i !== currentIndex ? 'text-fg-muted' : inFilterColumn ? 'bg-surface-3 text-fg' : 'bg-surface-2 text-fg']"
                                 @click="showValues(f)"
                             >
                                 <span class="min-w-0 flex-1 truncate">{{ f.label }}</span>
-                                <ChevronRight v-if="f === current" aria-hidden="true" class="size-4 shrink-0 text-fg-muted" />
+                                <ChevronRight v-if="i === currentIndex" aria-hidden="true" class="size-4 shrink-0 text-fg-muted" />
                             </li>
                         </ul>
                         <ul :id="listId" role="listbox" aria-label="Suggestions" class="m-0 min-w-0 flex-1 list-none p-1">
@@ -306,8 +305,8 @@ function onBlur() {
                                 :id="optionId('value', i)"
                                 :key="filterText(c)"
                                 role="option"
-                                :aria-selected="!inFilters && i === activeIndex"
-                                :class="[optionClass, 'text-fg', !inFilters && i === activeIndex ? 'bg-surface-3' : '']"
+                                :aria-selected="!inFilterColumn && i === activeIndex"
+                                :class="[optionClass, 'text-fg', !inFilterColumn && i === activeIndex ? 'bg-surface-3' : '']"
                                 @click="accept(c)"
                             >
                                 <span v-if="!filterColumn.length" class="shrink-0 text-fg-muted">{{ c.filter.label }}</span>

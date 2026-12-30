@@ -337,9 +337,9 @@ func parseExcludeIDs(c *gin.Context) []uint {
 // composite foods. Search params are internal/search's (q, limit, offset, exclude; exclude is
 // food IDs). With q, both lists are ranked together: limit/offset apply to the merged ranking
 // and every row has a score. Without q, each list is in recent-use order and limit/offset apply
-// to each; no q and no limit returns everything. nutrients (NutrientFilters)
-// and tags (the caller's own) are comma-separated lists that rows must match in full; without q
-// the strongest match for the first nutrient filter comes first.
+// to each; no q and no limit returns everything. nutrients (NutrientFilters) and tags
+// (the caller's own) are comma-separated lists that rows must match in full; without q the
+// strongest match for the first nutrient filter comes first.
 func getAllFoods(c *gin.Context) {
 	q, err := search.FromRequest(c)
 	if err != nil {

@@ -39,7 +39,7 @@ export const SwitchingFilters: Story = {
         await userEvent.click(await body.findByRole("option", { name: "Low in" }));
         await expect(body.getByRole("option", { name: "Low in" })).toHaveAttribute("aria-selected", "true");
         await expect(body.getByRole("option", { name: "carbs" })).toBeVisible();
-        await expect(input).toHaveValue("");
+        await expect(input).toHaveValue("low:");
 
         await userEvent.keyboard("{ArrowLeft}{ArrowUp}{ArrowRight}{ArrowDown}{Enter}");
         await expect(input).toHaveValue("high:fiber ");
@@ -48,10 +48,14 @@ export const SwitchingFilters: Story = {
         await userEvent.click(await body.findByRole("option", { name: "Low in" }));
         await userEvent.click(body.getByRole("option", { name: "High in" }));
         await expect(body.queryByRole("option", { name: "fiber" })).toBeNull();
+        await expect(input).toHaveValue("high:fiber high:");
         await userEvent.keyboard("{Escape}");
+        await expect(input).toHaveValue("");
+        await expect(body.queryByRole("option")).toBeNull();
 
         await userEvent.type(input, "low:");
         await userEvent.click(await body.findByRole("option", { name: "Tag" }));
         await expect(body.getByRole("option", { name: "cereal" })).toBeVisible();
+        await expect(input).toHaveValue("tag:");
     },
 };

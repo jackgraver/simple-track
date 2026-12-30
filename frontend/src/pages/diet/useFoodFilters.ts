@@ -4,7 +4,7 @@ import type { QueryFilter } from "~/shared/ui";
 
 const MACRO_CLASS = { protein: "text-macro-protein", carbs: "text-macro-carbs", fat: "text-macro-fat", fiber: "text-macro-fiber" };
 
-/** What can be typed in the food picker. The server decides what high and low mean (nutrient_filter.go). */
+/** The server decides what high and low mean (nutrient_filter.go). */
 export function useFoodFilters() {
     const { data: tags } = useFoodTags();
     return computed<QueryFilter[]>(() => [

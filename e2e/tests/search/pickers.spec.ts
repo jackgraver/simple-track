@@ -143,6 +143,7 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await page.mouse.click(fat.x + 20, fat.y + fat.height * 1.5); // the empty space under the values
     await page.getByRole('option', { name: 'Tag' }).click();
     await expect(values).toHaveText(['breakfast', 'cereal', 'dinner']);
+    await expect(search).toHaveValue('tag:');
     await expect(search).toBeFocused();
 
     const input = (await search.boundingBox())!;
@@ -156,6 +157,27 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await values.click();
     await expect(search).toHaveValue('tag:snack ');
     await expect(search).toBeFocused();
+
+    await search.fill('rice low:');
+    await expect(values).toHaveText(['carbs', 'fat']);
+    await page.mouse.click(input.x + 8, input.y + input.height / 2); // on "rice"
+    await expect(values).toHaveText(['carbs', 'fat']);
+  });
+
+  test('create meal: Escape clears the search before it closes the dialog', { tag: ['@diet'] }, async ({ page, isMobile }) => {
+    await page.goto('/diet/edit-planned?view=day');
+    if (isMobile) await page.getByRole('button', { name: 'Add meals' }).click();
+    await page.getByRole('button', { name: 'Create meal' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Create meal' });
+    const search = dialog.getByRole('combobox', { name: 'Search' });
+    for (const text of ['oats', 'oats low:']) {
+      await search.fill(text);
+      await search.press('Escape');
+      await expect(search).toHaveValue('');
+      await expect(dialog).toBeVisible();
+    }
+    await search.press('Escape');
+    await expect(dialog).toHaveCount(0);
   });
 
   test('create meal: tag a food, then find it by its tag on log meal', { tag: ['@diet'] }, async ({ page, isMobile }) => {
