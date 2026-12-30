@@ -9,6 +9,7 @@ import (
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -191,16 +192,20 @@ func completeSetup(c *gin.Context, service *AuthService, cookie CookieConfig, pr
 		respondAccountError(c, err)
 		return
 	}
-	protection.RecordSuccess(actor.ClientIP, setupProtectionKey)
+	recordSuccess(c, protection, actor.ClientIP, setupProtectionKey)
 	setAuthCookie(c, cookie, result.Token)
 	c.JSON(http.StatusOK, newAuthResponse(result.User))
 }
 
 // allowAttempt checks actor's attempt against the account limiter's key and waits out its backoff.
 // It returns false if the attempt must stop: over the limit (answered 429, audited as
-// "<action>:<reason>") or the client went away.
+// "<action>:<reason>"), the limiter failed (answered 500) or the client went away.
 func allowAttempt(c *gin.Context, protection *auth.LoginProtection, actor Actor, key, action string) bool {
-	decision := protection.Allow(actor.ClientIP, key)
+	decision, err := protection.Allow(c.Request.Context(), actor.ClientIP, key)
+	if err != nil {
+		apierr.Internal(c, err)
+		return false
+	}
 	if !decision.Allowed {
 		if decision.LogRejection {
 			auth.RecordRejection(c.Request.Context(), models.AuthEvent{Event: models.EventLoginRateLimited, UserID: actor.id(), ClientIP: actor.ClientIP, Detail: action + ":" + decision.Reason})
@@ -220,6 +225,14 @@ func waitBackoff(c *gin.Context, protection *auth.LoginProtection, decision auth
 		return false
 	}
 	return true
+}
+
+// recordSuccess resets the source's limiter state after a success. Its failure is logged only:
+// the change itself has gone through.
+func recordSuccess(c *gin.Context, protection *auth.LoginProtection, clientIP, key string) {
+	if err := protection.RecordSuccess(c.Request.Context(), clientIP, key); err != nil {
+		logx.From(c).Error("login limiter failed", "event", "auth.login_limiter_failed", "err", err)
+	}
 }
 
 type changePasswordRequest struct {
@@ -249,7 +262,7 @@ func changePassword(c *gin.Context, service *AuthService, cookie CookieConfig, p
 		respondAccountError(c, err)
 		return
 	}
-	protection.RecordSuccess(actor.ClientIP, key)
+	recordSuccess(c, protection, actor.ClientIP, key)
 	setAuthCookie(c, cookie, result.Token)
 	c.JSON(http.StatusOK, gin.H{"user": result.User})
 }

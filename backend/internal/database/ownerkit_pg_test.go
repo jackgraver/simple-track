@@ -15,10 +15,12 @@ import (
 )
 
 // rlsExempt never get row-level security (README "Row-level security"): the migration history,
-// and users, which the session lookup reads before the request has an identity.
+// users, which the session lookup reads before the request has an identity, and the login
+// limiter, which no user owns.
 var rlsExempt = map[string]string{
 	"schema_migrations": "migration history, owner-only writes",
 	"users":             "read by the session lookup before there is an identity",
+	"login_limiter":     "written before there is an identity; holds digests, no user's data",
 }
 
 // nullableOwnerColumn lists identity columns that may be NULL. C6's auth tables aren't owned

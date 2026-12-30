@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -26,7 +27,9 @@ func TestServeDrainsInFlightRequests(t *testing.T) {
 	srv := newHTTPServer(ln.Addr().String(), mux)
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
-	go func() { served <- serveListener(ctx, srv, ln, nil, 5*time.Second) }()
+	go func() {
+		served <- serveListener(ctx, srv, ln, nil, shutdownPlan{draining: new(atomic.Bool), grace: 5 * time.Second})
+	}()
 
 	type result struct {
 		body string
@@ -81,7 +84,7 @@ func TestServeGivesUpAfterGrace(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 	go func() {
-		served <- serveListener(ctx, newHTTPServer(ln.Addr().String(), mux), ln, nil, 200*time.Millisecond)
+		served <- serveListener(ctx, newHTTPServer(ln.Addr().String(), mux), ln, nil, shutdownPlan{draining: new(atomic.Bool), grace: 200 * time.Millisecond})
 	}()
 	go http.Get("http://" + ln.Addr().String() + "/stuck")
 	<-started
@@ -93,5 +96,61 @@ func TestServeGivesUpAfterGrace(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("serve did not give up after the grace period")
+	}
+}
+
+// With a drain delay, health fails at once while the node keeps serving and accepting, and only
+// afterwards does it stop accepting connections.
+func TestServeLeavesRotationBeforeShuttingDown(t *testing.T) {
+	var draining atomic.Bool
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ok", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	const drain = 300 * time.Millisecond
+	go func() {
+		served <- serveListener(ctx, newHTTPServer(ln.Addr().String(), mux), ln, nil, shutdownPlan{draining: &draining, drain: drain, grace: time.Second})
+	}()
+	cancel()
+	deadline := time.Now().Add(time.Second)
+	for !draining.Load() {
+		if time.Now().After(deadline) {
+			t.Fatal("never started draining")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	resp, err := http.Get("http://" + ln.Addr().String() + "/ok")
+	if err != nil {
+		t.Fatalf("request during the drain delay: %v", err)
+	}
+	resp.Body.Close()
+	if !resp.Close {
+		t.Error("keep-alive still offered while draining")
+	}
+	select {
+	case err := <-served:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(drain + 2*time.Second):
+		t.Fatal("serve did not stop after the drain delay")
+	}
+	if c, err := net.DialTimeout("tcp", ln.Addr().String(), time.Second); err == nil {
+		c.Close()
+		t.Error("listener still accepting after shutdown")
+	}
+}
+
+func TestShutdownPlanKeepsGraceForRequests(t *testing.T) {
+	plan, err := shutdownPlanFor(new(atomic.Bool), 5*time.Second)
+	if err != nil || plan.drain+plan.grace != shutdownTimeout {
+		t.Fatalf("plan %+v, err %v", plan, err)
+	}
+	if _, err := shutdownPlanFor(new(atomic.Bool), shutdownTimeout); err == nil {
+		t.Fatal("a drain delay that leaves requests no grace was accepted")
 	}
 }
