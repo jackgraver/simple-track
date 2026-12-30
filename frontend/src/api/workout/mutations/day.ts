@@ -89,8 +89,8 @@ export function useRemoveExerciseFromWorkout() {
     });
 }
 
-/** `title`: what the day will be called, for showing the pick before the server answers. */
-export type SwitchPlanVars = { date: Ymd; planIds: number[]; title?: string };
+/** `title` and `preview` are only for showing the pick before the server answers. */
+export type SwitchPlanVars = { date: Ymd; planIds: number[]; title?: string; preview?: Day };
 
 /**
  * Set the day's routines (none: a rest day). Waits for the server (it rebuilds the planned exercises) and writes the full

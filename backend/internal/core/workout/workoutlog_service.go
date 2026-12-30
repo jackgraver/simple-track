@@ -80,6 +80,25 @@ func SetDayPlans(ctx context.Context, day clock.Day, planIDs []uint) (PreviousWo
 	return GetPreviousWorkoutView(ctx, day)
 }
 
+var errPreviewOnly = errors.New("preview: roll back")
+
+// PreviewDayPlans returns what SetDayPlans would, without keeping it: the change is made in a
+// savepoint and rolled back, so the two can't disagree. Ids of blocks it would add are provisional.
+func PreviewDayPlans(ctx context.Context, day clock.Day, planIDs []uint) (PreviousWorkoutResponse, error) {
+	var out PreviousWorkoutResponse
+	err := database.From(ctx).Transaction(func(*gorm.DB) error {
+		var err error
+		if out, err = SetDayPlans(ctx, day, planIDs); err != nil {
+			return err
+		}
+		return errPreviewOnly
+	})
+	if !errors.Is(err, errPreviewOnly) {
+		return PreviousWorkoutResponse{}, err
+	}
+	return out, nil
+}
+
 type ExerciseGroup struct {
 	Planned  *models.Exercise       `json:"planned,omitempty"`
 	Logged   *models.LoggedExercise `json:"logged,omitempty"`

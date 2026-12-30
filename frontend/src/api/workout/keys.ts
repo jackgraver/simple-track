@@ -9,6 +9,7 @@ export const workoutKeys = {
         /** `GET /workout/logs/previous` for one date. Readers needing a slice use `select`. */
         day: (date: Ymd) => ['workout', 'days', 'day', date] as const,
     },
+    switchPreview: (date: Ymd, planIds: number[]) => ['workout', 'switch-preview', date, planIds.join(',')] as const,
     activity: {
         all: ['workout', 'activity'] as const,
         list: (opts: WorkoutActivityOpts) =>

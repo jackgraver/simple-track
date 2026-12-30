@@ -73,6 +73,7 @@ func Register(group *gin.RouterGroup) {
 			logs.GET("/previous", needsRead, getPreviousWorkout)
 			logs.GET("/activity", needsRead, getWorkoutActivity)
 			logs.GET("/timing", needsRead, getWorkoutTimingStats)
+			logs.GET("/switch-preview", needsWrite, previewSwitchPlan)
 			logs.PATCH("/switch-plan", needsWrite, switchPlan)
 			logs.POST("/blocks", needsWrite, addLogBlock)
 			logs.PATCH("/blocks/:blockId", needsWrite, updateLogBlock)

@@ -197,6 +197,13 @@ export async function getWorkoutTiming(o: WorkoutTimingOpts): Promise<WorkoutTim
     });
 }
 
+/** The day as `switchWorkoutPlan` would leave it, without switching. New blocks' ids are provisional: show it, never write with it. */
+export async function previewSwitchPlan(date: Ymd, planIds: number[]): Promise<WorkoutLogsPreviousResponse> {
+    return apiGET<WorkoutLogsPreviousResponse>("/workout/logs/switch-preview", {
+        params: { date, ...(planIds.length ? { plan_ids: planIds.join(",") } : {}) },
+    });
+}
+
 export async function switchWorkoutPlan(date: Ymd, planIds: number[]): Promise<WorkoutLogsPreviousResponse> {
     return apiPATCH<WorkoutLogsPreviousResponse>(
         "/workout/logs/switch-plan",

@@ -6,6 +6,7 @@ import { expect } from '../../fixtures';
 
 export const TODAY = '2026-01-15';
 export const LAST_WEEK = '2026-01-08';
+export const PUSH_PLAN = 1;
 export const LEGS_PLAN = 3;
 export const LEGS = {
   squat: { id: 9, name: 'Back Squat' },

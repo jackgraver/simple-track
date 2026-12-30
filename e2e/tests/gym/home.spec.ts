@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { QUERY_ATTEMPTS, expect, failAllAttempts, test, waitForApi } from '../../fixtures';
-import { LEGS_PLAN } from './logger';
+import { LEGS_PLAN, PUSH_PLAN } from './logger';
 
 // Seed: the epoch is Thu 2026-01-15; the active program "Push Pull Legs" schedules Push on Monday,
 // Pull on Wednesday and Legs (Back Squat 9, Romanian Deadlift 10, Leg Press 11, Leg Curl 12) on
@@ -69,42 +69,71 @@ test.describe('gym home: today card', { tag: ['@gym'] }, () => {
     await expect(blocksStatus(page, '1 block')).toBeVisible();
   });
 
-  test('other plans open inside the menu, where a second plan can be added and removed', async ({ page, api }) => {
+  test('other plans open inside the menu', async ({ page, api }) => {
     const { program } = await api.post<{ program: { ID: number } }>('/workout/programs', { name: 'Travel' });
     await api.createPlan(program.ID, 'Hotel gym');
     await openHome(page);
-
     await page.getByRole('button', { name: 'Switch workout' }).click();
     await expect(page.getByRole('menuitem', { name: 'Hotel gym' })).toHaveCount(0);
     await page.getByRole('menuitem', { name: 'Other plans' }).click();
     await expect(page.getByRole('group', { name: 'Travel' }).getByRole('menuitem', { name: 'Hotel gym' })).toBeVisible();
-    await page.getByRole('menuitem', { name: 'Add or remove a plan' }).click();
-    const added = waitForApi(page, SWITCH);
-    await page.getByRole('menuitem', { name: /^Push/ }).click();
-    await added;
+  });
+
+  test('multiple plans: ticked together and saved once; the menu then opens with both ticked', async ({ page }) => {
+    await openHome(page);
+    const change = page.getByRole('button', { name: 'Switch workout' });
+    const row = (name: string) => page.getByRole('menuitemcheckbox', { name });
+    await change.click();
+    await page.getByRole('menuitem', { name: 'Do multiple plans' }).click();
+    await expect(row('Legs')).toBeChecked();
+    await row('Push').click();
+    const saved = waitForApi(page, SWITCH);
+    await page.getByRole('menuitem', { name: 'Use Legs + Push' }).click();
+    await saved;
     await expect(planHeading(page, 'Legs + Push')).toBeVisible();
     await expect(blocksStatus(page, '2 blocks')).toBeVisible();
 
-    await switchTo(page, 'Switch workout', /^Push/);
+    await change.click();
+    await expect(row('Legs')).toBeChecked();
+    await expect(row('Push')).toBeChecked();
+    await page.getByRole('menuitem', { name: 'Pick just one' }).click();
+    const single = waitForApi(page, SWITCH);
+    await page.getByRole('menuitem', { name: /^Push/ }).click();
+    await single;
+    await page.reload();
     await expect(planHeading(page, 'Push')).toBeVisible();
     await expect(blocksStatus(page, '1 block')).toBeVisible();
   });
 
-  test('a slow switch shows the new name at once, and the workout can\'t be opened until it lands', async ({ page, e2e }) => {
+  test('a slow switch shows the new plan at once, and Start waits for it to be saved', async ({ page, api, e2e }) => {
+    await api.addPlanBlock(PUSH_PLAN, { type: 'cardio', cardio_type: 'Bike', cardio_minutes: 10 });
+    await openHome(page);
+    const gate = await e2e.hold(SWITCH);
+    const preview = page.waitForResponse((r) => r.url().includes('switch-preview') && r.url().endsWith(`plan_ids=${PUSH_PLAN}`));
+    await page.getByRole('button', { name: 'Switch workout' }).click();
+    await preview;
+    await page.getByRole('menuitem', { name: 'Push' }).click();
+    await gate.arrived();
+    await expect(planHeading(page, 'Push')).toBeVisible();
+    await expect(blocksStatus(page, '2 blocks')).toBeVisible();
+    await page.getByRole('button', { name: 'Start workout' }).click();
+    await expect(page).toHaveURL(/\/gym$/);
+    await gate.release();
+    await expect(page).toHaveURL(/\/gym\/logging$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Push' })).toBeVisible();
+  });
+
+  test('a failed switch goes back to the old plan and opens nothing', async ({ page, e2e }) => {
     await openHome(page);
     const gate = await e2e.hold(SWITCH);
     await page.getByRole('button', { name: 'Switch workout' }).click();
     await page.getByRole('menuitem', { name: 'Push' }).click();
     await gate.arrived();
-    await expect(planHeading(page, 'Push')).toBeVisible();
-    const start = page.getByRole('link', { name: 'Start workout' });
-    await expect(start).toHaveAttribute('inert');
-    await start.click({ force: true });
+    await page.getByRole('button', { name: 'Start workout' }).click();
+    await gate.fail({ table: 'workout_log_plans', op: 'create' });
+    await expect(planHeading(page, 'Legs')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Start workout' })).toBeVisible();
     await expect(page).toHaveURL(/\/gym$/);
-    await gate.release();
-    await expect(start).not.toHaveAttribute('inert');
-    await start.click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Push' })).toBeVisible();
   });
 
   test('data loss: a started workout keeps its logged set when swapped away and back', async ({ page, api, db }) => {
