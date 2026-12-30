@@ -9,6 +9,7 @@ import { ADD, addMeals, createSavedMeals, dayCard, expectEmpty, OFFSET, plannedC
 const REMOVE = 'DELETE /diet/meals/planned';
 const REORDER = 'POST /diet/meals/planned/reorder';
 const COPY_PAIRS = 'POST /diet/meals/planned/copy';
+const UNDO = 'POST /diet/meals/planned/copy/undo';
 
 const PLAN = '/diet/edit-planned';
 const FRI = 'Fri 16';
@@ -233,6 +234,13 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
     await removed;
     await expect(day.getByText(/^565 \/ 2,?500$/)).toBeVisible();
 
+    // Undo puts it back first, where it was, not at the end.
+    const restored = waitForApi(page, UNDO);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await restored;
+    await expect(day.getByText(/^715 \/ 2,?500$/)).toBeVisible();
+    expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Oats bowl', 'Chicken and rice', 'Banana']);
+
     // The day strip: another day switches, the open day goes back to the week.
     await page.getByRole('button', { name: `Open ${SAT}` }).click();
     await expect(dayView(page, 'Saturday, Jan 17')).toBeVisible();
@@ -243,27 +251,32 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
     await expect(plannedChip(page, FRI, 'Banana')).toBeVisible();
   });
 
-  test('clear day after a confirm; Cancel keeps it', async ({ page, api }) => {
+  test('clear day, then Undo: the same planned meals come back', async ({ page, api, db }) => {
     const { oats, banana } = await createSavedMeals(api);
     for (const id of [oats, banana]) await api.addPlannedFromSaved(id, OFFSET.fri);
     await api.addPlannedFromSaved(banana, OFFSET.sat);
+    const planned = async () =>
+      (await db.query(`SELECT id, meal_id, saved_meal_id, display_order FROM planned_meals WHERE deleted_at IS NULL ORDER BY id`)).rows;
+    const before = await planned();
     await openPlan(page, '?offset=-1&view=day');
     const day = dayView(page, 'Friday, Jan 16');
     await expect(day.getByText(/^255 \/ 2,?500$/)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Clear day' }).click();
-    const confirm = page.getByRole('dialog', { name: `Clear ${FRI}?` });
-    await expect(confirm).toContainText('Removes 2 planned meals (255 kcal)');
-    await confirm.getByRole('button', { name: 'Cancel' }).click();
-    await expect(day.getByText(/^255 \/ 2,?500$/)).toBeVisible();
-
-    await page.getByRole('button', { name: 'Clear day' }).click();
     const removed = waitForApiCount(page, REMOVE, 2);
-    await page.getByRole('dialog', { name: `Clear ${FRI}?` }).getByRole('button', { name: 'Clear day' }).click();
+    await page.getByRole('button', { name: 'Clear day' }).click();
     await removed;
     await expect(page.getByText('Nothing planned for Fri')).toBeVisible();
-    expect(await api.plannedMeals(OFFSET.fri)).toEqual([]);
+    await expect.poll(() => api.plannedMeals(OFFSET.fri)).toEqual([]);
     expect(await api.plannedMeals(OFFSET.sat)).toEqual(['Banana']);
+
+    const restored = waitForApi(page, UNDO);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await restored;
+    await expect(day.getByText(/^255 \/ 2,?500$/)).toBeVisible();
+    expect(await planned()).toEqual(before);
+
+    await page.reload();
+    await expect(day.getByText(/^255 \/ 2,?500$/)).toBeVisible();
   });
 
   test('Copy day: shift-click picks a range; planned days keep their meals; Undo', async ({ page, api }) => {
@@ -397,7 +410,6 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
 
 test.describe('diet plan: copy weeks forward', { tag: ['@diet'] }, () => {
   const COPY_WEEKS = 'POST /diet/meals/planned/copy';
-  const UNDO = 'POST /diet/meals/planned/copy/undo';
   // This week is Sun 11 .. Sat 17; the next two are Jan 18-24 (offsets -3..-9) and Jan 25-31 (-10..-16).
   const NEXT = { thu: -7, fri: -8 };
   const AFTER = { thu: -14, fri: -15 };

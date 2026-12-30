@@ -7,6 +7,7 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
@@ -55,7 +56,11 @@ func createWorkoutPlan(c *gin.Context) {
 	if !bind.JSON(c, &body) {
 		return
 	}
-	plan, err := CreateWorkoutPlan(c.Request.Context(), programID, body.Name, body.DayOfWeek)
+	var plan *models.WorkoutPlan
+	err := followSchedule(c.Request.Context(), func() (err error) {
+		plan, err = CreateWorkoutPlan(c.Request.Context(), programID, body.Name, body.DayOfWeek)
+		return err
+	})
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -81,12 +86,28 @@ func renameWorkoutProgram(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"program": program})
 }
 
+func deleteWorkoutProgram(c *gin.Context) {
+	id, ok := bind.ID(c, "id")
+	if !ok {
+		return
+	}
+	if err := workoutrepo.SoftDeleteWorkoutProgram(c.Request.Context(), id); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 func activateWorkoutProgram(c *gin.Context) {
 	id, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
-	program, err := ActivateWorkoutProgram(c.Request.Context(), id)
+	var program *models.WorkoutProgram
+	err := followSchedule(c.Request.Context(), func() (err error) {
+		program, err = ActivateWorkoutProgram(c.Request.Context(), id)
+		return err
+	})
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -197,6 +218,8 @@ func reorderPlanExercises(c *gin.Context) {
 
 type AssignDayRequest struct {
 	DayOfWeek *int `json:"day_of_week" binding:"required,gte=0,lte=6"`
+	// FromDayOfWeek takes the routine off that day in the same transaction: a move is never half done.
+	FromDayOfWeek *int `json:"from_day_of_week" binding:"omitempty,gte=0,lte=6"`
 }
 
 func assignPlanToDay(c *gin.Context) {
@@ -207,11 +230,24 @@ func assignPlanToDay(c *gin.Context) {
 
 	var request AssignDayRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
-		apierr.BadRequest(c, "day_of_week must be a number from 0 to 6")
+		apierr.BadRequest(c, "day_of_week and from_day_of_week must be numbers from 0 to 6")
+		return
+	}
+	from := request.FromDayOfWeek
+	if from != nil && *from == *request.DayOfWeek {
+		apierr.BadRequest(c, "from_day_of_week must be another day")
 		return
 	}
 
-	plan, err := AssignPlanToDay(c.Request.Context(), planID, *request.DayOfWeek)
+	var plan *models.WorkoutPlan
+	err := followSchedule(c.Request.Context(), func() (err error) {
+		plan, err = AssignPlanToDay(c.Request.Context(), planID, *request.DayOfWeek)
+		if err != nil || from == nil {
+			return err
+		}
+		plan, err = UnassignPlanFromSpecificDay(c.Request.Context(), planID, *from)
+		return err
+	})
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -226,18 +262,24 @@ func unassignPlanFromDay(c *gin.Context) {
 		return
 	}
 
-	var plan *models.WorkoutPlan
-	var err error
+	var day *int
 	if rawDay := c.Query("day_of_week"); rawDay != "" {
-		day, parseErr := strconv.Atoi(rawDay)
-		if parseErr != nil {
+		n, err := strconv.Atoi(rawDay)
+		if err != nil {
 			apierr.BadRequest(c, "Invalid day_of_week")
 			return
 		}
-		plan, err = UnassignPlanFromSpecificDay(c.Request.Context(), planID, day)
-	} else {
-		plan, err = UnassignPlanFromDay(c.Request.Context(), planID)
+		day = &n
 	}
+	var plan *models.WorkoutPlan
+	err := followSchedule(c.Request.Context(), func() (err error) {
+		if day == nil {
+			plan, err = UnassignPlanFromDay(c.Request.Context(), planID)
+		} else {
+			plan, err = UnassignPlanFromSpecificDay(c.Request.Context(), planID, *day)
+		}
+		return err
+	})
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -269,7 +311,10 @@ func deleteWorkoutPlan(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := workoutrepo.SoftDeleteWorkoutPlan(c.Request.Context(), id); err != nil {
+	err := followSchedule(c.Request.Context(), func() error {
+		return workoutrepo.SoftDeleteWorkoutPlan(c.Request.Context(), id)
+	})
+	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
@@ -281,7 +326,11 @@ func restoreWorkoutPlan(c *gin.Context) {
 	if !ok {
 		return
 	}
-	plan, err := RestoreWorkoutPlan(c.Request.Context(), id)
+	var plan *models.WorkoutPlan
+	err := followSchedule(c.Request.Context(), func() (err error) {
+		plan, err = RestoreWorkoutPlan(c.Request.Context(), id)
+		return err
+	})
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -299,7 +348,11 @@ func setPlanSchedule(c *gin.Context) {
 		apierr.BadRequest(c, "Invalid request body")
 		return
 	}
-	plan, err := SetPlanSchedule(c.Request.Context(), id, body)
+	var plan *models.WorkoutPlan
+	err := followSchedule(c.Request.Context(), func() (err error) {
+		plan, err = SetPlanSchedule(c.Request.Context(), id, body)
+		return err
+	})
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -327,9 +380,9 @@ func getPlanSessions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	date, err := clock.ParseDay(c.Query("date"))
+	date, err := days.FromQuery(c)
 	if err != nil {
-		apierr.BadRequest(c, "date must be YYYY-MM-DD")
+		apierr.Respond(c, err)
 		return
 	}
 	info, err := PlanSessionsAsOf(c.Request.Context(), id, date)

@@ -1,4 +1,5 @@
 import type { BlockType, Frequency as GoFrequency, WorkoutLogBlock, WorkoutPlanBlock } from "./blocks.gen";
+import type { Ymd } from "~/utils/day";
 
 export type { BlockType };
 
@@ -37,7 +38,7 @@ export interface WorkoutPlan {
     /** Older cached rows may lack these; treat missing as plain weekly. */
     schedule_kind?: ScheduleKind;
     schedule_every?: number;
-    schedule_anchor?: string | null;
+    schedule_anchor?: Ymd | null;
     blocks?: PlanBlock[];
     exercises: Exercise[];
 }
@@ -55,7 +56,7 @@ export type Frequency = FromGo<GoFrequency, never, { every_unit?: FrequencyUnit 
 /** `GET /workout/plans/:id/sessions`: the routine's next session number and when it was last trained. */
 export interface PlanSessions {
     next_session: number;
-    last_on: string | null;
+    last_on: Ymd | null;
 }
 
 /**
@@ -68,12 +69,12 @@ export type ScheduleKind = "weekly" | "every_n_days" | "monthly";
 export interface PlanSchedule {
     kind: ScheduleKind;
     every: number;
-    anchor: string | null;
+    anchor: Ymd | null;
 }
 
 /** `GET /workout/schedule`: YYYY-MM-DD to the ids of the active program's routines due that day, in order. */
 export interface ScheduleRange {
-    days: Record<string, number[]>;
+    days: Record<Ymd, number[]>;
 }
 
 export type PlanBlock = FromGo<
@@ -184,7 +185,7 @@ export interface Cardio {
 
 export interface WorkoutLog {
     ID: number;
-    date: string; // ISO string for time.Time
+    date: Ymd;
     workout_plan_id?: number | null;
     workout_plan?: WorkoutPlan | null;
     workout_plans?: WorkoutPlan[];
@@ -212,14 +213,15 @@ export type LogBlock = FromGo<
     cardio?: Cardio | null;
 };
 
+/** Inclusive. */
 export type WorkoutActivityRange = {
-    start: string;
-    end: string;
+    start: Ymd;
+    end: Ymd;
 };
 
 export type WorkoutActivityResponse = {
-    active_dates: string[];
-    day_plans?: Record<string, string[]>;
+    active_dates: Ymd[];
+    day_plans?: Record<Ymd, string[]>;
     range: WorkoutActivityRange;
     mode: string;
 };
@@ -232,7 +234,7 @@ export type DurationStat = {
 
 export type WorkoutTimingStats = {
     days: number;
-    start: string;
+    start: Ymd;
     workout: DurationStat;
     set_interval: DurationStat;
     transition: DurationStat;
@@ -259,7 +261,7 @@ export interface NotDueItem {
     /** In sessions: sessions of the routine until it's due again (1 = next session). */
     next_in?: number;
     /** In weeks or months: the first day of the period it next comes up in. */
-    next_on?: string;
+    next_on?: Ymd;
 }
 
 export type SavedLogBlock = Omit<LogBlock, "exercises" | "planned_cardio" | "cardio">;
@@ -289,12 +291,12 @@ export type WorkoutActivityOpts = {
 export type WorkoutTimingOpts = {
     days: number;
     planIds: readonly number[];
-    /** YYYY-MM-DD: only logs dated before it. */
-    before: string | null;
+    /** Only logs dated before it. */
+    before: Ymd | null;
 };
 
 export type ProgressionEntry = {
-    date: string;
+    date: Ymd;
     weight: number;
     reps: number;
     /** Unilateral sides: each side is its own entry; pairs collapse to one set (see `normalizeEntries`). */
@@ -339,7 +341,7 @@ export type ExerciseSettings = {
 
 export type LogSetBody = {
     client_id: string;
-    date: string;
+    date: Ymd;
     exercise_id: number;
     log_block_id?: number;
     reps: number;

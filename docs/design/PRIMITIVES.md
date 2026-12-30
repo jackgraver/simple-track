@@ -29,10 +29,11 @@ Checked by tests: every component is exported and rendered by a story
 | `TilePicker` | ours | Pick one picture from a small grid; the slot draws each tile, `label` names it |
 | `NumberField` | Reka `NumberField*` | |
 | `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width. `Combobox` with `creatable` also offers what was typed as a new entry |
+| `Peek` | `Popover` | Details about a bar: hover, or tap / Enter. `hover-only` inside a row that is a button |
 | `Select` | native `<select>` | The OS picker wins on mobile |
 | `WeekCarousel`, `SlidingHighlight` | motion-v | |
 | `Drawer` | Reka `Dialog*` + motion-v | Slide via `createSlideOver` + `useSlideStyles` |
-| `Sortable`, `SortableItem` | dnd-kit (`@dnd-kit/vue`) | Drag to reorder a list or grid: mouse drag, long-press on touch, the others slide aside live. `as-child` makes a `ListRow` the item; `variant="row"` for rows sharing one card (solid lift, dashed hole left behind), default `card` lifts with a shadow, `plain` only scales (style the lifted look yourself from the slot's `dragging`). Pointer only: pair it with a Move up/down menu for keyboard and screen readers |
+| `Sortable`, `SortableItem` | dnd-kit (`@dnd-kit/vue`) | Drag to reorder a list or grid: mouse drag, long-press on touch, the others slide aside live. `as-child` makes a `ListRow` the item; `variant="row"` for rows sharing one card (solid lift, dashed hole left behind), default `card` lifts with a shadow, `plain` only scales (style the lifted look yourself from the slot's `dragging`). `handle` (a selector) limits pick-up to one part, for items with a `Sortable` or controls inside. Items that differ a lot in height should fold to equal rows while one is held (`held` event, `position` slot prop; the routine page's `useFoldWhileDragging`): dnd-kit swaps a short and a tall item back and forth. Pointer only: pair it with a Move up/down menu for keyboard and screen readers |
 | `ReorderList` | `Sortable` + `ListRow` | Rows that drag to reorder and tap open in place. The open panel always has Move up/down (the keyboard path), then `#panel` content and `#actions`. Use it instead of wiring `Sortable` rows, an expand state and a reorder menu by hand |
 | everything else | ours | Plain Vue + tokens |
 
@@ -41,8 +42,11 @@ Checked by tests: every component is exported and rendered by a story
   toolbars and Cancel, `danger` for a destructive action in a list or form, `danger-solid` only for
   the confirm button of a destructive confirm dialog. Mobile primary CTA = `size="lg" block` at the
   bottom of the content; on desktop the same button sits inline, right-aligned. `done` confirms a
-  save in place (success tint + check, label says what happened): hold it ~650ms, then close or
-  move on. Use it instead of a success toast when the view goes away after saving.
+  save in place (success tint + check, `done-label` says what happened): hold it ~650ms, then close or
+  move on (`useSavedFlash().hold`). On a page that stays open it shows for 1.5s (`flash`).
+  `loading` makes the button inert at once, but the spinner shows only after 200ms and then stays at
+  least 400ms, so a fast save goes straight to done. Keep the slot's label the same throughout:
+  swapping it for "Saving…" or "Saved" yourself brings back the jump this timing avoids.
 - **IconButton:** icon-only actions. `label` is required (it is the accessible name).
 - **Toggle vs Checkbox:** Toggle for settings that apply at once, Checkbox for selection or
   completion in lists.
@@ -69,6 +73,15 @@ Checked by tests: every component is exported and rendered by a story
   shown inline. Placement: bottom of the screen on mobile (thumb reach for Undo/Retry and the swipe
   down), bottom-right on desktop. It can briefly cover a page's sticky bottom button (gym logging,
   log meal); that's accepted because toasts are rare.
+- **Saved feedback:** a plain save never toasts. `useSavedFlash()` confirms where the save happened and
+  reads the message out: `Button done` for the button that saved, `ListRow saved` for a row that was
+  added or changed, `SavedNote` when the control can't show it itself (a menu item). When the result
+  is already the confirmation (a dialog closes on the new row, a page shows the new state), only call
+  `announce(message)`, since a screen reader doesn't see it. A success toast is for a result that is
+  nowhere on screen: a delete, an import, signing in or out, a password change.
+- **Undo:** a delete that today's API can put back exactly (date, order, amounts, links) goes at once,
+  with an Undo toast and no confirm. If anything would be lost, offer no Undo and
+  confirm before deleting more than one easily re-entered row.
 - **States:** `Skeleton`/`SkeletonList` for first loads (with `useDelayedFlag` so fast loads never
   flash), `EmptyState` with the action that fills it, `ErrorState` with Retry (the raw message only
   in its details), `PendingSave`/ListRow `pending` for optimistic rows.
@@ -76,7 +89,9 @@ Checked by tests: every component is exported and rendered by a story
   the old mobile top bar only with `meta.topBar`.
 - **Chart:** `shared/chart/Chart.vue` with `chartTheme()` called inside a `computed`, so it
   re-colours on theme change.
-- **Menu vs DropdownMenu:** `Menu` takes an `items` array for a plain overflow menu.
+- **Menu vs DropdownMenu:** `Menu` takes an `items` array for an overflow menu: plain items, or
+  groups (`{ label?, items }`) with a line between them. Label a group only when its items don't
+  explain themselves ("Move to" above a list of names).
   `DropdownMenu` + `MenuAction`/`MenuLabel`/`MenuSeparator`/`MenuRadioGroup` for anything richer
   (the account menu).
 - **WeekCarousel:** pass neighbour weeks built without fetching, decide where a week lands with
@@ -88,7 +103,10 @@ Checked by tests: every component is exported and rendered by a story
   Never for content someone needs to act.
 - **Reveal:** wrap a `v-if` follow-up step (the next fields after Next) so it fades up in place.
   `swap` for `v-if`/`v-else` children that replace each other in one card (summary ↔ form); give
-  each child a `key`. Not for data loading (that's `Skeleton`) or overlays.
+  each child a `key`. In a list, put the `v-for` on `Reveal` so each row swaps with its own form. A
+  swap that removes the focused control moves focus into the new content on desktop; on a phone it
+  doesn't, so the keyboard stays down. A follow-up leaves focus on the choice that opened it.
+  Not for data loading (that's `Skeleton`) or overlays.
 - **Collapse:** `:open` content behind a toggle that is big enough to shove what's below it (a
   chart under "Show progression"). The height eases open over 250ms (the `grid-rows-[0fr]` →
   `[1fr]` trick, works in iOS Safari) instead of jumping, and the content mounts on first open.

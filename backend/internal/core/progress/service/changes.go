@@ -53,12 +53,9 @@ func ListChanges(ctx context.Context, from, to clock.Day) ([]ChangeItem, error) 
 		return nil, err
 	}
 	loc := settings.Location()
-
-	lo := time.Date(from.Time().Year(), from.Time().Month(), from.Time().Day(), 0, 0, 0, 0, loc)
-	hi := time.Date(to.Time().Year(), to.Time().Month(), to.Time().Day()+1, 0, 0, 0, 0, loc)
 	var actions []models.Action
 	err = database.From(ctx).Scopes(database.Owned(ctx)).
-		Where("created_at >= ? AND created_at < ?", lo, hi).Order("created_at, id").Find(&actions).Error
+		Where("created_at >= ? AND created_at < ?", from.StartIn(loc), to.AddDays(1).StartIn(loc)).Order("created_at, id").Find(&actions).Error
 	if err != nil {
 		return nil, err
 	}
@@ -107,8 +104,7 @@ func ListChanges(ctx context.Context, from, to clock.Day) ([]ChangeItem, error) 
 		if plans[i].EffectiveFrom == nil {
 			continue
 		}
-		day := clock.DayOf(plans[i].EffectiveFrom.In(clock.Now().Location()))
-		add(ChangeItem{Date: day, Kind: KindDietTarget, Text: text, Reason: plans[i].Reason, Source: SourceDiet}, ActionCalories)
+		add(ChangeItem{Date: *plans[i].EffectiveFrom, Kind: KindDietTarget, Text: text, Reason: plans[i].Reason, Source: SourceDiet}, ActionCalories)
 	}
 
 	targets, err := ListHabitTargets(ctx)

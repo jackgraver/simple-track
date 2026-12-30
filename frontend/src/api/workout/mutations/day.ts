@@ -14,6 +14,7 @@ import {
 } from "~/api/workout/cache/day";
 import { findGroup } from "~/api/workout/cache/sets";
 import { setsScope } from "./sets";
+import type { Ymd } from "~/utils/day";
 
 type Day = WorkoutLogsPreviousResponse;
 
@@ -95,7 +96,7 @@ export function useRemoveExerciseFromWorkout() {
  */
 export function useSwitchWorkoutPlan() {
     const qc = useQueryClient();
-    return useServerMutation<{ date: string; planIds: number[] }, Day>({
+    return useServerMutation<{ date: Ymd; planIds: number[] }, Day>({
         mutationKey: workoutKeys.mutations.switchPlan(),
         mutationFn: async ({ date, planIds }) => {
             const res = await endpoints.switchWorkoutPlan(date, planIds);

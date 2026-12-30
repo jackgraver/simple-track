@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
+	"be-simpletracker/internal/core/workout/testutil"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/database/twousers"
 
@@ -97,7 +97,7 @@ func newPlan(t *testing.T, api *twousers.API, u twousers.User, name string) plan
 	return out.Plan
 }
 
-func today() string { return clock.ZerodTime(0).Format("2006-01-02") }
+func today() string { return testutil.Day(0).String() }
 
 type setJSON struct {
 	ID       uint    `json:"ID"`
@@ -143,14 +143,14 @@ func logCardio(t *testing.T, api *twousers.API, u twousers.User, body map[string
 			ID uint `json:"id"`
 		} `json:"block"`
 	}
-	api.Do(u, http.MethodPost, "/workout/logs/blocks", map[string]any{"type": "cardio"}).Status(t, http.StatusCreated).JSON(t, &added)
+	api.Do(u, http.MethodPost, "/workout/logs/blocks?date="+today(), map[string]any{"type": "cardio"}).Status(t, http.StatusCreated).JSON(t, &added)
 	api.Do(u, http.MethodPut, fmt.Sprintf("/workout/logs/blocks/%d/cardio", added.Block.ID), body).Status(t, http.StatusOK)
 }
 
 func getToday(t *testing.T, api *twousers.API, u twousers.User) dayJSON {
 	t.Helper()
 	var out dayJSON
-	api.Do(u, http.MethodGet, "/workout/logs/today", nil).Status(t, http.StatusOK).JSON(t, &out)
+	api.Do(u, http.MethodGet, "/workout/logs/today?date="+today(), nil).Status(t, http.StatusOK).JSON(t, &out)
 	return out
 }
 
@@ -170,7 +170,7 @@ func count(t *testing.T, h *twousers.Harness, q string, args ...any) int64 {
 
 func TestWorkout_requiresLogin(t *testing.T) {
 	_, api := workoutAPI(t)
-	for _, p := range []string{"/workout/programs", "/workout/plans/all", "/workout/exercises/all", "/workout/logs/today", "/workout/logs/month"} {
+	for _, p := range []string{"/workout/programs", "/workout/plans/all", "/workout/exercises/all", "/workout/logs/today"} {
 		api.Do(twousers.Anonymous, http.MethodGet, p, nil).Status(t, http.StatusUnauthorized)
 	}
 }
@@ -281,7 +281,7 @@ func TestWorkout_sameDateEachGetsTheirOwnLog(t *testing.T) {
 func TestWorkout_bobDoesNotWaitOnAlicesLock(t *testing.T) {
 	h, api := workoutAPI(t)
 	ctx, end := h.Ctx(h.Alice)
-	log := models.WorkoutLog{Date: clock.ZerodTime(0)}
+	log := models.WorkoutLog{Date: testutil.Day(0)}
 	if err := workoutrepo.CreateMinimalIfMissing(ctx, &log, nil); err != nil || log.ID == 0 {
 		t.Fatalf("Alice's create: id %d, %v", log.ID, err)
 	}
@@ -313,13 +313,6 @@ func TestWorkout_logsAreOwned(t *testing.T) {
 	b := getToday(t, api, h.Bob)
 	if len(b.Exercise) != 0 || b.Cardio != nil {
 		t.Fatalf("Bob's day shows Alice's data: %+v", b)
-	}
-	var month struct{ Days []dayJSON }
-	api.Do(h.Bob, http.MethodGet, "/workout/logs/month", nil).Status(t, http.StatusOK).JSON(t, &month)
-	for _, d := range month.Days {
-		if len(d.Exercise) != 0 {
-			t.Fatalf("Bob's month has Alice's exercises: %+v", d)
-		}
 	}
 	var act struct {
 		ActiveDates []string `json:"active_dates"`
@@ -361,11 +354,11 @@ func TestWorkout_logsAreOwned(t *testing.T) {
 	}
 	// Add / remove exercise act on Bob's own day only.
 	var added struct{ Exercise loggedJSON }
-	api.Do(h.Bob, http.MethodPost, "/workout/exercises/add", map[string]any{"exercise_id": squat.ID}).Status(t, http.StatusOK).JSON(t, &added)
+	api.Do(h.Bob, http.MethodPost, "/workout/exercises/add?date="+today(), map[string]any{"exercise_id": squat.ID}).Status(t, http.StatusOK).JSON(t, &added)
 	if added.Exercise.WorkoutLogID != b.ID {
 		t.Fatalf("exercise added to log %d, Bob's is %d", added.Exercise.WorkoutLogID, b.ID)
 	}
-	api.Do(h.Bob, http.MethodDelete, "/workout/exercises/remove", map[string]any{"exercise_id": squat.ID}).Status(t, http.StatusOK)
+	api.Do(h.Bob, http.MethodDelete, "/workout/exercises/remove?date="+today(), map[string]any{"exercise_id": squat.ID}).Status(t, http.StatusOK)
 
 	// Alice's data is all still there.
 	a := getToday(t, api, h.Alice)
@@ -639,11 +632,11 @@ func TestWorkout_switchPlanIsOwned(t *testing.T) {
 	alices := newPlan(t, api, h.Alice, "Alice's plan")
 	bobs := newPlan(t, api, h.Bob, "Bob's plan")
 
-	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": alices.ID}).Status(t, http.StatusOK)
-	api.Do(h.Bob, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": bobs.ID}).Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": alices.ID}).Status(t, http.StatusOK)
+	api.Do(h.Bob, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": bobs.ID}).Status(t, http.StatusOK)
 
-	missing := api.Do(h.Bob, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": 999999}).Status(t, http.StatusNotFound)
-	other := api.Do(h.Bob, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": alices.ID}).Status(t, http.StatusNotFound)
+	missing := api.Do(h.Bob, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": 999999}).Status(t, http.StatusNotFound)
+	other := api.Do(h.Bob, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": alices.ID}).Status(t, http.StatusNotFound)
 	if string(missing.Body) != string(other.Body) {
 		t.Fatalf("Alice's plan answers %s, a missing plan %s: they must match", other.Body, missing.Body)
 	}
@@ -695,7 +688,7 @@ func TestExercises_searchAndRecentFirst(t *testing.T) {
 			squat = e.ID
 		}
 	}
-	api.Do(h.Alice, http.MethodPost, "/workout/exercises/add", map[string]any{"exercise_id": squat}).Status(t, http.StatusOK)
+	api.Do(h.Alice, http.MethodPost, "/workout/exercises/add?date="+today(), map[string]any{"exercise_id": squat}).Status(t, http.StatusOK)
 	if p := get(h.Alice, "/workout/exercises/all?limit=2"); p.Total != 5 || len(p.Exercises) != 2 || p.Exercises[0].Name != "Squat" {
 		t.Fatalf("Alice's browse: %v total %d", names(p), p.Total)
 	}

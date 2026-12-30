@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/workout/testutil"
 	"be-simpletracker/internal/database/twousers"
 )
 
@@ -79,7 +79,7 @@ func TestPlanItemFrequency_countsTrainedSessions(t *testing.T) {
 	api.Do(h.Alice, http.MethodPatch, freqPath, map[string]any{"frequency": map[string]any{"every_n": 3, "every_offset": 3}}).Status(t, http.StatusBadRequest)
 	api.Do(h.Alice, http.MethodPatch, freqPath, map[string]any{"frequency": map[string]any{"every_n": 3, "every_offset": 0}}).Status(t, http.StatusOK)
 
-	day := func(n int) string { return clock.ZerodTime(20 - n).Format("2006-01-02") }
+	day := func(n int) string { return testutil.Day(20 - n).String() }
 	expect := func(n int, blocks, notDue string) frequencyDay {
 		t.Helper()
 		v := viewOn(t, api, h.Alice, day(n))

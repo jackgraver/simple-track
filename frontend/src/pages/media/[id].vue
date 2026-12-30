@@ -25,6 +25,7 @@ import { useShareAccess } from "~/composables/sharing/owners";
 import { useDialog } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
 import {
+    announce,
     Button,
     Card,
     Checkbox,
@@ -36,12 +37,14 @@ import {
     List,
     ListRow,
     Page,
+    SavedNote,
     SegmentedControl,
     Select,
     Skeleton,
     Spinner,
     Textarea,
     useDelayedFlag,
+    useSavedFlash,
 } from "~/shared/ui";
 
 const route = useRoute();
@@ -57,6 +60,8 @@ const updateMut = useUpdateMedia();
 const quickMut = useQuickUpdateMedia();
 const deleteMut = useDeleteMedia();
 const updateCatalogMut = useUpdateCatalogItem();
+const saved = useSavedFlash();
+const filledFrom = ref("");
 
 // The catalog is shared: an entry is yours to edit only if you added it (or are an admin).
 const access = useShareAccess();
@@ -114,6 +119,7 @@ async function runLookup() {
     const q = form.title.trim();
     if (!q || !canLookup.value || isLookingUp.value) return;
     isLookingUp.value = true;
+    filledFrom.value = "";
     lookupError.value = "";
     try {
         lookupResults.value = await queryClient.fetchQuery(mediaQueries.lookup(form.type, q));
@@ -143,7 +149,8 @@ async function applyLookup(result: LookupResult) {
             external_id: d.external_id,
         });
         closeLookup();
-        toast.push(`Filled in from ${LOOKUP_SOURCE_LABELS[d.source] ?? d.source}. Review and save.`, "success");
+        filledFrom.value = `Filled in from ${LOOKUP_SOURCE_LABELS[d.source] ?? d.source}. Review and save.`;
+        announce(filledFrom.value);
     } catch (error) {
         toast.push(getApiErrorMessage(error, "Failed to load details"), "error");
     } finally {
@@ -151,7 +158,10 @@ async function applyLookup(result: LookupResult) {
     }
 }
 
+let savedStatus: MediaStatus = "planned";
+
 function toForm(item: MediaItem) {
+    savedStatus = item.status;
     Object.assign(form, {
         type: item.type,
         title: item.title,
@@ -234,7 +244,7 @@ function load() {
 }
 
 async function save() {
-    if (!canWrite.value || !form.title.trim() || isSaving.value) return;
+    if (!canWrite.value || !form.title.trim() || isSaving.value || saved.isSaved()) return;
     try {
         const current = itemQuery.data.value;
         const changed = changedCatalogFields();
@@ -242,33 +252,31 @@ async function save() {
             await updateCatalogMut.mutateAsync({ id: current.media_item_id, payload: changed });
         }
         await updateMut.mutateAsync({ id: itemId.value, payload: personalPayload() });
-        toast.push("Saved", "success");
-        await leave();
+        if (await saved.hold("Saved")) await leave();
     } catch {
         // The mutation helper already toasted the error; the form keeps its inputs.
     }
 }
 
 /** Quick status change: the form and caches update now, the server fills in dates and we adopt them. */
-function quickStatus(status: MediaStatus) {
-    const previous = form.status;
+async function quickStatus(status: MediaStatus) {
+    const id = itemId.value;
     form.status = status;
-    quickMut.mutate(
-        { id: itemId.value, fields: { status } },
-        {
-            onSuccess: (item) => {
-                // Adopt server-filled dates (and only those) so unsaved edits elsewhere survive.
-                if (form.status === item.status) {
-                    form.started_at = item.started_at?.slice(0, 10) ?? "";
-                    form.finished_at = item.finished_at?.slice(0, 10) ?? "";
-                    form.progress = item.progress?.toString() ?? "";
-                }
-            },
-            onError: () => {
-                if (form.status === status) form.status = previous;
-            },
-        },
-    );
+    try {
+        // Not mutate's callbacks: after two quick changes those only run for the second.
+        const item = await quickMut.mutateAsync({ id, fields: { status } });
+        if (id !== itemId.value) return;
+        savedStatus = item.status;
+        // Adopt server-filled dates (and only those) so unsaved edits elsewhere survive.
+        if (form.status === item.status) {
+            form.started_at = item.started_at?.slice(0, 10) ?? "";
+            form.finished_at = item.finished_at?.slice(0, 10) ?? "";
+            form.progress = item.progress?.toString() ?? "";
+        }
+    } catch {
+        // Toasted by the mutation helper.
+        if (id === itemId.value && form.status === status) form.status = savedStatus;
+    }
 }
 
 /** Back to where the item was opened from (the dashboard or the Library), or the dashboard. */
@@ -343,10 +351,12 @@ async function remove() {
                             :title="canLookup ? 'Search online for this title and fill in the details' : `No lookup source for ${MEDIA_TYPE_LABELS[form.type]} yet`"
                             @click="runLookup"
                         >
-                            {{ isLookingUp ? "Looking up…" : "Look up" }}
+                            Look up
                         </Button>
                     </div>
                 </div>
+
+                <SavedNote :show="!!filledFrom">{{ filledFrom }}</SavedNote>
 
                 <Card v-if="lookupResults" padding="none">
                     <div class="flex items-center justify-between gap-2 px-3 py-2 lg:px-4">
@@ -423,7 +433,7 @@ async function remove() {
                     <Button variant="danger" :loading="isDeleting" @click="remove">Remove from my list</Button>
                     <div class="flex flex-col gap-2 lg:flex-row">
                         <Button @click="leave">Back</Button>
-                        <Button type="submit" variant="primary" :loading="isSaving" :disabled="!form.title.trim()">
+                        <Button type="submit" variant="primary" :loading="isSaving" :done="saved.isSaved()" done-label="Saved" :disabled="!form.title.trim()">
                             Save
                         </Button>
                     </div>

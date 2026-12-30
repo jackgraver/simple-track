@@ -1,4 +1,4 @@
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 import {
   FOODS,
   FOOD_NEW,
@@ -32,7 +32,8 @@ test.describe('diet: new saved meal', { tag: ['@diet'] }, () => {
     const saved = waitForApi(page, SAVED_MEAL_NEW);
     await primary(page, 'Save meal').click();
     await saved;
-    await expect(toast(page, 'Saved meal created!')).toBeVisible();
+    await expect(primary(page, 'Saved')).toBeVisible();
+    await expectAnnounced(page, 'Meal saved');
     // The form empties, ready for the next one.
     await expect(page.getByText('No foods yet')).toBeVisible();
     await expect(mealName(page)).toHaveValue('');
@@ -96,7 +97,7 @@ test.describe('diet: create a food from the picker', { tag: ['@diet'] }, () => {
     const created = waitForApi(page, FOOD_NEW);
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await created;
-    await expect(toast(page, 'Food Created Successfully and Added!')).toBeVisible();
+    await expectAnnounced(page, 'Protein Bar created and added');
     await expect(dialog).toBeHidden();
 
     // One serving (50 g, 200 kcal) is in the meal.

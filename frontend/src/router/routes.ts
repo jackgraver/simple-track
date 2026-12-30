@@ -4,9 +4,10 @@ import { dietQueries } from "~/api/diet/queries";
 import { mediaQueries } from "~/api/media/queries";
 import { moneyQueries } from "~/api/money/queries";
 import { restaurantQueries } from "~/api/restaurants/queries";
+import { timeQueries } from "~/api/time/queries";
 import { trackingQueries } from "~/api/tracking/queries";
 import { ROLLING_YEAR_ACTIVITY, workoutQueries } from "~/api/workout/queries";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { parseDietDayOffsetQuery } from "~/utils/dateUtil";
 import { addQuery } from "~/pages/media/add/addQuery";
 import type { RouteAccess, ShareModule } from "~/composables/sharing/selection";
@@ -86,6 +87,18 @@ export const appRoutes: RouteRecordRaw[] = [
             meta: { breadcrumb: "Progress history", backTo: "home" },
         },
     ]),
+    ...featureRoutes("time", [
+        {
+            path: "/time",
+            name: "time",
+            component: () => import("~/pages/time/index.vue"),
+            meta: {
+                breadcrumb: "Time",
+                wide: true,
+                queries: (to) => [timeQueries.categories(), timeQueries.day(offsetToDate(parseDietDayOffsetQuery(to.query.offset)))],
+            },
+        },
+    ]),
     ...featureRoutes("diet", [{
         path: "/diet",
         name: "diet",
@@ -94,7 +107,7 @@ export const appRoutes: RouteRecordRaw[] = [
             breadcrumb: "Diet",
             share: "diet",
             fill: true,
-            queries: (to) => [dietQueries.day(parseDietDayOffsetQuery(to.query.offset))],
+            queries: (to) => [dietQueries.day(parseDietDayOffsetQuery(to.query.offset)), trackingQueries.waterSettings()],
         },
         children: [
             {
@@ -125,13 +138,19 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "foods",
                 name: "diet-foods",
                 component: () => import("~/pages/diet/foods/index.vue"),
-                meta: { breadcrumb: "My foods", wide: false, fill: false },
+                meta: { breadcrumb: "My foods", shareNeeds: "own", wide: false, fill: false },
             },
             {
                 path: "water-presets",
                 name: "diet-water-presets",
                 component: () => import("~/pages/diet/water-presets/index.vue"),
-                meta: { breadcrumb: "Water presets", shareNeeds: "diet.plans", wide: false, fill: false },
+                meta: {
+                    breadcrumb: "Water presets",
+                    shareNeeds: "diet.plans",
+                    wide: false,
+                    fill: false,
+                    queries: () => [trackingQueries.waterSettings()],
+                },
             },
             {
                 path: "restaurants",

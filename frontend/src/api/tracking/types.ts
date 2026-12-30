@@ -1,3 +1,5 @@
+import type { Ymd } from "~/utils/day";
+
 export type ActivityLevel =
     | 'sedentary'
     | 'lightly_active'
@@ -15,7 +17,7 @@ export type UserProfile = {
 
 export type BodyWeightLog = {
     ID: number;
-    date: string;
+    date: Ymd;
     weight_lbs: number;
     /** Renpho body-composition metrics; null for manual entries. */
     measured_at?: string | null;
@@ -51,7 +53,7 @@ export type WeightImportResult = { created: number; updated: number };
 
 export type StepLog = {
     ID: number;
-    date: string;
+    date: Ymd;
     steps: number;
 };
 
@@ -79,9 +81,17 @@ export type DrinkSizePreset = {
     amount_oz: number;
 };
 
+export type WaterDisplayUnit = 'oz' | 'ml';
+
+/** null: never chosen, so the app's default applies. */
+export type WaterSettings = {
+    goal_oz: number | null;
+    display_unit: WaterDisplayUnit | null;
+};
+
 export type WaterLog = {
     ID: number;
-    date: string;
+    date: Ymd;
     amount_oz: number;
     preset_id: number | null;
     preset?: DrinkSizePreset | null;

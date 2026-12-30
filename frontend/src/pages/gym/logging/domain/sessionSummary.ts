@@ -1,5 +1,6 @@
 import type { ExerciseGroup, LogBlock } from "~/api/workout/types";
 import { formatWeight, setsForProgression } from "../exercise/domain/unilateral";
+import { localYmd, type Ymd } from "~/utils/day";
 
 type SetLike = { weight: number; reps: number };
 
@@ -83,12 +84,9 @@ export function buildSessionSummary(log: ExerciseGroup[]): SessionSummary {
 
 const MAX_SPAN_MS = 5 * 60 * 60 * 1000;
 
-const localDate = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
 const savedAt = (o: { CreatedAt?: string }): unknown => o.CreatedAt;
 
-function loggedTimes(blocks: readonly LogBlock[], date?: string): Date[] {
+function loggedTimes(blocks: readonly LogBlock[], date?: Ymd): Date[] {
     const times = blocks
         .flatMap((b) => [
             ...(b.exercises ?? []).flatMap((g) => (g.logged?.sets ?? []).map(savedAt)),
@@ -98,7 +96,7 @@ function loggedTimes(blocks: readonly LogBlock[], date?: string): Date[] {
         .map((t) => new Date(t))
         .filter((d) => !Number.isNaN(d.getTime()))
         .sort((a, b) => a.getTime() - b.getTime());
-    if (date && times.length && localDate(times[0]!) !== date.slice(0, 10)) return [];
+    if (date && times.length && localYmd(times[0]!) !== date) return [];
     return times;
 }
 
@@ -107,13 +105,13 @@ const spanMinutes = (from: Date, to: Date, min: number) => {
     return span < min || span > MAX_SPAN_MS ? null : Math.round(span / 60_000);
 };
 
-export function workoutMinutes(blocks: readonly LogBlock[], date?: string): number | null {
+export function workoutMinutes(blocks: readonly LogBlock[], date?: Ymd): number | null {
     const times = loggedTimes(blocks, date);
     if (times.length < 2) return null;
     return spanMinutes(times[0]!, times[times.length - 1]!, 60_000);
 }
 
-export function minutesSoFar(blocks: readonly LogBlock[], now: Date, date?: string): number | null {
+export function minutesSoFar(blocks: readonly LogBlock[], now: Date, date?: Ymd): number | null {
     const first = loggedTimes(blocks, date)[0];
     return first ? spanMinutes(first, now, 0) : null;
 }

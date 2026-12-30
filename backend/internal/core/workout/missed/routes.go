@@ -16,7 +16,7 @@ func Register(group *gin.RouterGroup) {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"date":   date.Format("2006-01-02"),
+			"date":   date,
 			"weight": missingWeight,
 			"steps":  missingSteps,
 		})

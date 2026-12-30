@@ -8,15 +8,16 @@ import { useSaveWater } from "~/api/tracking/mutations";
 import { useWaterPrefs } from "~/composables/water/useWaterPrefs";
 import { Button, EmptyState, Field, Input, Skeleton, ErrorState } from "~/shared/ui";
 import { toast } from "~/composables/toast/useToast";
+import type { Ymd } from "~/utils/day";
 
 const props = defineProps<{
-    dateStr: string;
+    date: Ymd;
     onResolve?: (v?: unknown) => void;
     onCancel?: () => void;
 }>();
 
 const router = useRouter();
-const { displayUnit, ozFromDisplayAmount } = useWaterPrefs();
+const { displayUnit, ozFromDisplayAmount, isPending: unitPending } = useWaterPrefs();
 const {
     data: presets,
     isPending: presetsPending,
@@ -32,12 +33,11 @@ const savingCustom = computed(() => saveMutation.isPending.value);
 function logPreset(p: DrinkSizePreset) {
     saveMutation.mutate({
         client_id: newClientId(),
-        date: props.dateStr,
+        date: props.date,
         amountOz: p.amount_oz,
         presetId: p.ID,
         preset: p,
     });
-    toast.push("Logged", "success");
     props.onResolve?.(true);
 }
 
@@ -49,8 +49,7 @@ function submitCustom() {
         return;
     }
     const oz = ozFromDisplayAmount(n, displayUnit.value);
-    saveMutation.mutate({ client_id: newClientId(), date: props.dateStr, amountOz: oz });
-    toast.push("Logged", "success");
+    saveMutation.mutate({ client_id: newClientId(), date: props.date, amountOz: oz });
     customInput.value = "";
     props.onResolve?.(true);
 }
@@ -102,9 +101,10 @@ function manageSizes() {
                     inputmode="decimal"
                     autocomplete="off"
                     placeholder="e.g. 12"
+                    :disabled="unitPending"
                 />
             </Field>
-            <Button type="submit" variant="primary" :loading="savingCustom">
+            <Button type="submit" variant="primary" :loading="savingCustom" :disabled="unitPending">
                 Log custom amount
             </Button>
         </form>

@@ -2,9 +2,9 @@ import type { Page } from '@playwright/test';
 import { expect, test, waitForApi } from '../../fixtures';
 
 // /diet/targets ("Macro targets"): edit the calorie target and the macro split, save, and check what
-// the plan snapshot does. Saving (PUT /diet/plans/plan/:id) does NOT edit the plan row: the backend
-// creates a new plan row effective today and re-points every diet day from today forward at it, so
-// past days keep the plan they had (UpdatePlanMacros in backend/internal/core/diet/repository).
+// the plan snapshot does. The day's first save (PUT /diet/plans/plan/:id) adds a plan row effective today
+// and points diet days from today on at it; later saves that day update that row. Past days keep the
+// plan they had (savePlanVersionTx in backend/internal/core/diet/repository.go).
 
 const SAVE = 'PUT /diet/plans/plan/:id';
 
@@ -70,6 +70,26 @@ test.describe('diet targets: edit and save', { tag: ['@diet'] }, () => {
     const plans = await api.dietPlans();
     expect(plans).toHaveLength(2);
     expect(plans.filter((p) => p.calories === 2200 && p.fiber === 30)).toHaveLength(1);
+  });
+
+  test('a second save on the same day replaces the first one in history', async ({ page, api }) => {
+    await openTargets(page);
+    for (const kcal of ['2200', '2300']) {
+      await calories(page).fill(kcal);
+      const saved = waitForApi(page, SAVE);
+      await saveButton(page).click();
+      await saved;
+      await expect(unsaved(page)).toBeHidden();
+    }
+
+    await page.reload();
+    await expect(calories(page)).toHaveValue('2300');
+    const today = page.getByRole('listitem').filter({ hasText: 'since Jan 15' });
+    await expect(today).toHaveCount(1);
+    await expect(today).toContainText('2,300 kcal');
+    await expect(today).toContainText('Current');
+    // The page hides older rows of the same day, so check the stored ones too.
+    expect((await api.dietPlans()).map((p) => p.calories).sort()).toEqual([2300, 2500]);
   });
 
   test('goal segment sets calories from the formula TDEE; the pick survives a save and reload', async ({ page, api }) => {
@@ -175,10 +195,10 @@ test.describe('diet targets: load error', { tag: ['@diet'] }, () => {
     // Retry below reaches a healthy database. Skip the backoff after each round of failures.
     const FAILING = 6;
     await e2e.fault({ table: 'days', op: 'query', times: FAILING });
-    let failures = 0; // the target request only: offset=0
+    let failures = 0; // the target request only: today's
     page.on('response', (r) => {
       const u = new URL(r.url());
-      if (u.pathname === '/api/diet/logs/today' && u.searchParams.get('offset') === '0' && r.status() === 500) failures++;
+      if (u.pathname === '/api/diet/logs/today' && u.searchParams.get('date') === '2026-01-15' && r.status() === 500) failures++;
     });
     await page.goto('/diet/targets');
     for (let i = 1; i <= 3; i++) {

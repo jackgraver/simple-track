@@ -217,7 +217,12 @@ func addLogBlock(c *gin.Context) {
 	if !bind.JSON(c, &req) {
 		return
 	}
-	block, err := AddLogBlock(c.Request.Context(), days.Offset(c), LogBlockInput{
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	block, err := AddLogBlock(c.Request.Context(), day, LogBlockInput{
 		Type:          req.Type,
 		Label:         req.Label,
 		MobilityItems: req.MobilityItems,

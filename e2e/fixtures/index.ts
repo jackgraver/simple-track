@@ -337,6 +337,13 @@ export function waitForApi(page: Page, route: string) {
   );
 }
 
+/**
+ * What the app read out to screen readers (frontend `announce`), e.g. a save confirmed in place. The
+ * text clears after 3s. Assert the visible confirmation too, where there is one.
+ */
+export const expectAnnounced = (page: Page, text: string | RegExp): Promise<void> =>
+  expect(page.locator('[data-announcer]')).toHaveText(text);
+
 /** Like waitForApi, for `n` successful responses (several writes fired by one click). */
 export function waitForApiCount(page: Page, route: string, n: number): Promise<void> {
   const [method, path] = route.trim().split(/\s+/);

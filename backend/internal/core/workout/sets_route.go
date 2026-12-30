@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
@@ -23,8 +23,8 @@ import (
 
 type logSetRequest struct {
 	ClientID string `json:"client_id"`
-	// Date is the workout day as YYYY-MM-DD (server local time). Required: resolving the day
-	// from ?offset= at request time would put a replay that crosses midnight on a different
+	// Date is the workout day as YYYY-MM-DD. Required: resolving the day
+	// at request time would put a replay that crosses midnight on a different
 	// workout log, which then fails as a client_id conflict instead of returning the stored set.
 	Date       string `json:"date"`
 	ExerciseID uint   `json:"exercise_id"`
@@ -59,13 +59,9 @@ func logSet(c *gin.Context) {
 		apierr.BadRequest(c, "exercise_id is required")
 		return
 	}
-	if req.Date == "" {
-		apierr.BadRequest(c, "date is required (YYYY-MM-DD)")
-		return
-	}
-	day, err := time.ParseInLocation("2006-01-02", req.Date, time.Local)
+	day, err := days.Require(req.Date)
 	if err != nil {
-		apierr.BadRequest(c, "date must be YYYY-MM-DD")
+		apierr.Respond(c, err)
 		return
 	}
 	side, ok := models.NormalizeSide(req.Side)

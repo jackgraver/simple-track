@@ -3,17 +3,24 @@
 -- to everyone today and may sit in other users' meals. Quick-entry foods stay private.
 --
 -- * Only the admin creates global foods or flips is_global. Global -> private is refused while
---   another user's meal, saved meal or recipe uses the food (food_used_by_others): their history
---   would point at a food they can no longer see.
+--   another user's meal, saved meal or recipe uses the food (food_used_by_others), since they may
+--   rely on it. Deleted meals don't count.
 -- * A private food is edited and soft-deleted by its creator; a global one only by the admin.
 -- * Someone else's private food is readable through a meal, saved meal or recipe the reader can see
 --   (shared diaries, 0043); the picker leaves those out.
 -- * Names are unique among live global foods and among each user's live private foods, instead of
 --   across every food ever created.
+-- * A variant group is numbered by the id of the food that started it. MAX + 1 would only see the
+--   groups the caller can read, so two users could start the same one.
 
 -- migrate:up
 ALTER TABLE public.foods ADD COLUMN is_global boolean DEFAULT false NOT NULL;
 UPDATE public.foods SET is_global = true WHERE NOT COALESCE(quick_entry, false);
+
+UPDATE public.foods f SET variant_group_id = g.first_food
+  FROM (SELECT variant_group_id, min(id) AS first_food FROM public.foods
+        WHERE variant_group_id IS NOT NULL GROUP BY variant_group_id) g
+  WHERE f.variant_group_id = g.variant_group_id;
 
 DROP INDEX public.idx_foods_name;
 CREATE UNIQUE INDEX uq_foods_global_name ON public.foods USING btree (name)
@@ -21,14 +28,20 @@ CREATE UNIQUE INDEX uq_foods_global_name ON public.foods USING btree (name)
 CREATE UNIQUE INDEX uq_foods_private_name ON public.foods USING btree (created_by, name)
   WHERE NOT is_global AND deleted_at IS NULL;
 
--- Runs as the schema owner, so it sees every user's rows.
+-- Runs as the schema owner, so it sees every user's rows. Deleting a logged, planned or saved meal
+-- leaves its items behind, so those only count while the meal itself is still there.
 CREATE FUNCTION public.food_used_by_others(food bigint, creator bigint) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = public, pg_temp
   AS $$
-    SELECT EXISTS (SELECT 1 FROM public.meal_items WHERE food_id = food AND user_id <> creator)
-        OR EXISTS (SELECT 1 FROM public.saved_meal_items WHERE food_id = food AND user_id <> creator)
-        OR EXISTS (SELECT 1 FROM public.composite_food_items WHERE food_id = food AND user_id <> creator)
+    SELECT EXISTS (SELECT 1 FROM public.meal_items i
+                   WHERE i.food_id = food AND i.user_id <> creator AND i.deleted_at IS NULL
+                     AND (EXISTS (SELECT 1 FROM public.day_logs l WHERE l.meal_id = i.meal_id AND l.deleted_at IS NULL)
+                          OR EXISTS (SELECT 1 FROM public.planned_meals p WHERE p.meal_id = i.meal_id AND p.deleted_at IS NULL)))
+        OR EXISTS (SELECT 1 FROM public.saved_meal_items i JOIN public.saved_meals s ON s.id = i.saved_meal_id
+                   WHERE i.food_id = food AND i.user_id <> creator AND i.deleted_at IS NULL AND s.deleted_at IS NULL)
+        OR EXISTS (SELECT 1 FROM public.composite_food_items i JOIN public.composite_foods c ON c.id = i.composite_food_id
+                   WHERE i.food_id = food AND i.user_id <> creator AND i.deleted_at IS NULL AND c.deleted_at IS NULL)
   $$;
 
 CREATE FUNCTION public.foods_guard() RETURNS trigger

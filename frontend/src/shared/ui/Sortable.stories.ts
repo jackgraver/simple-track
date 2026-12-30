@@ -81,6 +81,37 @@ export const Grid: Story = {
     }),
 };
 
+/** `handle` keeps a section from being picked up by its rows, which sort on their own. */
+export const Nested: Story = {
+    render: () => ({
+        components: { Sortable, SortableItem },
+        setup() {
+            const sections = ref([
+                { name: "Lifts", rows: ["Squat", "Leg press", "Leg curl", "Calf raise"] },
+                { name: "Mobility", rows: ["Cat cow"] },
+                { name: "Core", rows: ["Plank", "Dead bug"] },
+            ]);
+            const onSection = (from: number, to: number) => sections.value.splice(to, 0, ...sections.value.splice(from, 1));
+            const onRow = (section: { rows: string[] }, from: number, to: number) => (section.rows = move(section.rows, from, to));
+            return { sections, onSection, onRow };
+        },
+        template: `<Sortable @reorder="onSection">
+            <div class="flex w-72 flex-col">
+                <SortableItem v-for="(section, index) in sections" :id="section.name" :key="section.name" :index handle="[data-heading]" class="bg-canvas pb-4">
+                    <h3 data-heading class="cursor-grab py-2 text-sm font-semibold text-fg select-none">{{ section.name }}</h3>
+                    <Sortable @reorder="(from, to) => onRow(section, from, to)">
+                        <ol class="flex flex-col gap-2">
+                            <SortableItem v-for="(row, i) in section.rows" :id="row" :key="row" :index="i" tag="li">
+                                <div class="flex min-h-row items-center rounded-card border border-line bg-surface px-3 text-sm">{{ row }}</div>
+                            </SortableItem>
+                        </ol>
+                    </Sortable>
+                </SortableItem>
+            </div>
+        </Sortable>`,
+    }),
+};
+
 export const Disabled: Story = {
     render: () => ({
         components: { Sortable, SortableItem },

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue";
 import { useQueryClient } from "@tanstack/vue-query";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import { workoutQueries } from "~/api/workout/queries";
 import { useRouter } from "vue-router";
 import WorkoutActivityGraph from "~/pages/gym/WorkoutActivityGraph.vue";

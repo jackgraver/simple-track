@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
-	"time"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
@@ -13,32 +11,31 @@ import (
 	"gorm.io/gorm"
 )
 
-// MaxDaysPerRequest caps how many days DaysForOffsets loads in one call.
+// MaxDaysPerRequest caps how many days DaysOn loads in one call.
 const MaxDaysPerRequest = 31
 
-// DaysForOffsets returns the day for each offset (0 = today, 1 = yesterday), in the given order,
-// creating days that don't exist yet, as GET /diet/logs/today does for one. The days, their meals
-// and their totals load in a fixed number of queries however many days are asked for.
-func DaysForOffsets(ctx context.Context, offsets []int) ([]DayWithTotals, error) {
-	dates := make([]time.Time, len(offsets))
-	for i, o := range offsets {
-		dates[i] = clock.ZerodTime(o)
-	}
-	byDate, err := existingDaysOn(ctx, dates)
-	if err != nil {
+// DaysOn returns the day for each date, in the given order, creating days that don't exist yet, as
+// GET /diet/logs/today does for one. The days, their meals and their totals load in a fixed number of
+// queries however many days are asked for.
+func DaysOn(ctx context.Context, dates []clock.Day) ([]DayWithTotals, error) {
+	var existing []DietDay
+	if err := owned(ctx).Where("date IN ?", dates).Find(&existing).Error; err != nil {
 		return nil, err
 	}
+	idOn := make(map[clock.Day]uint, len(dates))
+	for _, d := range existing {
+		idOn[d.Date] = d.ID
+	}
 	ids := make([]uint, len(dates))
-	for i, t := range dates {
-		key := t.Format(time.DateOnly)
-		d, ok := byDate[key]
-		if !ok {
-			if d, err = findOrCreateDietDayForCalendarDate(ctx, t); err != nil {
+	for i, date := range dates {
+		if _, ok := idOn[date]; !ok {
+			d, err := findOrCreateDay(ctx, database.From(ctx), date)
+			if err != nil {
 				return nil, err
 			}
-			byDate[key] = d
+			idOn[date] = d.ID
 		}
-		ids[i] = d.ID
+		ids[i] = idOn[date]
 	}
 
 	loaded, err := loadDietDaysWithPreloads(ctx, ids)
@@ -58,33 +55,6 @@ func DaysForOffsets(ctx context.Context, offsets []int) ([]DayWithTotals, error)
 			return nil, gorm.ErrRecordNotFound
 		}
 		out[i] = DayWithTotals{Day: d, Totals: totals[id]}
-	}
-	return out, nil
-}
-
-// existingDaysOn maps each calendar date (YYYY-MM-DD in its own location) that already has a day row to it.
-func existingDaysOn(ctx context.Context, dates []time.Time) (map[string]DietDay, error) {
-	out := make(map[string]DietDay, len(dates))
-	if len(dates) == 0 {
-		return out, nil
-	}
-	conds := make([]string, len(dates))
-	args := make([]any, 0, 2*len(dates))
-	for i, t := range dates {
-		start, end := calendarDayRange(t)
-		conds[i] = "(date >= ? AND date < ?)"
-		args = append(args, start, end)
-	}
-	var rows []DietDay
-	if err := owned(ctx).Where(strings.Join(conds, " OR "), args...).Order("id ASC").Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	loc := dates[0].Location()
-	for _, d := range rows {
-		key := d.Date.In(loc).Format(time.DateOnly)
-		if _, dup := out[key]; !dup {
-			out[key] = d
-		}
 	}
 	return out, nil
 }

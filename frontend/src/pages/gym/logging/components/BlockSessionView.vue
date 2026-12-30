@@ -9,6 +9,7 @@ import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import { blockSettled, blockStarted, blockWorkDone, buildBlockSteps, nextBlockIndex, onlyBlock } from "../domain/blocks";
 import LogBlockSection from "./LogBlockSection.vue";
 import { notDueLine } from "~/pages/gym/plans/domain/frequency";
+import type { Ymd } from "~/utils/day";
 
 const props = defineProps<{
     workoutName: string;
@@ -19,7 +20,7 @@ const props = defineProps<{
     addingBlock?: boolean;
     notDue?: NotDueItem[];
     /** The day shown (YYYY-MM-DD), which "next week" in the not-due line is counted from. */
-    date: string;
+    date: Ymd;
 }>();
 
 const emit = defineEmits<{

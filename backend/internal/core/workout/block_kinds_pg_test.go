@@ -125,7 +125,7 @@ func TestBlockKinds(t *testing.T) {
 			check("nothing logged yet", !fx.logged(view[0]), view)
 			send(fx.log(view[0].ID), http.StatusOK)
 
-			send(request{http.MethodPost, "/workout/logs/blocks", ofType(fx.logCreate)}, http.StatusCreated)
+			send(request{http.MethodPost, "/workout/logs/blocks?date=" + today(), ofType(fx.logCreate)}, http.StatusCreated)
 			view = dayView(t, api, h.Alice)
 			check("planned block after logging", len(view) == 2 && fx.planned(view[0]) && fx.logged(view[0]), view)
 			check("log-only block in the day", view[1].Type == string(typ) && view[1].PlanBlockID == nil && !fx.logged(view[1]), view)
@@ -152,7 +152,7 @@ func TestBlockKinds(t *testing.T) {
 					send(request{http.MethodPatch, planBlock, fields{name: value}}, http.StatusBadRequest)
 				}
 				for name, value := range foreign.logCreate {
-					send(request{http.MethodPost, "/workout/logs/blocks", ofType(fields{name: value})}, http.StatusBadRequest)
+					send(request{http.MethodPost, "/workout/logs/blocks?date=" + today(), ofType(fields{name: value})}, http.StatusBadRequest)
 				}
 				for name, value := range foreign.logPatch {
 					send(request{http.MethodPatch, logBlock, fields{name: value}}, http.StatusBadRequest)

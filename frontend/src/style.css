@@ -54,6 +54,12 @@
     --color-macro-fat: #c084fc;
     --color-macro-fiber: #34d399;
     --color-macro-water: #38bdf8;
+    /* Kinds of fat: warm for the ones to limit, cool for the unsaturated ones. */
+    --color-fat-saturated: #fbbf24;
+    --color-fat-trans: #f43f5e;
+    --color-fat-mono: #2dd4bf;
+    --color-fat-poly: #818cf8;
+    --color-fat-unspecified: var(--color-fg-subtle);
 
     --color-chart-1: hsl(212 92% 62%);
     --color-chart-2: hsl(142 65% 48%);
@@ -149,6 +155,10 @@
     --color-macro-fat: #9333ea;
     --color-macro-fiber: #059669;
     --color-macro-water: #0284c7;
+    --color-fat-saturated: #b87503;
+    --color-fat-trans: #be123c;
+    --color-fat-mono: #0d8a7e;
+    --color-fat-poly: #4f46e5;
     --color-chart-1: hsl(217 85% 50%);
     --color-chart-2: hsl(142 70% 33%);
     --color-chart-3: hsl(24 90% 48%);

@@ -3,9 +3,9 @@ package water
 import (
 	"context"
 	"errors"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
+	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
 
 	"gorm.io/gorm"
@@ -20,7 +20,7 @@ var ErrPresetNotFound = apierr.Invalid("preset not found")
 //
 // Everything is the current user's: the client_id lookup (the same client_id from two users is two
 // rows), the preset (someone else's reads as missing), and the new row's owner.
-func CreateWaterLog(ctx context.Context, date time.Time, amountOz float64, presetID *uint, clientID string) (*WaterLog, error) {
+func CreateWaterLog(ctx context.Context, date clock.Day, amountOz float64, presetID *uint, clientID string) (*WaterLog, error) {
 	db := database.From(ctx)
 	if clientID != "" {
 		if row, err := findByClientID(ctx, db, clientID); err != nil || row != nil {
@@ -75,7 +75,7 @@ func findByClientID(ctx context.Context, db *gorm.DB, clientID string) (*WaterLo
 	return &row, nil
 }
 
-func ListWaterLogsForDate(ctx context.Context, date time.Time) ([]WaterLog, error) {
+func ListWaterLogsForDate(ctx context.Context, date clock.Day) ([]WaterLog, error) {
 	db := database.From(ctx)
 	var rows []WaterLog
 	err := db.Scopes(database.Owned(ctx)).Where("date = ?", date).Preload("Preset", database.Owned(ctx)).Order("created_at DESC").Find(&rows).Error

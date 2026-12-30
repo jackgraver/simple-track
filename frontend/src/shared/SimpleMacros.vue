@@ -31,7 +31,9 @@ const highlightClass = (macro: string) =>
         <span class="text-sm text-macro-calories" :style="{ fontSize: props.fontSize }">{{ fmt(props.calories) }}C</span>
         <span class="text-sm text-macro-protein" :class="highlightClass('protein')" :style="{ fontSize: props.fontSize }">{{ fmt(props.protein) }}P</span>
         <span class="text-sm text-macro-carbs" :class="highlightClass('carbs')" :style="{ fontSize: props.fontSize }">{{ fmt(props.carbs) }}C</span>
-        <span class="text-sm text-macro-fat" :class="highlightClass('fat')" :style="{ fontSize: props.fontSize }">{{ fmt(props.fat) }}F</span>
+        <slot name="fat" :text="`${fmt(props.fat)}F`">
+            <span class="text-sm text-macro-fat" :class="highlightClass('fat')" :style="{ fontSize: props.fontSize }">{{ fmt(props.fat) }}F</span>
+        </slot>
         <span class="text-sm text-macro-fiber" :class="highlightClass('fiber')" :style="{ fontSize: props.fontSize }">{{ fmt(props.fiber) }}Fi</span>
     </div>
 </template>

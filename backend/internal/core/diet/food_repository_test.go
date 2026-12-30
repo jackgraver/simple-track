@@ -125,7 +125,7 @@ func TestUpdatePlanMacros(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	p := testutil.SeedPlan(t, db, "Cut")
-	updated, err := diet.UpdatePlanMacros(ctx, p.ID, 1800, 140, 25, 150, 55)
+	updated, err := diet.UpdatePlanMacros(ctx, p.ID, diet.PlanMacros{Calories: 1800, Protein: 140, Fiber: 25, Carbs: 150, Fat: 55})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestUpdatePlanMacros(t *testing.T) {
 
 func TestUpdatePlanMacros_notFound(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	_, err := diet.UpdatePlanMacros(ctx, 9999, 1, 1, 1, 1, 1)
+	_, err := diet.UpdatePlanMacros(ctx, 9999, diet.PlanMacros{Calories: 1, Protein: 1, Fiber: 1, Carbs: 1, Fat: 1})
 	if err == nil {
 		t.Fatal("expected error")
 	}

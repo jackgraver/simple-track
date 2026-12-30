@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ProgressionEntry } from "~/api/workout/types";
 import { recentSessions } from "./recentSessions";
+import type { Ymd } from "~/utils/day";
 
-const set = (date: string, weight: number, reps: number, extra: Partial<ProgressionEntry> = {}): ProgressionEntry => ({ date, weight, reps, ...extra });
+const set = (date: Ymd, weight: number, reps: number, extra: Partial<ProgressionEntry> = {}): ProgressionEntry => ({ date, weight, reps, ...extra });
 
 describe("recentSessions", () => {
     it("returns the latest days before the logging day, newest first, sets in order", () => {

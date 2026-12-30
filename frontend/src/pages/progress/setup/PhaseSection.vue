@@ -4,8 +4,8 @@ import { activePhase, usePhases, useProgressWeek } from "~/api/progress/queries"
 import { useEndPhase, useStartPhase } from "~/api/progress/mutations";
 import type { Phase, PhaseInput } from "~/api/progress/types";
 import { dialogManager } from "~/composables/dialog/useDialog";
-import { toast } from "~/composables/toast/useToast";
 import {
+    announce,
     Button,
     Card,
     ErrorState,
@@ -16,11 +16,11 @@ import {
     SkeletonList,
     useDelayedFlag,
 } from "~/shared/ui";
+import { daysBetween } from "~/utils/day";
+import { todayYmd } from "~/utils/today";
 import PhaseForm from "./PhaseForm.vue";
 import PhaseStats from "./PhaseStats.vue";
 import {
-    browserTimezone,
-    daysBetween,
     defaultStrengthFor,
     kindLabel,
     phaseSpan,
@@ -28,7 +28,6 @@ import {
     planLabel,
     rateLabel,
     strengthLabel,
-    todayIn,
 } from "./domain/setup";
 
 const emit = defineEmits<{ started: [Phase] }>();
@@ -45,7 +44,7 @@ const formOpen = ref(false);
 const nameOf = (p: Phase) => planLabel(p) ?? kindLabel(p.kind);
 const strengthOf = (p: Phase) => strengthLabel(p.strength_goal ?? defaultStrengthFor(p.kind));
 const week = useProgressWeek("current");
-const today = computed(() => todayIn(browserTimezone() ?? "UTC"));
+const today = computed(() => todayYmd());
 const activeName = computed(() => (active.value ? nameOf(active.value).toLowerCase() : ""));
 const article = computed(() => (/^[aeiou]/.test(activeName.value) ? "an" : "a"));
 const activeSince = computed(() => {
@@ -78,7 +77,7 @@ function submit(body: PhaseInput) {
     start.mutate(body, {
         onSuccess: (p) => {
             formOpen.value = false;
-            toast.push(`${kindLabel(p.kind)} phase started`, "success");
+            announce(`${kindLabel(p.kind)} phase started`);
             emit("started", p);
         },
     });
@@ -95,7 +94,7 @@ async function endActive() {
         tone: "danger",
     });
     if (!ok) return;
-    end.mutate({ id: p.ID }, { onSuccess: () => toast.push("Phase ended", "success") });
+    end.mutate({ id: p.ID }, { onSuccess: () => announce("Phase ended") });
 }
 </script>
 

@@ -1,7 +1,6 @@
 package diet
 
 import (
-	"be-simpletracker/internal/api/days"
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/sharing"
 
@@ -15,7 +14,6 @@ var (
 )
 
 func Register(group *gin.RouterGroup) {
-	dayOffsetMiddleware := days.OffsetMiddleware()
 	{
 		plans := group.Group("/plans")
 		{
@@ -24,7 +22,7 @@ func Register(group *gin.RouterGroup) {
 		}
 		logs := group.Group("/logs")
 		{
-			logs.GET("/today", needsRead, dayOffsetMiddleware, getMealPlanToday)
+			logs.GET("/today", needsRead, getMealPlanToday)
 			logs.GET("/days", needsRead, getMealPlanDays)
 			logs.GET("/week", needsRead, getMealPlanWeek)
 			logs.GET("/month-planned-summary", needsRead, getMonthPlannedSummary)

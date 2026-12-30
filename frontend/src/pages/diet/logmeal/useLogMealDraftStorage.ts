@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
 import { useOwnerScope } from "~/composables/sharing/owners";
 import { userKey } from "~/utils/userStorage";
-import type { Food, Meal, MealItem } from "~/api/diet/types";
+import type { FatBreakdown, Food, Meal, MealItem } from "~/api/diet/types";
 import { PAGE_MODE, type LogMealPageMode } from "./logmealMode";
 
 const DRAFT_VERSION = 1;
@@ -19,6 +19,7 @@ type DraftFoodSnapshot = Pick<
     | "fiber"
     | "carbs"
     | "fat"
+    | keyof FatBreakdown
     | "variant_group_id"
 > & {
     variants?: DraftFoodSnapshot[];
@@ -51,6 +52,10 @@ function snapshotFood(food: Food): DraftFoodSnapshot {
         fiber: v.fiber,
         carbs: v.carbs,
         fat: v.fat,
+        saturated_fat: v.saturated_fat,
+        trans_fat: v.trans_fat,
+        mono_fat: v.mono_fat,
+        poly_fat: v.poly_fat,
         variant_group_id: v.variant_group_id ?? null,
     }));
     return {
@@ -63,6 +68,10 @@ function snapshotFood(food: Food): DraftFoodSnapshot {
         fiber: food.fiber,
         carbs: food.carbs,
         fat: food.fat,
+        saturated_fat: food.saturated_fat,
+        trans_fat: food.trans_fat,
+        mono_fat: food.mono_fat,
+        poly_fat: food.poly_fat,
         variant_group_id: food.variant_group_id ?? null,
         ...(variants?.length ? { variants } : {}),
     };

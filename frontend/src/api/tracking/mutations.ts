@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/vue-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/vue-query";
 import {
     completeGroceryItem,
     createDrinkSizePreset,
@@ -7,12 +7,14 @@ import {
     deleteDrinkSizePreset,
     deleteGroceryItem,
     deleteWater,
+    deleteWeight,
     importWeightCsv,
     moveGroceryItemToBottom,
     parseGroceryList,
     saveProfile,
     saveSteps,
     saveWater,
+    saveWaterSettings,
     saveWeight,
     updateDrinkSizePreset,
 } from "~/api/tracking/endpoints";
@@ -27,7 +29,8 @@ import {
     optimisticGroceryItem,
     revertMoveToBottom,
 } from "~/api/tracking/cache/grocery";
-import { CALLER_TOASTS } from "~/api/queryClient";
+import { progressKeys } from "~/api/progress/keys";
+import { CALLER_TOASTS, queryClient as ownQueryClient } from "~/api/queryClient";
 import {
     type AddWaterVars,
     type DeleteWaterVars,
@@ -38,13 +41,14 @@ import {
     saveWeightPatch,
     waterPathRef,
 } from "~/api/tracking/cache/logs";
-import type { BodyWeightLog, GroceryItem, StepLog, WaterLog } from "~/api/tracking/types";
+import type { BodyWeightLog, GroceryItem, StepLog, UserProfile, WaterLog, WaterSettings } from "~/api/tracking/types";
 import { trackingKeys } from "~/api/tracking/keys";
+import type { Ymd } from "~/utils/day";
 
 export function useSaveProfile() {
     const queryClient = useQueryClient();
     return useMutation({
-        meta: CALLER_TOASTS, // settings/profile and diet/targets toast the error
+        meta: CALLER_TOASTS, // settings/profile toasts the error
         mutationFn: saveProfile,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: trackingKeys.profile });
@@ -52,8 +56,30 @@ export function useSaveProfile() {
     });
 }
 
+/** The whole profile with a new activity level: the endpoint replaces the row. */
+type ActivityLevelVars = Omit<UserProfile, "ID">;
+
+export function useSaveActivityLevel() {
+    return useOptimisticMutation<ActivityLevelVars, UserProfile>({
+        mutationKey: trackingKeys.mutations.saveActivityLevel,
+        mutationFn: saveProfile,
+        scope: () => ({ id: "profile" }),
+        optimistic: () => [
+            {
+                queryKey: trackingKeys.profile,
+                apply: (old: UserProfile | null, v) => old && { ...old, activity_level: v.activity_level },
+                revert: (cur: UserProfile | null, v, snap: UserProfile | null) =>
+                    cur && snap && cur.activity_level === v.activity_level ? { ...cur, activity_level: snap.activity_level } : cur,
+            },
+        ],
+        // Refetched after a failure too: the level rolled back to may be an earlier change that also failed.
+        invalidate: () => [trackingKeys.profile],
+        errorMessage: () => "Could not save activity level",
+    });
+}
+
 export function useSaveWeight() {
-    return useOptimisticMutation<{ date: string; weightLbs: number }, BodyWeightLog>({
+    return useOptimisticMutation<{ date: Ymd; weightLbs: number }, BodyWeightLog>({
         mutationKey: trackingKeys.mutations.saveWeight,
         mutationFn: ({ date, weightLbs }) => saveWeight(date, weightLbs),
         // Upsert by date: same-day saves must reach the server in order.
@@ -69,8 +95,32 @@ export function useSaveWeight() {
             if (siblingsPending(trackingKeys.weight) > 0) return;
             qc.setQueryData<BodyWeightLog[]>(trackingKeys.weight, (cur) => cur && reconcileByDay(cur, saved));
         },
-        invalidate: () => [trackingKeys.weight],
+        invalidate: () => [trackingKeys.weight, progressKeys.weeks],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't save weight"),
+    });
+}
+
+export function useDeleteWeight() {
+    return useOptimisticMutation<Pick<BodyWeightLog, "date">, void>({
+        mutationKey: trackingKeys.mutations.deleteWeight,
+        mutationFn: async ({ date }) => {
+            try {
+                await deleteWeight(date);
+            } catch (err) {
+                if (httpStatus(err) !== 404) throw err;
+            }
+        },
+        // Same scope as the day's saves, so deleting a log still being saved waits for it.
+        scope: (v) => ({ id: `weight:${v.date}` }),
+        optimistic: () => [
+            {
+                queryKey: trackingKeys.weight,
+                apply: (old: BodyWeightLog[], vars) => old.filter((r) => r.date !== vars.date),
+                revert: (cur: BodyWeightLog[], vars, snap: BodyWeightLog[]) => revertUpsertByDay(cur, vars.date, snap),
+            },
+        ],
+        invalidate: () => [trackingKeys.weight, progressKeys.weeks],
+        errorMessage: (err) => getApiErrorMessage(err, "Couldn't delete weight"),
     });
 }
 
@@ -86,7 +136,7 @@ export function useImportWeightCsv() {
 }
 
 export function useSaveSteps() {
-    return useOptimisticMutation<{ date: string; steps: number }, StepLog>({
+    return useOptimisticMutation<{ date: Ymd; steps: number }, StepLog>({
         mutationKey: trackingKeys.mutations.saveSteps,
         mutationFn: ({ date, steps }) => saveSteps(date, steps),
         scope: (v) => ({ id: `steps:${v.date}` }),
@@ -261,6 +311,39 @@ export function useDeleteWater() {
         invalidate: (v) => [trackingKeys.water(v.date)],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't delete water entry"),
     });
+}
+
+function useSaveWaterSettings<K extends keyof WaterSettings>(field: K, queryClient?: QueryClient) {
+    return useOptimisticMutation<NonNullable<WaterSettings[K]>, WaterSettings>({
+        mutationKey: trackingKeys.mutations.saveWaterSettings,
+        mutationFn: (value) => saveWaterSettings({ [field]: value }),
+        queryClient,
+        retry: 1,
+        // Upserts of one row: they must reach the server in order.
+        scope: () => ({ id: "water-settings" }),
+        optimistic: () => [
+            {
+                queryKey: trackingKeys.waterSettings,
+                apply: (old: WaterSettings, value) => ({ ...old, [field]: value }),
+                revert: (cur: WaterSettings, _value, snap: WaterSettings) => ({ ...cur, [field]: snap[field] }),
+            },
+        ],
+        reconcile: (saved, _value, qc, { siblingsPending }) => {
+            if (siblingsPending(trackingKeys.waterSettings) === 0) qc.setQueryData(trackingKeys.waterSettings, saved);
+        },
+        invalidate: () => [trackingKeys.waterSettings],
+        errorMessage: (err) => getApiErrorMessage(err, field === "goal_oz" ? "Couldn’t save the goal" : "Couldn’t save the unit"),
+    });
+}
+
+/** The goal of whoever's diet the page shows. */
+export function useSaveWaterGoal() {
+    return useSaveWaterSettings("goal_oz");
+}
+
+/** Always the signed-in user's own unit. */
+export function useSaveWaterUnit() {
+    return useSaveWaterSettings("display_unit", ownQueryClient);
 }
 
 export function useCreateDrinkSizePreset() {

@@ -9,7 +9,7 @@ import { useSetupLinkInfo } from "~/api/account/queries";
 import { passwordProblem } from "~/utils/password";
 import { getApiErrorMessage, httpStatus } from "~/api/httpError";
 import { clearAllCaches } from "~/api/queryClient";
-import { applyAuthResponse } from "~/composables/auth/useAuth";
+import { applyAuthResponse, refreshAuthSession } from "~/composables/auth/useAuth";
 import { toast } from "~/composables/toast/useToast";
 import { Button, Card, EmptyState, ErrorState, Field, Input, Skeleton, useDelayedFlag } from "~/shared/ui";
 
@@ -43,6 +43,7 @@ async function submit() {
         // Whoever used this device before is signed out now; drop their cached data.
         clearAllCaches();
         applyAuthResponse(data);
+        await refreshAuthSession(); // only /auth/me sends the time zone
         toast.push(isReset.value ? "Password changed. You're signed in." : "Welcome! You're signed in.", "success");
         await router.replace("/");
     } catch (err) {

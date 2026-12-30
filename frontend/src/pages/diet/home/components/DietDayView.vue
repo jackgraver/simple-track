@@ -7,6 +7,7 @@ import DayTotalsCard from "./DayTotalsCard.vue";
 import DietDaySwitcher from "./DietDaySwitcher.vue";
 import DietWeekStrip from "./DietWeekStrip.vue";
 import LogNextBar from "./LogNextBar.vue";
+import { offsetToDate } from "~/utils/today";
 import { useDietLogActions } from "../composables/useDietLogActions";
 import { useDietToday } from "../composables/useDietToday";
 
@@ -14,7 +15,7 @@ const props = defineProps<{
     dateOffset: number;
 }>();
 
-const { query, rows, next, eaten, projections, toggle, toggleSkip, logNext } = useDietToday(() => props.dateOffset);
+const { query, rows, next, eaten, fats, projections, toggle, toggleSkip, logNext } = useDietToday(() => props.dateOffset);
 const { data, error, isPending, refetch } = query;
 
 const isDesktop = useIsDesktop();
@@ -32,11 +33,13 @@ const showBar = computed(() => !error.value && !isPending.value && access.can("d
             <DayTotalsCard
                 :date-offset="dateOffset"
                 :projections="projections"
+                :fats="fats"
                 :plan-name="data?.day.plan?.name"
                 :is-pending="isPending"
             />
             <DayChecklist
                 :date-offset="dateOffset"
+                :date="data?.day.date ?? offsetToDate(dateOffset)"
                 :day-id="data?.day.ID ?? 0"
                 :rows="rows"
                 :next-key="next?.key ?? null"

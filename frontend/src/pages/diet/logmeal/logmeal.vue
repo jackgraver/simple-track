@@ -19,6 +19,7 @@ import {
 import { computed, nextTick, ref, watch } from "vue";
 import { useMeal, useSavedMeal } from "~/api/diet/queries";
 import { useDietLogsToday } from "~/api/diet/queries";
+import { offsetToDate } from "~/utils/today";
 import SavedMealDisplay from "./components/SavedMealDisplay.vue";
 import SavedMealPeek from "./components/SavedMealPeek.vue";
 import { savedMealToMeal } from "~/utils/savedMealToMeal";
@@ -27,6 +28,7 @@ import {
     PAGE_MODE,
     parseEditMealVariant,
 } from "./logmealMode";
+import { fatSplit } from "~/utils/fatBreakdown";
 import LogMealSummary from "./LogMealSummary.vue";
 import { MoreVertical, UtensilsCrossed } from "lucide-vue-next";
 import { defaultMealName } from "./domain/mealCard";
@@ -92,6 +94,9 @@ const mealLoadError = computed(() => {
 });
 
 const { data: dayLogs } = useDietLogsToday(dayOffset);
+const date = computed(() => dayLogs.value?.day.date ?? offsetToDate(dayOffset.value));
+// A link without `dayId` still means the day in its `offset`.
+const editDayId = computed(() => mealLogDayId.value ?? dayLogs.value?.day.ID);
 
 const {
     meal,
@@ -122,6 +127,7 @@ const draftStorage = useLogMealDraftStorage({
 });
 
 const {
+    justSaved,
     logMealToDay,
     saveSavedMealTemplate,
     logEditedMeal,
@@ -129,10 +135,10 @@ const {
     saveEditedSavedMeal,
 } = useLogMealSubmit({
     meal,
-    dayOffset,
+    date,
     editVariant,
     routeMealId: id,
-    mealLogDayId,
+    mealLogDayId: editDayId,
     draftStorage,
 });
 
@@ -241,6 +247,12 @@ const daySummaryTotals = computed(() => {
     };
 });
 
+const dayFatSplit = computed(() => {
+    const editingLogged = pageMode.value === PAGE_MODE.edit && editVariant.value === EDIT_VARIANT.logged;
+    const others = (dayLogs.value?.day.loggedMeals ?? []).filter((l) => !editingLogged || l.meal_id !== meal.value.ID);
+    return fatSplit([...others.flatMap((l) => l.meal?.items ?? []), ...meal.value.items]);
+});
+
 const mealItemCount = computed(() => meal.value.items.length);
 
 // Grouping lives behind Select mode so rows stay clean by default.
@@ -327,6 +339,7 @@ const primaryAction = computed(() => {
                     <LogMealSummary
                         :meal="totalMacros"
                         :day-after="showDietDayMacroBars ? daySummaryTotals : undefined"
+                        :fat-split="dayFatSplit"
                         :plan="dayLogs?.day.plan"
                     />
                 </header>
@@ -399,6 +412,8 @@ const primaryAction = computed(() => {
                         class="flex-1 lg:flex-none"
                         variant="primary"
                         :loading="submitting"
+                        :done="justSaved"
+                        done-label="Saved"
                         @click="submit(primaryAction.run)"
                     >
                         {{ primaryAction.label }}

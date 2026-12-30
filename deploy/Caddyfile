@@ -26,9 +26,16 @@ st.jackgraver.ca {
 		request_body {
 			max_size 6MB
 		}
-		reverse_proxy 127.0.0.1:8080
+		# A deploy replaces the container, leaving nothing on the port for a few seconds: hold
+		# requests until it's back. Below the SPA's 10 s request timeout (frontend/src/api/client.ts).
+		reverse_proxy 127.0.0.1:8080 {
+			lb_try_duration 8s
+		}
 	}
 	handle {
-		reverse_proxy 127.0.0.1:3000
+		# As above, but page loads have no such timeout; the gap has been about 6 s.
+		reverse_proxy 127.0.0.1:3000 {
+			lb_try_duration 15s
+		}
 	}
 }

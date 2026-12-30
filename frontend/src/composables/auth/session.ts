@@ -1,4 +1,5 @@
 import { computed, ref } from "vue";
+import { setDayZone } from "~/utils/today";
 import { forgetUser, setUserStorageOwner } from "~/utils/userStorage";
 
 export type AuthStatus = "unknown" | "authenticated" | "unauthenticated";
@@ -50,6 +51,7 @@ export function markAuthenticated(
 
 export function markUnauthorized() {
     forgetUser();
+    setDayZone(null);
     username.value = null;
     isAdmin.value = false;
     profileColor.value = "";

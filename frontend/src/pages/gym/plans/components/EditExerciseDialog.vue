@@ -8,7 +8,7 @@ import {
 } from "~/api/workout/types";
 import { toast } from "~/composables/toast/useToast";
 import { useSaveExerciseSettings, useUpdateExercise } from "~/api/workout/mutations/routines";
-import { Button, Field, IconButton, Input, NumberField } from "~/shared/ui";
+import { Button, Field, IconButton, Input, NumberField, Reveal, useSavedFlash } from "~/shared/ui";
 import { Plus, X } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import { DEFAULT_WEIGHT_STEP_LBS, defaultBaseWeight, isPlateLoaded } from "~/shared/plates/plates";
@@ -35,6 +35,7 @@ const baseWeight = ref<number | null>(null);
 const weightStep = ref<number | null>(null);
 const plateLoaded = computed(() => isPlateLoaded(loadType.value));
 const submitting = ref(false);
+const saved = useSavedFlash();
 
 watch(
     () => props.exercise,
@@ -52,6 +53,7 @@ watch(
 );
 
 const submit = async () => {
+    if (submitting.value || saved.isSaved()) return;
     const n = name.value.trim();
     if (!n) {
         toast.push("Name is required", "error");
@@ -80,14 +82,14 @@ const submit = async () => {
             ...(plateLoaded.value && { base_weight: baseWeight.value != null && baseWeight.value >= 0 ? baseWeight.value : null }),
             weight_step: weightStep.value != null && weightStep.value > 0 ? weightStep.value : null,
         });
-        toast.push(`Updated ${n}`, "success");
-        props.onResolve?.(true);
     } catch (err: unknown) {
         const message = getApiErrorMessage(err, "Something went wrong");
         toast.push(message, "error");
+        return;
     } finally {
         submitting.value = false;
     }
+    if (await saved.hold(`Updated ${n}`)) props.onResolve?.(true);
 };
 </script>
 
@@ -105,17 +107,19 @@ const submit = async () => {
             :disabled="!canEdit"
         />
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Field v-if="plateLoaded" label="Your bar / base weight (lb)" hint="Loaded before any plates. 0 when the bar or sled isn't counted.">
-                <NumberField
-                    v-model="baseWeight"
-                    label="base weight"
-                    :min="0"
-                    :step="5"
-                    :decimals="1"
-                    unit="lb"
-                    :placeholder="`${defaultBaseWeight(loadType)} (default)`"
-                />
-            </Field>
+            <Reveal>
+                <Field v-if="plateLoaded" label="Your bar / base weight (lb)" hint="Loaded before any plates. 0 when the bar or sled isn't counted.">
+                    <NumberField
+                        v-model="baseWeight"
+                        label="base weight"
+                        :min="0"
+                        :step="5"
+                        :decimals="1"
+                        unit="lb"
+                        :placeholder="`${defaultBaseWeight(loadType)} (default)`"
+                    />
+                </Field>
+            </Reveal>
             <Field
                 label="Your weight increase (lb)"
                 :hint="
@@ -150,9 +154,7 @@ const submit = async () => {
             </div>
         </div>
         <div class="flex flex-col gap-2 lg:flex-row lg:justify-end">
-            <Button type="submit" variant="primary" :loading="submitting">
-                {{ submitting ? "Saving…" : "Save" }}
-            </Button>
+            <Button type="submit" variant="primary" :loading="submitting" :done="saved.isSaved()" done-label="Saved">Save</Button>
         </div>
     </form>
 </template>

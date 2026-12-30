@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
@@ -15,7 +14,7 @@ import (
 func TestGetWorkoutActivity_year_includesDayWithSet(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	today := clock.ZerodTime(0)
+	today := testutil.Day(0)
 	ex := models.Exercise{Name: "Bench"}
 	if err := db.Create(&ex).Error; err != nil {
 		t.Fatal(err)
@@ -35,7 +34,7 @@ func TestGetWorkoutActivity_year_includesDayWithSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := today.Format("2006-01-02")
+	want := today.String()
 	found := false
 	for _, d := range res.ActiveDates {
 		if d == want {
@@ -58,7 +57,7 @@ func TestGetWorkoutActivity_rolling_excludesOldDayOutsideWindow(t *testing.T) {
 	if err := db.Create(&ex).Error; err != nil {
 		t.Fatal(err)
 	}
-	old := clock.ZerodTime(400)
+	old := testutil.Day(400)
 	wlOld := models.WorkoutLog{Date: old}
 	if err := db.Create(&wlOld).Error; err != nil {
 		t.Fatal(err)
@@ -75,7 +74,7 @@ func TestGetWorkoutActivity_rolling_excludesOldDayOutsideWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range res.ActiveDates {
-		if d == old.Format("2006-01-02") {
+		if d == old.String() {
 			t.Fatalf("old day should be outside window: %+v", res.ActiveDates)
 		}
 	}
@@ -99,9 +98,9 @@ func TestGetWorkoutActivity_dayPlansNameWhatEachLogRan(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	shared := models.WorkoutLog{Date: clock.ZerodTime(3)}
-	legacy := models.WorkoutLog{Date: clock.ZerodTime(2), WorkoutPlanID: &push.ID}
-	rest := models.WorkoutLog{Date: clock.ZerodTime(1)}
+	shared := models.WorkoutLog{Date: testutil.Day(3)}
+	legacy := models.WorkoutLog{Date: testutil.Day(2), WorkoutPlanID: &push.ID}
+	rest := models.WorkoutLog{Date: testutil.Day(1)}
 	for _, l := range []*models.WorkoutLog{&shared, &legacy, &rest} {
 		if err := db.Create(l).Error; err != nil {
 			t.Fatal(err)
@@ -115,7 +114,7 @@ func TestGetWorkoutActivity_dayPlansNameWhatEachLogRan(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := func(offset int) string {
-		names, ok := res.DayPlans[clock.ZerodTime(offset).Format("2006-01-02")]
+		names, ok := res.DayPlans[testutil.Day(offset).String()]
 		if !ok {
 			return "-"
 		}

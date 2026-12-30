@@ -38,41 +38,6 @@ func TestActiveWorkoutProgramResolvesItsOwnWeek(t *testing.T) {
 	}
 }
 
-func TestActivatingWorkoutProgramPreservesExistingDayLog(t *testing.T) {
-	db := testutil.SetupTestDB(t)
-	ctx := testutil.Ctx(db)
-	var current models.WorkoutProgram
-	if err := db.Where("is_active = ?", true).First(&current).Error; err != nil {
-		t.Fatal(err)
-	}
-	next := models.WorkoutProgram{Name: "Next", IsActive: false}
-	if err := db.Create(&next).Error; err != nil {
-		t.Fatal(err)
-	}
-	day := int(time.Now().Weekday())
-	plan := models.WorkoutPlan{Name: "Current", WorkoutProgramID: &current.ID, DayOfWeek: &day}
-	if err := db.Create(&plan).Error; err != nil {
-		t.Fatal(err)
-	}
-	if _, err := workout.ActivateWorkoutProgram(ctx, next.ID); err != nil {
-		t.Fatal(err)
-	}
-	var currentLog models.WorkoutLog
-	if err := db.Order("id DESC").First(&currentLog).Error; err != nil {
-		t.Fatal(err)
-	}
-	if currentLog.WorkoutPlanID == nil || *currentLog.WorkoutPlanID != plan.ID {
-		t.Fatalf("expected today's log to preserve plan %d, got %+v", plan.ID, currentLog.WorkoutPlanID)
-	}
-	var active models.WorkoutProgram
-	if err := db.Where("is_active = ?", true).First(&active).Error; err != nil {
-		t.Fatal(err)
-	}
-	if active.ID != next.ID {
-		t.Fatalf("expected program %d active, got %d", next.ID, active.ID)
-	}
-}
-
 func TestWorkoutPlanCanBeAssignedToMultipleWeekdays(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
@@ -251,8 +216,7 @@ func TestNewDayRunsRoutinesDueByCadence(t *testing.T) {
 	if err := db.Where("is_active = ?", true).First(&program).Error; err != nil {
 		t.Fatal(err)
 	}
-	start := time.Date(2026, 12, 7, 0, 0, 0, 0, time.Local)
-	anchor := clock.DayOf(start)
+	anchor := clock.DayOf(time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC))
 	everyThird := models.WorkoutPlan{Name: "Conditioning", WorkoutProgramID: &program.ID,
 		ScheduleKind: models.ScheduleEveryNDays, ScheduleEvery: 3, ScheduleAnchor: &anchor}
 	if err := db.Create(&everyThird).Error; err != nil {
@@ -263,7 +227,7 @@ func TestNewDayRunsRoutinesDueByCadence(t *testing.T) {
 		t.Fatalf("expected the anchor to round-trip, got %+v err=%v", stored, err)
 	}
 	for offset, want := range []bool{true, false, false, true, false, false, true} {
-		day, err := workout.GetOrCreateDay(ctx, start.AddDate(0, 0, offset))
+		day, err := workout.GetOrCreateDay(ctx, anchor.AddDays(offset))
 		if err != nil {
 			t.Fatal(err)
 		}

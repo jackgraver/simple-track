@@ -37,7 +37,6 @@ var raw4xxErrorAllowed = map[string]int{
 	"internal/core/workout/weight/routes.go":       1,
 	"internal/core/workout/exercises_route.go":     1,
 	"internal/core/workout/workoutlog_route.go":    1,
-	"internal/api/days/offset.go":                  1,
 }
 
 // A request body that fails to bind is always answered with a fixed message.

@@ -36,11 +36,12 @@ import {
 import { workoutKeys } from '~/api/workout/keys';
 import { setsScope } from '~/api/workout/mutations/sets';
 import { upsertChain } from '~/api/workout/upsertChain';
+import type { Ymd } from '~/utils/day';
 
 type Day = WorkoutLogsPreviousResponse;
 
 const activityKeys = () => [workoutKeys.activity.all];
-const chainOf = (v: { date: string; blockId: number }) => `${v.date}:${v.blockId}`;
+const chainOf = (v: { date: Ymd; blockId: number }) => `${v.date}:${v.blockId}`;
 
 export function useSetLogBlockDone() {
     const qc = useQueryClient();
