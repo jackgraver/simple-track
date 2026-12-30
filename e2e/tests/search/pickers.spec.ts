@@ -116,6 +116,20 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect.poll(() => searched).toContain('lo');
   });
 
+  test('log meal: Enter on the search box buttons presses them, not a row', { tag: ['@diet'] }, async ({ page }) => {
+    await openLog(page);
+    const picker = foodPicker(page);
+    const search = picker.getByRole('combobox', { name: 'Search' });
+    await searchIn(picker, 'zzqq');
+    await expect(picker.getByRole('button', { name: 'Create "zzqq"' })).toBeVisible();
+    await picker.getByRole('button', { name: 'Clear search' }).press('Enter');
+    await expect(search).toHaveValue('');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await picker.getByRole('button', { name: 'Show filters' }).press('Enter');
+    await expect(page.getByRole('option', { name: 'high:' })).toBeVisible();
+  });
+
   test('create meal: tag a food, then find it by its tag on log meal', { tag: ['@diet'] }, async ({ page, isMobile }) => {
     await page.goto('/diet/edit-planned?view=day');
     if (isMobile) await page.getByRole('button', { name: 'Add meals' }).click();

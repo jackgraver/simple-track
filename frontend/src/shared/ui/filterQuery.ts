@@ -40,7 +40,6 @@ export function tokenize(text: string, filters: readonly QueryFilter[]): QueryTo
     });
 }
 
-/** The search text left once the filters are taken out. */
 export const plainText = (tokens: readonly QueryToken[]) =>
     tokens
         .filter((t) => !t.filter)
@@ -54,8 +53,7 @@ export function mayBecomeFilter(text: string, filters: readonly QueryFilter[]): 
     return filters.some((f) => f.key.startsWith(last.raw.toLowerCase()));
 }
 
-/** Only the complete filters, ready to type after. */
-export const filtersOnly = (tokens: readonly QueryToken[]) =>
+export const completeFiltersText = (tokens: readonly QueryToken[]) =>
     tokens
         .filter((t) => t.match !== undefined)
         .map((t) => `${t.raw} `)
@@ -81,7 +79,6 @@ export const allKeys = (text: string, filters: readonly QueryFilter[]): Suggesti
     picksValue: false,
 });
 
-/** What could complete the token the caret is in. */
 export function suggest(text: string, caret: number, filters: readonly QueryFilter[]): Suggestions | null {
     const tokens = tokenize(text, filters);
     const token = tokens.find((t) => t.start < caret && caret <= t.end);

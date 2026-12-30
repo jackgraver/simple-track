@@ -1043,7 +1043,12 @@ func TestFoodTags(t *testing.T) {
 	if len(editable.Foods) != 1 || !reflect.DeepEqual(editable.Foods[0].Tags, []string{"homemade"}) {
 		t.Errorf("Alice's My foods: %+v, want her granola with its tag", editable.Foods)
 	}
-	setTags(h.Alice, mine, http.StatusOK)
+	do(t, api, h.Alice, http.MethodDelete, fmt.Sprintf("/diet/foods/%d", mine), nil, http.StatusNoContent)
+	var used struct{ Tags []string }
+	do(t, api, h.Alice, http.MethodGet, "/diet/foods/tags", nil, http.StatusOK).JSON(t, &used)
+	if got := strings.Join(used.Tags, ","); got != "cereal,meal prep" {
+		t.Errorf("Alice's tags after deleting her granola: %q", got)
+	}
 
 	for query, want := range map[string]string{
 		"tags=cereal":             "Corn Flakes[cereal],Oats[cereal meal prep]",

@@ -67,7 +67,6 @@ func whereFoodTags(ctx context.Context, tx *gorm.DB, tags []string) *gorm.DB {
 	return tx
 }
 
-// foodTagText is each tagged food's tags as one searchable text.
 func foodTagText(ctx context.Context) *gorm.DB {
 	return owned(ctx).Model(&FoodTag{}).Select("food_id, string_agg(name, ' ') AS names").Group("food_id")
 }
@@ -87,10 +86,13 @@ func foodTagsByFood(ctx context.Context, foodIDs []uint) (map[uint][]string, err
 	return byFood, nil
 }
 
-// FoodTagNames is every tag the caller uses, by name.
+// FoodTagNames is every tag on the caller's foods, by name. Deleting a food is a soft delete that keeps
+// its tag rows, so those are left out here.
 func FoodTagNames(ctx context.Context) ([]string, error) {
 	names := []string{}
-	err := owned(ctx).Model(&FoodTag{}).Distinct("name").Order("name").Pluck("name", &names).Error
+	liveFoods := database.From(ctx).Model(&Food{}).Select("id")
+	err := owned(ctx).Model(&FoodTag{}).Where("food_id IN (?)", liveFoods).
+		Distinct("name").Order("name").Pluck("name", &names).Error
 	return names, err
 }
 

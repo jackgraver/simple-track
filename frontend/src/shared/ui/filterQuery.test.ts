@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterParams, filtersOnly, mayBecomeFilter, plainText, type QueryFilter, suggest, tokenize } from "./filterQuery";
+import { completeFiltersText, filterParams, mayBecomeFilter, plainText, type QueryFilter, suggest, tokenize } from "./filterQuery";
 
 const filters: QueryFilter[] = [
     { key: "high", label: "High in", values: ["protein", "carbs"], tone: "accent", param: "nutrients", paramPrefix: "high-" },
@@ -24,7 +24,7 @@ describe("parsing", () => {
         expect(filterParams(tokens)).toEqual({});
     });
     it("keeps complete filters when the text is cleared", () => {
-        expect(filtersOnly(parse("oat high:protein tag:nope"))).toBe("high:protein ");
+        expect(completeFiltersText(parse("oat high:protein tag:nope"))).toBe("high:protein ");
     });
 });
 

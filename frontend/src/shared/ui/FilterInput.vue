@@ -186,10 +186,11 @@ function onBlur() {
                     @blur="onBlur"
                 />
             </div>
-            <IconButton v-if="model" label="Clear search" size="sm" :disabled="disabled" @pointerdown.prevent @click="setText('', 0)">
+            <!-- Enter is stopped on the buttons: the parent listens for keydown and would pick a search result. -->
+            <IconButton v-if="model" label="Clear search" size="sm" :disabled="disabled" @pointerdown.prevent @keydown.enter.stop @click="setText('', 0)">
                 <X class="size-4" />
             </IconButton>
-            <IconButton label="Show filters" size="sm" :disabled="disabled" @pointerdown.prevent @click="browseKeys">
+            <IconButton label="Show filters" size="sm" :disabled="disabled" @pointerdown.prevent @keydown.enter.stop @click="browseKeys">
                 <ListFilter class="size-4" />
             </IconButton>
         </div>

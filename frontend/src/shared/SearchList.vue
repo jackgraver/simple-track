@@ -7,7 +7,7 @@ import { SEARCH_DEBOUNCE_MS, SLOW_RESULTS_CLASS } from "~/composables/useServerS
 import { usePickedFlash } from "~/composables/usePickedFlash";
 import { useListNavigation } from "~/composables/useListNavigation";
 import { EmptyState, ErrorState, FilterInput, IconButton, Input, List, ListRow, type QueryFilter, SkeletonList, useDelayedFlag } from "~/shared/ui";
-import { filterParams, filtersOnly, mayBecomeFilter, plainText, tokenize } from "~/shared/ui/filterQuery";
+import { completeFiltersText, filterParams, mayBecomeFilter, plainText, tokenize } from "~/shared/ui/filterQuery";
 
 const props = withDefaults(defineProps<{
     route: string;
@@ -27,7 +27,6 @@ const props = withDefaults(defineProps<{
     /** Filters that can be typed in the search box, e.g. `high:protein`. */
     filters?: readonly QueryFilter[];
     searchPlaceholder?: string;
-    /** An extra button at the end of the rows it `shows` for. */
     rowAction?: { icon: Component; label: (item: any) => string; shows: (item: any) => boolean; run: (item: any) => void };
 }>(), { searchPlaceholder: "Search" });
 
@@ -127,7 +126,7 @@ const handleFunctionCall = async <T extends (arg: any) => Promise<boolean>>(
     if (isUnmounted()) return;
     if (success) {
         if (key) flashPicked(key, args?.name ?? "");
-        search.value = filtersOnly(tokens.value);
+        search.value = completeFiltersText(tokens.value);
         reset();
     }
 };

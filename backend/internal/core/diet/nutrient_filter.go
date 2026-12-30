@@ -64,7 +64,6 @@ func ParseNutrientFilters(raw string) ([]NutrientFilter, error) {
 	return filters, nil
 }
 
-// whereNutrients keeps the rows of table (which has the macro columns) that match every filter.
 func whereNutrients(tx *gorm.DB, table string, filters []NutrientFilter) *gorm.DB {
 	for _, filter := range filters {
 		rule := nutrientRules[filter]
@@ -77,7 +76,6 @@ func whereNutrients(tx *gorm.DB, table string, filters []NutrientFilter) *gorm.D
 	return tx
 }
 
-// browseByNutrient orders an empty query by the first filter, strongest match first, then by browse.
 func browseByNutrient(table string, filters []NutrientFilter, browse string) string {
 	if len(filters) == 0 {
 		return browse
