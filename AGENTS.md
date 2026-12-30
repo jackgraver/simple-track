@@ -128,13 +128,21 @@ j-cicd pipeline.
 
 ### Database migrations
 
-The schema lives only in `backend/migrations/NNNN_name.sql` (no GORM AutoMigrate). Format and
+The schema lives only in `backend/migrations/<UTC timestamp>_name.sql` (`0001`-`0067` are older) (no GORM AutoMigrate). Format and
 rules are documented in `backend/internal/migrate/file.go`. The files are embedded into the
 server, which refuses to start while any are pending, and into `cmd/migrate`, which applies them.
 
-- `./bin/dev migrate new <name>` creates the next file. Fill in `-- migrate:up` and
+- `./bin/dev migrate new <name>` creates the file; don't make up a timestamp or number. Fill in `-- migrate:up` and
   `-- migrate:down` (or `-- migrate:down irreversible`).
-- `./bin/dev migrate up | down [n] | redo | status | check`.
+- `./bin/dev migrate up | down [n] | redo | status | check`. `down` and `redo` act on what ran last in that database.
+- Other migrations landing first is fine: anything not applied yet runs, whatever its timestamp. So a late branch's
+  migration runs last in prod but earlier in a new database. `backend-test` builds the schema both ways and fails
+  if one breaks or they differ; `./bin/dev migrate verify` runs just that (`git fetch` and merge `origin/main` first).
+- `./bin/dev migrate restamp [name]` gives this branch's migrations (those not on `origin/main`) a new timestamp and
+  updates this checkout's dev database, keeping its data. Use it when `verify` fails because yours depends on
+  a migration that landed later, and when picking up an old branch whose migration changes existing rows
+  (`verify` compares schemas, not data; then `rehearse` it). If the SQL must change too, `migrate down` first, then
+  restamp and `migrate up`. Don't edit `schema_migrations` by hand.
 - `./bin/dev migrate rehearse` runs this checkout's pending migrations on a throwaway local copy of
   the prod database (about 10 seconds; prod is only read). Use it for any migration that changes or
   constrains existing rows: `--compare "<sql>"` shows a query's result before and after, `--check "<sql>"`
@@ -145,7 +153,7 @@ server, which refuses to start while any are pending, and into `cmd/migrate`, wh
   GRANTs (`migrations/migrations_test.go`), except that a new `users` column needs
   `GRANT SELECT (col) ON users TO simpletrack_readonly`. A table the server must not write needs an explicit `REVOKE`.
 - Never edit a migration that has been applied anywhere but your dev DB. Write a new one instead.
-  In dev, `migrate redo` re-runs the latest one after you've edited it.
+  In dev, `migrate redo` re-runs the last one after you've edited it.
 - Tests for `internal/migrate` need `TEST_DATABASE_URL` (`dev test` sets it). Module tests
   still build their schema with AutoMigrate on SQLite.
 

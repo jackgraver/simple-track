@@ -1,11 +1,13 @@
 package migrate
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"be-simpletracker/migrations"
 )
@@ -51,6 +53,8 @@ func TestParseErrors(t *testing.T) {
 	cases := map[string]struct{ file, content, want string }{
 		"bad name":          {"1_x.sql", "", "file name"},
 		"version zero":      {"0000_x.sql", "", "start at 0001"},
+		"not a time":        {"20261399000000_x.sql", "", "not a YYYYMMDDHHMMSS time"},
+		"short timestamp":   {"20261229_x.sql", "", "file name"},
 		"uppercase name":    {"0001_Add.sql", "", "file name"},
 		"no up":             {"0001_x.sql", "-- hello\n", "missing '-- migrate:up'"},
 		"sql before up":     {"0001_x.sql", "SELECT 1;\n-- migrate:up\nSELECT 1;\n-- migrate:down\nSELECT 1;", "SQL before"},
@@ -77,16 +81,17 @@ const ok = "-- migrate:up\nSELECT 1;\n-- migrate:down\nSELECT 1;\n"
 
 func TestLoadOrdersAndValidates(t *testing.T) {
 	ms, err := Load(fstest.MapFS{
-		"0002_b.sql": {Data: []byte(ok)},
-		"0001_a.sql": {Data: []byte(ok)},
-		"README.md":  {Data: []byte("ignored")},
-		"migrate.go": {Data: []byte("ignored")},
-		"0003_c.sql": {Data: []byte(ok)},
+		"0002_b.sql":           {Data: []byte(ok)},
+		"0001_a.sql":           {Data: []byte(ok)},
+		"README.md":            {Data: []byte("ignored")},
+		"migrate.go":           {Data: []byte("ignored")},
+		"20261229143012_d.sql": {Data: []byte(ok)},
+		"0003_c.sql":           {Data: []byte(ok)},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) != 3 || ms[0].Name != "a" || ms[2].Name != "c" {
+	if len(ms) != 4 || ms[0].Name != "a" || ms[2].Name != "c" || ms[3].Filename() != "20261229143012_d.sql" {
 		t.Fatalf("got %+v", ms)
 	}
 
@@ -95,6 +100,13 @@ func TestLoadOrdersAndValidates(t *testing.T) {
 	}
 	if _, err := Load(fstest.MapFS{"0001_a.sql": {Data: []byte(ok)}, "0001_b.sql": {Data: []byte(ok)}}); err == nil || !strings.Contains(err.Error(), "duplicate") {
 		t.Errorf("duplicate: got %v", err)
+	}
+	numbered := fstest.MapFS{}
+	for v := 1; v <= lastNumbered+1; v++ {
+		numbered[fmt.Sprintf("%04d_x.sql", v)] = &fstest.MapFile{Data: []byte(ok)}
+	}
+	if _, err := Load(numbered); err == nil || !strings.Contains(err.Error(), "use a timestamp") {
+		t.Errorf("number after the last one: got %v", err)
 	}
 	if _, err := Load(fstest.MapFS{"001_a.sql": {Data: []byte(ok)}}); err == nil {
 		t.Error("badly named .sql file was accepted")
@@ -114,20 +126,22 @@ func TestEmbeddedMigrationsParse(t *testing.T) {
 
 func TestNewFile(t *testing.T) {
 	dir := t.TempDir()
-	// An unfinished migration still reserves its number.
-	os.WriteFile(filepath.Join(dir, "0001_first.sql"), []byte(ok), 0o644)
-	os.WriteFile(filepath.Join(dir, "0002_wip.sql"), []byte("-- migrate:up\n"), 0o644)
-
-	path, err := NewFile(dir, "Add user Email!")
+	first, err := NewFile(dir, "Add user Email!")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(path) != "0003_add_user_email.sql" {
-		t.Errorf("got %s", path)
+	stamp, name, _ := strings.Cut(filepath.Base(first), "_")
+	created, err := time.Parse(stampLayout, stamp)
+	if err != nil || time.Since(created).Abs() > time.Minute || name != "add_user_email.sql" {
+		t.Errorf("got %s", first)
 	}
-	content, _ := os.ReadFile(path)
+	content, _ := os.ReadFile(first)
 	if !strings.Contains(string(content), "-- migrate:up") || !strings.Contains(string(content), "-- migrate:down") {
 		t.Errorf("template: %q", content)
+	}
+	second, err := NewFile(dir, "a second one")
+	if err != nil || second <= first {
+		t.Errorf("%s doesn't sort after %s (%v)", second, first, err)
 	}
 	if _, err := NewFile(dir, "!!!"); err == nil {
 		t.Error("empty slug accepted")

@@ -131,6 +131,9 @@ Go (gin + gorm) in `backend/`, image `ghcr.io/jackgraver/st-backend`. Listens on
 (`/health` for health checks). Config comes from env vars (see `deploy/docker-compose.vps.yml`);
 production refuses insecure settings (non-HTTPS CORS origins, dev auth bypass).
 The schema lives in `backend/migrations/` and the server refuses to start while any are pending.
+Migrations are named by creation time, not numbered, so parallel branches don't collide, and one that
+merges late is applied after newer ones. `backend-test` checks that this gives the same schema as
+running them in file order (`TestLandedThenNew`).
 The image also ships `/app/migrate`, which j-cicd's VPS agent runs as the `pre_swap` step
 (`docker compose run --rm --no-deps migrate /app/migrate up`, in backend's new image, before the
 container is replaced). `migrate` is a compose service of its own (profile `tools`, so `up` never
