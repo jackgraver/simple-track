@@ -45,7 +45,7 @@ watch(model, () => nextTick(grow));
         :class="
             props.invalid || field?.invalid()
                 ? 'border-danger outline-danger focus:border-danger'
-                : 'border-line-strong outline-accent focus:border-accent'
+                : 'border-line-strong outline-focus focus:border-focus'
         "
     ></textarea>
 </template>

@@ -46,7 +46,7 @@ const sections = computed(() => {
                 props.size === 'sm' ? 'min-h-touch lg:min-h-control-sm' : 'min-h-touch lg:min-h-row',
                 props.invalid || field?.invalid()
                     ? 'border-danger outline-danger focus:border-danger'
-                    : 'border-line-strong outline-accent focus:border-accent',
+                    : 'border-line-strong outline-focus focus:border-focus',
                 model === '' ? 'text-fg-muted' : '',
             ]"
         >

@@ -62,7 +62,7 @@ const stepper =
                 'min-h-touch lg:min-h-row',
                 props.invalid || field?.invalid()
                     ? 'border-danger outline-danger focus-within:border-danger'
-                    : 'border-line-strong outline-accent focus-within:border-accent',
+                    : 'border-line-strong outline-focus focus-within:border-focus',
                 disabled ? 'cursor-not-allowed opacity-50' : '',
             ]"
             :aria-disabled="disabled || undefined"

@@ -31,6 +31,8 @@
     --color-on-solid: hsl(0 0% 100%);
 
     --color-accent: hsl(212 92% 66%);
+    /* Ring and border of a focused field (`field-focus`). */
+    --color-focus: var(--color-fg-muted);
     --color-primary: hsl(214 70% 48%);
     --color-on-primary: hsl(0 0% 100%);
     --color-thumb: oklch(calc(var(--n-l) + 0.095) var(--n-c) var(--n-h));

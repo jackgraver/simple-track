@@ -103,7 +103,7 @@ const itemClass =
         @update:model-value="onPick"
     >
         <ComboboxAnchor
-            class="flex min-h-touch items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 transition-colors duration-150 focus-within:border-accent outline-accent focus-within:field-focus lg:min-h-row"
+            class="flex min-h-touch items-center gap-2 rounded-control border border-line-strong bg-surface-2 px-3 transition-colors duration-150 outline-focus focus-within:border-focus focus-within:field-focus lg:min-h-row"
             :class="disabled ? 'cursor-not-allowed opacity-50' : ''"
         >
             <Search aria-hidden="true" class="size-4 shrink-0 text-fg-muted" />

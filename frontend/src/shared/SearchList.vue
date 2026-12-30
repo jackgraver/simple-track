@@ -189,7 +189,7 @@ watch(isPending, (pending) => {
 
 <template>
     <div
-        class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden"
+        class="flex min-h-0 flex-1 flex-col gap-4"
         :class="flush ? 'py-2' : 'p-2'"
         @mouseenter="isHovering = true"
         @mouseleave="isHovering = false"
