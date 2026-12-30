@@ -1,40 +1,43 @@
 import { QUERY_ATTEMPTS, expect, failAllAttempts, test } from '../../fixtures';
 
-// Cold-load failures on the tracking pages. Queries retry twice on 5xx (frontend/src/api/queryClient.ts,
-// shouldRetryQuery, backoff ~1s then ~2s), so a fault with `times: QUERY_ATTEMPTS` fails every
-// automatic attempt and the page's ErrorState shows; Retry then reaches the database again and succeeds.
+// Cold-load failures on the tracking pages: the fault fails every automatic attempt, so the page's
+// ErrorState shows; Retry then reaches the database again and succeeds. One test, one page after another.
+const PAGES = [
+  {
+    url: '/gym/weight',
+    fault: { table: 'body_weight_logs', op: 'query' },
+    request: /\/api\/tracking\/weight$/,
+    error: "Couldn't load your weight history",
+    loaded: 'Previous',
+  },
+  {
+    url: '/gym/steps',
+    fault: { table: 'step_logs', op: 'query' },
+    request: /\/api\/tracking\/steps$/,
+    error: "Couldn't load your step history",
+    loaded: 'Previous',
+  },
+  {
+    url: '/gym/progression',
+    fault: { table: 'logged_exercises', op: 'row' }, // a gorm Scan: the "row" callback
+    request: /\/api\/workout\/exercises\/progression\/\d+$/,
+    error: "Couldn't load progression",
+    loaded: 'No data in the last month',
+  },
+] as const;
 
-test.describe('gym tracking: load errors recover with Retry', { tag: ['@gym'] }, () => {
-  test('weight', async ({ page, api, e2e }) => {
-    await api.saveWeight('2026-01-10', 180);
-    await e2e.fault({ table: 'body_weight_logs', op: 'query', times: QUERY_ATTEMPTS });
-    await failAllAttempts(page, /\/api\/tracking\/weight$/, () => page.goto('/gym/weight'));
-    const alert = page.getByRole('alert').filter({ hasText: "Couldn't load your weight history" });
-    await expect(alert).toBeVisible();
-    await alert.getByRole('button', { name: 'Retry' }).click();
-    await expect(alert).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Previous' })).toBeVisible();
-    await expect(page.getByText('No history through this day yet.')).toHaveCount(0); // the Jan 10 log loaded
-  });
-
-  test('steps', async ({ page, e2e }) => {
-    await e2e.fault({ table: 'step_logs', op: 'query', times: QUERY_ATTEMPTS });
-    await failAllAttempts(page, /\/api\/tracking\/steps$/, () => page.goto('/gym/steps'));
-    const alert = page.getByRole('alert').filter({ hasText: "Couldn't load your step history" });
-    await expect(alert).toBeVisible();
-    await alert.getByRole('button', { name: 'Retry' }).click();
-    await expect(alert).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Previous' })).toBeVisible();
-  });
-
-  test('progression', async ({ page, e2e }) => {
-    // The progression query is a gorm Scan on logged_exercises: the "row" callback.
-    await e2e.fault({ table: 'logged_exercises', op: 'row', times: QUERY_ATTEMPTS });
-    await failAllAttempts(page, /\/api\/workout\/exercises\/progression\/\d+$/, () => page.goto('/gym/progression'));
-    const alert = page.getByRole('alert').filter({ hasText: "Couldn't load progression" });
-    await expect(alert).toBeVisible();
-    await alert.getByRole('button', { name: 'Retry' }).click();
-    await expect(alert).toHaveCount(0);
-    await expect(page.getByText('No data in the last month')).toBeVisible();
-  });
+test('gym tracking: weight, steps and progression recover from a failed load with Retry', { tag: ['@gym'] }, async ({ page, api, e2e }) => {
+  await api.saveWeight('2026-01-10', 180);
+  for (const p of PAGES) {
+    await test.step(p.url, async () => {
+      await e2e.fault({ ...p.fault, times: QUERY_ATTEMPTS });
+      await failAllAttempts(page, p.request, () => page.goto(p.url));
+      const alert = page.getByRole('alert').filter({ hasText: p.error });
+      await expect(alert).toBeVisible();
+      await alert.getByRole('button', { name: 'Retry' }).click();
+      await expect(alert).toHaveCount(0);
+      await expect(page.getByText(p.loaded, { exact: true })).toBeVisible();
+      await expect(page.getByText('No history through this day yet.')).toHaveCount(0); // weight: the Jan 10 log loaded
+    });
+  }
 });

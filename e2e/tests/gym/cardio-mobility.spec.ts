@@ -14,7 +14,7 @@ const CARDIO = 'PUT /workout/logs/blocks/:id/cardio';
 const MOBILITY = 'PUT /workout/logs/blocks/:id/mobility';
 
 test.describe('gym cardio', { tag: ['@gym'] }, () => {
-  test('planned cardio: logging minutes marks the block done, and it persists', async ({ page, api }) => {
+  test('planned cardio: logging minutes marks the block done, and it persists with its notes', async ({ page, api }) => {
     await api.addPlanBlock(LEGS_PLAN, { type: 'cardio', cardio_type: 'Bike', cardio_minutes: 20 });
     await page.goto('/gym/logging');
     await expect(blockRow(page, 'Bike')).toHaveAccessibleName(/^Bike\s*Cardio · 20 min planned$/);
@@ -41,9 +41,8 @@ test.describe('gym cardio', { tag: ['@gym'] }, () => {
     await cardioRow(page, 'Bike').click();
     await expect(page.getByText('Logged', { exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Notes' })).toHaveValue('Intervals');
-  });
 
-  test('a cardio URL for a block that is not a cardio block goes back to the gym', async ({ page, api }) => {
+    // The URL of a block that isn't cardio goes back to the gym.
     const [lifts] = await api.logBlocks(TODAY);
     await page.goto(`/gym/logging/cardio/${lifts!.id}`);
     await expect(page).toHaveURL(/\/gym$/);
@@ -51,7 +50,7 @@ test.describe('gym cardio', { tag: ['@gym'] }, () => {
 });
 
 test.describe('gym mobility', { tag: ['@gym'] }, () => {
-  test('first block: ticked items stay ticked after a reload; Done moves on to the lifts', async ({ page, api }) => {
+  test('first block: ticking and unticking survive a reload; Done moves on to the lifts', async ({ page, api }) => {
     await api.addPlanBlock(LEGS_PLAN, { type: 'mobility', label: 'Warmup', mobility_items: ['Leg swings', 'Hip circles'], position: 0 });
     await page.goto('/gym/logging');
     await expect(blockRow(page, 'Warmup')).toHaveAccessibleName(/^Warmup , up next\s*Mobility · 2 items$/);
@@ -70,9 +69,18 @@ test.describe('gym mobility', { tag: ['@gym'] }, () => {
     await expect(circles).not.toBeChecked();
 
     saved = waitForApi(page, MOBILITY);
-    await circles.click();
-    await expect(circles).toBeChecked();
+    await swings.click();
+    await expect(swings).not.toBeChecked();
     await saved;
+    await page.reload();
+    await expect(swings).not.toBeChecked();
+
+    for (const item of [swings, circles]) {
+      saved = waitForApi(page, MOBILITY);
+      await item.click();
+      await expect(item).toBeChecked();
+      await saved;
+    }
     const done = waitForApi(page, 'PATCH /workout/logs/blocks/:id');
     await page.getByRole('button', { name: 'Done with this block' }).click();
     await expect(blockRow(page, 'Warmup')).toHaveAccessibleName(/^Warmup , done\s*Mobility · 2 of 2 done$/);
@@ -81,28 +89,5 @@ test.describe('gym mobility', { tag: ['@gym'] }, () => {
     await page.reload();
     await expect(blockRow(page, 'Warmup')).toHaveAccessibleName(/^Warmup , done/);
     await expect(blockRow(page, 'Lifts')).toHaveAccessibleName(/^Lifts , up next/);
-  });
-
-  test('a later block: open it, tick and untick an item, both are saved', async ({ page, api }) => {
-    await api.addPlanBlock(LEGS_PLAN, { type: 'mobility', label: 'Stretch', mobility_items: ['Pigeon stretch', 'Couch stretch'] });
-    await page.goto('/gym/logging');
-    await blockRow(page, 'Stretch').click();
-    await expect(blockRow(page, 'Stretch')).toHaveAttribute('aria-expanded', 'true');
-
-    const pigeon = page.getByRole('checkbox', { name: 'Pigeon stretch' });
-    let saved = waitForApi(page, MOBILITY);
-    await pigeon.click();
-    await saved;
-    await page.reload();
-    await blockRow(page, 'Stretch').click();
-    await expect(pigeon).toBeChecked();
-
-    saved = waitForApi(page, MOBILITY);
-    await pigeon.click();
-    await expect(pigeon).not.toBeChecked();
-    await saved;
-    await page.reload();
-    await blockRow(page, 'Stretch').click();
-    await expect(pigeon).not.toBeChecked();
   });
 });

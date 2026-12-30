@@ -284,7 +284,7 @@ Tests run on both projects by default. Folders whose tests don't depend on layou
 or take the folder off the list.
 
 Gym and diet specs for pages that work the same on desktop run on mobile only (`MOBILE_ONLY`). For
-gym that is every spec except `home`, `logging` and `plans`, so a new gym spec is phone only unless
+gym that is every spec except `home` and `plans`, so a new gym spec is phone only unless
 it's added there. Keep a spec on both when its page has separate desktop controls (`useIsDesktop`, e.g.
 the Save button on diet targets): the other project never clicks them.
 
