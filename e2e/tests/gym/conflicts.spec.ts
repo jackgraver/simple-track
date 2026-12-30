@@ -49,23 +49,21 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
     await expect(logButton(page, 1)).toBeVisible();
     await api.logSet({ exerciseId: LEGS.squat.id, reps: 5, weight: 100, date: TODAY });
 
-    await setReps(page, 8);
     const saved = waitForApi(page, SETS);
     await logButton(page, 1).click();
     await saved;
 
     await page.reload();
     await expect(setRow(page, 1)).toContainText('× 5');
-    await expect(setRow(page, 2)).toContainText('× 8');
-    expect(await liveSets(db)).toEqual([5, 8]);
+    await expect(setRow(page, 2)).toContainText('× 6');
+    expect(await liveSets(db)).toEqual([5, 6]);
   });
 
   test('offline log replayed after another device logged: added once, next to the other set', async ({ page, api, db }) => {
     await openExercise(page, LEGS.squat);
-    await setReps(page, 8);
     await neverAnswer(page, SET_URL, 'POST');
     await logButton(page, 1).click();
-    await expect(setRow(page, 1)).toContainText('× 8');
+    await expect(setRow(page, 1)).toContainText('× 6');
     await api.logSet({ exerciseId: LEGS.squat.id, reps: 5, weight: 100, date: TODAY });
 
     await expect.poll(() => outboxSize(page)).toBe(1);
@@ -73,7 +71,7 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
     await page.reload();
     await expect(setRow(page, 2)).toBeVisible();
     await expect(setRow(page, 3)).toHaveCount(0);
-    expect(await liveSets(db)).toEqual([5, 8]);
+    expect(await liveSets(db)).toEqual([5, 6]);
   });
 
   test('offline delete replayed after another device edited the set: the delete wins', async ({ page, api, db }) => {
@@ -153,7 +151,6 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
 
   test('a session that runs past midnight keeps logging to the day it started', async ({ page, e2e, db }) => {
     await resumeAt(page, e2e, new Date('2026-01-16T00:30:00-05:00'));
-    await setReps(page, 8);
     const saved = waitForApi(page, SETS);
     await logButton(page, 1).click();
     await saved;

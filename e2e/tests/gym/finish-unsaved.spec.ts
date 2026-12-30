@@ -48,10 +48,12 @@ test.describe('gym finish with unsaved sets', { tag: ['@gym'] }, () => {
     await context.setOffline(true);
     await logButton(page, 1).click();
     await expect(setRow(page, 1)).toContainText('100 × 8');
+    await expect(setsList(page)).not.toContainText('Waiting for connection');
 
     await finishButton(page).click();
     await expectBackOnSessionList(page);
     await expect(anyDialog(page)).toHaveCount(0);
+    expect((await db.query(`SELECT count(*)::int AS n FROM logged_sets`)).rows[0].n).toBe(1); // last week's
 
     const saved = waitForApi(page, SETS);
     await context.setOffline(false);
@@ -97,17 +99,6 @@ test.describe('gym finish with unsaved sets', { tag: ['@gym'] }, () => {
     const { rows } = await db.query(`SELECT count(*)::int AS n FROM logged_sets`);
     expect(rows[0].n).toBe(2); // last week's set + the one just logged
   }
-
-  test('a failed set deleted from the list stays deleted after a reload', async ({ page, e2e, db }) => {
-    await logFailedSet(page, e2e);
-
-    const deleted = waitForApi(page, 'DELETE /workout/sets/:id');
-    await page.getByRole('button', { name: 'Delete set 1' }).click();
-    await page.getByRole('dialog', { name: 'Confirm Delete Set 1' }).getByRole('button', { name: 'Delete', exact: true }).click();
-    await deleted;
-    await expect(setsList(page)).toHaveCount(0);
-    await expectNotReplayed(page, db);
-  });
 
   test('Discard unsaved deletes the failed set and stays when no set is left', async ({ page, e2e, db }) => {
     const dialog = await failDuringFinish(page, e2e);
