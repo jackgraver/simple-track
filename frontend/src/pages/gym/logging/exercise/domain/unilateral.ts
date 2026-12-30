@@ -260,3 +260,23 @@ export function previousSideSet<T extends SidedSet>(
 ): T | undefined {
     return sideSet(pairSets(previous)[pairIndex], side);
 }
+
+type WeightReps = { weight: number; reps: number };
+
+/** A set against last session's set on that side: the weight change, or the rep change at the same weight. */
+export function compareToLast(set: WeightReps, last: WeightReps | undefined): { text: string; tone: string } {
+    if (!last) return { text: "new", tone: "text-fg-subtle" };
+    if (set.weight !== last.weight) {
+        const d = set.weight - last.weight;
+        return { text: `${d > 0 ? "+" : "−"}${Math.abs(d)} lb`, tone: d > 0 ? "text-success" : "text-fg-muted" };
+    }
+    const d = set.reps - last.reps;
+    if (d === 0) return { text: "=", tone: "text-fg-subtle" };
+    return { text: `${d > 0 ? "+" : "−"}${Math.abs(d)}`, tone: d > 0 ? "text-success" : "text-warn" };
+}
+
+/** Last session's set on a side. The weight is left out when it's the one the card's tab already shows. */
+export function lastSetText(last: WeightReps | undefined, sharedWeight: number | null): string {
+    if (!last) return "Last —";
+    return last.weight === sharedWeight ? `Last ${last.reps}` : `Last ${formatWeight(last.weight)} × ${last.reps}`;
+}

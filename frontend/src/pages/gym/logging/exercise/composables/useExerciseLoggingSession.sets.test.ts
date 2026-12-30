@@ -804,6 +804,34 @@ describe("moving a logged set to the other side", () => {
     });
 });
 
+describe("the draft follows the same side", () => {
+    const pair = () => [sided("a", "left", "a", 100, 9), sided("b", "right", "a", 100, 7)];
+    const editReps = async (s: ReturnType<typeof openSession>, index: number, reps: number) => {
+        s.editSet(index);
+        s.commitRepsFromInput(reps);
+        expect(s.addNextSet()).toBe(true);
+        await settle();
+    };
+
+    it("editing the left set before a left draft moves it, over reps changed by hand", async () => {
+        serve(pulldown, pair());
+        const s = openSession(KEY, PULLDOWN);
+        expect([s.currentSide, s.currentReps]).toEqual(["left", 9]);
+        s.commitRepsFromInput(5);
+        await editReps(s, 0, 11);
+        expect([s.currentSide, s.currentReps]).toEqual(["left", 11]);
+    });
+
+    it("editing the right set, though it was logged last, leaves a left draft alone", async () => {
+        serve(pulldown, pair());
+        const s = openSession(KEY, PULLDOWN);
+        s.commitRepsFromInput(13);
+        await editReps(s, 1, 4);
+        expect(s.loggedSets[1]?.reps).toBe(4);
+        expect([s.currentSide, s.currentReps]).toEqual(["left", 13]);
+    });
+});
+
 describe("rest timer", () => {
     it("a bilateral set starts it", () => {
         serve(row, []);

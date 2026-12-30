@@ -16,6 +16,8 @@ import {
     setsForProgression,
     sideSet,
     type SidedSet,
+    compareToLast,
+    lastSetText,
 } from "./unilateral";
 
 const L = (reps: number, weight = 30): SidedSet => ({ weight, reps, side: "left" });
@@ -149,6 +151,29 @@ describe("formatPair", () => {
             weight: null,
             text: "L 30 lb × 10 R 25 lb × 9",
         });
+    });
+});
+
+describe("compareToLast", () => {
+    const at = (weight: number, reps: number) => ({ weight, reps });
+    it.each([
+        ["no history", at(100, 9), undefined, "new"],
+        ["fewer reps", at(100, 9), at(100, 10), "−1"],
+        ["more reps", at(100, 12), at(100, 10), "+2"],
+        ["the same", at(100, 10), at(100, 10), "="],
+        ["a heavier weight, whatever the reps", at(105, 6), at(100, 10), "+5 lb"],
+        ["a lighter weight", at(97.5, 12), at(100, 10), "−2.5 lb"],
+    ])("%s", (_name, set, last, want) => {
+        expect(compareToLast(set, last).text).toBe(want);
+    });
+});
+
+describe("lastSetText", () => {
+    it("names the weight only when the card doesn't already show it", () => {
+        expect(lastSetText({ weight: 100, reps: 10 }, 100)).toBe("Last 10");
+        expect(lastSetText({ weight: 90, reps: 10 }, 100)).toBe("Last 90 lb × 10");
+        expect(lastSetText({ weight: 100, reps: 10 }, null)).toBe("Last 100 lb × 10");
+        expect(lastSetText(undefined, 100)).toBe("Last —");
     });
 });
 

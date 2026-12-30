@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { RotateCcw } from "lucide-vue-next";
-import type { SetSide } from "~/api/workout/types";
 import { Button, Card, IconButton } from "~/shared/ui";
 import type { LoggedSetWithStatus } from "../../store/useWorkoutStore";
-import { formatWeight, sideLabel, type SetPair } from "../domain/unilateral";
+import { compareToLast, formatWeight, lastSetText, sideLabel, type SetPair } from "../domain/unilateral";
 
 // One unilateral set number: a folder tab ("Set 1 · 30 lb") over a card split into Left | Right.
 // Each half is one big tap target that edits that side. Deleting a side lives in edit mode.
@@ -31,23 +30,6 @@ const sharedWeight = computed(() => {
     return sets.every((s) => s.weight === sets[0]?.weight) ? (sets[0]?.weight ?? null) : null;
 });
 const failed = computed(() => halves.value.filter((h) => h.entry?.set.status === "error"));
-
-function diff(set: Last, last: Last | undefined): { text: string; tone: string } {
-    if (!last) return { text: "new", tone: "text-fg-subtle" };
-    if (set.weight !== last.weight) {
-        const d = set.weight - last.weight;
-        return { text: `${d > 0 ? "+" : "−"}${Math.abs(d)} lb`, tone: d > 0 ? "text-success" : "text-fg-muted" };
-    }
-    const d = set.reps - last.reps;
-    if (d === 0) return { text: "=", tone: "text-fg-subtle" };
-    return { text: `${d > 0 ? "+" : "−"}${Math.abs(d)}`, tone: d > 0 ? "text-success" : "text-warn" };
-}
-
-function lastText(side: SetSide): string {
-    const l = props.last[side];
-    if (!l) return "Last —";
-    return sharedWeight.value != null && l.weight === sharedWeight.value ? `Last ${l.reps}` : `Last ${formatWeight(l.weight)} × ${l.reps}`;
-}
 
 function select(index: number, ev: MouseEvent) {
     const card = (ev.currentTarget as HTMLElement).closest("[data-set-card]") as HTMLElement | null;
@@ -85,10 +67,10 @@ function select(index: number, ev: MouseEvent) {
                                 </span>
                                 <span class="flex items-baseline gap-2 text-base text-fg">
                                     {{ sharedWeight != null ? `${h.entry.set.reps} reps` : `${formatWeight(h.entry.set.weight)} × ${h.entry.set.reps}` }}
-                                    <span class="text-sm font-medium" :class="diff(h.entry.set, last[h.side]).tone">{{ diff(h.entry.set, last[h.side]).text }}</span>
+                                    <span class="text-sm font-medium" :class="compareToLast(h.entry.set, last[h.side]).tone">{{ compareToLast(h.entry.set, last[h.side]).text }}</span>
                                 </span>
                                 <span v-if="h.entry.set.status === 'error'" class="text-xs text-danger">Didn't save</span>
-                                <span v-else class="text-xs text-fg-muted">{{ lastText(h.side) }}</span>
+                                <span v-else class="text-xs text-fg-muted">{{ lastSetText(last[h.side], sharedWeight) }}</span>
                             </span>
                         </Button>
                     </div>

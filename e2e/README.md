@@ -11,8 +11,22 @@ Pin down what simple-track does today with end-to-end tests, so that:
 2. Agents (and humans) get a fast, trustworthy verification loop after each change.
 3. The UI overhaul and optimistic-UI work can change internals with a safety net underneath.
 
-Cover **golden paths and data-loss risks** (log, edit, delete, persist across reload), not every
-button. 30-50 well-chosen tests beat 300 shallow ones.
+Keep a browser test only if it proves one of these:
+
+- a main flow is wired from the UI to the server and survives a reload;
+- data isn't lost or duplicated offline, on a retry or with conflicting edits;
+- something only a real browser and server can show (login, sharing between users, every route
+  rendering, real touch gestures).
+
+Everything else goes lower: component state in vitest (extract a composable or a domain function if
+needed), shared-component behaviour in a Storybook story, server rules in a Go test. Prefer one flow
+test that passes through several screens' wiring over one test per rule.
+
+Before deleting a spec, read the lower-level assertion that covers it (a similar test name isn't
+enough) or write one, and list it in the PR:
+
+| Test | Keep, move or delete | Covered by (file, test, what it asserts), or why it stays |
+|---|---|---|
 
 ## Running
 
