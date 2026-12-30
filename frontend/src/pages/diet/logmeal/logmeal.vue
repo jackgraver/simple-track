@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFoodFilters } from "~/pages/diet/useFoodFilters";
 import MealPickerCard from "./components/MealPickerCard.vue";
 import LogMealGroupBlock from "./LogMealGroupBlock.vue";
 import LogMealItemRow from "./LogMealItemRow.vue";
@@ -40,6 +41,8 @@ import {
 import { useLogMealDraftStorage } from "./useLogMealDraftStorage";
 import { useLogMealSubmit } from "./useLogMealSubmit";
 import { useShareAccess } from "~/composables/sharing/owners";
+
+const foodFilters = useFoodFilters();
 
 const access = useShareAccess();
 
@@ -420,6 +423,8 @@ const primaryAction = computed(() => {
             <MealPickerCard
                 title="Add foods"
                 route="diet/meals/food/all"
+                :filters="foodFilters"
+                search-placeholder="Search, or try high:protein"
                 :on-select="pickFoodOrComposite"
                 :on-create="createFood"
                 :display-component="FoodDisplay"

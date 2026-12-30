@@ -16,6 +16,7 @@ export const dietKeys = {
     plans: {
         all: ['diet', 'plans'] as const,
     },
+    foodTags: ['diet', 'food-tags'] as const,
     meals: {
         detail: (id: number) => ['diet', 'meals', 'detail', id] as const,
     },

@@ -1,6 +1,6 @@
 import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { computed, type MaybeRefOrGetter, onScopeDispose, toValue, watch } from "vue";
-import { getAllPlans, getDietDay, getDietDays, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals, searchMyFoods } from "./endpoints";
+import { getAllPlans, getDietDay, getDietDays, getFoodTags, getMealById, getMonthPlannedSummary, getSavedMealById, getSavedMeals, searchMyFoods } from "./endpoints";
 import { dietKeys } from "./keys";
 import type { Food, MyFoodsPage } from "./types";
 import { useServerSearchPages } from "~/composables/useServerSearch";
@@ -167,6 +167,10 @@ export function useMonthPlannedSummaries(months: MaybeRefOrGetter<string[]>, ena
             toValue(months).map((m) => ({ ...dietQueries.monthPlannedSummary(m), enabled: toValue(enabled) })),
         ),
     });
+}
+
+export function useFoodTags() {
+    return useQuery({ queryKey: dietKeys.foodTags, queryFn: getFoodTags, staleTime: DETAIL_STALE_MS });
 }
 
 /** "My foods": the foods the caller may edit, ranked for `text` or by name. */

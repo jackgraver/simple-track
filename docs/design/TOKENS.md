@@ -30,7 +30,8 @@ outside the domain sets (`macro-*`, `fat-*`, `chart-*`). Themes swap values, nev
 | `on-solid` | text on a solid semantic or accent fill |
 | `primary` / `on-primary` | primary button fill / its text |
 | `thumb` | selected segment of a SegmentedControl |
-| `accent` | focus ring, selection, active, links, progress |
+| `accent` | keyboard focus ring on buttons and links, selection, active, links, progress |
+| `focus` | ring and border of a focused field (`field-focus`) |
 | `success`, `warn`, `danger`, `info` | done or +progress, stale or over target, destructive or error, neutral notice |
 | `warn-fill` | over-target part of a bar; light mode's `warn` is dark enough for text and reads brown as a fill |
 | `*-soft` | tinted background for badges and banners; text on it uses the solid token (`bg-success-soft text-success`) |

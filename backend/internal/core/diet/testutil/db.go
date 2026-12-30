@@ -45,6 +45,7 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 		&diet.PlannedMeal{},
 		&diet.DayLog{},
 		&diet.Food{},
+		&diet.FoodTag{},
 		&diet.CompositeFood{},
 		&diet.CompositeFoodItem{},
 		&progressmodels.Settings{},
