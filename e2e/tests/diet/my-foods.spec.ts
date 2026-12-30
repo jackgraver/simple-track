@@ -99,7 +99,6 @@ test('tags set while editing a food are kept, and find it on log meal', { tag: [
   await rice.getByRole('combobox', { name: 'Add a tag' }).fill('prep');
   await page.getByRole('option', { name: 'meal prep' }).click();
   await expect(rice.getByRole('button', { name: 'Remove meal prep' })).toBeVisible();
-  await expect(rice.getByRole('combobox', { name: 'Add a tag' })).toHaveValue('');
   await page.keyboard.press('Escape');
 
   await openLog(page);

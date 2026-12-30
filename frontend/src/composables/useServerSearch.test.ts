@@ -68,6 +68,20 @@ describe("useDebouncedSearchText", () => {
         await nextTick();
         expect(q.value).toBe("");
     });
+    it("waits as long as the text it just got calls for", async () => {
+        const text = ref("");
+        const q = effectScope().run(() => useDebouncedSearchText(text, () => (text.value === "hi" ? 700 : SEARCH_DEBOUNCE_MS)))!;
+        text.value = "hi";
+        await nextTick();
+        vi.advanceTimersByTime(699);
+        expect(q.value).toBe("");
+        vi.advanceTimersByTime(1);
+        expect(q.value).toBe("hi");
+        text.value = "hip";
+        await nextTick();
+        vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+        expect(q.value).toBe("hip");
+    });
 });
 
 describe("useServerSearch", () => {
