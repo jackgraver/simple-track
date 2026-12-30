@@ -89,7 +89,7 @@ globalSetup (once per run; each step cached by a content hash)
 
 per worker (once per Playwright worker, ~1s)
   ├─ CREATE DATABASE e2e_w<N> TEMPLATE e2e_template
-  └─ start .cache/bin/server on a free port against it as `simpletrack_app`, like production
+  └─ start .cache/bin/server (it picks its port) against it as `simpletrack_app`, like production
      (logs to a file); its /__e2e reset/seed and the fixtures use `postgres`
 
 per test
