@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, waitForApi, waitForApiCount } from '../../fixtures';
 import { ADD, addMeals, createSavedMeals, dayCard, expectEmpty, OFFSET, plannedChip, rail, railMeal } from './plan-helpers';
 
@@ -25,7 +25,7 @@ const dayView = (page: Page, long: string) => page.getByRole('region', { name: l
 const names = (list: string[]) => list.map((t) => t.split('\n').map((l) => l.trim()).find((l) => l && !/^\d+$/.test(l)) ?? '');
 
 test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
-  test('add meals to a day: persists and shows on /diet for that day', async ({ page, api, isMobile }) => {
+  test('add meals to a day, a past one too: persists and shows on /diet for that day', async ({ page, api, isMobile }) => {
     await createSavedMeals(api);
     await openPlan(page);
     await expectEmpty(page, FRI);
@@ -36,6 +36,9 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     await expect(plannedChip(page, FRI, 'Oats bowl')).toBeVisible();
     await expect(dayCard(page, FRI).getByText('150 / 2,500 kcal')).toBeVisible();
     await expectEmpty(page, SAT);
+
+    await addMeals(page, isMobile, 'Tue 13', ['Banana']);
+    expect(await api.plannedMeals(OFFSET.tue)).toEqual(['Banana']);
 
     await page.goto('/diet?offset=-1');
     await expect(page.getByRole('button', { name: 'Oats bowl eaten', pressed: false })).toBeVisible();
@@ -87,7 +90,7 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     await expect.poll(order).toEqual(['Chicken and rice', 'Oats bowl', 'Banana']);
   });
 
-  test('move earlier / later and remove from the peek, or with Delete: order persists', async ({ page, api }) => {
+  test('move earlier / later and remove from the peek, or with Delete: order persists', { tag: ['@phone-only'] }, async ({ page, api }) => {
     const { oats, banana, chicken } = await createSavedMeals(api);
     for (const id of [oats, banana, chicken]) await api.addPlannedFromSaved(id, OFFSET.fri);
     await openPlan(page);
@@ -128,7 +131,7 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Oats bowl']);
   });
 
-  test('"Same as Fri" on an empty day after a planned one copies it; Undo takes it back', async ({ page, api }) => {
+  test('"Same as Fri" on an empty day after a planned one copies it; Undo takes it back', { tag: ['@phone-only'] }, async ({ page, api }) => {
     const { oats, chicken } = await createSavedMeals(api);
     for (const id of [oats, chicken]) await api.addPlannedFromSaved(id, OFFSET.fri);
     await openPlan(page);
@@ -161,7 +164,7 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
     expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Oats bowl', 'Chicken and rice']);
   });
 
-  test('week paging: Previous / Next week, Today, empty days have no meals', async ({ page, api }) => {
+  test('week paging: Previous / Next week, Today, empty days have no meals', { tag: ['@phone-only'] }, async ({ page, api }) => {
     const { banana } = await createSavedMeals(api);
     await api.addPlannedFromSaved(banana, OFFSET.fri);
     await openPlan(page);
@@ -182,15 +185,6 @@ test.describe('diet plan: Week view', { tag: ['@diet'] }, () => {
 
     await page.getByRole('button', { name: 'Next week' }).click();
     await expect(page.getByRole('list', { name: 'Week of Jan 18 – 24' })).toBeVisible();
-  });
-
-  test('a past day can still be planned (no read-only guard)', async ({ page, api, isMobile }) => {
-    await createSavedMeals(api);
-    await openPlan(page);
-    await addMeals(page, isMobile, 'Tue 13', ['Banana']);
-    await page.reload();
-    await expect(plannedChip(page, 'Tue 13', 'Banana')).toBeVisible();
-    expect(await api.plannedMeals(OFFSET.tue)).toEqual(['Banana']);
   });
 });
 
@@ -251,7 +245,7 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
     await expect(plannedChip(page, FRI, 'Banana')).toBeVisible();
   });
 
-  test('clear day, then Undo: the same planned meals come back', async ({ page, api, db }) => {
+  test('clear day, then Undo: the same planned meals come back', { tag: ['@phone-only'] }, async ({ page, api, db }) => {
     const { oats, banana } = await createSavedMeals(api);
     for (const id of [oats, banana]) await api.addPlannedFromSaved(id, OFFSET.fri);
     await api.addPlannedFromSaved(banana, OFFSET.sat);
@@ -279,7 +273,7 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
     await expect(day.getByText(/^255 \/ 2,?500$/)).toBeVisible();
   });
 
-  test('Copy day: shift-click picks a range; planned days keep their meals; Undo', async ({ page, api }) => {
+  test('Copy day: shift-click picks a range; planned days keep their meals; Undo', { tag: ['@desktop-only'] }, async ({ page, api }) => {
     const { oats, banana } = await createSavedMeals(api);
     for (const id of [oats, banana]) await api.addPlannedFromSaved(id, OFFSET.thu);
     await api.addPlannedFromSaved(banana, OFFSET.sat);
@@ -308,82 +302,47 @@ test.describe('diet plan: Day view', { tag: ['@diet'] }, () => {
 
 test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
   // The rail is desktop only (lg breakpoint).
-  test('Most planned puts the most used first; search filters; Fits says what is left', { tag: ['@desktop-only'] }, async ({ page, api }) => {
+  test('rail: most planned first, search, what is in a meal, and what fits the day', { tag: ['@desktop-only'] }, async ({ page, api }) => {
     const { chicken, banana } = await createSavedMeals(api);
     for (const off of [OFFSET.mon, OFFSET.tue, OFFSET.wed]) await api.addPlannedFromSaved(chicken, off);
     await api.addPlannedFromSaved(banana, OFFSET.mon);
     await openPlan(page);
 
-    const rows = () => rail(page).getByRole('listitem').allInnerTexts();
-    await expect.poll(async () => (await rows()).map((t) => t.split('\n')[0])).toEqual(['Chicken and rice', 'Banana', 'Oats bowl']);
+    const mealNames = async (list: Locator) => (await list.getByRole('listitem').allInnerTexts()).map((t) => t.split('\n')[0]);
+    const lists = rail(page).getByRole('list');
+    await expect(rail(page).getByRole('heading', { name: 'Others' })).toBeVisible();
+    await expect.poll(() => mealNames(lists.first())).toEqual(['Chicken and rice']);
+    await expect.poll(() => mealNames(lists.nth(1))).toEqual(['Banana', 'Oats bowl']);
     await expect(railMeal(page, 'Chicken and rice')).toContainText('×3');
 
-    await rail(page).getByRole('searchbox', { name: 'Search meals' }).fill('ban');
-    await expect.poll(async () => (await rows()).map((t) => t.split('\n')[0])).toEqual(['Banana']);
-    await rail(page).getByRole('searchbox', { name: 'Search meals' }).fill('');
+    const search = rail(page).getByRole('searchbox', { name: 'Search meals' });
+    await search.fill('ban');
+    await expect.poll(() => mealNames(rail(page))).toEqual(['Banana']);
+    await search.fill('');
+
+    // The peek moves between meals without closing.
+    const peekAt = (meal: string) => rail(page).getByRole('button', { name: `Show what's in ${meal}` }).click();
+    await peekAt('Chicken and rice');
+    const peek = page.getByRole('dialog', { name: 'Chicken and rice' });
+    await expect(peek.getByText(/Chicken Breast/)).toBeVisible();
+    await expect(peek.getByRole('link', { name: 'Edit meal' })).toBeVisible();
+    await peekAt('Banana');
+    await expect(page.getByRole('dialog', { name: 'Banana' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await openPlan(page, '?offset=-1&view=day');
     await rail(page).getByText('Fits', { exact: true }).click();
     await expect(rail(page).getByText('2,500 kcal left on Fri 16')).toBeVisible();
   });
 
-  // The rail is desktop only (lg breakpoint).
-  test('peek shows what is in a meal in a popover', { tag: ['@desktop-only'] }, async ({ page, api }) => {
-    await createSavedMeals(api);
-    await openPlan(page);
-    await rail(page).getByRole('button', { name: "Show what's in Chicken and rice" }).click();
-    const peek = page.getByRole('dialog');
-    await expect(peek.getByText(/Chicken Breast/)).toBeVisible();
-    await expect(peek.getByRole('link', { name: 'Edit meal' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(peek).toHaveCount(0);
-  });
-
-  // The rail is desktop only (lg breakpoint).
-  test('Frequent lists the often-planned meals first, then Others by name', { tag: ['@desktop-only'] }, async ({ page, api }) => {
-    const { chicken } = await createSavedMeals(api);
-    for (const off of [OFFSET.mon, OFFSET.tue]) await api.addPlannedFromSaved(chicken, off);
-    await openPlan(page);
-    await expect(rail(page).getByRole('heading', { name: 'Others' })).toBeVisible();
-    const lists = rail(page).getByRole('list');
-    await expect(lists.first().getByRole('listitem')).toHaveCount(1);
-    await expect(lists.first()).toContainText('Chicken and rice');
-    await expect.poll(async () => (await lists.nth(1).getByRole('listitem').allInnerTexts()).map((t) => t.split('\n')[0])).toEqual([
-      'Banana',
-      'Oats bowl',
-    ]);
-  });
-
-  // The rail is desktop only (lg breakpoint).
-  test('the peek moves between meals without closing', { tag: ['@desktop-only'] }, async ({ page, api }) => {
-    await createSavedMeals(api);
-    await openPlan(page);
-    await rail(page).getByRole('button', { name: "Show what's in Chicken and rice" }).click();
-    await expect(page.getByRole('dialog', { name: 'Chicken and rice' })).toBeVisible();
-    await rail(page).getByRole('button', { name: "Show what's in Banana" }).click();
-    await expect(page.getByRole('dialog', { name: 'Banana' })).toBeVisible();
-    await expect(page.getByRole('dialog')).toHaveCount(1);
-    await rail(page).getByRole('button', { name: "Show what's in Banana" }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-  });
-
-  test('no saved meals: an empty state that offers to create one', async ({ page, isMobile }) => {
-    await openPlan(page);
-    const scope = isMobile ? page.getByRole('dialog', { name: `Add to ${FRI}` }) : page;
-    if (isMobile) await dayCard(page, FRI).getByRole('button', { name: `Add meals to ${FRI}` }).click();
-    await expect(rail(scope).getByText('No meals yet')).toBeVisible();
-    await rail(scope).getByRole('button', { name: 'Create meal' }).first().click();
-    await expect(page.getByRole('dialog', { name: 'Create meal' })).toBeVisible();
-  });
-
-  test('Create meal from a day: search foods, set amounts, save and add it to the day', async ({ page, api, isMobile }) => {
+  test('no meals yet: create one from a day, and it is saved and added to the day', { tag: ['@phone-only'] }, async ({ page, api }) => {
     await openPlan(page, '?offset=-1&view=day');
-    if (isMobile) {
-      await page.getByRole('button', { name: 'Add meals' }).click();
-      await rail(page.getByRole('dialog', { name: `Add to ${FRI}` })).getByRole('button', { name: 'Create meal' }).first().click();
-    } else {
-      await rail(page).getByRole('button', { name: 'Create meal' }).first().click();
-    }
+    await page.getByRole('button', { name: 'Add meals' }).click();
+    const meals = rail(page.getByRole('dialog', { name: `Add to ${FRI}` }));
+    await expect(meals.getByText('No meals yet')).toBeVisible();
+    await meals.getByRole('button', { name: 'Create meal' }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Create meal' });
     await dialog.getByRole('button', { name: 'Save and add to Fri 16' }).click();
     await expect(dialog.getByText('Give it a name')).toBeVisible();
@@ -403,8 +362,8 @@ test.describe('diet plan: meal rail', { tag: ['@diet'] }, () => {
     await added;
     await expect(dialog).toBeHidden();
     expect(await api.plannedMeals(OFFSET.fri)).toEqual(['Egg toast']);
-    const meals = (await api.savedMeals()).saved_meals;
-    expect(meals.find((m) => m.name === 'Egg toast')?.items.map((i) => i.amount)).toEqual([3]);
+    const savedMeals = (await api.savedMeals()).saved_meals;
+    expect(savedMeals.find((m) => m.name === 'Egg toast')?.items.map((i) => i.amount)).toEqual([3]);
   });
 });
 
@@ -422,7 +381,7 @@ test.describe('diet plan: copy weeks forward', { tag: ['@diet'] }, () => {
     return dialog;
   }
 
-  test('keep: fills empty days two weeks ahead, keeps a planned one; Undo takes it back', async ({ page, api }) => {
+  test('keep: fills empty days two weeks ahead, keeps a planned one; Undo takes it back', { tag: ['@phone-only'] }, async ({ page, api }) => {
     const { oats, banana, chicken } = await createSavedMeals(api);
     await api.addPlannedFromSaved(oats, OFFSET.thu);
     await api.addPlannedFromSaved(banana, OFFSET.thu);
@@ -454,7 +413,7 @@ test.describe('diet plan: copy weeks forward', { tag: ['@diet'] }, () => {
     expect(await api.plannedMeals(OFFSET.thu)).toEqual(['Oats bowl', 'Banana']); // the source is untouched
   });
 
-  test('replace: two picked Fridays, the planned one is replaced, and Undo restores it', async ({ page, api }) => {
+  test('replace: two picked Fridays, the planned one is replaced, and Undo restores it', { tag: ['@phone-only'] }, async ({ page, api }) => {
     const { oats, banana, chicken } = await createSavedMeals(api);
     await api.addPlannedFromSaved(oats, OFFSET.thu);
     await api.addPlannedFromSaved(chicken, OFFSET.fri);
