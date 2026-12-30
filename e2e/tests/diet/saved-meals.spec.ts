@@ -27,6 +27,8 @@ test.describe('diet saved meals: library', { tag: ['@diet'] }, () => {
     const { chicken } = await createSavedMeals(api);
     await openLibrary(page);
     await expect(row(page, 'Banana')).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Search saved meals' }).fill('zzz');
+    await expect(page.getByText('No saved meals match “zzz”.')).toBeVisible();
     await page.getByRole('searchbox', { name: 'Search saved meals' }).fill('chick');
     await expect(row(page, 'Banana')).toBeHidden();
     await row(page, 'Chicken and rice').click();

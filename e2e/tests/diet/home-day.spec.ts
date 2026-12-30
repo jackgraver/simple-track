@@ -74,6 +74,10 @@ test.describe('diet home: week strip', { tag: ['@desktop-only', '@diet'] }, () =
     await expect(page).toHaveURL(/offset=15/);
     await page.getByRole('button', { name: 'Next week' }).click();
     await expect(page.getByRole('heading', { name: 'Jan 4 – Jan 10' })).toBeVisible();
+
+    await page.goto('/diet');
+    await page.getByRole('link', { name: 'Plan meals' }).last().click();
+    await expect(page).toHaveURL(/\/diet\/edit-planned/);
   });
 });
 

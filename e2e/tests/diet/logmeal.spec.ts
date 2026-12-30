@@ -40,9 +40,11 @@ test.describe('diet: log meal', { tag: ['@diet'] }, () => {
     await addFood(page, FOODS.oats.name);
     await setQty(page, FOODS.oats.name, 0); // removes it
     await expect(page.getByRole('heading', { name: 'Items 2' })).toBeVisible();
-    await page.getByRole('button', { name: `Options for ${FOODS.chicken.name}` }).click();
-    await page.getByRole('menuitem', { name: 'Double amount' }).click();
-    await expect(qty(page, FOODS.chicken.name)).toHaveValue('200');
+    for (const [item, grams] of [['Halve amount', '50'], ['Double amount', '100'], ['Double amount', '200']] as const) {
+      await page.getByRole('button', { name: `Options for ${FOODS.chicken.name}` }).click();
+      await page.getByRole('menuitem', { name: item }).click();
+      await expect(qty(page, FOODS.chicken.name)).toHaveValue(grams);
+    }
     await setQty(page, FOODS.egg.name, 3);
     // 200 g chicken (2 servings, 330 kcal) + 3 eggs (216 kcal)
     await expect(mealKcal(page)).toContainText(/546\s*kcal/);

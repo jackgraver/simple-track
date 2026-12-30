@@ -47,8 +47,12 @@ test.describe('diet water sizes & goal', { tag: ['@diet'] }, () => {
     await api.createDrinkSize('Cup', 8);
 
     await page.reload();
-    await row(page, 'Large bottle').getByRole('button', { name: 'Edit size' }).click();
     const form = editForm(page);
+    await row(page, 'Large bottle').getByRole('button', { name: 'Edit size' }).click();
+    await form.getByLabel('Label').fill('Throwaway');
+    await form.getByRole('button', { name: 'Cancel' }).click();
+    await expect(row(page, 'Large bottle')).toContainText('24 oz');
+    await row(page, 'Large bottle').getByRole('button', { name: 'Edit size' }).click();
     await expect(form.getByLabel('Label')).toHaveValue('Large bottle');
     await expect(form.getByLabel('Amount')).toHaveValue('24');
     await form.getByLabel('Label').fill('Huge bottle');
@@ -64,9 +68,14 @@ test.describe('diet water sizes & goal', { tag: ['@diet'] }, () => {
     await expect(presetButton(page, 'Cup', '8 oz')).toBeVisible();
 
     await openPage(page);
+    const confirm = page.getByRole('dialog', { name: 'Delete drink size?' });
+    await row(page, 'Huge bottle').getByRole('button', { name: 'Delete size' }).click();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirm).toBeHidden();
+    await expect(row(page, 'Huge bottle')).toBeVisible();
     await row(page, 'Huge bottle').getByRole('button', { name: 'Delete size' }).click();
     const deleted = waitForApi(page, DELETE);
-    await page.getByRole('dialog', { name: 'Delete drink size?' }).getByRole('button', { name: 'Delete' }).click();
+    await confirm.getByRole('button', { name: 'Delete' }).click();
     await deleted;
     await expect(row(page, 'Huge bottle')).toHaveCount(0);
     expect((await api.drinkSizes()).map((s) => s.name)).toEqual(['Cup']);
