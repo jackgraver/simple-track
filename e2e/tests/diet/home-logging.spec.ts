@@ -84,7 +84,7 @@ test.describe('diet home: log a planned meal', { tag: ['@diet'] }, () => {
     await deleted;
 
     await page.reload();
-    await expect(mealsHeading(page)).toHaveText('Meals · 2 to go'); // simple-track-61
+    await expect(mealsHeading(page)).toHaveText('Meals · 2 to go'); // unlogged meals are planned again, not gone
     await expect(kcalLeft(page)).toHaveText(/^2,500\s*kcal left$/);
     expect(await logCount(db)).toBe(0);
     // Unlogging leaves the foods and the saved meals alone.

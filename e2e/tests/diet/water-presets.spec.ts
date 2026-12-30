@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, feedbackGone, test, waitForApi } from '../../fixtures';
 
 // /diet/water-presets ("Water sizes & goal"). Drink sizes and the daily goal are stored in oz; the
 // display unit only changes how they are shown.
@@ -37,6 +37,13 @@ test.describe('diet water sizes & goal', { tag: ['@diet'] }, () => {
     await expect(page).toHaveURL(/\/diet\/water-presets/);
     await expect(page.getByText('No sizes yet')).toBeVisible();
     await page.getByLabel('Label').fill('Large bottle');
+    await page.getByLabel('Amount').fill('0');
+    await page.getByRole('button', { name: 'Add size' }).click();
+    await expect(page.getByText('Enter a valid amount', { exact: true })).toBeVisible();
+    await expect(page.getByText('No sizes yet')).toBeVisible();
+    expect(await api.drinkSizes()).toEqual([]);
+    await feedbackGone(page);
+    await expect(page.getByLabel('Label')).toHaveValue('Large bottle');
     await page.getByLabel('Amount').fill('24');
     const added = waitForApi(page, CREATE);
     await page.getByRole('button', { name: 'Add size' }).click();
@@ -106,6 +113,13 @@ test.describe('diet water sizes & goal', { tag: ['@diet'] }, () => {
     await expect(unit(page)).toHaveValue('ml');
     await expect(goal(page)).toHaveValue('2000');
     expect((await api.drinkSizes())[0].amount_oz).toBe(8);
+
+    const settings = await api.waterSettings();
+    await goal(page).fill('0');
+    await page.getByRole('button', { name: 'Save goal' }).click();
+    await expect(page.getByText('Enter a positive goal', { exact: true })).toBeVisible();
+    await expect(goal(page)).toHaveValue('2000');
+    expect(await api.waterSettings()).toEqual(settings);
 
     await page.goto('/diet');
     await expect(page.getByText('0 / 2000 ml')).toBeVisible();
