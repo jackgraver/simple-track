@@ -1,13 +1,11 @@
 import { expect, test, waitForApi } from '../../fixtures';
 import { BOWL, BREAKFAST, eatenButton, LOG_PLANNED, logButton, loggedRow, planMeal } from './home-helpers';
 
-// /diet on a desktop: the detail panel beside the meal list, its keyboard, and the week band's
-// plan-coverage line (simple-track-150.5). Epoch: Thursday 2026-01-15; the week ends Sat Jan 17.
+// /diet on a desktop: the detail panel beside the meal list and its keyboard (simple-track-150.5).
+// The week strip is in home-day.spec.ts.
 
-// The detail panel and week band are desktop only.
 test.describe('diet home: desktop', { tag: ['@desktop-only', '@diet'] }, () => {
-
-  test('the panel shows the next meal; ↑ ↓ move, Space logs, Enter opens the full meal page', async ({ page, api }) => {
+  test('the panel shows the next meal and edits it; ↑ ↓ move, Space logs, Enter opens the full meal page', async ({ page, api }) => {
     await planMeal(api, BREAKFAST);
     await planMeal(api, BOWL);
     await page.goto('/diet');
@@ -25,23 +23,16 @@ test.describe('diet home: desktop', { tag: ['@desktop-only', '@diet'] }, () => {
     await saved;
     await expect(logButton(page, BREAKFAST.name)).toBeVisible();
 
+    await panel.getByRole('button', { name: 'Increase Chicken Breast' }).click();
+    const edited = waitForApi(page, 'POST /diet/meals/meal/editlogged');
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await edited;
+    await page.reload();
+    await expect(loggedRow(page, BOWL.name)).toHaveAccessibleName(/^Chicken bowl 312 kcal/); // 181.5 + 130
+
+    await loggedRow(page, BOWL.name).click();
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/diet\/log\?.*type=editlogged/);
-  });
-
-  test('the week band says when the plan runs out, and links to planning', async ({ page, api }) => {
-    await page.goto('/diet');
-    await expect(page.getByText('Nothing planned ahead')).toBeVisible();
-
-    await planMeal(api, BOWL, -1); // Fri Jan 16
-    await page.reload();
-    await expect(page.getByText('Last planned day: Fri, Jan 16')).toBeVisible();
-
-    await planMeal(api, BOWL, -2); // Sat Jan 17, the end of this week
-    await page.reload();
-    await expect(page.getByText('Nothing planned next week')).toBeVisible();
-    await page.getByRole('link', { name: 'Plan meals' }).last().click();
-    await expect(page).toHaveURL(/\/diet\/edit-planned/);
   });
 });

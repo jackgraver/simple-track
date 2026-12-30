@@ -33,24 +33,40 @@ test.describe('diet home: edit a meal on the day', { tag: ['@diet'] }, () => {
     expect(chickenGrams(await api.dietDay(-1))).toEqual([100]);
     const { rows } = await db.query(`SELECT amount FROM saved_meal_items WHERE saved_meal_id = $1 AND food_id = 1`, [today.savedMealId]);
     expect(Number(rows[0].amount)).toBe(1);
+
+    await loggedRow(page, BOWL.name).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page).toHaveURL(/\/diet\/log\?.*type=editlogged/);
   });
 
-  test('Log with changes ticks it with the new amounts; tapping again puts the plan back as it was', async ({ page, api }) => {
+  test('Log with changes, then Save more changes; un-logging puts the plan back as it was', async ({ page, api }) => {
     await planMeal(api, BOWL);
     await page.goto('/diet');
     await loggedRow(page, BOWL.name).click();
     await page.getByRole('button', { name: 'Decrease Chicken Breast' }).click();
-
     const logged = waitForApi(page, LOG_EDITED);
     await page.getByRole('button', { name: 'Log with changes' }).click();
     await logged;
     await expect(eatenButton(page, BOWL.name)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Unlog', exact: true })).toBeVisible(); // the row stays open, now logged
     await expect(loggedRow(page, BOWL.name)).toHaveAccessibleName(/^Chicken bowl 279 kcal/); // 148.5 + 130
-    const day = await api.dietDay(0);
-    expect(day.day.loggedMeals.map((l) => l.meal.items.find((i) => i.food_id === 1)!.amount)).toEqual([0.9]);
-    expect(day.day.plannedMeals).toHaveLength(0);
 
+    await page.getByRole('button', { name: 'Increase White Rice (cooked)' }).click();
+    const saved = waitForApi(page, EDIT_LOGGED);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await saved;
+    await page.reload();
+    await expect(eatenButton(page, BOWL.name)).toBeVisible();
+    await expect(loggedRow(page, BOWL.name)).toHaveAccessibleName(/^Chicken bowl 292 kcal/); // 148.5 + 143
+    const day = (await api.dietDay(0)).day;
+    expect(day.loggedMeals.map((l) => l.meal.items.map((i) => i.amount))).toEqual([[0.9, 1.1]]);
+    expect(day.plannedMeals).toHaveLength(0);
+
+    await loggedRow(page, BOWL.name).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page).toHaveURL(/\/diet\/log\?.*type=edit(&|$)/);
+
+    await page.goto('/diet');
     const unlogged = waitForApi(page, 'DELETE /diet/meals/meal/logged');
     await eatenButton(page, BOWL.name).click();
     await unlogged;
@@ -58,34 +74,5 @@ test.describe('diet home: edit a meal on the day', { tag: ['@diet'] }, () => {
     await expect(logButton(page, BOWL.name)).toBeVisible();
     expect(chickenGrams(await api.dietDay(0))).toEqual([100]);
     expect((await api.dietDay(0)).day.loggedMeals).toHaveLength(0);
-  });
-
-  test('Save on a logged meal keeps it logged with the new amounts', async ({ page, api }) => {
-    const p = await planMeal(api, BOWL);
-    await api.logPlannedMeal(p.mealId, p.dayId);
-    await page.goto('/diet');
-    await loggedRow(page, BOWL.name).click();
-    await page.getByRole('button', { name: 'Increase White Rice (cooked)' }).click();
-    const saved = waitForApi(page, EDIT_LOGGED);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await saved;
-
-    await page.reload();
-    await expect(eatenButton(page, BOWL.name)).toBeVisible();
-    await expect(loggedRow(page, BOWL.name)).toHaveAccessibleName(/^Chicken bowl 308 kcal/); // 165 + 143
-  });
-
-  test('Edit opens the full meal page: editlogged for a planned meal, edit for a logged one', async ({ page, api }) => {
-    const p = await planMeal(api, BOWL);
-    await page.goto('/diet');
-    await loggedRow(page, BOWL.name).click();
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await expect(page).toHaveURL(/\/diet\/log\?.*type=editlogged/);
-
-    await api.logPlannedMeal(p.mealId, p.dayId);
-    await page.goto('/diet');
-    await loggedRow(page, BOWL.name).click();
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await expect(page).toHaveURL(/\/diet\/log\?.*type=edit(&|$)/);
   });
 });

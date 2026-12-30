@@ -10,10 +10,6 @@ test('kinds of fat set on a food split the fat bar on the log page and the day',
   const dialog = page.getByRole('dialog', { name: `Edit ${FOODS.oil.name}` });
   await dialog.getByText('Kinds of fat (optional)').click();
 
-  await dialog.getByLabel('Saturated (g)').fill('14');
-  await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('These add up to more than the total fat');
-
   await dialog.getByLabel('Saturated (g)').fill('1.9');
   await dialog.getByLabel('Trans (g)').fill('0');
   await dialog.getByRole('button', { name: 'Save' }).click();

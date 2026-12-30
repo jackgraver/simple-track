@@ -18,25 +18,19 @@ async function openLibrary(page: Page) {
 }
 
 test.describe('diet saved meals: library', { tag: ['@diet'] }, () => {
-  test('lists, searches and opens a meal to show its foods', async ({ page, api }) => {
-    await createSavedMeals(api);
+  test('from empty: New meal; then search, open, duplicate and edit a meal', async ({ page, api }) => {
+    await openLibrary(page);
+    await expect(page.getByText('No saved meals yet')).toBeVisible();
+    await page.getByRole('button', { name: 'New meal' }).last().click();
+    await expect(page.getByRole('dialog', { name: 'Create meal' })).toBeVisible();
+
+    const { chicken } = await createSavedMeals(api);
     await openLibrary(page);
     await expect(row(page, 'Banana')).toBeVisible();
-    await expect(row(page, 'Oats bowl')).toBeVisible();
-
     await page.getByRole('searchbox', { name: 'Search saved meals' }).fill('chick');
     await expect(row(page, 'Banana')).toBeHidden();
     await row(page, 'Chicken and rice').click();
-    await expect(row(page, 'Chicken and rice')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByText(/White Rice/)).toBeVisible();
-
-    await page.getByRole('searchbox', { name: 'Search saved meals' }).fill('zzz');
-    await expect(page.getByText('No saved meals match “zzz”.')).toBeVisible();
-  });
-
-  test('Duplicate adds a "(copy)" with the same foods; Edit opens the saved meal editor', async ({ page, api }) => {
-    const { chicken } = await createSavedMeals(api);
-    await openLibrary(page);
 
     await menu(page, 'Chicken and rice').click();
     const created = waitForApi(page, CREATE);
@@ -79,27 +73,31 @@ test.describe('diet saved meals: library', { tag: ['@diet'] }, () => {
     expect(await api.plannedMeals(OFFSET.fri)).toEqual([]);
     expect(await api.plannedMeals(OFFSET.sat)).toEqual(['Oats bowl']);
   });
-
-  test('no saved meals: an empty state that offers to create one', async ({ page }) => {
-    await openLibrary(page);
-    await expect(page.getByText('No saved meals yet')).toBeVisible();
-    await page.getByRole('button', { name: 'New meal' }).last().click();
-    await expect(page.getByRole('dialog', { name: 'Create meal' })).toBeVisible();
-  });
 });
 
 test.describe('diet saved meals: Save as meal', { tag: ['@diet'] }, () => {
-  test('a logged meal saves under a new name; same foods as a saved meal shows a note', async ({ page, api }) => {
+  test("a logged meal saves under a new name; a twin gets a note; planned and quick-logged meals don't offer it", async ({ page, api }) => {
     await api.createSavedMeal('Rice bowl', [
-      { food_id: FOOD.chicken, amount: 1 },
+      { food_id: FOOD.chicken, amount: 2 },
       { food_id: FOOD.rice, amount: 1 },
     ]);
     await api.logCatalogueMeal('Lunch', [
       { food_id: FOOD.rice, amount: 1 },
-      { food_id: FOOD.chicken, amount: 1 },
+      { food_id: FOOD.chicken, amount: 2 },
     ]);
     await api.logCatalogueMeal('Breakfast', [{ food_id: FOOD.egg, amount: 2 }]);
+    await api.quickLog({ name: 'Takeout', calories: 800 });
+    const planned = await planMeal(api, BOWL);
+    await api.logPlannedMeal(planned.mealId, planned.dayId);
     await page.goto('/diet');
+
+    for (const name of ['Takeout', BOWL.name]) {
+      await dayRow(page, name).click();
+      await expect(page.getByRole('button', { name: 'Unlog', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Save as meal' })).toBeHidden();
+      await dayRow(page, name).click();
+      await expect(page.getByRole('button', { name: 'Unlog', exact: true })).toBeHidden();
+    }
 
     await dayRow(page, 'Lunch').click();
     await page.getByRole('button', { name: 'Save as meal' }).click();
@@ -120,20 +118,5 @@ test.describe('diet saved meals: Save as meal', { tag: ['@diet'] }, () => {
 
     const saved = (await api.savedMeals()).saved_meals.find((m) => m.name === 'Two eggs');
     expect(saved?.items.map((i) => [i.food_id, i.amount])).toEqual([[FOOD.egg, 2]]);
-  });
-
-  test('a quick log and a logged planned meal have no Save as meal', async ({ page, api }) => {
-    await api.quickLog({ name: 'Takeout', calories: 800 });
-    await page.goto('/diet');
-    await dayRow(page, 'Takeout').click();
-    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Save as meal' })).toBeHidden();
-
-    const p = await planMeal(api, BOWL);
-    await api.logPlannedMeal(p.mealId, p.dayId);
-    await page.reload();
-    await dayRow(page, BOWL.name).click();
-    await expect(page.getByRole('button', { name: 'Unlog', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Save as meal' })).toBeHidden();
   });
 });

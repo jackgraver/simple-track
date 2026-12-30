@@ -9,7 +9,7 @@ const DESKTOP_ONLY = /\/tests\/(examples|finances|optimistic|scale|search)\//;
 /** Gym and diet specs whose pages work the same on desktop: phone only, where they're used most. */
 const MOBILE_ONLY = [
   /\/tests\/gym\/(?!(home|logging|plans)\.spec)/,
-  /\/tests\/diet\/(logmeal-edit|logmeal-saved-foods|quick-log|saved-meals|water-presets)\.spec/,
+  /\/tests\/diet\/(fat-breakdown|home-edit|home-logging|logmeal-edit|logmeal-saved-foods|quick-log|restaurants|saved-meals|water-presets)\.spec/,
 ];
 
 export default defineConfig({

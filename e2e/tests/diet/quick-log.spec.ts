@@ -26,21 +26,14 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
     await expect(page.getByText('Nothing planned', { exact: true })).toBeVisible();
   });
 
-  test('log a meal: shows at once and persists across a reload', { tag: '@smoke' }, async ({ page }) => {
-    const saved = waitForApi(page, LOG);
-    await quickLog(page, 'Takeout burger', 800, 40);
-    await expect(logged(page, 'Takeout burger')).toBeVisible();
-    await saved;
-    await page.reload();
-    await expect(logged(page, 'Takeout burger')).toBeVisible();
-    await expect(page.getByText('Nothing planned', { exact: true })).toBeHidden();
-  });
-
-  test('edit a logged meal: replaces it, no duplicate left behind', async ({ page, api }) => {
+  test('log, edit and delete a meal: each survives a reload, and the other meal stays', { tag: '@smoke' }, async ({ page, api }) => {
     let saved = waitForApi(page, LOG);
-    await quickLog(page, 'Burger', 800);
+    await quickLog(page, 'Burger', 800, 40);
+    await expect(logged(page, 'Burger')).toBeVisible();
     await saved;
+    await api.quickLog({ name: 'Yogurt', calories: 100 });
     await page.reload();
+    await expect(logged(page, 'Yogurt')).toBeVisible();
 
     await logged(page, 'Burger').click();
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -51,11 +44,19 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(logged(page, 'Salad')).toBeVisible();
     await saved;
-
     await page.reload();
     await expect(logged(page, 'Salad')).toBeVisible();
-    await expect(logged(page, 'Burger')).toHaveCount(0);
-    expect((await api.dietDay()).day.loggedMeals).toHaveLength(1);
+    const names = async () => (await api.dietDay()).day.loggedMeals.map((l) => l.meal.name).sort();
+    expect(await names()).toEqual(['Salad', 'Yogurt']);
+
+    const deleted = waitForApi(page, DELETE);
+    await logged(page, 'Salad').click();
+    await page.getByRole('button', { name: 'Unlog', exact: true }).click();
+    await expect(logged(page, 'Salad')).toHaveCount(0);
+    await deleted;
+    await page.reload();
+    await expect(logged(page, 'Yogurt')).toBeVisible();
+    expect(await names()).toEqual(['Yogurt']);
   });
 
   test('edit a meal still saving, twice: only the last edit is kept', async ({ page, api, e2e }) => {
@@ -82,24 +83,5 @@ test.describe('diet: quick log', { tag: ['@diet'] }, () => {
     await expect(logged(page, 'Soup')).toBeVisible();
     const { day } = await api.dietDay();
     expect(day.loggedMeals.map((l) => l.meal?.name)).toEqual(['Soup']);
-  });
-
-  test('delete a logged meal: stays gone, the other meal survives', async ({ page }) => {
-    for (const [name, cal] of [['Burger', 800], ['Salad', 300]] as const) {
-      const saved = waitForApi(page, LOG);
-      await quickLog(page, name, cal);
-      await saved;
-    }
-    await expect(logged(page, 'Salad')).toBeVisible();
-
-    const deleted = waitForApi(page, DELETE);
-    await logged(page, 'Burger').click();
-    await page.getByRole('button', { name: 'Unlog', exact: true }).click();
-    await expect(logged(page, 'Burger')).toHaveCount(0);
-    await deleted;
-
-    await page.reload();
-    await expect(logged(page, 'Salad')).toBeVisible();
-    await expect(logged(page, 'Burger')).toHaveCount(0);
   });
 });
