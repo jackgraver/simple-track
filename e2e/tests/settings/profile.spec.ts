@@ -1,7 +1,8 @@
 import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 
-test.describe('settings: body profile', { tag: ['@settings'] }, () => {
-  test('save age, height and sex: persists after reload, the activity level set on targets stays', async ({ page, api }) => {
+// The page works the same on desktop.
+test.describe('settings: body profile', { tag: ['@phone-only', '@settings'] }, () => {
+  test('save age, height and sex: persists after reload, the activity level set on targets stays', { tag: ['@smoke'] }, async ({ page, api }) => {
     await api.saveProfile({ height_in: 70, age: 30, sex: 'male', activity_level: 'very_active' });
     await page.goto('/settings/profile');
     await expect(page.getByLabel('Age')).toHaveValue('30');

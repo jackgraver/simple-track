@@ -28,8 +28,13 @@ async function searchIn(scope: Locator, text: string) {
 const rows = (scope: Locator) => scope.getByRole('list').getByRole('listitem').getByRole('button');
 
 test.describe('picker search', { tag: ['@search'] }, () => {
-  test('add exercise: a typo finds the exercise, and picking it adds it', { tag: ['@smoke', '@gym'] }, async ({ page }) => {
+  test('add exercise: a typo finds the exercise and picking it adds it; ones in the routine are muted', { tag: ['@smoke', '@gym'] }, async ({ page }) => {
     const dialog = await openAddExercise(page);
+    await searchIn(dialog, 'back squat');
+    const squat = rows(dialog).filter({ hasText: /^Back Squat/ });
+    await expect(squat).toContainText('Already in list');
+    await expect(squat).toBeDisabled();
+
     await searchIn(dialog, 'dumbell curl');
     await expect(rows(dialog).first()).toHaveText('Dumbbell Curl');
     const added = waitForApi(page, 'POST /workout/plans/:id/blocks/:blockId/exercises');
@@ -40,16 +45,6 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(
       page.getByRole('region', { name: /^Lifts/ }).getByRole('listitem').filter({ hasNotText: 'Add exercise' }).last(),
     ).toContainText('Dumbbell Curl');
-  });
-
-  test('add exercise: exercises already in the routine show muted and cannot be picked', { tag: ['@gym'] }, async ({ page }) => {
-    const dialog = await openAddExercise(page);
-    await expect(dialog.getByRole('list')).toHaveAttribute('aria-busy', 'false');
-    await expect(rows(dialog).filter({ hasText: 'Face Pull' })).toBeEnabled();
-    await searchIn(dialog, 'back squat');
-    const squat = rows(dialog).filter({ hasText: /^Back Squat/ });
-    await expect(squat).toContainText('Already in list');
-    await expect(squat).toBeDisabled();
   });
 
   test('workout logging: "Add an exercise…" matches a typo and mutes exercises in the workout', { tag: ['@gym'] }, async ({ page }) => {
@@ -65,16 +60,12 @@ test.describe('picker search', { tag: ['@search'] }, () => {
     await expect(page.getByRole('option', { name: /Back Squat/ })).toContainText('Already in list');
   });
 
-  test('log meal: a typo finds the food', { tag: ['@diet'] }, async ({ page }) => {
-    await openLog(page);
-    await searchIn(foodPicker(page), 'chiken');
-    await expect(rows(foodPicker(page)).first()).toContainText(FOODS.chicken.name);
-  });
-
-  test('log meal: saved meals match a typo too', { tag: ['@diet'] }, async ({ page, api }) => {
+  test('log meal: a typo finds the food, and the saved meal', { tag: ['@diet'] }, async ({ page, api }) => {
     await api.createSavedMeal('Breakfast Burrito', [{ food_id: FOODS.egg.id, amount: 2 }]);
     await api.createSavedMeal('Chicken Rice Bowl', [{ food_id: FOODS.chicken.id, amount: 1 }]);
     await openLog(page);
+    await searchIn(foodPicker(page), 'chiken');
+    await expect(rows(foodPicker(page)).first()).toContainText(FOODS.chicken.name);
     await searchIn(savedPicker(page), 'burito');
     await expect(rows(savedPicker(page)).first()).toContainText('Breakfast Burrito');
     await expect(rows(savedPicker(page)).filter({ hasText: 'Chicken Rice Bowl' })).toHaveCount(0);

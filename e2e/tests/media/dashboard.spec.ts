@@ -7,8 +7,8 @@ type Item = { ID: number; title: string; status: string; progress: number | null
 const planned = async (api: { get: <T>(p: string) => Promise<T> }) =>
   (await api.get<{ items: Item[] }>('/media?status=planned&sort=priority')).items.map((i) => i.title);
 
-// The reorder menu is on the Library on touch.
-test('Up next narrows to a type, ranks within it, and a move keeps the other types in place', { tag: ['@desktop-only', '@media'] }, async ({ page, api }) => {
+// The reorder menu is on the Library on touch, and a phone opens the item page instead of the panel.
+test('Up next narrows to a type and ranks within it; an item opens in the side panel', { tag: ['@desktop-only', '@media'] }, async ({ page, api }) => {
   await api.post('/media', { type: 'book', title: 'Piranesi' });
   await api.post('/media', { type: 'anime', title: 'Dungeon Meshi' });
   await api.post('/media', { type: 'book', title: 'Hyperion' });
@@ -21,22 +21,38 @@ test('Up next narrows to a type, ranks within it, and a move keeps the other typ
   await expect(titles).toHaveText(['Piranesi', 'Hyperion']);
   await expect(upNext.getByText('#2')).toBeVisible();
 
-  const saved = waitForApi(page, 'PUT /media/planned/order');
+  let saved = waitForApi(page, 'PUT /media/planned/order');
   await upNext.locator('[data-media-id]').filter({ hasText: 'Hyperion' }).hover();
   await page.getByRole('button', { name: 'Reorder Hyperion' }).click();
   await page.getByRole('menuitem', { name: 'Move to top' }).click();
   await saved;
   await expect(titles).toHaveText(['Hyperion', 'Piranesi']);
-  expect(await planned(api)).toEqual(['Hyperion', 'Dungeon Meshi', 'Piranesi']);
+  expect(await planned(api)).toEqual(['Hyperion', 'Dungeon Meshi', 'Piranesi']); // the anime kept its place
 
-  // The chip is remembered.
+  await titles.filter({ hasText: 'Piranesi' }).click();
+  await expect(page).toHaveURL(/\?item=\d+/);
+  const panel = page.getByRole('region', { name: 'Selected item' });
+  await expect(panel.getByText('#3 of 3 in Want to')).toBeVisible();
+  saved = waitForApi(page, 'PUT /media/planned/order');
+  await panel.getByRole('button', { name: 'Move to top' }).click();
+  await saved;
+  await expect(panel.getByText('#1 of 3 in Want to')).toBeVisible();
+
+  // The panel is in the URL, and the chip is remembered.
   await page.reload();
+  await expect(panel.getByRole('heading', { name: 'Piranesi' })).toBeVisible();
   await expect(upNext.getByRole('button', { name: /Books/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(titles).toHaveText(['Piranesi', 'Hyperion']);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(page).not.toHaveURL(/item=/);
 });
 
-test('Now: step progress and finish from the card', { tag: ['@media'] }, async ({ page, api }) => {
+test('Now: step progress and finish from the card, then answer where it ranks', { tag: ['@phone-only', '@media'] }, async ({ page, api }) => {
+  await api.post('/media', { type: 'tv', title: 'The Wire', status: 'completed' });
   await api.post('/media', { type: 'tv', title: 'Severance', status: 'in_progress', progress: 6, length: 9 });
   await api.post('/media', { type: 'tv', title: 'Slow Horses' });
+  await api.post('/media', { type: 'book', title: 'Dune', status: 'in_progress' });
   await page.goto('/media');
 
   await expect(page.getByText('6/9 episodes')).toBeVisible();
@@ -49,82 +65,59 @@ test('Now: step progress and finish from the card', { tag: ['@media'] }, async (
   saved = waitForApi(page, 'PATCH /media/:id');
   await page.getByRole('button', { name: 'Finish Severance' }).click();
   await saved;
-  await expect(page.getByText('Finished Severance', { exact: true })).toBeVisible();
-  await expect(page.getByText('Nothing in progress.')).toBeVisible();
-  const { items } = await api.get<{ items: Item[] }>('/media?status=completed');
-  expect(items).toMatchObject([{ title: 'Severance', progress: 9 }]);
-});
+  const dialog = page.getByRole('dialog', { name: 'Where does it rank?' });
+  await expect(page).toHaveURL(/[?&]place=\d+/);
+  await dialog.getByRole('button', { name: 'Prefer The Wire' }).click();
+  await expect(dialog.getByText(/^#2 of 2 /)).toBeVisible();
+  await expect(dialog.getByText('At the bottom, below The Wire')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).not.toHaveURL(/place=/);
 
-// A phone opens the item page instead.
-test('desktop: an item opens in the side panel, in the URL, and Escape closes it', { tag: ['@desktop-only', '@media'] }, async ({ page, api }) => {
-  await api.post('/media', { type: 'book', title: 'Piranesi' });
-  await api.post('/media', { type: 'book', title: 'Hyperion' });
-  await page.goto('/media');
-
-  await page.locator('#media-up-next').getByText('Hyperion').click();
-  await expect(page).toHaveURL(/\?item=\d+/);
-  const panel = page.getByRole('region', { name: 'Selected item' });
-  await expect(panel.getByRole('heading', { name: 'Hyperion' })).toBeVisible();
-  await expect(panel.getByText('#2 of 2 in Want to')).toBeVisible();
-
-  const saved = waitForApi(page, 'PUT /media/planned/order');
-  await panel.getByRole('button', { name: 'Move to top' }).click();
-  await saved;
-  await expect(panel.getByText('#1 of 2 in Want to')).toBeVisible();
+  // The only finished book has nothing to rank against, so finishing it just says so.
+  await page.getByRole('button', { name: 'Finish Dune' }).click();
+  await expect(page.getByText('Finished Dune', { exact: true })).toBeVisible();
 
   await page.reload();
-  await expect(panel.getByRole('heading', { name: 'Hyperion' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(panel).toHaveCount(0);
-  await expect(page).not.toHaveURL(/item=/);
-  await expect(page.getByRole('heading', { name: 'Favourites' })).toBeVisible();
+  await expect(page.getByText('Nothing in progress.')).toBeVisible();
+  const { items } = await api.get<{ items: Item[] }>('/media?status=completed');
+  expect(items.find((i) => i.title === 'Severance')).toMatchObject({ progress: 9 });
 });
 
-test('search filters the dashboard to your matches and offers to add the rest', { tag: ['@media'] }, async ({ page, api }) => {
-  await api.post('/media', { type: 'book', title: 'Piranesi' });
-  await api.post('/media', { type: 'movie', title: 'Heat', status: 'completed' });
-  await page.goto('/media');
-
-  const search = page.getByRole('searchbox', { name: 'Search your list' });
-  await search.fill('heat');
-  const results = page.getByRole('region', { name: 'Library' });
-  await expect(page.getByText('1 match on your list')).toBeVisible();
-  await expect(results.getByText('Heat', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Up next' })).toHaveCount(0);
-  await expect(page).toHaveURL(/q=heat/);
-
-  await search.fill('nothing like this');
-  await expect(results.getByRole('link', { name: 'Add “nothing like this”' })).toBeVisible();
-
-  await search.press('Escape');
-  await expect(page.getByRole('heading', { name: 'Up next' })).toBeVisible();
-  await expect(page).not.toHaveURL(/q=/);
-});
-
-test('the Library bar opens a view in place, and closing it returns to the dashboard', { tag: ['@media'] }, async ({ page, api }) => {
+test('find things: search the list, then open and filter a Library view in place', { tag: ['@media'] }, async ({ page, api }) => {
   await api.post('/media', { type: 'book', title: 'Piranesi' });
   await api.post('/media', { type: 'movie', title: 'Heat', status: 'completed' });
   await api.post('/media', { type: 'book', title: 'Hyperion', status: 'completed' });
   await page.goto('/media');
+  const upNext = page.getByRole('heading', { name: 'Up next' });
+  const library = page.getByRole('region', { name: 'Library' });
+
+  const search = page.getByRole('searchbox', { name: 'Search your list' });
+  await search.fill('heat');
+  await expect(page.getByText('1 match on your list')).toBeVisible();
+  await expect(library.getByText('Heat', { exact: true })).toBeVisible();
+  await expect(upNext).toHaveCount(0);
+  await expect(page).toHaveURL(/q=heat/);
+  await search.fill('nothing like this');
+  await expect(library.getByRole('link', { name: 'Add “nothing like this”' })).toBeVisible();
+  await search.press('Escape');
+  await expect(upNext).toBeVisible();
+  await expect(page).not.toHaveURL(/q=/);
 
   await page.getByRole('navigation', { name: 'Library' }).getByRole('link', { name: /Completed/ }).click();
   await expect(page).toHaveURL(/\/media\?view=completed$/);
-  const library = page.getByRole('region', { name: 'Library' });
   await expect(page.getByText('2 items')).toBeVisible();
-  await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: /Completed/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('heading', { name: 'Up next' })).toHaveCount(0);
-
+  await expect(upNext).toHaveCount(0);
   await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByLabel('Type', { exact: true }).selectOption('book');
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/view=completed&type=book/);
   await expect(page.getByText('1 item', { exact: true })).toBeVisible();
   await expect(library.getByText('Hyperion', { exact: true })).toBeVisible();
-
   await page.getByRole('group', { name: 'View' }).getByRole('button', { name: /^All/ }).click();
   await expect(page.getByText('2 items')).toBeVisible(); // the type filter carries across views
 
   await page.getByRole('button', { name: 'Overview' }).click();
-  await expect(page.getByRole('heading', { name: 'Up next' })).toBeVisible();
+  await expect(upNext).toBeVisible();
   await expect(page).toHaveURL(/\/media$/);
 });

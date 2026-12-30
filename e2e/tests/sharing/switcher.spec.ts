@@ -22,7 +22,10 @@ async function visit(page: Page, path: string) {
 
 const gate = (page: Page) => page.getByText("You can't change this");
 
-test.describe('person switcher', { tag: ['@sharing'] }, () => {
+// Which grants count (inherited, narrowed, dormant while a feature is off) is tested in Go
+// (core/share TestGrants, sharing TestResolve) and in api/sharing/owners.test.ts. The switcher is the
+// same on desktop.
+test.describe('person switcher', { tag: ['@phone-only', '@sharing'] }, () => {
   let bob: User;
   let me: number;
 
@@ -31,45 +34,24 @@ test.describe('person switcher', { tag: ['@sharing'] }, () => {
     me = await api.myId();
   });
 
-  test('is only there once someone shares the module', async ({ api }) => {
-    await bob.page.goto('/diet');
-    await expect(bob.page.getByRole('heading', { name: 'Meals' })).toBeVisible();
-    await expect(switcher(bob.page)).toHaveCount(0);
-    await api.setGrant(bob.id, 'diet', 'read');
-    await bob.page.reload();
-    await expect(switcher(bob.page)).toBeVisible();
-    await visit(bob.page, '/media');
-    await expect(switcher(bob.page)).toHaveCount(0);
-  });
-
-  test('a grant does nothing while the owner has the feature off', async ({ api, page }) => {
-    // bob shares here: dev is an admin, and admins have every feature.
-    await bob.api.setGrant(me, 'media', 'read');
-    await page.goto('/media');
-    await expect(switcher(page)).toBeVisible();
-
-    await api.put(`/admin/users/${bob.id}/features/media`, { value: 'off' });
-    const grants = waitForApi(page, 'GET /sharing/grants');
-    await page.reload();
-    await grants;
-    await expect(page.getByRole('heading', { name: 'Media', exact: true })).toBeVisible();
-    await expect(switcher(page)).toHaveCount(0);
-
-    await api.put(`/admin/users/${bob.id}/features/media`, { value: 'on' });
-    await page.reload();
-    await expect(switcher(page)).toBeVisible();
-  });
-
-  test('read access shows their day without ways to change it', async ({ api }) => {
+  test('read access: the switcher appears, and shows their day without ways to change it', async ({ api }) => {
     const { food } = await api.createFood({ name: 'Shared oats' });
     await api.logCatalogueMeal("Dev's breakfast", [{ food_id: food.ID, amount: 100 }]);
-    await api.setGrant(bob.id, 'diet', 'read');
+    await api.saveWaterSettings({ goal_oz: 100, display_unit: 'oz' });
+    await bob.api.saveWaterSettings({ goal_oz: 50, display_unit: 'ml' });
     const { page } = bob;
 
     await page.goto('/diet');
+    await expect(page.getByText('0 / 1478.7 ml')).toBeVisible();
+    await expect(switcher(page)).toHaveCount(0); // nobody shares with bob yet
+    await api.setGrant(bob.id, 'diet', 'read');
+    await page.reload();
+    await expect(switcher(page)).toBeVisible();
     await expect(page.getByText("Dev's breakfast")).toHaveCount(0);
+
     await switchTo(page, 'dev');
     await expect(page.getByText("Dev's breakfast").first()).toBeVisible();
+    await expect(page.getByText('0 / 2957.4 ml')).toBeVisible(); // dev's goal, in bob's unit
     await expect(page.getByRole('link', { name: 'Log meal' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Edit plan' })).toHaveCount(0);
 
@@ -80,18 +62,12 @@ test.describe('person switcher', { tag: ['@sharing'] }, () => {
     await page.getByRole('button', { name: 'Switch to yours' }).click();
     await expect(gate(page)).toHaveCount(0);
     await visit(page, '/diet');
-    await expect(page.getByText("Dev's breakfast")).toHaveCount(0);
-  });
-
-  test("their water goal shows in the viewer's own unit", async ({ api }) => {
-    await api.saveWaterSettings({ goal_oz: 100, display_unit: 'oz' });
-    await bob.api.saveWaterSettings({ goal_oz: 50, display_unit: 'ml' });
-    await api.setGrant(bob.id, 'diet', 'read');
-    const { page } = bob;
-    await page.goto('/diet');
     await expect(page.getByText('0 / 1478.7 ml')).toBeVisible();
-    await switchTo(page, 'dev');
-    await expect(page.getByText('0 / 2957.4 ml')).toBeVisible();
+    await expect(page.getByText("Dev's breakfast")).toHaveCount(0);
+
+    await visit(page, '/media'); // not shared
+    await expect(page.getByRole('heading', { name: 'Media', exact: true })).toBeVisible();
+    await expect(switcher(page)).toHaveCount(0);
   });
 
   test('every shared page works read only', async ({ api }) => {
