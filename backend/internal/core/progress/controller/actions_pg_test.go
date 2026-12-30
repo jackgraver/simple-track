@@ -19,9 +19,11 @@ import (
 	"be-simpletracker/internal/database/twousers"
 )
 
-func local(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.Local) }
+func on(y int, m time.Month, d int) clock.Day {
+	return clock.DayOf(time.Date(y, m, d, 0, 0, 0, 0, time.UTC))
+}
 
-func seedPlan(t *testing.T, h *twousers.Harness, userID uint, from time.Time, calories, protein, carbs, fat float32) dietm.Plan {
+func seedPlan(t *testing.T, h *twousers.Harness, userID uint, from clock.Day, calories, protein, carbs, fat float32) dietm.Plan {
 	t.Helper()
 	p := dietm.Plan{Owner: database.Owner{UserID: userID}, Name: "Main", Calories: calories, Protein: protein, Fiber: 30, Carbs: carbs, Fat: fat, EffectiveFrom: &from}
 	if err := h.Owner.Create(&p).Error; err != nil {
@@ -30,11 +32,11 @@ func seedPlan(t *testing.T, h *twousers.Harness, userID uint, from time.Time, ca
 	return p
 }
 
-func dayPlanID(t *testing.T, h *twousers.Harness, u twousers.User, date time.Time) uint {
+func dayPlanID(t *testing.T, h *twousers.Harness, u twousers.User, date clock.Day) uint {
 	t.Helper()
 	var id uint
 	err := h.Run(u, func(ctx context.Context) error {
-		day, err := diet.FindMealPlanDay(ctx, date)
+		day, err := diet.FindDayByDate(ctx, date)
 		if err == nil {
 			id = day.PlanID
 		}
@@ -65,9 +67,9 @@ func plansFrom(t *testing.T, h *twousers.Harness, userID uint) []dietm.Plan {
 
 func TestActions_caloriesAddAVersionAndKeepPastDays(t *testing.T) {
 	h, api := progressAPI(t)
-	base := seedPlan(t, h, h.Alice.ID, local(2026, 11, 1), 2500, 180, 250, 70)
-	past := local(2026, 12, 5)
-	today := local(2026, 12, 7)
+	base := seedPlan(t, h, h.Alice.ID, on(2026, 11, 1), 2500, 180, 250, 70)
+	past := on(2026, 12, 5)
+	today := on(2026, 12, 7)
 	if dayPlanID(t, h, h.Alice, past) != base.ID || dayPlanID(t, h, h.Alice, today) != base.ID {
 		t.Fatal("days should start on the base plan")
 	}
@@ -83,7 +85,7 @@ func TestActions_caloriesAddAVersionAndKeepPastDays(t *testing.T) {
 	}
 	next := plans[1]
 	if next.Calories != 2350 || next.Protein != 180 || next.Fiber != 30 || next.Carbs != 227 || next.Fat != 64 ||
-		next.Reason != "weight flat 2 weeks" || next.EffectiveFrom == nil || !next.EffectiveFrom.Equal(today) {
+		next.Reason != "weight flat 2 weeks" || next.EffectiveFrom == nil || *next.EffectiveFrom != today {
 		t.Fatalf("new version: %+v", next)
 	}
 	if got := dayPlanID(t, h, h.Alice, past); got != base.ID {
@@ -108,9 +110,9 @@ func TestActions_caloriesAddAVersionAndKeepPastDays(t *testing.T) {
 
 func TestActions_caloriesStopAtALaterVersion(t *testing.T) {
 	h, api := progressAPI(t)
-	base := seedPlan(t, h, h.Alice.ID, local(2026, 11, 1), 2500, 180, 250, 70)
-	later := seedPlan(t, h, h.Alice.ID, local(2026, 12, 20), 2800, 180, 300, 80)
-	soon, after := local(2026, 12, 10), local(2026, 12, 21)
+	base := seedPlan(t, h, h.Alice.ID, on(2026, 11, 1), 2500, 180, 250, 70)
+	later := seedPlan(t, h, h.Alice.ID, on(2026, 12, 20), 2800, 180, 300, 80)
+	soon, after := on(2026, 12, 10), on(2026, 12, 21)
 	if dayPlanID(t, h, h.Alice, soon) != base.ID || dayPlanID(t, h, h.Alice, after) != later.ID {
 		t.Fatal("days should start on their versions")
 	}
@@ -128,7 +130,7 @@ func TestActions_caloriesStopAtALaterVersion(t *testing.T) {
 
 func TestActions_caloriesRejections(t *testing.T) {
 	h, api := progressAPI(t)
-	seedPlan(t, h, h.Alice.ID, local(2026, 11, 1), 2500, 180, 250, 70)
+	seedPlan(t, h, h.Alice.ID, on(2026, 11, 1), 2500, 180, 250, 70)
 	act(t, api, h.Alice, "calories", map[string]any{"delta_kcal": 0}, "", http.StatusBadRequest)
 	act(t, api, h.Alice, "calories", map[string]any{"delta_kcal": 5000}, "", http.StatusBadRequest)
 	act(t, api, h.Alice, "calories", map[string]any{"delta_kcal": 1.5}, "", http.StatusBadRequest)
@@ -145,6 +147,55 @@ func TestActions_caloriesRejections(t *testing.T) {
 	h.Owner.Raw("SELECT count(*) FROM progress_actions").Scan(&actions)
 	if actions != 0 {
 		t.Fatalf("refused actions were recorded: %d", actions)
+	}
+}
+
+func TestCaloriePreview_matchesWhatTheActionApplies(t *testing.T) {
+	ranges := map[string]any{"protein_min_g": 140, "protein_max_g": 170, "fat_min_g": 50, "fat_max_g": 80}
+	for name, tc := range map[string]struct {
+		ranges  map[string]any
+		p, c, f float32
+	}{
+		"without ranges": {nil, 160, 73, 63},
+		"with ranges":    {ranges, 160, 51, 73},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, api := progressAPI(t)
+			seedPlan(t, h, h.Alice.ID, on(2026, 11, 1), 1702, 160, 90, 78)
+			if tc.ranges != nil {
+				api.Do(h.Alice, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 1, "timezone": "UTC"}).Status(t, http.StatusOK)
+				api.Do(h.Alice, http.MethodPut, "/progress/macro-ranges", tc.ranges).Status(t, http.StatusOK)
+			}
+			var out struct{ Preview service.CaloriePreview }
+			api.Do(h.Alice, http.MethodGet, "/progress/calorie-preview?delta_kcal=-200", nil).Status(t, http.StatusOK).JSON(t, &out)
+			if n := len(plansFrom(t, h, h.Alice.ID)); n != 1 {
+				t.Fatalf("the preview left %d plans", n)
+			}
+			if b := out.Preview.Before; b.Calories != 1702 || b.Protein != 160 || b.Carbs != 90 || b.Fat != 78 {
+				t.Fatalf("before: %+v", b)
+			}
+
+			act(t, api, h.Alice, "calories", map[string]any{"delta_kcal": -200}, "", http.StatusOK)
+			got, after := plansFrom(t, h, h.Alice.ID)[1], out.Preview.After
+			if got.Calories != 1502 || got.Protein != tc.p || got.Carbs != tc.c || got.Fat != tc.f {
+				t.Fatalf("applied: %+v", got)
+			}
+			if float32(after.Calories) != got.Calories || float32(after.Protein) != got.Protein ||
+				float32(after.Carbs) != got.Carbs || float32(after.Fat) != got.Fat || float32(after.Fiber) != got.Fiber {
+				t.Fatalf("preview %+v, applied %+v", after, got)
+			}
+		})
+	}
+}
+
+func TestCaloriePreview_refusesLikeTheAction(t *testing.T) {
+	h, api := progressAPI(t)
+	seedPlan(t, h, h.Alice.ID, on(2026, 11, 1), 2500, 180, 250, 70)
+	for q, want := range map[string]int{
+		"": http.StatusBadRequest, "?delta_kcal=0": http.StatusBadRequest, "?delta_kcal=1.5": http.StatusBadRequest,
+		"?delta_kcal=5000": http.StatusBadRequest, "?delta_kcal=-1800": http.StatusConflict,
+	} {
+		api.Do(h.Alice, http.MethodGet, "/progress/calorie-preview"+q, nil).Status(t, want)
 	}
 }
 
@@ -285,8 +336,8 @@ func TestActions_filledIntoTheClosedWeekSnapshot(t *testing.T) {
 
 func TestChanges_mergesAndDeduplicates(t *testing.T) {
 	h, api := progressAPI(t)
-	seedPlan(t, h, h.Alice.ID, local(2026, 11, 1), 2500, 180, 250, 70)
-	seedPlan(t, h, h.Alice.ID, local(2026, 11, 15), 2600, 180, 270, 75)
+	seedPlan(t, h, h.Alice.ID, on(2026, 11, 1), 2500, 180, 250, 70)
+	seedPlan(t, h, h.Alice.ID, on(2026, 11, 15), 2600, 180, 270, 75)
 	h.Owner.Exec("UPDATE plans SET reason = 'bulk' WHERE user_id = ? AND calories = 2600", h.Alice.ID)
 	api.Do(h.Alice, http.MethodPost, "/progress/habit-targets", map[string]any{"effective_from": "2026-11-10", "steps_per_day": 8000, "reason": "baseline"}).
 		Status(t, http.StatusOK)
@@ -335,6 +386,58 @@ func TestChanges_mergesAndDeduplicates(t *testing.T) {
 	}
 	get(h.Alice, "from=2026-12-01", http.StatusBadRequest)
 	get(h.Alice, "from=2026-12-07&to=2026-12-01", http.StatusBadRequest)
+}
+
+func TestActions_justAfterMidnightBelongToTheDayBefore(t *testing.T) {
+	for _, zone := range []string{"America/Edmonton", "Asia/Tokyo"} {
+		t.Run(zone, func(t *testing.T) {
+			h, api := progressAPI(t)
+			loc, err := time.LoadLocation(zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			api.Do(h.Alice, http.MethodPut, "/progress/settings", map[string]any{"week_starts_on": 1, "timezone": zone}).Status(t, http.StatusOK)
+			api.Do(h.Alice, http.MethodPost, "/progress/phases", map[string]any{"kind": "maintain", "started_on": "2026-11-01", "target_rate_lbs": 0}).
+				Status(t, http.StatusOK)
+			for _, a := range []struct {
+				at     time.Time
+				steps  int
+				reason string
+			}{
+				{time.Date(2026, 11, 30, 3, 30, 0, 0, loc), 7000, "before the week"},
+				{time.Date(2026, 11, 30, 4, 30, 0, 0, loc), 8000, "week's first hour"},
+				{time.Date(2026, 12, 7, 3, 30, 0, 0, loc), 9000, "week's last hour"},
+				{time.Date(2026, 12, 7, 4, 30, 0, 0, loc), 10000, "after the week"},
+			} {
+				clock.Set(a.at)
+				act(t, api, h.Alice, "steps_target", map[string]any{"steps_per_day": a.steps}, a.reason, http.StatusOK)
+			}
+
+			var out struct{ Changes []service.ChangeItem }
+			api.Do(h.Alice, http.MethodGet, "/progress/changes?from=2026-11-30&to=2026-12-06", nil).Status(t, http.StatusOK).JSON(t, &out)
+			var got []string
+			for _, c := range out.Changes {
+				got = append(got, c.Date.String()+" "+c.Source+" "+c.Reason)
+			}
+			if want := []string{"2026-12-06 action week's last hour", "2026-11-30 action week's first hour"}; !slices.Equal(got, want) {
+				t.Errorf("changes: %q, want %q", got, want)
+			}
+
+			clock.Set(time.Date(2026, 12, 14, 12, 0, 0, 0, loc))
+			api.Do(h.Alice, http.MethodGet, "/progress/weeks/2026-11-30", nil).Status(t, http.StatusOK)
+			var raw []byte
+			if err := h.Owner.Raw("SELECT actions FROM week_snapshots WHERE user_id = ? AND week_start = ?", h.Alice.ID, "2026-11-30").Row().Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			var snap []models.Action
+			if err := json.Unmarshal(raw, &snap); err != nil {
+				t.Fatal(err)
+			}
+			if len(snap) != 2 || snap[0].Reason != "week's first hour" || snap[1].Reason != "week's last hour" {
+				t.Errorf("snapshot actions: %+v", snap)
+			}
+		})
+	}
 }
 
 func TestChanges_aStartPhaseActionHidesTheImpliedEnd(t *testing.T) {

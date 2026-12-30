@@ -1,11 +1,13 @@
 package migrate
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"time"
 )
@@ -16,11 +18,19 @@ import (
 const lockKey int64 = 0x73_74_6d_69_67 // "stmig"
 
 const createTableSQL = `CREATE TABLE IF NOT EXISTS schema_migrations (
-	version    integer     PRIMARY KEY,
+	version    bigint      PRIMARY KEY,
 	name       text        NOT NULL,
 	checksum   text        NOT NULL,
 	applied_at timestamptz NOT NULL DEFAULT now()
 )`
+
+// widenVersionSQL is for databases from before timestamps, which don't fit the old integer column.
+const widenVersionSQL = `DO $$ BEGIN
+	IF (SELECT atttypid = 'integer'::regtype FROM pg_attribute
+		WHERE attrelid = 'schema_migrations'::regclass AND attname = 'version') THEN
+		ALTER TABLE schema_migrations ALTER COLUMN version TYPE bigint;
+	END IF;
+END $$`
 
 // Migrator applies a fixed set of migrations to one database.
 type Migrator struct {
@@ -46,7 +56,20 @@ func New(db *sql.DB, fsys fs.FS, logf func(format string, args ...any)) (*Migrat
 func (m *Migrator) Migrations() []Migration { return m.migrations }
 
 // Latest is the highest version known to this binary (0 if there are none).
-func (m *Migrator) Latest() int { return len(m.migrations) }
+func (m *Migrator) Latest() int {
+	if len(m.migrations) == 0 {
+		return 0
+	}
+	return m.migrations[len(m.migrations)-1].Version
+}
+
+func (m *Migrator) byVersion() map[int]Migration {
+	files := make(map[int]Migration, len(m.migrations))
+	for _, mig := range m.migrations {
+		files[mig.Version] = mig
+	}
+	return files
+}
 
 // Applied is one row of schema_migrations.
 type Applied struct {
@@ -56,21 +79,22 @@ type Applied struct {
 	AppliedAt time.Time
 }
 
+// Filename returns the name of the file the row was recorded from.
+func (a Applied) Filename() string { return Migration{Version: a.Version, Name: a.Name}.Filename() }
+
+// recorded reports whether a is mig's row, whatever version either has now. The checksum covers a
+// file that was given another name, the name one that was edited after it ran.
+func (a Applied) recorded(mig Migration) bool {
+	return a.Name == mig.Name || a.Checksum == mig.Checksum
+}
+
 // State compares the migration files against the database.
 type State struct {
 	TableExists bool
 	Applied     []Applied   // every row in schema_migrations, by version
 	Pending     []Migration // files with no row
 	Changed     []Migration // applied, but the file's up section differs from what ran
-	Unknown     []Applied   // rows with no file: the DB is ahead of this binary
-}
-
-// Current is the highest applied version (0 when nothing is applied).
-func (s State) Current() int {
-	if len(s.Applied) == 0 {
-		return 0
-	}
-	return s.Applied[len(s.Applied)-1].Version
+	Unknown     []Applied   // rows with no file, e.g. when the DB is ahead of this binary
 }
 
 // Status reads schema_migrations without taking the lock or changing anything.
@@ -94,17 +118,16 @@ func (m *Migrator) Check(ctx context.Context) error {
 		return err
 	}
 	if len(s.Pending) > 0 {
-		return fmt.Errorf("database is at version %04d but this binary needs %04d (%d pending): run `migrate up`",
-			s.Current(), m.Latest(), len(s.Pending))
+		return fmt.Errorf("the database has %d pending migration(s), first %s: run `migrate up`", len(s.Pending), s.Pending[0].Filename())
 	}
 	for _, u := range s.Unknown {
-		m.logf("migrate: warning: database has migration %04d_%s which this binary doesn't know (database is ahead)", u.Version, u.Name)
+		m.logf("migrate: warning: database has %s applied, which this binary doesn't know (database is ahead)", u.Filename())
 	}
 	return nil
 }
 
-// Up applies pending migrations in order, up to and including target
-// (0 = all). It returns the migrations it applied.
+// Up applies pending migrations by version, up to and including target (0 = all), whether or not
+// later ones are already applied. It returns the migrations it applied.
 func (m *Migrator) Up(ctx context.Context, target int) ([]Migration, error) {
 	if target == 0 {
 		target = m.Latest()
@@ -126,11 +149,8 @@ func (m *Migrator) Up(ctx context.Context, target int) ([]Migration, error) {
 		if err := s.changedErr(); err != nil {
 			return err
 		}
-		for _, p := range s.Pending {
-			if p.Version < s.Current() {
-				return fmt.Errorf("%s is pending but %04d is already applied; migrations must be applied in order (renumber it after %04d)",
-					p.Filename(), s.Current(), s.Current())
-			}
+		if err := s.renamedErr(); err != nil {
+			return err
 		}
 		for _, p := range s.Pending {
 			if p.Version > target {
@@ -148,7 +168,8 @@ func (m *Migrator) Up(ctx context.Context, target int) ([]Migration, error) {
 	return done, err
 }
 
-// Down rolls back the most recent `steps` applied migrations, newest first.
+// Down rolls back the `steps` migrations this database applied last, newest first. Those aren't
+// always the ones with the highest versions.
 // Every one of them must exist as a file and be reversible, otherwise nothing
 // is rolled back. Checksums aren't verified: rolling back a migration you've
 // since edited is exactly the dev "fix it and redo" flow.
@@ -165,13 +186,17 @@ func (m *Migrator) Down(ctx context.Context, steps int) ([]Migration, error) {
 		if steps > len(s.Applied) {
 			return fmt.Errorf("asked to roll back %d migration(s) but only %d are applied", steps, len(s.Applied))
 		}
+		newestFirst := slices.Clone(s.Applied)
+		slices.SortFunc(newestFirst, func(a, b Applied) int {
+			return cmp.Or(b.AppliedAt.Compare(a.AppliedAt), cmp.Compare(b.Version, a.Version))
+		})
+		files := m.byVersion()
 		var plan []Migration
-		for i := len(s.Applied) - 1; i >= len(s.Applied)-steps; i-- {
-			a := s.Applied[i]
-			if a.Version > m.Latest() {
-				return fmt.Errorf("can't roll back %04d_%s: this binary has no file for it", a.Version, a.Name)
+		for _, a := range newestFirst[:steps] {
+			mig, ok := files[a.Version]
+			if !ok {
+				return fmt.Errorf("can't roll back %s: this binary has no file for it", a.Filename())
 			}
-			mig := m.migrations[a.Version-1]
 			if mig.Irreversible {
 				return fmt.Errorf("can't roll back %s: it is marked irreversible", mig.Filename())
 			}
@@ -190,12 +215,12 @@ func (m *Migrator) Down(ctx context.Context, steps int) ([]Migration, error) {
 	return done, err
 }
 
-// Baseline records migrations 1..version as applied without running them.
+// Baseline records the migrations up to version as applied without running them.
 // It's for adopting a database whose schema was created some other way (the
 // old GORM AutoMigrate setup) and only works on an empty history.
 func (m *Migrator) Baseline(ctx context.Context, version int) error {
-	if version < 1 || version > m.Latest() {
-		return fmt.Errorf("baseline version %d out of range (latest is %04d)", version, m.Latest())
+	if _, ok := m.byVersion()[version]; !ok {
+		return fmt.Errorf("no migration %04d (latest is %04d)", version, m.Latest())
 	}
 	return m.locked(ctx, func(conn *sql.Conn) error {
 		s, err := m.state(ctx, conn)
@@ -203,14 +228,17 @@ func (m *Migrator) Baseline(ctx context.Context, version int) error {
 			return err
 		}
 		if len(s.Applied) > 0 {
-			return fmt.Errorf("baseline needs an empty migration history; database is already at %04d", s.Current())
+			return fmt.Errorf("baseline needs an empty migration history; database already has %d applied", len(s.Applied))
 		}
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
 		defer tx.Rollback()
-		for _, mig := range m.migrations[:version] {
+		for _, mig := range m.migrations {
+			if mig.Version > version {
+				break
+			}
 			if err := record(ctx, tx, mig, true); err != nil {
 				return err
 			}
@@ -262,8 +290,9 @@ func (m *Migrator) state(ctx context.Context, q querier) (State, error) {
 			s.Changed = append(s.Changed, mig)
 		}
 	}
+	files := m.byVersion()
 	for _, a := range s.Applied {
-		if a.Version > m.Latest() {
+		if _, ok := files[a.Version]; !ok {
 			s.Unknown = append(s.Unknown, a)
 		}
 	}
@@ -278,8 +307,21 @@ func (s State) changedErr() error {
 	for i, c := range s.Changed {
 		names[i] = c.Filename()
 	}
-	return fmt.Errorf("applied migration(s) were edited after running: %s; put changes in a new migration (in dev: `migrate redo` if it's the latest)",
+	return fmt.Errorf("applied migration(s) were edited after running: %s; put changes in a new migration (in dev: `migrate redo` if it ran last, `migrate restamp` if another migration has its old number)",
 		strings.Join(names, ", "))
+}
+
+// renamedErr stops Up from running a migration again because its file got another timestamp.
+func (s State) renamedErr() error {
+	for _, p := range s.Pending {
+		for _, u := range s.Unknown {
+			if u.recorded(p) {
+				return fmt.Errorf("%s looks like %s, which is already applied: `migrate restamp` updates a dev database after a rename; a migration on main must keep its name",
+					p.Filename(), u.Filename())
+			}
+		}
+	}
+	return nil
 }
 
 // refuseUntrackedSchema stops `up` from running the baseline over a database
@@ -322,6 +364,9 @@ func (m *Migrator) locked(ctx context.Context, fn func(*sql.Conn) error) error {
 
 	if _, err := conn.ExecContext(ctx, createTableSQL); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, widenVersionSQL); err != nil {
+		return fmt.Errorf("widen schema_migrations.version: %w", err)
 	}
 	return fn(conn)
 }

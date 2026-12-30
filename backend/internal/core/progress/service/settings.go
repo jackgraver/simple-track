@@ -10,9 +10,9 @@ import (
 	"be-simpletracker/internal/database"
 )
 
-// DefaultSettings apply until the user saves their own: weeks start on Monday, days end at UTC
-// midnight.
-var DefaultSettings = models.Settings{WeekStartsOn: int(time.Monday), Timezone: "UTC"}
+// DefaultSettings apply until the user saves their own: weeks start on Monday, days follow the
+// server's zone, as in userday.Zone.
+var DefaultSettings = models.Settings{WeekStartsOn: int(time.Monday), Timezone: time.Local.String()}
 
 func GetSettings(ctx context.Context) (models.Settings, error) {
 	var rows []models.Settings
@@ -42,11 +42,47 @@ func SaveSettings(ctx context.Context, weekStartsOn int, timezone string) (model
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET updated_at = EXCLUDED.updated_at,
 			week_starts_on = EXCLUDED.week_starts_on, timezone = EXCLUDED.timezone`,
-		id.UserID, now, now, weekStartsOn, timezone).Error
+		id.Owner(), now, now, weekStartsOn, timezone).Error
 	if err != nil {
 		return models.Settings{}, err
 	}
 	return GetSettings(ctx)
+}
+
+const maxRangeGrams = 1000
+
+// SaveMacroRanges replaces all four bounds. It needs saved week settings: creating the row here
+// would mark the default timezone as one the user chose.
+func SaveMacroRanges(ctx context.Context, r models.MacroRanges) (models.Settings, error) {
+	if err := validateRange("protein", r.ProteinMinG, r.ProteinMaxG); err != nil {
+		return models.Settings{}, err
+	}
+	if err := validateRange("fat", r.FatMinG, r.FatMaxG); err != nil {
+		return models.Settings{}, err
+	}
+	res := database.From(ctx).Model(&models.Settings{}).Scopes(database.Owned(ctx)).Updates(map[string]any{
+		"protein_min_g": r.ProteinMinG, "protein_max_g": r.ProteinMaxG,
+		"fat_min_g": r.FatMinG, "fat_max_g": r.FatMaxG,
+	})
+	if res.Error != nil {
+		return models.Settings{}, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return models.Settings{}, conflict("save your week settings first")
+	}
+	return GetSettings(ctx)
+}
+
+func validateRange(macro string, lo, hi *int) error {
+	for _, g := range []*int{lo, hi} {
+		if g != nil && (*g < 0 || *g > maxRangeGrams) {
+			return apierr.Invalidf("%s must be between 0 and %d g", macro, maxRangeGrams)
+		}
+	}
+	if lo != nil && hi != nil && *lo > *hi {
+		return apierr.Invalidf("%s minimum can't be above its maximum", macro)
+	}
+	return nil
 }
 
 func loadLocation(name string) (*time.Location, error) {

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/workout/testutil"
 	"be-simpletracker/internal/database/twousers"
 )
 
@@ -215,7 +215,7 @@ func dayView(t *testing.T, api *twousers.API, u twousers.User) []logBlockJSON {
 	var out struct {
 		Blocks []logBlockJSON `json:"blocks"`
 	}
-	api.Do(u, http.MethodGet, "/workout/logs/previous", nil).Status(t, http.StatusOK).JSON(t, fresh(&out))
+	api.Do(u, http.MethodGet, "/workout/logs/previous?date="+today(), nil).Status(t, http.StatusOK).JSON(t, fresh(&out))
 	return out.Blocks
 }
 
@@ -257,7 +257,7 @@ func logSetIn(t *testing.T, api *twousers.API, u twousers.User, exerciseID uint,
 func todaysPlan(t *testing.T, api *twousers.API, u twousers.User, name string) planJSON {
 	t.Helper()
 	plan := newPlan(t, api, u, name)
-	dow := int(clock.ZerodTime(0).Weekday())
+	dow := int(testutil.Day(0).Weekday())
 	api.Do(u, http.MethodPost, fmt.Sprintf("/workout/plans/%d/assign-day", plan.ID), map[string]any{"day_of_week": dow}).Status(t, http.StatusOK)
 	return plan
 }
@@ -327,7 +327,7 @@ func TestLogBlocks_logBlockByBlock(t *testing.T) {
 	api.Do(h.Alice, http.MethodPut, fmt.Sprintf("/workout/logs/blocks/%d/cardio", logUpper), map[string]any{"minutes": 18}).Status(t, http.StatusBadRequest)
 
 	var added struct{ Block logBlockJSON }
-	api.Do(h.Alice, http.MethodPost, "/workout/logs/blocks", map[string]any{"type": "cardio", "label": "Extra"}).Status(t, http.StatusCreated).JSON(t, &added)
+	api.Do(h.Alice, http.MethodPost, "/workout/logs/blocks?date="+today(), map[string]any{"type": "cardio", "label": "Extra"}).Status(t, http.StatusCreated).JSON(t, &added)
 	if added.Block.PlanBlockID != nil || added.Block.Position != 4 {
 		t.Fatalf("an added block is the day's only: %+v", added.Block)
 	}
@@ -395,15 +395,15 @@ func TestLogBlocks_switchPlanKeepsStartedBlocks(t *testing.T) {
 	var out struct {
 		Blocks []logBlockJSON `json:"blocks"`
 	}
-	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": second.ID}).Status(t, http.StatusOK).JSON(t, fresh(&out))
+	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": second.ID}).Status(t, http.StatusOK).JSON(t, fresh(&out))
 	if got := viewSummary(out.Blocks); got != "0:lifts/+#"+fmt.Sprint(squat.ID)+"(1) 1:cardio/ " {
 		t.Fatalf("switch keeps the started lifts block, drops the untouched warmup: %q", got)
 	}
-	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": first.ID}).Status(t, http.StatusOK).JSON(t, fresh(&out))
+	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": first.ID}).Status(t, http.StatusOK).JSON(t, fresh(&out))
 	if got := viewSummary(out.Blocks); got != "0:lifts/+Squat(1) 1:mobility/ " {
 		t.Fatalf("switching back reuses the started lifts block instead of adding a second one: %q", got)
 	}
-	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan", map[string]any{"plan_id": nil}).Status(t, http.StatusOK).JSON(t, fresh(&out))
+	api.Do(h.Alice, http.MethodPatch, "/workout/logs/switch-plan?date="+today(), map[string]any{"plan_id": nil}).Status(t, http.StatusOK).JSON(t, fresh(&out))
 	if len(out.Blocks) != 1 {
 		t.Fatalf("no plan keeps only started blocks: %q", viewSummary(out.Blocks))
 	}
@@ -448,7 +448,7 @@ func TestLogBlocks_pastDayKeepsItsBlocks(t *testing.T) {
 	_, warmup := addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "mobility", "mobility_items": []string{"Cat-cow"}})
 	addPlanBlock(t, api, h.Alice, plan.ID, map[string]any{"type": "lifts", "label": "Main"})
 
-	past := clock.ZerodTime(7).Format("2006-01-02")
+	past := testutil.Day(7).String()
 	pastView := func() string {
 		var out struct {
 			Blocks []logBlockJSON `json:"blocks"`

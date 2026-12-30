@@ -2,7 +2,8 @@
 import { ChevronRight } from "lucide-vue-next";
 import { computed } from "vue";
 import { useProgressWeek } from "~/api/progress/queries";
-import { addDays, weekRange } from "~/pages/home/domain/home";
+import { weekRange } from "~/pages/home/domain/home";
+import { addDays, type Ymd } from "~/utils/day";
 import { Badge, ErrorState, Skeleton, useDelayedFlag } from "~/shared/ui";
 import {
     weekLink,
@@ -14,7 +15,7 @@ import {
     weekRowWeight,
 } from "./domain/history";
 
-const props = defineProps<{ start: string }>();
+const props = defineProps<{ start: Ymd }>();
 const query = useProgressWeek(() => props.start);
 const showSkeleton = useDelayedFlag(() => query.isPending.value);
 const hasSignals = computed(() => (query.data.value?.summary.signals?.length ?? 0) > 0);

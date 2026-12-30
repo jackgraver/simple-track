@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/core/media/mediatype"
+	"be-simpletracker/internal/upstream"
 )
 
 // fakeAPI serves canned responses keyed by path and records requests.
@@ -33,14 +34,15 @@ func fakeAPI(t *testing.T, routes map[string]string) (*httptest.Server, *[]*http
 }
 
 func testService(key, base string) *Service {
-	s := NewService(key)
-	s.TMDBBase = base + "/3"
-	s.TMDBImageBase = "https://img.test/t/p"
-	s.OpenLibBase = base
-	s.OpenLibCovers = "https://covers.test"
-	s.AniListURL = base + "/graphql"
-	s.ITunesBase = base
-	return s
+	return NewService(Config{
+		TMDBKey:       key,
+		TMDBBase:      base + "/3",
+		TMDBImageBase: "https://img.test/t/p",
+		OpenLibBase:   base,
+		OpenLibCovers: "https://covers.test",
+		AniListURL:    base + "/graphql",
+		ITunesBase:    base,
+	})
 }
 
 func TestTMDBMovieSearchAndDetails(t *testing.T) {
@@ -132,7 +134,6 @@ func TestAniListMangaUsesAuthorsAndChapters(t *testing.T) {
 	}))
 	defer srv.Close()
 	s := testService("", srv.URL)
-	s.AniListURL = srv.URL
 
 	results, err := s.Search(context.Background(), mediatype.Comic, "one piece")
 	if err != nil {
@@ -190,7 +191,7 @@ func TestUnsupportedAndUpstreamErrors(t *testing.T) {
 	}))
 	defer srv.Close()
 	s = testService("", srv.URL)
-	if _, err := s.Search(context.Background(), mediatype.Book, "x"); !errors.Is(err, ErrUpstream) || !strings.Contains(Detail(err), "500") {
+	if _, err := s.Search(context.Background(), mediatype.Book, "x"); !errors.Is(err, ErrUpstream) || !strings.Contains(upstream.Detail(err), "500") {
 		t.Fatalf("expected ErrUpstream with status, got %v", err)
 	}
 	if res, err := s.Search(context.Background(), mediatype.Book, "   "); err != nil || len(res) != 0 {
@@ -207,7 +208,7 @@ func TestTransportErrorHasNoAPIKey(t *testing.T) {
 	if !errors.Is(err, ErrUpstream) {
 		t.Fatalf("want ErrUpstream, got %v", err)
 	}
-	for _, s := range []string{err.Error(), Detail(err)} {
+	for _, s := range []string{err.Error(), upstream.Detail(err)} {
 		if strings.Contains(s, "secretkey123") || strings.Contains(s, "api_key") || strings.Contains(s, "query=") {
 			t.Errorf("leaks request URL query: %s", s)
 		}
@@ -224,16 +225,8 @@ func TestUpstreamBodyNotEchoed(t *testing.T) {
 	if !errors.Is(err, ErrUpstream) {
 		t.Fatalf("want ErrUpstream, got %v", err)
 	}
-	if strings.Contains(err.Error(), "secret") || strings.Contains(Detail(err), "secret") {
-		t.Errorf("body echoed: %v / %s", err, Detail(err))
-	}
-}
-
-func TestRedact(t *testing.T) {
-	in := `Get "https://x/3/search?api_key=abc&query=q&token=t2": boom`
-	out := redact(in)
-	if strings.Contains(out, "abc") || strings.Contains(out, "t2") || !strings.Contains(out, "query=q") {
-		t.Errorf("bad redaction: %s", out)
+	if strings.Contains(err.Error(), "secret") || strings.Contains(upstream.Detail(err), "secret") {
+		t.Errorf("body echoed: %v / %s", err, upstream.Detail(err))
 	}
 }
 

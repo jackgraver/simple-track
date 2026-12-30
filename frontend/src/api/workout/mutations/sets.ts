@@ -1,6 +1,8 @@
 import { type QueryClient, useMutationState, useQueryClient } from "@tanstack/vue-query";
 import { computed } from "vue";
-import { isClientError } from "~/api/queryClient";
+import { keepOwner } from "~/api/owner";
+import { removeOutbox } from "~/api/outbox";
+import { isClientError, ownerOf } from "~/api/queryClient";
 import { useOptimisticMutation, usePendingIds } from "~/api/optimistic";
 import * as endpoints from "~/api/workout/endpoints";
 import type {
@@ -30,15 +32,16 @@ import {
     setRef,
     type UpdateSetVars,
 } from "~/api/workout/cache/sets";
+import type { Ymd } from "~/utils/day";
 
 /**
  * All writes to one exercise's sets on one day (create, edit, delete, notes) run one after another.
  * An edit or delete of a set that is still being created waits for the create, and the notes save
  * (a full replace on the legacy endpoint) never races a set create. Cache patches apply at once.
  */
-export const setsScope = (v: { date: string; exercise_id: number }) => ({ id: `sets:${v.date}:${v.exercise_id}` });
+export const setsScope = (v: { date: Ymd; exercise_id: number }) => ({ id: `sets:${v.date}:${v.exercise_id}` });
 
-type SetMutationVars = Partial<LogSetVars & UpdateSetVars & SaveNotesVars> & { date?: string };
+type SetMutationVars = Partial<LogSetVars & UpdateSetVars & SaveNotesVars> & { date?: Ymd };
 
 /**
  * Set writes are idempotent, so transient failures retry twice. A 4xx (set deleted elsewhere,
@@ -49,15 +52,18 @@ export const retrySetWrite = (failureCount: number, error: unknown) => failureCo
 
 /**
  * Forget failed ('mark') creates/edits of a set once it is deleted, so `deriveSetRows` doesn't
- * rebuild the row from their variables. Done only after the delete succeeds: if it fails, the row is
- * restored and must still show "Didn't save" with Retry (it was never saved).
+ * rebuild the row from their variables and the outbox doesn't replay them on the next load. Done only
+ * after the delete succeeds: if it fails, the row is restored and must still show "Didn't save" with
+ * Retry (it was never saved).
  */
 function dismissFailedSetWrites(qc: QueryClient, v: DeleteSetVars) {
     const cache = qc.getMutationCache();
     for (const m of cache.findAll({ mutationKey: workoutKeys.mutations.sets, status: 'error' })) {
         const kind = m.options.mutationKey?.[3];
         const mv = m.state.variables as SetMutationVars | undefined;
-        if ((kind === 'create' || kind === 'update') && mv?.client_id === v.client_id && mv.date === v.date) cache.remove(m);
+        if ((kind !== 'create' && kind !== 'update') || mv?.client_id !== v.client_id || mv.date !== v.date) continue;
+        cache.remove(m);
+        removeOutbox(m.options.mutationKey!, mv, ownerOf(qc));
     }
 }
 
@@ -65,7 +71,7 @@ function dismissFailedSetWrites(qc: QueryClient, v: DeleteSetVars) {
  * What other set mutations still own on this day, so a reconcile doesn't overwrite it. `self` is
  * the reconciling call's variables (TanStack keeps the object identity), excluded from the scan.
  */
-function localSetIntents(qc: QueryClient, date: string, exerciseId: number, self: unknown): LocalSetIntents {
+function localSetIntents(qc: QueryClient, date: Ymd, exerciseId: number, self: unknown): LocalSetIntents {
     const keepFields = new Set<string>();
     const deleting = new Set<string>();
     let keepNotes = false;
@@ -84,7 +90,7 @@ function localSetIntents(qc: QueryClient, date: string, exerciseId: number, self
 
 function reconcileExercise(
     qc: QueryClient,
-    v: { date: string; exercise_id: number; log_block_id?: number | null },
+    v: { date: Ymd; exercise_id: number; log_block_id?: number | null },
     exercise: LoggedExercise,
 ) {
     const intents = localSetIntents(qc, v.date, v.exercise_id, v);
@@ -225,14 +231,15 @@ export function useSaveExerciseNotes() {
     return useOptimisticMutation<SaveNotesVars, LoggedExercise>({
         mutationKey: workoutKeys.mutations.notes(),
         mutationFn: async (v) => {
+            const asOwner = keepOwner();
             const day = await endpoints.getWorkoutDay(v.date);
             const logged = findGroup(day, v.exercise_id, v.log_block_id)?.logged;
             if (!logged || !(logged.ID > 0)) throw new Error('Log a set before saving notes');
-            return endpoints.replaceLoggedExercise({
+            return asOwner(() => endpoints.replaceLoggedExercise({
                 ...logged,
                 notes: v.notes,
                 sets: logged.sets.map(({ client_id: _c, ...s }) => s),
-            });
+            }));
         },
         optimistic: (v) => [
             {

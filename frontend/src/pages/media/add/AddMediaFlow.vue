@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { Pencil, Search } from "lucide-vue-next";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { MEDIA_TYPES, type MediaInput, type MediaItem, type MediaPersonalInput, type MediaStatus, type MediaType } from "~/api/media/types";
 import { mediaQueries, useCatalogSearch, useLookupSearch, useMediaStats } from "~/api/media/queries";
 import { useCreateMedia, useSaveCatalogItem, useUpdateMedia } from "~/api/media/mutations";
 import { getApiErrorMessage } from "~/api/httpError";
 import { SLOW_RESULTS_CLASS } from "~/composables/useServerSearch";
-import { ymdForDayOffset } from "~/utils/dateUtil";
-import { Button, Card, CoverImage, EmptyState, Field, IconButton, Input, List, ListRow, Reveal, SegmentedControl, Select, useIsDesktop } from "~/shared/ui";
+import { localYmd } from "~/utils/day";
+import { Button, Card, CoverImage, EmptyState, Field, IconButton, Input, List, ListRow, Reveal, SegmentedControl, Select, useIsDesktop, useSavedFlash } from "~/shared/ui";
 import { LOOKUP_TYPES, LENGTH_UNITS, MEDIA_STATUS_LABELS, MEDIA_TYPE_LABELS } from "../labels";
 import {
     type AddDraft,
@@ -17,6 +17,7 @@ import {
     type CandidateGroup,
     candidateView,
     clearDraft,
+    draftKey,
     type DraftStep,
     failedLabel,
     GROUP_PREVIEW,
@@ -29,6 +30,7 @@ import {
     subtitle,
     typeOrder,
 } from "./addFlow";
+import { useOwnerScope } from "~/composables/sharing/owners";
 
 const props = defineProps<{ status?: MediaStatus; type?: MediaType; q?: string }>();
 const emit = defineEmits<{ added: [item: MediaItem] }>();
@@ -36,9 +38,9 @@ const emit = defineEmits<{ added: [item: MediaItem] }>();
 const queryClient = useQueryClient();
 const isDesktop = useIsDesktop();
 
-const HOLD_MS = 650;
 // A search handed in (from the find box) is a fresh start, not a reopen.
-const draft = props.q ? null : loadDraft(sessionStorage);
+const storageKey = draftKey(useOwnerScope().owner);
+const draft = props.q ? null : loadDraft(sessionStorage, undefined, storageKey);
 const stats = useMediaStats();
 const order = computed(() => typeOrder(stats.data.value?.by_type));
 
@@ -74,7 +76,7 @@ const ADD_STATUSES = ["planned", "in_progress", "completed"] as const satisfies 
 const asAddStatus = (s: MediaStatus | undefined) => ADD_STATUSES.find((a) => a === s);
 const status = ref<MediaStatus>(asAddStatus(props.status) ?? asAddStatus(draft?.status) ?? "planned");
 const progress = ref<string | number>(draft?.progress ?? "");
-const finishedAt = ref(draft?.finishedAt ?? ymdForDayOffset(0));
+const finishedAt = ref(draft?.finishedAt ?? localYmd(new Date()));
 const manual = ref(draft?.manual ?? { title: "", creator: "", year: "" as string | number });
 
 const done = ref(false);
@@ -88,7 +90,7 @@ const current = (): AddDraft => ({
     finishedAt: finishedAt.value,
     manual: manual.value,
 });
-watch([filter, type, q, step, status, progress, finishedAt, manual], () => !done.value && saveDraft(sessionStorage, current()), { deep: true });
+watch([filter, type, q, step, status, progress, finishedAt, manual], () => !done.value && saveDraft(sessionStorage, current(), undefined, storageKey), { deep: true });
 
 const picked = computed(() => (step.value.kind === "picked" ? step.value.candidate : null));
 const pickedOnline = computed(() => (picked.value?.kind === "online" ? picked.value.result : null));
@@ -125,7 +127,7 @@ function addByHand() {
 }
 
 function forget() {
-    clearDraft(sessionStorage);
+    clearDraft(sessionStorage, storageKey);
 }
 
 const intOrNull = (v: string | number) => (v === "" || v === null ? null : Number(v));
@@ -142,8 +144,7 @@ const createMut = useCreateMedia();
 const saveCatalogMut = useSaveCatalogItem();
 const updateMut = useUpdateMedia();
 const saving = ref(false);
-let hold: ReturnType<typeof setTimeout> | undefined;
-onBeforeUnmount(() => clearTimeout(hold));
+const saved = useSavedFlash();
 
 async function add() {
     if (saving.value || done.value) return;
@@ -152,8 +153,8 @@ async function add() {
         const item = await save();
         if (!item) return;
         done.value = true;
-        clearDraft(sessionStorage);
-        hold = setTimeout(() => emit("added", item), HOLD_MS);
+        clearDraft(sessionStorage, storageKey);
+        if (await saved.hold("Added")) emit("added", item);
     } catch {
         // The mutation helpers toast their own errors; the form keeps what you entered.
     } finally {
@@ -335,9 +336,10 @@ const lookupError = computed(() => (online.isError.value ? getApiErrorMessage(on
                     class="lg:self-end"
                     :loading="saving"
                     :done="done"
+                    done-label="Added"
                     :disabled="step.kind === 'manual' && !manual.title.trim()"
                 >
-                    {{ done ? "Added" : addLabel(status) }}
+                    {{ addLabel(status) }}
                 </Button>
             </form>
         </div>

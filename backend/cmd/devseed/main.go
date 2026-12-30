@@ -5,52 +5,72 @@
 // seeded and nothing is touched, so it is safe to run on every `dev start`.
 // Refuses to run when APP_ENV is production.
 //
-// Usage: go run ./cmd/devseed   (from backend/)
+// With -large it adds two years of history on top (large.go), for performance work.
+//
+// Usage: go run ./cmd/devseed [-large]   (from backend/)
 package main
 
 import (
-	"be-simpletracker/internal/clock"
-	progressm "be-simpletracker/internal/core/progress/models"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"time"
 
+	"be-simpletracker/internal/clock"
+	progressm "be-simpletracker/internal/core/progress/models"
+
 	authm "be-simpletracker/internal/core/auth/models"
 	dietm "be-simpletracker/internal/core/diet"
 	"be-simpletracker/internal/core/diet/grocery"
+	"be-simpletracker/internal/core/diet/restaurants"
 	"be-simpletracker/internal/core/diet/water"
 	mediam "be-simpletracker/internal/core/media"
 	"be-simpletracker/internal/core/media/mediatype"
 	moneym "be-simpletracker/internal/core/money"
+	"be-simpletracker/internal/core/timetrack"
 	workm "be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/core/workout/profile"
 	"be-simpletracker/internal/core/workout/steps"
 	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/env"
+	"be-simpletracker/internal/features"
+	"be-simpletracker/internal/sharing"
+	"be-simpletracker/internal/userday"
 
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 func main() {
-	if err := run(); err != nil {
+	large := flag.Bool("large", false, "add two years of history (skips if already present)")
+	flag.Parse()
+	if err := run(*large); err != nil {
 		fmt.Fprintf(os.Stderr, "devseed: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(large bool) error {
 	if err := env.Load(); err != nil {
 		return err
 	}
 	if env.IsProduction() {
 		return errors.New("refusing to run with APP_ENV=production")
 	}
+	if large {
+		if err := requireLocalDatabase(); err != nil {
+			return err
+		}
+	}
 	db, err := database.ConnectOwner()
 	if err != nil {
 		return err
+	}
+	if large {
+		return runLarge(db)
 	}
 
 	var n int64
@@ -74,12 +94,7 @@ func run() error {
 	return nil
 }
 
-// Local midnight, the same day boundary the API uses (clock.ZerodTime). UTC midnight lands on the
-// previous local day west of UTC, so seeded logs would show up a day early.
-func today() time.Time {
-	n := time.Now()
-	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.Local)
-}
+func today() time.Time { return userday.ServerToday().Midnight() }
 
 // devOwner is the ID of the dev login (DEV_AUTH_USER, default "dev"), which owns every seeded
 // owned row. devseed runs on the owner role with no request identity, so it sets user_id itself
@@ -105,7 +120,9 @@ func seed(tx *gorm.DB, owner uint) error {
 	gym := func(tx *gorm.DB) error { return seedGym(tx, owner) }
 	diet := func(tx *gorm.DB) error { return seedDiet(tx, owner) }
 	prog := func(tx *gorm.DB) error { return seedProgress(tx, owner) }
-	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money, prog} {
+	timeBlocks := func(tx *gorm.DB) error { return seedTime(tx, owner) }
+	share := func(tx *gorm.DB) error { return seedSharing(tx, owner) }
+	for _, f := range []func(*gorm.DB) error{gym, diet, tracking, media, money, prog, timeBlocks, share} {
 		if err := f(tx); err != nil {
 			return err
 		}
@@ -235,7 +252,7 @@ func seedGym(tx *gorm.DB, owner uint) error {
 		session++
 		p := plans[pi]
 		wp := created[pi]
-		log := workm.WorkoutLog{Owner: database.Owner{UserID: owner}, Date: date, WorkoutPlanID: &wp.ID}
+		log := workm.WorkoutLog{Owner: database.Owner{UserID: owner}, Date: clock.DayOf(date), WorkoutPlanID: &wp.ID}
 		if err := tx.Create(&log).Error; err != nil {
 			return err
 		}
@@ -332,7 +349,20 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 	// Item Amount below is a number of servings (ServingAmount units each), not grams.
 	foods := make([]dietm.Food, len(defs))
 	for i, d := range defs {
-		foods[i] = dietm.Food{Creator: added, Name: d.name, ServingType: d.serving, ServingAmount: d.amt, Calories: d.cal, Protein: d.p, Fiber: d.f, Carbs: d.c, Fat: d.fat}
+		foods[i] = dietm.Food{Creator: added, IsGlobal: true, Name: d.name, ServingType: d.serving, ServingAmount: d.amt, Calories: d.cal, Protein: d.p, Fiber: d.f, Carbs: d.c, Fat: d.fat}
+	}
+	g := func(v float32) *float32 { return &v }
+	// The other foods stay unknown, so the day totals show as partial.
+	fats := map[string]dietm.FatBreakdown{
+		"Chicken Breast": {SaturatedFat: g(1), TransFat: g(0), MonoFat: g(1.2), PolyFat: g(0.8)},
+		"Egg":            {SaturatedFat: g(1.6), TransFat: g(0), MonoFat: g(1.8), PolyFat: g(1)},
+		"Oats":           {SaturatedFat: g(0.5), TransFat: g(0), MonoFat: g(1), PolyFat: g(1)},
+		"Olive Oil":      {SaturatedFat: g(1.9), TransFat: g(0), MonoFat: g(9.9), PolyFat: g(1.4)},
+		"Salmon":         {SaturatedFat: g(3.1), TransFat: g(0), MonoFat: g(3.8), PolyFat: g(3.9)},
+		"Cheddar":        {SaturatedFat: g(5.3), TransFat: g(0.3)},
+	}
+	for i := range foods {
+		foods[i].FatBreakdown = fats[foods[i].Name]
 	}
 	if err := tx.Create(&foods).Error; err != nil {
 		return err
@@ -406,7 +436,7 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 		{1, 0, 12, 7},
 	}
 
-	from := today().AddDate(0, 0, -30)
+	from := userday.ServerToday().AddDays(-30)
 	plan := dietm.Plan{Owner: own, Name: "Maintenance", Calories: 2500, Protein: 180, Fiber: 35, Carbs: 280, Fat: 70, EffectiveFrom: &from}
 	if err := tx.Create(&plan).Error; err != nil {
 		return err
@@ -416,7 +446,7 @@ func seedDiet(tx *gorm.DB, ownerID uint) error {
 	// planned from saved meals and logged; today logs lunch and plans dinner, tomorrow plans
 	// dinner, and the days after are planned from saved meals.
 	for i := -14; i <= 4; i++ {
-		day := dietm.DietDay{Owner: own, Date: today().AddDate(0, 0, i), PlanID: plan.ID}
+		day := dietm.DietDay{Owner: own, Date: userday.ServerToday().AddDays(i), PlanID: plan.ID}
 		if err := tx.Create(&day).Error; err != nil {
 			return err
 		}
@@ -468,15 +498,22 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 	if err := tx.Create(&presets).Error; err != nil {
 		return err
 	}
+	goalOz := 80.0
+	if err := tx.Create(&water.Settings{Owner: own, GoalOz: &goalOz}).Error; err != nil {
+		return err
+	}
 	for i := 2; i >= 0; i-- {
 		for j, p := range presets {
-			l := water.WaterLog{Owner: own, Date: today().AddDate(0, 0, -i), AmountOz: p.AmountOz, PresetID: &presets[j].ID}
+			l := water.WaterLog{Owner: own, Date: userday.ServerToday().AddDays(-i), AmountOz: p.AmountOz, PresetID: &presets[j].ID}
 			if err := tx.Omit(clause.Associations).Create(&l).Error; err != nil {
 				return err
 			}
 		}
 	}
 	if err := tx.Create(&profile.UserProfile{Owner: own, HeightIn: 70, Age: 30, Sex: "male", ActivityLevel: "moderately_active"}).Error; err != nil {
+		return err
+	}
+	if err := seedRestaurants(tx, own); err != nil {
 		return err
 	}
 	done := today().Add(-time.Hour)
@@ -486,7 +523,7 @@ func seedTracking(tx *gorm.DB, owner uint) error {
 		}
 	}
 	for i := 30; i >= 0; i-- {
-		d := today().AddDate(0, 0, -i)
+		d := userday.ServerToday().AddDays(-i)
 		if err := tx.Create(&weight.BodyWeightLog{Owner: database.Owner{UserID: owner}, Date: d, WeightLbs: 182 - float64(30-i)*0.1 + float64(i%3)*0.4}).Error; err != nil {
 			return err
 		}
@@ -503,7 +540,7 @@ func seedProgress(tx *gorm.DB, owner uint) error {
 	if err := tx.Create(&settings).Error; err != nil {
 		return err
 	}
-	day := clock.DayOf(today())
+	day := userday.ServerToday()
 	target := 175.0
 	phase := progressm.Phase{Owner: own, Kind: "cut", StartedOn: day.AddDays(-42), TargetRateLbs: -0.75, TargetWeightLbs: &target}
 	if err := tx.Create(&phase).Error; err != nil {
@@ -530,6 +567,42 @@ func seedProgress(tx *gorm.DB, owner uint) error {
 	rating := 3
 	lastWeek := settings.WeekStart(day).AddDays(-7)
 	return tx.Create(&progressm.WeekNote{Owner: own, WeekStart: lastWeek, DietRating: &rating, Note: "Two dinners out"}).Error
+}
+
+// seedTime plans today and logs its morning, with yesterday logged in full.
+func seedTime(tx *gorm.DB, owner uint) error {
+	own := database.Owner{UserID: owner}
+	ids := map[string]uint{}
+	for i, name := range []string{"Work", "Gym", "Projects", "Leisure", "Chores", "Sleep"} {
+		c := timetrack.Category{Owner: own, Name: name, Color: (i + 1) % 6}
+		if err := tx.Create(&c).Error; err != nil {
+			return err
+		}
+		ids[name] = c.ID
+	}
+	type span struct {
+		category   string
+		start, end float64 // hours after midnight
+	}
+	add := func(day clock.Day, kind timetrack.Kind, spans ...span) error {
+		for _, s := range spans {
+			b := timetrack.Block{Owner: own, Kind: kind, CategoryID: ids[s.category],
+				StartsAt: timetrack.At(day, int(s.start*60)), EndsAt: timetrack.At(day, int(s.end*60))}
+			if err := tx.Create(&b).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	today := userday.ServerToday()
+	yesterday := today.AddDays(-1)
+	plan := []span{{"Work", 9, 12}, {"Gym", 12, 13}, {"Work", 13, 17}, {"Projects", 19, 21}}
+	return errors.Join(
+		add(yesterday, timetrack.Planned, plan...),
+		add(yesterday, timetrack.Actual, span{"Work", 9.25, 12}, span{"Gym", 12.25, 13.5}, span{"Work", 13.5, 17}, span{"Leisure", 19, 20}, span{"Projects", 20, 21.5}, span{"Sleep", 23, 31}),
+		add(today, timetrack.Planned, plan...),
+		add(today, timetrack.Actual, span{"Chores", 7.5, 8}),
+	)
 }
 
 // seedMedia adds the shared catalog entries and the dev login's saves of them (both created by owner).
@@ -625,4 +698,93 @@ func seedMoney(tx *gorm.DB, owner uint) error {
 	}
 	openYear, openRoom := today().Year(), 14000.0
 	return tx.Create(&moneym.ContributionRoom{Owner: own, ContributionTypeID: tfsa.ID, OpeningRoomYear: &openYear, OpeningRoom: &openRoom}).Error
+}
+
+func seedRestaurants(tx *gorm.DB, own database.Owner) error {
+	rating := func(v float64) *float64 { return &v }
+	price := rating
+	priority := func(v int) *int { return &v }
+	places := []struct {
+		r      restaurants.Restaurant
+		dishes []restaurants.Dish
+	}{
+		{r: restaurants.Restaurant{Name: "Sushi Taro", Cuisine: "Japanese", Location: "Downtown", Status: restaurants.StatusTried},
+			dishes: []restaurants.Dish{{Name: "Salmon nigiri", Rating: rating(5), Price: price(9.5)}, {Name: "Spicy tuna roll", Rating: rating(4.5), Price: price(14)}, {Name: "Miso soup", Rating: rating(2.5)}}},
+		{r: restaurants.Restaurant{Name: "Nonna's Kitchen", Cuisine: "Italian", Location: "Little Italy", Status: restaurants.StatusTried, Notes: "Book ahead on weekends"},
+			dishes: []restaurants.Dish{{Name: "Cacio e pepe", Rating: rating(4), Price: price(24)}, {Name: "Tiramisu", Rating: rating(3.5), Notes: "A bit too sweet"}}},
+		{r: restaurants.Restaurant{Name: "Taqueria El Sol", Cuisine: "Mexican", Location: "Mission", Status: restaurants.StatusWantToTry, Priority: priority(1)}},
+		{r: restaurants.Restaurant{Name: "Pho Saigon", Cuisine: "Vietnamese", Status: restaurants.StatusWantToTry, Priority: priority(2)}},
+	}
+	for _, p := range places {
+		r := p.r
+		r.Owner = own
+		if err := tx.Omit(clause.Associations).Create(&r).Error; err != nil {
+			return err
+		}
+		for _, d := range p.dishes {
+			d.Owner, d.RestaurantID = own, r.ID
+			if err := tx.Omit(clause.Associations).Create(&d).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// seedSharing adds two more accounts (password = username) to share with: alice shares a grocery
+// list with the dev login, and sam is invited to it. sam has Finances off (the default) and Media
+// off, so grants on those show as waiting for it, both ways.
+func seedSharing(tx *gorm.DB, owner uint) error {
+	person := func(name, color string, overrides features.Overrides) (uint, error) {
+		hash, err := bcrypt.GenerateFromPassword([]byte(name), bcrypt.MinCost)
+		if err != nil {
+			return 0, err
+		}
+		u := authm.User{Username: name, Password: string(hash), Email: name + "@localhost", ProfileColor: color,
+			TokenVersion: authm.InitialTokenVersion, FeatureOverrides: overrides}
+		err = tx.Where(authm.User{Username: name}).FirstOrCreate(&u).Error
+		return u.ID, err
+	}
+	alice, err := person("alice", "#f472b6", features.Overrides{})
+	if err != nil {
+		return err
+	}
+	sam, err := person("sam", "#34d399", features.Overrides{features.Media: false})
+	if err != nil {
+		return err
+	}
+
+	now := clock.Now()
+	grants := []sharing.Grant{
+		{OwnerID: owner, GranteeID: alice, Node: sharing.Diet, Access: sharing.Write},
+		{OwnerID: owner, GranteeID: alice, Node: sharing.DietPlans, Access: sharing.Read},
+		{OwnerID: owner, GranteeID: alice, Node: sharing.Gym, Access: sharing.Read},
+		{OwnerID: owner, GranteeID: sam, Node: sharing.Tracking, Access: sharing.Read},
+		{OwnerID: owner, GranteeID: sam, Node: sharing.Finances, Access: sharing.Read},
+		{OwnerID: alice, GranteeID: owner, Node: sharing.Diet, Access: sharing.Read},
+		{OwnerID: alice, GranteeID: owner, Node: sharing.Gym, Access: sharing.Write},
+		{OwnerID: sam, GranteeID: owner, Node: sharing.Media, Access: sharing.Read},
+	}
+	for i := range grants {
+		grants[i].CreatedAt, grants[i].UpdatedAt = now, now
+	}
+	if err := tx.Create(&grants).Error; err != nil {
+		return err
+	}
+
+	var list struct{ ID uint }
+	if err := tx.Raw(`INSERT INTO grocery_lists (created_by, created_at) VALUES (?, ?) RETURNING id`, owner, now).Scan(&list).Error; err != nil {
+		return err
+	}
+	if err := tx.Exec(`INSERT INTO grocery_list_members (list_id, user_id, status, invited_by, created_at, accepted_at) VALUES
+		(?, ?, 'accepted', NULL, ?, ?), (?, ?, 'accepted', ?, ?, ?), (?, ?, 'pending', ?, ?, NULL)`,
+		list.ID, owner, now, now, list.ID, alice, owner, now, now, list.ID, sam, alice, now).Error; err != nil {
+		return err
+	}
+	for _, name := range []string{"Oat milk", "Spinach"} {
+		if err := tx.Create(&grocery.GroceryItem{Owner: database.Owner{UserID: alice}, Name: name}).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }

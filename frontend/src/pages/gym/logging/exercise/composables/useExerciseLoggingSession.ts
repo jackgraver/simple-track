@@ -1,18 +1,17 @@
 import type { ComputedRef, Ref } from "vue";
 import { computed, reactive, ref, watch } from "vue";
-import type { Router } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
-import { buildLoggingListQuery } from "../../composables/useLoggingRouteContext";
 import type {
     ExerciseGroup,
     LoggedSetWithStatus,
 } from "../../store/useWorkoutStore";
 import { toast } from "~/composables/toast/useToast";
+import { useOwnerScope } from "~/composables/sharing/owners";
 import { userKey } from "~/utils/userStorage";
 import { useGlobalRestTimer } from "~/composables/useGlobalRestTimer";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
 import { newClientId } from "~/api/ids";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import {
     findFailedSetWrites,
     notesSavePending,
@@ -39,6 +38,8 @@ import {
 } from "~/shared/plates/plates";
 import { getWeightProgression, type WeightProgression } from "../domain/weightProgression";
 import type { SetSide } from "~/api/workout/types";
+import { normalizeReps } from "../domain/normalizeReps";
+import { restAfterLog } from "../domain/restAfterLog";
 import { sideStarts } from "../domain/sideStarts";
 import {
     carriedSideWeight,
@@ -48,12 +49,13 @@ import {
     nextPairNumber,
     nextSide,
     openPairFor,
-    otherSide,
     pairIdOf,
     pairIndexOfRow,
     pairSets,
+    planSideCorrection,
     setsForProgression,
 } from "../domain/unilateral";
+import type { Ymd } from "~/utils/day";
 
 type StoredDraft = {
     weight: number;
@@ -61,12 +63,11 @@ type StoredDraft = {
     plates: PlateCounts;
     notes: string;
     dirty: boolean;
-    editingSetIndex: number | null;
+    editingSetKey: string | null;
 };
 
 /** Plain shape for templates (refs unwrapped via reactive session object). */
 export type ExerciseLoggingSessionViewModel = {
-    exerciseGroup: ExerciseGroup | null;
     /** Set number being logged or edited. Unilateral: a set number is a left + right pair. */
     currentSetNumber: number;
     /** Logged one side at a time: the exercise's setting, or today's sets already have sides. */
@@ -83,15 +84,12 @@ export type ExerciseLoggingSessionViewModel = {
     currentPlates: PlateCounts;
     /** Base weight and per-side/total, null when the exercise isn't plate-loaded. */
     plateConfig: PlateConfig | null;
-    notes: string;
     weightProgression: WeightProgression | null;
     /** The draft's side (bilateral: the exercise) has a set today, so the go up / stay choice is closed. */
     draftSideStarted: boolean;
     editingSetIndex: number | null;
     /** The user's weight step for the exercise, else 5 lb. */
     weightIncrement: number;
-    stepWeight: (direction: "plus" | "minus") => void;
-    stepReps: (direction: "plus" | "minus") => void;
     commitWeightFromInput: (value: number) => void;
     commitRepsFromInput: (value: number) => void;
     addNextSet: () => boolean;
@@ -103,7 +101,6 @@ export type ExerciseLoggingSessionViewModel = {
     deleteSet: (setIndex: number) => void;
     editSet: (setIndex: number) => void;
     cancelEditingSet: () => void;
-    goBackToList: () => void;
     /** Set the plates (plate-loaded exercises); the weight becomes what they make. */
     updatePlates: (plates: PlateCounts) => void;
     /** Before the first set: go up to the earned weight, or stay at last session's. Reversible. */
@@ -121,14 +118,9 @@ export function useExerciseLoggingSession(options: {
     logBlockId?: ComputedRef<number | null>;
     pending: Ref<boolean>;
     offset: ComputedRef<number>;
-    router: Router;
 }): ExerciseLoggingSessionViewModel {
-    const { exerciseGroup, pending, offset, router } = options;
+    const { exerciseGroup, pending, offset } = options;
     const logBlockId = () => options.logBlockId?.value ?? null;
-    const loggingRoute = () => ({
-        name: "logging" as const,
-        query: buildLoggingListQuery(offset.value),
-    });
 
     const qc = useQueryClient();
     const logSet = useLogSet();
@@ -138,9 +130,8 @@ export function useExerciseLoggingSession(options: {
     const intents = useSetIntents();
 
     /**
-     * The day this page reads and writes: the route offset on the gym day, which rolls over at 4 a.m.
-     * (dates.ts). Each action copies it into its mutation variables, and the server reads it as its
-     * own local calendar day.
+     * The day this page reads and writes: the route offset from today (utils/today.ts).
+     * Each action copies it into its mutation variables.
      */
     const date = computed(() => offsetToDate(offset.value));
 
@@ -150,7 +141,8 @@ export function useExerciseLoggingSession(options: {
     const weightProgression = ref<WeightProgression | null>(null);
     /** Each side's own opening weight when last session's sides differed (see `sideStarts`), else null. */
     const startsBySide = ref<ReturnType<typeof sideStarts>>(null);
-    const editingSetIndex = ref<number | null>(null);
+    /** A key, not an index: deleting an earlier set, or a failed delete restoring it, moves the index. */
+    const editingSetKey = ref<string | null>(null);
 
     const draftDirty = ref(false);
     /**
@@ -168,12 +160,6 @@ export function useExerciseLoggingSession(options: {
     } | null = null;
     const notes = ref("");
     const globalTimer = useGlobalRestTimer();
-    const MAX_REPS = 50;
-
-    const normalizeReps = (value: number) => {
-        if (!Number.isFinite(value)) return 0;
-        return Math.min(MAX_REPS, Math.max(0, Math.round(value)));
-    };
 
     const exerciseIdentity = computed(() => {
         const group = exerciseGroup.value;
@@ -192,6 +178,12 @@ export function useExerciseLoggingSession(options: {
             log_block_id: logBlockId(),
         }),
     );
+    /** Null when not editing, or when the edited set is gone. */
+    const editingSetIndex = computed<number | null>(() => {
+        if (editingSetKey.value == null) return null;
+        const index = loggedSets.value.findIndex((row) => row.key === editingSetKey.value);
+        return index < 0 ? null : index;
+    });
 
     /* ---------- unilateral ---------- */
     const unilateral = computed(() => {
@@ -203,6 +195,11 @@ export function useExerciseLoggingSession(options: {
     const chosenSide = ref<SetSide | null>(null);
     /** Side of the set being edited (changeable, to fix a set logged on the wrong side). */
     const editingSide = ref<SetSide | null>(null);
+    /** Only which set is being edited: the draft stays as it is (see `resumeFromLastSet`). */
+    const leaveEditMode = () => {
+        editingSetKey.value = null;
+        editingSide.value = null;
+    };
     /** Side of the next log (the draft's), whether or not a logged set is being edited. */
     const draftSide = computed<SetSide | null>(() => {
         if (!unilateral.value) return null;
@@ -304,10 +301,12 @@ export function useExerciseLoggingSession(options: {
         };
     };
 
+    const { owner } = useOwnerScope();
     const draftStorageKey = computed(
         () =>
             userKey(
-                `gym-draft:v3:date:${date.value}:exercise:${exerciseIdentity.value}:block:${logBlockId() ?? ""}`,
+                `gym-draft:v4:date:${date.value}:exercise:${exerciseIdentity.value}:block:${logBlockId() ?? ""}`,
+                owner,
             ) ?? "",
     );
 
@@ -320,7 +319,7 @@ export function useExerciseLoggingSession(options: {
             currentPlates,
             notes,
             draftDirty,
-            editingSetIndex,
+            editingSetKey,
         ],
         getSnapshot: () => ({
             weight: currentWeight.value,
@@ -328,7 +327,7 @@ export function useExerciseLoggingSession(options: {
             plates: currentPlates.value,
             notes: notes.value,
             dirty: draftDirty.value,
-            editingSetIndex: editingSetIndex.value,
+            editingSetKey: editingSetKey.value,
         }),
         canPersist: () => exerciseIdentity.value !== 0,
         tryRestore: (parsed, { remove }) => {
@@ -344,12 +343,7 @@ export function useExerciseLoggingSession(options: {
                 notes.value = parsed.notes;
             }
             draftDirty.value = true;
-            editingSetIndex.value =
-                typeof parsed.editingSetIndex === "number" &&
-                Number.isInteger(parsed.editingSetIndex) &&
-                parsed.editingSetIndex >= 0
-                    ? parsed.editingSetIndex
-                    : null;
+            editingSetKey.value = typeof parsed.editingSetKey === "string" ? parsed.editingSetKey : null;
             return true;
         },
     });
@@ -397,8 +391,7 @@ export function useExerciseLoggingSession(options: {
         if (!group) return;
 
         notes.value = group.logged?.notes ?? group.previous?.notes ?? "";
-        editingSetIndex.value = null;
-        editingSide.value = null;
+        leaveEditMode();
         chosenSide.value = null;
         parkedDraft = null;
 
@@ -427,10 +420,8 @@ export function useExerciseLoggingSession(options: {
             const stillChoosing =
                 p != null && !draftSideStarted.value && [p.previousWeight, p.nextWeight].includes(currentWeight.value);
             if (!stillChoosing) weightProgression.value = null;
-            if (editingSetIndex.value != null && !loggedSets.value[editingSetIndex.value]) {
-                editingSetIndex.value = null;
-            }
-            if (editingSetIndex.value != null) editingSide.value = loggedSets.value[editingSetIndex.value]?.side ?? null;
+            if (editingSetIndex.value == null) leaveEditMode();
+            else editingSide.value = loggedSets.value[editingSetIndex.value]?.side ?? null;
         }
         draftStorage.setSaveEnabled(true);
     };
@@ -483,7 +474,7 @@ export function useExerciseLoggingSession(options: {
      * yet (the create's patch lands a tick later). It queues behind that create in the exercise's
      * scope, and reads the saved exercise when it is sent.
      */
-    const syncNotes = (day: string, exerciseId: number, afterSet = false) => {
+    const syncNotes = (day: Ymd, exerciseId: number, afterSet = false) => {
         const saved = exerciseGroup.value?.logged?.notes ?? "";
         const vars = { date: day, exercise_id: exerciseId, log_block_id: logBlockId(), notes: notes.value };
         if (notes.value === saved || notesSavePending(qc, vars)) return;
@@ -497,7 +488,7 @@ export function useExerciseLoggingSession(options: {
      * that weight (`initialReps`). Later sets follow the set before them, not the weight, so a weight
      * change leaves the reps where they are; so does fixing a logged set.
      */
-    const updateWeightAndDefaultReps = (value: number) => {
+    const commitWeightFromInput = (value: number) => {
         if (value === currentWeight.value) return;
         draftDirty.value = true;
         currentWeight.value = value;
@@ -535,35 +526,63 @@ export function useExerciseLoggingSession(options: {
         seedReps(rows);
     };
 
-
-    const stepWeight = (direction: "plus" | "minus") => {
-        if (direction === "plus") {
-            updateWeightAndDefaultReps(
-                (currentWeight.value || 0) + weightIncrement.value,
-            );
-        } else {
-            updateWeightAndDefaultReps(
-                Math.max(0, (currentWeight.value || 0) - weightIncrement.value),
-            );
-        }
-    };
-
-    const stepReps = (direction: "plus" | "minus") => {
-        draftDirty.value = true;
-        if (direction === "plus") {
-            currentReps.value = normalizeReps((currentReps.value || 0) + 1);
-        } else {
-            currentReps.value = normalizeReps((currentReps.value || 0) - 1);
-        }
-    };
-
-    const commitWeightFromInput = (value: number) => {
-        updateWeightAndDefaultReps(value);
-    };
-
     const commitRepsFromInput = (value: number) => {
         draftDirty.value = true;
         currentReps.value = normalizeReps(value);
+    };
+
+    /** Log a new set and start (or keep) the rest clock. */
+    const logNewSet = (day: Ymd, exerciseId: number, side: SetSide | null, fields: SetFields) => {
+        const clientId = newClientId();
+        const open = side ? openPairFor(loggedSets.value, side) : undefined;
+        // Both sides of a set number carry the first side's id (stored, so pairs survive deletes).
+        const pairId = side ? ((open && pairIdOf(open)) ?? clientId) : null;
+        logSet.mutate({
+            client_id: clientId,
+            date: day,
+            exercise_id: exerciseId,
+            log_block_id: logBlockId(),
+            created_at: new Date().toISOString(),
+            ...fields,
+            ...(pairId && { pair_id: pairId }),
+        });
+        const rest = restAfterLog(side, open != null);
+        if (rest.kind === "endSwitch") globalTimer.endSwitch(exerciseDisplayName.value);
+        else if (rest.kind === "startSwitch") globalTimer.start(exerciseDisplayName.value, rest.nextSide);
+        else globalTimer.start(exerciseDisplayName.value);
+    };
+
+    const lastPairIsOpen = (rows: readonly LoggedSetWithStatus[]) => {
+        const pairs = pairSets(rows);
+        const last = pairs[pairs.length - 1];
+        return last != null && isOpen(last);
+    };
+
+    /**
+     * Save the set at `index`, plus the other side of its pair when the two swap. Returns the rows with
+     * that set's edit applied (the cache catches up a tick later). The rest clock keeps counting: a fix
+     * isn't a new set.
+     */
+    const saveSetAt = (index: number, day: Ymd, exerciseId: number, side: SetSide | null, fields: SetFields) => {
+        const rows = loggedSets.value;
+        const correction = planSideCorrection(rows, index, side);
+        if (correction.kind === "swap") {
+            const { other, otherNewSide } = correction;
+            saveEditedSet(other, day, exerciseId, {
+                weight: other.weight,
+                reps: other.reps,
+                weight_setup: other.weight_setup,
+                plate_setup: other.plate_setup,
+                side: otherNewSide,
+            });
+        }
+        const edit = correction.kind === "complete" ? { ...fields, pair_id: correction.pairId } : fields;
+        saveEditedSet(rows[index]!, day, exerciseId, edit);
+        const edited = rows.map((r, i) => (i === index ? { ...r, ...edit } : r));
+        if (correction.kind === "complete" && lastPairIsOpen(rows) && !lastPairIsOpen(edited)) {
+            globalTimer.cancelSwitch(exerciseDisplayName.value);
+        }
+        return edited;
     };
 
     /**
@@ -578,6 +597,7 @@ export function useExerciseLoggingSession(options: {
             return false;
         }
         const exerciseId = exerciseIdentity.value;
+        const editingIndex = editingSetIndex.value;
         if (!exerciseId) return false;
         const day = date.value;
         const side = currentSide.value;
@@ -587,66 +607,18 @@ export function useExerciseLoggingSession(options: {
             ...setupForSave(),
             ...(side && { side }),
         };
-        const rows = loggedSets.value;
 
-        const editingIndex = editingSetIndex.value;
-        if (editingIndex != null) {
-            const row = rows[editingIndex];
-            if (!row) return false;
-            if (side && row.side && side !== row.side) {
-                const pairs = pairSets(rows);
-                const at = pairs.findIndex((p) => p.left?.index === editingIndex || p.right?.index === editingIndex);
-                const other = pairs[at]?.[side]?.set;
-                const before = pairs[at - 1];
-                if (!other && before && isOpen(before) && !before[side]) {
-                    // A lone side logged on the wrong side (Left twice): it completes the set before it.
-                    fields.pair_id = pairIdOf(before);
-                } else if (other) {
-                    // Moving a side of a full pair swaps the pair's sides, so it stays a pair.
-                    saveEditedSet(other, day, exerciseId, {
-                        weight: other.weight,
-                        reps: other.reps,
-                        weight_setup: other.weight_setup,
-                        plate_setup: other.plate_setup,
-                        side: row.side,
-                    });
-                }
-            }
-            saveEditedSet(row, day, exerciseId, fields);
-            // A fix to an earlier set isn't a new set: the rest clock keeps running.
-        } else {
-            const clientId = newClientId();
-            const open = side ? openPairFor(rows, side) : undefined;
-            // Both sides of a set number carry the first side's id (stored, so pairs survive deletes).
-            const pairId = side ? ((open && pairIdOf(open)) ?? clientId) : null;
-            logSet.mutate({
-                client_id: clientId,
-                date: day,
-                exercise_id: exerciseId,
-                log_block_id: logBlockId(),
-                created_at: new Date().toISOString(),
-                ...fields,
-                ...(pairId && { pair_id: pairId }),
-            });
-            if (!side) {
-                globalTimer.start(exerciseDisplayName.value);
-            } else if (open) {
-                // Second side: rest keeps counting from the first side.
-                globalTimer.endSwitch(exerciseDisplayName.value);
-            } else {
-                globalTimer.start(exerciseDisplayName.value, otherSide(side));
-            }
-        }
+        let editedRows: LoggedSetWithStatus[] | null = null;
+        if (editingIndex != null) editedRows = saveSetAt(editingIndex, day, exerciseId, side, fields);
+        else logNewSet(day, exerciseId, side, fields);
         syncNotes(day, exerciseId, true);
 
         draftDirty.value = false;
-        editingSetIndex.value = null;
-        editingSide.value = null;
+        leaveEditMode();
         chosenSide.value = null;
-        // A new set leaves the draft at what was just logged. After fixing a set, go back to the next
-        // set, with the edit applied (rows update a tick later).
+        // A new set leaves the draft at what was just logged; a fixed one goes back to the next set.
         // (Unilateral: the `draftAnchor` watch moves the draft to the next side's reps and weight.)
-        if (editingIndex != null) resumeFromLastSet(rows.map((r, i) => (i === editingIndex ? { ...r, ...fields } : r)));
+        if (editedRows) resumeFromLastSet(editedRows);
         return true;
     };
 
@@ -671,7 +643,7 @@ export function useExerciseLoggingSession(options: {
             return false;
         }
 
-        editingSetIndex.value = null;
+        leaveEditMode();
         if (exerciseIdentity.value) syncNotes(date.value, exerciseIdentity.value);
         draftDirty.value = false;
         draftStorage.clear();
@@ -695,7 +667,7 @@ export function useExerciseLoggingSession(options: {
      * exercise's scope for the create (offline, both wait for the connection). Failed: re-send the
      * failed write with the new values instead, since an edit behind a failed create would fail too.
      */
-    const saveEditedSet = (row: LoggedSetWithStatus, day: string, exerciseId: number, fields: SetFields) => {
+    const saveEditedSet = (row: LoggedSetWithStatus, day: Ymd, exerciseId: number, fields: SetFields) => {
         if (row.status === "error" && runRetry(row.key, fields)) return;
         updateSet.mutate({ client_id: row.key, date: day, exercise_id: exerciseId, log_block_id: logBlockId(), ...fields });
     };
@@ -749,13 +721,11 @@ export function useExerciseLoggingSession(options: {
                 globalTimer.cancelSwitch(exerciseDisplayName.value);
             }
         }
-        const wasEditing = editingSetIndex.value === setIndex;
-        if (wasEditing) editingSetIndex.value = null;
-        else if (editingSetIndex.value != null && editingSetIndex.value > setIndex) editingSetIndex.value--;
+        const wasEditing = editingSetKey.value === row.key;
+        if (wasEditing) leaveEditMode();
         deleteSetMutation.mutate({ client_id: row.key, date: date.value, exercise_id: exerciseId, log_block_id: logBlockId() });
         if (wasEditing) {
             // Leave the deleted set's values behind: go back to this session's last set, as on cancel.
-            editingSide.value = null;
             draftDirty.value = false;
             resumeFromLastSet(rows.filter((_, i) => i !== setIndex));
         }
@@ -781,19 +751,14 @@ export function useExerciseLoggingSession(options: {
         takePlates(platesOfSet(set));
         draftDirty.value = true;
 
-        editingSetIndex.value = setIndex;
+        editingSetKey.value = set.key;
         editingSide.value = set.side ?? null;
     };
 
     const cancelEditingSet = () => {
         if (editingSetIndex.value == null) return;
-        editingSetIndex.value = null;
-        editingSide.value = null;
+        leaveEditMode();
         resumeFromLastSet();
-    };
-
-    const goBackToList = () => {
-        router.push(loggingRoute());
     };
 
     const updatePlates = (plates: PlateCounts) => {
@@ -801,7 +766,7 @@ export function useExerciseLoggingSession(options: {
         if (!config) return;
         currentPlates.value = canonicalPlates(plates);
         draftDirty.value = true;
-        updateWeightAndDefaultReps(loadFromPlates(config, currentPlates.value));
+        commitWeightFromInput(loadFromPlates(config, currentPlates.value));
     };
 
     // Keeps `weightProgression` so the choice can be flipped back until the first set is logged.
@@ -810,11 +775,10 @@ export function useExerciseLoggingSession(options: {
         if (!p || draftSideStarted.value) return;
         const plates = choicePlates?.[choice];
         if (plates) updatePlates(plates);
-        else updateWeightAndDefaultReps(choice === "up" ? p.nextWeight : p.previousWeight);
+        else commitWeightFromInput(choice === "up" ? p.nextWeight : p.previousWeight);
     };
 
     return reactive({
-        exerciseGroup,
         currentSetNumber,
         unilateral,
         currentSide,
@@ -824,13 +788,10 @@ export function useExerciseLoggingSession(options: {
         currentReps,
         currentPlates,
         plateConfig,
-        notes,
         weightProgression,
         draftSideStarted,
         editingSetIndex,
         weightIncrement,
-        stepWeight,
-        stepReps,
         commitWeightFromInput,
         commitRepsFromInput,
         addNextSet,
@@ -841,7 +802,6 @@ export function useExerciseLoggingSession(options: {
         deleteSet,
         editSet,
         cancelEditingSet,
-        goBackToList,
         updatePlates,
         chooseWeightProgression,
     }) as ExerciseLoggingSessionViewModel;

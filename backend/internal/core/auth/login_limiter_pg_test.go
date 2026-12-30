@@ -21,8 +21,8 @@ func TestLoginLimiterNodesShareOneBudget(t *testing.T) {
 	config := LoginProtectionConfig{Window: time.Hour, MaxPerIP: 1000, MaxPerUsername: 5}
 	secret := []byte("shared secret")
 	nodes := []*LoginProtection{
-		NewLoginProtection(config, newPostgresLimiterStore("login", secret), nil),
-		NewLoginProtection(config, newPostgresLimiterStore("login", secret), nil),
+		NewLoginProtection(config, NewPostgresLimiterStore("login", secret), nil),
+		NewLoginProtection(config, NewPostgresLimiterStore("login", secret), nil),
 	}
 
 	var allowed atomic.Int32
@@ -59,8 +59,8 @@ func TestLoginLimiterNodesShareUsernameQueue(t *testing.T) {
 	ctx := database.WithDB(context.Background(), db)
 	config := LoginProtectionConfig{Window: time.Hour, MaxPerIP: 1000, MaxPerUsername: 1}
 	nodes := []*LoginProtection{
-		NewLoginProtection(config, newPostgresLimiterStore("login", []byte("s")), nil),
-		NewLoginProtection(config, newPostgresLimiterStore("login", []byte("s")), nil),
+		NewLoginProtection(config, NewPostgresLimiterStore("login", []byte("s")), nil),
+		NewLoginProtection(config, NewPostgresLimiterStore("login", []byte("s")), nil),
 	}
 
 	type slot struct {
@@ -109,7 +109,7 @@ func TestLoginLimiterNodesShareUsernameQueue(t *testing.T) {
 func TestLoginLimiterStoresDigestsOnly(t *testing.T) {
 	db := limiterDB(t)
 	ctx := database.WithDB(context.Background(), db)
-	p := NewLoginProtection(LoginProtectionConfig{}, newPostgresLimiterStore("login", []byte("s")), nil)
+	p := NewLoginProtection(LoginProtectionConfig{}, NewPostgresLimiterStore("login", []byte("s")), nil)
 	if _, err := p.Allow(ctx, "192.0.2.77", "hunter2-typed-as-username"); err != nil {
 		t.Fatal(err)
 	}

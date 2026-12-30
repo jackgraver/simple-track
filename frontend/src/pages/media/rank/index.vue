@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { MEDIA_TYPES, type MediaType } from "~/api/media/types";
+import { useShareAccess } from "~/composables/sharing/owners";
 import { useMediaStats } from "~/api/media/queries";
 import { Page, SegmentedControl, Select } from "~/shared/ui";
 import { MEDIA_TYPE_LABELS } from "../labels";
@@ -18,6 +19,10 @@ const VIEWS: { label: string; value: View }[] = [
     { label: "History", value: "history" },
 ];
 
+const access = useShareAccess();
+const canWrite = computed(() => access.can("media"));
+const views = computed(() => VIEWS.filter((v) => canWrite.value || v.value !== "compare"));
+
 const route = useRoute();
 const router = useRouter();
 const stats = useMediaStats();
@@ -32,7 +37,7 @@ const type = computed<MediaType>({
     set: (t) => void router.replace({ query: { ...route.query, type: t } }),
 });
 const view = computed<View>({
-    get: () => VIEWS.find((v) => v.value === route.query.view)?.value ?? "ranking",
+    get: () => views.value.find((v) => v.value === route.query.view)?.value ?? "ranking",
     set: (v) => void router.replace({ query: { ...route.query, view: v } }),
 });
 const place = usePlacePrompt();
@@ -41,16 +46,16 @@ const typeOptions = MEDIA_TYPES.map((t) => ({ label: MEDIA_TYPE_LABELS[t], value
 
 <template>
     <Page title="Ranking" class="max-w-3xl">
-        <template #meta>What you've finished, ranked by which you preferred. Each new finish asks where it fits.</template>
+        <template #meta>What you've finished, ranked by which you preferred. {{ canWrite ? "Each new finish asks where it fits." : "" }}</template>
 
         <div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-            <SegmentedControl v-model="view" :options="VIEWS" label="View" />
+            <SegmentedControl v-model="view" :options="views" label="View" />
             <Select v-model="type" :options="typeOptions" aria-label="Type" class="lg:w-48" />
         </div>
 
         <CompareView v-if="view === 'compare'" :key="type" :type @show-ranking="view = 'ranking'" />
-        <RankingView v-else-if="view === 'ranking'" :type @compare="view = 'compare'" @place="(id) => place.open(id)" />
-        <HistoryView v-else :type @compare="view = 'compare'" />
-        <PlaceOverlay />
+        <RankingView v-else-if="view === 'ranking'" :type :can-write @compare="view = 'compare'" @place="(id) => place.open(id)" />
+        <HistoryView v-else :type :can-write @compare="view = 'compare'" />
+        <PlaceOverlay v-if="canWrite" />
     </Page>
 </template>

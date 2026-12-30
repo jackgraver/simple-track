@@ -12,7 +12,7 @@ import { itemMacros } from "~/pages/diet/logmeal/domain/mealCard";
 import { itemLabel } from "~/pages/diet/logmeal/logmealItemFormat";
 import { useEditableMeal } from "~/pages/diet/logmeal/useEditableMeal";
 import SearchList from "~/shared/SearchList.vue";
-import { Button, EmptyState, Field, IconButton, Input, NumberField, Overlay } from "~/shared/ui";
+import { announce, Button, EmptyState, Field, IconButton, Input, NumberField, Overlay } from "~/shared/ui";
 
 const open = defineModel<boolean>("open", { required: true });
 /** The day "Save and add" adds to; null offers Save only. */
@@ -60,7 +60,7 @@ async function save(addToTarget: boolean) {
             last_planned_at: null,
         };
         emit("created", saved, addToTarget);
-        toast.push(addToTarget && props.target ? `Created ${saved.name} and added it to ${props.target.label}` : `Created ${saved.name}`, "success");
+        announce(addToTarget && props.target ? `Created ${saved.name} and added it to ${props.target.label}` : `Created ${saved.name}`);
         open.value = false;
     } catch (error) {
         toast.push(`Couldn't create the meal. ${getApiErrorMessage(error, "Something went wrong")}`, "error");

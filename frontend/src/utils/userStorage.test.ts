@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+    clearExpiredUserStorage,
     clearUserStorage,
     currentUserId,
     LAST_ROUTE_COOKIE,
+    LEGACY_WATER_PREFS_KEY,
     setUserStorageOwner,
     userKey,
 } from "./userStorage";
@@ -106,5 +108,50 @@ describe("userStorage", () => {
         setUserStorageOwner(2);
         expect(local.m.has("gym-rest-timer:global")).toBe(false);
         expect(session.m.size).toBe(0);
+    });
+
+    describe("the water goal saved before the server stored it", () => {
+        const prefs = '{"goalOz":100,"displayUnit":"oz"}';
+
+        it("stays for the recorded user, and for the first to sign in when nobody is recorded", () => {
+            local.m.set(LEGACY_WATER_PREFS_KEY, prefs);
+            setUserStorageOwner(1);
+            expect(local.m.get(LEGACY_WATER_PREFS_KEY)).toBe(prefs);
+            setUserStorageOwner(1);
+            expect(local.m.get(LEGACY_WATER_PREFS_KEY)).toBe(prefs);
+        });
+
+        it("outlives an expired session for the same user only", () => {
+            setUserStorageOwner(1);
+            local.m.set(LEGACY_WATER_PREFS_KEY, prefs);
+            local.m.set("st:u:1:draft", "a");
+            clearExpiredUserStorage();
+            expect(currentUserId.value).toBeNull();
+            expect(local.m.has("st:u:1:draft")).toBe(false);
+            setUserStorageOwner(1);
+            expect(local.m.get(LEGACY_WATER_PREFS_KEY)).toBe(prefs);
+
+            clearExpiredUserStorage();
+            setUserStorageOwner(2);
+            expect(local.m.has(LEGACY_WATER_PREFS_KEY)).toBe(false);
+        });
+
+        it("leaves nothing behind when a session expires with no goal to upload", () => {
+            setUserStorageOwner(1);
+            clearExpiredUserStorage();
+            expect(local.m.size).toBe(0);
+        });
+
+        it("never reaches another account: cleared on sign-out and when a different user signs in", () => {
+            local.m.set(LEGACY_WATER_PREFS_KEY, prefs);
+            setUserStorageOwner(1);
+            clearUserStorage();
+            expect(local.m.has(LEGACY_WATER_PREFS_KEY)).toBe(false);
+
+            setUserStorageOwner(1);
+            local.m.set(LEGACY_WATER_PREFS_KEY, prefs);
+            setUserStorageOwner(2);
+            expect(local.m.has(LEGACY_WATER_PREFS_KEY)).toBe(false);
+        });
     });
 });

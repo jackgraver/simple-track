@@ -15,6 +15,7 @@ var unseededTables = map[string]string{
 	"login_limiter":     "written by login attempts",
 	"week_snapshots":    "written when a week closes (the server ticker or the first read after its grace period)",
 	"progress_actions":  "written by the dashboard's quick actions",
+	"restaurant_covers": "fetched from a restaurant's website when one is picked",
 	"workout_log_plans": "only written when a day mixes plans; a single-plan log uses workout_plan_id",
 }
 

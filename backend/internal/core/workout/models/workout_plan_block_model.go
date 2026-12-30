@@ -14,14 +14,6 @@ const (
 	BlockTypeCardio   BlockType = "cardio"
 )
 
-func (t BlockType) Valid() bool {
-	switch t {
-	case BlockTypeMobility, BlockTypeLifts, BlockTypeCardio:
-		return true
-	}
-	return false
-}
-
 type WorkoutPlanBlock struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
 	CreatedAt time.Time `json:"created_at"`

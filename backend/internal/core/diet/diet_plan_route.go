@@ -40,7 +40,7 @@ func getAllPlans(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	result, err := GetAllPlans(ctx, params)
+	result, err := PlansGetAll(ctx, params)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -77,7 +77,7 @@ func putPlanMacros(c *gin.Context) {
 		apierr.BadRequest(c, "macro targets must be non-negative")
 		return
 	}
-	plan, err := UpdatePlanMacros(c.Request.Context(), id64, req.Calories, req.Protein, req.Fiber, req.Carbs, req.Fat)
+	plan, err := UpdatePlanMacros(c.Request.Context(), id64, PlanMacros(req))
 	if err != nil {
 		apierr.Respond(c, err)
 		return

@@ -1,6 +1,8 @@
 // Package migrate applies versioned SQL migrations to Postgres.
 //
-// Migrations are files named NNNN_snake_name.sql (versions 1..N, no gaps):
+// Migrations are files named YYYYMMDDHHMMSS_snake_name.sql, after the UTC time they were created
+// (`migrate new`), so branches don't compete for the next number. 0001 to 0067 are from before that
+// and sort first. A file looks like:
 //
 //	-- migrate:no-transaction        (optional, must come before up)
 //	-- migrate:up
@@ -12,6 +14,15 @@
 // Applied versions are recorded in the schema_migrations table together with a
 // checksum of the up section, so an applied migration that is later edited is
 // detected instead of silently diverging from the database.
+//
+// Every migration that isn't recorded is pending, even when later ones are applied: a branch that
+// merges late brings an old timestamp, which runs last in production but earlier in a new database.
+// TestLandedThenNew fails when that makes a difference. The fix is to give the migration a new
+// timestamp (`migrate restamp`).
+//
+// The old server keeps running for a moment after a migration, so changing a table's columns
+// can cause a few one-off 500s ("cached plan must not change result type"). That is accepted:
+// docs/ARCHITECTURE.md, "Old code on the new schema".
 package migrate
 
 import (
@@ -25,11 +36,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Migration is one parsed migration file.
 type Migration struct {
-	Version       int
+	Version       int    // timestamp as a number (20261229143012), or 1 to 67
 	Name          string // snake_case part of the filename
 	Up            string
 	Down          string
@@ -42,13 +54,42 @@ type Migration struct {
 func (m Migration) Filename() string { return fmt.Sprintf("%04d_%s.sql", m.Version, m.Name) }
 
 var (
-	fileRe      = regexp.MustCompile(`^(\d{4})_([a-z0-9]+(?:_[a-z0-9]+)*)\.sql$`)
+	fileRe      = regexp.MustCompile(`^(\d{4}|\d{14})_([a-z0-9]+(?:_[a-z0-9]+)*)\.sql$`)
 	directiveRe = regexp.MustCompile(`^--\s*migrate:(\S+)\s*(.*?)\s*$`)
 )
 
-// Load reads and validates every .sql file at the root of fsys. Versions must
-// run 1..N without gaps or duplicates.
+const (
+	lastNumbered = 67
+	stampLayout  = "20060102150405"
+)
+
+// Load reads and validates every .sql file at the root of fsys, and returns them by version.
 func Load(fsys fs.FS) ([]Migration, error) {
+	migrations, err := parseAll(fsys)
+	if err != nil {
+		return nil, err
+	}
+	for i, m := range migrations {
+		if i > 0 && m.Version == migrations[i-1].Version {
+			return nil, fmt.Errorf("duplicate migration version %04d: %s and %s (give the one that isn't on main a new timestamp with `migrate restamp`)",
+				m.Version, migrations[i-1].Filename(), m.Filename())
+		}
+		if !m.numbered() {
+			continue
+		}
+		if m.Version > lastNumbered {
+			return nil, fmt.Errorf("%s: numbered migrations ended at %04d; use a timestamp (`migrate new`, or `migrate restamp` for an existing file)", m.Filename(), lastNumbered)
+		}
+		if want := i + 1; m.Version != want {
+			return nil, fmt.Errorf("numbered migrations must not have gaps: expected %04d, found %s", want, m.Filename())
+		}
+	}
+	return migrations, nil
+}
+
+func (m Migration) numbered() bool { return m.Version <= 9999 }
+
+func parseAll(fsys fs.FS) ([]Migration, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return nil, fmt.Errorf("read migrations: %w", err)
@@ -69,29 +110,26 @@ func Load(fsys fs.FS) ([]Migration, error) {
 		migrations = append(migrations, m)
 	}
 	sort.Slice(migrations, func(i, j int) bool { return migrations[i].Version < migrations[j].Version })
-	for i, m := range migrations {
-		if want := i + 1; m.Version != want {
-			if i > 0 && m.Version == migrations[i-1].Version {
-				return nil, fmt.Errorf("duplicate migration version %04d: %s and %s", m.Version, migrations[i-1].Filename(), m.Filename())
-			}
-			return nil, fmt.Errorf("migration versions must be 1..N without gaps: expected %04d, found %s", want, m.Filename())
-		}
-	}
 	return migrations, nil
 }
 
-// Parse parses a single migration file. filename must match NNNN_snake_name.sql.
+// Parse parses a single migration file.
 func Parse(filename, content string) (Migration, error) {
 	fail := func(format string, args ...any) (Migration, error) {
 		return Migration{}, fmt.Errorf("%s: %s", filename, fmt.Sprintf(format, args...))
 	}
 	match := fileRe.FindStringSubmatch(filename)
 	if match == nil {
-		return fail("file name must look like 0001_snake_case_name.sql")
+		return fail("file name must look like 20261229143012_snake_case_name.sql (create it with `migrate new`)")
 	}
 	version, _ := strconv.Atoi(match[1])
 	if version == 0 {
 		return fail("versions start at 0001")
+	}
+	if len(match[1]) == len(stampLayout) {
+		if _, err := time.Parse(stampLayout, match[1]); err != nil {
+			return fail("%s is not a YYYYMMDDHHMMSS time", match[1])
+		}
 	}
 	m := Migration{Version: version, Name: match[2]}
 
@@ -183,28 +221,18 @@ const newFileTemplate = `-- migrate:up
 
 `
 
-// NewFile creates the next numbered migration in dir and returns its path.
+// NewFile creates a migration in dir, timestamped now, and returns its path.
 // name is converted to snake_case ("Add user email" -> add_user_email).
 func NewFile(dir, name string) (string, error) {
 	slug := strings.Trim(regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(name), "_"), "_")
 	if slug == "" {
 		return "", fmt.Errorf("migration name %q has no usable characters", name)
 	}
-	// Count existing files by name only: a half-written migration (which
-	// wouldn't parse yet) must still reserve its version number.
-	entries, err := os.ReadDir(dir)
+	version, err := nextStamp(dir, time.Now())
 	if err != nil {
-		return "", fmt.Errorf("read migrations dir: %w", err)
+		return "", err
 	}
-	next := 1
-	for _, e := range entries {
-		if match := fileRe.FindStringSubmatch(e.Name()); match != nil {
-			if v, _ := strconv.Atoi(match[1]); v >= next {
-				next = v + 1
-			}
-		}
-	}
-	path := filepath.Join(dir, fmt.Sprintf("%04d_%s.sql", next, slug))
+	path := filepath.Join(dir, Migration{Version: version, Name: slug}.Filename())
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return "", err
@@ -214,4 +242,24 @@ func NewFile(dir, name string) (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+// nextStamp returns now as a version, or the second after dir's last migration if that is later, so
+// the result always sorts last. It goes by file name, because a half-written migration doesn't parse.
+func nextStamp(dir string, now time.Time) (int, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, fmt.Errorf("read migrations dir: %w", err)
+	}
+	next := now.UTC().Truncate(time.Second)
+	for _, e := range entries {
+		match := fileRe.FindStringSubmatch(e.Name())
+		if match == nil {
+			continue
+		}
+		if t, err := time.Parse(stampLayout, match[1]); err == nil && !t.Before(next) {
+			next = t.Add(time.Second)
+		}
+	}
+	return strconv.Atoi(next.Format(stampLayout))
 }

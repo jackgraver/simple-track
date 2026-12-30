@@ -1,5 +1,5 @@
 import { onScopeDispose, type Ref } from "vue";
-import { drawerTuning } from "~/shared/ui";
+import { createVelocityTracker, drawerTuning, swipeCommits } from "~/shared/ui";
 import { ownsHorizontalSwipe, lockAxis, type StyleOf, type SwipeTarget } from "./swipeStart";
 import { useNavDrawer } from "./useNavDrawer";
 
@@ -21,9 +21,7 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
     let startOffset = 0;
     let startX = 0;
     let startY = 0;
-    let lastX = 0;
-    let lastT = 0;
-    let velocity = 0; // px per s, positive = rightwards
+    const tracker = createVelocityTracker(); // positive = rightwards
 
     function onStart(e: TouchEvent) {
         if (isDesktop.value || e.touches.length !== 1) return;
@@ -41,10 +39,9 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
         locked = false;
         fromClosed = shown <= 0;
         startOffset = shown - w;
-        startX = lastX = t.clientX;
+        startX = t.clientX;
         startY = t.clientY;
-        lastT = e.timeStamp;
-        velocity = 0;
+        tracker.start(t.clientX, e.timeStamp);
     }
 
     function onMove(e: TouchEvent) {
@@ -67,10 +64,7 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
             locked = true;
         }
         if (e.cancelable) e.preventDefault(); // we own the gesture: no page scroll or overscroll-nav
-        const dt = Math.max(1, e.timeStamp - lastT);
-        velocity = ((t.clientX - lastX) / dt) * 1000;
-        lastX = t.clientX;
-        lastT = e.timeStamp;
+        tracker.move(t.clientX, e.timeStamp);
         panel.follow(w + startOffset + dx);
     }
 
@@ -78,11 +72,8 @@ export function useDrawerGesture(isDesktop: Ref<boolean>) {
         if (!tracking) return;
         tracking = false;
         if (!locked) return;
-        // A finger that rested before lifting is not a fling: ignore the last move's speed.
-        const v = e.timeStamp - lastT < 80 ? velocity : 0;
-        const flinging = Math.abs(v) > drawerTuning.flingVelocity;
-        const settleOpen = flinging ? v > 0 : panel.progress.get() > drawerTuning.openShare;
-        panel.settle(settleOpen, v);
+        const v = tracker.release(e.timeStamp);
+        panel.settle(swipeCommits(panel.progress.get(), 1, v, drawerTuning.flingVelocity, drawerTuning.openShare), v);
     }
 
     // Non-passive so preventDefault works once we've claimed a horizontal swipe.

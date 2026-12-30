@@ -72,8 +72,9 @@ export async function saveCatalogItem(catalogId: number) {
     return response.data.item;
 }
 
+/** Catalog edits and online lookups are the signed-in user's own (owner-only routes): `selfOnly`. */
 export async function updateCatalogItem(catalogId: number, payload: MediaCatalogInput) {
-    const response = await api.patch<{ item: CatalogEntry }>(`/media/catalog/${catalogId}`, payload);
+    const response = await api.patch<{ item: CatalogEntry }>(`/media/catalog/${catalogId}`, payload, { selfOnly: true });
     return response.data.item;
 }
 
@@ -85,21 +86,21 @@ export async function getMediaStats() {
 export async function lookupMedia(type: MediaType, q: string, signal?: AbortSignal) {
     const response = await api.get<{ results: LookupResult[] }>(
         "/media/lookup",
-        { params: { type, q }, signal },
+        { params: { type, q }, signal, selfOnly: true },
     );
     return response.data.results;
 }
 
 /** Every type with an online source at once; a failed source is listed in `failed`, the rest still return. */
 export async function lookupAllMedia(q: string, signal?: AbortSignal) {
-    const response = await api.get<LookupSearch>("/media/lookup", { params: { q }, signal });
+    const response = await api.get<LookupSearch>("/media/lookup", { params: { q }, signal, selfOnly: true });
     return response.data;
 }
 
 export async function lookupMediaDetails(source: string, id: string) {
     const response = await api.get<{ result: LookupResult }>(
         "/media/lookup/details",
-        { params: { source, id } },
+        { params: { source, id }, selfOnly: true },
     );
     return response.data.result;
 }

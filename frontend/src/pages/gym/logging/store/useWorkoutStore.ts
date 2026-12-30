@@ -14,9 +14,10 @@ import { userKey } from "~/utils/userStorage";
 import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
 import { sortExerciseGroupsByLogOrder } from "./sortExerciseGroupsByLogOrder";
 import { computed, ref, toValue, watch, type MaybeRefOrGetter } from "vue";
-import { offsetToDate } from "~/api/workout/dates";
+import { offsetToDate } from "~/utils/today";
 import type { SetRow } from "~/api/workout/cache/sets";
-import { exerciseIdOf, type BlockSettle } from "../domain/blocks";
+import { exerciseIdOf } from "~/pages/gym/blocks/lifts/rows";
+import type { BlockSettle } from "../domain/blocks";
 
 const HIDDEN_EXERCISES_STORAGE_PREFIX = "workout:hidden-block-exercises:";
 

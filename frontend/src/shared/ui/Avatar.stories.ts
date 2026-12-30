@@ -15,7 +15,7 @@ export const Sizes: Story = {
     render: (args) => ({
         components: { Avatar },
         setup: () => ({ args }),
-        template: `<div class="flex items-center gap-3 p-4"><Avatar v-bind="args" size="sm" /><Avatar v-bind="args" size="md" /><Avatar v-bind="args" size="lg" /></div>`,
+        template: `<div class="flex items-center gap-3 p-4"><Avatar v-bind="args" size="xs" /><Avatar v-bind="args" size="sm" /><Avatar v-bind="args" size="md" /><Avatar v-bind="args" size="lg" /></div>`,
     }),
 };
 export const BrokenImage: Story = { args: { src: "/does-not-exist.png", size: "lg" } };

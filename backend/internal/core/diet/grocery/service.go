@@ -19,11 +19,29 @@ const suggestionLimit = 20
 // ErrNameRequired is returned when an item name is empty after trimming.
 var ErrNameRequired = apierr.Invalid("name is required")
 
+// errNotOwnList: the list is always the signed-in user's, so the routes take no X-Owner.
+var errNotOwnList = errors.New("grocery: the list is the signed-in user's own, not another owner's")
+
 func normalizeName(name string) string {
 	return strings.Join(strings.Fields(name), " ")
 }
 
-// Every query below is the current user's (database.Owned), and creates are stamped with them.
+// onList scopes grocery_items to the caller's shared list: every accepted member's items, or just
+// the caller's when they aren't in one (app_grocery_members, migration 0042). Creates are stamped
+// with the caller. SQLite (module tests) has no lists, so there it is the caller's own.
+func onList(ctx context.Context) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		id, ok := database.CurrentIdentity(ctx)
+		if !ok || db.Dialector.Name() != "postgres" {
+			return database.Owned(ctx)(db)
+		}
+		if id.Owner() != id.UserID {
+			_ = db.AddError(errNotOwnList)
+			return db
+		}
+		return db.Where("grocery_items.user_id = ANY ((SELECT app_grocery_members())::bigint[])")
+	}
+}
 
 func ListActiveItems(ctx context.Context) ([]GroceryItem, error) {
 	return listActiveItems(ctx, database.From(ctx))
@@ -31,13 +49,13 @@ func ListActiveItems(ctx context.Context) ([]GroceryItem, error) {
 
 func listActiveItems(ctx context.Context, db *gorm.DB) ([]GroceryItem, error) {
 	var rows []GroceryItem
-	err := db.Scopes(database.Owned(ctx)).Where("completed_at IS NULL").Order("listed_at ASC, id ASC").Find(&rows).Error
+	err := db.Scopes(onList(ctx)).Where("completed_at IS NULL").Order("listed_at ASC, id ASC").Find(&rows).Error
 	return rows, err
 }
 
-// CreateItem adds an item. A non-empty clientID makes the call idempotent: if the user already has
-// an item with that id (even completed or deleted since), it is returned and nothing is created.
-// Another user's item with the same client_id is not a match.
+// CreateItem adds an item. A non-empty clientID makes the call idempotent: if the caller already
+// added an item with that id (even completed or deleted since), it is returned and nothing is
+// created. Another user's item with the same client_id is not a match, even on a shared list.
 func CreateItem(ctx context.Context, name, clientID string) (*GroceryItem, error) {
 	db := database.From(ctx)
 	name = normalizeName(name)
@@ -75,7 +93,7 @@ func CreateItem(ctx context.Context, name, clientID string) (*GroceryItem, error
 	return &row, nil
 }
 
-// ParseTextList parses pasted free text into lines matched against item history.
+// ParseTextList parses pasted free text into lines matched against the list's item history.
 func ParseTextList(ctx context.Context, text string) ([]ParsedLine, error) {
 	db := database.From(ctx)
 	lines := ParseList(text)
@@ -86,7 +104,7 @@ func ParseTextList(ctx context.Context, text string) ([]ParsedLine, error) {
 		Name string
 		Uses int
 	}
-	if err := db.Model(&GroceryItem{}).Scopes(database.Owned(ctx)).
+	if err := db.Model(&GroceryItem{}).Scopes(onList(ctx)).
 		Select("name, COUNT(*) AS uses, MAX(created_at) AS last_used").
 		Group("name").
 		Order("uses DESC, last_used DESC").
@@ -108,9 +126,8 @@ func ParseTextList(ctx context.Context, text string) ([]ParsedLine, error) {
 	return MatchLines(lines, knownItems, activeNames), nil
 }
 
-// CreateItems adds each name to the active list, skipping blanks and names
-// already on the list (or repeated within the request). Returns created rows
-// and the names that were skipped.
+// CreateItems adds each name to the active list, skipping blanks and names already on it (whoever
+// added them) or repeated within the request. Returns created rows and the names that were skipped.
 func CreateItems(ctx context.Context, names []string) ([]GroceryItem, []string, error) {
 	db := database.From(ctx)
 	created := make([]GroceryItem, 0, len(names))
@@ -149,11 +166,11 @@ func CreateItems(ctx context.Context, names []string) ([]GroceryItem, []string, 
 	return created, skipped, nil
 }
 
-// findItem loads the current user's item by id or client_id (ErrNotFound for a missing item or
-// someone else's).
+// findItem loads an item on the caller's list by id or client_id (ErrNotFound for a missing item
+// or one off the list).
 func findItem(ctx context.Context, db *gorm.DB, ref itemRef) (GroceryItem, error) {
 	var row GroceryItem
-	db = db.Scopes(database.Owned(ctx))
+	db = db.Scopes(onList(ctx))
 	if ref.clientID != "" {
 		return row, db.Where("client_id = ?", ref.clientID).First(&row).Error
 	}
@@ -198,10 +215,10 @@ func DeleteItem(ctx context.Context, ref itemRef) error {
 	if err != nil {
 		return err
 	}
-	return db.Scopes(database.Owned(ctx)).Delete(&row).Error
+	return db.Scopes(onList(ctx)).Delete(&row).Error
 }
 
-// suggestionSpec ranks the caller's distinct completed item names. Browse (empty query) is most
+// suggestionSpec ranks the list's distinct completed item names. Browse (empty query) is most
 // recently completed first; a text match gets a small boost for names bought often.
 var suggestionSpec = search.Spec{
 	ID:            "MIN(grocery_items.id)",
@@ -212,13 +229,13 @@ var suggestionSpec = search.Spec{
 	ExcludeColumn: "grocery_items.id",
 }
 
-// ListSuggestions returns names from the caller's completed items: ranked matches for q.Text, or
+// ListSuggestions returns names from the list's completed items: ranked matches for q.Text, or
 // the most recently completed ones when it is empty (suggestionLimit unless q.Limit says otherwise).
 func ListSuggestions(ctx context.Context, q search.Query) ([]string, error) {
 	if !q.HasText() && q.Limit <= 0 {
 		q.Limit = suggestionLimit
 	}
-	base := database.From(ctx).Model(&GroceryItem{}).Scopes(database.Owned(ctx)).
+	base := database.From(ctx).Model(&GroceryItem{}).Scopes(onList(ctx)).
 		Where("grocery_items.completed_at IS NOT NULL").
 		Group("grocery_items.name")
 	res, err := search.Run(ctx, base, suggestionSpec, q)

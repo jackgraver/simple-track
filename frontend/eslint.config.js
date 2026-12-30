@@ -6,6 +6,7 @@ import pluginVue from "eslint-plugin-vue";
 import betterTailwind from "eslint-plugin-better-tailwindcss";
 import { getDefaultSelectors } from "eslint-plugin-better-tailwindcss/defaults";
 import tseslint from "typescript-eslint";
+import noDayAsMoment from "./eslint/noDayAsMoment.js";
 
 const PALETTE =
     "red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone|black|white";
@@ -149,6 +150,15 @@ export default [
                 })),
             ],
         },
+    },
+
+    // The one rule that needs types, so only src/ pays for them.
+    {
+        files: ["src/**/*.{ts,vue}"],
+        ignores: ["src/utils/day.ts"],
+        languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
+        plugins: { day: { rules: { "no-day-as-moment": noDayAsMoment } } },
+        rules: { "day/no-day-as-moment": "error" },
     },
 
     // The only place allowed to import the headless and motion libraries.

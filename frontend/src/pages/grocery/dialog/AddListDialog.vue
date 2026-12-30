@@ -104,7 +104,7 @@ function onTextKeydown(event: KeyboardEvent) {
                     :loading="parseMutation.isPending.value"
                     @click="review"
                 >
-                    {{ parseMutation.isPending.value ? "Reading…" : "Review" }}
+                    Review
                 </Button>
             </div>
         </template>
@@ -138,7 +138,7 @@ function onTextKeydown(event: KeyboardEvent) {
                     :loading="createMutation.isPending.value"
                     @click="addSelected"
                 >
-                    {{ createMutation.isPending.value ? "Adding…" : `Add ${selectedNames.length} item${selectedNames.length === 1 ? "" : "s"}` }}
+                    Add {{ selectedNames.length }} item{{ selectedNames.length === 1 ? "" : "s" }}
                 </Button>
             </div>
         </template>

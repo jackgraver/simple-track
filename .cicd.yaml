@@ -37,6 +37,12 @@ steps:
     run: go vet ./... && go vet -tags e2e ./...
     dir: backend
     reuse: 6h
+  # The generated gym block types match the Go models. Generates into a temp dir, so it doesn't
+  # touch files the frontend checks are reading.
+  - name: generated-types
+    group: checks
+    run: ./dev/tasks/gen-types --check
+    reuse: 6h
   # Known vulnerabilities in reachable Go code. Fetches the tool and the vuln DB,
   # so a network outage fails the run; pinned so the step doesn't change under us.
   - name: backend-vulncheck

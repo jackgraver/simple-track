@@ -5,7 +5,7 @@
 # (internal/database/pgtest). Needs Docker. Run from backend/: ../dev/ci/backend-test.sh
 set -euo pipefail
 
-IMAGE=postgres:16-alpine # same as docker-compose.yml, prod and the e2e container
+IMAGE=postgres:16-alpine # same as dev/postgres, prod and the e2e container
 name="st-backend-test-$$-$RANDOM"
 cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT

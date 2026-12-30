@@ -33,8 +33,8 @@ function response(meals: { id: number; order: number; kcal: number; protein: num
 }
 
 // Friday 20 Nov 2026, noon.
-const NOW = new Date(2026, 10, 20, 12);
-const week = dietWeek(0, NOW);
+const TODAY = "2026-11-20";
+const week = dietWeek(0, TODAY);
 
 describe("planStatus", () => {
     it("bands planned kcal against the target", () => {
@@ -137,8 +137,8 @@ describe("helpers", () => {
     });
 
     it("labels week ranges across months", () => {
-        expect(weekRangeLabel(new Date(2026, 10, 15), new Date(2026, 10, 21))).toMatch(/15 – 21$/);
-        expect(weekRangeLabel(new Date(2026, 10, 29), new Date(2026, 11, 5))).toMatch(/29 – .+ 5$/);
+        expect(weekRangeLabel("2026-11-15", "2026-11-21")).toMatch(/15 – 21$/);
+        expect(weekRangeLabel("2026-11-29", "2026-12-05")).toMatch(/29 – .+ 5$/);
     });
 
     it("sums saved meal items", () => {

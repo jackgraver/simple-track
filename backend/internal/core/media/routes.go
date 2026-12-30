@@ -10,13 +10,22 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/api/ratelimit"
 	"be-simpletracker/internal/clock"
+	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/media/lookup"
 	"be-simpletracker/internal/core/media/mediatype"
 	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/search"
+	"be-simpletracker/internal/sharing"
+	"be-simpletracker/internal/upstream"
 
 	"github.com/gin-gonic/gin"
+)
+
+var (
+	needsRead  = auth.Need(sharing.Media, sharing.Read)
+	needsWrite = auth.Need(sharing.Media, sharing.Write)
 )
 
 type handlers struct {
@@ -25,32 +34,35 @@ type handlers struct {
 
 // registerRoutes adds the media routes; lookupService is the one dependency they share. The
 // lookup routes never call database.From, so they run without a database transaction while they
-// wait on the external sources.
+// wait on the external sources. They and the catalog edits stay owner-only: neither touches the
+// owner's library.
 func registerRoutes(group *gin.RouterGroup, lookupService *lookup.Service) {
 	h := handlers{lookup: lookupService}
-	group.GET("", h.list)
-	group.POST("", h.create)
-	group.GET("/meta", h.meta)
-	group.GET("/stats", h.stats)
-	group.GET("/lookup", h.lookupSearch)
-	group.GET("/lookup/details", h.lookupDetails)
-	group.GET("/catalog", h.catalogSearch)
-	group.POST("/catalog/:id/save", h.catalogSave)
+	group.GET("", needsRead, h.list)
+	group.POST("", needsWrite, h.create)
+	group.GET("/meta", needsRead, h.meta)
+	group.GET("/stats", needsRead, h.stats)
+	// The sources' rate limits are shared by everyone, so nobody gets to use them up alone.
+	lookupLimit := ratelimit.PerUser(1, 10)
+	group.GET("/lookup", lookupLimit, h.lookupSearch)
+	group.GET("/lookup/details", lookupLimit, h.lookupDetails)
+	group.GET("/catalog", needsRead, h.catalogSearch)
+	group.POST("/catalog/:id/save", needsWrite, h.catalogSave)
 	group.PATCH("/catalog/:id", h.catalogUpdate)
 	group.DELETE("/catalog/:id", h.catalogDelete)
-	group.PUT("/planned/order", h.reorderPlanned)
-	group.GET("/ranking", h.ranking)
-	group.POST("/ranking/moves", h.moveInRanking)
-	group.DELETE("/ranking/moves/:id", h.clearMove)
-	group.GET("/compare/next", h.nextComparison)
-	group.GET("/compare/place", h.placeItem)
-	group.GET("/comparisons", h.listComparisons)
-	group.POST("/comparisons", h.createComparison)
-	group.PATCH("/comparisons/:id", h.updateComparison)
-	group.DELETE("/comparisons/:id", h.deleteComparison)
-	group.GET("/:id", h.get)
-	group.PATCH("/:id", h.update)
-	group.DELETE("/:id", h.delete)
+	group.PUT("/planned/order", needsWrite, h.reorderPlanned)
+	group.GET("/ranking", needsRead, h.ranking)
+	group.POST("/ranking/moves", needsWrite, h.moveInRanking)
+	group.DELETE("/ranking/moves/:id", needsWrite, h.clearMove)
+	group.GET("/compare/next", needsRead, h.nextComparison)
+	group.GET("/compare/place", needsRead, h.placeItem)
+	group.GET("/comparisons", needsRead, h.listComparisons)
+	group.POST("/comparisons", needsWrite, h.createComparison)
+	group.PATCH("/comparisons/:id", needsWrite, h.updateComparison)
+	group.DELETE("/comparisons/:id", needsWrite, h.deleteComparison)
+	group.GET("/:id", needsRead, h.get)
+	group.PATCH("/:id", needsWrite, h.update)
+	group.DELETE("/:id", needsWrite, h.delete)
 }
 
 // list supports ?type=&status=a,b&favorite=true|false&sort=updated|created|title|rating|finished|release|priority
@@ -295,7 +307,7 @@ func (h *handlers) lookupSearch(c *gin.Context) {
 		for _, f := range failed {
 			failedTypes = append(failedTypes, f.Type)
 			if c.Request.Context().Err() == nil {
-				logx.From(c).Warn("media lookup source failed", "event", "media.lookup_source_failed", "type", f.Type, "detail", lookup.Detail(f.Err))
+				logx.From(c).Warn("media lookup source failed", "event", "media.lookup_source_failed", "type", f.Type, "detail", upstream.Detail(f.Err))
 			}
 		}
 		c.JSON(http.StatusOK, gin.H{"results": results, "failed": failedTypes})
@@ -337,7 +349,7 @@ func respondLookupError(c *gin.Context, err error) {
 		if route == "" {
 			route = "(no route)"
 		}
-		logx.From(c).Error("media lookup failed", "event", "media.lookup_failed", "method", c.Request.Method, "route", route, "status", status, "detail", lookup.Detail(err))
+		logx.From(c).Error("media lookup failed", "event", "media.lookup_failed", "method", c.Request.Method, "route", route, "status", status, "detail", upstream.Detail(err))
 	}
 	c.JSON(status, gin.H{"error": msg})
 }

@@ -8,7 +8,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"time"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/clock"
@@ -114,35 +113,58 @@ func decodeParams(raw json.RawMessage, into any) error {
 	return nil
 }
 
-func dietDate(day clock.Day) time.Time {
-	t := day.Time()
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, clock.Now().Location())
+// CaloriePreview is the diet targets before and after a calorie action.
+type CaloriePreview struct {
+	Before DietTargets `json:"before"`
+	After  DietTargets `json:"after"`
+}
+
+// PreviewCalories is what a calorie action of delta kcal would do now, or the error it would be
+// refused with.
+func PreviewCalories(ctx context.Context, delta int) (*CaloriePreview, error) {
+	settings, err := GetSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return calorieShift(ctx, settings, delta)
+}
+
+func calorieShift(ctx context.Context, settings models.Settings, delta int) (*CaloriePreview, error) {
+	if delta == 0 || delta < -maxActionKcal || delta > maxActionKcal {
+		return nil, apierr.Invalid("delta_kcal must be a non-zero whole number between -2000 and 2000")
+	}
+	cur, err := diet.PlanInForce(ctx, settings.Today())
+	if err != nil {
+		return nil, err
+	}
+	before := DietTargets{
+		Calories: float64(cur.Calories), Protein: float64(cur.Protein), Fiber: float64(cur.Fiber),
+		Carbs: float64(cur.Carbs), Fat: float64(cur.Fat),
+	}
+	after, err := ShiftCaloriesInRanges(before, float64(delta), settings.MacroRanges)
+	if err != nil {
+		return nil, err
+	}
+	return &CaloriePreview{Before: before, After: after}, nil
 }
 
 func applyCalories(ctx context.Context, settings models.Settings, delta *int, reason string) (string, error) {
-	if delta == nil || *delta == 0 || *delta < -maxActionKcal || *delta > maxActionKcal {
-		return "", apierr.Invalid("delta_kcal must be a non-zero whole number between -2000 and 2000")
+	if delta == nil {
+		return "", apierr.Invalid("delta_kcal is required")
 	}
-	at := dietDate(settings.Today())
-	cur, err := diet.PlanInForce(ctx, at)
+	shift, err := calorieShift(ctx, settings, *delta)
 	if err != nil {
 		return "", err
 	}
-	next, err := ShiftCalories(DietTargets{
-		Calories: float64(cur.Calories), Protein: float64(cur.Protein), Fiber: float64(cur.Fiber),
-		Carbs: float64(cur.Carbs), Fat: float64(cur.Fat),
-	}, float64(*delta))
-	if err != nil {
-		return "", err
-	}
-	_, err = diet.SavePlanVersion(ctx, at, dietrepo.PlanMacros{
+	next := shift.After
+	_, err = diet.SavePlanVersion(ctx, settings.Today(), dietrepo.PlanMacros{
 		Calories: float32(next.Calories), Protein: float32(next.Protein), Fiber: float32(next.Fiber),
 		Carbs: float32(next.Carbs), Fat: float32(next.Fat),
 	}, reason)
 	if err != nil {
 		return "", err
 	}
-	return "Calories " + fmtNum(float64(cur.Calories)) + " → " + fmtNum(next.Calories), nil
+	return "Calories " + fmtNum(shift.Before.Calories) + " → " + fmtNum(next.Calories), nil
 }
 
 func applyHabit(ctx context.Context, settings models.Settings, in ActionInput, reason string) (string, any, error) {
@@ -290,17 +312,15 @@ func fmtNum(n float64) string {
 }
 
 func actionChange(settings models.Settings, a models.Action) ChangeItem {
-	return ChangeItem{Date: clock.DayOf(a.CreatedAt.In(settings.Location())), Kind: a.Kind, Text: a.Summary, Reason: a.Reason, Source: SourceAction}
+	return ChangeItem{Date: settings.DayAt(a.CreatedAt), Kind: a.Kind, Text: a.Summary, Reason: a.Reason, Source: SourceAction}
 }
 
 // actionsForWeek is the week's actions: those it prompted, and the unattributed ones taken during it.
 func actionsForWeek(ctx context.Context, settings models.Settings, start clock.Day) ([]models.Action, error) {
 	loc := settings.Location()
-	from := time.Date(start.Time().Year(), start.Time().Month(), start.Time().Day(), 0, 0, 0, 0, loc)
-	to := from.AddDate(0, 0, 7)
 	rows := []models.Action{}
 	err := database.From(ctx).Scopes(database.Owned(ctx)).
-		Where("week_start = ? OR (week_start IS NULL AND created_at >= ? AND created_at < ?)", start, from, to).
+		Where("week_start = ? OR (week_start IS NULL AND created_at >= ? AND created_at < ?)", start, start.StartIn(loc), start.AddDays(7).StartIn(loc)).
 		Order("created_at, id").Find(&rows).Error
 	return rows, err
 }

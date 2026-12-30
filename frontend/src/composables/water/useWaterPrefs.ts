@@ -1,51 +1,27 @@
-import { computed, ref } from "vue";
-import { useWebStorageJsonSync } from "~/composables/useWebStorageJsonSync";
-
-const STORAGE_KEY = "simple-track-water-prefs";
-
-export type WaterDisplayUnit = "oz" | "ml";
-
-export type WaterPrefsSnapshot = {
-    goalOz: number;
-    displayUnit: WaterDisplayUnit;
-};
-
-const DEFAULTS: WaterPrefsSnapshot = {
-    goalOz: 64,
-    displayUnit: "oz",
-};
+import { computed } from "vue";
+import { useOwnWaterSettings, useWaterSettings } from "~/api/tracking/queries";
+import type { WaterDisplayUnit } from "~/api/tracking/types";
+import { DEFAULT_WATER_GOAL_OZ, DEFAULT_WATER_UNIT } from "~/api/tracking/waterSettings";
 
 const ML_PER_OZ = 29.5735295625;
 
+/** The goal of whoever's diet the page shows, in the signed-in user's own display unit. */
 export function useWaterPrefs() {
-    const goalOz = ref(DEFAULTS.goalOz);
-    const displayUnit = ref<WaterDisplayUnit>(DEFAULTS.displayUnit);
+    const settings = useWaterSettings();
+    const own = useOwnWaterSettings();
 
-    const key = computed(() => STORAGE_KEY);
-    const sync = useWebStorageJsonSync({
-        key,
-        watchSources: [goalOz, displayUnit],
-        getSnapshot: (): WaterPrefsSnapshot => ({
-            goalOz: goalOz.value,
-            displayUnit: displayUnit.value,
-        }),
-        tryRestore: (parsed) => {
-            if (
-                typeof parsed.goalOz === "number" &&
-                Number.isFinite(parsed.goalOz) &&
-                parsed.goalOz > 0
-            ) {
-                goalOz.value = parsed.goalOz;
-            }
-            if (parsed.displayUnit === "ml" || parsed.displayUnit === "oz") {
-                displayUnit.value = parsed.displayUnit;
-            }
-            return true;
-        },
-    });
+    const loaded = computed(() => settings.data.value !== undefined && own.data.value !== undefined);
+    const isError = computed(() => !loaded.value && (settings.isError.value || own.isError.value));
+    const isPending = computed(() => !loaded.value && !isError.value);
 
-    sync.restore();
-    sync.setSaveEnabled(true);
+    /** null until loaded, so the default never shows in place of a saved goal. */
+    const goalOz = computed(() => (loaded.value ? (settings.data.value?.goal_oz ?? DEFAULT_WATER_GOAL_OZ) : null));
+    const displayUnit = computed<WaterDisplayUnit>(() => own.data.value?.display_unit ?? DEFAULT_WATER_UNIT);
+
+    function refetch() {
+        void settings.refetch();
+        void own.refetch();
+    }
 
     function formatVolumeFromOz(oz: number): {
         value: number;
@@ -71,6 +47,10 @@ export function useWaterPrefs() {
     return {
         goalOz,
         displayUnit,
+        isPending,
+        isError,
+        error: computed(() => settings.error.value ?? own.error.value),
+        refetch,
         formatVolumeFromOz,
         ozFromDisplayAmount,
     };

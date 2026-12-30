@@ -7,29 +7,34 @@ import (
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/core/auth"
+	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
 func Register(group *gin.RouterGroup) {
-	group.GET("", getWater)
-	group.POST("", postWater)
-	group.DELETE("/:id", deleteWater)
+	needsRead, needsWrite, needsPlans := auth.Need(sharing.Diet, sharing.Read), auth.Need(sharing.Diet, sharing.Write), auth.Need(sharing.DietPlans, sharing.Write)
+	group.GET("", needsRead, getWater)
+	group.POST("", needsWrite, postWater)
+	group.DELETE("/:id", needsWrite, deleteWater)
+	group.GET("/settings", needsRead, getSettings)
+	group.PUT("/settings", needsPlans, putSettings)
+	group.POST("/settings/import", postSettingsImport)
 	p := group.Group("/presets")
 	{
-		p.GET("", getPresets)
-		p.POST("", postPreset)
-		p.PUT("/:id", putPreset)
-		p.DELETE("/:id", deletePreset)
+		p.GET("", needsRead, getPresets)
+		p.POST("", needsPlans, postPreset)
+		p.PUT("/:id", needsPlans, putPreset)
+		p.DELETE("/:id", needsPlans, deletePreset)
 	}
 }
 
 func getWater(c *gin.Context) {
-	dateStr := c.Query("date")
-	date, err := days.Parse(dateStr)
+	date, err := days.FromQuery(c)
 	if err != nil {
-		apierr.BadRequest(c, "invalid date")
+		apierr.Respond(c, err)
 		return
 	}
 	rows, err := ListWaterLogsForDate(c.Request.Context(), date)
@@ -52,9 +57,9 @@ func postWater(c *gin.Context) {
 	if !bind.JSON(c, &body) {
 		return
 	}
-	date, err := days.Parse(body.Date)
+	date, err := days.Require(body.Date)
 	if err != nil {
-		apierr.BadRequest(c, "invalid date")
+		apierr.Respond(c, err)
 		return
 	}
 	if body.ClientID != "" {

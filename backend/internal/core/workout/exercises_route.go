@@ -7,6 +7,7 @@ import (
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
 	"be-simpletracker/internal/api/days"
+	"be-simpletracker/internal/api/optional"
 	"be-simpletracker/internal/api/query"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
@@ -16,7 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// GetAllExercises handles GET /workout/exercises/all: the exercise picker and the paged list.
+// getAllExercises handles GET /workout/exercises/all: the exercise picker and the paged list.
 // Search params (q, alias search; limit; offset; exclude) are internal/search's; page/page_size,
 // when page_size > 0, set limit and offset. Rows come in rank order (recently used first for an
 // empty q); total counts every match.
@@ -49,7 +50,7 @@ func getAllExercises(c *gin.Context) {
 		q.Limit, q.Offset = pageSize, (page-1)*pageSize
 	}
 
-	result, err := ListExercises(c.Request.Context(), q)
+	result, err := workoutrepo.ListExercises(c.Request.Context(), q)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -115,18 +116,18 @@ func logExercise(c *gin.Context) {
 			log.Sets[i].LoggedExerciseID = 0
 			log.Sets[i].ID = 0
 		}
-		err := LogExercise(c.Request.Context(), &log)
+		err := workoutrepo.CreateLoggedExercise(c.Request.Context(), &log)
 		if errors.Is(err, workoutrepo.ErrLoggedExerciseExists) {
 			// A double tap or retry already created the row (log.ID now points at it).
 			// Treat this request as the full replace it describes instead of adding a duplicate.
-			err = UpdateLoggedExercise(c.Request.Context(), log)
+			err = workoutrepo.UpdateLoggedExerciseWithSets(c.Request.Context(), log)
 		}
 		if err != nil {
 			apierr.Respond(c, err)
 			return
 		}
 	case "logged":
-		err := UpdateLoggedExercise(c.Request.Context(), log)
+		err := workoutrepo.UpdateLoggedExerciseWithSets(c.Request.Context(), log)
 		if err != nil {
 			apierr.Respond(c, err)
 			return
@@ -136,7 +137,7 @@ func logExercise(c *gin.Context) {
 		return
 	}
 
-	savedExercise, err := LoadLoggedExercise(c.Request.Context(), log.ID)
+	savedExercise, err := workoutrepo.LoadLoggedExercise(c.Request.Context(), log.ID)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -149,37 +150,34 @@ type AddExerciseRequest struct {
 	ExerciseID uint `json:"exercise_id"`
 }
 
-func getOrCreateTodayOrAbort(c *gin.Context) (models.WorkoutLog, bool) {
-	today, err := GetOrCreateToday(c.Request.Context(), days.Offset(c))
-	if err != nil {
-		apierr.Respond(c, err)
-		return models.WorkoutLog{}, false
-	}
-	return today, true
-}
-
 func addExerciseToWorkout(c *gin.Context) {
 	var request AddExerciseRequest
 	if !bind.JSON(c, &request) {
 		return
 	}
-	today, ok := getOrCreateTodayOrAbort(c)
-	if !ok {
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
-	for _, ex := range today.Exercises {
+	log, err := GetOrCreateDay(c.Request.Context(), day)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	for _, ex := range log.Exercises {
 		if ex.ExerciseID == request.ExerciseID {
 			apierr.Conflict(c, "Exercise already in workout")
 			return
 		}
 	}
 	newExercise := models.LoggedExercise{
-		WorkoutLogID: today.ID,
+		WorkoutLogID: log.ID,
 		ExerciseID:   request.ExerciseID,
 		Sets:         []models.LoggedSet{},
 		Notes:        "",
 	}
-	err := LogExercise(c.Request.Context(), &newExercise)
+	err = workoutrepo.CreateLoggedExercise(c.Request.Context(), &newExercise)
 	if errors.Is(err, workoutrepo.ErrLoggedExerciseExists) {
 		apierr.Conflict(c, "Exercise already in workout")
 		return
@@ -188,7 +186,7 @@ func addExerciseToWorkout(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	createdExercise, err := LoadLoggedExercise(c.Request.Context(), newExercise.ID)
+	createdExercise, err := workoutrepo.LoadLoggedExercise(c.Request.Context(), newExercise.ID)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -206,7 +204,12 @@ func removeExerciseFromWorkout(c *gin.Context) {
 	if !bind.JSON(c, &request) {
 		return
 	}
-	err := RemoveLoggedExerciseForDay(c.Request.Context(), days.Offset(c), request.ExerciseID)
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	err = workoutrepo.RemoveLoggedExerciseForDay(c.Request.Context(), day, request.ExerciseID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "Exercise not found in workout")
@@ -224,7 +227,7 @@ func deleteLoggedSet(c *gin.Context) {
 		return
 	}
 
-	err := DeleteLoggedSet(c.Request.Context(), setID)
+	err := workoutrepo.DeleteLoggedSet(c.Request.Context(), setID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			apierr.NotFound(c, "not found")
@@ -243,14 +246,14 @@ func getExerciseProgression(c *gin.Context) {
 		return
 	}
 
-	progression, err := GetExerciseProgression(c.Request.Context(), exerciseID)
+	progression, err := workoutrepo.GetExerciseProgression(c.Request.Context(), exerciseID)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
 
 	if progression == nil {
-		progression = []ExerciseProgressionEntry{}
+		progression = []workoutrepo.ExerciseProgressionEntry{}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"progression": progression})
@@ -261,6 +264,7 @@ type CreateExerciseRequest struct {
 	RepRollover uint                    `json:"rep_rollover"`
 	Cues        string                  `json:"cues"`
 	LoadType    models.ExerciseLoadType `json:"load_type"`
+	Unilateral  bool                    `json:"unilateral"`
 }
 
 func createExercise(c *gin.Context) {
@@ -278,7 +282,7 @@ func createExercise(c *gin.Context) {
 		request.RepRollover = 10
 	}
 
-	exercise, err := CreateExercise(c.Request.Context(), request.Name, request.RepRollover, request.Cues, request.LoadType)
+	exercise, err := CreateExerciseWithUnilateral(c.Request.Context(), request.Name, request.RepRollover, request.Cues, request.Unilateral, request.LoadType)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -312,7 +316,7 @@ func updateExercise(c *gin.Context) {
 	if req.RepRollover == 0 {
 		req.RepRollover = 10
 	}
-	exercise, err := UpdateExerciseWithUnilateral(c.Request.Context(), id64, req.Name, req.RepRollover, req.Cues, req.Unilateral, req.LoadType)
+	exercise, err := workoutrepo.UpdateExerciseWithUnilateral(c.Request.Context(), id64, req.Name, req.RepRollover, req.Cues, req.Unilateral, req.LoadType)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -333,7 +337,7 @@ func updateExerciseCues(c *gin.Context) {
 	if !bind.JSON(c, &req) {
 		return
 	}
-	exercise, err := UpdateExerciseCues(c.Request.Context(), id64, req.Cues)
+	exercise, err := workoutrepo.UpdateExerciseCues(c.Request.Context(), id64, req.Cues)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -348,10 +352,10 @@ type machineSettingBody struct {
 
 type exerciseSettingsRequest struct {
 	// MachineSettings: absent leaves them alone, null or an empty list clears them.
-	MachineSettings models.Optional[[]machineSettingBody] `json:"machine_settings"`
+	MachineSettings optional.Field[[]machineSettingBody] `json:"machine_settings"`
 	// BaseWeight / WeightStep: absent leaves them alone, null resets to the default.
-	BaseWeight models.Optional[float32] `json:"base_weight"`
-	WeightStep models.Optional[float32] `json:"weight_step"`
+	BaseWeight optional.Field[float32] `json:"base_weight"`
+	WeightStep optional.Field[float32] `json:"weight_step"`
 }
 
 // SaveExerciseSettings handles PUT /workout/exercises/:id/settings: the caller's own settings for
@@ -386,14 +390,14 @@ func saveExerciseSettings(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"exercise": exercise})
 }
 
-// DeleteExercise handles DELETE /workout/exercises/:id. Admin only (403 for everyone else); API
+// deleteExercise handles DELETE /workout/exercises/:id. Admin only (403 for everyone else); API
 // only, there is no UI for it yet.
 func deleteExercise(c *gin.Context) {
 	id64, ok := bind.ID(c, "id")
 	if !ok {
 		return
 	}
-	if err := DeleteExercise(c.Request.Context(), id64); err != nil {
+	if err := workoutrepo.DeleteExercise(c.Request.Context(), id64); err != nil {
 		apierr.Respond(c, err)
 		return
 	}

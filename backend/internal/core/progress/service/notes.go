@@ -61,7 +61,7 @@ func SaveWeekNote(ctx context.Context, start clock.Day, in WeekNoteInput) (*mode
 		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, week_start) DO UPDATE SET updated_at = EXCLUDED.updated_at,
 			diet_rating = EXCLUDED.diet_rating, note = EXCLUDED.note`,
-		id.UserID, now, now, start, in.DietRating, strings.TrimSpace(in.Note)).Error
+		id.Owner(), now, now, start, in.DietRating, strings.TrimSpace(in.Note)).Error
 	if err != nil {
 		return nil, err
 	}

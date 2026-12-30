@@ -259,7 +259,7 @@ func TestAppUserIDAfterRequest(t *testing.T) {
 	}
 }
 
-// ownerKitVersion is the version of the owner-kit migration (it may be renumbered on rebase).
+// ownerKitVersion is the version of the owner-kit migration.
 func ownerKitVersion(t *testing.T) int {
 	t.Helper()
 	ms, err := migrate.Load(migrations.FS)

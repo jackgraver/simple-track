@@ -1,13 +1,14 @@
 import type { Page } from '@playwright/test';
-import { expect, test, waitForApi } from '../../fixtures';
+import { expect, expectAnnounced, test, waitForApi } from '../../fixtures';
 
-// /diet/water-presets ("Water sizes & goal"). Drink sizes are real data (tracking API, stored in oz);
-// the daily goal and the display unit are browser-local prefs (localStorage, composables/water/
-// useWaterPrefs), so those are checked with a reload, not against the database.
+// /diet/water-presets ("Water sizes & goal"). Drink sizes and the daily goal are stored in oz; the
+// display unit only changes how they are shown.
 
 const CREATE = 'POST /tracking/water/presets';
 const UPDATE = 'PUT /tracking/water/presets/:id';
 const DELETE = 'DELETE /tracking/water/presets/:id';
+const SAVE_SETTINGS = 'PUT /tracking/water/settings';
+const IMPORT_SETTINGS = 'POST /tracking/water/settings/import';
 
 async function openPage(page: Page) {
   await page.goto('/diet/water-presets');
@@ -48,7 +49,7 @@ test.describe('diet water sizes: add, edit, delete', { tag: ['@diet'] }, () => {
     const saved = waitForApi(page, CREATE);
     await page.getByRole('button', { name: 'Add size' }).click();
     await saved;
-    await expectToast(page, 'Size created');
+    await expectAnnounced(page, 'Large bottle added');
     await expect(row(page, 'Large bottle')).toContainText('24 oz');
     await expect(page.getByLabel('Label')).toHaveValue(''); // the form clears for the next size
 
@@ -81,7 +82,7 @@ test.describe('diet water sizes: add, edit, delete', { tag: ['@diet'] }, () => {
     const saved = waitForApi(page, UPDATE);
     await form.getByRole('button', { name: 'Save', exact: true }).click();
     await saved;
-    await expectToast(page, 'Updated');
+    await expectAnnounced(page, 'Huge bottle saved');
     await expect(row(page, 'Huge bottle')).toContainText('32 oz');
 
     await page.reload();
@@ -170,13 +171,23 @@ test.describe('diet water sizes: validation', { tag: ['@diet'] }, () => {
   });
 });
 
-test.describe('diet water goal and unit (local prefs)', { tag: ['@diet'] }, () => {
-  test('daily goal in oz: saved, kept after reload, shown on /diet', async ({ page }) => {
+/** What an older build left in this browser, before the server stored the goal and unit. */
+async function savedOnDevice(page: Page, prefs: { goalOz: number; displayUnit: 'oz' | 'ml' }) {
+  await page.evaluate((v) => localStorage.setItem('simple-track-water-prefs', JSON.stringify(v)), prefs);
+}
+
+test.describe('diet water goal and unit', { tag: ['@diet'] }, () => {
+  test('daily goal in oz: saved to the account, kept after reload, shown on /diet', async ({ page, api }) => {
     await openPage(page);
     await expect(goal(page)).toHaveValue('64'); // default
+    expect(await api.waterSettings()).toEqual({ goal_oz: null, display_unit: null }); // looking writes nothing
     await goal(page).fill('100');
+    const saved = waitForApi(page, SAVE_SETTINGS);
     await page.getByRole('button', { name: 'Save goal' }).click();
-    await expectToast(page, 'Goal saved');
+    await expect(page.getByRole('button', { name: 'Goal saved' })).toBeVisible();
+    await expectAnnounced(page, 'Goal saved');
+    await saved;
+    expect(await api.waterSettings()).toEqual({ goal_oz: 100, display_unit: null });
 
     await page.reload();
     await expect(goal(page)).toHaveValue('100');
@@ -189,12 +200,17 @@ test.describe('diet water goal and unit (local prefs)', { tag: ['@diet'] }, () =
     await openPage(page);
     await expect(row(page, 'Cup')).toContainText('8 oz');
 
+    const unitSaved = waitForApi(page, SAVE_SETTINGS);
     await unit(page).selectOption('ml');
     await expect(row(page, 'Cup')).toContainText('236.6 ml');
     await expect(goal(page)).toHaveValue('1892.7'); // the 64 oz default
+    await unitSaved;
     await goal(page).fill('2000');
+    const goalSaved = waitForApi(page, SAVE_SETTINGS);
     await page.getByRole('button', { name: 'Save goal' }).click();
-    await expectToast(page, 'Goal saved');
+    await expect(page.getByRole('button', { name: 'Goal saved' })).toBeVisible();
+    await expectAnnounced(page, 'Goal saved');
+    await goalSaved;
 
     await page.reload();
     await expect(unit(page)).toHaveValue('ml');
@@ -217,5 +233,59 @@ test.describe('diet water goal and unit (local prefs)', { tag: ['@diet'] }, () =
     }
     await page.goto('/diet');
     await expect(page.getByText('0 / 64 oz')).toBeVisible();
+  });
+
+  test('a goal that fails to save goes back to the old one', async ({ page, api, e2e }) => {
+    await api.saveWaterSettings({ goal_oz: 80 });
+    await openPage(page);
+    await expect(goal(page)).toHaveValue('80');
+    const gate = await e2e.hold(SAVE_SETTINGS);
+    await goal(page).fill('100');
+    await page.getByRole('button', { name: 'Save goal' }).click();
+    await gate.arrived();
+    await expect(goal(page)).toHaveValue('100');
+    await gate.fail({ table: 'water_settings', op: 'raw', times: 2 }); // the first try and its one automatic retry
+    await expect(goal(page)).toHaveValue('80');
+    expect((await api.waterSettings()).goal_oz).toBe(80);
+  });
+
+  test('the default goal never shows while the saved one loads', async ({ page, api, e2e }) => {
+    await api.saveWaterSettings({ goal_oz: 100 });
+    const gate = await e2e.hold('GET /tracking/water/settings');
+    await page.goto('/diet');
+    await gate.arrived();
+    await expect(page.getByRole('heading', { name: 'Meals' })).toBeVisible();
+    await expect(page.getByText(/ 64 oz/)).toHaveCount(0);
+    await gate.release();
+    await expect(page.getByText('0 / 100 oz')).toBeVisible();
+  });
+
+  test('values saved on the device are uploaded once, from any page', async ({ page, api }) => {
+    await page.goto('/gym');
+    await savedOnDevice(page, { goalOz: 100, displayUnit: 'ml' });
+    const uploaded = waitForApi(page, IMPORT_SETTINGS);
+    await page.reload();
+    await uploaded;
+    expect(await api.waterSettings()).toEqual({ goal_oz: 100, display_unit: 'ml' });
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('simple-track-water-prefs'))).toBeNull();
+  });
+
+  test("a device never overwrites the account's goal, and one on the defaults writes nothing", async ({ page, api }) => {
+    let writes = 0;
+    page.on('request', (r) => {
+      if (r.method() !== 'GET' && r.url().includes('/tracking/water/settings')) writes++;
+    });
+    await page.goto('/gym');
+    await savedOnDevice(page, { goalOz: 64, displayUnit: 'oz' });
+    await page.goto('/diet');
+    await expect(page.getByText('0 / 64 oz')).toBeVisible();
+    expect(await api.waterSettings()).toEqual({ goal_oz: null, display_unit: null });
+
+    await api.saveWaterSettings({ goal_oz: 80, display_unit: 'oz' });
+    await savedOnDevice(page, { goalOz: 100, displayUnit: 'ml' });
+    await page.reload();
+    await expect(page.getByText('0 / 80 oz')).toBeVisible();
+    expect(await api.waterSettings()).toEqual({ goal_oz: 80, display_unit: 'oz' });
+    expect(writes).toBe(0);
   });
 });
