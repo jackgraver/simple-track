@@ -3,21 +3,21 @@ import { useShareAccess } from "~/composables/sharing/owners";
 import { offsetToDate } from "~/utils/today";
 import { withDietDayOffsetQuery } from "~/utils/dateUtil";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowLeftRight, Check, ChevronDown, Moon, Plus } from "lucide-vue-next";
+import { ArrowLeftRight, ChevronDown } from "lucide-vue-next";
 import { isPlanSetUp, logPlans, planNames } from "~/pages/gym/plans/domain/week";
 import { useWorkoutTiming } from "~/api/workout/queries";
-import { useSwitchWorkoutPlan } from "~/api/workout/mutations/day";
-import { dialogManager } from "~/composables/dialog/useDialog";
-import SwitchWorkoutPlanDialog from "~/pages/gym/components/SwitchWorkoutPlanDialog.vue";
+import { usePendingPlanSwitch, useSwitchWorkoutPlan } from "~/api/workout/mutations/day";
+import type { WorkoutPlan } from "~/api/workout/types";
 import StepMarker from "~/pages/gym/components/StepMarker.vue";
 import { BLOCK_KINDS } from "~/pages/gym/blocks/kinds";
 import StepProgress from "~/pages/gym/components/StepProgress.vue";
 import SessionSummary from "~/pages/gym/components/SessionSummary.vue";
 import BlockBreakdown from "./BlockBreakdown.vue";
+import SwitchPlanMenu from "./SwitchPlanMenu.vue";
 import { buildSessionSummary, lastTimeSets, minutesSoFar, workoutMinutes } from "~/pages/gym/logging/domain/sessionSummary";
 import { useWorkoutStore } from "~/pages/gym/logging/store/useWorkoutStore";
 import { blockStarted, buildBlockSteps, nextBlockIndex, type BlockStep } from "~/pages/gym/logging/domain/blocks";
-import { announce, Button, Card, ErrorState, ListRow, Menu, Skeleton, useDelayedFlag, type MenuItem } from "~/shared/ui";
+import { announce, Button, Card, ErrorState, ListRow, Skeleton, useDelayedFlag } from "~/shared/ui";
 import { formatYmd } from "~/utils/day";
 import { weekdayLong, type useGymWeek } from "./useGymWeek";
 
@@ -30,7 +30,6 @@ const showSkeleton = useDelayedFlag(() => store.pending.value);
 
 const plans = computed(() => logPlans(store.data.value?.day));
 const plan = computed(() => plans.value[0] ?? null);
-const title = computed(() => planNames(plans.value));
 const steps = computed(() => buildBlockSteps(store.blocks.value));
 const next = computed(() => nextBlockIndex(steps.value));
 const doneCount = computed(() => steps.value.filter((s) => s.done).length);
@@ -47,6 +46,18 @@ const phase = computed<Phase>(() => {
 });
 
 const date = computed(() => offsetToDate(props.offset));
+
+// The picked plan's name shows at once. Its blocks come from the server, so until they arrive the old
+// ones dim and nothing can open the workout, which would still be the old plan.
+const pendingSwitch = usePendingPlanSwitch(date);
+const switching = computed(() => pendingSwitch.value !== null);
+const dimStale = useDelayedFlag(switching);
+const heading = computed(() => {
+    const name = pendingSwitch.value?.title ?? planNames(plans.value);
+    if (name) return name;
+    return steps.value.length && !switching.value ? "Workout" : "Rest day";
+});
+
 const lifts = computed(() => store.blocks.value.flatMap((b) => b.exercises ?? []));
 const summary = computed(() => buildSessionSummary(lifts.value));
 const lastSets = computed(() => lastTimeSets(lifts.value));
@@ -105,7 +116,6 @@ const dateLine = computed(() =>
 );
 
 const scheduled = computed(() => props.week.scheduledFor(selected.value));
-const isOn = (id: number) => plans.value.some((p) => p.ID === id);
 const hovered = ref<number | null>(null);
 const rowHighlight = (i: number) => (hovered.value == null ? "" : hovered.value === i ? "bg-surface-2" : "opacity-40");
 const blockById = computed(() => new Map(store.blocks.value.map((b) => [b.id, b])));
@@ -152,35 +162,20 @@ const access = useShareAccess();
 const canLog = computed(() => access.can("gym"));
 const primaryRoute = computed(() => (phase.value === "fresh" && isFuture.value ? setupRoute.value : loggingRoute.value));
 
-const isScheduled = (id: number) => scheduled.value.some((s) => s.ID === id);
-const menuItems = computed<MenuItem[]>(() => {
-    const items: MenuItem[] = (props.week.activeProgram.value?.plans ?? []).map((p) => ({
-        key: `plan:${p.ID}`,
-        label: isScheduled(p.ID) && !isOn(p.ID) ? `${p.name} (scheduled)` : p.name,
-        icon: isOn(p.ID) ? Check : undefined,
-    }));
-    if (plans.value.length) items.push({ key: "none", label: "Make it a rest day", icon: Moon });
-    items.push({ key: "more", label: "Other plans…", icon: Plus });
-    return items;
-});
+const menuProps = computed(() => ({
+    current: plans.value,
+    scheduled: scheduled.value,
+    programId: props.week.activeProgram.value?.ID ?? null,
+    disabled: switching.value,
+}));
+const staleAction = computed(() => ({ inert: switching.value, class: dimStale.value ? "opacity-60" : "" }));
 
-const onMenu = async (key: string) => {
-    if (key === "more") {
-        void dialogManager.custom<boolean>({
-            title: "Switch workout plan",
-            component: SwitchWorkoutPlanDialog,
-            componentProps: { dayOffset: props.offset, currentPlanId: plan.value?.ID ?? null },
-        });
-        return;
-    }
-    const id = key === "none" ? null : Number(key.slice("plan:".length));
-    const current = plans.value.map((p) => p.ID);
-    const planIds = id === null ? [] : isOn(id) ? current.filter((x) => x !== id) : [...current, id];
-    const name = props.week.activeProgram.value?.plans.find((p) => p.ID === id)?.name ?? "Routine";
-    const message = id === null || !planIds.length ? "Marked as a rest day" : isOn(id) ? `${name} removed` : `${name} added`;
+const switchTo = async (picked: WorkoutPlan[]) => {
+    const planIds = picked.map((p) => p.ID);
+    const name = planNames(picked);
     try {
-        await switchPlan.mutateAsync({ date: offsetToDate(props.offset), planIds });
-        announce(message);
+        await switchPlan.mutateAsync({ date: date.value, planIds, title: name });
+        announce(name ? `Switched to ${name}` : "Marked as a rest day");
     } catch {
         // The mutation already showed the error toast.
     }
@@ -212,53 +207,57 @@ const onMenu = async (key: string) => {
                     {{ dayName }}<template v-if="dayName !== dateLine"> · {{ dateLine }}</template>
                 </p>
                 <h2 class="m-0 text-display font-semibold tracking-tight text-fg">
-                    {{ phase === "rest" && !plan ? "Rest day" : (title || "Workout") }}
+                    {{ heading }}
                 </h2>
             </header>
 
             <!-- Actions: under the heading on mobile, right of it on desktop -->
             <div v-if="canLog" class="flex flex-wrap gap-2 lg:col-start-2 lg:row-start-1 lg:flex-nowrap lg:self-start">
                 <template v-if="phase === 'unset'">
-                    <Button variant="primary" size="lg" class="basis-full lg:basis-auto" :to="setupRoute">Set up plan</Button>
-                    <Button v-if="!isFuture" variant="secondary" size="lg" class="flex-1 lg:flex-none" :to="loggingRoute">
+                    <Button variant="primary" size="lg" class="basis-full lg:basis-auto" v-bind="staleAction" :to="setupRoute">Set up plan</Button>
+                    <Button v-if="!isFuture" variant="secondary" size="lg" class="flex-1 lg:flex-none" v-bind="staleAction" :to="loggingRoute">
                         Add first block
                     </Button>
-                    <Menu :items="menuItems" align="end" @select="onMenu">
-                        <Button variant="ghost" size="lg" :loading="switchPlan.isPending.value" aria-label="Change workout">
-                            <ArrowLeftRight aria-hidden="true" class="size-4" />
+                    <SwitchPlanMenu v-bind="menuProps" align="end" @pick="switchTo">
+                        <Button variant="ghost" size="lg" compact-label :loading="switching" aria-label="Switch workout">
+                            <template #icon-left><ArrowLeftRight aria-hidden="true" class="size-4" /></template>
+                            Switch
                         </Button>
-                    </Menu>
+                    </SwitchPlanMenu>
                 </template>
                 <template v-else-if="phase === 'rest'">
-                    <Menu :items="menuItems" align="start" @select="onMenu">
-                        <Button variant="secondary" size="lg" class="flex-1 lg:flex-none" :loading="switchPlan.isPending.value">
-                            <ArrowLeftRight aria-hidden="true" class="size-4" />
+                    <SwitchPlanMenu v-bind="menuProps" align="start" @pick="switchTo">
+                        <Button variant="secondary" size="lg" class="flex-1 lg:flex-none" :loading="switching">
+                            <template #icon-left><ArrowLeftRight aria-hidden="true" class="size-4" /></template>
                             Train anyway
                         </Button>
-                    </Menu>
-                    <Button variant="ghost" size="lg" :to="loggingRoute">Log freestyle</Button>
+                    </SwitchPlanMenu>
+                    <Button variant="ghost" size="lg" v-bind="staleAction" :to="loggingRoute">Log freestyle</Button>
                 </template>
                 <template v-else>
                     <Button
                         :variant="phase === 'complete' ? 'secondary' : 'primary'"
                         size="lg"
                         class="flex-1"
+                        v-bind="staleAction"
                         :to="primaryRoute"
                     >
                         {{ primaryLabel }}
                     </Button>
-                    <Menu v-if="phase !== 'complete'" :items="menuItems" align="end" @select="onMenu">
-                        <Button variant="secondary" size="lg" :loading="switchPlan.isPending.value" aria-label="Change workout">
-                            <ArrowLeftRight aria-hidden="true" class="size-4" />
-                            <span class="hidden sm:inline">Change</span>
+                    <SwitchPlanMenu v-if="phase !== 'complete'" v-bind="menuProps" align="end" @pick="switchTo">
+                        <Button variant="secondary" size="lg" compact-label :loading="switching" aria-label="Switch workout">
+                            <template #icon-left><ArrowLeftRight aria-hidden="true" class="size-4" /></template>
+                            Switch
                         </Button>
-                    </Menu>
+                    </SwitchPlanMenu>
                 </template>
             </div>
 
             <div
                 v-if="steps.length"
-                class="mt-3 flex flex-col gap-5 lg:col-span-2"
+                class="mt-3 flex flex-col gap-5 transition-opacity duration-150 ease-out lg:col-span-2"
+                :class="dimStale ? 'opacity-60' : ''"
+                :aria-busy="switching || undefined"
             >
                 <section v-if="summaryPhase" aria-labelledby="today-summary" class="flex flex-col gap-2">
                     <h3 id="today-summary" class="m-0 text-xs font-semibold uppercase tracking-wide text-fg-muted">

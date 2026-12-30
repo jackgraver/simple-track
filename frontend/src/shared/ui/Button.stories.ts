@@ -130,6 +130,24 @@ export const WithIcons: Story = {
     }),
 };
 
+/** Below `sm` only the icon shows, centred, and the spinner takes its place. */
+export const CompactLabel: Story = {
+    args: { variant: "secondary", size: "lg", compactLabel: true },
+    render: (args) => ({
+        components: { Button, Plus },
+        setup: () => ({ args }),
+        template: `<div class="flex gap-2">
+            <Button v-bind="args" :loading="false"><template #icon-left><Plus class="size-4" /></template>Add food</Button>
+            <Button v-bind="args" loading><template #icon-left><Plus class="size-4" /></template>Add drink</Button>
+        </div>`,
+    }),
+    play: async ({ canvasElement }) => {
+        for (const name of ["Add food", "Add drink"]) {
+            await expect(within(canvasElement).getByRole("button", { name })).toBeVisible();
+        }
+    },
+};
+
 /** Mobile primary CTA: `size="lg" block` at the bottom of the content. */
 export const MobileCta: Story = {
     args: { size: "lg", block: true },

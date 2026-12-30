@@ -46,7 +46,8 @@ Checked by tests: every component is exported and rendered by a story
   move on (`useSavedFlash().hold`). On a page that stays open it shows for 1.5s (`flash`).
   `loading` makes the button inert at once, but the spinner shows only after 200ms and then stays at
   least 400ms, so a fast save goes straight to done. Keep the slot's label the same throughout:
-  swapping it for "Saving…" or "Saved" yourself brings back the jump this timing avoids.
+  swapping it for "Saving…" or "Saved" yourself brings back the jump this timing avoids. Put an icon
+  in `#icon-left` so the spinner takes its place; `compact-label` shows only that icon below `sm`.
 - **IconButton:** icon-only actions. `label` is required (it is the accessible name).
 - **Toggle vs Checkbox:** Toggle for settings that apply at once, Checkbox for selection or
   completion in lists.
@@ -93,7 +94,8 @@ Checked by tests: every component is exported and rendered by a story
   groups (`{ label?, items }`) with a line between them. Label a group only when its items don't
   explain themselves ("Move to" above a list of names).
   `DropdownMenu` + `MenuAction`/`MenuLabel`/`MenuSeparator`/`MenuRadioGroup` for anything richer
-  (the account menu).
+  (the account menu). `MenuDisclosure` keeps rarely used rows behind one row and grows the menu in
+  place (the gym's "Other plans").
 - **WeekCarousel:** pass neighbour weeks built without fetching, decide where a week lands with
   `weekLandingOffset`, and keep it mounted while a week loads. A swipe never selects a day.
 - **ProgressBar vs ProgressRing:** a bar for a value against a target inside a row or card

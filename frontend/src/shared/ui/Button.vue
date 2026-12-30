@@ -18,6 +18,8 @@ const props = withDefaults(
         doneLabel?: string;
         disabled?: boolean;
         block?: boolean;
+        /** Below `sm`, only `#icon-left` shows; the label stays as the accessible name. Needs `loading` or `done`. */
+        compactLabel?: boolean;
         to?: RouteLocationRaw;
         type?: "button" | "submit" | "reset";
     }>(),
@@ -81,7 +83,7 @@ const classes = computed(() => [
         :class="classes"
         @click="(e) => inert && e.preventDefault()"
     >
-        <ButtonContent v-if="stateful" :phase :done-label>
+        <ButtonContent v-if="stateful" :phase :done-label :compact-label>
             <template v-if="$slots['icon-left']" #icon-left><slot name="icon-left" /></template>
             <slot />
         </ButtonContent>

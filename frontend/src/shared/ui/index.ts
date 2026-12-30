@@ -52,6 +52,7 @@ export { default as Peek } from "./Peek.vue";
 export type { MenuItem, MenuItemGroup } from "./Menu.vue";
 export { default as DropdownMenu } from "./DropdownMenu.vue";
 export { default as MenuAction } from "./MenuAction.vue";
+export { default as MenuDisclosure } from "./MenuDisclosure.vue";
 export { default as MenuLabel } from "./MenuLabel.vue";
 export { default as MenuSeparator } from "./MenuSeparator.vue";
 export { default as MenuRadioGroup } from "./MenuRadioGroup.vue";

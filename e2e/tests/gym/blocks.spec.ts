@@ -229,7 +229,7 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('link', { name: 'Review workout' })).toBeVisible();
     await expect(page.getByText('All done', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Change workout' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Switch workout' })).toHaveCount(0);
   });
 
   test('add blocks mid-workout: they join today\'s log only, the plan is untouched', async ({ page, db }) => {

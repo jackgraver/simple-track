@@ -80,11 +80,12 @@ export function useWorkoutLogToday(
     );
 }
 
-export function useWorkoutPlansAll() {
+export function useWorkoutPlansAll(enabled: MaybeRefOrGetter<boolean> = true) {
     return useQuery({
         queryKey: workoutKeys.plans.list(),
         queryFn: endpoints.getWorkoutPlans,
         staleTime: STALE_COLD,
+        enabled: computed(() => toValue(enabled)),
     });
 }
 

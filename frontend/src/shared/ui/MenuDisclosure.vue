@@ -1,0 +1,34 @@
+<script setup lang="ts">
+// More rows behind one row: the menu grows in place instead of opening a submenu or a dialog.
+import type { Component } from "vue";
+import { ChevronDown } from "lucide-vue-next";
+import Collapse from "./Collapse.vue";
+import MenuAction from "./MenuAction.vue";
+
+defineProps<{
+    label: string;
+    icon?: Component;
+    /** Keeps the rows closed, with a spinner on this one, until they can be shown. */
+    loading?: boolean;
+}>();
+const open = defineModel<boolean>("open", { default: false });
+
+function toggle(e: Event) {
+    e.preventDefault();
+    open.value = !open.value;
+}
+</script>
+
+<template>
+    <MenuAction :icon="icon" :loading="open && loading" :aria-expanded="open" @select="toggle">
+        {{ label }}
+        <template #trailing>
+            <ChevronDown
+                aria-hidden="true"
+                class="size-4 transition-transform duration-250 ease-out motion-reduce:transition-none"
+                :class="open ? 'rotate-180' : ''"
+            />
+        </template>
+    </MenuAction>
+    <Collapse :open="open && !loading" follow><slot /></Collapse>
+</template>
