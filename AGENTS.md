@@ -49,7 +49,12 @@ Never run bare `./bin/dev` (it opens an interactive TUI). Use the background com
   Check `dev logs backend` for build errors after Go changes.
 - Login: `dev` / `dev` (prefilled on the sign-in page in vite dev mode). The `devuser` step
   creates the account on every start. Browser/e2e flows can log in through
-  `POST <frontend>/api/auth/login` with that account.
+  `POST <frontend>/api/auth/login` with that account, as often as needed (`dev/env.sh` raises the
+  login rate limits for dev).
+- **Unit and integration tests:** `./bin/dev test` runs everything. Arguments go to `go test` in
+  `backend/` (`./bin/dev test ./internal/core/diet/ -run Name`), or to vitest after `frontend`
+  (`./bin/dev test frontend src/shared`). It sets `TEST_DATABASE_URL` and installs missing
+  frontend packages.
 - **e2e:** `./bin/dev e2e` (args go to `playwright test`, e.g. `--grep @smoke` or `tests/gym`). It is
   self-contained (own Postgres container, DBs and backends), so it doesn't need `dev start`. For a spec
   or two add `--workers=2`, which skips the queue behind merges and full runs. How to
