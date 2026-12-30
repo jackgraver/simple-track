@@ -163,12 +163,13 @@ describe("review fixes (nfix)", () => {
         expect(get()).toEqual(res);
     });
 
-    it("#6 switch plan toasts the server's message", async () => {
+    it("#6 a failed plan switch toasts the server's message and leaves the day alone", async () => {
         qc.setQueryData(KEY, day());
         http.apiPATCH.mockRejectedValue(new Error("workout plan not found"));
         const sw = scope.run(() => useSwitchWorkoutPlan())!;
         await sw.mutateAsync({ date: DATE, planIds: [4] }).catch(() => undefined);
         expect(push).toHaveBeenCalledWith("workout plan not found", "error");
+        expect(get()).toEqual(day());
     });
 
     it("#7 add then first set: the add's response keeps the pending set in the cache", async () => {

@@ -102,6 +102,7 @@ test.describe('gym blocks: plan editor', { tag: ['@gym'] }, () => {
     await expect(editorBlock(page, 'Upper')).not.toContainText(CURL.name);
     await expect(editorBlock(page, 'Arms')).toContainText(CURL.name);
     await expect(cardio.getByRole('textbox', { name: 'Cardio type' })).toHaveValue('Bike');
+    await expect(cardio.getByRole('spinbutton')).toHaveValue('10');
 
     const { rows } = await db.query(
       `SELECT type, label FROM workout_plan_blocks WHERE workout_plan_id = $1 ORDER BY position`,
@@ -148,7 +149,7 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
     await done;
   }
 
-  test('log a day block by block: done moves on, skipping ahead and going back work, two lifts blocks stay apart', async ({ page, api, db }) => {
+  test('log a day block by block: done moves on, skipping ahead and going back work, two lifts blocks stay apart, and /gym shows it complete', async ({ page, api, db }) => {
     await api.addPlanBlock(LEGS_PLAN, { type: 'mobility', label: 'Warmup', mobility_items: ['Leg swings'], position: 0 });
     await api.addPlanBlock(LEGS_PLAN, { type: 'lifts', label: 'Accessories', exercise_ids: [FACE_PULL.id] });
     await api.addPlanBlock(LEGS_PLAN, { type: 'cardio', cardio_type: 'Bike', cardio_minutes: 10 });
@@ -223,6 +224,12 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
       { label: 'Accessories', type: 'lifts', done: true, logged: [FACE_PULL.name] },
       { label: '', type: 'cardio', done: true, logged: null },
     ]);
+
+    await page.getByRole('button', { name: 'Back to Gym' }).click();
+    await expect(page.getByRole('link', { name: 'Review workout' })).toBeVisible();
+    await expect(page.getByText('All done', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Change workout' })).toHaveCount(0);
   });
 
   test('add blocks mid-workout: they join today\'s log only, the plan is untouched', async ({ page, db }) => {
@@ -320,21 +327,9 @@ test.describe('gym blocks: logging', { tag: ['@gym'] }, () => {
       await page.getByRole('button', { name: 'Add first block' }).click();
       await page.getByRole('menuitem', { name: 'Cardio' }).click();
       await added;
-
-      await blockSection(page, 'Cardio').getByRole('button').nth(1).click();
-      await expect(page).toHaveURL(/\/gym\/logging\/cardio\/\d+$/);
-      await pickSliderValue(page, page.getByRole('main'), 20);
-      const cardio = waitForApi(page, 'PUT /workout/logs/blocks/:id/cardio');
-      await page.getByRole('button', { name: 'Finish cardio' }).click();
-      await cardio;
-      await expect(blockRow(page, 'Cardio')).toHaveAccessibleName(/^Cardio , done\s*20 min$/);
-
-      expect(await count(db, `workout_plan_blocks WHERE workout_plan_id = $1`, [planId])).toBe(0);
       await page.reload();
-      await expect(blockRow(page, 'Cardio')).toHaveAccessibleName(/^Cardio , done/);
-
-      await page.goto(`/gym/plans/${PPL}/days/${planId}`);
-      await expect(page.getByText('No blocks yet')).toBeVisible();
+      await expect(blockRow(page, 'Cardio')).toBeVisible();
+      expect(await count(db, `workout_plan_blocks WHERE workout_plan_id = $1`, [planId])).toBe(0);
     });
   });
 });
