@@ -134,7 +134,7 @@ func TestUpDownCheck(t *testing.T) {
 	if tableExists(t, db, "a") || tableExists(t, db, "b") {
 		t.Fatal("tables remain after down")
 	}
-	if s, _ := m.Status(ctx); s.Current() != 0 || len(s.Pending) != 2 {
+	if s, _ := m.Status(ctx); len(s.Applied) != 0 || len(s.Pending) != 2 {
 		t.Fatalf("status after down: %+v", s)
 	}
 	if _, err := m.Down(ctx, 1); err == nil {
@@ -158,8 +158,8 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 	if tableExists(t, db, "half") {
 		t.Error("partial migration was committed")
 	}
-	if s, _ := m.Status(ctx); s.Current() != 1 {
-		t.Errorf("current = %d, want 1", s.Current())
+	if s, _ := m.Status(ctx); len(s.Applied) != 1 {
+		t.Errorf("%d applied, want 1", len(s.Applied))
 	}
 }
 
@@ -228,18 +228,65 @@ func TestDatabaseAheadOfBinary(t *testing.T) {
 	}
 }
 
-func TestOutOfOrderPendingIsRefused(t *testing.T) {
+func TestLateMergedMigration(t *testing.T) {
 	ctx := context.Background()
 	db := testDB(t)
-	if _, err := newMigrator(t, db, twoTables).Up(ctx, 0); err != nil {
+	const early, late = "20261201000000_early.sql", "20261220000000_late.sql"
+	set := map[string]string{"0001_a.sql": twoTables["0001_a.sql"], late: createTable("late")}
+	if _, err := newMigrator(t, db, set).Up(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
-	// Simulate 0001 never having been recorded while 0002 was.
-	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 1`); err != nil {
+	set[early] = createTable("early")
+	m := newMigrator(t, db, set)
+	if err := m.Check(ctx); err == nil || !strings.Contains(err.Error(), early) {
+		t.Fatalf("check before up: %v", err)
+	}
+	if done, err := m.Up(ctx, 0); err != nil || len(done) != 1 || done[0].Filename() != early {
+		t.Fatalf("up: %v %v", done, err)
+	}
+	if err := m.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newMigrator(t, db, twoTables).Up(ctx, 0); err == nil || !strings.Contains(err.Error(), "in order") {
+	if done, err := m.Down(ctx, 1); err != nil || len(done) != 1 || done[0].Filename() != early {
+		t.Fatalf("down must undo what ran last: %v %v", done, err)
+	}
+
+	// A release from before the late merge still starts after a rollback.
+	if _, err := m.Up(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	delete(set, early)
+	if err := newMigrator(t, db, set).Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRenamedAppliedMigrationIsRefused(t *testing.T) {
+	ctx := context.Background()
+	db := testDB(t)
+	if _, err := newMigrator(t, db, map[string]string{"20261201000000_x.sql": createTable("x")}).Up(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	renamed := newMigrator(t, db, map[string]string{"20261202000000_x.sql": createTable("x")})
+	if _, err := renamed.Up(ctx, 0); err == nil || !strings.Contains(err.Error(), "restamp") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// Databases from before timestamps have an integer version column.
+func TestWidensVersionColumn(t *testing.T) {
+	ctx := context.Background()
+	db := testDB(t)
+	if _, err := db.Exec(strings.Replace(createTableSQL, "bigint", "integer", 1)); err != nil {
+		t.Fatal(err)
+	}
+	set := map[string]string{"0001_a.sql": twoTables["0001_a.sql"], "20261201000000_x.sql": createTable("x")}
+	m := newMigrator(t, db, set)
+	if _, err := m.Up(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Check(ctx); err != nil {
+		t.Fatal(err)
 	}
 }
 

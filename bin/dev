@@ -118,9 +118,10 @@ print("failed " + " ".join(failed) if failed else "waiting" if waiting else "ok"
           echo "dev: $proc failed; last log lines:" >&2
           pc process logs "$proc" -n 15 >&2 || true
           if pc process logs "$proc" -n 50 2>/dev/null | grep -q "edited after running"; then
+            echo "dev: if another migration took its number, keep the data with: ./bin/dev migrate restamp" >&2
             if [[ "$DEV_SLOT" != 0 ]]; then
               echo "dev: this database has an older version of an applied migration." >&2
-              echo "dev: reset it with: ./bin/dev stop && ./bin/dev db:drop-worktree && ./bin/dev start" >&2
+              echo "dev: otherwise reset it with: ./bin/dev stop && ./bin/dev db:drop-worktree && ./bin/dev start" >&2
             else
               echo "dev: put the change in a new migration (or './bin/dev migrate redo' if it is the latest)." >&2
             fi
