@@ -59,7 +59,6 @@ func DecorateExercises(ctx context.Context, exercises ...*models.Exercise) error
 		e.MachineSettings = own.MachineSettings
 		e.BaseWeight = own.BaseWeight
 		e.WeightStep = own.WeightStep
-		e.SetupNotes = own.SetupNotes
 		e.CanEdit = id.IsAdmin || e.CreatedBy == id.UserID
 	}
 	return nil
@@ -254,12 +253,11 @@ func DeleteExercise(ctx context.Context, id uint) error {
 
 // SettingsPatch is a change to the caller's own settings for an exercise. A nil MachineSettings
 // leaves them alone (an empty list clears them); an unset Optional leaves that weight alone and a
-// null one clears it. A nil SetupNotes leaves them alone, "" clears them.
+// null one clears it.
 type SettingsPatch struct {
 	MachineSettings *[]models.MachineSetting
 	BaseWeight      optional.Field[float32]
 	WeightStep      optional.Field[float32]
-	SetupNotes      *string
 }
 
 // SaveExerciseSettings applies patch to the caller's settings for an exercise and returns the
@@ -287,16 +285,13 @@ func SaveExerciseSettings(ctx context.Context, exerciseID uint, patch SettingsPa
 		if patch.WeightStep.Set {
 			row.WeightStep = patch.WeightStep.Value
 		}
-		if patch.SetupNotes != nil {
-			row.SetupNotes = *patch.SetupNotes
-		}
-		empty := len(row.MachineSettings) == 0 && row.BaseWeight == nil && row.WeightStep == nil && row.SetupNotes == ""
+		empty := len(row.MachineSettings) == 0 && row.BaseWeight == nil && row.WeightStep == nil
 		switch {
 		case found && empty:
 			return tx.Scopes(own).Where("id = ?", row.ID).Delete(&models.ExerciseSetting{}).Error
 		case found:
 			return database.Affected(tx.Model(&models.ExerciseSetting{}).Scopes(own).Where("id = ?", row.ID).
-				Select("MachineSettings", "BaseWeight", "WeightStep", "SetupNotes", "UpdatedAt").
+				Select("MachineSettings", "BaseWeight", "WeightStep", "UpdatedAt").
 				Updates(&row))
 		case empty:
 			return nil
