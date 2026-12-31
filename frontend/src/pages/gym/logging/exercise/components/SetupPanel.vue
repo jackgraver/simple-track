@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { ChevronDown } from "lucide-vue-next";
-import { Badge, Button, Card, Collapse, IconButton } from "~/shared/ui";
+import { Badge, Button, Card, IconButton } from "~/shared/ui";
 import type { MachineSetting } from "~/api/workout/types";
 import { formatWeightDelta, type OverloadStatus } from "../domain/liveLogging";
 import type { WeightProgression } from "../domain/weightProgression";
@@ -63,7 +63,7 @@ const full = computed(() => props.expanded || opened.value);
                 <span class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Exercise Setup</span>
                 <span class="flex items-center gap-3" :class="expanded ? '' : 'pr-9'">
                     <span
-                        class="shrink-0 font-semibold text-fg tabular-nums transition-[font-size,line-height] duration-250 ease-out motion-reduce:transition-none"
+                        class="shrink-0 font-semibold text-fg tabular-nums"
                         :class="full ? 'text-display' : 'text-xl'"
                     >
                         {{ weight }} lb
@@ -75,20 +75,19 @@ const full = computed(() => props.expanded || opened.value);
                     </template>
                 </span>
             </span>
-            <Collapse :open="full">
-                <span class="flex flex-col gap-4 pt-4">
-                    <span v-if="plates" class="flex items-center gap-3 rounded-control bg-surface-2 px-3 py-2">
-                        <PlateBar v-if="plates.perSide" :plates="plates.plates" size="md" />
-                        <span class="flex min-w-0 flex-col">
-                            <span class="text-2xs tracking-wide text-fg-muted uppercase">Plates</span>
-                            <span class="text-lg font-semibold text-fg tabular-nums">{{ plates.text }}</span>
-                        </span>
+            <!-- Swaps in one frame: easing the height and text size stutters on phones. -->
+            <span v-if="full" class="flex flex-col gap-4 pt-4">
+                <span v-if="plates" class="flex items-center gap-3 rounded-control bg-surface-2 px-3 py-2">
+                    <PlateBar v-if="plates.perSide" :plates="plates.plates" size="md" />
+                    <span class="flex min-w-0 flex-col">
+                        <span class="text-2xs tracking-wide text-fg-muted uppercase">Plates</span>
+                        <span class="text-lg font-semibold text-fg tabular-nums">{{ plates.text }}</span>
                     </span>
-                    <MachineSettingsList v-if="machineSettings.length" :settings="machineSettings" />
-                    <span v-else class="text-sm text-fg-subtle">Add machine settings</span>
-                    <span v-if="cues" class="text-sm break-words whitespace-pre-line text-fg-muted">{{ cues }}</span>
                 </span>
-            </Collapse>
+                <MachineSettingsList v-if="machineSettings.length" :settings="machineSettings" />
+                <span v-else class="text-sm text-fg-subtle">Add machine settings</span>
+                <span v-if="cues" class="text-sm break-words whitespace-pre-line text-fg-muted">{{ cues }}</span>
+            </span>
         </Card>
         <!-- The top padding centres it on the folded card, and it stays there when the card opens. -->
         <div v-if="!expanded" class="pointer-events-none col-start-1 row-start-1 flex items-start justify-end p-2 pt-4.5 lg:pt-6">
@@ -98,10 +97,7 @@ const full = computed(() => props.expanded || opened.value);
                 class="pointer-events-auto"
                 @click="opened = !opened"
             >
-                <ChevronDown
-                    class="transition-transform duration-250 ease-out motion-reduce:transition-none"
-                    :class="opened ? 'rotate-180' : ''"
-                />
+                <ChevronDown :class="opened ? 'rotate-180' : ''" />
             </IconButton>
         </div>
         <div
