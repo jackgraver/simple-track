@@ -72,52 +72,66 @@ const isMajorTick = (value: number, index: number) => {
     return index % 5 === 0;
 };
 
-type PlacedMarker = { index: number; label: string; value: string; tickClass: string; textClass: string };
+const MARKER_COLORS = {
+    green: { text: "text-success", top: "before:bg-success", bottom: "after:bg-success" },
+    orange: { text: "text-warn", top: "before:bg-warn", bottom: "after:bg-warn" },
+};
+const MARKER_CLASS = "font-medium before:bottom-6.25 before:h-5 before:w-1";
+// Stacked halves with a gap, wider than a lone marker so both colours show beside the centre line.
+const SHARED_MARKER_CLASS =
+    "font-medium before:bottom-9 before:h-2.25 before:w-1.5 after:absolute after:bottom-6.25 after:left-1/2 after:h-2.25 after:w-1.5 after:-translate-x-1/2 after:rounded-full";
 
-const placedMarkers = computed(() =>
-    props.markers
-        .filter((m) => Number.isFinite(m.value) && m.value >= props.min && m.value <= props.max)
-        .map((m): PlacedMarker => {
-            const orange = m.color === "orange";
-            return {
-                index: valueToIndex(m.value),
-                label: m.label?.trim() ?? "",
-                value: formatValue(m.value),
-                tickClass: orange ? "before:bg-warn" : "before:bg-success",
-                textClass: orange ? "text-warn" : "text-success",
-            };
-        }),
+type MarkedTick = { index: number; label: string; value: string; textClass: string; tickClass: string };
+
+const visibleMarkers = computed(() =>
+    props.markers.filter((m) => Number.isFinite(m.value) && m.value >= props.min && m.value <= props.max),
 );
 
+const markedTicks = computed((): MarkedTick[] => {
+    const markersByIndex = new Map<number, NumberSliderMarker[]>();
+    for (const m of visibleMarkers.value) {
+        const index = valueToIndex(m.value);
+        markersByIndex.set(index, [...(markersByIndex.get(index) ?? []), m]);
+    }
+    return [...markersByIndex].map(([index, markers]) => {
+        const [first, second] = [...new Set(markers.map((m) => m.color ?? "green"))].map((c) => MARKER_COLORS[c]);
+        return {
+            index,
+            label: markers.map((m) => m.label?.trim()).filter(Boolean).join(" · "),
+            value: formatValue(tickValues.value[index]),
+            textClass: second ? "text-fg" : first.text,
+            tickClass: second ? `${SHARED_MARKER_CLASS} ${first.top} ${second.bottom}` : `${MARKER_CLASS} ${first.top}`,
+        };
+    });
+});
+
 const rulerTicks = computed((): RulerTick[] => {
-    const markerAt = new Map<number, PlacedMarker>();
-    // The first marker on a tick colours it.
-    for (const m of placedMarkers.value) if (!markerAt.has(m.index)) markerAt.set(m.index, m);
+    const markedAt = new Map(markedTicks.value.map((m) => [m.index, m]));
     return tickValues.value.map((value, index) => {
-        const marker = markerAt.get(index);
-        if (marker) {
-            return {
-                text: formatValue(value),
-                class: [marker.textClass, marker.tickClass, "font-medium before:bottom-6.25 before:h-5 before:w-1"],
-            };
-        }
+        const marked = markedAt.get(index);
+        if (marked) return { text: formatValue(value), class: [marked.textClass, marked.tickClass] };
         return isMajorTick(value, index)
             ? { text: formatValue(value), class: "text-fg-subtle before:bottom-4.5 before:h-6 before:w-px before:bg-line-strong" }
             : { text: "", class: "before:bottom-4.5 before:h-4 before:w-px before:bg-line-strong" };
     });
 });
 
-const labelledMarkers = computed(() => placedMarkers.value.filter((m) => m.label));
-const markersDescription = computed(() => labelledMarkers.value.map((m) => `${m.label} ${m.value}`).join(", "));
+const markersDescription = computed(() =>
+    visibleMarkers.value
+        .filter((m) => m.label?.trim())
+        .map((m) => `${m.label?.trim()} ${formatValue(m.value)}`)
+        .join(", "),
+);
 const descriptionId = useId();
 
 // A labelled marker scrolled out of view gets a pill at that edge. Follows liveIndex, which only changes
 // per tick crossed, so this costs nothing per scroll frame.
 const offscreenMarkers = computed(() => {
     const halfViewTicks = viewWidth.value / 2 / TICK_WIDTH_PX;
+    const labelled = markedTicks.value.filter((m) => m.label);
     return {
-        left: labelledMarkers.value.filter((m) => m.index < liveIndex.value - halfViewTicks),
-        right: labelledMarkers.value.filter((m) => m.index > liveIndex.value + halfViewTicks),
+        left: labelled.filter((m) => m.index < liveIndex.value - halfViewTicks),
+        right: labelled.filter((m) => m.index > liveIndex.value + halfViewTicks),
     };
 });
 
@@ -370,7 +384,7 @@ watch(
                 >
                     <span
                         v-for="m in offscreenMarkers[side]"
-                        :key="m.index + m.label"
+                        :key="m.index"
                         :data-marker-index="m.index"
                         class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs leading-none font-medium whitespace-nowrap tabular-nums"
                         :class="m.textClass"
