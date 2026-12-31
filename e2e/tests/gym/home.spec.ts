@@ -79,7 +79,7 @@ test.describe('gym home: today card', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('group', { name: 'Travel' }).getByRole('menuitem', { name: 'Hotel gym' })).toBeVisible();
   });
 
-  test('with several other programs, each opens to its own plans, one at a time', async ({ page, api }) => {
+  test('with several other programs, each opens to its own plans and back', async ({ page, api }) => {
     for (const [program, plan] of [['Travel', 'Hotel gym'], ['Strength', 'Workout A']]) {
       const r = await api.post<{ program: { ID: number } }>('/workout/programs', { name: program });
       await api.createPlan(r.program.ID, plan);
@@ -87,11 +87,11 @@ test.describe('gym home: today card', { tag: ['@gym'] }, () => {
     await openHome(page);
     await page.getByRole('button', { name: 'Switch workout' }).click();
     await page.getByRole('menuitem', { name: 'Other plans' }).click();
-    const travel = page.getByRole('menuitem', { name: /^Travel/ });
-    await travel.click();
+    await page.getByRole('menuitem', { name: /^Travel/ }).click();
     await expect(page.getByRole('menuitem', { name: 'Hotel gym' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Back from Travel' }).click();
     await page.getByRole('menuitem', { name: /^Strength/ }).click();
-    await expect(travel).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('menuitem', { name: 'Hotel gym' })).toHaveCount(0);
     const saved = waitForApi(page, SWITCH);
     await page.getByRole('menuitem', { name: 'Workout A' }).click();
     await saved;

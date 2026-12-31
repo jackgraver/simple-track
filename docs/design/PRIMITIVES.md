@@ -96,7 +96,8 @@ Checked by tests: every component is exported and rendered by a story
   explain themselves ("Move to" above a list of names).
   `DropdownMenu` + `MenuAction`/`MenuLabel`/`MenuSeparator`/`MenuRadioGroup` for anything richer
   (the account menu). `MenuDisclosure` keeps rarely used rows behind one row and grows the menu in
-  place (the gym's "Other plans"); `nested` for one inside another.
+  place (the gym's "Other plans"). `MenuSub` opens a row's own rows in a panel joined to the menu's
+  side; wrap the menu's rows in `MenuPages` so a phone slides to them instead.
 - **WeekCarousel:** pass neighbour weeks built without fetching, decide where a week lands with
   `weekLandingOffset`, and keep it mounted while a week loads. A swipe never selects a day.
 - **ProgressBar vs ProgressRing:** a bar for a value against a target inside a row or card

@@ -54,6 +54,8 @@ export { default as DropdownMenu } from "./DropdownMenu.vue";
 export { default as MenuAction } from "./MenuAction.vue";
 export { default as MenuDisclosure } from "./MenuDisclosure.vue";
 export { default as MenuLabel } from "./MenuLabel.vue";
+export { default as MenuPages } from "./MenuPages.vue";
+export { default as MenuSub } from "./MenuSub.vue";
 export { default as MenuSeparator } from "./MenuSeparator.vue";
 export { default as MenuRadioGroup } from "./MenuRadioGroup.vue";
 export { default as Avatar } from "./Avatar.vue";

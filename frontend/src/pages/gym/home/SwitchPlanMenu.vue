@@ -4,7 +4,7 @@ import { Check, Layers, Moon, Plus, RotateCw, Undo2 } from "lucide-vue-next";
 import { useWorkoutPlansAll, useWorkoutPrograms } from "~/api/workout/queries";
 import type { WorkoutLogsPreviousResponse, WorkoutPlan } from "~/api/workout/types";
 import { planNames } from "~/pages/gym/plans/domain/week";
-import { DropdownMenu, MenuAction, MenuDisclosure, MenuLabel, MenuSeparator } from "~/shared/ui";
+import { DropdownMenu, MenuAction, MenuDisclosure, MenuLabel, MenuPages, MenuSeparator, MenuSub, useIsDesktop } from "~/shared/ui";
 import type { Ymd } from "~/utils/day";
 import SwitchPlanMenuItem from "./SwitchPlanMenuItem.vue";
 import { useSwitchPreviews } from "./useSwitchPreviews";
@@ -71,12 +71,22 @@ function onOpen() {
     if (props.current.length) previews.load([]);
 }
 
+const openGroup = computed(() => {
+    if (!showOthers.value) return undefined;
+    const groups = otherGroups.value;
+    return groups.length === 1 ? groups[0] : groups.find((g) => g.id === openProgram.value);
+});
+/** On a phone the open program takes over the menu; on desktop it opens beside it. */
+const isDesktop = useIsDesktop();
+const page = computed(() => (isDesktop.value || otherGroups.value.length === 1 ? undefined : openGroup.value));
+
+function setProgram(id: number, on: boolean) {
+    if (on) openProgram.value = id;
+    else if (openProgram.value === id) openProgram.value = null;
+}
+
 watch(
-    () => {
-        if (!showOthers.value) return undefined;
-        const groups = otherGroups.value;
-        return groups.length === 1 ? groups[0] : groups.find((g) => g.id === openProgram.value);
-    },
+    openGroup,
     (group) => {
         for (const plan of group?.plans.slice(0, MAX_PREVIEWS) ?? []) if (!isCurrent([plan])) previews.load([plan.ID]);
     },
@@ -126,42 +136,44 @@ function retry(e: Event) {
 <template>
     <DropdownMenu v-model:open="open" :align="align" width="md">
         <template #trigger><slot /></template>
-        <MenuLabel v-if="multiple">Plans for {{ dayName }}</MenuLabel>
-        <SwitchPlanMenuItem v-for="p in programPlans" :key="p.ID" v-bind="rowProps(p)" @select="(e) => onRow(e, p)" />
-        <MenuSeparator v-if="programPlans.length" />
-        <MenuAction v-if="current.length && !multiple" :icon="Moon" @select="choose([])">Make it a rest day</MenuAction>
-        <MenuDisclosure
-            v-model:open="showOthers"
-            label="Other plans"
-            :icon="Plus"
-            :loading="plansQuery.isPending.value"
-            :style="{ '--menu-footer-height': multiple ? '6.25rem' : '0px' }"
-        >
-            <MenuAction v-if="plansQuery.isError.value" :icon="RotateCw" @select="retry">Couldn’t load plans. Retry</MenuAction>
-            <template v-for="group in otherGroups" :key="group.id">
-                <div v-if="otherGroups.length === 1" role="group" :aria-label="group.name">
-                    <MenuLabel>{{ group.name }}</MenuLabel>
-                    <SwitchPlanMenuItem v-for="p in group.plans" :key="p.ID" v-bind="rowProps(p)" @select="(e) => onRow(e, p)" />
-                </div>
-                <MenuDisclosure
-                    v-else
-                    nested
-                    :label="group.name"
-                    :note="countNote(group.plans)"
-                    :open="openProgram === group.id"
-                    @update:open="(on) => (openProgram = on ? group.id : null)"
-                >
-                    <div role="group" :aria-label="group.name" class="ml-3 border-l border-line pl-1">
+        <MenuPages :open="!!page" :label="page?.name" @back="openProgram = null">
+            <MenuLabel v-if="multiple">Plans for {{ dayName }}</MenuLabel>
+            <SwitchPlanMenuItem v-for="p in programPlans" :key="p.ID" v-bind="rowProps(p)" @select="(e) => onRow(e, p)" />
+            <MenuSeparator v-if="programPlans.length" />
+            <MenuAction v-if="current.length && !multiple" :icon="Moon" @select="choose([])">Make it a rest day</MenuAction>
+            <MenuDisclosure
+                v-model:open="showOthers"
+                label="Other plans"
+                :icon="Plus"
+                :loading="plansQuery.isPending.value"
+                :style="{ '--menu-footer-height': multiple ? '6.25rem' : '0px' }"
+            >
+                <MenuAction v-if="plansQuery.isError.value" :icon="RotateCw" @select="retry">Couldn’t load plans. Retry</MenuAction>
+                <template v-for="group in otherGroups" :key="group.id">
+                    <div v-if="otherGroups.length === 1" role="group" :aria-label="group.name">
+                        <MenuLabel>{{ group.name }}</MenuLabel>
                         <SwitchPlanMenuItem v-for="p in group.plans" :key="p.ID" v-bind="rowProps(p)" @select="(e) => onRow(e, p)" />
                     </div>
-                </MenuDisclosure>
+                    <MenuSub
+                        v-else
+                        :label="group.name"
+                        :note="countNote(group.plans)"
+                        :open="openProgram === group.id"
+                        @update:open="(on) => setProgram(group.id, on)"
+                    >
+                        <SwitchPlanMenuItem v-for="p in group.plans" :key="p.ID" v-bind="rowProps(p)" @select="(e) => onRow(e, p)" />
+                    </MenuSub>
+                </template>
+                <MenuAction v-if="plansQuery.isSuccess.value && !otherGroups.length" :to="{ name: 'gym-plans' }">
+                    Create another plan
+                </MenuAction>
+            </MenuDisclosure>
+            <MenuAction v-if="!multiple" :icon="Layers" @select="(e: Event) => setMultiple(e, true)">Do multiple plans</MenuAction>
+            <template #page>
+                <SwitchPlanMenuItem v-for="p in page?.plans" :key="p.ID" v-bind="rowProps(p)" @select="(e) => onRow(e, p)" />
             </template>
-            <MenuAction v-if="plansQuery.isSuccess.value && !otherGroups.length" :to="{ name: 'gym-plans' }">
-                Create another plan
-            </MenuAction>
-        </MenuDisclosure>
-        <MenuAction v-if="!multiple" :icon="Layers" @select="(e: Event) => setMultiple(e, true)">Do multiple plans</MenuAction>
-        <div v-else class="sticky -bottom-1 -mx-1 mt-1 -mb-1 border-t border-line bg-surface p-1">
+        </MenuPages>
+        <div v-if="multiple" class="sticky -bottom-1 -mx-1 mt-1 -mb-1 border-t border-line bg-surface p-1">
             <MenuAction :icon="Undo2" @select="(e: Event) => setMultiple(e, false)">Pick just one</MenuAction>
             <MenuAction :icon="Check" :disabled="isCurrent(selection)" @select="choose(selection)">
                 <span class="font-medium">{{ selection.length ? `Use ${planNames(selection)}` : "Make it a rest day" }}</span>
