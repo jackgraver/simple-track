@@ -190,6 +190,24 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('option', { name: 'Face Pull' })).toBeVisible();
   });
 
+  test('after the first set the setup card folds to the weight, fits the screen, and opens again', async ({ page, api }) => {
+    const machine_settings = ['Cable height', 'Attachment', 'Bench angle'].map((label) => ({ label, value: 'A long setting value' }));
+    await api.put(`/workout/exercises/${SQUAT}/settings`, { machine_settings });
+    await open(page);
+    const settings = page.getByText('Cable height');
+    await expect(settings).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Show setup' })).toHaveCount(0);
+    await logButton(page, 1).click();
+
+    await page.getByRole('button', { name: 'Show setup' }).click();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Hide setup' }).click();
+    await expect(settings).not.toBeInViewport();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('on a short phone the Log button is pinned inside the viewport', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 480 });
     await open(page);

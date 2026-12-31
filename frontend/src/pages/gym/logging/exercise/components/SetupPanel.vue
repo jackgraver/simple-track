@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { ChevronRight } from "lucide-vue-next";
-import { Badge, Button, Card } from "~/shared/ui";
+import { computed, ref } from "vue";
+import { ChevronDown } from "lucide-vue-next";
+import { Badge, Button, Card, Collapse, IconButton } from "~/shared/ui";
 import type { MachineSetting } from "~/api/workout/types";
 import { formatWeightDelta, type OverloadStatus } from "../domain/liveLogging";
 import type { WeightProgression } from "../domain/weightProgression";
@@ -9,9 +9,10 @@ import type { PlateCounts } from "~/shared/plates/plates";
 import PlateBar from "~/shared/plates/PlateBar.vue";
 import MachineSettingsList from "../../../machineSettings/MachineSettingsList.vue";
 
-// Today's weight + how to set the machine up. Open before the first set (that's when you set up),
-// one line after it. The whole card opens the weight sheet.
+// Today's weight + how to set the machine up. Open before the first set (that's when you set up), then
+// just the weight and plates, with a chevron for the rest. The whole card opens the weight sheet.
 const props = defineProps<{
+    /** Before the first set: everything shows, with nothing to fold. */
     expanded: boolean;
     weight: number;
     overload: OverloadStatus;
@@ -42,56 +43,67 @@ const badge = computed(() => {
     return `↑ ${formatWeightDelta(o.delta)}`;
 });
 
-const summary = computed(() =>
-    [props.plates?.text, ...props.machineSettings.map((s) => `${s.label} ${s.value.trim() || "—"}`)].filter(Boolean).join(" · "),
-);
+const opened = ref(false);
+const full = computed(() => props.expanded || opened.value);
 </script>
 
 <template>
-    <!-- The switch can't live inside the card (a button), so it's a sibling laid over the card's top-right
-         corner, inset by the card's own padding on both sides. -->
-    <div class="grid">
+    <!-- The switch and chevron can't live inside the card (a button), so they're siblings laid over
+         the card's top-right corner. -->
+    <div class="grid grid-cols-1">
         <Card
             class="col-start-1 row-start-1"
             as="button"
             type="button"
             interactive
-            :padding="expanded ? 'md' : 'sm'"
             :aria-label="`Weight ${weight} pounds. Change weight and setup`"
             @click="emit('edit')"
         >
-            <span v-if="expanded" class="flex flex-col gap-4">
-                <!-- No chevron here: the whole (big) card is the tap target, and the corner belongs to the
-                     go-up/stay switch when it shows. -->
-                <span class="flex min-w-0 flex-col gap-1">
-                    <span class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Exercise Setup</span>
-                    <span class="flex items-baseline gap-2">
-                        <span class="text-display font-semibold text-fg tabular-nums">{{ weight }} lb</span>
-                        <Badge v-if="badge" tone="success">{{ badge }}</Badge>
-                    </span>
-                </span>
-                <span v-if="plates" class="flex items-center gap-3 rounded-control bg-surface-2 px-3 py-2">
-                    <PlateBar v-if="plates.perSide" :plates="plates.plates" size="md" />
-                    <span class="flex min-w-0 flex-col">
-                        <span class="text-2xs tracking-wide text-fg-muted uppercase">Plates</span>
-                        <span class="text-lg font-semibold text-fg tabular-nums">{{ plates.text }}</span>
-                    </span>
-                </span>
-                <MachineSettingsList v-if="machineSettings.length" :settings="machineSettings" />
-                <span v-else class="text-sm text-fg-subtle">Add machine settings</span>
-                <span v-if="cues" class="text-sm break-words whitespace-pre-line text-fg-muted">{{ cues }}</span>
-            </span>
-            <span v-else class="flex flex-col gap-1">
+            <span class="flex flex-col gap-1">
                 <span class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Exercise Setup</span>
-                <span class="flex items-center gap-3">
-                    <span class="text-xl font-semibold text-fg tabular-nums">{{ weight }} lb</span>
+                <span class="flex items-center gap-3" :class="expanded ? '' : 'pr-9'">
+                    <span
+                        class="shrink-0 font-semibold text-fg tabular-nums transition-[font-size,line-height] duration-250 ease-out motion-reduce:transition-none"
+                        :class="full ? 'text-display' : 'text-xl'"
+                    >
+                        {{ weight }} lb
+                    </span>
                     <Badge v-if="badge" tone="success">{{ badge }}</Badge>
-                    <PlateBar v-if="plates?.perSide" :plates="plates.plates" />
-                    <span class="min-w-0 flex-1 truncate text-right text-sm text-fg-muted">{{ summary }}</span>
-                    <ChevronRight class="size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
+                    <template v-if="plates && !full">
+                        <PlateBar v-if="plates.perSide" :plates="plates.plates" />
+                        <span class="min-w-0 flex-1 truncate text-sm text-fg-muted">{{ plates.text }}</span>
+                    </template>
                 </span>
             </span>
+            <Collapse :open="full">
+                <span class="flex flex-col gap-4 pt-4">
+                    <span v-if="plates" class="flex items-center gap-3 rounded-control bg-surface-2 px-3 py-2">
+                        <PlateBar v-if="plates.perSide" :plates="plates.plates" size="md" />
+                        <span class="flex min-w-0 flex-col">
+                            <span class="text-2xs tracking-wide text-fg-muted uppercase">Plates</span>
+                            <span class="text-lg font-semibold text-fg tabular-nums">{{ plates.text }}</span>
+                        </span>
+                    </span>
+                    <MachineSettingsList v-if="machineSettings.length" :settings="machineSettings" />
+                    <span v-else class="text-sm text-fg-subtle">Add machine settings</span>
+                    <span v-if="cues" class="text-sm break-words whitespace-pre-line text-fg-muted">{{ cues }}</span>
+                </span>
+            </Collapse>
         </Card>
+        <!-- The top padding centres it on the folded card, and it stays there when the card opens. -->
+        <div v-if="!expanded" class="pointer-events-none col-start-1 row-start-1 flex items-start justify-end p-2 pt-4.5 lg:pt-6">
+            <IconButton
+                :label="opened ? 'Hide setup' : 'Show setup'"
+                :aria-expanded="opened"
+                class="pointer-events-auto"
+                @click="opened = !opened"
+            >
+                <ChevronDown
+                    class="transition-transform duration-250 ease-out motion-reduce:transition-none"
+                    :class="opened ? 'rotate-180' : ''"
+                />
+            </IconButton>
+        </div>
         <div
             v-if="showChoice"
             class="pointer-events-none col-start-1 row-start-1 flex items-start justify-end border border-transparent p-4 lg:p-5"

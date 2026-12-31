@@ -339,6 +339,7 @@ const openInfo = () => {
         <RestClock />
 
         <SetupPanel
+            :key="exerciseId ?? undefined"
             :expanded="setupExpanded"
             :weight="session.currentWeight"
             :overload="overload"
