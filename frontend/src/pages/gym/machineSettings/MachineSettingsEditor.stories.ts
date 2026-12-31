@@ -29,6 +29,7 @@ export const ApplyTemplates: Story = {
         await userEvent.click(canvas.getByRole("button", { name: "Increase Seat height" }));
         await expect(seat).toHaveValue("2");
 
+        await userEvent.click(canvas.getByText("Add a setting"));
         await userEvent.click(canvas.getByRole("button", { name: "Plate-loaded machine" }));
         await expect(canvas.getAllByRole("spinbutton", { name: "Seat height" })).toHaveLength(1);
         await expect(canvas.getByRole("spinbutton", { name: "Seat height" })).toHaveValue("2");
@@ -59,6 +60,7 @@ export const Cable: Story = {
         await userEvent.click(canvas.getByRole("button", { name: "Remove Cable height" }));
         await expect(canvas.queryByRole("spinbutton", { name: "Cable height" })).toBeNull();
         await expect(canvas.getByRole("button", { name: "EZ bar" })).toHaveAttribute("aria-pressed", "true");
+        await userEvent.click(canvas.getByText("Add a setting"));
         await expect(canvas.getByRole("button", { name: "Cable height" })).toBeVisible();
     },
 };
@@ -83,6 +85,7 @@ export const CustomEntry: Story = {
         await expect(offScale).toHaveFocus();
         await expect(offScale).toHaveValue("5");
 
+        await userEvent.click(canvas.getByText("Add a setting"));
         await userEvent.click(canvas.getByRole("button", { name: "Custom" }));
         const label = canvas.getAllByRole("textbox", { name: "Setting label" })[1]!;
         await expect(label).toHaveFocus();

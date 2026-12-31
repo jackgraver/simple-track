@@ -17,6 +17,8 @@ import { settingsToSave } from "../../machineSettings/machineSettings";
 
 const props = defineProps<{
     exercise: Exercise;
+    /** Opened while logging: machine settings and notes come before the exercise itself. */
+    setupFirst?: boolean;
     onResolve?: (ok: boolean) => void;
 }>();
 
@@ -100,8 +102,9 @@ const submit = async () => {
 <template>
     <form class="flex flex-col gap-4" @submit.prevent="submit">
         <p v-if="!canEdit" class="m-0 text-sm text-fg-muted">
-            This exercise is shared with everyone, and only the person who added it (or an admin) can change it. Your machine settings and notes below are yours alone.
+            This exercise is shared with everyone, and only the person who added it (or an admin) can change it. The machine settings and notes are your own.
         </p>
+        <MachineSettingsEditor v-if="setupFirst" v-model:settings="settings" v-model:notes="setupNotes" />
         <ExerciseFields
             v-model:name="name"
             v-model:rep-rollover="repRollover"
@@ -143,8 +146,9 @@ const submit = async () => {
                 />
             </Field>
         </div>
-        <MachineSettingsEditor v-model:settings="settings" v-model:notes="setupNotes" />
-        <div class="flex flex-col gap-2 lg:flex-row lg:justify-end">
+        <MachineSettingsEditor v-if="!setupFirst" v-model:settings="settings" v-model:notes="setupNotes" />
+        <!-- Pinned: the form is long. The offsets cancel the dialog's padding. -->
+        <div class="sticky -bottom-4 z-raised -mx-4 -mb-4 flex flex-col gap-2 border-t border-line bg-surface px-4 py-3 lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:flex-row lg:justify-end lg:px-5">
             <Button type="submit" variant="primary" :loading="submitting" :done="saved.isSaved()" done-label="Saved">Save</Button>
         </div>
     </form>

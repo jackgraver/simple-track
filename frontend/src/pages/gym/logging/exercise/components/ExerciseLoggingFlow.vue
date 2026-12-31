@@ -7,10 +7,6 @@ import { History } from "lucide-vue-next";
 import { Button, IconButton, SegmentedControl } from "~/shared/ui";
 import { offsetToDate } from "~/utils/today";
 import type { SetSide } from "~/api/workout/types";
-import { getApiErrorMessage } from "~/api/httpError";
-import { useSaveExerciseSettings } from "~/api/workout/mutations/routines";
-import { toast } from "~/composables/toast/useToast";
-import { settingsToSave } from "../../../machineSettings/machineSettings";
 import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";
 import { findBlockExercise, parseBlockRef, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
@@ -29,7 +25,7 @@ import {
     sideLabel,
 } from "../domain/unilateral";
 import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSession";
-import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
+import WeightSheet, { type WeightChange, type WeightSheetResult } from "../dialog/WeightSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
 import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedSetsDialog.vue";
 import { countUnsavedSets, unsavedSets, unsavedSetsTitle } from "../domain/failedSets";
@@ -41,6 +37,7 @@ import TodayVsLastList from "./TodayVsLastList.vue";
 
 // Loaded when the sheet first opens; the chart inside it (chart.js) only once it's shown.
 const ExerciseInfoSheet = defineAsyncComponent(() => import("../dialog/ExerciseInfoSheet.vue"));
+const EditExerciseDialog = defineAsyncComponent(() => import("../../../plans/components/EditExerciseDialog.vue"));
 
 // One screen for the whole lift → log → rest loop.
 // Top to bottom: rest clock, weight + setup, the set just logged, reps slider, one primary action.
@@ -279,12 +276,19 @@ const progressionChoice = computed(() => {
     return session.currentWeight === p.nextWeight || session.currentWeight === p.previousWeight ? p : null;
 });
 
-const saveSettings = useSaveExerciseSettings();
+const applyWeight = (change: WeightChange) => {
+    if (change.action === "plates") session.updatePlates(change.plates);
+    else session.commitWeightFromInput(change.weight);
+};
+const openEdit = () => {
+    if (!exercise.value) return;
+    void dialogManager.custom<boolean>({
+        title: `Edit ${exerciseName.value}`,
+        component: EditExerciseDialog,
+        componentProps: { exercise: exercise.value, setupFirst: true },
+    });
+};
 const openWeightSheet = async () => {
-    const id = exercise.value?.ID;
-    // Compared with what the sheet opened with, so an untouched sheet never writes.
-    const settings = exercise.value?.machine_settings ?? [];
-    const notes = setupNotes.value;
     const result = await dialogManager.custom<WeightSheetResult>({
         title: `Weight & setup · ${exerciseName.value}`,
         component: WeightSheet,
@@ -294,24 +298,15 @@ const openWeightSheet = async () => {
             overload: overload.value,
             plateConfig: session.plateConfig,
             plates: { ...session.currentPlates },
-            machineSettings: settings,
-            setupNotes: notes,
+            machineSettings: machineSettings.value,
+            setupNotes: setupNotes.value,
             cues: cues.value,
         },
     });
     if (result == null) return;
-    if (result.action === "plates") session.updatePlates(result.plates);
-    else session.commitWeightFromInput(result.weight);
-
-    const unchanged =
-        result.setupNotes === notes.trim() &&
-        JSON.stringify(result.machineSettings) === JSON.stringify(settingsToSave(settings));
-    if (id == null || unchanged) return;
-    try {
-        await saveSettings.mutateAsync({ id, machine_settings: result.machineSettings, setup_notes: result.setupNotes });
-    } catch (err: unknown) {
-        toast.push(getApiErrorMessage(err, "Couldn’t save your machine settings"), "error");
-    }
+    if (result.action !== "edit") return applyWeight(result);
+    if (result.change) applyWeight(result.change);
+    openEdit();
 };
 
 const openInfo = () => {

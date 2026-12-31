@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { Check, Plus, X } from "lucide-vue-next";
 import type { MachineSetting } from "~/api/workout/types";
-import { Button, Field, IconButton, Input, NumberField, Textarea } from "~/shared/ui";
+import { Button, Disclosure, Field, IconButton, Input, NumberField, Textarea } from "~/shared/ui";
 import {
     controlFor,
     KNOWN_FIELDS,
@@ -77,7 +77,6 @@ function clip(event: Event) {
 }
 
 const id = useId();
-const heading = "m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase";
 const rowLabel = "m-0 min-w-0 text-sm font-medium wrap-break-word text-fg";
 </script>
 
@@ -158,9 +157,8 @@ const rowLabel = "m-0 min-w-0 text-sm font-medium wrap-break-word text-fg";
             </div>
 
             <p v-if="full" class="m-0 text-sm text-fg-muted">That's the most settings an exercise can have.</p>
-            <div v-else class="flex flex-col gap-3 border-t border-line pt-3">
-                <div class="flex flex-col gap-2">
-                    <p :class="heading">Add</p>
+            <Disclosure v-else summary="Add a setting" flush>
+                <div class="flex flex-col gap-3">
                     <div class="flex flex-wrap gap-2">
                         <Button v-for="label in addableFields" :key="label" size="sm" @click="add([label])">
                             {{ label }}
@@ -170,16 +168,16 @@ const rowLabel = "m-0 min-w-0 text-sm font-medium wrap-break-word text-fg";
                             Custom
                         </Button>
                     </div>
-                </div>
-                <div v-if="addableTemplates.length" class="flex flex-col gap-2">
-                    <p :class="heading">Templates</p>
-                    <div class="flex flex-wrap gap-2">
-                        <Button v-for="t in addableTemplates" :key="t.name" size="sm" @click="add(t.fields)">
-                            {{ t.name }}
-                        </Button>
+                    <div v-if="addableTemplates.length" class="flex flex-col gap-2">
+                        <p class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Templates</p>
+                        <div class="flex flex-wrap gap-2">
+                            <Button v-for="t in addableTemplates" :key="t.name" size="sm" @click="add(t.fields)">
+                                {{ t.name }}
+                            </Button>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </Disclosure>
         </template>
 
         <div v-else class="flex flex-col gap-2">

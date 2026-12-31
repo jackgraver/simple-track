@@ -80,24 +80,31 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     ]);
   });
 
-  test('machine settings and a setup note added from the weight sheet persist and leave the draft alone', async ({ page }) => {
+  test('Edit exercise from the weight sheet: settings, a note and the bar weight save, and the draft is kept', async ({ page }) => {
     await open(page);
-    await setReps(page, 4);
     await weightCard(page, 45).click();
-    const sheet = weightSheet(page);
-    await sheet.getByRole('button', { name: 'Cable', exact: true }).click();
-    await expect(sheet.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 }); // pinned, however long the settings get
-    const rope = sheet.getByRole('button', { name: 'Rope', exact: true });
+    await weightSheet(page).getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
+    await weightSheet(page).getByRole('button', { name: 'Done' }).click();
+    await setReps(page, 4);
+    await weightCard(page, 135).click();
+    await weightSheet(page).getByRole('button', { name: 'Edit exercise' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Edit Back Squat' });
+    await dialog.getByRole('button', { name: 'Cable', exact: true }).click();
+    const rope = dialog.getByRole('button', { name: 'Rope', exact: true });
     await rope.click();
     await expect(rope).toHaveAttribute('aria-pressed', 'true');
-    await sheet.getByLabel('Cable height', { exact: true }).fill('7');
-    await sheet.getByLabel('Notes', { exact: true }).fill('Elbows tucked');
-    const saved = waitForApi(page, 'PUT /workout/exercises/:id/settings');
-    await sheet.getByRole('button', { name: 'Done' }).click();
-    await saved;
+    await dialog.getByLabel('Cable height', { exact: true }).fill('7');
+    await dialog.getByLabel('Notes', { exact: true }).fill('Elbows tucked');
+    await dialog.getByLabel('Your bar / base weight (lb)', { exact: true }).fill('35');
+    await expect(dialog.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
 
-    const card = weightCard(page, 45);
+    // The plates and reps stay; only the bar under them changed.
+    const card = weightCard(page, 125);
     const expectSetup = async () => {
+      await expect(card).toContainText('45 a side');
       await expect(card).toContainText('Rope');
       await expect(card).toContainText(/Cable height\s*7/);
       await expect(card).toContainText('Elbows tucked');
@@ -106,6 +113,15 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await expectReps(page, 4);
     await freshReload(page);
     await expectSetup();
+
+    // A weight changed in the sheet isn't lost by going on to Edit exercise.
+    await card.click();
+    await expect(weightSheet(page)).toContainText('Elbows tucked');
+    await weightSheet(page).getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
+    await weightSheet(page).getByRole('button', { name: 'Edit exercise' }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(weightCard(page, 215)).toContainText('2×45 a side');
   });
 
   test('edit and delete: a new weight and reps are saved; delete asks first and takes only that set', async ({ page, api }) => {
