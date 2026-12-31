@@ -1,6 +1,7 @@
 package workout
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -72,27 +73,38 @@ func switchPlan(c *gin.Context) {
 	c.JSON(http.StatusOK, payload)
 }
 
+// maxSwitchPreviews bounds one request: each option makes the switch and undoes it.
+const maxSwitchPreviews = 50
+
+// previewSwitchPlan takes one `plans` per option, each a comma-separated list of plan ids (empty: a
+// rest day), and answers in the same order.
 func previewSwitchPlan(c *gin.Context) {
 	day, err := days.FromQuery(c)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	planIDs, err := planIDsFromQuery(c)
+	raw := c.QueryArray("plans")
+	if len(raw) == 0 || len(raw) > maxSwitchPreviews {
+		apierr.Respond(c, apierr.Invalid(fmt.Sprintf("plans must be given 1 to %d times", maxSwitchPreviews)))
+		return
+	}
+	options := make([][]uint, len(raw))
+	for i, r := range raw {
+		if options[i], err = parsePlanIDs("plans", r); err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+	}
+	previews, err := PreviewDayOptions(c.Request.Context(), day, options)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	payload, err := PreviewDayPlans(c.Request.Context(), day, planIDs)
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, payload)
+	c.JSON(http.StatusOK, gin.H{"previews": previews})
 }
 
-func planIDsFromQuery(c *gin.Context) ([]uint, error) {
-	raw := c.Query("plan_ids")
+func parsePlanIDs(key, raw string) ([]uint, error) {
 	if raw == "" {
 		return nil, nil
 	}
@@ -100,7 +112,7 @@ func planIDsFromQuery(c *gin.Context) ([]uint, error) {
 	for _, part := range strings.Split(raw, ",") {
 		id, err := strconv.ParseUint(strings.TrimSpace(part), 10, 64)
 		if err != nil || id == 0 {
-			return nil, apierr.Invalid("plan_ids must be comma-separated positive integers")
+			return nil, apierr.Invalid(key + " must be comma-separated positive integers")
 		}
 		ids = append(ids, uint(id))
 	}
@@ -131,13 +143,13 @@ func getWorkoutActivity(c *gin.Context) {
 }
 
 func getWorkoutTimingStats(c *gin.Context) {
-	days, err := query.Int(c, query.IntVar{Key: "days", Default: 90, ErrInvalid: "days must be an integer"})
+	days, err := query.Int(c, query.IntVar{Key: "days", Default: usualTimeDays, ErrInvalid: "days must be an integer"})
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
 	q := TimingQuery{Days: days}
-	if q.PlanIDs, err = planIDsFromQuery(c); err != nil {
+	if q.PlanIDs, err = parsePlanIDs("plan_ids", c.Query("plan_ids")); err != nil {
 		apierr.Respond(c, err)
 		return
 	}

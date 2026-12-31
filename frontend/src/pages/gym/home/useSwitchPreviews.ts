@@ -12,26 +12,33 @@ export const usualTimeOpts = (planIds: number[], date: Ymd): WorkoutTimingOpts =
  */
 export function useSwitchPreviews(date: () => Ymd) {
     const qc = useQueryClient();
-    let previews = new Map<string, Promise<void> | WorkoutLogsPreviousResponse>();
+    let previews = new Map<string, WorkoutLogsPreviousResponse | "loading">();
+    const keyOf = (planIds: number[]) => planIds.join(",");
 
-    function load(planIds: number[]) {
+    /** One request for all of `options`, each a set of plan ids (empty: a rest day). */
+    async function load(options: number[][]) {
         const target = previews;
-        const key = planIds.join(",");
-        if (target.has(key)) return;
+        const missing = options.filter((ids) => !target.has(keyOf(ids)));
+        if (!missing.length) return;
+        for (const ids of missing) target.set(keyOf(ids), "loading");
         const day = date();
-        target.set(
-            key,
-            qc.fetchQuery(workoutQueries.switchPreview(day, planIds)).then(
-                (preview) => void target.set(key, preview),
-                () => void target.delete(key),
-            ),
-        );
-        if (planIds.length) void qc.prefetchQuery(workoutQueries.timing(usualTimeOpts(planIds, day)));
+        try {
+            const loaded = await qc.fetchQuery(workoutQueries.switchPreviews(day, missing));
+            missing.forEach((ids, i) => {
+                const preview = loaded[i];
+                if (!preview) return;
+                target.set(keyOf(ids), preview.day);
+                if (preview.timing) qc.setQueryData(workoutQueries.timing(usualTimeOpts(ids, day)).queryKey, preview.timing);
+            });
+        } catch {
+            // Without a preview a pick waits for the save, so this isn't worth an error.
+            for (const ids of missing) target.delete(keyOf(ids));
+        }
     }
 
     function get(planIds: number[]): WorkoutLogsPreviousResponse | undefined {
-        const found = previews.get(planIds.join(","));
-        return found instanceof Promise ? undefined : found;
+        const found = previews.get(keyOf(planIds));
+        return found === "loading" ? undefined : found;
     }
 
     return { load, get, reset: () => void (previews = new Map()) };

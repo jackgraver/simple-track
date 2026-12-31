@@ -108,23 +108,40 @@ func TestLogBlocks_switchPreviewMatchesTheSwitchAndKeepsNothing(t *testing.T) {
 	logSetIn(t, api, h.Alice, bench.ID, nil, aliceSet, http.StatusOK)
 
 	before := viewSummary(dayView(t, api, h.Alice))
-	preview := func(ids string, want int) multiDayJSON {
+	preview := func(want int, options ...string) []multiDayJSON {
 		t.Helper()
-		var out multiDayJSON
-		api.Do(h.Alice, http.MethodGet, "/workout/logs/switch-preview?date="+today()+"&plan_ids="+ids, nil).Status(t, want).JSON(t, fresh(&out))
+		var out struct {
+			Previews []struct {
+				Day multiDayJSON `json:"day"`
+			} `json:"previews"`
+		}
+		q := "/workout/logs/switch-preview?date=" + today()
+		for _, o := range options {
+			q += "&plans=" + o
+		}
+		api.Do(h.Alice, http.MethodGet, q, nil).Status(t, want).JSON(t, fresh(&out))
 		if got := viewSummary(dayView(t, api, h.Alice)); got != before {
 			t.Fatalf("a preview changed the day: %q, was %q", got, before)
 		}
-		return out
+		days := make([]multiDayJSON, len(out.Previews))
+		for i, p := range out.Previews {
+			days[i] = p.Day
+		}
+		return days
 	}
-	toCore, rest := preview(fmt.Sprint(core.ID), http.StatusOK), preview("", http.StatusOK)
-	preview(fmt.Sprint(theirs.ID), http.StatusNotFound)
-	preview("x", http.StatusBadRequest)
+	both := fmt.Sprintf("%d,%d", push.ID, core.ID)
+	got := preview(http.StatusOK, fmt.Sprint(core.ID), "", both)
+	if len(got) != 3 {
+		t.Fatalf("got %d previews, want one per option", len(got))
+	}
+	preview(http.StatusNotFound, fmt.Sprint(core.ID), fmt.Sprint(theirs.ID))
+	preview(http.StatusBadRequest, "x")
+	preview(http.StatusBadRequest)
 
 	for _, c := range []struct {
 		preview multiDayJSON
 		ids     []uint
-	}{{toCore, []uint{core.ID}}, {rest, []uint{}}} {
+	}{{got[0], []uint{core.ID}}, {got[1], []uint{}}, {got[2], []uint{push.ID, core.ID}}} {
 		real := setDayPlans(t, api, h.Alice, c.ids, http.StatusOK)
 		if viewSummary(c.preview.Blocks) != viewSummary(real.Blocks) || planNames(c.preview) != planNames(real) {
 			t.Fatalf("preview %q (%s), switch gave %q (%s)", viewSummary(c.preview.Blocks), planNames(c.preview), viewSummary(real.Blocks), planNames(real))

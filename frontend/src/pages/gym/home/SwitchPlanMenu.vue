@@ -21,7 +21,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ pick: [plans: WorkoutPlan[], preview?: WorkoutLogsPreviousResponse] }>();
 
-/** Previews lock the day one at a time on the server, so a very long program isn't fetched whole. */
+/** The server works previews out one after another, so a very long program isn't fetched whole. */
 const MAX_PREVIEWS = 10;
 
 const isOpen = ref(false);
@@ -61,14 +61,16 @@ const has = (plans: WorkoutPlan[], plan: WorkoutPlan) => plans.some((p) => p.ID 
 const isCurrent = (plans: WorkoutPlan[]) =>
     plans.length === props.current.length && plans.every((p) => has(props.current, p));
 
+/** Each plan on its own, except the one the day already has. */
+const optionsOf = (plans: WorkoutPlan[]) => plans.filter((p) => !isCurrent([p])).map((p) => [p.ID]);
+
 function onOpen() {
     showOthers.value = false;
     openProgram.value = null;
     multiple.value = props.current.length > 1;
     selection.value = [...props.current];
     previews.reset();
-    for (const plan of programPlans.value) if (!isCurrent([plan])) previews.load([plan.ID]);
-    if (props.current.length) previews.load([]);
+    void previews.load([...optionsOf(programPlans.value), ...(props.current.length ? [[]] : [])]);
 }
 
 const openGroup = computed(() => {
@@ -91,9 +93,7 @@ watch(showOthers, (on) => {
 
 watch(
     openGroup,
-    (group) => {
-        for (const plan of group?.plans.slice(0, MAX_PREVIEWS) ?? []) if (!isCurrent([plan])) previews.load([plan.ID]);
-    },
+    (group) => void previews.load(optionsOf(group?.plans.slice(0, MAX_PREVIEWS) ?? [])),
 );
 
 const onPlans = computed(() => (multiple.value ? selection.value : props.current));
@@ -122,7 +122,7 @@ function onRow(e: Event, plan: WorkoutPlan) {
     selection.value = has(selection.value, plan)
         ? selection.value.filter((p) => p.ID !== plan.ID)
         : [...selection.value, plan];
-    if (!isCurrent(selection.value)) previews.load(idsOf(selection.value));
+    if (!isCurrent(selection.value)) void previews.load([idsOf(selection.value)]);
 }
 
 function setMultiple(e: Event, on: boolean) {

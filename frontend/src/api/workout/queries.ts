@@ -27,11 +27,11 @@ export const workoutQueries = {
             queryFn: () => endpoints.getWorkoutDay(date),
             staleTime: STALE_HOT,
         }),
-    /** Never cached: anything logged since would be missing from it. */
-    switchPreview: (date: Ymd, planIds: number[]) =>
+    /** Never cached: anything logged since would be missing from them. */
+    switchPreviews: (date: Ymd, options: readonly number[][]) =>
         queryOptions({
-            queryKey: workoutKeys.switchPreview(date, planIds),
-            queryFn: () => endpoints.previewSwitchPlan(date, planIds),
+            queryKey: workoutKeys.switchPreviews(date, options),
+            queryFn: () => endpoints.previewSwitchPlans(date, options),
             staleTime: 0,
             gcTime: 0,
             retry: false,

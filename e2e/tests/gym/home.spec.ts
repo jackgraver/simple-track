@@ -128,7 +128,7 @@ test.describe('gym home: today card', { tag: ['@gym'] }, () => {
     await api.addPlanBlock(PUSH_PLAN, { type: 'cardio', cardio_type: 'Bike', cardio_minutes: 10 });
     await openHome(page);
     const gate = await e2e.hold(SWITCH);
-    const preview = page.waitForResponse((r) => r.url().includes('switch-preview') && r.url().endsWith(`plan_ids=${PUSH_PLAN}`));
+    const preview = page.waitForResponse((r) => r.url().includes('switch-preview'));
     await page.getByRole('button', { name: 'Switch workout' }).click();
     await preview;
     await page.getByRole('menuitem', { name: 'Push' }).click();

@@ -242,6 +242,9 @@ export type WorkoutTimingStats = {
     excluded_workouts: number;
 };
 
+/** The day under plans it could switch to, and their usual time (none for a rest day). */
+export type SwitchPreview = { day: WorkoutLogsPreviousResponse; timing: WorkoutTimingStats | null };
+
 export type WorkoutLogsPreviousResponse = {
     day: WorkoutLog;
     planned_exercises: ExerciseGroup[];

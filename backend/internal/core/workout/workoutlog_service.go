@@ -99,6 +99,36 @@ func PreviewDayPlans(ctx context.Context, day clock.Day, planIDs []uint) (Previo
 	return out, nil
 }
 
+// usualTimeDays is how far back the "usual for this plan" time looks.
+const usualTimeDays = 90
+
+// DayPreview is the day under one option, with how long those plans usually take (none for a rest day).
+type DayPreview struct {
+	Day    PreviousWorkoutResponse `json:"day"`
+	Timing *WorkoutTimingStats     `json:"timing"`
+}
+
+// PreviewDayOptions previews each set of plans the user might switch the day to, in order.
+func PreviewDayOptions(ctx context.Context, day clock.Day, options [][]uint) ([]DayPreview, error) {
+	out := make([]DayPreview, len(options))
+	for i, planIDs := range options {
+		view, err := PreviewDayPlans(ctx, day, planIDs)
+		if err != nil {
+			return nil, err
+		}
+		out[i].Day = view
+		if len(planIDs) == 0 {
+			continue
+		}
+		stats, err := GetWorkoutTimingStats(ctx, TimingQuery{Days: usualTimeDays, PlanIDs: planIDs, Before: &day})
+		if err != nil {
+			return nil, err
+		}
+		out[i].Timing = &stats
+	}
+	return out, nil
+}
+
 type ExerciseGroup struct {
 	Planned  *models.Exercise       `json:"planned,omitempty"`
 	Logged   *models.LoggedExercise `json:"logged,omitempty"`
