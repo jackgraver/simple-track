@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,6 +41,7 @@ type exerciseJSON struct {
 	MachineSettings []models.MachineSetting `json:"machine_settings"`
 	BaseWeight      *float32                `json:"base_weight"`
 	WeightStep      *float32                `json:"weight_step"`
+	SetupNotes      string                  `json:"setup_notes"`
 }
 
 func createExercise(t *testing.T, api *twousers.API, u twousers.User, name string, extra map[string]any) exerciseJSON {
@@ -556,6 +558,56 @@ func TestWorkout_weightSettingsArePerUser(t *testing.T) {
 		t.Fatalf("Bob after resetting the step: %+v", bob)
 	}
 	api.Do(h.Bob, http.MethodPut, path, map[string]any{"weight_step": 0}).Status(t, http.StatusBadRequest)
+}
+
+func TestWorkout_setupNotesArePerUser(t *testing.T) {
+	h, api := workoutAPI(t)
+	ex := createExercise(t, api, h.Alice, "Cable row", nil)
+	path := fmt.Sprintf("/workout/exercises/%d/settings", ex.ID)
+	save := func(u twousers.User, body map[string]any, want int) {
+		api.Do(u, http.MethodPut, path, body).Status(t, want)
+	}
+	of := func(u twousers.User) exerciseJSON { return listExercises(t, api, u)[ex.ID] }
+	rows := func() int64 { return int64(count(t, h, `SELECT count(*) FROM exercise_settings`)) }
+
+	save(h.Alice, map[string]any{"setup_notes": "  Feet on the top plate \n"}, http.StatusOK)
+	if got := of(h.Alice).SetupNotes; got != "Feet on the top plate" {
+		t.Fatalf("Alice's notes: %q", got)
+	}
+	if got := of(h.Bob).SetupNotes; got != "" {
+		t.Fatalf("Bob sees Alice's notes: %q", got)
+	}
+
+	save(h.Alice, map[string]any{"machine_settings": []map[string]string{{"label": "Seat", "value": "4"}}, "base_weight": 10, "weight_step": 5}, http.StatusOK)
+	if got := of(h.Alice).SetupNotes; got != "Feet on the top plate" {
+		t.Fatalf("notes after a save without them: %q", got)
+	}
+	save(h.Alice, map[string]any{"setup_notes": "Neutral grip"}, http.StatusOK)
+	if got := of(h.Alice); got.SetupNotes != "Neutral grip" || len(got.MachineSettings) != 1 || got.BaseWeight == nil || got.WeightStep == nil {
+		t.Fatalf("Alice after saving only notes: %+v", got)
+	}
+
+	// Notes alone keep the row.
+	save(h.Alice, map[string]any{"machine_settings": nil, "base_weight": nil, "weight_step": nil}, http.StatusOK)
+	if got := of(h.Alice).SetupNotes; got != "Neutral grip" || rows() != 1 {
+		t.Fatalf("notes-only row: %q, %d rows", got, rows())
+	}
+
+	// The limit counts characters, not bytes.
+	long := strings.Repeat("é", 1000)
+	save(h.Alice, map[string]any{"setup_notes": long}, http.StatusOK)
+	save(h.Alice, map[string]any{"setup_notes": long + "é"}, http.StatusBadRequest)
+	if got := of(h.Alice).SetupNotes; got != long {
+		t.Fatalf("notes after a rejected save: %d bytes", len(got))
+	}
+
+	for _, clear := range []any{"", nil} {
+		save(h.Alice, map[string]any{"setup_notes": "x"}, http.StatusOK)
+		save(h.Alice, map[string]any{"setup_notes": clear}, http.StatusOK)
+		if got := of(h.Alice).SetupNotes; got != "" || rows() != 0 {
+			t.Fatalf("after clearing with %#v: %q, %d rows", clear, got, rows())
+		}
+	}
 }
 
 // RLS under the handlers: queries that forget every scope still see only the caller's rows.

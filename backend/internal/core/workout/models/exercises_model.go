@@ -119,6 +119,9 @@ type Exercise struct {
 	// WeightStep is the automatic increase and the +/- step; nil means the client's default, 5 lb.
 	BaseWeight *float32 `gorm:"-" json:"base_weight"`
 	WeightStep *float32 `gorm:"-" json:"weight_step"`
+	// SetupNotes is the caller's own free text on setting the exercise up (exercise_settings), unlike
+	// Cues, which everyone shares.
+	SetupNotes string `gorm:"-" json:"setup_notes"`
 	// CanEdit is true when the caller may change the shared exercise (its creator or the admin).
 	CanEdit bool `gorm:"-" json:"can_edit"`
 	// Score is the search rank (internal/search) when the list answers a text query.
@@ -136,8 +139,8 @@ type MachineSetting struct {
 
 func (e Exercise) TableName() string { return "exercises" }
 
-// ExerciseSetting is one user's personal data for a shared exercise: machine settings, base weight
-// and weight step.
+// ExerciseSetting is one user's personal data for a shared exercise: machine settings, base weight,
+// weight step and setup notes.
 // Unique per (user_id, exercise_id).
 type ExerciseSetting struct {
 	ID        uint `gorm:"primaryKey"`
@@ -148,6 +151,7 @@ type ExerciseSetting struct {
 	MachineSettings []MachineSetting `gorm:"type:jsonb;serializer:json"`
 	BaseWeight      *float32
 	WeightStep      *float32
+	SetupNotes      string `gorm:"not null;default:''"`
 }
 
 func (ExerciseSetting) TableName() string { return "exercise_settings" }

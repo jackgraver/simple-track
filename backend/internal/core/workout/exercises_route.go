@@ -356,10 +356,12 @@ type exerciseSettingsRequest struct {
 	// BaseWeight / WeightStep: absent leaves them alone, null resets to the default.
 	BaseWeight optional.Field[float32] `json:"base_weight"`
 	WeightStep optional.Field[float32] `json:"weight_step"`
+	// SetupNotes: absent leaves them alone, null or "" clears them.
+	SetupNotes optional.Field[string] `json:"setup_notes"`
 }
 
 // SaveExerciseSettings handles PUT /workout/exercises/:id/settings: the caller's own settings for
-// a shared exercise (machine settings, base weight, weight step). Any signed-in user may save
+// a shared exercise (machine settings, base weight, weight step, setup notes). Any signed-in user may save
 // theirs for any catalog exercise.
 func saveExerciseSettings(c *gin.Context) {
 	id64, ok := bind.ID(c, "id")
@@ -381,6 +383,13 @@ func saveExerciseSettings(c *gin.Context) {
 			settings = append(settings, models.MachineSetting{Label: m.Label, Value: m.Value})
 		}
 		in.MachineSettings = &settings
+	}
+	if req.SetupNotes.Set {
+		var notes string
+		if req.SetupNotes.Value != nil {
+			notes = *req.SetupNotes.Value
+		}
+		in.SetupNotes = &notes
 	}
 	exercise, err := SaveExerciseSettings(c.Request.Context(), id64, in)
 	if err != nil {

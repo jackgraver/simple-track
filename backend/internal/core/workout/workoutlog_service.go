@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/optional"
@@ -478,12 +479,15 @@ func UpdateSet(ctx context.Context, ref workoutrepo.SetRef, patch workoutrepo.Se
 
 // ExerciseSettingsInput is a change to the caller's own settings for a shared exercise. A nil
 // MachineSettings leaves them alone; an unset Optional leaves that weight alone, a null one resets
-// it to the default.
+// it to the default. A nil SetupNotes leaves them alone, "" clears them.
 type ExerciseSettingsInput struct {
 	MachineSettings *[]models.MachineSetting
 	BaseWeight      optional.Field[float32]
 	WeightStep      optional.Field[float32]
+	SetupNotes      *string
 }
+
+const maxSetupNotesRunes = 1000
 
 // SaveExerciseSettings stores the caller's own settings for a shared exercise. Blank machine
 // setting rows (no label and no value) are dropped; an empty list clears them.
@@ -495,6 +499,13 @@ func SaveExerciseSettings(ctx context.Context, exerciseID uint, in ExerciseSetti
 			return nil, err
 		}
 		patch.MachineSettings = &clean
+	}
+	if in.SetupNotes != nil {
+		notes := strings.TrimSpace(*in.SetupNotes)
+		if utf8.RuneCountInString(notes) > maxSetupNotesRunes {
+			return nil, apierr.Invalidf("setup notes are at most %d characters", maxSetupNotesRunes)
+		}
+		patch.SetupNotes = &notes
 	}
 	if err := models.ValidateExerciseWeights(in.BaseWeight.Value, in.WeightStep.Value); err != nil {
 		return nil, apierr.Invalidf("%s", err.Error())
