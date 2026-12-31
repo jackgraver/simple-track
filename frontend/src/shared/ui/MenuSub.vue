@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// A row whose own rows open as a second column of the menu, which stays until another row's replaces
-// it (so bind `open` when there are several). There is no room beside a menu on a phone: there the row only sets `open`, and the `MenuPages` around the menu slides to them.
-import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+// A row that grows into a panel of its own rows: the highlighted row carries on past the menu's edge
+// and opens out, in one outline. There is no room beside a menu on a phone: there the row only sets
+// `open`, and the `MenuPages` around the menu slides to them.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ChevronLeft, ChevronRight } from "lucide-vue-next";
 import { DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubContent } from "reka-ui";
 import MenuAction from "./MenuAction.vue";
-import MenuLabel from "./MenuLabel.vue";
+import { sproutPath, sproutStart, type Sprout } from "./sproutPath";
 import { useIsDesktop } from "./useIsDesktop";
 
 defineProps<{
@@ -18,29 +19,86 @@ const isDesktop = useIsDesktop();
 
 const EDGE_GAP = 8;
 /** `w-56` */
-const COLUMN_WIDTH = 224;
+const PANEL_WIDTH = 224;
+const LINE = 1;
+
 const row = ref<InstanceType<typeof MenuAction> | null>(null);
-const menu = shallowRef<HTMLElement>();
-/** Where Reka will put the column, known up front so the chevron points at it. */
+const panel = ref<HTMLElement | null>(null);
 const side = ref<"left" | "right">("right");
-onMounted(() => {
+const neck = ref(0);
+const shape = ref<Sprout | null>(null);
+/** Opened with the arrow keys, which shouldn't wait for an animation. */
+const byKeyboard = ref(false);
+
+function rowElement() {
     const el: unknown = row.value?.$el;
-    if (!(el instanceof HTMLElement)) return;
-    menu.value = el.closest<HTMLElement>("[role=menu]") ?? undefined;
-    const right = menu.value?.getBoundingClientRect().right ?? 0;
-    side.value = right + COLUMN_WIDTH + EDGE_GAP > window.innerWidth ? "left" : "right";
+    return el instanceof HTMLElement ? el : null;
+}
+
+/** Where Reka will put the panel, known up front so the chevron points at it. */
+function measureRow() {
+    const el = rowElement();
+    const menu = el?.closest("[role=menu]")?.getBoundingClientRect();
+    if (!el || !menu) return;
+    const box = el.getBoundingClientRect();
+    side.value = menu.right + PANEL_WIDTH + EDGE_GAP > window.innerWidth ? "left" : "right";
+    // The panel's line lies on the menu's own.
+    neck.value = Math.round(side.value === "right" ? menu.right - box.right : box.left - menu.left) - LINE;
+}
+onMounted(measureRow);
+watch(open, (on) => on && measureRow(), { flush: "sync" });
+
+function measurePanel() {
+    const box = panel.value?.getBoundingClientRect();
+    const rowBox = rowElement()?.getBoundingClientRect();
+    if (!box || !rowBox) return;
+    side.value = box.left < rowBox.left ? "left" : "right";
+    shape.value = {
+        side: side.value,
+        neck: neck.value,
+        width: box.width,
+        height: box.height,
+        rowTop: Math.max(LINE, rowBox.top - box.top),
+        rowBottom: Math.min(box.height - LINE, rowBox.bottom - box.top),
+    };
+}
+
+let frame = 0;
+const resized = new ResizeObserver(() => shape.value && measurePanel());
+watch(panel, (el) => {
+    cancelAnimationFrame(frame);
+    resized.disconnect();
+    shape.value = null;
+    if (!el) return;
+    resized.observe(el);
+    // Reka parks the panel above the screen until it has a place for it.
+    const whenPlaced = () => {
+        if (el.getBoundingClientRect().bottom > 0) measurePanel();
+        else frame = requestAnimationFrame(whenPlaced);
+    };
+    whenPlaced();
+});
+onBeforeUnmount(() => {
+    cancelAnimationFrame(frame);
+    resized.disconnect();
 });
 
-// Reka also closes it when any other row is highlighted, which would flicker the column away on the
-// way to one. Only the key that steps back out does.
-let steppingOut = false;
-function setOpen(on: boolean) {
-    if (on || steppingOut) open.value = on;
-    steppingOut = false;
-}
-onBeforeUnmount(() => {
-    if (isDesktop.value) open.value = false;
+const outline = (inset: number) =>
+    shape.value && {
+        clipPath: `path("${sproutPath(shape.value, inset)}")`,
+        "--sprout-from": `path("${sproutStart(shape.value, inset)}")`,
+    };
+const line = computed(() => outline(0));
+const fill = computed(() => outline(LINE));
+/** The shadow falls on the page, never back over the menu. */
+const shadowClip = computed(() => {
+    const spread = "-2rem";
+    const joined = `${neck.value}px`;
+    return side.value === "right"
+        ? `inset(${spread} ${spread} ${spread} ${joined})`
+        : `inset(${spread} ${joined} ${spread} ${spread})`;
 });
+const motion = computed(() => (shape.value && !byKeyboard.value ? "animate-sprout" : ""));
 
 function openPage(e: Event) {
     e.preventDefault();
@@ -49,8 +107,15 @@ function openPage(e: Event) {
 </script>
 
 <template>
-    <DropdownMenuSub v-if="isDesktop" :open="open" @update:open="setOpen">
-        <MenuAction ref="row" sub-trigger :grace-duration="500" :data-sub-side="open ? side : undefined">
+    <DropdownMenuSub v-if="isDesktop" v-model:open="open">
+        <MenuAction
+            ref="row"
+            sub-trigger
+            :data-side="side"
+            class="data-[state=open]:data-[side=left]:rounded-l-none data-[state=open]:data-[side=right]:rounded-r-none"
+            @keydown="byKeyboard = true"
+            @pointermove="byKeyboard = false"
+        >
             {{ label }}
             <template #trailing>
                 <span class="flex items-center gap-2">
@@ -60,15 +125,41 @@ function openPage(e: Event) {
             </template>
         </MenuAction>
         <DropdownMenuPortal>
-            <!-- A second column of the menu: its height, one outline and one shadow around both. -->
             <DropdownMenuSubContent
-                :reference="menu"
+                :align-offset="-LINE"
                 :collision-padding="EDGE_GAP"
-                class="z-popover h-(--reka-dropdown-menu-trigger-height) w-56 overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-raised data-[side=left]:rounded-r-none data-[side=left]:border-r-0 data-[side=left]:[clip-path:inset(-2rem_0_-2rem_-2rem)] data-[side=right]:rounded-l-none data-[side=right]:border-l-0 data-[side=right]:[clip-path:inset(-2rem_-2rem_-2rem_0)]"
-                @keydown.left.capture="steppingOut = true"
+                class="group/sprout z-popover outline-none data-[state=closed]:animate-sprout-out"
+                data-sprout
             >
-                <MenuLabel>{{ label }}</MenuLabel>
-                <slot />
+                <div ref="panel" class="relative" :class="shape ? '' : 'invisible'">
+                    <div aria-hidden="true" class="absolute inset-0" :style="{ clipPath: shadowClip }">
+                        <div class="size-full [filter:drop-shadow(var(--shadow-raised))]">
+                            <div
+                                class="size-full bg-line group-data-[state=closed]/sprout:animate-sprout-back"
+                                :class="motion"
+                                :style="line"
+                            />
+                        </div>
+                    </div>
+                    <div
+                        class="relative bg-line group-data-[state=closed]/sprout:animate-sprout-back"
+                        :class="motion"
+                        :style="line"
+                    >
+                        <div
+                            class="bg-surface-3 group-data-[state=closed]/sprout:animate-sprout-back"
+                            :class="motion"
+                            :style="[fill, { [side === 'right' ? 'paddingLeft' : 'paddingRight']: `${neck}px` }]"
+                        >
+                            <div
+                                class="max-h-(--reka-dropdown-menu-content-available-height) w-56 overflow-y-auto border border-transparent p-1"
+                                :class="motion && 'animate-sprout-rows'"
+                            >
+                                <slot />
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </DropdownMenuSubContent>
         </DropdownMenuPortal>
     </DropdownMenuSub>

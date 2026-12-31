@@ -41,7 +41,7 @@ const shapes = {
                 :side="side"
                 :side-offset="6"
                 :collision-padding="8"
-                class="z-popover max-h-(--reka-dropdown-menu-content-available-height) max-w-(--reka-dropdown-menu-content-available-width) overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-raised has-data-[sub-side=left]:rounded-l-none has-data-[sub-side=right]:rounded-r-none"
+                class="z-popover max-h-(--reka-dropdown-menu-content-available-height) max-w-(--reka-dropdown-menu-content-available-width) overflow-y-auto rounded-card border border-line bg-surface p-1 shadow-raised"
                 :class="widths[width]"
             >
                 <slot />

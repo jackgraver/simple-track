@@ -74,6 +74,8 @@ Overline: `text-xs font-semibold uppercase tracking-wide text-fg-muted`.
   resize. Under reduced motion it changes size at once.
 - Toasts animate with keyframe tokens (`animate-toast-*`), because Reka waits for the exit
   animation before unmounting.
+- A `MenuSub` panel grows out of its row (`animate-sprout*`: 250ms out, 100ms back). Opened with the
+  keyboard it is just there.
 - Slide-in panels (nav `Drawer`, `Overlay` as a sheet) use `createSlideOver`: `drawerEase`
   (`cubic-bezier(0.32, 0.72, 0, 1)`) from a tap, a velocity-carrying spring after a flick, a fade
   under reduced motion. Their durations and swipe thresholds are the `drawer` and `sheet` knobs.

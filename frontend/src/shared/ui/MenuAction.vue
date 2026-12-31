@@ -19,7 +19,7 @@ const emit = defineEmits<{ select: [event: Event] }>();
 const base =
     "m-0 flex min-h-touch w-full cursor-pointer items-center gap-3 rounded-control px-3 text-base no-underline outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 lg:min-h-row lg:text-sm";
 const tones = {
-    neutral: "text-fg data-[highlighted]:bg-surface-3 data-[state=open]:bg-surface-3",
+    neutral: "text-fg data-[highlighted]:bg-surface-3 data-[state=open]:bg-surface-3 in-data-sprout:data-[highlighted]:bg-fg/8",
     danger: "text-danger data-[highlighted]:bg-danger-soft",
 } as const;
 const toneClass = computed(() => tones[props.tone === "danger" ? "danger" : "neutral"]);
