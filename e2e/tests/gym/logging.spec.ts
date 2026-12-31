@@ -80,7 +80,7 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     ]);
   });
 
-  test('Edit exercise from the weight sheet: settings, a note and the bar weight save, and the draft is kept', async ({ page }) => {
+  test('Edit exercise from the weight sheet: settings, cues and the bar weight save, and the draft is kept', async ({ page }) => {
     await open(page);
     await weightCard(page, 45).click();
     await weightSheet(page).getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
@@ -95,7 +95,7 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await rope.click();
     await expect(rope).toHaveAttribute('aria-pressed', 'true');
     await dialog.getByLabel('Cable height', { exact: true }).fill('7');
-    await dialog.getByLabel('Notes', { exact: true }).fill('Elbows tucked');
+    await dialog.getByLabel('Cues', { exact: true }).fill('Elbows tucked');
     await dialog.getByLabel('Your bar / base weight (lb)', { exact: true }).fill('35');
     await expect(dialog.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
     await dialog.getByRole('button', { name: 'Save' }).click();

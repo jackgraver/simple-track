@@ -60,7 +60,6 @@ const exercise = computed(() => exerciseGroup.value?.planned ?? exerciseGroup.va
 const exerciseName = computed(() => exercise.value?.name ?? "");
 const cues = computed(() => exercise.value?.cues ?? "");
 const machineSettings = computed(() => visibleMachineSettings(exercise.value?.machine_settings));
-const setupNotes = computed(() => exercise.value?.setup_notes ?? "");
 const previousSets = computed(() =>
     (exerciseGroup.value?.previous?.sets ?? []).map((set) => ({
         weight: set.weight,
@@ -299,7 +298,6 @@ const openWeightSheet = async () => {
             plateConfig: session.plateConfig,
             plates: { ...session.currentPlates },
             machineSettings: machineSettings.value,
-            setupNotes: setupNotes.value,
             cues: cues.value,
         },
     });
@@ -348,7 +346,7 @@ const openInfo = () => {
             :weight="session.currentWeight"
             :overload="overload"
             :machine-settings="machineSettings"
-            :setup-notes="setupNotes"
+            :cues="cues"
             :plates="plates"
             :progression="progressionChoice"
             @edit="openWeightSheet"

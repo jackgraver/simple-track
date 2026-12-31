@@ -149,8 +149,6 @@ export interface Exercise {
     unilateral?: boolean;
     /** The signed-in user's own machine positions (seat, pad, pulley); null/absent means none. */
     machine_settings?: MachineSetting[] | null;
-    /** The signed-in user's own setup notes (`cues` are shared with everyone); "" means none. */
-    setup_notes?: string;
     /** The signed-in user's bar/sled/starting weight; null means the load type's default (see shared/plates/plates.ts). */
     base_weight?: number | null;
     /** The signed-in user's weight change per step; null means 5 lb. */
@@ -342,8 +340,6 @@ export type ExerciseInput = {
  *  `machine_settings` clears them, a null weight resets it to the default. */
 export type ExerciseSettings = {
     machine_settings?: MachineSetting[];
-    /** "" clears them. */
-    setup_notes?: string;
     base_weight?: number | null;
     weight_step?: number | null;
 };

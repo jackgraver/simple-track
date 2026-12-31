@@ -7,11 +7,11 @@ const meta = {
     title: "Gym/MachineSettingsEditor",
     component: MachineSettingsEditor,
     tags: ["autodocs"],
-    args: { settings: [], notes: "" },
+    args: { settings: [] },
     render: (args) => ({
         components: { MachineSettingsEditor },
-        setup: () => ({ settings: ref(args.settings), notes: ref(args.notes) }),
-        template: `<div class="w-80"><MachineSettingsEditor v-model:settings="settings" v-model:notes="notes" /></div>`,
+        setup: () => ({ settings: ref(args.settings) }),
+        template: `<div class="w-80"><MachineSettingsEditor v-model:settings="settings" /></div>`,
     }),
 } satisfies Meta<typeof MachineSettingsEditor>;
 export default meta;
@@ -43,7 +43,6 @@ export const Cable: Story = {
             { label: "Cable height", value: "12" },
             { label: "Attachment", value: "Rope" },
         ],
-        notes: "Step back one pace.",
     },
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);

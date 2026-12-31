@@ -9,7 +9,6 @@ export function settingsToSave(settings: readonly MachineSetting[]): MachineSett
 
 export const MAX_SETTINGS = 20;
 export const MAX_SETTING_LENGTH = 60;
-export const MAX_NOTES_LENGTH = 1000;
 
 /** A stepper counts notches or holes, never degrees or units. */
 export type FieldControl = { kind: "stepper" } | { kind: "choice"; options: readonly string[] };

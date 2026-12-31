@@ -19,7 +19,6 @@ const props = defineProps<{
     plateConfig: PlateConfig | null;
     plates: PlateCounts;
     machineSettings: MachineSetting[];
-    setupNotes: string;
     cues: string;
     onResolve?: (value: WeightSheetResult) => void;
 }>();
@@ -61,8 +60,7 @@ const edit = () => {
                     <dd class="m-0 text-lg font-semibold text-fg tabular-nums">{{ s.value.trim() || "—" }}</dd>
                 </div>
             </dl>
-            <p v-if="setupNotes" class="m-0 text-sm break-words whitespace-pre-wrap text-fg-muted">{{ setupNotes }}</p>
-            <p v-if="!machineSettings.length && !setupNotes" class="m-0 text-sm text-fg-subtle">None yet.</p>
+            <p v-else class="m-0 text-sm text-fg-subtle">None yet.</p>
         </section>
         <section v-if="cues" class="flex flex-col gap-1">
             <p class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Cues</p>

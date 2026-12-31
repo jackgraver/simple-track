@@ -11,13 +11,14 @@ import { useSaveExerciseSettings, useUpdateExercise } from "~/api/workout/mutati
 import { Button, Field, NumberField, Reveal, useSavedFlash } from "~/shared/ui";
 import { computed, ref, watch } from "vue";
 import { DEFAULT_WEIGHT_STEP_LBS, defaultBaseWeight, isPlateLoaded } from "~/shared/plates/plates";
+import CuesField from "./CuesField.vue";
 import ExerciseFields from "./ExerciseFields.vue";
 import MachineSettingsEditor from "../../machineSettings/MachineSettingsEditor.vue";
 import { settingsToSave } from "../../machineSettings/machineSettings";
 
 const props = defineProps<{
     exercise: Exercise;
-    /** Opened while logging: machine settings and notes come before the exercise itself. */
+    /** Opened while logging: machine settings and cues come before the exercise itself. */
     setupFirst?: boolean;
     onResolve?: (ok: boolean) => void;
 }>();
@@ -25,10 +26,9 @@ const props = defineProps<{
 const updateExercise = useUpdateExercise();
 const saveSettings = useSaveExerciseSettings();
 // The exercise is shared: only its creator (or an admin) may change it. Machine settings are the
-// caller's own (as are the setup notes), so anyone can edit those.
+// caller's own, so anyone can edit those.
 const canEdit = computed(() => props.exercise.can_edit !== false);
 const settings = ref<MachineSetting[]>([]);
-const setupNotes = ref("");
 const name = ref("");
 const repRollover = ref<number | null>(10);
 const cues = ref("");
@@ -50,7 +50,6 @@ watch(
         loadType.value = e.load_type ?? DEFAULT_EXERCISE_LOAD_TYPE;
         unilateral.value = e.unilateral ?? false;
         settings.value = (e.machine_settings ?? []).map((m) => ({ ...m }));
-        setupNotes.value = e.setup_notes ?? "";
         baseWeight.value = e.base_weight ?? null;
         weightStep.value = e.weight_step ?? null;
     },
@@ -84,7 +83,6 @@ const submit = async () => {
         await saveSettings.mutateAsync({
             id: props.exercise.ID,
             machine_settings: rows,
-            setup_notes: setupNotes.value.trim(),
             ...(plateLoaded.value && { base_weight: baseWeight.value != null && baseWeight.value >= 0 ? baseWeight.value : null }),
             weight_step: weightStep.value != null && weightStep.value > 0 ? weightStep.value : null,
         });
@@ -102,17 +100,20 @@ const submit = async () => {
 <template>
     <form class="flex flex-col gap-4" @submit.prevent="submit">
         <p v-if="!canEdit" class="m-0 text-sm text-fg-muted">
-            This exercise is shared with everyone, and only the person who added it (or an admin) can change it. The machine settings and notes are your own.
+            This exercise is shared with everyone, and only the person who added it (or an admin) can change it. The machine settings are your own.
         </p>
-        <MachineSettingsEditor v-if="setupFirst" v-model:settings="settings" v-model:notes="setupNotes" />
+        <template v-if="setupFirst">
+            <MachineSettingsEditor v-model:settings="settings" />
+            <CuesField v-model="cues" :disabled="!canEdit" />
+        </template>
         <ExerciseFields
             v-model:name="name"
             v-model:rep-rollover="repRollover"
             v-model:load-type="loadType"
             v-model:unilateral="unilateral"
-            v-model:cues="cues"
             :disabled="!canEdit"
         />
+        <CuesField v-if="!setupFirst" v-model="cues" :disabled="!canEdit" />
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Reveal>
                 <Field v-if="plateLoaded" label="Your bar / base weight (lb)" hint="Loaded before any plates. 0 when the bar or sled isn't counted.">
@@ -146,7 +147,7 @@ const submit = async () => {
                 />
             </Field>
         </div>
-        <MachineSettingsEditor v-if="!setupFirst" v-model:settings="settings" v-model:notes="setupNotes" />
+        <MachineSettingsEditor v-if="!setupFirst" v-model:settings="settings" />
         <!-- Pinned: the form is long. The offsets cancel the dialog's padding. -->
         <div class="sticky -bottom-4 z-raised -mx-4 -mb-4 flex flex-col gap-2 border-t border-line bg-surface px-4 py-3 lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:flex-row lg:justify-end lg:px-5">
             <Button type="submit" variant="primary" :loading="submitting" :done="saved.isSaved()" done-label="Saved">Save</Button>

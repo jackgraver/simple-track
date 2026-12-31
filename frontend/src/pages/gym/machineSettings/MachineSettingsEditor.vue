@@ -2,11 +2,10 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { Check, Plus, X } from "lucide-vue-next";
 import type { MachineSetting } from "~/api/workout/types";
-import { Button, Disclosure, Field, IconButton, Input, NumberField, Textarea } from "~/shared/ui";
+import { Button, Disclosure, IconButton, Input, NumberField } from "~/shared/ui";
 import {
     controlFor,
     KNOWN_FIELDS,
-    MAX_NOTES_LENGTH,
     MAX_SETTING_LENGTH,
     MAX_SETTINGS,
     missingFields,
@@ -16,7 +15,6 @@ import {
 } from "./machineSettings";
 
 const settings = defineModel<MachineSetting[]>("settings", { required: true });
-const notes = defineModel<string>("notes", { required: true });
 
 // The control is chosen once per row, so typing never swaps an input out from under the lifter.
 type Row = MachineSetting & { key: number; control: RowControl };
@@ -192,9 +190,5 @@ const rowLabel = "m-0 min-w-0 text-sm font-medium wrap-break-word text-fg";
                 </Button>
             </div>
         </div>
-
-        <Field label="Notes" hint="Your own notes. The exercise's cues are the same for everyone.">
-            <Textarea v-model="notes" :maxlength="MAX_NOTES_LENGTH" :rows="2" />
-        </Field>
     </section>
 </template>

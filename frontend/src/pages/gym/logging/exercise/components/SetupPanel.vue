@@ -15,7 +15,7 @@ const props = defineProps<{
     weight: number;
     overload: OverloadStatus;
     machineSettings: MachineSetting[];
-    setupNotes: string;
+    cues: string;
     /** Plate-loaded lifts only, null otherwise. */
     plates: { plates: PlateCounts; perSide: boolean; text: string } | null;
     /** Earned increase still open to change (before the first set); null hides the choice. */
@@ -79,7 +79,7 @@ const badge = computed(() => {
                     </span>
                 </span>
                 <span v-else class="text-sm text-fg-subtle">Add machine settings</span>
-                <span v-if="setupNotes" class="line-clamp-2 text-sm break-words whitespace-pre-line text-fg-muted">{{ setupNotes }}</span>
+                <span v-if="cues" class="line-clamp-2 text-sm break-words whitespace-pre-line text-fg-muted">{{ cues }}</span>
             </span>
             <span v-else class="flex flex-col gap-1">
                 <span class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Exercise Setup</span>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ExerciseLoadType } from "~/api/workout/types";
-import { Field, Input, NumberField, Select, Textarea, Toggle } from "~/shared/ui";
+import { Field, Input, NumberField, Select, Toggle } from "~/shared/ui";
 
 // Only the catalog part everyone shares; per-user settings stay in EditExerciseDialog.
 defineProps<{ disabled?: boolean; nameError?: string }>();
@@ -9,7 +9,6 @@ const name = defineModel<string>("name", { required: true });
 const repRollover = defineModel<number | null>("repRollover", { required: true });
 const loadType = defineModel<ExerciseLoadType>("loadType", { required: true });
 const unilateral = defineModel<boolean>("unilateral", { required: true });
-const cues = defineModel<string>("cues", { required: true });
 
 const loadTypeOptions: { label: string; value: ExerciseLoadType }[] = [
     { label: "Plate loaded — count 45 lb bar", value: "plate_loaded_with_bar" },
@@ -35,8 +34,5 @@ const loadTypeOptions: { label: string; value: ExerciseLoadType }[] = [
             <Toggle v-model="unilateral" label="Unilateral" :disabled="disabled" />
             <p class="m-0 text-sm text-fg-muted">Log left and right separately, with a short switch timer between sides.</p>
         </div>
-        <Field label="Cues">
-            <Textarea v-model="cues" :rows="4" placeholder="Optional cues (e.g. bullet points)" :disabled="disabled" />
-        </Field>
     </div>
 </template>

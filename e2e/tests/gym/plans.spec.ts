@@ -348,7 +348,7 @@ test.describe('gym plans: a routine', { tag: ['@gym'] }, () => {
     await dialog.getByRole('button', { name: 'Custom', exact: true }).click();
     await dialog.getByLabel('Setting label').fill('Seat');
     await dialog.getByLabel('Setting value').fill('4');
-    await dialog.getByLabel('Notes', { exact: true }).fill('Feet high');
+    await dialog.getByLabel('Cues', { exact: true }).fill('Feet high');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(dialog.getByRole('button', { name: 'Saved' })).toBeVisible();
     await feedbackGone(page);
@@ -359,7 +359,7 @@ test.describe('gym plans: a routine', { tag: ['@gym'] }, () => {
     await expect(rollover).toHaveValue('15');
     await expect(dialog.getByLabel('Setting label')).toHaveValue('Seat'); // the only one left
     await expect(dialog.getByLabel('Setting value')).toHaveValue('4');
-    await expect(dialog.getByLabel('Notes', { exact: true })).toHaveValue('Feet high');
+    await expect(dialog.getByLabel('Cues', { exact: true })).toHaveValue('Feet high');
   });
 
   test('drag an exercise: only it moves, even past the next block, and it persists', async ({ page, api, isMobile }) => {
