@@ -15,7 +15,6 @@ describe("controlFor", () => {
     it("picks the control from the exact label", () => {
         expect(kind("Seat height", "")).toBe("stepper");
         expect(kind("Seat height", "0")).toBe("stepper");
-        expect(kind("Foot position", "High")).toBe("choice");
         expect(kind("Attachment", "")).toBe("text");
         expect(kind("Attachment", "Rope")).toBe("text");
         expect(kind("seat height", "4")).toBe("custom");
@@ -27,7 +26,6 @@ describe("controlFor", () => {
         expect(kind("Seat height", "3rd hole")).toBe("text");
         expect(kind("Seat height", "-1")).toBe("text");
         expect(kind("Seat height", "2.5")).toBe("text");
-        expect(kind("Foot position", "Wide")).toBe("text");
     });
 });
 

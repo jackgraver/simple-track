@@ -22,7 +22,7 @@ export const Empty: Story = {};
 export const ApplyTemplates: Story = {
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
-        await userEvent.click(canvas.getByRole("button", { name: "Pin machine" }));
+        await userEvent.click(canvas.getByRole("button", { name: "Machine" }));
         const seat = canvas.getByRole("spinbutton", { name: "Seat height" });
         await expect(seat).toHaveValue("");
         await userEvent.click(canvas.getByRole("button", { name: "Increase Seat height" }));
@@ -30,10 +30,10 @@ export const ApplyTemplates: Story = {
         await expect(seat).toHaveValue("2");
 
         await userEvent.click(canvas.getByText("Add a setting"));
-        await userEvent.click(canvas.getByRole("button", { name: "Plate-loaded machine" }));
+        await userEvent.click(canvas.getByRole("button", { name: "Smith" }));
         await expect(canvas.getAllByRole("spinbutton", { name: "Seat height" })).toHaveLength(1);
         await expect(canvas.getByRole("spinbutton", { name: "Seat height" })).toHaveValue("2");
-        await expect(canvas.getByRole("group", { name: "Foot position" })).toBeVisible();
+        await waitFor(() => expect(canvas.getByRole("spinbutton", { name: "Bar height" })).toBeVisible());
     },
 };
 

@@ -7,6 +7,7 @@ import { formatWeightDelta, type OverloadStatus } from "../domain/liveLogging";
 import type { WeightProgression } from "../domain/weightProgression";
 import type { PlateCounts } from "~/shared/plates/plates";
 import PlateBar from "~/shared/plates/PlateBar.vue";
+import MachineSettingsList from "../../../machineSettings/MachineSettingsList.vue";
 
 // Today's weight + how to set the machine up. Open before the first set (that's when you set up),
 // one line after it. The whole card opens the weight & setup sheet.
@@ -40,6 +41,10 @@ const badge = computed(() => {
     if (o.kind !== "up" || !o.earned || showChoice.value) return null;
     return `↑ ${formatWeightDelta(o.delta)}`;
 });
+
+const summary = computed(() =>
+    [props.plates?.text, ...props.machineSettings.map((s) => `${s.label} ${s.value.trim() || "—"}`)].filter(Boolean).join(" · "),
+);
 </script>
 
 <template>
@@ -72,12 +77,7 @@ const badge = computed(() => {
                         <span class="text-lg font-semibold text-fg tabular-nums">{{ plates.text }}</span>
                     </span>
                 </span>
-                <span v-if="machineSettings.length" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    <span v-for="s in machineSettings" :key="s.label" class="flex flex-col rounded-control bg-surface-2 px-3 py-2">
-                        <span class="text-2xs tracking-wide text-fg-muted uppercase">{{ s.label }}</span>
-                        <span class="text-lg font-semibold text-fg tabular-nums">{{ s.value.trim() || "—" }}</span>
-                    </span>
-                </span>
+                <MachineSettingsList v-if="machineSettings.length" :settings="machineSettings" />
                 <span v-else class="text-sm text-fg-subtle">Add machine settings</span>
                 <span v-if="cues" class="line-clamp-2 text-sm break-words whitespace-pre-line text-fg-muted">{{ cues }}</span>
             </span>
@@ -87,14 +87,7 @@ const badge = computed(() => {
                     <span class="text-xl font-semibold text-fg tabular-nums">{{ weight }} lb</span>
                     <Badge v-if="badge" tone="success">{{ badge }}</Badge>
                     <PlateBar v-if="plates?.perSide" :plates="plates.plates" />
-                    <!-- One line: badges that don't fit wrap to a second row, which the fixed height hides whole
-                         (clipping one mid-word read as "at 4"). The sheet behind the chevron shows them all. -->
-                    <span class="flex h-6 min-w-0 flex-1 flex-wrap items-center justify-end gap-x-1.5 gap-y-2 overflow-hidden">
-                        <Badge v-for="s in machineSettings.slice(0, 3)" :key="s.label" variant="outline">
-                            {{ s.label }} {{ s.value.trim() || "—" }}
-                        </Badge>
-                        <Badge v-if="plates" variant="outline">{{ plates.text }}</Badge>
-                    </span>
+                    <span class="min-w-0 flex-1 truncate text-right text-sm text-fg-muted">{{ summary }}</span>
                     <ChevronRight class="size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
                 </span>
             </span>

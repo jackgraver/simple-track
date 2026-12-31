@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
-import { Check, Plus, X } from "lucide-vue-next";
+import { Plus, X } from "lucide-vue-next";
 import type { MachineSetting } from "~/api/workout/types";
 import { Button, Disclosure, IconButton, Input, NumberField } from "~/shared/ui";
 import {
@@ -114,7 +114,7 @@ const id = useId();
                             <X />
                         </IconButton>
                         <p :id="`${id}-${row.key}`" class="m-0 min-w-0 flex-1 text-base wrap-break-word text-fg lg:text-sm">{{ row.label }}</p>
-                        <div v-if="row.control.kind !== 'choice'" class="w-44 shrink-0" @input.capture="clip">
+                        <div class="w-44 shrink-0" @input.capture="clip">
                             <NumberField
                                 v-if="row.control.kind === 'stepper'"
                                 :model-value="row.value ? Number(row.value) : null"
@@ -133,26 +133,6 @@ const id = useId();
                                 @update:model-value="update(row.key, { value: String($event) })"
                             />
                         </div>
-                    </div>
-                    <div
-                        v-if="row.control.kind === 'choice'"
-                        role="group"
-                        :aria-labelledby="`${id}-${row.key}`"
-                        class="grid gap-2"
-                        :class="row.control.options.length > 3 ? 'grid-cols-2' : 'grid-cols-3'"
-                    >
-                        <Button
-                            v-for="option in row.control.options"
-                            :key="option"
-                            :aria-pressed="row.value === option"
-                            class="px-2 aria-pressed:border-accent aria-pressed:text-accent"
-                            @click="update(row.key, { value: row.value === option ? '' : option })"
-                        >
-                            <template v-if="row.value === option" #icon-left>
-                                <Check class="size-4" aria-hidden="true" />
-                            </template>
-                            {{ option }}
-                        </Button>
                     </div>
                 </template>
             </div>
@@ -182,7 +162,7 @@ const id = useId();
         </template>
 
         <div v-else class="flex flex-col gap-2">
-            <p class="m-0 text-sm text-fg-muted">No settings yet. Start from the kind of machine.</p>
+            <p class="m-0 text-sm text-fg-muted">Save your seat height, bench angle and so on. What equipment is it?</p>
             <div class="flex flex-wrap gap-2">
                 <Button v-for="t in TEMPLATES" :key="t.name" @click="add(t.fields)">
                     {{ t.name }}

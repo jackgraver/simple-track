@@ -28,7 +28,7 @@ const id = useId();
         <!-- The scroll margins keep the summary in view and clear a form's pinned footer. The 4px
              inset keeps Collapse from clipping focus rings. -->
         <Collapse :id="id" :open="open" follow class="-mx-1 scroll-mt-12 scroll-mb-20">
-            <div class="px-1 pb-1" :class="flush ? 'pt-4' : 'pt-1'">
+            <div class="px-1 pb-1" :class="flush ? 'pt-1 lg:pt-3' : 'pt-1'">
                 <div :class="flush ? '' : 'pl-5'"><slot /></div>
             </div>
         </Collapse>

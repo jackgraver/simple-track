@@ -11,13 +11,12 @@ export const MAX_SETTINGS = 20;
 export const MAX_SETTING_LENGTH = 60;
 
 /** A stepper counts notches or holes, never degrees or units. */
-export type FieldControl = { kind: "stepper" } | { kind: "choice"; options: readonly string[] } | { kind: "text" };
+export type FieldControl = { kind: "stepper" } | { kind: "text" };
 
 const stepper: FieldControl = { kind: "stepper" };
 const text: FieldControl = { kind: "text" };
-const choice = (...options: string[]): FieldControl => ({ kind: "choice", options });
 
-export const KNOWN_FIELDS: ReadonlyMap<string, FieldControl> = new Map([
+export const KNOWN_FIELDS: ReadonlyMap<string, FieldControl> = new Map<string, FieldControl>([
     ["Bench angle", stepper],
     ["Seat height", stepper],
     ["Back pad", stepper],
@@ -25,15 +24,13 @@ export const KNOWN_FIELDS: ReadonlyMap<string, FieldControl> = new Map([
     ["Cable height", stepper],
     ["Bar height", stepper],
     ["Attachment", text],
-    ["Foot position", choice("Low", "Middle", "High")],
 ]);
 
 export const TEMPLATES: readonly { name: string; fields: readonly string[] }[] = [
     { name: "Bench", fields: ["Bench angle"] },
-    { name: "Pin machine", fields: ["Seat height", "Back pad", "Start angle"] },
+    { name: "Machine", fields: ["Seat height", "Back pad"] },
     { name: "Cable", fields: ["Cable height", "Attachment"] },
     { name: "Smith", fields: ["Bench angle", "Bar height"] },
-    { name: "Plate-loaded machine", fields: ["Seat height", "Back pad", "Foot position"] },
 ];
 
 /** `custom`: a label of the lifter's own. */
@@ -42,9 +39,7 @@ export type RowControl = FieldControl | { kind: "custom" };
 export function controlFor({ label, value }: MachineSetting): RowControl {
     const control = KNOWN_FIELDS.get(label);
     if (!control) return { kind: "custom" };
-    if (!value || control.kind === "text") return control;
-    const fits = control.kind === "stepper" ? /^\d{1,6}$/.test(value) : control.options.includes(value);
-    return fits ? control : text;
+    return control.kind === "stepper" && value && !/^\d{1,6}$/.test(value) ? text : control;
 }
 
 export function missingFields(settings: readonly MachineSetting[], labels: Iterable<string>): string[] {
