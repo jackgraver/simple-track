@@ -73,15 +73,12 @@ const isMajorTick = (value: number, index: number) => {
 };
 
 const MARKER_COLORS = {
-    green: { text: "text-success", top: "before:bg-success", bottom: "after:bg-success" },
-    orange: { text: "text-warn", top: "before:bg-warn", bottom: "after:bg-warn" },
+    green: { text: "text-success", tick: "before:bg-success" },
+    orange: { text: "text-warn", tick: "before:bg-warn" },
 };
-const MARKER_CLASS = "font-medium before:bottom-6.25 before:h-5 before:w-1";
-// Stacked halves with a gap, wider than a lone marker so both colours show beside the centre line.
-const SHARED_MARKER_CLASS =
-    "font-medium before:bottom-9 before:h-2.25 before:w-1.5 after:absolute after:bottom-6.25 after:left-1/2 after:h-2.25 after:w-1.5 after:-translate-x-1/2 after:rounded-full";
 
-type MarkedTick = { index: number; label: string; value: string; textClass: string; tickClass: string };
+type MarkerLabel = { text: string; textClass: string };
+type MarkedTick = { index: number; labels: MarkerLabel[]; value: string; textClass: string; tickClass: string };
 
 const visibleMarkers = computed(() =>
     props.markers.filter((m) => Number.isFinite(m.value) && m.value >= props.min && m.value <= props.max),
@@ -94,16 +91,20 @@ const markedTicks = computed((): MarkedTick[] => {
         markersByIndex.set(index, [...(markersByIndex.get(index) ?? []), m]);
     }
     return [...markersByIndex].map(([index, markers]) => {
-        const [first, second] = [...new Set(markers.map((m) => m.color ?? "green"))].map((c) => MARKER_COLORS[c]);
+        // The last marker on a tick colours it; the labels name them all.
+        const color = MARKER_COLORS[markers[markers.length - 1].color ?? "green"];
         return {
             index,
-            label: markers.map((m) => m.label?.trim()).filter(Boolean).join(" · "),
+            labels: markers
+                .map((m) => ({ text: m.label?.trim() ?? "", textClass: MARKER_COLORS[m.color ?? "green"].text }))
+                .filter((l) => l.text),
             value: formatValue(tickValues.value[index]),
-            textClass: second ? "text-fg" : first.text,
-            tickClass: second ? `${SHARED_MARKER_CLASS} ${first.top} ${second.bottom}` : `${MARKER_CLASS} ${first.top}`,
+            textClass: color.text,
+            tickClass: `font-medium before:bottom-6.25 before:h-5 before:w-1 ${color.tick}`,
         };
     });
 });
+const currentLabels = computed(() => markedTicks.value.find((m) => m.index === liveIndex.value)?.labels ?? []);
 
 const rulerTicks = computed((): RulerTick[] => {
     const markedAt = new Map(markedTicks.value.map((m) => [m.index, m]));
@@ -128,12 +129,14 @@ const descriptionId = useId();
 // per tick crossed, so this costs nothing per scroll frame.
 const offscreenMarkers = computed(() => {
     const halfViewTicks = viewWidth.value / 2 / TICK_WIDTH_PX;
-    const labelled = markedTicks.value.filter((m) => m.label);
+    const labelled = markedTicks.value.filter((m) => m.labels.length > 0);
     return {
         left: labelled.filter((m) => m.index < liveIndex.value - halfViewTicks),
         right: labelled.filter((m) => m.index > liveIndex.value + halfViewTicks),
     };
 });
+
+const pillText = (m: MarkedTick) => `${m.labels.map((l) => l.text).join(" · ")} ${m.value}`;
 
 let commitPending = false;
 let fingerDown = false;
@@ -350,10 +353,13 @@ watch(
     <div ref="rootEl" class="relative flex flex-col gap-3" data-no-drawer-swipe>
         <p v-if="!hideLabel" class="m-0 text-sm font-medium text-fg-muted" aria-hidden="true">{{ label }}</p>
         <p
-            class="m-0 flex h-8 items-center justify-center text-display font-medium leading-none text-fg tabular-nums"
+            class="relative m-0 flex h-8 items-center justify-center text-display font-medium leading-none text-fg tabular-nums"
             aria-hidden="true"
         >
             <span class="inline-block min-w-[5ch] text-center">{{ displayValue }}</span>
+            <span class="absolute inset-y-0 right-0 flex flex-col items-end justify-center text-xs leading-4 font-medium">
+                <span v-for="l in currentLabels" :key="l.text" :class="l.textClass">{{ l.text }}</span>
+            </span>
         </p>
         <!-- eslint-disable-next-line vue/no-restricted-html-elements -- the slider's accessible control under the drawn ruler -->
         <input
@@ -388,7 +394,7 @@ watch(
                         :data-marker-index="m.index"
                         class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs leading-none font-medium whitespace-nowrap tabular-nums"
                         :class="m.textClass"
-                        >{{ side === "left" ? `‹ ${m.label} ${m.value}` : `${m.label} ${m.value} ›` }}</span
+                        >{{ side === "left" ? `‹ ${pillText(m)}` : `${pillText(m)} ›` }}</span
                     >
                 </div>
                 <div

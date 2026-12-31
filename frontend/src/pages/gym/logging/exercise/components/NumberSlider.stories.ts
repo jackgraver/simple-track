@@ -35,16 +35,20 @@ const sharedMarkers: NumberSliderMarker[] = [
 export const SharedMarker: Story = {
     args: { markers: sharedMarkers },
     play: async ({ canvasElement }) => {
-        const tick = within(canvasElement).getByText("10");
-        const lastTime = getComputedStyle(tick, "::before");
-        const rollover = getComputedStyle(tick, "::after");
-        await expect(rollover.height).toBe(lastTime.height);
-        await expect(rollover.backgroundColor).not.toBe(lastTime.backgroundColor);
-        await expect(parseFloat(lastTime.bottom)).toBeGreaterThan(parseFloat(rollover.bottom) + parseFloat(rollover.height));
-        await expect(within(canvasElement).getByRole("slider")).toHaveAccessibleDescription("Last time 10, Rollover 10");
+        const canvas = within(canvasElement);
+        await expect(canvas.queryByText("Rollover")).toBeNull();
+        await expect(canvas.getByRole("slider")).toHaveAccessibleDescription("Last time 10, Rollover 10");
     },
 };
-export const SharedMarkerSelected: Story = { args: { modelValue: 10, markers: sharedMarkers } };
+export const SharedMarkerSelected: Story = {
+    args: { modelValue: 10, markers: sharedMarkers },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        await expect(canvas.getByText("Last time")).toBeVisible();
+        await expect(canvas.getByText("Rollover")).toBeVisible();
+    },
+};
+export const MarkerSelected: Story = { args: { ...WithMarkers.args, modelValue: 12 } };
 export const Weight: Story = {
     args: { label: "Weight (lbs)", integerOnly: false, step: 0.1, min: 155, max: 205, modelValue: 180.4 },
 };
