@@ -112,7 +112,7 @@ describe("overloadReason", () => {
         ];
         expect(overloadReason(overloadStatus(all, 10, 105))).toBe("Last time 2/2 sets hit 10 at 100 lb, so +5 today.");
         expect(overloadReason(overloadStatus([{ weight: 100, reps: 8 }, ...all], 10, 100))).toBe(
-            "Last time 2/3 sets hit 10. Hit 10 on every set to go up.",
+            "Hit 10 on every set to go up (2/3 last time).",
         );
         expect(overloadReason({ kind: "none" })).toMatch(/No history/);
     });
@@ -122,11 +122,11 @@ describe("overloadReason", () => {
             { weight: 90, reps: 8 },
         ];
         expect(overloadReason(overloadStatus(drop, 10, 90))).toBe(
-            "Dropped to 90 lb last time, so starting there. Keep every set at 90 lb and hit 10 to go up.",
+            "Dropped to 90 lb last time. Hit 10 on every set at 90 lb to go up.",
         );
         const bounce = [...drop, { weight: 100, reps: 10 }];
         expect(overloadReason(overloadStatus(bounce, 10, 100))).toBe(
-            "Mixed weights last time, ending at 100 lb. Keep every set at 100 lb and hit 10 to go up.",
+            "Mixed weights last time, ending at 100 lb. Hit 10 on every set at 100 lb to go up.",
         );
     });
 });
