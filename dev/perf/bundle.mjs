@@ -1,5 +1,5 @@
 // Production build sizes: what every page loads, the largest chunks, and which npm packages fill
-// them. Needs no running stack.
+// them. Needs no running stack. `--check` (j-cicd) only fails when every page's JS is over the budget.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,11 @@ import { execFileSync } from 'node:child_process';
 import { SourceMap } from 'node:module';
 import { markdownTable, printConditions } from './lib.mjs';
 
+// JS every page loads, gzip. It doubled in five weeks unnoticed (simple-track-204), so growth has to be a
+// decision: look for what joined the shared chunks first, and raise this only if every page needs it.
+const BUDGET_KB = 220;
+
+const check = process.argv.includes('--check');
 const frontend = new URL('../../frontend/', import.meta.url).pathname;
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'st-bundle-'));
 try {
@@ -31,8 +36,18 @@ function report() {
   const js = files.filter((f) => f.endsWith('.js')).map(read).sort((a, b) => b.gz - a.gz);
   const css = files.filter((f) => f.endsWith('.css')).map(read);
 
+  const everyPage = js.filter((c) => entry.has(c.file));
+  if (check) {
+    const size = everyPage.reduce((n, c) => n + c.gz, 0) / 1024;
+    console.log(`JS every page loads: ${total(everyPage)}, budget ${BUDGET_KB} KB gzip`);
+    if (size <= BUDGET_KB) return;
+    console.error('Over budget. `./bin/dev perf:bundle` shows what fills each chunk; the budget is in dev/perf/bundle.mjs.');
+    process.exitCode = 1;
+    return;
+  }
+
   printConditions();
-  console.log(`JS every page loads: ${total(js.filter((c) => entry.has(c.file)))}`);
+  console.log(`JS every page loads: ${total(everyPage)}`);
   console.log(`All JS:              ${total(js)}`);
   console.log(`All CSS:             ${total(css)}\n`);
   console.log(markdownTable(['Chunk', 'raw KB', 'gzip KB', 'every page', 'largest parts (raw KB)'], js.slice(0, 15).map((c) => [

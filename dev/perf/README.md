@@ -38,11 +38,14 @@ from the server's access log. "Most repeated" is how often one statement ran wit
 
 - FCP is the first paint of the page itself: nothing renders until the router has resolved.
 - "JS KB by LCP" is what arrived before the page was up. "JS KB total" adds the chunks preloaded for
-  other pages.
+  other pages, which start once the page has its code and data. "Settled" includes them.
 - "/auth/me done" and "First data request" show how long data waits for the session check and for code.
 - `--save-data` reports a Save-Data connection, on which the app skips those preloads, so comparing with
   and without it gives their cost.
 - `--calls` lists every API request with its timing.
+
+**`perf:bundle`** builds the frontend and reports chunk sizes. The pipeline runs it with `--check`, which fails
+when the JS every page loads is over the budget set in `bundle.mjs`.
 
 **`perf:top-queries`** ranks statements by total time since the last `reset`. Run a page mix in between, or
 the ranking only reflects whatever you happened to call. `./bin/dev db:top-queries` does the same for the
