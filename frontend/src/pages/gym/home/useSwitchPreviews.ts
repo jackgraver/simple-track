@@ -1,4 +1,5 @@
-import { useQueryClient } from "@tanstack/vue-query";
+import { type QueryKey, useQueryClient } from "@tanstack/vue-query";
+import { workoutKeys } from "~/api/workout/keys";
 import { workoutQueries } from "~/api/workout/queries";
 import type { WorkoutLogsPreviousResponse, WorkoutTimingOpts } from "~/api/workout/types";
 import type { Ymd } from "~/utils/day";
@@ -6,14 +7,29 @@ import type { Ymd } from "~/utils/day";
 /** What the Today card asks for its "usual for this plan" time. `days` has to match the server's `usualTimeDays`. */
 export const usualTimeOpts = (planIds: number[], date: Ymd): WorkoutTimingOpts => ({ days: 90, planIds, before: date });
 
+/** How long previews can miss a change made on another device. */
+const MAX_AGE_MS = 1000 * 60 * 2;
+
 /**
  * The day under each plan the user might pick, fetched while the menu is open so the pick can show at
- * once. Dropped on `reset`, because anything logged in between would be missing from them.
+ * once. Reopening the menu reuses them until the day or the programs change.
  */
 export function useSwitchPreviews(date: () => Ymd) {
     const qc = useQueryClient();
     let previews = new Map<string, WorkoutLogsPreviousResponse | "loading">();
+    let madeFrom = "";
+    let madeAt = 0;
+    const updatedAt = (queryKey: QueryKey) => qc.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
     const keyOf = (planIds: number[]) => planIds.join(",");
+
+    /** Call when the menu opens, before `load`. */
+    function dropStale() {
+        const source = [date(), updatedAt(workoutKeys.days.day(date())), updatedAt(workoutKeys.programs)].join();
+        if (source === madeFrom && Date.now() - madeAt < MAX_AGE_MS) return;
+        previews = new Map();
+        madeFrom = source;
+        madeAt = Date.now();
+    }
 
     /** Each option is a set of plan ids (empty: a rest day). */
     async function load(options: number[][]) {
@@ -41,5 +57,5 @@ export function useSwitchPreviews(date: () => Ymd) {
         return found === "loading" ? undefined : found;
     }
 
-    return { load, get, reset: () => void (previews = new Map()) };
+    return { load, get, dropStale };
 }

@@ -71,7 +71,7 @@ function onOpen() {
     openProgram.value = null;
     multiple.value = props.current.length > 1;
     selection.value = selectableCurrent();
-    previews.reset();
+    previews.dropStale();
     void previews.load([...singlePlanSwitches(programPlans.value.slice(0, MAX_PREVIEWS)), ...(props.current.length ? [[]] : [])]);
 }
 

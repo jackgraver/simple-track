@@ -142,6 +142,31 @@ test.describe('gym home: today card', { tag: ['@gym'] }, () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Push' })).toBeVisible();
   });
 
+  test('reopening the menu reuses its previews until the day changes', async ({ page }) => {
+    let requests = 0;
+    page.on('request', (r) => { if (r.url().includes('switch-preview')) requests++; });
+    const trigger = page.getByRole('button', { name: 'Switch workout' });
+    const push = page.getByRole('menuitem', { name: /^Push/ });
+    await openHome(page);
+    const first = page.waitForResponse((r) => r.url().includes('switch-preview'));
+    await trigger.click();
+    await first;
+    await page.keyboard.press('Escape');
+    await expect(push).toBeHidden();
+
+    await trigger.click();
+    const saved = waitForApi(page, SWITCH);
+    await push.click();
+    await saved;
+    await expect(planHeading(page, 'Push')).toBeVisible();
+    expect(requests).toBe(1);
+
+    const second = page.waitForResponse((r) => r.url().includes('switch-preview'));
+    await trigger.click();
+    await second;
+    expect(requests).toBe(2);
+  });
+
   test('a failed switch goes back to the old plan and opens nothing', async ({ page, e2e }) => {
     await openHome(page);
     const gate = await e2e.hold(SWITCH);
