@@ -10,7 +10,7 @@ import PlateBar from "~/shared/plates/PlateBar.vue";
 import MachineSettingsList from "../../../machineSettings/MachineSettingsList.vue";
 
 // Today's weight + how to set the machine up. Open before the first set (that's when you set up),
-// one line after it. The whole card opens the weight & setup sheet.
+// one line after it. The whole card opens the weight sheet.
 const props = defineProps<{
     expanded: boolean;
     weight: number;
@@ -79,7 +79,7 @@ const summary = computed(() =>
                 </span>
                 <MachineSettingsList v-if="machineSettings.length" :settings="machineSettings" />
                 <span v-else class="text-sm text-fg-subtle">Add machine settings</span>
-                <span v-if="cues" class="line-clamp-2 text-sm break-words whitespace-pre-line text-fg-muted">{{ cues }}</span>
+                <span v-if="cues" class="text-sm break-words whitespace-pre-line text-fg-muted">{{ cues }}</span>
             </span>
             <span v-else class="flex flex-col gap-1">
                 <span class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Exercise Setup</span>

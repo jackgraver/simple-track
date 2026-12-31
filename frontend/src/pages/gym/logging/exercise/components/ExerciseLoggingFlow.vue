@@ -289,16 +289,13 @@ const openEdit = () => {
 };
 const openWeightSheet = async () => {
     const result = await dialogManager.custom<WeightSheetResult>({
-        title: `Weight & setup · ${exerciseName.value}`,
+        title: "Weight",
         component: WeightSheet,
         componentProps: {
             weight: session.currentWeight,
             step: session.weightIncrement,
-            overload: overload.value,
             plateConfig: session.plateConfig,
             plates: { ...session.currentPlates },
-            machineSettings: machineSettings.value,
-            cues: cues.value,
         },
     });
     if (result == null) return;

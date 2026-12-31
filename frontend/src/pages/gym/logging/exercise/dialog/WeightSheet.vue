@@ -1,33 +1,26 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Button, NumberField, Section } from "~/shared/ui";
-import type { MachineSetting } from "~/api/workout/types";
-import { overloadReason, type OverloadStatus } from "../domain/liveLogging";
+import { Button, NumberField } from "~/shared/ui";
 import { loadFromPlates, type PlateConfig, type PlateCounts } from "~/shared/plates/plates";
 import PlatePicker from "~/shared/plates/PlatePicker.vue";
-import MachineSettingsList from "../../../machineSettings/MachineSettingsList.vue";
 
 export type WeightChange = { action: "plates"; plates: PlateCounts } | { action: "weight"; weight: number };
 /** `edit`: go on to the exercise's own settings, keeping a weight changed here (null: untouched). */
 export type WeightSheetResult = WeightChange | { action: "edit"; change: WeightChange | null };
 
-// Weight and everything that depends on it, in one sheet: reachable from the screen, never in the way.
+// Just today's weight. Machine settings and cues are read on the setup card and changed in Edit exercise.
 // Plate-loaded lifts are set by their plates only; everything else by typing the weight.
 const props = defineProps<{
     weight: number;
     step: number;
-    overload: OverloadStatus;
     plateConfig: PlateConfig | null;
     plates: PlateCounts;
-    machineSettings: MachineSetting[];
-    cues: string;
     onResolve?: (value: WeightSheetResult) => void;
 }>();
 
 const draft = ref(props.weight);
 const draftPlates = ref<PlateCounts>({ ...props.plates });
 const valid = computed(() => props.plateConfig != null || (Number.isFinite(draft.value) && draft.value >= 0));
-const reason = computed(() => overloadReason(props.overload));
 
 const change = (): WeightChange =>
     props.plateConfig ? { action: "plates", plates: draftPlates.value } : { action: "weight", weight: draft.value };
@@ -45,26 +38,12 @@ const edit = () => {
 
 <template>
     <form class="flex w-full min-w-0 flex-col gap-6" @submit.prevent="done">
-        <div class="flex flex-col gap-3">
-            <PlatePicker v-if="plateConfig" v-model:plates="draftPlates" :config="plateConfig" />
-            <NumberField v-else v-model="draft" label="weight" :step="step" :min="0" :decimals="1" size="lg" unit="lb" />
-            <p class="m-0 text-sm text-fg-muted">{{ reason }}</p>
-        </div>
-        <Section title="Machine settings">
-            <template #actions>
-                <!-- Pulled out by its padding, so the text ends on the sheet's right edge. -->
-                <Button variant="ghost" size="sm" class="-my-2 -mr-3" @click="edit">Edit exercise</Button>
-            </template>
-            <MachineSettingsList v-if="machineSettings.length" :settings="machineSettings" />
-            <p v-else class="m-0 text-sm text-fg-subtle">None yet.</p>
-        </Section>
-        <div v-if="cues" class="flex flex-col gap-1">
-            <p class="m-0 text-xs font-medium text-fg-muted">Cues</p>
-            <p class="m-0 text-sm wrap-break-word whitespace-pre-wrap text-fg">{{ cues }}</p>
-        </div>
-        <!-- Pinned: long cues scroll. The offsets cancel the dialog's padding. -->
-        <div class="sticky -bottom-4 z-raised -mx-4 -mb-4 flex flex-col gap-2 border-t border-line bg-surface px-4 py-3 lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:flex-row lg:justify-end lg:px-5">
-            <Button type="submit" variant="primary" :disabled="!valid">Done</Button>
+        <PlatePicker v-if="plateConfig" v-model:plates="draftPlates" :config="plateConfig" />
+        <NumberField v-else v-model="draft" label="weight" :step="step" :min="0" :decimals="1" size="lg" unit="lb" />
+        <!-- Pinned on short screens. The offsets cancel the dialog's padding. -->
+        <div class="sticky -bottom-4 z-raised -mx-4 -mb-4 flex justify-between gap-2 border-t border-line bg-surface px-4 py-3 lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:px-5">
+            <Button @click="edit">Edit exercise</Button>
+            <Button type="submit" variant="primary" class="flex-1 lg:flex-none" :disabled="!valid">Done</Button>
         </div>
     </form>
 </template>

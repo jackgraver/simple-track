@@ -36,7 +36,7 @@ export function setsTally(done: number, planned: number): string {
     return done > planned ? String(done) : `${done}/${planned}`;
 }
 
-/** Today's weight against where last session left off (its final set), with the rollover tally that explains it. */
+/** Today's weight against where last session left off (its final set). */
 export type OverloadStatus =
     | { kind: "none" }
     | {
@@ -45,16 +45,8 @@ export type OverloadStatus =
           previousWeight: number;
           /** currentWeight - previousWeight. */
           delta: number;
-          /** Sets last time that reached the rollover (null when no rollover is set). */
-          hit: number | null;
-          total: number;
-          rollover: number | null;
           /** Every set last time was at one weight and hit the rollover, i.e. the increase was earned. */
           earned: boolean;
-          /** Last time dropped weight partway: previousWeight is the dropped weight. */
-          dropped: boolean;
-          /** Last time's sets weren't all at one weight. */
-          mixed: boolean;
       };
 
 export function overloadStatus(
@@ -69,12 +61,7 @@ export function overloadStatus(
         kind: delta > 0 ? "up" : delta < 0 ? "down" : "same",
         previousWeight: outcome.startWeight,
         delta,
-        hit: outcome.hit,
-        total: outcome.total,
-        rollover: outcome.rollover,
         earned: outcome.earned,
-        dropped: outcome.dropped,
-        mixed: !outcome.sameWeight,
     };
 }
 
@@ -87,23 +74,4 @@ export function formatWeightDelta(delta: number): string {
 /** Only settings with a label; values may be blank (shown as a placeholder). */
 export function visibleMachineSettings(settings: readonly MachineSetting[] | null | undefined): MachineSetting[] {
     return (settings ?? []).filter((s) => s && typeof s.label === "string" && s.label.trim() !== "");
-}
-
-/** One sentence on why today's weight is what it is. */
-export function overloadReason(status: OverloadStatus): string {
-    if (status.kind === "none") return "No history yet. Pick a starting weight.";
-    const { previousWeight: prev, delta, hit, total, rollover } = status;
-    if (status.kind === "up") {
-        return status.earned
-            ? `Last time ${total}/${total} sets hit ${rollover} at ${prev} lb, so +${delta} today.`
-            : `+${delta} lb on last time (${prev} lb).`;
-    }
-    if (status.kind === "down") return `${formatWeightDelta(delta)} lb on last time (${prev} lb).`;
-    const toGoUp = rollover == null ? "" : ` Hit ${rollover} on every set at ${prev} lb to go up.`;
-    if (status.dropped) return `Dropped to ${prev} lb last time.${toGoUp}`;
-    if (status.mixed) return `Mixed weights last time, ending at ${prev} lb.${toGoUp}`;
-    if (hit == null || rollover == null) return `Same as last time (${prev} lb).`;
-    return status.earned
-        ? `Last time ${hit}/${total} sets hit ${rollover} at ${prev} lb. You earned an increase today.`
-        : `Hit ${rollover} on every set to go up (${hit}/${total} last time).`;
 }

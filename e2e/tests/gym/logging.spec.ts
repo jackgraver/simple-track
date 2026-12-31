@@ -24,7 +24,7 @@ const SQUAT = LEGS.squat.id;
 const open = (page: Page) => openExercise(page, LEGS.squat);
 const weightCard = (page: Page, lbs: number) =>
   page.getByRole('button', { name: `Weight ${lbs} pounds. Change weight and setup` });
-const weightSheet = (page: Page) => page.getByRole('dialog', { name: 'Weight & setup · Back Squat' });
+const weightSheet = (page: Page) => page.getByRole('dialog', { name: 'Weight', exact: true });
 
 /** A reload that starts from the server's state only: the logger keeps its draft in sessionStorage. */
 async function freshReload(page: Page) {
@@ -115,7 +115,6 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
 
     // A weight changed in the sheet isn't lost by going on to Edit exercise.
     await card.click();
-    await expect(weightSheet(page)).toContainText('Elbows tucked');
     await weightSheet(page).getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
     await weightSheet(page).getByRole('button', { name: 'Edit exercise' }).click();
     await expect(dialog).toBeVisible();
