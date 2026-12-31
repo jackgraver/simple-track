@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
 import { expect, fireEvent, waitFor, within } from "storybook/test";
 import { ref } from "vue";
-import NumberSlider from "./NumberSlider.vue";
+import NumberSlider, { type NumberSliderMarker } from "./NumberSlider.vue";
 import { TICK_WIDTH_PX } from "./NumberSliderRuler.vue";
 
 const meta = {
@@ -28,6 +28,28 @@ export const WithMarkers: Story = {
         ],
     },
 };
+const sharedMarkers: NumberSliderMarker[] = [
+    { value: 10, label: "Last time", color: "orange" },
+    { value: 10, label: "Rollover" },
+];
+export const SharedMarker: Story = {
+    args: { markers: sharedMarkers },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        await expect(canvas.queryByText("Rollover")).toBeNull();
+        await expect(getComputedStyle(canvas.getByText("10"), "::before").backgroundImage).toContain("linear-gradient");
+        await expect(canvas.getByRole("slider")).toHaveAccessibleDescription("Last time 10, Rollover 10");
+    },
+};
+export const SharedMarkerSelected: Story = {
+    args: { modelValue: 10, markers: sharedMarkers },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        await expect(canvas.getByText("Last time")).toBeVisible();
+        await expect(canvas.getByText("Rollover")).toBeVisible();
+    },
+};
+export const MarkerSelected: Story = { args: { ...WithMarkers.args, modelValue: 12 } };
 export const Weight: Story = {
     args: { label: "Weight (lbs)", integerOnly: false, step: 0.1, min: 155, max: 205, modelValue: 180.4 },
 };
@@ -64,5 +86,15 @@ export const OffscreenMarker: Story = {
         await clickAt(pill.x + pill.width / 2, pill.y + pill.height / 2);
         await expect(canvas.getByRole("slider")).toHaveValue("12");
         await waitFor(() => expect(canvas.queryByText("‹ Rollover 12")).toBeNull());
+    },
+};
+
+export const OffscreenSharedMarker: Story = {
+    args: { modelValue: 40, markers: sharedMarkers },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const pill = (await canvas.findByText("‹ Last time · Rollover 10")).getBoundingClientRect();
+        await clickAt(pill.x + pill.width / 2, pill.y + pill.height / 2);
+        await expect(canvas.getByRole("slider")).toHaveValue("10");
     },
 };

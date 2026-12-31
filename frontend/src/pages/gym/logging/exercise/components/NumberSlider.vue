@@ -72,54 +72,72 @@ const isMajorTick = (value: number, index: number) => {
     return index % 5 === 0;
 };
 
-type PlacedMarker = { index: number; label: string; value: string; tickClass: string; textClass: string };
+const MARKER_COLORS = {
+    green: { text: "text-success", tick: "before:bg-success", from: "before:from-success", to: "before:to-success" },
+    orange: { text: "text-warn", tick: "before:bg-warn", from: "before:from-warn", to: "before:to-warn" },
+};
+const MARKER_CLASS = "font-medium before:bottom-6.25 before:h-5 before:w-1";
+const SHARED_MARKER_CLASS = `${MARKER_CLASS} before:bg-linear-to-b before:from-50% before:to-50%`;
 
-const placedMarkers = computed(() =>
-    props.markers
-        .filter((m) => Number.isFinite(m.value) && m.value >= props.min && m.value <= props.max)
-        .map((m): PlacedMarker => {
-            const orange = m.color === "orange";
-            return {
-                index: valueToIndex(m.value),
-                label: m.label?.trim() ?? "",
-                value: formatValue(m.value),
-                tickClass: orange ? "before:bg-warn" : "before:bg-success",
-                textClass: orange ? "text-warn" : "text-success",
-            };
-        }),
+type MarkerLabel = { text: string; textClass: string };
+type MarkedTick = { index: number; labels: MarkerLabel[]; value: string; textClass: string; tickClass: string };
+
+const visibleMarkers = computed(() =>
+    props.markers.filter((m) => Number.isFinite(m.value) && m.value >= props.min && m.value <= props.max),
 );
 
+const markedTicks = computed((): MarkedTick[] => {
+    const markersByIndex = new Map<number, NumberSliderMarker[]>();
+    for (const m of visibleMarkers.value) {
+        const index = valueToIndex(m.value);
+        markersByIndex.set(index, [...(markersByIndex.get(index) ?? []), m]);
+    }
+    return [...markersByIndex].map(([index, markers]) => {
+        const [first, second] = [...new Set(markers.map((m) => m.color ?? "green"))].map((c) => MARKER_COLORS[c]);
+        return {
+            index,
+            labels: markers
+                .map((m) => ({ text: m.label?.trim() ?? "", textClass: MARKER_COLORS[m.color ?? "green"].text }))
+                .filter((l) => l.text),
+            value: formatValue(tickValues.value[index]),
+            textClass: second ? "text-fg" : first.text,
+            tickClass: second ? `${SHARED_MARKER_CLASS} ${first.from} ${second.to}` : `${MARKER_CLASS} ${first.tick}`,
+        };
+    });
+});
+const currentLabels = computed(() => markedTicks.value.find((m) => m.index === liveIndex.value)?.labels ?? []);
+
 const rulerTicks = computed((): RulerTick[] => {
-    const markerAt = new Map<number, PlacedMarker>();
-    // The first marker on a tick colours it.
-    for (const m of placedMarkers.value) if (!markerAt.has(m.index)) markerAt.set(m.index, m);
+    const markedAt = new Map(markedTicks.value.map((m) => [m.index, m]));
     return tickValues.value.map((value, index) => {
-        const marker = markerAt.get(index);
-        if (marker) {
-            return {
-                text: formatValue(value),
-                class: [marker.textClass, marker.tickClass, "font-medium before:bottom-6.25 before:h-5 before:w-1"],
-            };
-        }
+        const marked = markedAt.get(index);
+        if (marked) return { text: formatValue(value), class: [marked.textClass, marked.tickClass] };
         return isMajorTick(value, index)
             ? { text: formatValue(value), class: "text-fg-subtle before:bottom-4.5 before:h-6 before:w-px before:bg-line-strong" }
             : { text: "", class: "before:bottom-4.5 before:h-4 before:w-px before:bg-line-strong" };
     });
 });
 
-const labelledMarkers = computed(() => placedMarkers.value.filter((m) => m.label));
-const markersDescription = computed(() => labelledMarkers.value.map((m) => `${m.label} ${m.value}`).join(", "));
+const markersDescription = computed(() =>
+    visibleMarkers.value
+        .filter((m) => m.label?.trim())
+        .map((m) => `${m.label?.trim()} ${formatValue(m.value)}`)
+        .join(", "),
+);
 const descriptionId = useId();
 
 // A labelled marker scrolled out of view gets a pill at that edge. Follows liveIndex, which only changes
 // per tick crossed, so this costs nothing per scroll frame.
 const offscreenMarkers = computed(() => {
     const halfViewTicks = viewWidth.value / 2 / TICK_WIDTH_PX;
+    const labelled = markedTicks.value.filter((m) => m.labels.length > 0);
     return {
-        left: labelledMarkers.value.filter((m) => m.index < liveIndex.value - halfViewTicks),
-        right: labelledMarkers.value.filter((m) => m.index > liveIndex.value + halfViewTicks),
+        left: labelled.filter((m) => m.index < liveIndex.value - halfViewTicks),
+        right: labelled.filter((m) => m.index > liveIndex.value + halfViewTicks),
     };
 });
+
+const pillText = (m: MarkedTick) => `${m.labels.map((l) => l.text).join(" · ")} ${m.value}`;
 
 let commitPending = false;
 let fingerDown = false;
@@ -336,10 +354,13 @@ watch(
     <div ref="rootEl" class="relative flex flex-col gap-3" data-no-drawer-swipe>
         <p v-if="!hideLabel" class="m-0 text-sm font-medium text-fg-muted" aria-hidden="true">{{ label }}</p>
         <p
-            class="m-0 flex h-8 items-center justify-center text-display font-medium leading-none text-fg tabular-nums"
+            class="relative m-0 flex h-8 items-center justify-center text-display font-medium leading-none text-fg tabular-nums"
             aria-hidden="true"
         >
             <span class="inline-block min-w-[5ch] text-center">{{ displayValue }}</span>
+            <span class="absolute inset-y-0 right-0 flex flex-col items-end justify-center text-xs leading-4 font-medium">
+                <span v-for="l in currentLabels" :key="l.text" :class="l.textClass">{{ l.text }}</span>
+            </span>
         </p>
         <!-- eslint-disable-next-line vue/no-restricted-html-elements -- the slider's accessible control under the drawn ruler -->
         <input
@@ -370,11 +391,11 @@ watch(
                 >
                     <span
                         v-for="m in offscreenMarkers[side]"
-                        :key="m.index + m.label"
+                        :key="m.index"
                         :data-marker-index="m.index"
                         class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs leading-none font-medium whitespace-nowrap tabular-nums"
                         :class="m.textClass"
-                        >{{ side === "left" ? `‹ ${m.label} ${m.value}` : `${m.label} ${m.value} ›` }}</span
+                        >{{ side === "left" ? `‹ ${pillText(m)}` : `${pillText(m)} ›` }}</span
                     >
                 </div>
                 <div
