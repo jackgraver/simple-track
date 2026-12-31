@@ -85,6 +85,10 @@ function setProgram(id: number, on: boolean) {
     else if (openProgram.value === id) openProgram.value = null;
 }
 
+watch(showOthers, (on) => {
+    if (!on) openProgram.value = null;
+});
+
 watch(
     openGroup,
     (group) => {
