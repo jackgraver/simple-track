@@ -247,11 +247,11 @@ func AddLogBlock(ctx context.Context, day clock.Day, in LogBlockInput) (models.W
 			return models.WorkoutLogBlock{}, err
 		}
 	}
-	log, err := GetOrCreateDay(ctx, day)
+	logID, err := getOrCreateDayID(ctx, day)
 	if err != nil {
 		return models.WorkoutLogBlock{}, err
 	}
-	return workoutrepo.AddLogBlock(ctx, log.ID, nb)
+	return workoutrepo.AddLogBlock(ctx, logID, nb)
 }
 
 type LogBlockPatch struct {
