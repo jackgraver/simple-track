@@ -1,4 +1,4 @@
-import { E2E_EPOCH, expect, feedbackGone, test } from '../../fixtures';
+import { E2E_EPOCH, expect, test } from '../../fixtures';
 
 // Only this lane logs in for real. Login is rate-limited (5/user/15min; >5 usernames/IP/10min
 // blocks the IP for 24h) and the limiter is per backend process, so keep the number of real logins
@@ -46,7 +46,6 @@ test('logout ends the session', { tag: '@auth' }, async ({ page, isMobile }) => 
       await expect(page.getByRole('dialog')).toBeVisible({ timeout: 1_000 });
     }).toPass();
   }
-  await feedbackGone(page); // the login toast covers the menu on a phone
   await page.getByRole('button', { name: 'Account menu for dev' }).click();
   const loggedOut = page.waitForResponse((r) => r.url().includes('/api/auth/logout') && r.ok());
   await page.getByRole('menuitem', { name: 'Sign out' }).click();

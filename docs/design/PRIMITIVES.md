@@ -73,8 +73,8 @@ Checked by tests: every component is exported and rendered by a story
 - **Toast:** for failed or undoable actions, never for load errors (those are `ErrorState`). Pass
   `action` for Undo. Prefer inline feedback where the action happened; a toast is for what can't be
   shown inline. Placement: bottom of the screen on mobile (thumb reach for Undo/Retry and the swipe
-  down), bottom-right on desktop. It can briefly cover a page's sticky bottom button (gym logging,
-  log meal); that's accepted because toasts are rare.
+  down), bottom-right on desktop. On mobile, a toast that would cover the button just tapped sits above
+  it, so a failed save can be retried at once.
 - **Saved feedback:** a plain save never toasts. `useSavedFlash()` confirms where the save happened and
   reads the message out: `Button done` for the button that saved, `ListRow saved` for a row that was
   added or changed, `SavedNote` when the control can't show it itself (a menu item). When the result

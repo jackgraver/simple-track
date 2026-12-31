@@ -8,7 +8,8 @@
 import { ToastAction, ToastClose, ToastDescription, ToastProvider, ToastRoot, ToastViewport } from "reka-ui";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-vue-next";
 import { motion } from "motion-v";
-import { watch } from "vue";
+import { onMounted, onScopeDispose, ref, watch } from "vue";
+import { liftAbove } from "./toastLift";
 import { createToastSwipe, type ToastSwipe } from "./toastSwipe";
 import type { ToastItem } from "./toastTypes";
 import { useIsDesktop } from "./useIsDesktop";
@@ -20,6 +21,24 @@ const icons = { success: CheckCircle2, error: AlertCircle, info: Info };
 const iconTone = { success: "text-success", error: "text-danger", info: "text-info" } as const;
 
 const isDesktop = useIsDesktop();
+
+let pressed: Element | null = null;
+const onPress = (e: Event) => (pressed = (e.target as Element).closest("button"));
+onMounted(() => document.addEventListener("pointerdown", onPress, true));
+onScopeDispose(() => document.removeEventListener("pointerdown", onPress, true));
+
+const lift = ref<number | null>(null);
+watch(
+    () => props.toasts[props.toasts.length - 1]?.id,
+    (id) => {
+        // A tap on a toast's own button (Retry, Undo) says nothing about the page, so keep the place.
+        if (id === undefined || pressed?.closest("li")?.dataset.toast !== undefined) return;
+        lift.value =
+            !isDesktop.value && pressed?.isConnected
+                ? liftAbove(pressed.getBoundingClientRect(), window.innerHeight)
+                : null;
+    },
+);
 
 const swipes = new Map<number, ToastSwipe>();
 function swipeOf(id: number): ToastSwipe {
@@ -51,6 +70,7 @@ function onOpen(t: ToastItem, open: boolean) {
             @update:open="(o: boolean) => onOpen(t, o)"
         >
             <motion.li
+                data-toast
                 class="pointer-events-auto col-start-1 row-start-1 flex touch-none items-center gap-3 rounded-card border border-line bg-surface p-3 text-sm text-fg shadow-overlay [--toast-exit-scale:0.95] [--toast-exit-y:0.5rem] data-[state=open]:animate-toast-in lg:[--toast-exit-scale:1] lg:[--toast-exit-y:0rem]"
                 :class="!swipeOf(t.id).swiped.value && 'data-[state=closed]:animate-toast-out'"
                 :style="{ x: swipeOf(t.id).x, y: swipeOf(t.id).y }"
@@ -83,6 +103,7 @@ function onOpen(t: ToastItem, open: boolean) {
         </ToastRoot>
         <ToastViewport
             class="pointer-events-none fixed inset-x-4 bottom-3 z-toast m-0 grid list-none p-0 pb-safe outline-none lg:inset-x-auto lg:right-4 lg:bottom-4 lg:w-96 lg:pb-0"
+            :style="lift === null ? undefined : { bottom: `${lift}px`, paddingBottom: 0 }"
         />
     </ToastProvider>
 </template>
