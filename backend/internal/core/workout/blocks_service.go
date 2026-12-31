@@ -9,6 +9,7 @@ import (
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
+	"be-simpletracker/internal/database"
 )
 
 const maxBlockLabel = 60
@@ -439,6 +440,8 @@ func logBlockViews(day *models.WorkoutLog, pm *prevMax, sessions planSessions) (
 
 type prevMaxEntry struct{ previous, max *models.LoggedExercise }
 
+// prevMax holds exercises' previous and best logs before day. Changing the day's plans doesn't
+// change them, so views of the same day under different plans can share one.
 type prevMax struct {
 	ctx   context.Context
 	day   clock.Day
@@ -449,11 +452,40 @@ func newPrevMax(ctx context.Context, day clock.Day) *prevMax {
 	return &prevMax{ctx: ctx, day: day, cache: map[string]prevMaxEntry{}}
 }
 
-func (p *prevMax) get(exercise string) (*models.LoggedExercise, *models.LoggedExercise) {
-	if e, ok := p.cache[exercise]; ok {
-		return e.previous, e.max
+// load fetches the exercises not held yet together. It is best effort: after a failed lookup they
+// have neither log, and Optional keeps it from aborting the request transaction.
+func (p *prevMax) load(exercises ...string) {
+	var missing []string
+	for _, name := range exercises {
+		if _, ok := p.cache[name]; !ok {
+			p.cache[name] = prevMaxEntry{}
+			missing = append(missing, name)
+		}
 	}
-	prev, max := previousAndMax(p.ctx, p.day, exercise)
-	p.cache[exercise] = prevMaxEntry{prev, max}
-	return prev, max
+	if len(missing) == 0 {
+		return
+	}
+	var history workoutrepo.ExerciseHistory
+	err := database.Optional(p.ctx, func() (err error) {
+		history, err = workoutrepo.LoadExerciseHistory(p.ctx, p.day, missing)
+		return err
+	})
+	if err != nil {
+		return
+	}
+	for _, name := range missing {
+		// The API gives an exercise never logged before an empty previous and no max.
+		previous := history.Previous[name]
+		entry := prevMaxEntry{previous: &previous}
+		if best, ok := history.Best[name]; ok {
+			entry.max = &best
+		}
+		p.cache[name] = entry
+	}
+}
+
+func (p *prevMax) get(exercise string) (*models.LoggedExercise, *models.LoggedExercise) {
+	p.load(exercise)
+	e := p.cache[exercise]
+	return e.previous, e.max
 }

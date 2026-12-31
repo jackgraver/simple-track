@@ -101,10 +101,11 @@ func TestRenumberPlanExerciseDisplayOrder_onRemove(t *testing.T) {
 	if err := workoutrepo.RemoveExerciseFromPlan(ctx, plan.ID, exercises[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	ordered, err := workoutrepo.LoadExercisesOrderedForPlan(ctx, plan.ID)
+	loaded, err := workoutrepo.LoadPlanWithOrderedExercises(ctx, plan.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	ordered := loaded.Exercises
 	if len(ordered) != 2 || ordered[0].Name != "B" || ordered[1].Name != "C" {
 		t.Fatalf("got %+v", ordered)
 	}
