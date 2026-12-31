@@ -103,7 +103,8 @@ Checked by tests: every component is exported and rendered by a story
 - **ProgressBar vs ProgressRing:** a bar for a value against a target inside a row or card
   (habits, macros, % of a goal), with a `label` that reads the numbers; the ring for a compact count
   beside a title. `tone="success"` once the target is met.
-- **Disclosure:** secondary detail a reader rarely needs (an explainer, a list behind a chart).
+- **Disclosure:** secondary detail a reader rarely needs (an explainer, a list behind a chart), or
+  set-once form fields (`flush`). Opens with `Collapse`.
   Never for content someone needs to act.
 - **Reveal:** wrap a `v-if` follow-up step (the next fields after Next) so it fades up in place.
   `swap` for `v-if`/`v-else` children that replace each other in one card (summary ↔ form); give

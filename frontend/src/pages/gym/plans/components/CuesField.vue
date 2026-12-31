@@ -7,6 +7,6 @@ const cues = defineModel<string>({ required: true });
 
 <template>
     <Field label="Cues">
-        <Textarea v-model="cues" :rows="4" placeholder="Optional cues (e.g. bullet points)" :disabled="disabled" />
+        <Textarea v-model="cues" :rows="1" placeholder="Optional" :disabled="disabled" />
     </Field>
 </template>

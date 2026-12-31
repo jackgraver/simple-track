@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ref } from "vue";
 import MachineSettingsEditor from "./MachineSettingsEditor.vue";
 
@@ -58,7 +58,7 @@ export const Cable: Story = {
         await expect(canvas.queryByRole("spinbutton", { name: "Cable height" })).toBeNull();
         await expect(attachment).toHaveValue("Long rope");
         await userEvent.click(canvas.getByText("Add a setting"));
-        await expect(canvas.getByRole("button", { name: "Cable height" })).toBeVisible();
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Cable height" })).toBeVisible());
     },
 };
 

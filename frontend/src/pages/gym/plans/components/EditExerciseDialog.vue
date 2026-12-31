@@ -103,12 +103,14 @@ const submit = async () => {
         </p>
         <!-- Most changed first; what's set once per exercise is folded away. -->
         <Section title="Setup">
-            <MachineSettingsEditor v-model:settings="settings" />
-            <CuesField v-model="cues" :disabled="!canEdit" />
+            <div class="flex flex-col gap-4">
+                <MachineSettingsEditor v-model:settings="settings" />
+                <CuesField v-model="cues" :disabled="!canEdit" />
+            </div>
         </Section>
         <Section title="Progression">
             <RepRolloverField v-model="repRollover" :disabled="!canEdit" />
-            <Field inline label="Weight increase (lb)">
+            <Field inline label="Increase by (lb)">
                 <NumberField
                     v-model="weightStep"
                     label="weight increase"
@@ -119,10 +121,10 @@ const submit = async () => {
                 />
             </Field>
         </Section>
-        <Disclosure summary="Name, weight type and sides" flush>
+        <Disclosure summary="Name, weight type and sides" flush class="-my-2 lg:my-0">
             <ExerciseFields v-model:name="name" v-model:load-type="loadType" v-model:unilateral="unilateral" :disabled="!canEdit">
                 <Reveal>
-                    <Field v-if="plateLoaded" inline label="Bar / base weight (lb)">
+                    <Field v-if="plateLoaded" inline label="Base weight (lb)">
                         <NumberField
                             v-model="baseWeight"
                             label="base weight"

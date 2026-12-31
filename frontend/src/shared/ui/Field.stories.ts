@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/vue3-vite";
 import { ref } from "vue";
 import Checkbox from "./Checkbox.vue";
 import Field from "./Field.vue";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import Input from "./Input.vue";
 import NumberField from "./NumberField.vue";
 import Select from "./Select.vue";
@@ -52,6 +53,26 @@ export const AllStates: Story = {
             </div>
         </div>`,
     }),
+};
+
+/** One row when empty, then a row more as the text needs it, and back. */
+export const GrowingTextarea: Story = {
+    args: { label: "Cues" },
+    render: () => ({
+        components: { Field, Textarea },
+        setup: () => ({ cues: ref("") }),
+        template: `<div class="w-80"><Field label="Cues"><Textarea v-model="cues" :rows="1" /></Field></div>`,
+    }),
+    play: async ({ canvasElement }) => {
+        const input = within(canvasElement).getByRole("textbox", { name: "Cues" });
+        const height = () => input.parentElement!.offsetHeight;
+        const empty = height();
+        await userEvent.type(input, "Elbows in{Enter}Feet flat{Enter}Pause");
+        await waitFor(() => expect(height()).toBeGreaterThan(empty + 30));
+        await expect(input.scrollTop).toBe(0);
+        await userEvent.clear(input);
+        await waitFor(() => expect(height()).toBe(empty));
+    },
 };
 
 /** `inline`: rows of short values, label left and control right. */

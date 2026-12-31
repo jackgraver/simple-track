@@ -82,7 +82,15 @@ const id = useId();
         <template v-if="rows.length">
             <div v-for="row in rows" :key="row.key" :data-row="row.key" class="flex flex-col gap-1">
                 <div v-if="row.control.kind === 'custom'" class="flex items-center gap-2" @input.capture="clip">
-                    <div class="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                    <IconButton
+                        :label="row.label.trim() ? `Remove ${row.label.trim()}` : 'Remove setting'"
+                        variant="danger"
+                        class="-ml-3 lg:-ml-2"
+                        @click="remove(row.key)"
+                    >
+                        <X />
+                    </IconButton>
+                    <div class="min-w-0 flex-1">
                         <Input
                             :model-value="row.label"
                             aria-label="Setting label"
@@ -90,6 +98,8 @@ const id = useId();
                             autocapitalize="sentences"
                             @update:model-value="update(row.key, { label: String($event) })"
                         />
+                    </div>
+                    <div class="w-44 shrink-0">
                         <Input
                             :model-value="row.value"
                             aria-label="Setting value"
@@ -97,16 +107,12 @@ const id = useId();
                             @update:model-value="update(row.key, { value: String($event) })"
                         />
                     </div>
-                    <IconButton
-                        :label="row.label.trim() ? `Remove ${row.label.trim()}` : 'Remove setting'"
-                        variant="danger"
-                        @click="remove(row.key)"
-                    >
-                        <X />
-                    </IconButton>
                 </div>
                 <template v-else>
-                    <div class="flex items-center gap-2">
+                    <div class="flex min-h-touch items-center gap-2 lg:min-h-row">
+                        <IconButton :label="`Remove ${row.label}`" variant="danger" class="-ml-3 lg:-ml-2" @click="remove(row.key)">
+                            <X />
+                        </IconButton>
                         <p :id="`${id}-${row.key}`" class="m-0 min-w-0 flex-1 text-base wrap-break-word text-fg lg:text-sm">{{ row.label }}</p>
                         <div v-if="row.control.kind !== 'choice'" class="w-44 shrink-0" @input.capture="clip">
                             <NumberField
@@ -127,9 +133,6 @@ const id = useId();
                                 @update:model-value="update(row.key, { value: String($event) })"
                             />
                         </div>
-                        <IconButton :label="`Remove ${row.label}`" variant="danger" @click="remove(row.key)">
-                            <X />
-                        </IconButton>
                     </div>
                     <div
                         v-if="row.control.kind === 'choice'"
@@ -155,13 +158,13 @@ const id = useId();
             </div>
 
             <p v-if="full" class="m-0 text-sm text-fg-muted">That's the most settings an exercise can have.</p>
-            <Disclosure v-else summary="Add a setting" flush>
+            <Disclosure v-else summary="Add a setting" flush class="-my-2 lg:my-0">
                 <div class="flex flex-col gap-3">
                     <div class="flex flex-wrap gap-2">
                         <Button v-for="label in addableFields" :key="label" size="sm" @click="add([label])">
                             {{ label }}
                         </Button>
-                        <Button size="sm" variant="ghost" @click="addCustom">
+                        <Button size="sm" @click="addCustom">
                             <template #icon-left><Plus class="size-4" aria-hidden="true" /></template>
                             Custom
                         </Button>
@@ -184,7 +187,7 @@ const id = useId();
                 <Button v-for="t in TEMPLATES" :key="t.name" @click="add(t.fields)">
                     {{ t.name }}
                 </Button>
-                <Button variant="ghost" @click="addCustom">
+                <Button @click="addCustom">
                     <template #icon-left><Plus class="size-4" aria-hidden="true" /></template>
                     Custom
                 </Button>
