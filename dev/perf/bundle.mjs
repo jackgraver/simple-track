@@ -8,9 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { SourceMap } from 'node:module';
 import { markdownTable, printConditions } from './lib.mjs';
 
-// JS every page loads, gzip. It doubled in five weeks unnoticed (simple-track-204), so growth has to be a
-// decision: look for what joined the shared chunks first, and raise this only if every page needs it.
-const BUDGET_KB = 220;
+// Raise this only if every page needs what was added; first look for what joined the shared chunks.
+const EVERY_PAGE_GZIP_BUDGET_KB = 220;
 
 const check = process.argv.includes('--check');
 const frontend = new URL('../../frontend/', import.meta.url).pathname;
@@ -39,8 +38,8 @@ function report() {
   const everyPage = js.filter((c) => entry.has(c.file));
   if (check) {
     const size = everyPage.reduce((n, c) => n + c.gz, 0) / 1024;
-    console.log(`JS every page loads: ${total(everyPage)}, budget ${BUDGET_KB} KB gzip`);
-    if (size <= BUDGET_KB) return;
+    console.log(`JS every page loads: ${total(everyPage)}, budget ${EVERY_PAGE_GZIP_BUDGET_KB} KB gzip`);
+    if (size <= EVERY_PAGE_GZIP_BUDGET_KB) return;
     console.error('Over budget. `./bin/dev perf:bundle` shows what fills each chunk; the budget is in dev/perf/bundle.mjs.');
     process.exitCode = 1;
     return;

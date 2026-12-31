@@ -26,8 +26,8 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rolldownOptions: {
-        // Lets a page take one component from the shared/ui barrel without the rest. Otherwise the app
-        // shell, which imports the barrel too, pulls every component (and dnd-kit) into every page.
+        // Without this the app shell's import of the shared/ui barrel pulls every component (and
+        // dnd-kit) into every page.
         treeshake: {
           moduleSideEffects: [{ test: /[\\/]src[\\/]shared[\\/]ui[\\/]/, sideEffects: false }],
         },
@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
                 name: 'framework',
                 test: /[\\/]node_modules[\\/](@vue|vue|vue-router|@tanstack|axios)[\\/]/,
               },
-              // The nav, drawer and toasts animate with it. Apart from the app's own code, so a deploy
+              // The app shell needs it on every page. Kept out of the app's own chunks so a deploy
               // doesn't make browsers download it again.
               {
                 name: 'motion',

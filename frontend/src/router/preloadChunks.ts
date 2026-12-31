@@ -17,16 +17,12 @@ function whenIdle(fn: () => void): void {
 }
 
 const DATA_POLL_MS = 200;
-/** A slow or retrying request holds the preload back at most this long. */
-const DATA_WAIT_MS = 10_000;
+const MAX_DATA_WAIT_MS = 10_000;
 
-/**
- * Runs `fn` once the landing page has its code and its data, so background downloads never share
- * the connection with what the user is waiting for.
- */
+/** Background downloads would otherwise compete for bandwidth with the page the user is waiting for. */
 async function whenPageLoaded(router: Router, fn: () => void): Promise<void> {
     await router.isReady().catch(() => undefined);
-    const deadline = Date.now() + DATA_WAIT_MS;
+    const deadline = Date.now() + MAX_DATA_WAIT_MS;
     const check = () => {
         const loading = allClients().some((qc) => qc.isFetching() > 0);
         if (loading && Date.now() < deadline) globalThis.setTimeout(() => whenIdle(check), DATA_POLL_MS);

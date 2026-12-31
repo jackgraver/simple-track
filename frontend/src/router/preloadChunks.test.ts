@@ -71,7 +71,7 @@ describe("preloadRouteChunks", () => {
         const { router, lazyA } = setup();
         await router.push("/");
         const hung = queryClient.fetchQuery({ queryKey: ["hung"], queryFn: () => new Promise<string>(() => undefined) });
-        hung.catch(() => undefined); // cancelled by the cleanup
+        hung.catch(() => undefined); // afterEach cancels it, which rejects
         preloadRouteChunks(router, ["a"]);
         await vi.advanceTimersByTimeAsync(15_000);
         expect(lazyA).toHaveBeenCalledOnce();
