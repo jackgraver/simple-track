@@ -94,3 +94,58 @@ func TestLogBlocks_setDayPlansRefusesOthersRoutines(t *testing.T) {
 		t.Fatalf("a refused request changes nothing: %q", planNames(day))
 	}
 }
+
+func TestLogBlocks_switchPreviewMatchesTheSwitchAndKeepsNothing(t *testing.T) {
+	h, api := workoutAPI(t)
+	bench := createExercise(t, api, h.Alice, "Bench", nil)
+	push := todaysPlan(t, api, h.Alice, "Push")
+	_, lifts := addPlanBlock(t, api, h.Alice, push.ID, map[string]any{"type": "lifts"})
+	api.Do(h.Alice, http.MethodPost, fmt.Sprintf("/workout/plans/%d/blocks/%d/exercises", push.ID, lifts.ID), map[string]any{"exercise_id": bench.ID}).Status(t, http.StatusOK)
+	addPlanBlock(t, api, h.Alice, push.ID, map[string]any{"type": "mobility", "mobility_items": []string{"Arm circles"}})
+	core := newPlan(t, api, h.Alice, "Core")
+	addPlanBlock(t, api, h.Alice, core.ID, map[string]any{"type": "cardio", "cardio_type": "Bike"})
+	theirs := newPlan(t, api, h.Bob, "Theirs")
+	logSetIn(t, api, h.Alice, bench.ID, nil, aliceSet, http.StatusOK)
+
+	before := viewSummary(dayView(t, api, h.Alice))
+	preview := func(want int, options ...string) []multiDayJSON {
+		t.Helper()
+		var out struct {
+			Previews []*struct {
+				Day multiDayJSON `json:"day"`
+			} `json:"previews"`
+		}
+		q := "/workout/logs/switch-preview?date=" + today()
+		for _, o := range options {
+			q += "&plans=" + o
+		}
+		api.Do(h.Alice, http.MethodGet, q, nil).Status(t, want).JSON(t, fresh(&out))
+		if got := viewSummary(dayView(t, api, h.Alice)); got != before {
+			t.Fatalf("a preview changed the day: %q, was %q", got, before)
+		}
+		days := make([]multiDayJSON, len(out.Previews))
+		for i, p := range out.Previews {
+			if p != nil {
+				days[i] = p.Day
+			}
+		}
+		return days
+	}
+	both := fmt.Sprintf("%d,%d", push.ID, core.ID)
+	got := preview(http.StatusOK, fmt.Sprint(core.ID), fmt.Sprint(theirs.ID), "", both)
+	if len(got) != 4 || len(got[1].Blocks) != 0 || planNames(got[1]) != "" {
+		t.Fatalf("want four answers, only Bob's plan empty, got %d: %+v", len(got), got)
+	}
+	preview(http.StatusBadRequest, "x")
+	preview(http.StatusBadRequest)
+
+	for _, c := range []struct {
+		preview multiDayJSON
+		ids     []uint
+	}{{got[0], []uint{core.ID}}, {got[2], []uint{}}, {got[3], []uint{push.ID, core.ID}}} {
+		real := setDayPlans(t, api, h.Alice, c.ids, http.StatusOK)
+		if viewSummary(c.preview.Blocks) != viewSummary(real.Blocks) || planNames(c.preview) != planNames(real) {
+			t.Fatalf("preview %q (%s), switch gave %q (%s)", viewSummary(c.preview.Blocks), planNames(c.preview), viewSummary(real.Blocks), planNames(real))
+		}
+	}
+}

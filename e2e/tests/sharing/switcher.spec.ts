@@ -82,7 +82,7 @@ test.describe('person switcher', { tag: ['@phone-only', '@sharing'] }, () => {
     });
     const pages: [start: string, others: string[], change: RegExp][] = [
       ['/diet', ['/diet/saved-meals'], /^(New meal|Quick log|More actions)/],
-      ['/gym', ['/gym/plans', '/gym/progression'], /^(New routine|Make active|Program actions|Start|Change workout|Train anyway)/],
+      ['/gym', ['/gym/plans', '/gym/progression'], /^(New routine|Make active|Program actions|Start|Switch workout|Train anyway)/],
       ['/gym/weight', [], /^(Import|Save|Delete)$/],
       ['/gym/steps', [], /^Save$/],
       ['/finances', ['/finances/rules', `/finances/accounts/${account.ID}`], /^(Add |Update|Record balance|Delete|Archive account|Edit|Set$|Rules|My room|Custom type)/],

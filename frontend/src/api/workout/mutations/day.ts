@@ -1,4 +1,5 @@
-import { useQueryClient } from "@tanstack/vue-query";
+import { useMutationState, useQueryClient } from "@tanstack/vue-query";
+import { computed, toValue, type MaybeRefOrGetter } from "vue";
 import { useOptimisticMutation, useServerMutation } from "~/api/optimistic";
 import * as endpoints from "~/api/workout/endpoints";
 import type { LoggedExercise, WorkoutLogsPreviousResponse } from "~/api/workout/types";
@@ -88,6 +89,9 @@ export function useRemoveExerciseFromWorkout() {
     });
 }
 
+/** `title` and `preview` are only for showing the pick before the server answers. */
+export type SwitchPlanVars = { date: Ymd; planIds: number[]; title?: string; preview?: Day };
+
 /**
  * Set the day's routines (none: a rest day). Waits for the server (it rebuilds the planned exercises) and writes the full
  * day it returns into the cache, so no follow-up GET. A day GET already in flight is cancelled first so
@@ -96,7 +100,7 @@ export function useRemoveExerciseFromWorkout() {
  */
 export function useSwitchWorkoutPlan() {
     const qc = useQueryClient();
-    return useServerMutation<{ date: Ymd; planIds: number[] }, Day>({
+    return useServerMutation<SwitchPlanVars, Day>({
         mutationKey: workoutKeys.mutations.switchPlan(),
         mutationFn: async ({ date, planIds }) => {
             const res = await endpoints.switchWorkoutPlan(date, planIds);
@@ -116,4 +120,13 @@ export function useSwitchWorkoutPlan() {
         errorMessage: (err) => getApiErrorMessage(err, 'Couldn’t switch the plan'),
         queryClient: qc,
     });
+}
+
+/** The unanswered plan switch for `date`. Read from the mutation cache, so it survives leaving the page and coming back. */
+export function usePendingPlanSwitch(date: MaybeRefOrGetter<Ymd>) {
+    const pending = useMutationState({
+        filters: { mutationKey: workoutKeys.mutations.switchPlan(), exact: true, status: "pending" },
+        select: (m) => m.state.variables as SwitchPlanVars,
+    });
+    return computed(() => pending.value.find((v) => v.date === toValue(date)) ?? null);
 }

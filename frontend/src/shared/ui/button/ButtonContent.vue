@@ -6,7 +6,7 @@ import type { ButtonPhase } from "../useButtonPhase";
 
 // The button is as wide as its content, so sliding the icon open and easing the label's box to its
 // new width is what resizes the button smoothly.
-const props = defineProps<{ phase: ButtonPhase; doneLabel?: string }>();
+const props = defineProps<{ phase: ButtonPhase; doneLabel?: string; compactLabel?: boolean }>();
 defineSlots<{ default?: () => unknown; "icon-left"?: () => unknown }>();
 
 const RESIZE = { duration: 150, easing: "cubic-bezier(0, 0, 0.2, 1)" };
@@ -50,12 +50,12 @@ const swap = {
         <span v-if="phase !== 'idle' || $slots['icon-left']" class="relative inline-flex shrink-0">
             <Transition v-bind="swap">
                 <Loader2 v-if="phase === 'pending'" aria-hidden="true" class="size-4 animate-spin" />
-                <Check v-else-if="phase === 'done'" aria-hidden="true" class="size-4" />
+                <Check v-else-if="phase === 'done'" aria-hidden="true" class="size-4 text-success" />
                 <span v-else class="inline-flex"><slot name="icon-left" /></span>
             </Transition>
         </span>
     </Transition>
-    <span ref="labelBox" class="relative inline-flex items-center">
+    <span ref="labelBox" class="relative inline-flex items-center" :class="compactLabel ? 'max-sm:sr-only' : ''">
         <Transition v-bind="swap">
             <span v-if="confirming" key="done">{{ doneLabel }}</span>
             <span v-else key="idle" class="inline-flex items-center gap-2"><slot /></span>

@@ -20,14 +20,17 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
     return null;
 }
 
-/** Scrolls by how far the bottom overflows, but never past the content's own top. */
+/** Scrolls by how far the bottom overflows, but never past the content's own top (allowing for its scroll margins). */
 function keepInView() {
     const el = root.value;
     const scroller = el && scrollParent(el);
     if (!el || !scroller) return;
     const box = el.getBoundingClientRect();
     const view = scroller.getBoundingClientRect();
-    const by = Math.min(box.bottom - view.bottom, box.top - view.top);
+    const style = getComputedStyle(el);
+    const above = parseFloat(style.scrollMarginTop) || 0;
+    const below = parseFloat(style.scrollMarginBottom) || 0;
+    const by = Math.min(box.bottom + below - view.bottom, box.top - above - view.top);
     if (by > 0) scroller.scrollTop += by;
 }
 

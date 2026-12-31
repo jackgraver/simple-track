@@ -27,6 +27,15 @@ export const workoutQueries = {
             queryFn: () => endpoints.getWorkoutDay(date),
             staleTime: STALE_HOT,
         }),
+    /** Never cached: anything logged since would be missing from them. */
+    switchPreviews: (date: Ymd, options: readonly number[][]) =>
+        queryOptions({
+            queryKey: workoutKeys.switchPreviews(date, options),
+            queryFn: () => endpoints.previewSwitchPlans(date, options),
+            staleTime: 0,
+            gcTime: 0,
+            retry: false,
+        }),
     activity: (o: WorkoutActivityOpts) =>
         queryOptions({
             queryKey: workoutKeys.activity.list(o),
@@ -80,11 +89,12 @@ export function useWorkoutLogToday(
     );
 }
 
-export function useWorkoutPlansAll() {
+export function useWorkoutPlansAll(enabled: MaybeRefOrGetter<boolean> = true) {
     return useQuery({
         queryKey: workoutKeys.plans.list(),
         queryFn: endpoints.getWorkoutPlans,
         staleTime: STALE_COLD,
+        enabled: computed(() => toValue(enabled)),
     });
 }
 

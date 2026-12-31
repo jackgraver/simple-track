@@ -1,6 +1,7 @@
 package workout
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -72,6 +73,52 @@ func switchPlan(c *gin.Context) {
 	c.JSON(http.StatusOK, payload)
 }
 
+// maxSwitchPreviews bounds one request: each option makes the switch and undoes it.
+const maxSwitchPreviews = 50
+
+// previewSwitchPlan takes one `plans` per option, each a comma-separated list of plan ids (empty: a
+// rest day), and answers in the same order.
+func previewSwitchPlan(c *gin.Context) {
+	day, err := days.FromQuery(c)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	raw := c.QueryArray("plans")
+	if len(raw) == 0 || len(raw) > maxSwitchPreviews {
+		apierr.Respond(c, apierr.Invalid(fmt.Sprintf("plans must be given 1 to %d times", maxSwitchPreviews)))
+		return
+	}
+	options := make([][]uint, len(raw))
+	for i, r := range raw {
+		if options[i], err = parsePlanIDs("plans", r); err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+	}
+	previews, err := PreviewDayOptions(c.Request.Context(), day, options)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"previews": previews})
+}
+
+func parsePlanIDs(key, raw string) ([]uint, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var ids []uint
+	for _, part := range strings.Split(raw, ",") {
+		id, err := strconv.ParseUint(strings.TrimSpace(part), 10, 64)
+		if err != nil || id == 0 {
+			return nil, apierr.Invalid(key + " must be comma-separated positive integers")
+		}
+		ids = append(ids, uint(id))
+	}
+	return ids, nil
+}
+
 func getWorkoutActivity(c *gin.Context) {
 	mode := strings.TrimSpace(strings.ToLower(c.Query("mode")))
 	if mode == "" {
@@ -96,21 +143,15 @@ func getWorkoutActivity(c *gin.Context) {
 }
 
 func getWorkoutTimingStats(c *gin.Context) {
-	days, err := query.Int(c, query.IntVar{Key: "days", Default: 90, ErrInvalid: "days must be an integer"})
+	days, err := query.Int(c, query.IntVar{Key: "days", Default: usualTimeDays, ErrInvalid: "days must be an integer"})
 	if err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
 	q := TimingQuery{Days: days}
-	if raw := c.Query("plan_ids"); raw != "" {
-		for _, part := range strings.Split(raw, ",") {
-			id, err := strconv.ParseUint(strings.TrimSpace(part), 10, 64)
-			if err != nil || id == 0 {
-				apierr.BadRequest(c, "plan_ids must be comma-separated positive integers")
-				return
-			}
-			q.PlanIDs = append(q.PlanIDs, uint(id))
-		}
+	if q.PlanIDs, err = parsePlanIDs("plan_ids", c.Query("plan_ids")); err != nil {
+		apierr.Respond(c, err)
+		return
 	}
 	if raw := c.Query("before"); raw != "" {
 		before, err := clock.ParseDay(raw)

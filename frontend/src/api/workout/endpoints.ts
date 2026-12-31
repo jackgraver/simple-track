@@ -27,6 +27,7 @@ import type {
     WorkoutPlan,
     WorkoutProgram,
     WorkoutTimingOpts,
+    SwitchPreview,
     WorkoutTimingStats,
 } from "./types";
 import type { Ymd } from "~/utils/day";
@@ -195,6 +196,17 @@ export async function getWorkoutTiming(o: WorkoutTimingOpts): Promise<WorkoutTim
             ...(o.before ? { before: o.before } : {}),
         },
     });
+}
+
+/**
+ * The day as `switchWorkoutPlan` would leave it for each option (a set of plan ids), in the same order
+ * (null: it couldn't be worked out), without switching. New blocks' ids are provisional: show them, never write with them.
+ */
+export async function previewSwitchPlans(date: Ymd, options: readonly number[][]): Promise<(SwitchPreview | null)[]> {
+    const params = new URLSearchParams({ date });
+    for (const planIds of options) params.append("plans", planIds.join(","));
+    const res = await apiGET<{ previews: (SwitchPreview | null)[] }>("/workout/logs/switch-preview", { params });
+    return res.previews;
 }
 
 export async function switchWorkoutPlan(date: Ymd, planIds: number[]): Promise<WorkoutLogsPreviousResponse> {

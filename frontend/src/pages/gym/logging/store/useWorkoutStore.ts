@@ -1,4 +1,4 @@
-import type { BlockType, Exercise, LogBlock, LoggedExercise } from "~/api/workout/types";
+import type { BlockType, Exercise, LogBlock, LoggedExercise, WorkoutLogsPreviousResponse } from "~/api/workout/types";
 import { useWorkoutLogsPrevious } from "~/api/workout/queries";
 import {
     useAddExerciseToLogBlock,
@@ -37,8 +37,13 @@ export type ExerciseGroup = {
 /** A set row with its derived save state (cache + pending/failed mutations, see `deriveSetRows`). */
 export type LoggedSetWithStatus = SetRow;
 
-export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
+/** `preview` is shown in place of the day while it is set. Its block ids may not exist, so don't write to them. */
+export function useWorkoutStore(
+    offset: MaybeRefOrGetter<number> = 0,
+    preview?: () => WorkoutLogsPreviousResponse | undefined,
+) {
     const workoutLogsQuery = useWorkoutLogsPrevious(offset);
+    const data = computed(() => preview?.() ?? workoutLogsQuery.data.value);
     /** The day a write targets, fixed when the action starts (not when it settles). */
     const currentDate = () => offsetToDate(toValue(offset));
 
@@ -110,7 +115,7 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
     );
 
     const blocks = computed<LogBlock[]>(() =>
-        (workoutLogsQuery.data.value?.blocks ?? []).map((b) => {
+        (data.value?.blocks ?? []).map((b) => {
             if (b.type !== "lifts") return b;
             const exercises = sortExerciseGroupsByLogOrder(b.exercises ?? [])
                 .filter((g) => {
@@ -129,7 +134,6 @@ export function useWorkoutStore(offset: MaybeRefOrGetter<number> = 0) {
     /** Every lift of the day, block by block. */
     const log = computed<ExerciseGroup[]>(() => blocks.value.flatMap((b) => b.exercises ?? []));
 
-    const data = computed(() => workoutLogsQuery.data.value);
     const pending = computed(() => workoutLogsQuery.isPending.value);
     const error = computed(() => workoutLogsQuery.error.value);
 

@@ -16,8 +16,12 @@ const props = withDefaults(
         done?: boolean;
         /** Label while `done` ("Saved"). Pass it here, not in the slot, so it changes together with the check. */
         doneLabel?: string;
+        /** `done` tints only the check, for a secondary control whose result shows elsewhere. */
+        quietDone?: boolean;
         disabled?: boolean;
         block?: boolean;
+        /** Below `sm`, only `#icon-left` shows; the label stays as the accessible name. Needs `loading` or `done`. */
+        compactLabel?: boolean;
         to?: RouteLocationRaw;
         type?: "button" | "submit" | "reset";
     }>(),
@@ -52,7 +56,7 @@ const inert = computed(() => props.disabled || !settled.value);
 const dimmed = computed(() => props.disabled && settled.value);
 const classes = computed(() => [
     base,
-    phase.value === "done" ? "border-transparent bg-success-soft text-success" : variants[props.variant][0],
+    phase.value === "done" && !props.quietDone ? "border-transparent bg-success-soft text-success" : variants[props.variant][0],
     props.disabled || phase.value !== "idle" ? "" : variants[props.variant][1],
     sizes[props.size],
     props.block ? "w-full" : "",
@@ -81,7 +85,7 @@ const classes = computed(() => [
         :class="classes"
         @click="(e) => inert && e.preventDefault()"
     >
-        <ButtonContent v-if="stateful" :phase :done-label>
+        <ButtonContent v-if="stateful" :phase :done-label :compact-label>
             <template v-if="$slots['icon-left']" #icon-left><slot name="icon-left" /></template>
             <slot />
         </ButtonContent>

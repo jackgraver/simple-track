@@ -30,6 +30,8 @@ export interface PlannedExercise {
 
 export interface WorkoutPlan {
     ID: number;
+    /** Set on a plan a day still has although it was deleted since. */
+    DeletedAt?: string | null;
     name: string;
     workout_program_id?: number | null;
     day_of_week: number | null; // 0=Sunday, 1=Monday, ..., 6=Saturday, null=unassigned
@@ -241,6 +243,9 @@ export type WorkoutTimingStats = {
     exercises: { exercise_id: number; name: string; set_interval: DurationStat; transition: DurationStat }[];
     excluded_workouts: number;
 };
+
+/** The day under plans it could switch to, and their usual time (none for a rest day). */
+export type SwitchPreview = { day: WorkoutLogsPreviousResponse; timing: WorkoutTimingStats | null };
 
 export type WorkoutLogsPreviousResponse = {
     day: WorkoutLog;
