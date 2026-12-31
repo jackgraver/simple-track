@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Button, Field, NumberField } from "~/shared/ui";
+import { Button, NumberField, Section } from "~/shared/ui";
 import type { MachineSetting } from "~/api/workout/types";
 import { overloadReason, type OverloadStatus } from "../domain/liveLogging";
 import { loadFromPlates, type PlateConfig, type PlateCounts } from "~/shared/plates/plates";
@@ -43,17 +43,17 @@ const edit = () => {
 </script>
 
 <template>
-    <div class="flex w-full min-w-0 flex-col gap-5">
-        <PlatePicker v-if="plateConfig" v-model:plates="draftPlates" :config="plateConfig" />
-        <Field v-else label="Weight (lb)">
-            <NumberField v-model="draft" label="weight" :step="step" :min="0" :decimals="1" size="lg" unit="lb" />
-        </Field>
-        <p class="m-0 text-sm text-fg-muted">{{ reason }}</p>
-        <section class="flex flex-col gap-2">
-            <div class="flex items-center justify-between gap-2">
-                <p class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Machine settings</p>
-                <Button variant="ghost" size="sm" @click="edit">Edit exercise</Button>
-            </div>
+    <form class="flex w-full min-w-0 flex-col gap-6" @submit.prevent="done">
+        <div class="flex flex-col gap-3">
+            <PlatePicker v-if="plateConfig" v-model:plates="draftPlates" :config="plateConfig" />
+            <NumberField v-else v-model="draft" label="weight" :step="step" :min="0" :decimals="1" size="lg" unit="lb" />
+            <p class="m-0 text-sm text-fg-muted">{{ reason }}</p>
+        </div>
+        <Section title="Machine settings">
+            <template #actions>
+                <!-- Pulled out by its padding, so the text ends on the sheet's right edge. -->
+                <Button variant="ghost" size="sm" class="-my-2 -mr-3" @click="edit">Edit exercise</Button>
+            </template>
             <dl v-if="machineSettings.length" class="m-0 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <div v-for="s in machineSettings" :key="s.label" class="rounded-control bg-surface-2 px-3 py-2">
                     <dt class="text-2xs tracking-wide text-fg-muted uppercase">{{ s.label }}</dt>
@@ -61,11 +61,14 @@ const edit = () => {
                 </div>
             </dl>
             <p v-else class="m-0 text-sm text-fg-subtle">None yet.</p>
-        </section>
-        <section v-if="cues" class="flex flex-col gap-1">
-            <p class="m-0 text-xs font-semibold tracking-wide text-fg-muted uppercase">Cues</p>
-            <p class="m-0 text-sm whitespace-pre-wrap text-fg-muted">{{ cues }}</p>
-        </section>
-        <Button variant="primary" size="lg" block :disabled="!valid" @click="done">Done</Button>
-    </div>
+        </Section>
+        <div v-if="cues" class="flex flex-col gap-1">
+            <p class="m-0 text-xs font-medium text-fg-muted">Cues</p>
+            <p class="m-0 text-sm wrap-break-word whitespace-pre-wrap text-fg">{{ cues }}</p>
+        </div>
+        <!-- Pinned: long cues scroll. The offsets cancel the dialog's padding. -->
+        <div class="sticky -bottom-4 z-raised -mx-4 -mb-4 flex flex-col gap-2 border-t border-line bg-surface px-4 py-3 lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:flex-row lg:justify-end lg:px-5">
+            <Button type="submit" variant="primary" :disabled="!valid">Done</Button>
+        </div>
+    </form>
 </template>

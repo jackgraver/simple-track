@@ -99,11 +99,11 @@ export function overloadReason(status: OverloadStatus): string {
             : `+${delta} lb on last time (${prev} lb).`;
     }
     if (status.kind === "down") return `${formatWeightDelta(delta)} lb on last time (${prev} lb).`;
-    const toGoUp = rollover == null ? "" : ` Keep every set at ${prev} lb and hit ${rollover} to go up.`;
-    if (status.dropped) return `Dropped to ${prev} lb last time, so starting there.${toGoUp}`;
+    const toGoUp = rollover == null ? "" : ` Hit ${rollover} on every set at ${prev} lb to go up.`;
+    if (status.dropped) return `Dropped to ${prev} lb last time.${toGoUp}`;
     if (status.mixed) return `Mixed weights last time, ending at ${prev} lb.${toGoUp}`;
     if (hit == null || rollover == null) return `Same as last time (${prev} lb).`;
     return status.earned
         ? `Last time ${hit}/${total} sets hit ${rollover} at ${prev} lb. You earned an increase today.`
-        : `Last time ${hit}/${total} sets hit ${rollover}. Hit ${rollover} on every set to go up.`;
+        : `Hit ${rollover} on every set to go up (${hit}/${total} last time).`;
 }
