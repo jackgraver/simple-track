@@ -1,4 +1,5 @@
 import type { RouteRecordNormalized, Router } from "vue-router";
+import { allClients } from "~/api/queryClient";
 
 type Loader = () => Promise<unknown>;
 
@@ -13,6 +14,21 @@ function loaderOf(component: unknown): Loader | null {
 function whenIdle(fn: () => void): void {
     if (typeof globalThis.requestIdleCallback === "function") globalThis.requestIdleCallback(fn, { timeout: 3000 });
     else globalThis.setTimeout(fn, 1500);
+}
+
+const DATA_POLL_MS = 200;
+const MAX_DATA_WAIT_MS = 10_000;
+
+/** Background downloads would otherwise compete for bandwidth with the page the user is waiting for. */
+async function whenPageLoaded(router: Router, fn: () => void): Promise<void> {
+    await router.isReady().catch(() => undefined);
+    const deadline = Date.now() + MAX_DATA_WAIT_MS;
+    const check = () => {
+        const loading = allClients().some((qc) => qc.isFetching() > 0);
+        if (loading && Date.now() < deadline) globalThis.setTimeout(() => whenIdle(check), DATA_POLL_MS);
+        else fn();
+    };
+    whenIdle(check);
 }
 
 type Matched = Pick<RouteRecordNormalized, "components">;
@@ -30,15 +46,15 @@ export function loadRouteComponents(route: { matched: Matched[] }): void {
 }
 
 /**
- * Download the code of the named routes once the browser is idle, so navigating there later
- * doesn't wait on chunk requests. Only fetches JS (no data, no render), and skips Save-Data
+ * Download the code of the named routes once the current page has loaded and the browser is idle, so
+ * navigating there later doesn't wait on chunk requests. Only fetches JS (no data, no render), and skips Save-Data
  * connections. Loaders resolve to the same module later, so this never loads anything twice.
  */
 export function preloadRouteChunks(router: Router, names: string[]): void {
     type WithConnection = Navigator & { connection?: { saveData?: boolean } };
     const conn = (globalThis.navigator as WithConnection | undefined)?.connection;
     if (conn?.saveData) return;
-    whenIdle(() => {
+    void whenPageLoaded(router, () => {
         for (const name of names) {
             if (!router.hasRoute(name)) continue;
             try {

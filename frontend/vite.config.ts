@@ -26,6 +26,11 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rolldownOptions: {
+        // Without this the app shell's import of the shared/ui barrel pulls every component (and
+        // dnd-kit) into every page.
+        treeshake: {
+          moduleSideEffects: [{ test: /[\\/]src[\\/]shared[\\/]ui[\\/]/, sideEffects: false }],
+        },
         output: {
           codeSplitting: {
             // Every page needs these. One stable chunk instead of letting automatic splitting cut
@@ -35,6 +40,12 @@ export default defineConfig(({ mode }) => {
               {
                 name: 'framework',
                 test: /[\\/]node_modules[\\/](@vue|vue|vue-router|@tanstack|axios)[\\/]/,
+              },
+              // The app shell needs it on every page. Kept out of the app's own chunks so a deploy
+              // doesn't make browsers download it again.
+              {
+                name: 'motion',
+                test: /[\\/]node_modules[\\/](motion-v|motion-dom|motion-utils|framer-motion)[\\/]/,
               },
             ],
           },

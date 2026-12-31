@@ -65,6 +65,11 @@ steps:
     run: mise exec node@22 -- npx eslint .
     dir: frontend
     reuse: 6h
+  # Size budget for the JS every page loads. Builds into a temp dir.
+  - name: frontend-bundle
+    group: checks
+    run: mise exec node@22 -- node dev/perf/bundle.mjs --check
+    reuse: 6h
   - name: frontend-test
     group: checks
     run: mise exec node@22 -- npx playwright install chromium && mise exec node@22 -- npx vitest run
