@@ -73,9 +73,11 @@ const isMajorTick = (value: number, index: number) => {
 };
 
 const MARKER_COLORS = {
-    green: { text: "text-success", tick: "before:bg-success" },
-    orange: { text: "text-warn", tick: "before:bg-warn" },
+    green: { text: "text-success", tick: "before:bg-success", from: "before:from-success", to: "before:to-success" },
+    orange: { text: "text-warn", tick: "before:bg-warn", from: "before:from-warn", to: "before:to-warn" },
 };
+const MARKER_CLASS = "font-medium before:bottom-6.25 before:h-5 before:w-1";
+const SHARED_MARKER_CLASS = `${MARKER_CLASS} before:bg-linear-to-b before:from-50% before:to-50%`;
 
 type MarkerLabel = { text: string; textClass: string };
 type MarkedTick = { index: number; labels: MarkerLabel[]; value: string; textClass: string; tickClass: string };
@@ -91,16 +93,15 @@ const markedTicks = computed((): MarkedTick[] => {
         markersByIndex.set(index, [...(markersByIndex.get(index) ?? []), m]);
     }
     return [...markersByIndex].map(([index, markers]) => {
-        // The last marker on a tick colours it; the labels name them all.
-        const color = MARKER_COLORS[markers[markers.length - 1].color ?? "green"];
+        const [first, second] = [...new Set(markers.map((m) => m.color ?? "green"))].map((c) => MARKER_COLORS[c]);
         return {
             index,
             labels: markers
                 .map((m) => ({ text: m.label?.trim() ?? "", textClass: MARKER_COLORS[m.color ?? "green"].text }))
                 .filter((l) => l.text),
             value: formatValue(tickValues.value[index]),
-            textClass: color.text,
-            tickClass: `font-medium before:bottom-6.25 before:h-5 before:w-1 ${color.tick}`,
+            textClass: second ? "text-fg" : first.text,
+            tickClass: second ? `${SHARED_MARKER_CLASS} ${first.from} ${second.to}` : `${MARKER_CLASS} ${first.tick}`,
         };
     });
 });

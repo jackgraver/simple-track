@@ -37,6 +37,7 @@ export const SharedMarker: Story = {
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
         await expect(canvas.queryByText("Rollover")).toBeNull();
+        await expect(getComputedStyle(canvas.getByText("10"), "::before").backgroundImage).toContain("linear-gradient");
         await expect(canvas.getByRole("slider")).toHaveAccessibleDescription("Last time 10, Rollover 10");
     },
 };
