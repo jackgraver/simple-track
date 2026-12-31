@@ -3,7 +3,7 @@ import { workoutQueries } from "~/api/workout/queries";
 import type { WorkoutLogsPreviousResponse, WorkoutTimingOpts } from "~/api/workout/types";
 import type { Ymd } from "~/utils/day";
 
-/** What the Today card asks for its "usual for this plan" time. */
+/** What the Today card asks for its "usual for this plan" time. `days` has to match the server's `usualTimeDays`. */
 export const usualTimeOpts = (planIds: number[], date: Ymd): WorkoutTimingOpts => ({ days: 90, planIds, before: date });
 
 /**
@@ -15,7 +15,7 @@ export function useSwitchPreviews(date: () => Ymd) {
     let previews = new Map<string, WorkoutLogsPreviousResponse | "loading">();
     const keyOf = (planIds: number[]) => planIds.join(",");
 
-    /** One request for all of `options`, each a set of plan ids (empty: a rest day). */
+    /** Each option is a set of plan ids (empty: a rest day). */
     async function load(options: number[][]) {
         const target = previews;
         const missing = options.filter((ids) => !target.has(keyOf(ids)));

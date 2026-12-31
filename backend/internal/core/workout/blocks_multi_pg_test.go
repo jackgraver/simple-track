@@ -132,10 +132,9 @@ func TestLogBlocks_switchPreviewMatchesTheSwitchAndKeepsNothing(t *testing.T) {
 		return days
 	}
 	both := fmt.Sprintf("%d,%d", push.ID, core.ID)
-	// Bob's plan can't be previewed; the ones after it still are.
 	got := preview(http.StatusOK, fmt.Sprint(core.ID), fmt.Sprint(theirs.ID), "", both)
 	if len(got) != 4 || len(got[1].Blocks) != 0 || planNames(got[1]) != "" {
-		t.Fatalf("want four answers with nothing for the second, got %d: %+v", len(got), got)
+		t.Fatalf("want four answers, only Bob's plan empty, got %d: %+v", len(got), got)
 	}
 	preview(http.StatusBadRequest, "x")
 	preview(http.StatusBadRequest)

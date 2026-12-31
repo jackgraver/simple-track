@@ -130,7 +130,8 @@ function openPage(e: Event) {
                 class="group/sprout z-popover outline-none data-[state=closed]:animate-sprout-out"
                 data-sprout
             >
-                <div ref="panel" class="relative" :class="shape ? '' : 'invisible'">
+                <!-- Not `invisible` while it's measured: Reka focuses a row by then, which a hidden one can't take. -->
+                <div ref="panel" class="relative" :class="shape ? '' : 'opacity-0'">
                     <div aria-hidden="true" class="absolute inset-0" :style="{ clipPath: shadowClip }">
                         <div class="size-full [filter:drop-shadow(var(--shadow-raised))]">
                             <div

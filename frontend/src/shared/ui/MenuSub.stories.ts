@@ -51,7 +51,10 @@ export const Default: Story = {
         row.focus();
         await userEvent.keyboard("{ArrowRight}");
         await expect(await screen.findByRole("menuitem", { name: "Hotel gym" })).toBeVisible();
-        await waitFor(() => expect(row).not.toHaveFocus());
+        await waitFor(() => {
+            const rows = screen.getAllByRole("menuitem", { name: /^(Hotel gym|Back from Travel)$/ });
+            return expect(rows[0]).toHaveFocus();
+        });
         await userEvent.keyboard("{ArrowLeft}");
         await waitFor(() => expect(screen.queryByRole("menuitem", { name: "Hotel gym" })).toBeNull());
         await waitFor(() => expect(screen.getByRole("menuitem", { name: /^Travel/ })).toHaveFocus());

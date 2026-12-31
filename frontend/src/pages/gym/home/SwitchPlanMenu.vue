@@ -61,16 +61,18 @@ const has = (plans: WorkoutPlan[], plan: WorkoutPlan) => plans.some((p) => p.ID 
 const isCurrent = (plans: WorkoutPlan[]) =>
     plans.length === props.current.length && plans.every((p) => has(props.current, p));
 
-/** Each plan on its own, except the one the day already has. */
-const optionsOf = (plans: WorkoutPlan[]) => plans.filter((p) => !isCurrent([p])).map((p) => [p.ID]);
+const singlePlanSwitches = (plans: WorkoutPlan[]) => plans.filter((p) => !isCurrent([p])).map((p) => [p.ID]);
+
+/** A deleted plan has no row to untick, and the server refuses it. */
+const selectableCurrent = () => props.current.filter((p) => !p.DeletedAt);
 
 function onOpen() {
     showOthers.value = false;
     openProgram.value = null;
     multiple.value = props.current.length > 1;
-    selection.value = [...props.current];
+    selection.value = selectableCurrent();
     previews.reset();
-    void previews.load([...optionsOf(programPlans.value), ...(props.current.length ? [[]] : [])]);
+    void previews.load([...singlePlanSwitches(programPlans.value.slice(0, MAX_PREVIEWS)), ...(props.current.length ? [[]] : [])]);
 }
 
 const openGroup = computed(() => {
@@ -78,7 +80,6 @@ const openGroup = computed(() => {
     const groups = otherGroups.value;
     return groups.length === 1 ? groups[0] : groups.find((g) => g.id === openProgram.value);
 });
-/** On a phone the open program takes over the menu; on desktop it opens beside it. */
 const isDesktop = useIsDesktop();
 const page = computed(() => (isDesktop.value || otherGroups.value.length === 1 ? undefined : openGroup.value));
 
@@ -93,7 +94,7 @@ watch(showOthers, (on) => {
 
 watch(
     openGroup,
-    (group) => void previews.load(optionsOf(group?.plans.slice(0, MAX_PREVIEWS) ?? [])),
+    (group) => void previews.load(singlePlanSwitches(group?.plans.slice(0, MAX_PREVIEWS) ?? [])),
 );
 
 const onPlans = computed(() => (multiple.value ? selection.value : props.current));
@@ -128,7 +129,7 @@ function onRow(e: Event, plan: WorkoutPlan) {
 function setMultiple(e: Event, on: boolean) {
     e.preventDefault();
     multiple.value = on;
-    selection.value = [...props.current];
+    selection.value = selectableCurrent();
 }
 
 function retry(e: Event) {
