@@ -116,7 +116,7 @@ const submit = async () => {
         <CuesField v-if="!setupFirst" v-model="cues" :disabled="!canEdit" />
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Reveal>
-                <Field v-if="plateLoaded" label="Your bar / base weight (lb)" hint="Loaded before any plates. 0 when the bar or sled isn't counted.">
+                <Field v-if="plateLoaded" label="Your bar / base weight (lb)">
                     <NumberField
                         v-model="baseWeight"
                         label="base weight"
@@ -128,14 +128,7 @@ const submit = async () => {
                     />
                 </Field>
             </Reveal>
-            <Field
-                label="Your weight increase (lb)"
-                :hint="
-                    plateLoaded
-                        ? `Added when every set hits the rollover. Empty uses ${DEFAULT_WEIGHT_STEP_LBS}; 10 is 5 a side on a barbell.`
-                        : `Added when every set hits the rollover, and the +/− step. Empty uses ${DEFAULT_WEIGHT_STEP_LBS}.`
-                "
-            >
+            <Field label="Your weight increase (lb)">
                 <NumberField
                     v-model="weightStep"
                     label="weight increase"

@@ -91,9 +91,7 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
 
     const dialog = page.getByRole('dialog', { name: 'Edit Back Squat' });
     await dialog.getByRole('button', { name: 'Cable', exact: true }).click();
-    const rope = dialog.getByRole('button', { name: 'Rope', exact: true });
-    await rope.click();
-    await expect(rope).toHaveAttribute('aria-pressed', 'true');
+    await dialog.getByRole('textbox', { name: 'Attachment', exact: true }).fill('Rope');
     await dialog.getByLabel('Cable height', { exact: true }).fill('7');
     await dialog.getByLabel('Cues', { exact: true }).fill('Elbows tucked');
     await dialog.getByLabel('Your bar / base weight (lb)', { exact: true }).fill('35');

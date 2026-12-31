@@ -46,19 +46,17 @@ export const Cable: Story = {
     },
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
-        const rope = canvas.getByRole("button", { name: "Rope" });
-        const bar = canvas.getByRole("button", { name: "EZ bar" });
-        await expect(rope).toHaveAttribute("aria-pressed", "true");
-        await userEvent.click(bar);
-        await expect(bar).toHaveAttribute("aria-pressed", "true");
-        await expect(rope).toHaveAttribute("aria-pressed", "false");
+        const attachment = canvas.getByRole("textbox", { name: "Attachment" });
+        await expect(attachment).toHaveValue("Rope");
+        await userEvent.clear(attachment);
+        await userEvent.type(attachment, "Long rope");
 
         await userEvent.click(canvas.getByRole("button", { name: "Decrease Cable height" }));
         await expect(canvas.getByRole("spinbutton", { name: "Cable height" })).toHaveValue("11");
 
         await userEvent.click(canvas.getByRole("button", { name: "Remove Cable height" }));
         await expect(canvas.queryByRole("spinbutton", { name: "Cable height" })).toBeNull();
-        await expect(canvas.getByRole("button", { name: "EZ bar" })).toHaveAttribute("aria-pressed", "true");
+        await expect(attachment).toHaveValue("Long rope");
         await userEvent.click(canvas.getByText("Add a setting"));
         await expect(canvas.getByRole("button", { name: "Cable height" })).toBeVisible();
     },

@@ -148,6 +148,7 @@ const rowLabel = "m-0 min-w-0 text-sm font-medium wrap-break-word text-fg";
                         <Input
                             :model-value="row.value"
                             :aria-label="row.label"
+                            placeholder="Not set"
                             @update:model-value="update(row.key, { value: String($event) })"
                         />
                     </div>

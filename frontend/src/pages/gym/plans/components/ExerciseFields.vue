@@ -30,9 +30,6 @@ const loadTypeOptions: { label: string; value: ExerciseLoadType }[] = [
         <Field label="Weight type">
             <Select v-model="loadType" :options="loadTypeOptions" :disabled="disabled" />
         </Field>
-        <div class="flex flex-col gap-1">
-            <Toggle v-model="unilateral" label="Unilateral" :disabled="disabled" />
-            <p class="m-0 text-sm text-fg-muted">Log left and right separately, with a short switch timer between sides.</p>
-        </div>
+        <Toggle v-model="unilateral" label="Unilateral" :disabled="disabled" />
     </div>
 </template>
