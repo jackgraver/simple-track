@@ -27,7 +27,7 @@ export const workoutQueries = {
             queryFn: () => endpoints.getWorkoutDay(date),
             staleTime: STALE_HOT,
         }),
-    /** Never cached: anything logged since would be missing from them. */
+    /** Not cached here: `useSwitchPreviews` keeps them, and knows when the day has changed under them. */
     switchPreviews: (date: Ymd, options: readonly number[][]) =>
         queryOptions({
             queryKey: workoutKeys.switchPreviews(date, options),
