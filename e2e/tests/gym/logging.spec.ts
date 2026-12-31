@@ -111,7 +111,7 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     };
     await expectSetup();
     await expectReps(page, 4);
-    await freshReload(page);
+    await page.reload();
     await expectSetup();
 
     // A weight changed in the sheet isn't lost by going on to Edit exercise.
