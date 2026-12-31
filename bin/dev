@@ -18,6 +18,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# Agents' commands can run in j-box's sandbox, which has its own processes, /tmp and leases (dev/env.sh). Joining it
+# gives a terminal and the agents the same stacks and ports. j-box runs this as usual when the project isn't sandboxed.
+# prod:* needs your ssh keys and perf:* builds images, which the sandbox doesn't have.
+if [[ "${1:-}" != prod:* && "${1:-}" != perf:* && -z "${J_BOX:-}${_DEV_VIA_J_BOX:-}" ]] && command -v j-box >/dev/null; then
+  cd "$ROOT"
+  _DEV_VIA_J_BOX=1 exec j-box run "$ROOT/bin/dev" "$@"
+fi
+
 # Works without `mise activate`: re-run inside mise's environment so the pinned
 # tools (process-compose, air, node, pgweb) are on PATH.
 if [[ -z "${_DEV_IN_MISE:-}" ]] && ! command -v process-compose >/dev/null; then
