@@ -69,7 +69,9 @@ Checked by tests: every component is exported and rendered by a story
 - **Overlay:** `auto` is a Sheet below `lg` and a centred Dialog above. Open dialogs through
   `dialogManager` (`composables/dialog/useDialog.ts`: `confirm()`, `custom()`); `confirm()` with
   `tone: "danger"` gets a `danger-solid` confirm. `tall` fixes the sheet at 90dvh for content that
-  grows while it's open (search results), so the sheet doesn't jump.
+  grows while it's open (search results), so the sheet doesn't jump. A `custom()` opened right after
+  another resolves slides in as the same overlay's next page. Import its component statically: a lazy
+  one is empty on first open, so the sheet collapses for a moment.
 - **Toast:** for failed or undoable actions, never for load errors (those are `ErrorState`). Pass
   `action` for Undo. Prefer inline feedback where the action happened; a toast is for what can't be
   shown inline. Placement: bottom of the screen on mobile (thumb reach for Undo/Retry and the swipe

@@ -29,6 +29,7 @@ import WeightSheet, { type WeightChange, type WeightSheetResult } from "../dialo
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
 import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedSetsDialog.vue";
 import { countUnsavedSets, unsavedSets, unsavedSetsTitle } from "../domain/failedSets";
+import EditExerciseDialog from "../../../plans/components/EditExerciseDialog.vue";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider, { type NumberSliderMarker } from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
@@ -37,7 +38,6 @@ import TodayVsLastList from "./TodayVsLastList.vue";
 
 // Loaded when the sheet first opens; the chart inside it (chart.js) only once it's shown.
 const ExerciseInfoSheet = defineAsyncComponent(() => import("../dialog/ExerciseInfoSheet.vue"));
-const EditExerciseDialog = defineAsyncComponent(() => import("../../../plans/components/EditExerciseDialog.vue"));
 
 // One screen for the whole lift → log → rest loop.
 // Top to bottom: rest clock, weight + setup, the set just logged, reps slider, one primary action.
