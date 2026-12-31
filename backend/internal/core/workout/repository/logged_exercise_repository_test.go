@@ -62,15 +62,15 @@ func TestRemoveLoggedExerciseForDay_notFound(t *testing.T) {
 	}
 }
 
-func TestGetPreviousExerciseLog_noMatch(t *testing.T) {
+func TestLoadExerciseHistory_noMatch(t *testing.T) {
 	ctx := testutil.Ctx(testutil.SetupTestDB(t))
-	_, err := workoutrepo.GetPreviousExerciseLog(ctx, testutil.Day(0), "Missing", 0)
-	if err != nil {
-		t.Fatalf("expected nil error with empty result, got %v", err)
+	got, err := workoutrepo.LoadExerciseHistory(ctx, testutil.Day(0), []string{"Missing"})
+	if err != nil || len(got.Previous) != 0 || len(got.Best) != 0 {
+		t.Fatalf("want no logs and no error, got %+v, %v", got, err)
 	}
 }
 
-func TestGetMaxExerciseLog_usesHighestWeightThenReps(t *testing.T) {
+func TestLoadExerciseHistory_latestAndBestPerExercise(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	today := testutil.Day(0)
@@ -112,10 +112,30 @@ func TestGetMaxExerciseLog_usesHighestWeightThenReps(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := workoutrepo.GetMaxExerciseLog(ctx, today, "Bench")
+	row := models.Exercise{Name: "Row"}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	olderRow := models.LoggedExercise{WorkoutLogID: older.ID, ExerciseID: row.ID, Sets: []models.LoggedSet{{Weight: 90, Reps: 5}}}
+	recentRow := models.LoggedExercise{WorkoutLogID: recent.ID, ExerciseID: row.ID, Sets: []models.LoggedSet{{Weight: 80, Reps: 12}}}
+	if err := db.Create(&olderRow).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&recentRow).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	history, err := workoutrepo.LoadExerciseHistory(ctx, today, []string{"Bench", "Row"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if p, b := history.Previous["Row"], history.Best["Row"]; p.ID != recentRow.ID || b.ID != olderRow.ID || p.LogDate != recent.Date || b.LogDate != older.Date {
+		t.Fatalf("Row: previous %d on %v, best %d on %v", p.ID, p.LogDate, b.ID, b.LogDate)
+	}
+	if p := history.Previous["Bench"]; p.ID != recentExercise.ID {
+		t.Fatalf("Bench: previous %d want %d", p.ID, recentExercise.ID)
+	}
+	got := history.Best["Bench"]
 	if got.ID != recentExercise.ID {
 		t.Fatalf("got exercise %d want %d", got.ID, recentExercise.ID)
 	}

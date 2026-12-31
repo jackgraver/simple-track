@@ -237,69 +237,87 @@ func attachWorkoutLogDate(ctx context.Context, exerciseLog *models.LoggedExercis
 	return nil
 }
 
-func GetPreviousExerciseLog(ctx context.Context, day clock.Day, exercise string, offset int) (models.LoggedExercise, error) {
-	own := database.Owned(ctx)
-	uid, err := callerID(ctx)
-	if err != nil {
-		return models.LoggedExercise{}, err
-	}
-	var exerciseLog models.LoggedExercise
-	err = database.From(ctx).WithContext(ctx).Scopes(own).
-		Joins("JOIN workout_logs ON workout_logs.id = logged_exercises.workout_log_id AND workout_logs.user_id = ?", uid).
-		Joins("JOIN exercises ON exercises.id = logged_exercises.exercise_id").
-		Where("exercises.name = ?", exercise).
-		Where("workout_logs.date < ?", day).
-		Preload("Sets", func(db *gorm.DB) *gorm.DB { return setsInLoggedOrder(own(db)) }).
-		Preload("Exercise").
-		Order("workout_logs.date DESC").
-		Offset(offset).
-		Limit(1).
-		Find(&exerciseLog).Error
-	if err != nil {
-		return models.LoggedExercise{}, err
-	}
-	if exerciseLog.ID == 0 {
-		return exerciseLog, nil
-	}
-	if err := attachWorkoutLogDate(ctx, &exerciseLog); err != nil {
-		return models.LoggedExercise{}, err
-	}
-	return exerciseLog, nil
+// ExerciseHistory holds logs from before a day, by exercise name.
+type ExerciseHistory struct {
+	Previous map[string]models.LoggedExercise
+	// Best has the heaviest set, then the most reps.
+	Best map[string]models.LoggedExercise
 }
 
-func GetMaxExerciseLog(ctx context.Context, day clock.Day, exercise string) (models.LoggedExercise, error) {
+// LoadExerciseHistory finds the latest and the best log before day of every named exercise, in a
+// fixed number of queries. An exercise without one is left out.
+func LoadExerciseHistory(ctx context.Context, day clock.Day, exercises []string) (ExerciseHistory, error) {
+	history := ExerciseHistory{Previous: map[string]models.LoggedExercise{}, Best: map[string]models.LoggedExercise{}}
+	if len(exercises) == 0 {
+		return history, nil
+	}
 	own := database.Owned(ctx)
 	uid, err := callerID(ctx)
 	if err != nil {
-		return models.LoggedExercise{}, err
+		return history, err
 	}
-	var exerciseLog models.LoggedExercise
+	logsBefore := func() *gorm.DB {
+		return database.From(ctx).WithContext(ctx).Model(&models.LoggedExercise{}).Scopes(own).
+			Joins("JOIN workout_logs ON workout_logs.id = logged_exercises.workout_log_id AND workout_logs.user_id = ? AND workout_logs.deleted_at IS NULL", uid).
+			Joins("JOIN exercises ON exercises.id = logged_exercises.exercise_id").
+			Where("exercises.name IN ?", exercises).
+			Where("workout_logs.date < ?", day)
+	}
+	previous, err := firstPerExercise(ctx, logsBefore(), "workout_logs.date DESC, logged_exercises.id DESC")
+	if err != nil {
+		return history, err
+	}
+	best, err := firstPerExercise(ctx, logsBefore().
+		Joins("JOIN logged_sets ON logged_sets.logged_exercise_id = logged_exercises.id AND logged_sets.user_id = ? AND logged_sets.deleted_at IS NULL", uid).
+		Where("exercises.deleted_at IS NULL"),
+		"logged_sets.weight DESC, logged_sets.reps DESC, workout_logs.date DESC, logged_exercises.id DESC")
+	if err != nil {
+		return history, err
+	}
+
+	ids := make([]uint, 0, len(previous)+len(best))
+	for _, l := range append(previous, best...) {
+		ids = append(ids, l.ID)
+	}
+	if len(ids) == 0 {
+		return history, nil
+	}
+	var logs []models.LoggedExercise
 	err = database.From(ctx).WithContext(ctx).Scopes(own).
-		Joins("JOIN workout_logs ON workout_logs.id = logged_exercises.workout_log_id AND workout_logs.user_id = ?", uid).
-		Joins("JOIN exercises ON exercises.id = logged_exercises.exercise_id").
-		Joins("JOIN logged_sets ON logged_sets.logged_exercise_id = logged_exercises.id AND logged_sets.user_id = ?", uid).
-		Where("exercises.name = ?", exercise).
-		Where("workout_logs.date < ?", day).
-		Where("workout_logs.deleted_at IS NULL").
-		Where("exercises.deleted_at IS NULL").
-		Where("logged_sets.deleted_at IS NULL").
 		Preload("Sets", func(db *gorm.DB) *gorm.DB { return setsInLoggedOrder(own(db)) }).
 		Preload("Exercise").
-		Order("logged_sets.weight DESC").
-		Order("logged_sets.reps DESC").
-		Order("workout_logs.date DESC").
-		Limit(1).
-		First(&exerciseLog).Error
+		Find(&logs, ids).Error
 	if err != nil {
-		return models.LoggedExercise{}, err
+		return history, err
 	}
-	if exerciseLog.ID == 0 {
-		return exerciseLog, nil
+	byID := make(map[uint]models.LoggedExercise, len(logs))
+	for _, l := range logs {
+		byID[l.ID] = l
 	}
-	if err := attachWorkoutLogDate(ctx, &exerciseLog); err != nil {
-		return models.LoggedExercise{}, err
+	collect := func(into map[string]models.LoggedExercise, found []datedLog) {
+		for _, f := range found {
+			if l, ok := byID[f.ID]; ok {
+				l.LogDate = f.Date
+				into[f.Name] = l
+			}
+		}
 	}
-	return exerciseLog, nil
+	collect(history.Previous, previous)
+	collect(history.Best, best)
+	return history, nil
+}
+
+type datedLog struct {
+	ID   uint
+	Name string
+	Date clock.Day
+}
+
+func firstPerExercise(ctx context.Context, logs *gorm.DB, order string) ([]datedLog, error) {
+	ranked := logs.Select("logged_exercises.id, exercises.name, workout_logs.date, ROW_NUMBER() OVER (PARTITION BY exercises.name ORDER BY " + order + ") AS place")
+	var first []datedLog
+	err := database.From(ctx).WithContext(ctx).Table("(?) AS ranked", ranked).Select("id, name, date").Where("place = 1").Scan(&first).Error
+	return first, err
 }
 
 // setsInLoggedOrder preloads sets in the order they were logged. Progression reads the final set as

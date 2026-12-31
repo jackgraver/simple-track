@@ -60,6 +60,10 @@ func SetDayPlans(ctx context.Context, day clock.Day, planIDs []uint) (PreviousWo
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
+	return setLogPlans(ctx, log, planIDs, newPrevMax(ctx, day))
+}
+
+func setLogPlans(ctx context.Context, log models.WorkoutLog, planIDs []uint, pm *prevMax) (PreviousWorkoutResponse, error) {
 	seen := map[uint]bool{}
 	ids := make([]uint, 0, len(planIDs))
 	for _, id := range planIDs {
@@ -79,10 +83,10 @@ func SetDayPlans(ctx context.Context, day clock.Day, planIDs []uint) (PreviousWo
 	if err := workoutrepo.SetLogPlans(ctx, log.ID, ids); err != nil {
 		return PreviousWorkoutResponse{}, err
 	}
-	return GetPreviousWorkoutView(ctx, day)
+	return viewDay(ctx, log.Date, pm)
 }
 
-var errPreviewOnly = errors.New("preview: roll back")
+var errDryRun = errors.New("dry run: roll back")
 
 // usualTimeDays is how far back the "usual for this plan" time looks.
 const usualTimeDays = 90
@@ -97,44 +101,77 @@ type DayPreview struct {
 // can't be previewed (a plan deleted meanwhile) is nil and leaves the others alone.
 func PreviewDayOptions(ctx context.Context, day clock.Day, options [][]uint) ([]*DayPreview, error) {
 	out := make([]*DayPreview, len(options))
-	for i, planIDs := range options {
-		preview, err := previewDayPlans(ctx, day, planIDs)
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
+	err := dryRun(ctx, func() error {
+		log, err := GetOrCreateDay(ctx, day)
 		if err != nil {
-			if !errors.Is(err, gorm.ErrRecordNotFound) {
-				logx.From(ctx).Error("switch preview failed", slog.String("event", "workout.preview_failed"), slog.Any("err", err))
-			}
-			continue
-		}
-		out[i] = &preview
-	}
-	return out, nil
-}
-
-// previewDayPlans returns what SetDayPlans would, without keeping it: the change is made in a
-// savepoint and rolled back, so the two can't disagree. Ids of blocks it would add are provisional.
-func previewDayPlans(ctx context.Context, day clock.Day, planIDs []uint) (DayPreview, error) {
-	var out DayPreview
-	err := database.From(ctx).Transaction(func(*gorm.DB) error {
-		var err error
-		if out.Day, err = SetDayPlans(ctx, day, planIDs); err != nil {
 			return err
 		}
-		if len(planIDs) > 0 {
-			stats, err := GetWorkoutTimingStats(ctx, TimingQuery{Days: usualTimeDays, PlanIDs: planIDs, Before: &day})
-			if err != nil {
-				return err
+		pm := newPrevMax(ctx, day)
+		for i, planIDs := range options {
+			preview, err := previewPlans(ctx, log, planIDs, pm)
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
-			out.Timing = &stats
+			if err != nil {
+				if !errors.Is(err, gorm.ErrRecordNotFound) {
+					logx.From(ctx).Error("switch preview failed", slog.String("event", "workout.preview_failed"), slog.Any("err", err))
+				}
+				continue
+			}
+			out[i] = &preview
 		}
-		return errPreviewOnly
+		return nil
 	})
-	if !errors.Is(err, errPreviewOnly) {
-		return DayPreview{}, err
+	return out, err
+}
+
+// previewPlans returns what SetDayPlans would, without keeping it: the change is made and undone, so
+// the two can't disagree. Ids of blocks it would add are provisional.
+func previewPlans(ctx context.Context, log models.WorkoutLog, planIDs []uint, pm *prevMax) (DayPreview, error) {
+	var out DayPreview
+	err := dryRun(ctx, func() (err error) {
+		if out.Day, err = setLogPlans(ctx, log, planIDs, pm); err != nil || len(planIDs) == 0 {
+			return err
+		}
+		stats, err := GetWorkoutTimingStats(ctx, TimingQuery{Days: usualTimeDays, PlanIDs: planIDs, Before: &log.Date})
+		out.Timing = &stats
+		return err
+	})
+	return out, err
+}
+
+// dryRun runs fn in a savepoint and always rolls it back.
+func dryRun(ctx context.Context, fn func() error) error {
+	err := database.From(ctx).Transaction(func(*gorm.DB) error {
+		if err := fn(); err != nil {
+			return err
+		}
+		return errDryRun
+	})
+	if errors.Is(err, errDryRun) {
+		return nil
 	}
-	return out, nil
+	return err
+}
+
+func exerciseNames(log models.WorkoutLog) []string {
+	var names []string
+	for _, l := range log.Exercises {
+		if l.Exercise != nil {
+			names = append(names, l.Exercise.Name)
+		}
+	}
+	for _, p := range log.WorkoutPlans {
+		for _, e := range p.Exercises {
+			names = append(names, e.Name)
+		}
+		for _, b := range p.Blocks {
+			for _, e := range b.Exercises {
+				names = append(names, e.Name)
+			}
+		}
+	}
+	return names
 }
 
 type ExerciseGroup struct {
@@ -269,6 +306,10 @@ func upsertBlockCardio(ctx context.Context, logID, blockID uint, minutes int, ct
 }
 
 func GetPreviousWorkoutView(ctx context.Context, day clock.Day) (PreviousWorkoutResponse, error) {
+	return viewDay(ctx, day, newPrevMax(ctx, day))
+}
+
+func viewDay(ctx context.Context, day clock.Day, pm *prevMax) (PreviousWorkoutResponse, error) {
 	log, err := GetOrCreateDay(ctx, day)
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
@@ -293,7 +334,7 @@ func GetPreviousWorkoutView(ctx context.Context, day clock.Day) (PreviousWorkout
 			}
 		}
 	}
-	pm := newPrevMax(ctx, day)
+	pm.load(exerciseNames(log)...)
 	sessions, err := sessionsForDay(ctx, log.WorkoutPlans, day)
 	if err != nil {
 		return PreviousWorkoutResponse{}, err
@@ -691,25 +732,4 @@ func RestoreWorkoutPlan(ctx context.Context, id uint) (*models.WorkoutPlan, erro
 		return nil, err
 	}
 	return workoutrepo.LoadPlanWithOrderedExercises(ctx, id)
-}
-
-// previousAndMax loads an exercise's previous and best logs before day. Both are best effort
-// (missing or failed lookups leave them nil); Optional keeps a failed one from aborting the
-// request transaction.
-func previousAndMax(ctx context.Context, day clock.Day, exercise string) (previous, max *models.LoggedExercise) {
-	_ = database.Optional(ctx, func() error {
-		prev, err := workoutrepo.GetPreviousExerciseLog(ctx, day, exercise, 0)
-		if err == nil {
-			previous = &prev
-		}
-		return err
-	})
-	_ = database.Optional(ctx, func() error {
-		m, err := workoutrepo.GetMaxExerciseLog(ctx, day, exercise)
-		if err == nil {
-			max = &m
-		}
-		return err
-	})
-	return previous, max
 }
