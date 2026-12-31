@@ -42,6 +42,14 @@ func LoadByDate(ctx context.Context, date clock.Day) (models.WorkoutLog, error) 
 	return workoutDay, nil
 }
 
+// FindLogID returns the id of the caller's log for date, or gorm.ErrRecordNotFound.
+func FindLogID(ctx context.Context, date clock.Day) (uint, error) {
+	var log models.WorkoutLog
+	err := database.From(ctx).WithContext(ctx).Scopes(database.Owned(ctx)).Select("id").
+		Where("date = ?", date).First(&log).Error
+	return log.ID, err
+}
+
 // CreateMinimalIfMissing inserts log unless the caller already has a live workout log for
 // log.Date. The check-and-insert is serialized per user and date with a transaction-scoped
 // advisory lock (database.XactLock puts the user in the key, so two users never wait on each

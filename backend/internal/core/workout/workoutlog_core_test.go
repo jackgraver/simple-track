@@ -8,8 +8,6 @@ import (
 	"be-simpletracker/internal/core/workout"
 	"be-simpletracker/internal/core/workout/models"
 	"be-simpletracker/internal/core/workout/testutil"
-
-	"gorm.io/gorm"
 )
 
 func TestGetOrCreateToday_returnsExistingLog(t *testing.T) {
@@ -164,35 +162,26 @@ func TestPlansForDate_emptyWhenNothingAssigned(t *testing.T) {
 func TestGetPreviousWorkoutView_queriesDontGrowWithExercises(t *testing.T) {
 	queriesWith := func(exercises int) int {
 		db := testutil.SetupTestDB(t)
-		create := func(row any) {
-			t.Helper()
-			if err := db.Create(row).Error; err != nil {
-				t.Fatal(err)
-			}
-		}
 		plan := models.WorkoutPlan{Name: "Push"}
-		create(&plan)
+		mustCreate(t, db, &plan)
 		yesterday := models.WorkoutLog{Date: testutil.Day(1), WorkoutPlanID: &plan.ID}
-		create(&yesterday)
-		create(&models.WorkoutLog{Date: testutil.Day(0), WorkoutPlanID: &plan.ID})
+		mustCreate(t, db, &yesterday)
+		mustCreate(t, db, &models.WorkoutLog{Date: testutil.Day(0), WorkoutPlanID: &plan.ID})
 		for i := range exercises {
 			e := models.Exercise{Name: fmt.Sprintf("Lift %d", i)}
-			create(&e)
-			create(&models.WorkoutPlanExercise{WorkoutPlanID: plan.ID, ExerciseID: e.ID, DisplayOrder: i})
-			create(&models.LoggedExercise{WorkoutLogID: yesterday.ID, ExerciseID: e.ID, Sets: []models.LoggedSet{{Weight: 100, Reps: 5}}})
+			mustCreate(t, db, &e)
+			mustCreate(t, db, &models.WorkoutPlanExercise{WorkoutPlanID: plan.ID, ExerciseID: e.ID, DisplayOrder: i})
+			mustCreate(t, db, &models.LoggedExercise{WorkoutLogID: yesterday.ID, ExerciseID: e.ID, Sets: []models.LoggedSet{{Weight: 100, Reps: 5}}})
 		}
-		queries := 0
-		if err := db.Callback().Query().After("gorm:query").Register("test:count", func(*gorm.DB) { queries++ }); err != nil {
-			t.Fatal(err)
-		}
-		res, err := workout.GetPreviousWorkoutView(testutil.Ctx(db), testutil.Day(0))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(res.PlannedExercises) != exercises || res.PlannedExercises[exercises-1].Max == nil {
-			t.Fatalf("want %d exercises with their history, got %+v", exercises, res.PlannedExercises)
-		}
-		return queries
+		return countQueries(t, db, func() {
+			res, err := workout.GetPreviousWorkoutView(testutil.Ctx(db), testutil.Day(0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.PlannedExercises) != exercises || res.PlannedExercises[exercises-1].Max == nil {
+				t.Fatalf("want %d exercises with their history, got %+v", exercises, res.PlannedExercises)
+			}
+		})
 	}
 	if one, many := queriesWith(1), queriesWith(8); one != many {
 		t.Fatalf("%d queries for 1 exercise, %d for 8", one, many)

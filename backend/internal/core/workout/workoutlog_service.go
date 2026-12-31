@@ -33,19 +33,37 @@ func GetOrCreateDay(ctx context.Context, day clock.Day) (models.WorkoutLog, erro
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return models.WorkoutLog{}, err
 	}
+	if err := createDay(ctx, day); err != nil {
+		return models.WorkoutLog{}, err
+	}
+	return workoutrepo.LoadByDate(ctx, day)
+}
+
+// getOrCreateDayID is GetOrCreateDay for callers that only need the log's id: it skips loading
+// everything in the day.
+func getOrCreateDayID(ctx context.Context, day clock.Day) (uint, error) {
+	id, err := workoutrepo.FindLogID(ctx, day)
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return id, err
+	}
+	if err := createDay(ctx, day); err != nil {
+		return 0, err
+	}
+	return workoutrepo.FindLogID(ctx, day)
+}
+
+// createDay adds day's log with the routines due that day, unless another request just did.
+func createDay(ctx context.Context, day clock.Day) error {
 	plans, err := PlansForDate(ctx, day)
 	if err != nil {
-		return models.WorkoutLog{}, err
+		return err
 	}
 	planIDs := planIDsOf(plans)
 	newLog := models.WorkoutLog{Date: day}
 	if len(planIDs) > 0 {
 		newLog.WorkoutPlanID = &planIDs[0]
 	}
-	if err := workoutrepo.CreateMinimalIfMissing(ctx, &newLog, planIDs); err != nil {
-		return models.WorkoutLog{}, err
-	}
-	return workoutrepo.LoadByDate(ctx, day)
+	return workoutrepo.CreateMinimalIfMissing(ctx, &newLog, planIDs)
 }
 
 func SwitchPlan(ctx context.Context, day clock.Day, planID *uint) (PreviousWorkoutResponse, error) {
@@ -434,13 +452,13 @@ func LogSet(ctx context.Context, in LogSetInput) (LogSetResult, error) {
 	if !exists {
 		return LogSetResult{}, ErrExerciseNotFound
 	}
-	day, err := GetOrCreateDay(ctx, in.Day)
+	logID, err := getOrCreateDayID(ctx, in.Day)
 	if err != nil {
 		return LogSetResult{}, err
 	}
 	res, err := workoutrepo.CreateSet(ctx, workoutrepo.CreateSetInput{
 		ClientID:     in.ClientID,
-		WorkoutLogID: day.ID,
+		WorkoutLogID: logID,
 		LogBlockID:   in.LogBlockID,
 		ExerciseID:   in.ExerciseID,
 		Reps:         in.Reps,
