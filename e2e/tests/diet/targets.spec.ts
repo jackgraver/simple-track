@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, feedbackGone, test, waitForApi } from '../../fixtures';
+import { expect, test, waitForApi } from '../../fixtures';
 
 // /diet/targets ("Macro targets"): edit the calorie target and the macro split, save, and check what
 // the plan snapshot does. The day's first save (PUT /diet/plans/plan/:id) adds a plan row effective today
@@ -123,9 +123,9 @@ test.describe('diet targets', { tag: ['@diet'] }, () => {
     expect(await api.dietPlans()).toHaveLength(1); // the transaction rolled back: still only the seed plan
     expect((await api.dietDay(0)).day.plan.calories).toBe(2500);
 
-    await feedbackGone(page);
     const saved = waitForApi(page, SAVE);
-    await saveButton(page).click();
+    // Shorter than the error toast stays up: it must not cover the button.
+    await saveButton(page).click({ timeout: 2_000 });
     await saved;
     await expect(unsaved(page)).toBeHidden();
     await page.reload();

@@ -33,7 +33,6 @@ const handleSubmit = async () => {
     try {
         if (isLoginMode.value) {
             await login(username.value, password.value);
-            toast.push("Login successful!", "success");
             await router.push(redirectAfterSignIn());
         } else {
             await register(
