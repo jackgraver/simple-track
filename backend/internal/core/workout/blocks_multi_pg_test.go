@@ -111,7 +111,7 @@ func TestLogBlocks_switchPreviewMatchesTheSwitchAndKeepsNothing(t *testing.T) {
 	preview := func(want int, options ...string) []multiDayJSON {
 		t.Helper()
 		var out struct {
-			Previews []struct {
+			Previews []*struct {
 				Day multiDayJSON `json:"day"`
 			} `json:"previews"`
 		}
@@ -125,23 +125,25 @@ func TestLogBlocks_switchPreviewMatchesTheSwitchAndKeepsNothing(t *testing.T) {
 		}
 		days := make([]multiDayJSON, len(out.Previews))
 		for i, p := range out.Previews {
-			days[i] = p.Day
+			if p != nil {
+				days[i] = p.Day
+			}
 		}
 		return days
 	}
 	both := fmt.Sprintf("%d,%d", push.ID, core.ID)
-	got := preview(http.StatusOK, fmt.Sprint(core.ID), "", both)
-	if len(got) != 3 {
-		t.Fatalf("got %d previews, want one per option", len(got))
+	// Bob's plan can't be previewed; the ones after it still are.
+	got := preview(http.StatusOK, fmt.Sprint(core.ID), fmt.Sprint(theirs.ID), "", both)
+	if len(got) != 4 || len(got[1].Blocks) != 0 || planNames(got[1]) != "" {
+		t.Fatalf("want four answers with nothing for the second, got %d: %+v", len(got), got)
 	}
-	preview(http.StatusNotFound, fmt.Sprint(core.ID), fmt.Sprint(theirs.ID))
 	preview(http.StatusBadRequest, "x")
 	preview(http.StatusBadRequest)
 
 	for _, c := range []struct {
 		preview multiDayJSON
 		ids     []uint
-	}{{got[0], []uint{core.ID}}, {got[1], []uint{}}, {got[2], []uint{push.ID, core.ID}}} {
+	}{{got[0], []uint{core.ID}}, {got[2], []uint{}}, {got[3], []uint{push.ID, core.ID}}} {
 		real := setDayPlans(t, api, h.Alice, c.ids, http.StatusOK)
 		if viewSummary(c.preview.Blocks) != viewSummary(real.Blocks) || planNames(c.preview) != planNames(real) {
 			t.Fatalf("preview %q (%s), switch gave %q (%s)", viewSummary(c.preview.Blocks), planNames(c.preview), viewSummary(real.Blocks), planNames(real))

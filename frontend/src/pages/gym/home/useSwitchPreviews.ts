@@ -26,7 +26,7 @@ export function useSwitchPreviews(date: () => Ymd) {
             const loaded = await qc.fetchQuery(workoutQueries.switchPreviews(day, missing));
             missing.forEach((ids, i) => {
                 const preview = loaded[i];
-                if (!preview) return;
+                if (!preview) return void target.delete(keyOf(ids));
                 target.set(keyOf(ids), preview.day);
                 if (preview.timing) qc.setQueryData(workoutQueries.timing(usualTimeOpts(ids, day)).queryKey, preview.timing);
             });

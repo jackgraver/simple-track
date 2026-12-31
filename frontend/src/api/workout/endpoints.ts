@@ -199,13 +199,13 @@ export async function getWorkoutTiming(o: WorkoutTimingOpts): Promise<WorkoutTim
 }
 
 /**
- * The day as `switchWorkoutPlan` would leave it for each option (a set of plan ids), in the same order,
- * without switching. New blocks' ids are provisional: show them, never write with them.
+ * The day as `switchWorkoutPlan` would leave it for each option (a set of plan ids), in the same order
+ * (null: it couldn't be worked out), without switching. New blocks' ids are provisional: show them, never write with them.
  */
-export async function previewSwitchPlans(date: Ymd, options: readonly number[][]): Promise<SwitchPreview[]> {
+export async function previewSwitchPlans(date: Ymd, options: readonly number[][]): Promise<(SwitchPreview | null)[]> {
     const params = new URLSearchParams({ date });
     for (const planIds of options) params.append("plans", planIds.join(","));
-    const res = await apiGET<{ previews: SwitchPreview[] }>("/workout/logs/switch-preview", { params });
+    const res = await apiGET<{ previews: (SwitchPreview | null)[] }>("/workout/logs/switch-preview", { params });
     return res.previews;
 }
 

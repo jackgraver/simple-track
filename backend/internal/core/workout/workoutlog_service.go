@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"be-simpletracker/internal/core/workout/models"
 	workoutrepo "be-simpletracker/internal/core/workout/repository"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/sharing"
 	"be-simpletracker/internal/userday"
 
@@ -82,23 +84,6 @@ func SetDayPlans(ctx context.Context, day clock.Day, planIDs []uint) (PreviousWo
 
 var errPreviewOnly = errors.New("preview: roll back")
 
-// PreviewDayPlans returns what SetDayPlans would, without keeping it: the change is made in a
-// savepoint and rolled back, so the two can't disagree. Ids of blocks it would add are provisional.
-func PreviewDayPlans(ctx context.Context, day clock.Day, planIDs []uint) (PreviousWorkoutResponse, error) {
-	var out PreviousWorkoutResponse
-	err := database.From(ctx).Transaction(func(*gorm.DB) error {
-		var err error
-		if out, err = SetDayPlans(ctx, day, planIDs); err != nil {
-			return err
-		}
-		return errPreviewOnly
-	})
-	if !errors.Is(err, errPreviewOnly) {
-		return PreviousWorkoutResponse{}, err
-	}
-	return out, nil
-}
-
 // usualTimeDays is how far back the "usual for this plan" time looks.
 const usualTimeDays = 90
 
@@ -108,23 +93,46 @@ type DayPreview struct {
 	Timing *WorkoutTimingStats     `json:"timing"`
 }
 
-// PreviewDayOptions previews each set of plans the user might switch the day to, in order.
-func PreviewDayOptions(ctx context.Context, day clock.Day, options [][]uint) ([]DayPreview, error) {
-	out := make([]DayPreview, len(options))
+// PreviewDayOptions previews each set of plans the user might switch the day to, in order. One that
+// can't be previewed (a plan deleted meanwhile) is nil and leaves the others alone.
+func PreviewDayOptions(ctx context.Context, day clock.Day, options [][]uint) ([]*DayPreview, error) {
+	out := make([]*DayPreview, len(options))
 	for i, planIDs := range options {
-		view, err := PreviewDayPlans(ctx, day, planIDs)
-		if err != nil {
-			return nil, err
+		preview, err := previewDayPlans(ctx, day, planIDs)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
-		out[i].Day = view
-		if len(planIDs) == 0 {
+		if err != nil {
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				logx.From(ctx).Error("switch preview failed", slog.String("event", "workout.preview_failed"), slog.Any("err", err))
+			}
 			continue
 		}
-		stats, err := GetWorkoutTimingStats(ctx, TimingQuery{Days: usualTimeDays, PlanIDs: planIDs, Before: &day})
-		if err != nil {
-			return nil, err
+		out[i] = &preview
+	}
+	return out, nil
+}
+
+// previewDayPlans returns what SetDayPlans would, without keeping it: the change is made in a
+// savepoint and rolled back, so the two can't disagree. Ids of blocks it would add are provisional.
+func previewDayPlans(ctx context.Context, day clock.Day, planIDs []uint) (DayPreview, error) {
+	var out DayPreview
+	err := database.From(ctx).Transaction(func(*gorm.DB) error {
+		var err error
+		if out.Day, err = SetDayPlans(ctx, day, planIDs); err != nil {
+			return err
 		}
-		out[i].Timing = &stats
+		if len(planIDs) > 0 {
+			stats, err := GetWorkoutTimingStats(ctx, TimingQuery{Days: usualTimeDays, PlanIDs: planIDs, Before: &day})
+			if err != nil {
+				return err
+			}
+			out.Timing = &stats
+		}
+		return errPreviewOnly
+	})
+	if !errors.Is(err, errPreviewOnly) {
+		return DayPreview{}, err
 	}
 	return out, nil
 }
