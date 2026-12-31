@@ -80,6 +80,34 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     ]);
   });
 
+  test('machine settings and a setup note added from the weight sheet persist and leave the draft alone', async ({ page }) => {
+    await open(page);
+    await setReps(page, 4);
+    await weightCard(page, 45).click();
+    const sheet = weightSheet(page);
+    await sheet.getByRole('button', { name: 'Cable', exact: true }).click();
+    await expect(sheet.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 }); // pinned, however long the settings get
+    const rope = sheet.getByRole('button', { name: 'Rope', exact: true });
+    await rope.click();
+    await expect(rope).toHaveAttribute('aria-pressed', 'true');
+    await sheet.getByLabel('Cable height', { exact: true }).fill('7');
+    await sheet.getByLabel('Notes', { exact: true }).fill('Elbows tucked');
+    const saved = waitForApi(page, 'PUT /workout/exercises/:id/settings');
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    await saved;
+
+    const card = weightCard(page, 45);
+    const expectSetup = async () => {
+      await expect(card).toContainText('Rope');
+      await expect(card).toContainText(/Cable height\s*7/);
+      await expect(card).toContainText('Elbows tucked');
+    };
+    await expectSetup();
+    await expectReps(page, 4);
+    await freshReload(page);
+    await expectSetup();
+  });
+
   test('edit and delete: a new weight and reps are saved; delete asks first and takes only that set', async ({ page, api }) => {
     await api.logSet({ exerciseId: SQUAT, reps: 8, weight: 100, date: TODAY });
     await api.logSet({ exerciseId: SQUAT, reps: 9, weight: 100, date: TODAY });

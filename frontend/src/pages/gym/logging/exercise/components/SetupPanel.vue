@@ -15,6 +15,7 @@ const props = defineProps<{
     weight: number;
     overload: OverloadStatus;
     machineSettings: MachineSetting[];
+    setupNotes: string;
     /** Plate-loaded lifts only, null otherwise. */
     plates: { plates: PlateCounts; perSide: boolean; text: string } | null;
     /** Earned increase still open to change (before the first set); null hides the choice. */
@@ -71,21 +72,14 @@ const badge = computed(() => {
                         <span class="text-lg font-semibold text-fg tabular-nums">{{ plates.text }}</span>
                     </span>
                 </span>
-                <span class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <span v-if="machineSettings.length" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     <span v-for="s in machineSettings" :key="s.label" class="flex flex-col rounded-control bg-surface-2 px-3 py-2">
                         <span class="text-2xs tracking-wide text-fg-muted uppercase">{{ s.label }}</span>
                         <span class="text-lg font-semibold text-fg tabular-nums">{{ s.value.trim() || "—" }}</span>
                     </span>
-                    <span
-                        v-if="!machineSettings.length"
-                        class="col-span-2 flex flex-col gap-1 rounded-control border border-dashed border-line px-3 py-2 sm:col-span-3"
-                    >
-                        <span class="flex items-center gap-2 text-2xs tracking-wide text-fg-muted uppercase">
-                            Machine settings <Badge tone="warn">Preview</Badge>
-                        </span>
-                        <span class="text-sm text-fg-subtle">Seat, pad and pulley positions will show here.</span>
-                    </span>
                 </span>
+                <span v-else class="text-sm text-fg-subtle">Add machine settings</span>
+                <span v-if="setupNotes" class="line-clamp-2 text-sm break-words whitespace-pre-line text-fg-muted">{{ setupNotes }}</span>
             </span>
             <span v-else class="flex flex-col gap-1">
                 <span class="text-xs font-semibold tracking-wide text-fg-muted uppercase">Exercise Setup</span>

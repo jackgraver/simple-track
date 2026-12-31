@@ -8,11 +8,12 @@ import {
 } from "~/api/workout/types";
 import { toast } from "~/composables/toast/useToast";
 import { useSaveExerciseSettings, useUpdateExercise } from "~/api/workout/mutations/routines";
-import { Button, Field, IconButton, Input, NumberField, Reveal, useSavedFlash } from "~/shared/ui";
-import { Plus, X } from "lucide-vue-next";
+import { Button, Field, NumberField, Reveal, useSavedFlash } from "~/shared/ui";
 import { computed, ref, watch } from "vue";
 import { DEFAULT_WEIGHT_STEP_LBS, defaultBaseWeight, isPlateLoaded } from "~/shared/plates/plates";
 import ExerciseFields from "./ExerciseFields.vue";
+import MachineSettingsEditor from "../../machineSettings/MachineSettingsEditor.vue";
+import { settingsToSave } from "../../machineSettings/machineSettings";
 
 const props = defineProps<{
     exercise: Exercise;
@@ -22,9 +23,10 @@ const props = defineProps<{
 const updateExercise = useUpdateExercise();
 const saveSettings = useSaveExerciseSettings();
 // The exercise is shared: only its creator (or an admin) may change it. Machine settings are the
-// caller's own, so anyone can edit those.
+// caller's own (as are the setup notes), so anyone can edit those.
 const canEdit = computed(() => props.exercise.can_edit !== false);
 const settings = ref<MachineSetting[]>([]);
+const setupNotes = ref("");
 const name = ref("");
 const repRollover = ref<number | null>(10);
 const cues = ref("");
@@ -46,6 +48,7 @@ watch(
         loadType.value = e.load_type ?? DEFAULT_EXERCISE_LOAD_TYPE;
         unilateral.value = e.unilateral ?? false;
         settings.value = (e.machine_settings ?? []).map((m) => ({ ...m }));
+        setupNotes.value = e.setup_notes ?? "";
         baseWeight.value = e.base_weight ?? null;
         weightStep.value = e.weight_step ?? null;
     },
@@ -59,8 +62,8 @@ const submit = async () => {
         toast.push("Name is required", "error");
         return;
     }
-    const rows = settings.value.filter((m) => m.label.trim() || m.value.trim());
-    if (rows.some((m) => !m.label.trim())) {
+    const rows = settingsToSave(settings.value);
+    if (!rows) {
         toast.push("Every machine setting needs a label", "error");
         return;
     }
@@ -79,6 +82,7 @@ const submit = async () => {
         await saveSettings.mutateAsync({
             id: props.exercise.ID,
             machine_settings: rows,
+            setup_notes: setupNotes.value.trim(),
             ...(plateLoaded.value && { base_weight: baseWeight.value != null && baseWeight.value >= 0 ? baseWeight.value : null }),
             weight_step: weightStep.value != null && weightStep.value > 0 ? weightStep.value : null,
         });
@@ -96,7 +100,7 @@ const submit = async () => {
 <template>
     <form class="flex flex-col gap-4" @submit.prevent="submit">
         <p v-if="!canEdit" class="m-0 text-sm text-fg-muted">
-            This exercise is shared with everyone, and only the person who added it (or an admin) can change it. Your machine settings below are yours alone.
+            This exercise is shared with everyone, and only the person who added it (or an admin) can change it. Your machine settings and notes below are yours alone.
         </p>
         <ExerciseFields
             v-model:name="name"
@@ -139,20 +143,7 @@ const submit = async () => {
                 />
             </Field>
         </div>
-        <div class="flex flex-col gap-2">
-            <span class="text-sm font-medium text-fg">Your machine settings</span>
-            <p v-if="!settings.length" class="m-0 text-sm text-fg-muted">Seat, pad, pulley… shown while you log this exercise.</p>
-            <div v-for="(m, i) in settings" :key="i" class="flex items-center gap-2">
-                <div class="min-w-0 flex-1"><Input v-model="m.label" placeholder="Label (e.g. Seat)" aria-label="Setting label" autocomplete="off" /></div>
-                <div class="min-w-0 flex-1"><Input v-model="m.value" placeholder="Value (e.g. 4)" aria-label="Setting value" autocomplete="off" /></div>
-                <IconButton label="Remove setting" @click="settings.splice(i, 1)"><X /></IconButton>
-            </div>
-            <div>
-                <Button size="sm" variant="secondary" @click="settings.push({ label: '', value: '' })">
-                    <Plus class="size-4" aria-hidden="true" /> Add setting
-                </Button>
-            </div>
-        </div>
+        <MachineSettingsEditor v-model:settings="settings" v-model:notes="setupNotes" />
         <div class="flex flex-col gap-2 lg:flex-row lg:justify-end">
             <Button type="submit" variant="primary" :loading="submitting" :done="saved.isSaved()" done-label="Saved">Save</Button>
         </div>

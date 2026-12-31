@@ -7,6 +7,10 @@ import { History } from "lucide-vue-next";
 import { Button, IconButton, SegmentedControl } from "~/shared/ui";
 import { offsetToDate } from "~/utils/today";
 import type { SetSide } from "~/api/workout/types";
+import { getApiErrorMessage } from "~/api/httpError";
+import { useSaveExerciseSettings } from "~/api/workout/mutations/routines";
+import { toast } from "~/composables/toast/useToast";
+import { settingsToSave } from "../../../machineSettings/machineSettings";
 import { useWorkoutStore } from "../../store/useWorkoutStore";
 import { useLoggingRouteContext } from "../../composables/useLoggingRouteContext";
 import { findBlockExercise, parseBlockRef, parseExerciseIdParam } from "../domain/exerciseRouteGroup";
@@ -59,6 +63,7 @@ const exercise = computed(() => exerciseGroup.value?.planned ?? exerciseGroup.va
 const exerciseName = computed(() => exercise.value?.name ?? "");
 const cues = computed(() => exercise.value?.cues ?? "");
 const machineSettings = computed(() => visibleMachineSettings(exercise.value?.machine_settings));
+const setupNotes = computed(() => exercise.value?.setup_notes ?? "");
 const previousSets = computed(() =>
     (exerciseGroup.value?.previous?.sets ?? []).map((set) => ({
         weight: set.weight,
@@ -274,7 +279,12 @@ const progressionChoice = computed(() => {
     return session.currentWeight === p.nextWeight || session.currentWeight === p.previousWeight ? p : null;
 });
 
+const saveSettings = useSaveExerciseSettings();
 const openWeightSheet = async () => {
+    const id = exercise.value?.ID;
+    // Compared with what the sheet opened with, so an untouched sheet never writes.
+    const settings = exercise.value?.machine_settings ?? [];
+    const notes = setupNotes.value;
     const result = await dialogManager.custom<WeightSheetResult>({
         title: `Weight & setup · ${exerciseName.value}`,
         component: WeightSheet,
@@ -284,13 +294,24 @@ const openWeightSheet = async () => {
             overload: overload.value,
             plateConfig: session.plateConfig,
             plates: { ...session.currentPlates },
-            machineSettings: machineSettings.value,
+            machineSettings: settings,
+            setupNotes: notes,
             cues: cues.value,
         },
     });
     if (result == null) return;
     if (result.action === "plates") session.updatePlates(result.plates);
     else session.commitWeightFromInput(result.weight);
+
+    const unchanged =
+        result.setupNotes === notes.trim() &&
+        JSON.stringify(result.machineSettings) === JSON.stringify(settingsToSave(settings));
+    if (id == null || unchanged) return;
+    try {
+        await saveSettings.mutateAsync({ id, machine_settings: result.machineSettings, setup_notes: result.setupNotes });
+    } catch (err: unknown) {
+        toast.push(getApiErrorMessage(err, "Couldn’t save your machine settings"), "error");
+    }
 };
 
 const openInfo = () => {
@@ -332,6 +353,7 @@ const openInfo = () => {
             :weight="session.currentWeight"
             :overload="overload"
             :machine-settings="machineSettings"
+            :setup-notes="setupNotes"
             :plates="plates"
             :progression="progressionChoice"
             @edit="openWeightSheet"
