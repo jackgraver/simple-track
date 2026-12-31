@@ -75,11 +75,10 @@ function clip(event: Event) {
 }
 
 const id = useId();
-const rowLabel = "m-0 min-w-0 text-sm font-medium wrap-break-word text-fg";
 </script>
 
 <template>
-    <section ref="root" class="flex flex-col gap-4" aria-label="Machine settings">
+    <section ref="root" class="flex flex-col gap-3" aria-label="Machine settings">
         <template v-if="rows.length">
             <div v-for="row in rows" :key="row.key" :data-row="row.key" class="flex flex-col gap-1">
                 <div v-if="row.control.kind === 'custom'" class="flex items-center gap-2" @input.capture="clip">
@@ -107,25 +106,33 @@ const rowLabel = "m-0 min-w-0 text-sm font-medium wrap-break-word text-fg";
                     </IconButton>
                 </div>
                 <template v-else>
-                    <div class="flex items-center justify-between gap-2">
-                        <p :id="`${id}-${row.key}`" :class="rowLabel">{{ row.label }}</p>
-                        <IconButton :label="`Remove ${row.label}`" variant="danger" size="sm" @click="remove(row.key)">
+                    <div class="flex items-center gap-2">
+                        <p :id="`${id}-${row.key}`" class="m-0 min-w-0 flex-1 text-base wrap-break-word text-fg lg:text-sm">{{ row.label }}</p>
+                        <div v-if="row.control.kind !== 'choice'" class="w-44 shrink-0" @input.capture="clip">
+                            <NumberField
+                                v-if="row.control.kind === 'stepper'"
+                                :model-value="row.value ? Number(row.value) : null"
+                                :label="row.label"
+                                :min="0"
+                                :starting-value="1"
+                                :decimals="0"
+                                placeholder="–"
+                                @update:model-value="setNumber(row.key, $event)"
+                            />
+                            <Input
+                                v-else
+                                :model-value="row.value"
+                                :aria-label="row.label"
+                                placeholder="Not set"
+                                @update:model-value="update(row.key, { value: String($event) })"
+                            />
+                        </div>
+                        <IconButton :label="`Remove ${row.label}`" variant="danger" @click="remove(row.key)">
                             <X />
                         </IconButton>
                     </div>
-                    <NumberField
-                        v-if="row.control.kind === 'stepper'"
-                        :model-value="row.value ? Number(row.value) : null"
-                        :label="row.label"
-                        :min="0"
-                        :starting-value="1"
-                        :decimals="0"
-                        placeholder="Not set"
-                        size="lg"
-                        @update:model-value="setNumber(row.key, $event)"
-                    />
                     <div
-                        v-else-if="row.control.kind === 'choice'"
+                        v-if="row.control.kind === 'choice'"
                         role="group"
                         :aria-labelledby="`${id}-${row.key}`"
                         class="grid gap-2"
@@ -143,14 +150,6 @@ const rowLabel = "m-0 min-w-0 text-sm font-medium wrap-break-word text-fg";
                             </template>
                             {{ option }}
                         </Button>
-                    </div>
-                    <div v-else @input.capture="clip">
-                        <Input
-                            :model-value="row.value"
-                            :aria-label="row.label"
-                            placeholder="Not set"
-                            @update:model-value="update(row.key, { value: String($event) })"
-                        />
                     </div>
                 </template>
             </div>

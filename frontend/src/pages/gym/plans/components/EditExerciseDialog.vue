@@ -8,18 +8,17 @@ import {
 } from "~/api/workout/types";
 import { toast } from "~/composables/toast/useToast";
 import { useSaveExerciseSettings, useUpdateExercise } from "~/api/workout/mutations/routines";
-import { Button, Field, NumberField, Reveal, useSavedFlash } from "~/shared/ui";
+import { Button, Disclosure, Field, NumberField, Reveal, Section, useSavedFlash } from "~/shared/ui";
 import { computed, ref, watch } from "vue";
 import { DEFAULT_WEIGHT_STEP_LBS, defaultBaseWeight, isPlateLoaded } from "~/shared/plates/plates";
 import CuesField from "./CuesField.vue";
 import ExerciseFields from "./ExerciseFields.vue";
+import RepRolloverField from "./RepRolloverField.vue";
 import MachineSettingsEditor from "../../machineSettings/MachineSettingsEditor.vue";
 import { settingsToSave } from "../../machineSettings/machineSettings";
 
 const props = defineProps<{
     exercise: Exercise;
-    /** Opened while logging: machine settings and cues come before the exercise itself. */
-    setupFirst?: boolean;
     onResolve?: (ok: boolean) => void;
 }>();
 
@@ -98,49 +97,44 @@ const submit = async () => {
 </script>
 
 <template>
-    <form class="flex flex-col gap-4" @submit.prevent="submit">
+    <form class="flex flex-col gap-6" @submit.prevent="submit">
         <p v-if="!canEdit" class="m-0 text-sm text-fg-muted">
-            This exercise is shared with everyone, and only the person who added it (or an admin) can change it. The machine settings are your own.
+            Someone else added this exercise. You can change your machine settings, weight increase and bar weight.
         </p>
-        <template v-if="setupFirst">
+        <!-- Most changed first; what's set once per exercise is folded away. -->
+        <Section title="Setup">
             <MachineSettingsEditor v-model:settings="settings" />
             <CuesField v-model="cues" :disabled="!canEdit" />
-        </template>
-        <ExerciseFields
-            v-model:name="name"
-            v-model:rep-rollover="repRollover"
-            v-model:load-type="loadType"
-            v-model:unilateral="unilateral"
-            :disabled="!canEdit"
-        />
-        <CuesField v-if="!setupFirst" v-model="cues" :disabled="!canEdit" />
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Reveal>
-                <Field v-if="plateLoaded" label="Your bar / base weight (lb)">
-                    <NumberField
-                        v-model="baseWeight"
-                        label="base weight"
-                        :min="0"
-                        :step="5"
-                        :decimals="1"
-                        unit="lb"
-                        :placeholder="`${defaultBaseWeight(loadType)} (default)`"
-                    />
-                </Field>
-            </Reveal>
-            <Field label="Your weight increase (lb)">
+        </Section>
+        <Section title="Progression">
+            <RepRolloverField v-model="repRollover" :disabled="!canEdit" />
+            <Field inline label="Weight increase (lb)">
                 <NumberField
                     v-model="weightStep"
                     label="weight increase"
                     :min="0"
                     :step="2.5"
                     :decimals="1"
-                    unit="lb"
-                    :placeholder="`${DEFAULT_WEIGHT_STEP_LBS} (default)`"
+                    :placeholder="String(DEFAULT_WEIGHT_STEP_LBS)"
                 />
             </Field>
-        </div>
-        <MachineSettingsEditor v-if="!setupFirst" v-model:settings="settings" />
+        </Section>
+        <Disclosure summary="Name, weight type and sides" flush>
+            <ExerciseFields v-model:name="name" v-model:load-type="loadType" v-model:unilateral="unilateral" :disabled="!canEdit">
+                <Reveal>
+                    <Field v-if="plateLoaded" inline label="Bar / base weight (lb)">
+                        <NumberField
+                            v-model="baseWeight"
+                            label="base weight"
+                            :min="0"
+                            :step="5"
+                            :decimals="1"
+                            :placeholder="String(defaultBaseWeight(loadType))"
+                        />
+                    </Field>
+                </Reveal>
+            </ExerciseFields>
+        </Disclosure>
         <!-- Pinned: the form is long. The offsets cancel the dialog's padding. -->
         <div class="sticky -bottom-4 z-raised -mx-4 -mb-4 flex flex-col gap-2 border-t border-line bg-surface px-4 py-3 lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:flex-row lg:justify-end lg:px-5">
             <Button type="submit" variant="primary" :loading="submitting" :done="saved.isSaved()" done-label="Saved">Save</Button>

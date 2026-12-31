@@ -284,7 +284,7 @@ const openEdit = () => {
     void dialogManager.custom<boolean>({
         title: `Edit ${exerciseName.value}`,
         component: EditExerciseDialog,
-        componentProps: { exercise: exercise.value, setupFirst: true },
+        componentProps: { exercise: exercise.value },
     });
 };
 const openWeightSheet = async () => {

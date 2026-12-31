@@ -94,7 +94,8 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await dialog.getByRole('textbox', { name: 'Attachment', exact: true }).fill('Rope');
     await dialog.getByLabel('Cable height', { exact: true }).fill('7');
     await dialog.getByLabel('Cues', { exact: true }).fill('Elbows tucked');
-    await dialog.getByLabel('Your bar / base weight (lb)', { exact: true }).fill('35');
+    await dialog.getByText('Name, weight type and sides').click();
+    await dialog.getByLabel('Bar / base weight (lb)', { exact: true }).fill('35');
     await expect(dialog.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(dialog).toHaveCount(0);

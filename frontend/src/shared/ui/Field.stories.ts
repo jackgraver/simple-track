@@ -3,6 +3,7 @@ import { ref } from "vue";
 import Checkbox from "./Checkbox.vue";
 import Field from "./Field.vue";
 import Input from "./Input.vue";
+import NumberField from "./NumberField.vue";
 import Select from "./Select.vue";
 import Textarea from "./Textarea.vue";
 import Toggle from "./Toggle.vue";
@@ -49,6 +50,21 @@ export const AllStates: Story = {
                 <Checkbox :model-value="true" label="Disabled" disabled />
                 <Toggle v-model="tg" label="Toggle" />
             </div>
+        </div>`,
+    }),
+};
+
+/** `inline`: rows of short values, label left and control right. */
+export const Inline: Story = {
+    args: { label: "Rep rollover" },
+    render: () => ({
+        components: { Field, Input, NumberField },
+        setup: () => ({ reps: ref(10), step: ref(null), grip: ref("Wide") }),
+        template: `
+        <div class="flex w-80 flex-col gap-3">
+            <Field inline label="Rep rollover"><NumberField v-model="reps" label="rep rollover" /></Field>
+            <Field inline label="Weight increase (lb)" hint="Empty uses the default"><NumberField v-model="step" label="weight increase" placeholder="5" /></Field>
+            <Field inline label="Grip" error="Too long"><Input v-model="grip" /></Field>
         </div>`,
     }),
 };
