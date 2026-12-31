@@ -58,8 +58,8 @@ function measurePanel() {
         neck: neck.value,
         width: box.width,
         height: box.height,
-        rowTop: Math.max(LINE, rowBox.top - box.top),
-        rowBottom: Math.min(box.height - LINE, rowBox.bottom - box.top),
+        rowTop: Math.max(0, rowBox.top - box.top),
+        rowBottom: Math.min(box.height, rowBox.bottom - box.top),
     };
 }
 
@@ -126,7 +126,6 @@ function openPage(e: Event) {
         </MenuAction>
         <DropdownMenuPortal>
             <DropdownMenuSubContent
-                :align-offset="-LINE"
                 :collision-padding="EDGE_GAP"
                 class="group/sprout z-popover outline-none data-[state=closed]:animate-sprout-out"
                 data-sprout
