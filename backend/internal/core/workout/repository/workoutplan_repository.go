@@ -15,23 +15,6 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func LoadExercisesOrderedForPlan(ctx context.Context, planID uint) ([]models.Exercise, error) {
-	uid, err := callerID(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var exercises []models.Exercise
-	err = database.From(ctx).Model(&models.Exercise{}).
-		Joins("INNER JOIN workout_plan_exercises AS wpe ON wpe.exercise_id = exercises.id AND wpe.workout_plan_id = ? AND wpe.user_id = ?", planID, uid).
-		Joins("LEFT JOIN workout_plan_blocks AS wpb ON wpb.id = wpe.block_id").
-		Order("wpb.position IS NULL, wpb.position ASC, wpe.display_order ASC").
-		Find(&exercises).Error
-	if err != nil {
-		return nil, err
-	}
-	return exercises, decorateAll(ctx, exercises)
-}
-
 func FindWorkoutPlanByID(ctx context.Context, planID uint) (models.WorkoutPlan, error) {
 	var plan models.WorkoutPlan
 	err := database.From(ctx).Scopes(database.Owned(ctx)).First(&plan, planID).Error
@@ -43,38 +26,51 @@ func LoadPlanWithOrderedExercises(ctx context.Context, planID uint) (*models.Wor
 	if err != nil {
 		return nil, err
 	}
-	ex, err := LoadExercisesOrderedForPlan(ctx, planID)
-	if err != nil {
+	plans := []models.WorkoutPlan{plan}
+	if err := completePlans(ctx, plans); err != nil {
 		return nil, err
 	}
-	plan.Exercises = ex
-	if err := attachPlanBlocks(ctx, &plan); err != nil {
-		return nil, err
-	}
-	if err := loadAssignedDays(ctx, &plan); err != nil {
-		return nil, err
-	}
-	return &plan, nil
+	return &plans[0], nil
 }
 
-func loadAssignedDays(ctx context.Context, plan *models.WorkoutPlan) error {
-	var rows []models.WorkoutPlanDay
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ?", plan.ID).Order("day_of_week ASC").Find(&rows).Error; err != nil {
+// completePlans loads everything the API shows of the plans, in a fixed number of queries.
+func completePlans(ctx context.Context, plans []models.WorkoutPlan) error {
+	if err := attachPlanContents(ctx, plans); err != nil {
 		return err
 	}
-	plan.AssignedDays = make([]int, 0, len(rows))
-	plan.AssignedAt = make(map[int]time.Time, len(rows))
+	return attachAssignedDays(ctx, plans)
+}
+
+func attachAssignedDays(ctx context.Context, plans []models.WorkoutPlan) error {
+	if len(plans) == 0 {
+		return nil
+	}
+	index := make(map[uint]int, len(plans))
+	ids := make([]uint, len(plans))
+	for i := range plans {
+		index[plans[i].ID], ids[i] = i, plans[i].ID
+		plans[i].AssignedDays = []int{}
+		plans[i].AssignedAt = map[int]time.Time{}
+	}
+	var rows []models.WorkoutPlanDay
+	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id IN ?", ids).Order("day_of_week ASC").Find(&rows).Error; err != nil {
+		return err
+	}
 	for _, row := range rows {
+		plan := &plans[index[row.WorkoutPlanID]]
 		plan.AssignedDays = append(plan.AssignedDays, row.DayOfWeek)
 		if !row.CreatedAt.IsZero() {
 			plan.AssignedAt[row.DayOfWeek] = row.CreatedAt
 		}
 	}
-	if len(plan.AssignedDays) > 0 {
-		day := plan.AssignedDays[0]
-		plan.DayOfWeek = &day
-	} else if plan.DayOfWeek != nil {
-		plan.AssignedDays = append(plan.AssignedDays, *plan.DayOfWeek)
+	for i := range plans {
+		plan := &plans[i]
+		if len(plan.AssignedDays) > 0 {
+			day := plan.AssignedDays[0]
+			plan.DayOfWeek = &day
+		} else if plan.DayOfWeek != nil {
+			plan.AssignedDays = append(plan.AssignedDays, *plan.DayOfWeek)
+		}
 	}
 	return nil
 }
@@ -85,14 +81,7 @@ func FindAllWorkoutPlans(ctx context.Context) ([]models.WorkoutPlan, error) {
 	if err != nil {
 		return []models.WorkoutPlan{}, err
 	}
-	for i := range workoutPlans {
-		loaded, err := LoadPlanWithOrderedExercises(ctx, workoutPlans[i].ID)
-		if err != nil {
-			return nil, err
-		}
-		workoutPlans[i] = *loaded
-	}
-	return workoutPlans, nil
+	return workoutPlans, completePlans(ctx, workoutPlans)
 }
 
 // FindAllWorkoutPrograms lists the caller's programs. A new account has none: the plans page shows
@@ -102,12 +91,20 @@ func FindAllWorkoutPrograms(ctx context.Context) ([]models.WorkoutProgram, error
 	if err := database.From(ctx).Scopes(database.Owned(ctx)).Order("id ASC").Find(&programs).Error; err != nil {
 		return nil, err
 	}
+	var plans []models.WorkoutPlan
+	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_program_id IS NOT NULL").Order("id ASC").Find(&plans).Error; err != nil {
+		return nil, err
+	}
+	if err := completePlans(ctx, plans); err != nil {
+		return nil, err
+	}
 	for i := range programs {
-		plans, err := FindWorkoutPlansByProgram(ctx, programs[i].ID)
-		if err != nil {
-			return nil, err
+		programs[i].Plans = []models.WorkoutPlan{}
+		for _, plan := range plans {
+			if *plan.WorkoutProgramID == programs[i].ID {
+				programs[i].Plans = append(programs[i].Plans, plan)
+			}
 		}
-		programs[i].Plans = plans
 	}
 	return programs, nil
 }
@@ -117,14 +114,7 @@ func FindWorkoutPlansByProgram(ctx context.Context, programID uint) ([]models.Wo
 	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_program_id = ?", programID).Order("id ASC").Find(&plans).Error; err != nil {
 		return nil, err
 	}
-	for i := range plans {
-		loaded, err := LoadPlanWithOrderedExercises(ctx, plans[i].ID)
-		if err != nil {
-			return nil, err
-		}
-		plans[i] = *loaded
-	}
-	return plans, nil
+	return plans, completePlans(ctx, plans)
 }
 
 func CreateWorkoutProgram(ctx context.Context, program *models.WorkoutProgram) error {

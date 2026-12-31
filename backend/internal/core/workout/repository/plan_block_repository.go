@@ -38,28 +38,75 @@ func planBlocks(ctx context.Context, tx *gorm.DB, planID uint) ([]models.Workout
 	return blocks, err
 }
 
-// attachPlanBlocks loads plan.Blocks in order, each lifts block with its exercises taken from
-// plan.Exercises (which must already be loaded).
-func attachPlanBlocks(ctx context.Context, plan *models.WorkoutPlan) error {
-	blocks, err := planBlocks(ctx, database.From(ctx), plan.ID)
-	if err != nil {
-		return err
+// attachPlanContents loads the plans' Exercises and Blocks in order, each lifts block with its own
+// exercises, in a fixed number of queries.
+func attachPlanContents(ctx context.Context, plans []models.WorkoutPlan) error {
+	if len(plans) == 0 {
+		return nil
 	}
+	own := database.Owned(ctx)
+	planIDs := make([]uint, len(plans))
+	for i, p := range plans {
+		planIDs[i] = p.ID
+	}
+
 	var rows []models.WorkoutPlanExercise
-	if err := database.From(ctx).Scopes(database.Owned(ctx)).Where("workout_plan_id = ? AND block_id IS NOT NULL", plan.ID).
+	if err := database.From(ctx).Scopes(own).
+		Joins("LEFT JOIN workout_plan_blocks AS wpb ON wpb.id = workout_plan_exercises.block_id").
+		Where("workout_plan_exercises.workout_plan_id IN ?", planIDs).
+		Order("wpb.position IS NULL, wpb.position ASC, workout_plan_exercises.display_order ASC").
 		Find(&rows).Error; err != nil {
 		return err
 	}
-	blockOf := make(map[uint]uint, len(rows))
-	frequencyOf := make(map[uint]models.Frequency, len(rows))
+	exercises, err := exercisesByID(ctx, rows)
+	if err != nil {
+		return err
+	}
+	var blocks []models.WorkoutPlanBlock
+	if err := database.From(ctx).Scopes(own).Where("workout_plan_id IN ?", planIDs).
+		Order("position ASC, id ASC").Find(&blocks).Error; err != nil {
+		return err
+	}
+
+	rowsOf := map[uint][]models.WorkoutPlanExercise{}
 	for _, r := range rows {
-		blockOf[r.ExerciseID] = *r.BlockID
-		frequencyOf[r.ExerciseID] = r.Frequency
+		rowsOf[r.WorkoutPlanID] = append(rowsOf[r.WorkoutPlanID], r)
 	}
-	for i := range plan.Exercises {
-		f := frequencyOf[plan.Exercises[i].ID]
-		plan.Exercises[i].Frequency = &f
+	blocksOf := map[uint][]models.WorkoutPlanBlock{}
+	for _, b := range blocks {
+		blocksOf[b.WorkoutPlanID] = append(blocksOf[b.WorkoutPlanID], b)
 	}
+	for i := range plans {
+		plans[i].Exercises, plans[i].Blocks = planContents(rowsOf[plans[i].ID], blocksOf[plans[i].ID], exercises)
+	}
+	return nil
+}
+
+func exercisesByID(ctx context.Context, rows []models.WorkoutPlanExercise) (map[uint]models.Exercise, error) {
+	byID := map[uint]models.Exercise{}
+	if len(rows) == 0 {
+		return byID, nil
+	}
+	ids := make([]uint, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ExerciseID
+	}
+	var exercises []models.Exercise
+	if err := database.From(ctx).Where("id IN ?", ids).Find(&exercises).Error; err != nil {
+		return nil, err
+	}
+	if err := decorateAll(ctx, exercises); err != nil {
+		return nil, err
+	}
+	for _, e := range exercises {
+		byID[e.ID] = e
+	}
+	return byID, nil
+}
+
+func planContents(rows []models.WorkoutPlanExercise, planBlocks []models.WorkoutPlanBlock, exercises map[uint]models.Exercise) ([]models.Exercise, []models.WorkoutPlanBlock) {
+	ordered := make([]models.Exercise, 0, len(rows))
+	blocks := append([]models.WorkoutPlanBlock{}, planBlocks...)
 	index := make(map[uint]int, len(blocks))
 	for i := range blocks {
 		index[blocks[i].ID] = i
@@ -67,16 +114,21 @@ func attachPlanBlocks(ctx context.Context, plan *models.WorkoutPlan) error {
 			blocks[i].Exercises = []models.Exercise{}
 		}
 	}
-	for _, ex := range plan.Exercises {
-		if i, ok := index[blockOf[ex.ID]]; ok {
-			blocks[i].Exercises = append(blocks[i].Exercises, ex)
+	for _, r := range rows {
+		ex, ok := exercises[r.ExerciseID]
+		if !ok {
+			continue // deleted
 		}
+		ex.Frequency = &models.Frequency{}
+		if r.BlockID != nil {
+			*ex.Frequency = r.Frequency
+			if i, ok := index[*r.BlockID]; ok {
+				blocks[i].Exercises = append(blocks[i].Exercises, ex)
+			}
+		}
+		ordered = append(ordered, ex)
 	}
-	if blocks == nil {
-		blocks = []models.WorkoutPlanBlock{}
-	}
-	plan.Blocks = blocks
-	return nil
+	return ordered, blocks
 }
 
 func renumberPlanBlocks(ctx context.Context, tx *gorm.DB, planID uint) error {

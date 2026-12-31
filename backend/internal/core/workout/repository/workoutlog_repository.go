@@ -82,22 +82,22 @@ func attachLogPlans(ctx context.Context, log *models.WorkoutLog) error {
 	}
 	log.WorkoutPlans = make([]models.WorkoutPlan, 0, len(ids))
 	log.WorkoutPlan = nil
+	if len(ids) == 0 {
+		return nil
+	}
+	var plans []models.WorkoutPlan
+	if err := database.From(ctx).Unscoped().Scopes(database.Owned(ctx)).Where("id IN ?", ids).Find(&plans).Error; err != nil {
+		return err
+	}
+	if err := attachPlanContents(ctx, plans); err != nil {
+		return err
+	}
 	for _, id := range ids {
-		var plan models.WorkoutPlan
-		err := database.From(ctx).Unscoped().Scopes(database.Owned(ctx)).Where("id = ?", id).First(&plan).Error
-		if err == gorm.ErrRecordNotFound {
-			continue
+		for _, plan := range plans {
+			if plan.ID == id {
+				log.WorkoutPlans = append(log.WorkoutPlans, plan)
+			}
 		}
-		if err != nil {
-			return err
-		}
-		if plan.Exercises, err = LoadExercisesOrderedForPlan(ctx, plan.ID); err != nil {
-			return err
-		}
-		if err := attachPlanBlocks(ctx, &plan); err != nil {
-			return err
-		}
-		log.WorkoutPlans = append(log.WorkoutPlans, plan)
 	}
 	if len(log.WorkoutPlans) > 0 {
 		first := log.WorkoutPlans[0]
