@@ -5,6 +5,7 @@ import type { MachineSetting } from "~/api/workout/types";
 import { overloadReason, type OverloadStatus } from "../domain/liveLogging";
 import { loadFromPlates, type PlateConfig, type PlateCounts } from "~/shared/plates/plates";
 import PlatePicker from "~/shared/plates/PlatePicker.vue";
+import MachineSettingsList from "../../../machineSettings/MachineSettingsList.vue";
 
 export type WeightChange = { action: "plates"; plates: PlateCounts } | { action: "weight"; weight: number };
 /** `edit`: go on to the exercise's own settings, keeping a weight changed here (null: untouched). */
@@ -54,12 +55,7 @@ const edit = () => {
                 <!-- Pulled out by its padding, so the text ends on the sheet's right edge. -->
                 <Button variant="ghost" size="sm" class="-my-2 -mr-3" @click="edit">Edit exercise</Button>
             </template>
-            <dl v-if="machineSettings.length" class="m-0 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <div v-for="s in machineSettings" :key="s.label" class="rounded-control bg-surface-2 px-3 py-2">
-                    <dt class="text-2xs tracking-wide text-fg-muted uppercase">{{ s.label }}</dt>
-                    <dd class="m-0 text-lg font-semibold text-fg tabular-nums">{{ s.value.trim() || "—" }}</dd>
-                </div>
-            </dl>
+            <MachineSettingsList v-if="machineSettings.length" :settings="machineSettings" />
             <p v-else class="m-0 text-sm text-fg-subtle">None yet.</p>
         </Section>
         <div v-if="cues" class="flex flex-col gap-1">
