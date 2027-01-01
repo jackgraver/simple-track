@@ -10,21 +10,16 @@ import (
 // (frontend/src/api/liveSync.ts).
 type Topic struct {
 	name string
-	// audience is who sees the caller's data on this topic, the caller included (their other
-	// devices).
-	audience func(ctx context.Context) ([]uint, error)
+	// members is the SQL function that returns (as bigint[]) who sees the caller's data on this
+	// topic, the caller included for their other devices.
+	members string
 }
 
 // Grocery is the caller's grocery list, and who is in it.
-var Grocery = Topic{name: "grocery", audience: groceryMembers}
+var Grocery = Topic{name: "grocery", members: "app_grocery_members()"}
 
-func groceryMembers(ctx context.Context) ([]uint, error) {
-	db := database.From(ctx)
-	if db.Dialector.Name() != "postgres" {
-		id, _ := database.CurrentIdentity(ctx)
-		return []uint{id.UserID}, nil
-	}
+func (t Topic) audience(ctx context.Context) ([]uint, error) {
 	var ids []uint
-	err := db.Raw(`SELECT unnest(app_grocery_members())`).Scan(&ids).Error
+	err := database.From(ctx).Raw(`SELECT unnest(` + t.members + `)`).Scan(&ids).Error
 	return ids, err
 }

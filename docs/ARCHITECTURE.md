@@ -651,7 +651,7 @@ server-sent events: one `GET /events` stream per visible tab. Only the grocery l
 - **Own writes come first:** a refetch for a signal waits while optimistic writes to the same query
   are pending (`refetchWhenSettled`).
 
-To add a topic: a `Topic` with its audience in `events/topics.go`, `Publishes` on its write routes, and its query keys in
+To add a topic: a `Topic` in `events/topics.go` with the SQL function that returns its audience, `Publishes` on its write routes, and its query keys in
 `TOPIC_KEYS`.
 
 ## Build and deploy
