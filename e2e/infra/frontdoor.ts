@@ -43,6 +43,8 @@ function proxy(
       res.writeHead(up.statusCode ?? 502, up.headers);
       up.pipe(res);
       up.on('error', () => res.destroy());
+      // Like Caddy: a closed page ends its event stream on the backend too.
+      res.on('close', () => up.destroy());
     },
   );
   // A dropped upstream connection (an e2e "drop" hold) must reach the browser as a network

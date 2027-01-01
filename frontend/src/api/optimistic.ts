@@ -380,6 +380,15 @@ function refetchAfterWrite(qc: QueryClient, queryKey: QueryKey) {
     void qc.invalidateQueries({ queryKey });
 }
 
+/**
+ * Refetch `key` for a change made elsewhere. While own writes to it are pending it waits for the last
+ * of them, since the refetch would briefly drop their optimistic rows.
+ */
+export function refetchWhenSettled(qc: QueryClient, key: QueryKey) {
+    if (siblingCount(qc, key) === 0) refetchAfterWrite(qc, key);
+    else remember(deferredInvalidations, qc, key);
+}
+
 type KeySet = WeakMap<QueryClient, Map<string, QueryKey>>;
 /** Keys where a success settled with siblings pending (its reconcile may have been skipped). */
 const unreconciled: KeySet = new WeakMap();

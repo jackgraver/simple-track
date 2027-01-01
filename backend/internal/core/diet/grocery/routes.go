@@ -7,6 +7,7 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/events"
 	"be-simpletracker/internal/search"
 
 	"github.com/gin-gonic/gin"
@@ -14,13 +15,14 @@ import (
 )
 
 func Register(group *gin.RouterGroup) {
+	changes := events.Publishes(events.Grocery)
 	group.GET("/items", getItems)
-	group.POST("/items", postItem)
+	group.POST("/items", changes, postItem)
 	group.POST("/items/parse", parseItems)
-	group.POST("/items/bulk", postItems)
-	group.PATCH("/items/:id/complete", completeItem)
-	group.PATCH("/items/:id/move-to-bottom", moveItemToBottom)
-	group.DELETE("/items/:id", deleteItem)
+	group.POST("/items/bulk", changes, postItems)
+	group.PATCH("/items/:id/complete", changes, completeItem)
+	group.PATCH("/items/:id/move-to-bottom", changes, moveItemToBottom)
+	group.DELETE("/items/:id", changes, deleteItem)
 	group.GET("/suggestions", getSuggestions)
 }
 

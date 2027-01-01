@@ -629,6 +629,31 @@ engine: cache plus optimistic mutations give most of the speed for a fraction of
 - `queryClient.clear()` runs on logout and on the 401 redirect, so the next user never sees
   stale data.
 
+### Live sync
+
+An open app is told when something it shows was changed by someone else (or on another device) over
+server-sent events: one `GET /events` stream per visible tab. Only the grocery list uses it so far.
+
+- **A signal only names a topic** (`grocery`). The app refetches that topic's queries through the
+  normal API (`frontend/src/api/liveSync.ts`), so row-level security still decides what it sees.
+- **Signals may be lost.** The app refetches whenever the stream opens, so nothing is stored or resent.
+- **Hidden tabs** disconnect after 30 seconds. A quick return finds the stream still open and refetches
+  nothing; a later one reconnects. So the grocery query's own refetch on focus is off.
+- **Publishing** (`backend/internal/events`): a write route has `events.Publishes(events.Grocery)`, or
+  code calls `events.Changed(ctx, topic)`. The topic finds its audience in the request transaction and
+  the signal goes out after the commit (`database.AfterCommit`); earlier, clients would refetch the
+  old data. It never waits on a client or fails the request.
+- **The event hub is in memory**, which works because there is one backend container.
+- **The stream** replaces the server's read and write timeouts with its own, holds no database
+  connection, and is closed first on shutdown so a deploy doesn't wait for it. It ends after 10
+  minutes, so the reconnect goes through `auth.Gate` again. `Cache-Control: no-transform` stops Caddy
+  compressing it.
+- **Own writes come first:** a refetch for a signal waits while optimistic writes to the same query
+  are pending (`refetchWhenSettled`).
+
+To add a topic: a `Topic` in `events/topics.go` with the SQL function that returns its audience,
+`Publishes` on its write routes, and its query keys in `TOPIC_KEYS`.
+
 ## Build and deploy
 
 `j-cicd` (`.cicd.yaml`) builds clean from `main`, runs vet/tests/lint/e2e, pushes both images to

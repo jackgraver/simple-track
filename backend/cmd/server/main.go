@@ -30,6 +30,7 @@ import (
 	"be-simpletracker/internal/database"
 	"be-simpletracker/internal/e2e"
 	"be-simpletracker/internal/env"
+	"be-simpletracker/internal/events"
 	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/logx"
 	"be-simpletracker/internal/migrate"
@@ -95,6 +96,8 @@ func main() {
 	// After e2e.Install (its holds must not sit in an open transaction), before every route that
 	// reaches the database.
 	router.Use(database.Middleware(db))
+	eventHub := events.NewEventHub()
+	router.Use(events.Middleware(eventHub))
 	CreateFeatures(db, router)
 	// Last, after the schema check: see healthHandler.
 	router.GET("/health", healthHandler(db))
@@ -106,7 +109,10 @@ func main() {
 	go progress.RunCloser(ctx, db, time.Duration(max(1, env.IntOr("PROGRESS_CLOSE_INTERVAL_MINUTES", int(progress.DefaultCloseInterval/time.Minute))))*time.Minute)
 	// After the first signal, restore default handling so a second Ctrl-C/SIGTERM kills at once.
 	go func() { <-ctx.Done(); stop() }()
-	if err := serve(ctx, newHTTPServer(addr, router), db); err != nil {
+	srv := newHTTPServer(addr, router)
+	// Open event streams would otherwise hold up the drain until the grace period ends.
+	srv.RegisterOnShutdown(eventHub.Close)
+	if err := serve(ctx, srv, db); err != nil {
 		fatal("server", err)
 	}
 }
@@ -164,5 +170,6 @@ func CreateFeatures(db *gorm.DB, router *gin.Engine) {
 		module.Module{Prefix: "/progress", Feature: features.Progress, Register: progress.Register},
 		module.Module{Prefix: "/time", Feature: features.Time, Register: timetrack.Register},
 		module.Module{Prefix: "/sharing", Feature: features.Core, Register: share.Register},
+		module.Module{Prefix: events.Route, Feature: features.Core, Register: events.Register},
 	)
 }

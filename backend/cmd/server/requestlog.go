@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"be-simpletracker/internal/events"
 	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
@@ -36,7 +37,11 @@ func requestLogger() gin.HandlerFunc {
 		if route == healthRoute && status < http.StatusInternalServerError {
 			return // probes would drown the log; failures still show
 		}
-		attrs := []slog.Attr{slog.String("event", "http.request")}
+		event := "http.request"
+		if route == events.Route && status == http.StatusOK {
+			event = "http.stream" // its latency is how long the stream was open
+		}
+		attrs := []slog.Attr{slog.String("event", event)}
 		attrs = append(attrs, ev.Identity()...)
 		attrs = append(attrs,
 			slog.String("method", c.Request.Method),

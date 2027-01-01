@@ -134,6 +134,9 @@ func (w *txWriter) WriteHeaderNow() {
 	w.ResponseWriter.WriteHeaderNow()
 }
 
+// Unwrap lets http.ResponseController reach the connection's deadlines.
+func (w *txWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func (w *txWriter) Flush() {
 	w.WriteHeaderNow()
 	w.ResponseWriter.Flush()
