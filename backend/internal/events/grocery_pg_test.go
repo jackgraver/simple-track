@@ -16,15 +16,15 @@ import (
 
 func TestGroceryChanges_reachListMembers(t *testing.T) {
 	h := twousers.New(t)
-	hub := events.NewHub()
+	eventHub := events.NewEventHub()
 	api := h.Router(func(g *gin.RouterGroup) {
-		g.Use(events.Middleware(hub))
+		g.Use(events.Middleware(eventHub))
 		grocery.Register(g.Group("/grocery"))
 		share.Register(g.Group("/sharing"))
 	})
 	takes := map[string]func() []string{}
 	for _, u := range []twousers.User{h.Alice, h.Bob} {
-		take, err := hub.Subscribe(u.ID)
+		take, err := eventHub.Subscribe(u.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

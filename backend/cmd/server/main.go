@@ -96,8 +96,8 @@ func main() {
 	// After e2e.Install (its holds must not sit in an open transaction), before every route that
 	// reaches the database.
 	router.Use(database.Middleware(db))
-	hub := events.NewHub()
-	router.Use(events.Middleware(hub))
+	eventHub := events.NewEventHub()
+	router.Use(events.Middleware(eventHub))
 	CreateFeatures(db, router)
 	// Last, after the schema check: see healthHandler.
 	router.GET("/health", healthHandler(db))
@@ -111,7 +111,7 @@ func main() {
 	go func() { <-ctx.Done(); stop() }()
 	srv := newHTTPServer(addr, router)
 	// Open event streams would otherwise hold up the drain until the grace period ends.
-	srv.RegisterOnShutdown(hub.Close)
+	srv.RegisterOnShutdown(eventHub.Close)
 	if err := serve(ctx, srv, db); err != nil {
 		fatal("server", err)
 	}

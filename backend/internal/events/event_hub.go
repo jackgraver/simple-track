@@ -13,18 +13,18 @@ var (
 	errTooMany = errors.New("events: too many open streams")
 )
 
-// Hub passes change signals to the open streams of the users they concern. It is in memory, so it
+// EventHub passes change signals to the open streams of the users they concern. It is in memory, so it
 // only reaches clients of this process: a second backend would need something like Postgres
 // LISTEN/NOTIFY between them.
-type Hub struct {
+type EventHub struct {
 	mu      sync.Mutex
 	streams map[uint]map[*stream]struct{}
 	done    chan struct{}
 	closed  bool
 }
 
-func NewHub() *Hub {
-	return &Hub{streams: map[uint]map[*stream]struct{}{}, done: make(chan struct{})}
+func NewEventHub() *EventHub {
+	return &EventHub{streams: map[uint]map[*stream]struct{}{}, done: make(chan struct{})}
 }
 
 // stream is one client's undelivered signals. They only say what changed, so repeats collapse and a
@@ -58,7 +58,7 @@ func (s *stream) take() []string {
 	return out
 }
 
-func (h *Hub) subscribe(userID uint) (*stream, func(), error) {
+func (h *EventHub) subscribe(userID uint) (*stream, func(), error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
@@ -83,7 +83,7 @@ func (h *Hub) subscribe(userID uint) (*stream, func(), error) {
 }
 
 // publish never waits on a client.
-func (h *Hub) publish(userIDs []uint, topic string) {
+func (h *EventHub) publish(userIDs []uint, topic string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, id := range userIDs {
@@ -94,7 +94,7 @@ func (h *Hub) publish(userIDs []uint, topic string) {
 }
 
 // Close ends every stream and refuses new ones.
-func (h *Hub) Close() {
+func (h *EventHub) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !h.closed {

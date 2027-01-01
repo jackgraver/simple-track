@@ -31,7 +31,7 @@ func Register(g *gin.RouterGroup) {
 // getEvents streams the signed-in user's signals as server-sent events. It must not touch
 // database.From: the transaction would hold a pooled connection for as long as the stream is open.
 func getEvents(c *gin.Context) {
-	h := hubFrom(c)
+	h := eventHubFrom(c)
 	if h == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Live updates are unavailable"})
 		return

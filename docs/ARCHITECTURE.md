@@ -643,7 +643,7 @@ server-sent events: one `GET /events` stream per visible tab. Only the grocery l
   code calls `events.Changed(ctx, topic)`. The topic finds its audience in the request transaction and
   the signal goes out after the commit (`database.AfterCommit`); earlier, clients would refetch the
   old data. It never waits on a client or fails the request.
-- **The hub is in memory**, which works because there is one backend container.
+- **The event hub is in memory**, which works because there is one backend container.
 - **The stream** replaces the server's read and write timeouts with its own, holds no database
   connection, and is closed first on shutdown so a deploy doesn't wait for it. It ends after 10
   minutes, so the reconnect goes through `auth.Gate` again. `Cache-Control: no-transform` stops Caddy
@@ -651,7 +651,7 @@ server-sent events: one `GET /events` stream per visible tab. Only the grocery l
 - **Own writes come first:** a refetch for a signal waits while optimistic writes to the same query
   are pending (`refetchWhenSettled`).
 
-To add a topic: a `Topic` with its audience, `Publishes` on its write routes, and its query keys in
+To add a topic: a `Topic` with its audience in `events/topics.go`, `Publishes` on its write routes, and its query keys in
 `TOPIC_KEYS`.
 
 ## Build and deploy

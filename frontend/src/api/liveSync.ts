@@ -18,12 +18,8 @@ const MAX_RETRY_MS = 60_000;
 /** How long a hidden tab stays connected, so a quick switch away and back costs nothing. */
 const HIDDEN_GRACE_MS = 30_000;
 
-function refetchTopic(topic: string) {
-    for (const key of TOPIC_KEYS[topic] ?? []) refetchWhenSettled(queryClient, key);
-}
-
-function refetchAll() {
-    Object.keys(TOPIC_KEYS).forEach(refetchTopic);
+function refetch(topics = Object.keys(TOPIC_KEYS)) {
+    for (const key of topics.flatMap((t) => TOPIC_KEYS[t] ?? [])) refetchWhenSettled(queryClient, key);
 }
 
 type Connection = { isOpen: () => boolean; close: () => void };
@@ -40,15 +36,15 @@ function connect(): Connection {
         source.onopen = () => {
             attempted = true;
             retryMs = FIRST_RETRY_MS;
-            refetchAll(); // changes made while disconnected were never signalled
+            refetch(); // changes made while disconnected were never signalled
         };
-        source.addEventListener("changed", (e: MessageEvent<string>) => refetchTopic(e.data));
+        source.addEventListener("changed", (e: MessageEvent<string>) => refetch([e.data]));
         source.onerror = () => {
             // The browser retries a dropped stream itself, but gives up on an error response (a 502
             // during a deploy).
             if (source.readyState !== EventSource.CLOSED) return;
             // Without a stream, coming back to the app still shows the latest.
-            if (!attempted) refetchAll();
+            if (!attempted) refetch();
             attempted = true;
             timer = setTimeout(open, retryMs);
             retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);

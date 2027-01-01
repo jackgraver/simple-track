@@ -5,6 +5,7 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/api/bind"
+	"be-simpletracker/internal/events"
 	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
@@ -21,7 +22,7 @@ func Register(g *gin.RouterGroup) {
 		gr.POST("/invites/:list_id/accept", postAccept)
 		gr.DELETE("/invites/:list_id", deleteInvite)
 		gr.DELETE("/members/:user_id", deleteMember)
-		gr.POST("/leave", postLeave)
+		gr.POST("/leave", events.Publishes(events.Grocery), postLeave)
 	}
 }
 

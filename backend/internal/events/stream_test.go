@@ -15,7 +15,7 @@ import (
 
 const userID = 7
 
-func streamServer(t *testing.T, h *Hub, timeout time.Duration) *httptest.Server {
+func streamServer(t *testing.T, h *EventHub, timeout time.Duration) *httptest.Server {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -51,7 +51,7 @@ func nextData(sc *bufio.Scanner) string {
 
 func TestStream_outlivesServerTimeouts(t *testing.T) {
 	const timeout = 100 * time.Millisecond
-	h := NewHub()
+	h := NewEventHub()
 	resp, sc := open(t, streamServer(t, h, timeout))
 	if ct := resp.Header.Get("Content-Type"); resp.StatusCode != http.StatusOK || ct != "text/event-stream" {
 		t.Fatalf("status %d, content type %q", resp.StatusCode, ct)
@@ -64,8 +64,8 @@ func TestStream_outlivesServerTimeouts(t *testing.T) {
 	}
 }
 
-func TestStream_endsWhenHubCloses(t *testing.T) {
-	h := NewHub()
+func TestStream_endsWhenEventHubCloses(t *testing.T) {
+	h := NewEventHub()
 	srv := streamServer(t, h, 0)
 	_, sc := open(t, srv)
 	h.Close()
@@ -78,7 +78,7 @@ func TestStream_endsWhenHubCloses(t *testing.T) {
 }
 
 func TestStream_forgetsDisconnectedClient(t *testing.T) {
-	h := NewHub()
+	h := NewEventHub()
 	resp, _ := open(t, streamServer(t, h, 0))
 	resp.Body.Close()
 	deadline := time.Now().Add(5 * time.Second)
@@ -96,8 +96,8 @@ func TestStream_forgetsDisconnectedClient(t *testing.T) {
 	}
 }
 
-func TestHub_repeatsCollapseForSlowClient(t *testing.T) {
-	h := NewHub()
+func TestEventHub_repeatsCollapseForSlowClient(t *testing.T) {
+	h := NewEventHub()
 	take, err := h.Subscribe(userID)
 	if err != nil {
 		t.Fatal(err)
@@ -111,8 +111,8 @@ func TestHub_repeatsCollapseForSlowClient(t *testing.T) {
 	}
 }
 
-func TestHub_limitsStreamsPerUser(t *testing.T) {
-	h := NewHub()
+func TestEventHub_limitsStreamsPerUser(t *testing.T) {
+	h := NewEventHub()
 	for range maxStreams {
 		if _, err := h.Subscribe(userID); err != nil {
 			t.Fatal(err)

@@ -398,7 +398,8 @@ func Accept(ctx context.Context, listID uint) error {
 		return errNotInvited
 	}
 	if current != 0 {
-		events.Changed(ctx, events.Grocery) // the members left behind
+		// Called for both lists: each call reaches the members the caller can see at that moment.
+		events.Changed(ctx, events.Grocery)
 		if err := db.Exec(`DELETE FROM grocery_list_members WHERE list_id = ? AND user_id = ?`, current, me.ID).Error; err != nil {
 			return err
 		}
@@ -460,7 +461,6 @@ func Leave(ctx context.Context) error {
 	if listID == 0 {
 		return errNotInList
 	}
-	events.Changed(ctx, events.Grocery) // while the caller can still see the members
 	if err := database.From(ctx).Exec(`DELETE FROM grocery_list_members WHERE list_id = ? AND user_id = ?`, listID, me.ID).Error; err != nil {
 		return err
 	}
