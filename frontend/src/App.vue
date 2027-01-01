@@ -3,6 +3,7 @@ import { computed, provide } from "vue";
 import { useRoute } from "vue-router";
 import ToastContainer from "./composables/toast/ToastContainer.vue";
 import DialogContainer from "./composables/dialog/DialogContainer.vue";
+import { useLiveSync } from "./api/liveSync";
 import { useOutboxReplayer } from "./api/outboxReplay";
 // Registers the durable set writes, so a reload replays queued sets before the gym chunk loads.
 import "./api/workout/mutations/sets";
@@ -23,6 +24,7 @@ import { Announcer, MotionConfig, pageLeadingKey, useIsDesktop } from "./shared/
 const route = useRoute();
 useDrawerGesture(useIsDesktop());
 useOutboxReplayer();
+useLiveSync();
 useOwnerFallback();
 useUploadDeviceWaterSettings();
 

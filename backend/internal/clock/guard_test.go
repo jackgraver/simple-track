@@ -19,6 +19,7 @@ var timeNowAllowed = []string{
 	"internal/core/diet/meal_route.go", // nanosecond suffix that keeps quick-log food names unique
 	"internal/upstream/clock.go",       // timeouts, backoff and cache lifetimes
 	"internal/api/ratelimit/",          // request spacing
+	"internal/events/stream.go",        // socket deadlines
 	"cmd/",
 }
 

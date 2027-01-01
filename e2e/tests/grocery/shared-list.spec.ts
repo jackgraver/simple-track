@@ -113,6 +113,20 @@ test.describe('shared grocery list', { tag: ['@phone-only', '@grocery', '@sharin
     expect(rows[0].completed_at).not.toBeNull();
   });
 
+  test("a member's changes show on another's open list by themselves", async ({ page, api }) => {
+    await shareList(api, bob.api);
+    await api.createGroceryItem('Milk');
+    const connected = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events');
+    await openGrocery(page, 'Milk');
+    await connected;
+
+    const eggs = await bob.api.createGroceryItem('Eggs');
+    await addedBy(page, 'Eggs', 'bob');
+    await bob.api.deleteGroceryItem(eggs.ID);
+    await expect(row(page, 'Eggs')).toHaveCount(0);
+    await expect(row(page, 'Milk')).toBeVisible();
+  });
+
   test('decline from the banner: the invite is gone and the lists stay apart', async ({ api }) => {
     await api.createGroceryItem('Milk');
     await bob.api.createGroceryItem('Bread');

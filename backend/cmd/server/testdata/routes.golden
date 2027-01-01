@@ -58,6 +58,7 @@ GET     /diet/restaurants                                            diet       
 GET     /diet/restaurants/:id                                        diet       owner
 GET     /diet/restaurants/:id/cover                                  diet       owner
 GET     /diet/restaurants/site                                       diet       owner
+GET     /events                                                      core       owner
 GET     /media                                                       media      media:read
 GET     /media/:id                                                   media      media:read
 GET     /media/catalog                                               media      media:read

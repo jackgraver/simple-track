@@ -50,15 +50,16 @@ var ErrRequestDone = errors.New("database: request transaction already finished"
 
 // Request is one request's lazy transaction. Create it with WithTx.
 type Request struct {
-	mu       sync.Mutex
-	root     *gorm.DB
-	ctx      context.Context
-	identity *Identity
-	tx       *gorm.DB
-	txBegan  time.Time // when the transaction began, for the held-connection time
-	begunErr error
-	done     bool
-	always   []func(*gorm.DB) error // registered by Always, run by RunAlways
+	mu          sync.Mutex
+	root        *gorm.DB
+	ctx         context.Context
+	identity    *Identity
+	tx          *gorm.DB
+	txBegan     time.Time // when the transaction began, for the held-connection time
+	begunErr    error
+	done        bool
+	always      []func(*gorm.DB) error // registered by Always, run by RunAlways
+	afterCommit []func()               // registered by AfterCommit, run by Commit
 }
 
 // handle is the context value: a request transaction or, for tools and tests, a plain *gorm.DB.
@@ -234,10 +235,27 @@ func (r *Request) Begun() bool {
 }
 
 // Commit commits the transaction if it began. Later From calls get ErrRequestDone.
-func (r *Request) Commit() error { return r.finish(true) }
+func (r *Request) Commit() error {
+	if err := r.finish(true); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	fns := r.afterCommit
+	r.afterCommit = nil
+	r.mu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
+	return nil
+}
 
 // Rollback rolls the transaction back if it began. Later From calls get ErrRequestDone.
-func (r *Request) Rollback() error { return r.finish(false) }
+func (r *Request) Rollback() error {
+	r.mu.Lock()
+	r.afterCommit = nil
+	r.mu.Unlock()
+	return r.finish(false)
+}
 
 func (r *Request) finish(commit bool) error {
 	r.mu.Lock()

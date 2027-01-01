@@ -14,6 +14,7 @@ import (
 	"be-simpletracker/internal/core/auth"
 	authm "be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/events"
 	"be-simpletracker/internal/features"
 	"be-simpletracker/internal/sharing"
 
@@ -397,6 +398,7 @@ func Accept(ctx context.Context, listID uint) error {
 		return errNotInvited
 	}
 	if current != 0 {
+		events.Changed(ctx, events.Grocery) // the members left behind
 		if err := db.Exec(`DELETE FROM grocery_list_members WHERE list_id = ? AND user_id = ?`, current, me.ID).Error; err != nil {
 			return err
 		}
@@ -412,6 +414,7 @@ func Accept(ctx context.Context, listID uint) error {
 	if res.RowsAffected == 0 {
 		return errNotInvited
 	}
+	events.Changed(ctx, events.Grocery)
 	return audit(ctx, authm.EventGroceryJoined, me.ID, listDetail(listID))
 }
 
@@ -457,6 +460,7 @@ func Leave(ctx context.Context) error {
 	if listID == 0 {
 		return errNotInList
 	}
+	events.Changed(ctx, events.Grocery) // while the caller can still see the members
 	if err := database.From(ctx).Exec(`DELETE FROM grocery_list_members WHERE list_id = ? AND user_id = ?`, listID, me.ID).Error; err != nil {
 		return err
 	}
