@@ -18,10 +18,9 @@ const (
 	heartbeatEvery = 25 * time.Second
 	// maxAge ends a stream so the client reconnects through auth.Gate, which notices a session
 	// revoked since.
-	maxAge       = 10 * time.Minute
-	writeTimeout = 10 * time.Second
-	// retryDelay is how long the browser waits before reconnecting.
-	retryDelay = 2 * time.Second
+	maxAge         = 10 * time.Minute
+	writeTimeout   = 10 * time.Second
+	reconnectDelay = 2 * time.Second
 )
 
 func Register(g *gin.RouterGroup) {
@@ -66,7 +65,7 @@ func getEvents(c *gin.Context) {
 	c.Header("Content-Type", "text/event-stream")
 	// no-transform: Caddy must not compress the stream, which would buffer it.
 	c.Header("Cache-Control", "no-store, no-transform")
-	if !send(fmt.Sprintf("retry: %d\n\n", retryDelay.Milliseconds())) {
+	if !send(fmt.Sprintf("retry: %d\n\n", reconnectDelay.Milliseconds())) {
 		return
 	}
 

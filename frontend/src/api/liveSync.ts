@@ -24,7 +24,6 @@ function refetch(topics = Object.keys(TOPIC_KEYS)) {
 
 type Connection = { isOpen: () => boolean; close: () => void };
 
-/** Opens the event stream and keeps it open until closed. */
 function connect(): Connection {
     let source: EventSource;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,7 +42,7 @@ function connect(): Connection {
             // The browser retries a dropped stream itself, but gives up on an error response (a 502
             // during a deploy).
             if (source.readyState !== EventSource.CLOSED) return;
-            // Without a stream, coming back to the app still shows the latest.
+            // No stream will signal what changed while away, so catch up now.
             if (!attempted) refetch();
             attempted = true;
             timer = setTimeout(open, retryMs);

@@ -59,7 +59,7 @@ type Request struct {
 	begunErr    error
 	done        bool
 	always      []func(*gorm.DB) error // registered by Always, run by RunAlways
-	afterCommit []func()               // registered by AfterCommit, run by Commit
+	afterCommit []func()
 }
 
 // handle is the context value: a request transaction or, for tools and tests, a plain *gorm.DB.

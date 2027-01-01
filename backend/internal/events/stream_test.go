@@ -113,7 +113,7 @@ func TestEventHub_repeatsCollapseForSlowClient(t *testing.T) {
 
 func TestEventHub_limitsStreamsPerUser(t *testing.T) {
 	h := NewEventHub()
-	for range maxStreams {
+	for range maxStreamsPerUser {
 		if _, err := h.Subscribe(userID); err != nil {
 			t.Fatal(err)
 		}

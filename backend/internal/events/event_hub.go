@@ -5,8 +5,7 @@ import (
 	"sync"
 )
 
-// maxStreams caps one user's open streams (a stream is a visible tab).
-const maxStreams = 20
+const maxStreamsPerUser = 20
 
 var (
 	errClosed  = errors.New("events: hub closed")
@@ -64,7 +63,7 @@ func (h *EventHub) subscribe(userID uint) (*stream, func(), error) {
 	if h.closed {
 		return nil, nil, errClosed
 	}
-	if len(h.streams[userID]) >= maxStreams {
+	if len(h.streams[userID]) >= maxStreamsPerUser {
 		return nil, nil, errTooMany
 	}
 	s := &stream{wake: make(chan struct{}, 1)}
