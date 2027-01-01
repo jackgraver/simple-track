@@ -19,3 +19,12 @@ export const Sizes: Story = {
     }),
 };
 export const BrokenImage: Story = { args: { src: "/does-not-exist.png", size: "lg" } };
+/** Near-white fills are shaded in black, since a white highlight wouldn't show. */
+export const NearWhite: Story = {
+    render: (args) => ({
+        components: { Avatar },
+        // eslint-disable-next-line no-restricted-syntax -- user data (#rrggbb), not styles
+        setup: () => ({ args, colors: ["#ffffff", "#dddddd", "#c7c7c7", "#facc15"] }),
+        template: `<div class="flex items-center gap-3 p-4"><Avatar v-for="c in colors" :key="c" v-bind="args" :color="c" size="lg" /><Avatar v-bind="args" :color="colors[0]" size="sm" /></div>`,
+    }),
+};

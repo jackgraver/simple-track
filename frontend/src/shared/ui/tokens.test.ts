@@ -7,7 +7,7 @@ const css = readFileSync(fileURLToPath(new URL("../../style.css", import.meta.ur
 const { dark, light } = themes(css);
 const colorTokens = Object.keys(dark).filter((k) => k.startsWith("--color-") && k !== "--color-*");
 
-const SAME_IN_BOTH_THEMES = ["on-solid", "on-primary", "avatar-a", "avatar-b"];
+const SAME_IN_BOTH_THEMES = ["on-solid", "on-primary", "avatar-a", "avatar-b", "avatar-shade"];
 
 const TONES = ["accent", "success", "warn", "danger", "info"];
 
