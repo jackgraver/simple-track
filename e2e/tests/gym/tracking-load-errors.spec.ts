@@ -9,6 +9,7 @@ const PAGES = [
     request: /\/api\/tracking\/weight$/,
     error: "Couldn't load your weight history",
     loaded: 'Previous',
+    saves: true,
   },
   {
     url: '/gym/steps',
@@ -16,6 +17,7 @@ const PAGES = [
     request: /\/api\/tracking\/steps$/,
     error: "Couldn't load your step history",
     loaded: 'Previous',
+    saves: true,
   },
   {
     url: '/gym/progression',
@@ -23,6 +25,7 @@ const PAGES = [
     request: /\/api\/workout\/exercises\/progression\/\d+$/,
     error: "Couldn't load progression",
     loaded: 'No data in the last month',
+    saves: false,
   },
 ] as const;
 
@@ -34,9 +37,13 @@ test('gym tracking: weight, steps and progression recover from a failed load wit
       await failAllAttempts(page, p.request, () => page.goto(p.url));
       const alert = page.getByRole('alert').filter({ hasText: p.error });
       await expect(alert).toBeVisible();
+      const save = page.getByRole('button', { name: 'Save', exact: true });
+      // Without the logs, Save would overwrite the day without asking.
+      if (p.saves) await expect(save).toBeDisabled();
       await alert.getByRole('button', { name: 'Retry' }).click();
       await expect(alert).toHaveCount(0);
       await expect(page.getByText(p.loaded, { exact: true })).toBeVisible();
+      if (p.saves) await expect(save).toBeEnabled();
       await expect(page.getByText('No history through this day yet.')).toHaveCount(0); // weight: the Jan 10 log loaded
     });
   }
