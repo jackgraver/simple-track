@@ -10,6 +10,7 @@ import { trackingKeys } from "./tracking/keys";
 vi.mock("~/composables/toast/useToast", () => ({ toast: { push: vi.fn() } }));
 
 class FakeEventSource extends EventTarget {
+    static readonly OPEN = 1;
     static readonly CLOSED = 2;
     static all: FakeEventSource[] = [];
     readyState = 1;
@@ -86,17 +87,52 @@ it("waits for own pending writes before refetching", async () => {
     await vi.waitFor(() => expect(isStale()).toBe(true));
 });
 
-it("is connected only while signed in and visible", async () => {
+it("keeps the stream through a quick switch away, without refetching", () => {
+    vi.useFakeTimers();
     scope.run(useLiveSync);
     setVisibility("hidden");
+    vi.advanceTimersByTime(29_000);
+    setVisibility("visible");
+    vi.advanceTimersByTime(60_000);
+    expect(sources).toHaveLength(1);
+    expect(sources[0].readyState).toBe(FakeEventSource.OPEN);
+    expect(isStale()).toBe(false);
+});
+
+it("disconnects when hidden for longer, and reconnects on return", () => {
+    vi.useFakeTimers();
+    scope.run(useLiveSync);
+    setVisibility("hidden");
+    vi.advanceTimersByTime(30_000);
     expect(sources[0].readyState).toBe(FakeEventSource.CLOSED);
     setVisibility("visible");
     expect(sources).toHaveLength(2);
+});
+
+it("reconnects after the device slept, when the timer never ran", () => {
+    vi.useFakeTimers();
+    scope.run(useLiveSync);
+    setVisibility("hidden");
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    setVisibility("visible");
+    expect(sources[0].readyState).toBe(FakeEventSource.CLOSED);
+    expect(sources).toHaveLength(2);
+});
+
+it("disconnects on sign-out and stays disconnected", async () => {
+    scope.run(useLiveSync);
     authStatus.value = "unauthenticated";
     await nextTick();
-    expect(sources[1].readyState).toBe(FakeEventSource.CLOSED);
+    expect(sources[0].readyState).toBe(FakeEventSource.CLOSED);
     setVisibility("visible");
-    expect(sources).toHaveLength(2);
+    expect(sources).toHaveLength(1);
+});
+
+it("refetches once when no stream can be opened", () => {
+    scope.run(useLiveSync);
+    sources[0].close();
+    sources[0].onerror?.();
+    expect(isStale()).toBe(true);
 });
 
 it("reopens with a growing delay after an error response, which the browser doesn't retry", () => {
@@ -120,7 +156,7 @@ it("reopens with a growing delay after an error response, which the browser does
     expect(sources).toHaveLength(3);
 
     fail();
-    setVisibility("hidden");
+    scope.stop();
     vi.advanceTimersByTime(60_000);
     expect(sources).toHaveLength(3);
 });

@@ -637,6 +637,8 @@ server-sent events: one `GET /events` stream per visible tab. Only the grocery l
 - **A signal only names a topic** (`grocery`). The app refetches that topic's queries through the
   normal API (`frontend/src/api/liveSync.ts`), so row-level security still decides what it sees.
 - **Signals may be lost.** The app refetches whenever the stream opens, so nothing is stored or resent.
+- **Hidden tabs** disconnect after 30 seconds. A quick return finds the stream still open and refetches
+  nothing; a later one reconnects. So the grocery query's own refetch on focus is off.
 - **Publishing** (`backend/internal/events`): a write route has `events.Publishes(events.Grocery)`, or
   code calls `events.Changed(ctx, topic)`. The topic finds its audience in the request transaction and
   the signal goes out after the commit (`database.AfterCommit`); earlier, clients would refetch the
