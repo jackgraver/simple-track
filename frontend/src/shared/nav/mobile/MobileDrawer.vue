@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { X } from "lucide-vue-next";
-import { watch } from "vue";
+import { useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { isDevEnvironment } from "~/composables/auth/session";
 import { Drawer, IconButton } from "~/shared/ui";
@@ -17,6 +17,18 @@ watch(
     () => route.fullPath,
     () => (open.value = false),
 );
+
+// The tree mounts each time the drawer opens: start with the current page's row mid-screen.
+const tree = useTemplateRef("tree");
+watch(
+    tree,
+    (mounted) => {
+        const nav: HTMLElement | undefined = mounted?.$el;
+        const row = nav?.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+        if (nav && row) nav.scrollTop += row.top + row.height / 2 - window.innerHeight / 2;
+    },
+    { flush: "post" },
+);
 </script>
 
 <template>
@@ -31,7 +43,7 @@ watch(
             <IconButton label="Close menu" @click="open = false"><X /></IconButton>
         </div>
 
-        <NavTree class="min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-4" />
+        <NavTree ref="tree" class="min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-4" />
 
         <div class="border-t border-line p-3">
             <AccountMenu />
