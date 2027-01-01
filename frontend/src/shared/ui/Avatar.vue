@@ -27,7 +27,7 @@ const sizes = { xs: "size-4", sm: "size-7", md: "size-9", lg: "size-16" } as con
     >
         <AvatarImage v-if="src" :src="src" alt="" class="size-full object-cover" />
         <AvatarFallback
-            class="size-full ring-1 ring-on-solid/25 ring-inset"
+            class="size-full rounded-full ring-1 ring-on-solid/25 ring-inset"
             :class="color ? '' : 'bg-linear-to-br from-avatar-a to-avatar-b'"
             :style="color ? { backgroundColor: color } : undefined"
         >
