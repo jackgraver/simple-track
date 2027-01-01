@@ -12,7 +12,6 @@ import MachineSettingsList from "../../../machineSettings/MachineSettingsList.vu
 // Today's weight + how to set the machine up. Open before the first set (that's when you set up), then
 // just the weight and plates, with a chevron for the rest. The whole card opens the weight sheet.
 const props = defineProps<{
-    /** Before the first set: everything shows, with nothing to fold. */
     expanded: boolean;
     weight: number;
     overload: OverloadStatus;
@@ -89,7 +88,7 @@ const full = computed(() => props.expanded || opened.value);
                 <span v-if="cues" class="text-sm break-words whitespace-pre-line text-fg-muted">{{ cues }}</span>
             </span>
         </Card>
-        <!-- The top padding centres it on the folded card, and it stays there when the card opens. -->
+        <!-- The top padding centres it on the folded card. -->
         <div v-if="!expanded" class="pointer-events-none col-start-1 row-start-1 flex items-start justify-end p-2 pt-4.5 lg:pt-6">
             <IconButton
                 :label="opened ? 'Hide setup' : 'Show setup'"

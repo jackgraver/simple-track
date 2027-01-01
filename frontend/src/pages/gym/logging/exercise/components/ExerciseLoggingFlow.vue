@@ -133,7 +133,7 @@ const sliderMarkers = computed(() => {
 });
 
 /* ---------- view ---------- */
-// Expanded until the first set is logged; after that it is the one-line summary (tap opens the weight sheet).
+// You set the machine up before the first set; after it the card folds.
 const setupExpanded = computed(() => session.loggedSets.length === 0);
 watch(exerciseId, () => {
     extraSetOpen.value = false;

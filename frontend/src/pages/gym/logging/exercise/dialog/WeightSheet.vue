@@ -8,7 +8,6 @@ export type WeightChange = { action: "plates"; plates: PlateCounts } | { action:
 /** `edit`: go on to the exercise's own settings, keeping a weight changed here (null: untouched). */
 export type WeightSheetResult = WeightChange | { action: "edit"; change: WeightChange | null };
 
-// Just today's weight. Machine settings and cues are read on the setup card and changed in Edit exercise.
 // Plate-loaded lifts are set by their plates only; everything else by typing the weight.
 const props = defineProps<{
     weight: number;

@@ -101,7 +101,6 @@ const submit = async () => {
         <p v-if="!canEdit" class="m-0 text-sm text-fg-muted">
             Someone else added this exercise. You can change your machine settings, weight increase and bar weight.
         </p>
-        <!-- Most changed first; what's set once per exercise is folded away. -->
         <Section title="Setup">
             <div class="flex flex-col gap-4">
                 <MachineSettingsEditor v-model:settings="settings" />

@@ -55,13 +55,12 @@ const mounted = computed(() => (sheet.value ? panel.present.value : open.value))
 
 const { offset, opacity, scrimOpacity } = useSlideStyles(panel, "bottom");
 
-// One body replacing another: the old one slides out where it was, the new one slides in.
-let left = { height: 0, focused: false };
+let leaving = { height: 0, hadFocus: false };
 const dialogOf = (el: Element) => el.closest<HTMLElement>('[role="dialog"]');
 
 function onPageLeave(el: Element) {
     const page = el as HTMLElement;
-    left = { height: dialogOf(page)?.offsetHeight ?? 0, focused: page.contains(document.activeElement) };
+    leaving = { height: dialogOf(page)?.offsetHeight ?? 0, hadFocus: page.contains(document.activeElement) };
     page.style.height = `${page.offsetHeight}px`;
     page.inert = true;
 }
@@ -69,12 +68,12 @@ function onPageLeave(el: Element) {
 function onPageEnter(el: Element) {
     const dialog = dialogOf(el);
     if (!dialog) return;
-    // Unless the new body took the focus itself.
-    if (left.focused && !el.contains(document.activeElement)) dialog.focus({ preventScroll: true });
+    const tookFocus = el.contains(document.activeElement);
+    if (leaving.hadFocus && !tookFocus) dialog.focus({ preventScroll: true });
     dialog.style.height = "";
     const height = dialog.offsetHeight;
-    if (height === left.height || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    dialog.style.height = `${left.height}px`;
+    if (height === leaving.height || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    dialog.style.height = `${leaving.height}px`;
     void dialog.offsetHeight;
     dialog.style.height = `${height}px`;
 }
