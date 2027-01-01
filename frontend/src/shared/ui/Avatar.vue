@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { AvatarFallback, AvatarImage, AvatarRoot } from "reka-ui";
+import { computed } from "vue";
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
         name: string;
         src?: string | null;
@@ -15,6 +16,14 @@ withDefaults(
 );
 
 const sizes = { xs: "size-4", sm: "size-7", md: "size-9", lg: "size-16" } as const;
+
+// The white highlight and rim disappear on a near-white fill, so those are shaded in black instead.
+// Going by the weakest channel keeps bright but saturated colours (yellow, cyan) on the highlight.
+const NEAR_WHITE = 200;
+const nearWhite = computed(() => {
+    const channels = props.color?.match(/[\da-f]{2}/gi)?.map((c) => parseInt(c, 16));
+    return !!channels && Math.min(...channels) >= NEAR_WHITE;
+});
 </script>
 
 <template>
@@ -27,11 +36,21 @@ const sizes = { xs: "size-4", sm: "size-7", md: "size-9", lg: "size-16" } as con
     >
         <AvatarImage v-if="src" :src="src" alt="" class="size-full object-cover" />
         <AvatarFallback
-            class="size-full rounded-full ring-1 ring-on-solid/25 ring-inset"
-            :class="color ? '' : 'bg-linear-to-br from-avatar-a to-avatar-b'"
+            class="size-full rounded-full ring-1 ring-inset"
+            :class="[
+                nearWhite ? 'ring-avatar-shade/15' : 'ring-on-solid/25',
+                !color && 'bg-linear-to-br from-avatar-a to-avatar-b',
+            ]"
             :style="color ? { backgroundColor: color } : undefined"
         >
-            <span class="block size-full rounded-full bg-radial-[at_30%_25%] from-on-solid/45 to-transparent to-60%" />
+            <span
+                class="block size-full rounded-full bg-radial-[at_30%_25%]"
+                :class="
+                    nearWhite
+                        ? 'from-transparent from-20% to-avatar-shade/45'
+                        : 'from-on-solid/45 to-transparent to-60%'
+                "
+            />
         </AvatarFallback>
     </AvatarRoot>
 </template>
