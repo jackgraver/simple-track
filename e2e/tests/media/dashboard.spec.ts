@@ -114,6 +114,13 @@ test('find things: search the list, then open and filter a Library view in place
   await expect(page).toHaveURL(/view=completed&type=book/);
   await expect(page.getByText('1 item', { exact: true })).toBeVisible();
   await expect(library.getByText('Hyperion', { exact: true })).toBeVisible();
+
+  // The ranking is one tap away in the header, on the type being looked at.
+  await page.getByRole('link', { name: 'Ranking', exact: true }).click();
+  await expect(page).toHaveURL(/\/media\/rank\?type=book$/);
+  await expect(page.getByRole('heading', { name: 'Ranking', exact: true })).toBeVisible();
+  await page.goBack();
+
   await page.getByRole('group', { name: 'View' }).getByRole('button', { name: /^All/ }).click();
   await expect(page.getByText('2 items')).toBeVisible(); // the type filter carries across views
 
