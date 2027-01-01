@@ -84,6 +84,7 @@ const addSearched = computed(() => ({ query: { ...route.query, ...addQuery("plan
 const addTo = computed(() =>
     search.value.trim() ? addSearched.value : { query: { ...route.query, ...addQuery(browseView.value === "planned" ? "planned" : undefined) } },
 );
+const links = computed(() => [{ name: "Ranking", to: { name: "media-rank", query: browse.value.type ? { type: browse.value.type } : {} } }]);
 const { selectedId, linkTo, close, isDesktop } = useMediaSelection();
 const actions = useMediaActions();
 
@@ -135,7 +136,7 @@ const upNextHint = computed(() =>
 </script>
 
 <template>
-    <Page title="Media" class="pb-above-tabbar lg:flex-1 lg:pb-8">
+    <Page title="Media" :links class="pb-above-tabbar lg:flex-1 lg:pb-8">
         <template #meta><span aria-live="polite">{{ meta }}</span></template>
         <template #actions>
             <ModuleOwnerSwitcher />
