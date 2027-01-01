@@ -6,7 +6,9 @@ import { useCreateExercise } from "~/api/workout/mutations/routines";
 import { DEFAULT_EXERCISE_LOAD_TYPE, type Exercise, type ExerciseLoadType } from "~/api/workout/types";
 import { toast } from "~/composables/toast/useToast";
 import { Button } from "~/shared/ui";
+import CuesField from "./CuesField.vue";
 import ExerciseFields from "./ExerciseFields.vue";
+import RepRolloverField from "./RepRolloverField.vue";
 
 const props = defineProps<{ initialName: string }>();
 const emit = defineEmits<{ created: [exercise: Exercise]; back: [] }>();
@@ -62,12 +64,13 @@ const submit = async () => {
     <form ref="form" class="flex flex-col gap-4" @submit.prevent="submit">
         <ExerciseFields
             v-model:name="name"
-            v-model:rep-rollover="repRollover"
             v-model:load-type="loadType"
             v-model:unilateral="unilateral"
-            v-model:cues="cues"
             :name-error="nameError"
-        />
+        >
+            <RepRolloverField v-model="repRollover" />
+        </ExerciseFields>
+        <CuesField v-model="cues" />
         <div class="flex flex-col-reverse gap-2 lg:flex-row lg:justify-end">
             <Button variant="ghost" :disabled="isPending" @click="emit('back')">Back</Button>
             <Button type="submit" variant="primary" :loading="isPending">Create and add</Button>

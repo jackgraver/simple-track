@@ -25,10 +25,11 @@ import {
     sideLabel,
 } from "../domain/unilateral";
 import { useExerciseLoggingSession } from "../composables/useExerciseLoggingSession";
-import WeightSheet, { type WeightSheetResult } from "../dialog/WeightSheet.vue";
+import WeightSheet, { type WeightChange, type WeightSheetResult } from "../dialog/WeightSheet.vue";
 import FirstSideDialog from "../dialog/FirstSideDialog.vue";
 import FailedSetsDialog, { type FailedSetsDialogResult } from "../dialog/FailedSetsDialog.vue";
 import { countUnsavedSets, unsavedSets, unsavedSetsTitle } from "../domain/failedSets";
+import EditExerciseDialog from "../../../plans/components/EditExerciseDialog.vue";
 import LoggingHeader from "./LoggingHeader.vue";
 import NumberSlider, { type NumberSliderMarker } from "./NumberSlider.vue";
 import RestClock from "./RestClock.vue";
@@ -132,7 +133,7 @@ const sliderMarkers = computed(() => {
 });
 
 /* ---------- view ---------- */
-// Expanded until the first set is logged; after that it is the one-line summary (tap opens the weight sheet).
+// You set the machine up before the first set; after it the card folds.
 const setupExpanded = computed(() => session.loggedSets.length === 0);
 watch(exerciseId, () => {
     extraSetOpen.value = false;
@@ -274,23 +275,33 @@ const progressionChoice = computed(() => {
     return session.currentWeight === p.nextWeight || session.currentWeight === p.previousWeight ? p : null;
 });
 
+const applyWeight = (change: WeightChange) => {
+    if (change.action === "plates") session.updatePlates(change.plates);
+    else session.commitWeightFromInput(change.weight);
+};
+const openEdit = () => {
+    if (!exercise.value) return;
+    void dialogManager.custom<boolean>({
+        title: `Edit ${exerciseName.value}`,
+        component: EditExerciseDialog,
+        componentProps: { exercise: exercise.value },
+    });
+};
 const openWeightSheet = async () => {
     const result = await dialogManager.custom<WeightSheetResult>({
-        title: `Weight & setup · ${exerciseName.value}`,
+        title: "Weight",
         component: WeightSheet,
         componentProps: {
             weight: session.currentWeight,
             step: session.weightIncrement,
-            overload: overload.value,
             plateConfig: session.plateConfig,
             plates: { ...session.currentPlates },
-            machineSettings: machineSettings.value,
-            cues: cues.value,
         },
     });
     if (result == null) return;
-    if (result.action === "plates") session.updatePlates(result.plates);
-    else session.commitWeightFromInput(result.weight);
+    if (result.action !== "edit") return applyWeight(result);
+    if (result.change) applyWeight(result.change);
+    openEdit();
 };
 
 const openInfo = () => {
@@ -328,10 +339,12 @@ const openInfo = () => {
         <RestClock />
 
         <SetupPanel
+            :key="exerciseId ?? undefined"
             :expanded="setupExpanded"
             :weight="session.currentWeight"
             :overload="overload"
             :machine-settings="machineSettings"
+            :cues="cues"
             :plates="plates"
             :progression="progressionChoice"
             @edit="openWeightSheet"

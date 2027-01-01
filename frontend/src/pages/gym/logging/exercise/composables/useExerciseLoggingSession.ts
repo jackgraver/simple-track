@@ -440,6 +440,13 @@ export function useExerciseLoggingSession(options: {
         { immediate: true },
     );
 
+    // The exercise can be edited from here. A new bar weight keeps the plates and changes the total;
+    // an exercise that becomes plate-loaded gets plates for its weight.
+    const plateConfigKey = computed(() => (plateConfig.value ? `${plateConfig.value.mode}:${plateConfig.value.base}` : ""));
+    watch([sessionKey, plateConfigKey], ([key, config], [keyBefore, configBefore]) => {
+        if (key && key === keyBefore && config) loadWeight(configBefore !== "");
+    });
+
     /** The set the draft follows (see `setBeforeDraft`): its key and reps, "" for a side's set 1. */
     const anchorOf = (rows: readonly LoggedSetWithStatus[], side: SetSide | null) => {
         const before = setBeforeDraft(rows, side);

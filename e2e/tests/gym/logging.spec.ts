@@ -24,7 +24,7 @@ const SQUAT = LEGS.squat.id;
 const open = (page: Page) => openExercise(page, LEGS.squat);
 const weightCard = (page: Page, lbs: number) =>
   page.getByRole('button', { name: `Weight ${lbs} pounds. Change weight and setup` });
-const weightSheet = (page: Page) => page.getByRole('dialog', { name: 'Weight & setup · Back Squat' });
+const weightSheet = (page: Page) => page.getByRole('dialog', { name: 'Weight', exact: true });
 
 /** A reload that starts from the server's state only: the logger keeps its draft in sessionStorage. */
 async function freshReload(page: Page) {
@@ -78,6 +78,48 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     expect(rows).toEqual([
       { weight: 225, reps: 4, weight_setup: '2×45', plate_setup: { base: 45, mode: 'per_side', plates: { 45: 2 } } },
     ]);
+  });
+
+  test('Edit exercise from the weight sheet: settings, cues and the bar weight save, and the draft is kept', async ({ page }) => {
+    await open(page);
+    await weightCard(page, 45).click();
+    await weightSheet(page).getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
+    await weightSheet(page).getByRole('button', { name: 'Done' }).click();
+    await setReps(page, 4);
+    await weightCard(page, 135).click();
+    await weightSheet(page).getByRole('button', { name: 'Edit exercise' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Edit Back Squat' });
+    await dialog.getByRole('button', { name: 'Cable', exact: true }).click();
+    await dialog.getByRole('textbox', { name: 'Attachment', exact: true }).fill('Rope');
+    await dialog.getByLabel('Cable height', { exact: true }).fill('7');
+    await dialog.getByLabel('Cues', { exact: true }).fill('Elbows tucked');
+    await dialog.getByText('Name, weight type and sides').click();
+    await dialog.getByLabel('Base weight (lb)', { exact: true }).fill('35');
+    await expect(dialog.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // The plates and reps stay; only the bar under them changed.
+    const card = weightCard(page, 125);
+    const expectSetup = async () => {
+      await expect(card).toContainText('45 a side');
+      await expect(card).toContainText('Rope');
+      await expect(card).toContainText(/Cable height\s*7/);
+      await expect(card).toContainText('Elbows tucked');
+    };
+    await expectSetup();
+    await expectReps(page, 4);
+    await page.reload();
+    await expectSetup();
+
+    // A weight changed in the sheet isn't lost by going on to Edit exercise.
+    await card.click();
+    await weightSheet(page).getByRole('button', { name: 'Add a 45 lb plate each side' }).click();
+    await weightSheet(page).getByRole('button', { name: 'Edit exercise' }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(weightCard(page, 215)).toContainText('2×45 a side');
   });
 
   test('edit and delete: a new weight and reps are saved; delete asks first and takes only that set', async ({ page, api }) => {
@@ -146,6 +188,24 @@ test.describe('gym logging', { tag: ['@gym'] }, () => {
     await box.click();
     await expect(box).toHaveValue('');
     await expect(page.getByRole('option', { name: 'Face Pull' })).toBeVisible();
+  });
+
+  test('after the first set the setup card folds to the weight, fits the screen, and opens again', async ({ page, api }) => {
+    const machine_settings = ['Cable height', 'Attachment', 'Bench angle'].map((label) => ({ label, value: 'A long setting value' }));
+    await api.put(`/workout/exercises/${SQUAT}/settings`, { machine_settings });
+    await open(page);
+    const settings = page.getByText('Cable height');
+    await expect(settings).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Show setup' })).toHaveCount(0);
+    await logButton(page, 1).click();
+
+    await page.getByRole('button', { name: 'Show setup' }).click();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Hide setup' }).click();
+    await expect(settings).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   test('on a short phone the Log button is pinned inside the viewport', async ({ page }) => {

@@ -8,11 +8,14 @@ import {
 } from "~/api/workout/types";
 import { toast } from "~/composables/toast/useToast";
 import { useSaveExerciseSettings, useUpdateExercise } from "~/api/workout/mutations/routines";
-import { Button, Field, IconButton, Input, NumberField, Reveal, useSavedFlash } from "~/shared/ui";
-import { Plus, X } from "lucide-vue-next";
+import { Button, Disclosure, Field, NumberField, Reveal, Section, useSavedFlash } from "~/shared/ui";
 import { computed, ref, watch } from "vue";
 import { DEFAULT_WEIGHT_STEP_LBS, defaultBaseWeight, isPlateLoaded } from "~/shared/plates/plates";
+import CuesField from "./CuesField.vue";
 import ExerciseFields from "./ExerciseFields.vue";
+import RepRolloverField from "./RepRolloverField.vue";
+import MachineSettingsEditor from "../../machineSettings/MachineSettingsEditor.vue";
+import { settingsToSave } from "../../machineSettings/machineSettings";
 
 const props = defineProps<{
     exercise: Exercise;
@@ -59,8 +62,8 @@ const submit = async () => {
         toast.push("Name is required", "error");
         return;
     }
-    const rows = settings.value.filter((m) => m.label.trim() || m.value.trim());
-    if (rows.some((m) => !m.label.trim())) {
+    const rows = settingsToSave(settings.value);
+    if (!rows) {
         toast.push("Every machine setting needs a label", "error");
         return;
     }
@@ -94,66 +97,47 @@ const submit = async () => {
 </script>
 
 <template>
-    <form class="flex flex-col gap-4" @submit.prevent="submit">
+    <form class="flex flex-col gap-6" @submit.prevent="submit">
         <p v-if="!canEdit" class="m-0 text-sm text-fg-muted">
-            This exercise is shared with everyone, and only the person who added it (or an admin) can change it. Your machine settings below are yours alone.
+            Someone else added this exercise. You can change your machine settings, weight increase and bar weight.
         </p>
-        <ExerciseFields
-            v-model:name="name"
-            v-model:rep-rollover="repRollover"
-            v-model:load-type="loadType"
-            v-model:unilateral="unilateral"
-            v-model:cues="cues"
-            :disabled="!canEdit"
-        />
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Reveal>
-                <Field v-if="plateLoaded" label="Your bar / base weight (lb)" hint="Loaded before any plates. 0 when the bar or sled isn't counted.">
-                    <NumberField
-                        v-model="baseWeight"
-                        label="base weight"
-                        :min="0"
-                        :step="5"
-                        :decimals="1"
-                        unit="lb"
-                        :placeholder="`${defaultBaseWeight(loadType)} (default)`"
-                    />
-                </Field>
-            </Reveal>
-            <Field
-                label="Your weight increase (lb)"
-                :hint="
-                    plateLoaded
-                        ? `Added when every set hits the rollover. Empty uses ${DEFAULT_WEIGHT_STEP_LBS}; 10 is 5 a side on a barbell.`
-                        : `Added when every set hits the rollover, and the +/− step. Empty uses ${DEFAULT_WEIGHT_STEP_LBS}.`
-                "
-            >
+        <Section title="Setup">
+            <div class="flex flex-col gap-4">
+                <MachineSettingsEditor v-model:settings="settings" />
+                <CuesField v-model="cues" :disabled="!canEdit" />
+            </div>
+        </Section>
+        <Section title="Progression">
+            <RepRolloverField v-model="repRollover" :disabled="!canEdit" />
+            <Field inline label="Increase by (lb)">
                 <NumberField
                     v-model="weightStep"
                     label="weight increase"
                     :min="0"
                     :step="2.5"
                     :decimals="1"
-                    unit="lb"
-                    :placeholder="`${DEFAULT_WEIGHT_STEP_LBS} (default)`"
+                    :placeholder="String(DEFAULT_WEIGHT_STEP_LBS)"
                 />
             </Field>
-        </div>
-        <div class="flex flex-col gap-2">
-            <span class="text-sm font-medium text-fg">Your machine settings</span>
-            <p v-if="!settings.length" class="m-0 text-sm text-fg-muted">Seat, pad, pulley… shown while you log this exercise.</p>
-            <div v-for="(m, i) in settings" :key="i" class="flex items-center gap-2">
-                <div class="min-w-0 flex-1"><Input v-model="m.label" placeholder="Label (e.g. Seat)" aria-label="Setting label" autocomplete="off" /></div>
-                <div class="min-w-0 flex-1"><Input v-model="m.value" placeholder="Value (e.g. 4)" aria-label="Setting value" autocomplete="off" /></div>
-                <IconButton label="Remove setting" @click="settings.splice(i, 1)"><X /></IconButton>
-            </div>
-            <div>
-                <Button size="sm" variant="secondary" @click="settings.push({ label: '', value: '' })">
-                    <Plus class="size-4" aria-hidden="true" /> Add setting
-                </Button>
-            </div>
-        </div>
-        <div class="flex flex-col gap-2 lg:flex-row lg:justify-end">
+        </Section>
+        <Disclosure summary="Name, weight type and sides" flush class="-my-2 lg:my-0">
+            <ExerciseFields v-model:name="name" v-model:load-type="loadType" v-model:unilateral="unilateral" :disabled="!canEdit">
+                <Reveal>
+                    <Field v-if="plateLoaded" inline label="Base weight (lb)">
+                        <NumberField
+                            v-model="baseWeight"
+                            label="base weight"
+                            :min="0"
+                            :step="5"
+                            :decimals="1"
+                            :placeholder="String(defaultBaseWeight(loadType))"
+                        />
+                    </Field>
+                </Reveal>
+            </ExerciseFields>
+        </Disclosure>
+        <!-- Pinned: the form is long. The offsets cancel the dialog's padding. -->
+        <div class="sticky -bottom-4 z-raised -mx-4 -mb-4 flex flex-col gap-2 border-t border-line bg-surface px-4 py-3 lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:flex-row lg:justify-end lg:px-5">
             <Button type="submit" variant="primary" :loading="submitting" :done="saved.isSaved()" done-label="Saved">Save</Button>
         </div>
     </form>

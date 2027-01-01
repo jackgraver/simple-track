@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import Disclosure from "./Disclosure.vue";
 
 const meta = {
@@ -16,6 +17,18 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Closed: Story = {};
+export const Toggle: Story = {
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+        const summary = canvas.getByRole("button", { name: "What is e1RM?" });
+        await expect(summary).toHaveAttribute("aria-expanded", "false");
+        await userEvent.click(summary);
+        await expect(summary).toHaveAttribute("aria-expanded", "true");
+        await waitFor(() => expect(canvas.getByText(/estimated one-rep max/)).toBeVisible());
+        await userEvent.click(summary);
+        await expect(summary).toHaveAttribute("aria-expanded", "false");
+    },
+};
 export const Open: Story = {
     render: (args) => ({
         components: { Disclosure },

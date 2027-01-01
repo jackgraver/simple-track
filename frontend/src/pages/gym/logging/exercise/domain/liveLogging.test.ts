@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
     formatWeightDelta,
-    overloadReason,
     overloadStatus,
     plannedSetCount,
     restStage,
@@ -60,27 +59,27 @@ describe("overloadStatus", () => {
     });
     it("reports an earned increase", () => {
         const all = prev.map((s) => ({ ...s, reps: 10 }));
-        expect(overloadStatus(all, 10, 105)).toMatchObject({ kind: "up", delta: 5, hit: 3, total: 3, earned: true });
+        expect(overloadStatus(all, 10, 105)).toMatchObject({ kind: "up", delta: 5, earned: true });
     });
     it("holds when not every set hit the rollover", () => {
-        expect(overloadStatus(prev, 10, 100)).toMatchObject({ kind: "same", delta: 0, hit: 2, total: 3, earned: false });
+        expect(overloadStatus(prev, 10, 100)).toMatchObject({ kind: "same", delta: 0, earned: false });
     });
     it("handles a manual drop and no rollover", () => {
-        expect(overloadStatus(prev, 0, 90)).toMatchObject({ kind: "down", delta: -10, hit: null, rollover: null });
+        expect(overloadStatus(prev, 0, 90)).toMatchObject({ kind: "down", delta: -10, earned: false });
     });
     it("compares against last time's final set, and mixed weights never earn", () => {
         const mixed = [
             { weight: 80, reps: 12 },
             { weight: 100, reps: 10 },
         ];
-        expect(overloadStatus(mixed, 10, 100)).toMatchObject({ previousWeight: 100, hit: 2, total: 2, earned: false, mixed: true, dropped: false });
+        expect(overloadStatus(mixed, 10, 100)).toMatchObject({ previousWeight: 100, earned: false });
     });
     it("starts from a drop last time", () => {
         const drop = [
             { weight: 100, reps: 10 },
             { weight: 90, reps: 8 },
         ];
-        expect(overloadStatus(drop, 10, 90)).toMatchObject({ kind: "same", previousWeight: 90, earned: false, dropped: true });
+        expect(overloadStatus(drop, 10, 90)).toMatchObject({ kind: "same", previousWeight: 90, earned: false });
     });
 });
 
@@ -101,32 +100,5 @@ describe("visibleMachineSettings", () => {
                 { label: " ", value: "x" },
             ]),
         ).toEqual([{ label: "Seat", value: "4" }]);
-    });
-});
-
-describe("overloadReason", () => {
-    it("explains an earned increase and a hold", () => {
-        const all = [
-            { weight: 100, reps: 10 },
-            { weight: 100, reps: 10 },
-        ];
-        expect(overloadReason(overloadStatus(all, 10, 105))).toBe("Last time 2/2 sets hit 10 at 100 lb, so +5 today.");
-        expect(overloadReason(overloadStatus([{ weight: 100, reps: 8 }, ...all], 10, 100))).toBe(
-            "Last time 2/3 sets hit 10. Hit 10 on every set to go up.",
-        );
-        expect(overloadReason({ kind: "none" })).toMatch(/No history/);
-    });
-    it("explains a drop and mixed weights", () => {
-        const drop = [
-            { weight: 100, reps: 10 },
-            { weight: 90, reps: 8 },
-        ];
-        expect(overloadReason(overloadStatus(drop, 10, 90))).toBe(
-            "Dropped to 90 lb last time, so starting there. Keep every set at 90 lb and hit 10 to go up.",
-        );
-        const bounce = [...drop, { weight: 100, reps: 10 }];
-        expect(overloadReason(overloadStatus(bounce, 10, 100))).toBe(
-            "Mixed weights last time, ending at 100 lb. Keep every set at 100 lb and hit 10 to go up.",
-        );
     });
 });

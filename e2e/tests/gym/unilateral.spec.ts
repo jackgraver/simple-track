@@ -29,6 +29,7 @@ test.describe('gym unilateral logging', { tag: ['@gym'] }, () => {
     await page.getByRole('button', { name: `1 ${SQUAT.name}` }).click();
     await page.getByRole('button', { name: 'Edit exercise', exact: true }).click();
     const edit = page.getByRole('dialog', { name: `Edit ${SQUAT.name}` });
+    await edit.getByText('Name, weight type and sides').click();
     await edit.getByRole('switch', { name: 'Unilateral' }).click();
     const updated = waitForApi(page, 'PUT /workout/exercises/:id');
     await edit.getByRole('button', { name: 'Save' }).click();
