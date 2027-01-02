@@ -360,6 +360,23 @@ export const feedbackGone = (page: Page): Promise<void> => page.clock.runFor(7_0
 export const expectAnnounced = (page: Page, text: string | RegExp): Promise<void> =>
   expect(page.locator('[data-announcer]')).toHaveText(text);
 
+/** Entries stored in the app's durable outbox (frontend/src/api/outbox.ts). */
+export function outboxCount(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    // Opening without a version would create the database without its store; wait for the app's own open.
+    if (!(await indexedDB.databases()).some((d) => d.name === 'st-outbox')) return 0;
+    return new Promise<number>((resolve, reject) => {
+      const open = indexedDB.open('st-outbox');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const count = open.result.transaction('entries').objectStore('entries').count();
+        count.onsuccess = () => resolve(count.result);
+        count.onerror = () => reject(count.error);
+      };
+    });
+  });
+}
+
 /** Like waitForApi, for `n` successful responses (several writes fired by one click). */
 export function waitForApiCount(page: Page, route: string, n: number): Promise<void> {
   const [method, path] = route.trim().split(/\s+/);
