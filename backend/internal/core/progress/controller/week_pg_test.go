@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -11,8 +12,13 @@ import (
 	"be-simpletracker/internal/core/workout/weight"
 	"be-simpletracker/internal/database"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+// maxWeekReads is what a live week needs, the signed-in user's lookup included. Production pays
+// a few milliseconds per query, so join into an existing one before raising it.
+const maxWeekReads = 13
 
 func TestWeek_liveSummaryFromRawData(t *testing.T) {
 	h, api := progressAPI(t)
@@ -60,7 +66,16 @@ func TestWeek_liveSummaryFromRawData(t *testing.T) {
 	var out struct {
 		Week service.WeekView
 	}
+	reads := 0
+	count := func(*gorm.DB) { reads++ }
+	if err := errors.Join(h.App.Callback().Query().After("gorm:query").Register("test:count", count),
+		h.App.Callback().Row().After("gorm:row").Register("test:count", count)); err != nil {
+		t.Fatal(err)
+	}
 	api.Do(h.Alice, http.MethodGet, "/progress/weeks/current", nil).Status(t, http.StatusOK).JSON(t, &out)
+	if reads == 0 || reads > maxWeekReads {
+		t.Errorf("the current week took %d reads, want at most %d", reads, maxWeekReads)
+	}
 	w := out.Week
 	if w.Status != "live" || w.Start.String() != "2026-12-04" || w.End.String() != "2026-12-10" {
 		t.Fatalf("week: %+v", w)

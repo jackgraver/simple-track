@@ -145,7 +145,23 @@ func TestRawSource_loadsTheUsersOwnFacts(t *testing.T) {
 	}
 	logMeal(alice, planA.ID, "2026-11-23", map[uint]float32{chicken: 2, rice: 3}, map[uint]float32{rice: 1})
 	logMeal(alice, planA.ID, "2026-11-24")
+	logMeal(alice, planA.ID, "2026-11-27", map[uint]float32{})
+	deletedItem := dietm.MealItem{Owner: alice.owner(), MealID: alice.meal(nil), FoodID: chicken, Amount: 5}
+	alice.create(&deletedItem)
+	day := dietm.DietDay{Owner: alice.owner(), Date: clock.DayOf(localDay(t, "2026-11-28")), PlanID: planA.ID}
+	alice.create(&day)
+	alice.create(&dietm.DayLog{Owner: alice.owner(), DayID: day.ID, MealID: deletedItem.MealID})
 	logMeal(bob, planBob.ID, "2026-11-23", map[uint]float32{chicken: 10})
+
+	alice.workout("2026-11-25", 0, map[string][]workm.LoggedSet{"Bench Press": {set(500, 5)}})
+	for _, err := range []error{
+		h.Owner.Delete(&deletedItem).Error,
+		h.Owner.Where("weight = 500").Delete(&workm.LoggedSet{}).Error,
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	from, _ := clock.ParseDay("2026-11-23")
 	to, _ := clock.ParseDay("2026-11-29")
@@ -200,6 +216,12 @@ func TestRawSource_loadsTheUsersOwnFacts(t *testing.T) {
 	}
 	if d[1].KcalLogged != nil || d[2].KcalLogged != nil {
 		t.Errorf("days without a logged meal have no kcal: %v %v", d[1].KcalLogged, d[2].KcalLogged)
+	}
+
+	for _, i := range []int{4, 5} {
+		if d[i].KcalLogged == nil || *d[i].KcalLogged != 0 {
+			t.Errorf("day %d: a logged meal with no (live) items is 0 kcal, got %v", i, d[i].KcalLogged)
+		}
 	}
 
 	byExercise := map[uint][]engine.LiftSession{}

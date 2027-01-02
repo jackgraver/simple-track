@@ -46,6 +46,21 @@ func ListLiftGoals(ctx context.Context) ([]LiftGoalView, error) {
 	return out, nil
 }
 
+type namedGoal struct {
+	models.LiftGoal
+	ExerciseName string
+}
+
+// namedGoals is ListLiftGoals in one query, without what only the goal editor needs.
+func namedGoals(ctx context.Context) ([]namedGoal, error) {
+	var rows []namedGoal
+	err := database.From(ctx).Model(&models.LiftGoal{}).Scopes(database.Owned(ctx)).
+		Select("lift_goals.*, COALESCE(exercises.name, '') AS exercise_name").
+		Joins("LEFT JOIN exercises ON exercises.id = lift_goals.exercise_id").
+		Order("lift_goals.position, lift_goals.id").Scan(&rows).Error
+	return rows, err
+}
+
 type exerciseInfo struct {
 	Name       string
 	LoadType   string

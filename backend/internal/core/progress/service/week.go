@@ -69,11 +69,13 @@ func GetWeek(ctx context.Context, start *clock.Day) (*WeekView, error) {
 		return nil, apierr.Invalid("week " + first.String() + " hasn't started yet")
 	}
 	status := weekStatus(settings, first)
-	frozen, err := freezes(ctx, settings, first)
-	if err != nil {
-		return nil, err
+	frozen := false
+	if status == WeekClosed {
+		if frozen, err = freezes(ctx, settings, first); err != nil {
+			return nil, err
+		}
 	}
-	if status != WeekClosed || !frozen {
+	if !frozen {
 		view, err := liveWeek(ctx, settings, first)
 		if err != nil {
 			return nil, err
@@ -232,7 +234,7 @@ func liveWeek(ctx context.Context, settings models.Settings, start clock.Day) (*
 	}
 	in.Phase = phase
 
-	goals, err := ListLiftGoals(ctx)
+	goals, err := namedGoals(ctx)
 	if err != nil {
 		return nil, err
 	}
