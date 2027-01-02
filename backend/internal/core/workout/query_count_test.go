@@ -18,7 +18,11 @@ func countQueries(t *testing.T, db *gorm.DB, fn func()) int {
 	t.Helper()
 	const name = "test:count"
 	queries := 0
-	if err := db.Callback().Query().After("gorm:query").Register(name, func(*gorm.DB) { queries++ }); err != nil {
+	if err := db.Callback().Query().After("gorm:query").Register(name, func(tx *gorm.DB) {
+		if !tx.DryRun {
+			queries++
+		}
+	}); err != nil {
 		t.Fatal(err)
 	}
 	fn()

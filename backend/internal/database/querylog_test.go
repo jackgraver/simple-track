@@ -72,6 +72,27 @@ func TestInstrumentNeverRecordsBoundValues(t *testing.T) {
 	}
 }
 
+func TestInstrumentDoesNotCountSubquery(t *testing.T) {
+	db := instrumentedDB(t)
+	if err := db.Create(&qlItem{Name: "sub"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	ev := logx.NewEvent()
+	d := db.WithContext(logx.WithEvent(context.Background(), ev))
+
+	sub := d.Model(&qlItem{}).Select("1").Where("name = ?", "sub")
+	var got []qlItem
+	if err := d.Where("EXISTS (?)", sub).Find(&got).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d rows, want 1", len(got))
+	}
+	if s := ev.DB(); s.Queries != 1 {
+		t.Fatalf("queries %d, want 1", s.Queries)
+	}
+}
+
 func TestInstrumentErrors(t *testing.T) {
 	db := instrumentedDB(t)
 	ev := logx.NewEvent()
