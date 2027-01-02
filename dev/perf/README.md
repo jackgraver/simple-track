@@ -10,6 +10,34 @@ work belongs to, not in this repo.
 [large seed](#the-large-seed). It shares nothing with the dev stack or the shared dev Postgres, picks
 random free ports, and takes about a minute the first time.
 
+### No-build mode (sandboxed agents)
+
+Where Docker can't build images (the j-box sandbox refuses privileged BuildKit containers), use:
+
+```
+./bin/dev perf:up --no-build
+```
+
+It builds the same Go binaries (`CGO_ENABLED=0`, same `-trimpath -ldflags="-s -w"`) and Vite `dist` on
+the host into the gitignored `dev/perf/build/`, then runs them in stock images the sandbox already
+allows: `postgres:16-alpine` as the runtime base for `backend`/`migrate` (it has tzdata and
+ca-certificates; uid 65534 instead of production's `app`) and `caddy:2-alpine` serving the frontend
+with a Caddyfile that mirrors `frontend/nginx.conf` (SPA fallback, missing `/assets/*` is a 404,
+cache headers, `/setup/`, manifest type; no gzip, the edge Caddy compresses). The Postgres and edge
+Caddy services, seed, `perf:api`, `perf:pages`, `perf:top-queries` and `perf:down` are otherwise the
+same. It needs `npm ci` in `frontend/` (as `perf:pages` already does). Nothing new is pulled or
+built with Docker; `perf:down` removes `dev/perf/build/` too.
+
+Differences from the image build: host Go (1.27.5 here vs `golang:1.26-alpine` in the Dockerfile),
+Alpine 3.25.1 vs 3.22 for the backend, `caddy:2-alpine` with an equivalent config instead of
+`nginxinc/nginx-unprivileged:1.30-alpine` for the frontend, and host Node 22 (`22.23.5`) vs
+`node:22-alpine` for Vite. `perf:api` reads the backend's access log (handler + DB time) and
+`perf:top-queries` uses the same Postgres image, so those are comparable in kind. `perf:pages` is
+served by Caddy instead of nginx, so compare no-build page runs with other no-build runs, not with
+image-build baselines. For exact nginx fidelity the user would need to allow
+`nginxinc/nginx-unprivileged:1.30-alpine`; the override could then use `frontend/nginx.conf`.
+The normal `./bin/dev perf:up` (image build) is unchanged.
+
 ```
 uptime                              # wait for a quiet machine; the scripts print the load too
 ./bin/dev perf:up

@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 #MISE description="Build and start the perf stack: production images, Caddy, own Postgres with the large seed"
-exec ./dev/perf/stack up
+exec ./dev/perf/stack up "$@"

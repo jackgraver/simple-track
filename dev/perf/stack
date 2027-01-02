@@ -7,7 +7,7 @@ root="$(cd "$here/../.." && pwd)"
 # Production's zone: the seed runs on the host and must agree with the backend on what day it is.
 export TZ=America/Edmonton
 export COMPOSE_PROJECT_NAME="simple-track-perf-$(printf %s "$root" | sha1sum | cut -c1-6)"
-compose() { docker compose -f "$here/compose.yml" "$@"; }
+no_build_dir="$here/build"
 host_port() { compose port "$1" "$2" | sed 's/.*://'; }
 
 # Host-side commands talk to this stack's Postgres and nothing else, whatever `dev` exported.
@@ -17,12 +17,46 @@ on_stack_db() {
   (cd "$root/backend" && APP_ENV=development DATABASE_URL="$dsn" DATABASE_OWNER_URL="$dsn" DEV_AUTH_USER=dev "$@")
 }
 
-cmd="${1:?usage: dev/perf/stack up|down|run|psql}"
+cmd="${1:?usage: dev/perf/stack up [--no-build]|down|run|psql}"
 shift
+use_nobuild=false
+if [[ "$cmd" == up && "${1:-}" == --no-build ]]; then
+  use_nobuild=true
+  shift
+elif [[ "$cmd" != up && -f "$no_build_dir/no-build" ]]; then
+  use_nobuild=true
+fi
+compose() {
+  if $use_nobuild; then
+    PERF_NOBUILD_DIR="$no_build_dir" docker compose -f "$here/compose.yml" -f "$here/compose.nobuild.yml" "$@"
+  else
+    docker compose -f "$here/compose.yml" "$@"
+  fi
+}
+
+# Host build for --no-build: same toolchain flags as the Dockerfiles, artifacts in an ignored dir.
+build_nobuild() {
+  mkdir -p "$no_build_dir"
+  (cd "$root/backend" \
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o "$no_build_dir/server" ./cmd/server \
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o "$no_build_dir/migrate" ./cmd/migrate)
+  if [[ ! -d "$root/frontend/node_modules" ]]; then
+    echo "perf: frontend/node_modules is missing; run 'npm ci' in frontend/ first" >&2
+    exit 1
+  fi
+  (cd "$root/frontend" && VITE_API_BASE=/api npx vite build --outDir "$no_build_dir/dist" --emptyOutDir --logLevel error)
+  : > "$no_build_dir/no-build"
+}
+
 case "$cmd" in
   up)
+    if $use_nobuild; then
+      build_nobuild
+    else
+      rm -f "$no_build_dir/no-build"
+      compose build --quiet backend migrate frontend
+    fi
     # devuser and devseed refuse APP_ENV=production, so they run from source, not from the image.
-    compose build --quiet backend migrate frontend
     compose up -d --wait postgres
     compose run --rm migrate
     on_stack_db go run ./cmd/devuser
@@ -33,11 +67,17 @@ case "$cmd" in
     ;;
   down)
     TZ=UTC compose --profile tools down --volumes --rmi local --remove-orphans
+    rm -rf "$no_build_dir"
     ;;
   run)
     [[ -n "$(compose ps -q --status running caddy)" ]] || { echo "perf: the stack isn't running (./bin/dev perf:up)" >&2; exit 1; }
-    PERF_CADDY_PORT="$(host_port caddy 443)" PERF_BACKEND_PORT="$(host_port backend 8080)" \
-      PERF_COMPOSE_FILE="$here/compose.yml" exec "$@"
+    envs=(PERF_CADDY_PORT="$(host_port caddy 443)" PERF_BACKEND_PORT="$(host_port backend 8080)" \
+      PERF_COMPOSE_FILE="$here/compose.yml")
+    if $use_nobuild; then
+      PERF_COMPOSE_FILE+=":$here/compose.nobuild.yml"
+      envs+=(PERF_NOBUILD_DIR="$no_build_dir")
+    fi
+    exec env "${envs[@]}" "$@"
     ;;
   psql)
     compose exec -T postgres psql -U postgres "$@"
