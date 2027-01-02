@@ -67,7 +67,11 @@ func TestWeek_liveSummaryFromRawData(t *testing.T) {
 		Week service.WeekView
 	}
 	reads := 0
-	count := func(*gorm.DB) { reads++ }
+	count := func(db *gorm.DB) {
+		if !db.DryRun {
+			reads++
+		}
+	}
 	if err := errors.Join(h.App.Callback().Query().After("gorm:query").Register("test:count", count),
 		h.App.Callback().Row().After("gorm:row").Register("test:count", count)); err != nil {
 		t.Fatal(err)

@@ -64,10 +64,16 @@ func Instrument(db *gorm.DB) error {
 }
 
 func (q *queryLogger) start(db *gorm.DB) {
+	if db.DryRun {
+		return
+	}
 	db.InstanceSet(queryStartSetting, time.Now())
 }
 
 func (q *queryLogger) finish(db *gorm.DB) {
+	if db.DryRun {
+		return
+	}
 	v, ok := db.InstanceGet(queryStartSetting)
 	if !ok || db.Statement == nil {
 		return
