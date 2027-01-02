@@ -60,9 +60,6 @@ const reads = [
   `/media/${items[0].ID}`,
   '/media/ranking?type=movie',
   '/media/comparisons?type=movie',
-  // Not called by the frontend; kept because they return the most.
-  '/diet/meals/meal/all',
-  `/diet/logs/month?month=${day(-60).slice(0, 7)}`,
 ].map((path) => ({ name: path.replaceAll(/\d{4}-\d\d(-\d\d)?/g, '…').replace(/(date=…&){2,}date=…/, 'date=… x7'), run: async () => [await call('GET', path)] }));
 
 // Each write is undone by the next request, so runs start from the same data.

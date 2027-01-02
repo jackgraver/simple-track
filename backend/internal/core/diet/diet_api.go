@@ -26,7 +26,6 @@ func Register(group *gin.RouterGroup) {
 			logs.GET("/days", needsRead, getMealPlanDays)
 			logs.GET("/week", needsRead, getMealPlanWeek)
 			logs.GET("/month-planned-summary", needsRead, getMonthPlannedSummary)
-			logs.GET("/month", needsRead, getMealPlanMonth)
 			logs.GET("/day/:id", needsRead, getMealPlanDay)
 			logs.GET("/goals/today", needsRead, getGoalsToday)
 		}
@@ -43,7 +42,6 @@ func Register(group *gin.RouterGroup) {
 		{
 			meals.GET("/food/all", needsRead, getAllFoods)
 			meals.POST("/composite-food/new", needsPlans, postNewCompositeFood)
-			meals.GET("/meal/all", needsRead, getAllMeals)
 			meals.GET("/saved-meal/all", needsRead, getAllSavedMeals)
 			meals.GET("/saved-meal/:id", needsRead, getSavedMeal)
 			meals.POST("/saved-meal/new", needsPlans, postNewSavedMeal)

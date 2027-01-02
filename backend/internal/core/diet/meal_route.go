@@ -329,10 +329,6 @@ func compositeToResponse(cf CompositeFood) compositeFoodWithMacros {
 	}
 }
 
-func parseExcludeIDs(c *gin.Context) []uint {
-	return search.ParseIDs(c.Query("exclude"))
-}
-
 // GetAllFoods handles GET /diet/meals/food/all, the food picker: catalog foods and the caller's
 // composite foods. Search params are internal/search's (q, limit, offset, exclude; exclude is
 // food IDs). With q, both lists are ranked together: limit/offset apply to the merged ranking
@@ -445,15 +441,6 @@ func postNewCompositeFood(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"composite_food": compositeToResponse(*loaded)})
-}
-
-func getAllMeals(c *gin.Context) {
-	meals, err := MealsAll(c.Request.Context(), parseExcludeIDs(c))
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"meals": meals})
 }
 
 func getAllSavedMeals(c *gin.Context) {

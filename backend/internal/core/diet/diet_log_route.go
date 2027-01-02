@@ -83,28 +83,6 @@ func getMonthPlannedSummary(c *gin.Context) {
 	})
 }
 
-func getMealPlanMonth(c *gin.Context) {
-	first, err := monthFromQuery(c)
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-	days, err := MealPlanMonth(c.Request.Context(), first)
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"days":  days,
-		"today": clock.Now(),
-		"range": gin.H{
-			"start": first,
-			"end":   lastOfMonth(first),
-		},
-		"month": first.Time().Month(),
-	})
-}
-
 func getMealPlanDay(c *gin.Context) {
 	id64, ok := bind.ID(c, "id")
 	if !ok {

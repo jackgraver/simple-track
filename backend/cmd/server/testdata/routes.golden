@@ -44,13 +44,11 @@ GET     /diet/foods/tags                                             diet       
 GET     /diet/logs/day/:id                                           diet       diet:read
 GET     /diet/logs/days                                              diet       diet:read
 GET     /diet/logs/goals/today                                       diet       diet:read
-GET     /diet/logs/month                                             diet       diet:read
 GET     /diet/logs/month-planned-summary                             diet       diet:read
 GET     /diet/logs/today                                             diet       diet:read
 GET     /diet/logs/week                                              diet       diet:read
 GET     /diet/meals/food/all                                         diet       diet:read
 GET     /diet/meals/meal/:id                                         diet       diet:read
-GET     /diet/meals/meal/all                                         diet       diet:read
 GET     /diet/meals/saved-meal/:id                                   diet       diet:read
 GET     /diet/meals/saved-meal/all                                   diet       diet:read
 GET     /diet/plans/plan/all                                         diet       diet:read

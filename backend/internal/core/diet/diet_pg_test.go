@@ -431,20 +431,13 @@ func TestDiet_mealsAreInvisibleToOthers(t *testing.T) {
 	}
 	aliceMeal := logged.Day.Logs[0].MealID
 
-	// Reads: same 404 as a missing meal; lists are empty.
+	// Reads: same 404 as a missing meal.
 	missing := do(t, api, h.Bob, http.MethodGet, "/diet/meals/meal/999999", nil, http.StatusNotFound)
 	other := do(t, api, h.Bob, http.MethodGet, fmt.Sprintf("/diet/meals/meal/%d", aliceMeal), nil, http.StatusNotFound)
 	if string(missing.Body) != string(other.Body) {
 		t.Fatalf("Alice's meal answers %s, a missing meal %s", other.Body, missing.Body)
 	}
 	do(t, api, h.Alice, http.MethodGet, fmt.Sprintf("/diet/meals/meal/%d", aliceMeal), nil, http.StatusOK)
-	var meals struct {
-		Meals []idJSON `json:"meals"`
-	}
-	do(t, api, h.Bob, http.MethodGet, "/diet/meals/meal/all", nil, http.StatusOK).JSON(t, &meals)
-	if len(meals.Meals) != 0 {
-		t.Fatalf("Bob sees meals %+v", meals.Meals)
-	}
 
 	// Writes against Alice's day or meal are the missing-ID 404, and change nothing.
 	do(t, api, h.Bob, http.MethodPost, "/diet/meals/meal/logedited", map[string]any{

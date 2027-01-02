@@ -32,11 +32,6 @@ func MealPlanWeek(ctx context.Context) ([]DietDay, error) {
 	return DaysByDateRange(ctx, today.AddDays(-3), today.AddDays(3))
 }
 
-// MealPlanMonth is every day of the month starting on first.
-func MealPlanMonth(ctx context.Context, first clock.Day) ([]DietDay, error) {
-	return DaysByDateRange(ctx, first, lastOfMonth(first))
-}
-
 // MonthPlannedSummary counts the planned meals of each day of the month starting on first (index 0
 // is the 1st): those still to eat, and all of them.
 func MonthPlannedSummary(ctx context.Context, first clock.Day) (unlogged, all []int, err error) {

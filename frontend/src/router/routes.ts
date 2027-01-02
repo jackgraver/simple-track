@@ -3,6 +3,7 @@ import type { FeatureKey } from "~/composables/auth/features";
 import { dietQueries } from "~/api/diet/queries";
 import { mediaQueries } from "~/api/media/queries";
 import { moneyQueries } from "~/api/money/queries";
+import { progressQueries } from "~/api/progress/queries";
 import { restaurantQueries } from "~/api/restaurants/queries";
 import { timeQueries } from "~/api/time/queries";
 import { trackingQueries } from "~/api/tracking/queries";
@@ -72,7 +73,11 @@ export const appRoutes: RouteRecordRaw[] = [
             path: "/home",
             name: "home",
             component: () => import("~/pages/home/index.vue"),
-            meta: { breadcrumb: "Home", fill: true },
+            meta: {
+                breadcrumb: "Home",
+                fill: true,
+                queries: () => [progressQueries.phases(), progressQueries.goals(), progressQueries.week("current")],
+            },
         },
         {
             path: "/progress/setup",
@@ -114,7 +119,14 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "log",
                 name: "diet-log",
                 component: () => import("~/pages/diet/logmeal/logmeal.vue"),
-                meta: { breadcrumb: "Log meal", shareNeeds: "diet", wide: true, fill: false, topBar: true },
+                meta: {
+                    breadcrumb: "Log meal",
+                    shareNeeds: "diet",
+                    wide: true,
+                    fill: false,
+                    topBar: true,
+                    queries: (to) => [dietQueries.day(parseDietDayOffsetQuery(to.query.offset))],
+                },
             },
             {
                 path: "edit-planned",
@@ -126,13 +138,19 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "saved-meals",
                 name: "diet-saved-meals",
                 component: () => import("~/pages/diet/saved-meals/index.vue"),
-                meta: { breadcrumb: "Saved meals", wide: false, fill: false },
+                meta: { breadcrumb: "Saved meals", wide: false, fill: false, queries: () => [dietQueries.savedMeals()] },
             },
             {
                 path: "targets",
                 name: "diet-targets",
                 component: () => import("~/pages/diet/targets/index.vue"),
-                meta: { breadcrumb: "Targets", shareNeeds: "own", wide: false, fill: false },
+                meta: {
+                    breadcrumb: "Targets",
+                    shareNeeds: "own",
+                    wide: false,
+                    fill: false,
+                    queries: () => [dietQueries.day(0), dietQueries.plans(), trackingQueries.profile(), trackingQueries.weight()],
+                },
             },
             {
                 path: "foods",
@@ -192,7 +210,7 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "plans",
                 name: "gym-plans",
                 component: () => import("~/pages/gym/plans/index.vue"),
-                meta: { breadcrumb: "Plans" },
+                meta: { breadcrumb: "Plans", queries: () => [workoutQueries.programs()] },
             },
             {
                 path: "plans/:id(\\d+)",
@@ -215,6 +233,7 @@ export const appRoutes: RouteRecordRaw[] = [
                     shareNeeds: "gym",
                     backTo: "gym",
                     topBar: true,
+                    queries: (to) => [workoutQueries.day(offsetToDate(parseDietDayOffsetQuery(to.query.offset)))],
                 },
             },
             {
@@ -247,13 +266,13 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "weight",
                 name: "gym-weight",
                 component: () => import("~/pages/gym/weight/index.vue"),
-                meta: { breadcrumb: "Weight", share: "tracking" },
+                meta: { breadcrumb: "Weight", share: "tracking", queries: () => [trackingQueries.weight()] },
             },
             {
                 path: "steps",
                 name: "gym-steps",
                 component: () => import("~/pages/gym/steps/index.vue"),
-                meta: { breadcrumb: "Steps", share: "tracking" },
+                meta: { breadcrumb: "Steps", share: "tracking", queries: () => [trackingQueries.steps()] },
             },
         ],
     },

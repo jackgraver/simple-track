@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/vue-query";
 import { createMemoryHistory, createRouter, type RouteLocationNormalized } from "vue-router";
 
+import { selectOwner } from "~/composables/sharing/selection";
 import { NAV_BUDGET_MS, prefetchRoute, settleWithin, warmNavigation, warmRoute } from "./prefetch";
 
 const routeWith = (queries?: (r: RouteLocationNormalized) => never[] | object[]) =>
@@ -144,5 +145,29 @@ describe("leaf-only route queries (nfix #5)", () => {
         expect(done).toBe(true);
         expect(slow).toHaveBeenCalledTimes(1);
         vi.useRealTimers();
+    });
+});
+
+describe("pages for your own data only", () => {
+    afterEach(() => selectOwner("diet", null));
+
+    it("request nothing while showing someone else's", () => {
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [
+                {
+                    path: "/targets",
+                    component: { render: () => null },
+                    meta: { share: "diet", shareNeeds: "own", queries: () => [{ queryKey: ["day"] }] },
+                },
+            ],
+        });
+        const qc = { ensureQueryData: vi.fn(), prefetchQuery: vi.fn(async () => undefined) };
+        selectOwner("diet", 2);
+        prefetchRoute(qc, router.resolve("/targets"));
+        expect(qc.prefetchQuery).not.toHaveBeenCalled();
+        selectOwner("diet", null);
+        prefetchRoute(qc, router.resolve("/targets"));
+        expect(qc.prefetchQuery).toHaveBeenCalledOnce();
     });
 });

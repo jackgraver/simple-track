@@ -22,24 +22,15 @@ export function latestWeightLbs(logs: BodyWeightLog[] | undefined): number | nul
 }
 
 export function useProfile() {
-    return useQuery({
-        queryKey: trackingKeys.profile,
-        queryFn: fetchProfile,
-    });
+    return useQuery(trackingQueries.profile());
 }
 
 export function useWeightLogs() {
-    return useQuery({
-        queryKey: trackingKeys.weight,
-        queryFn: () => fetchWeightLogs(),
-    });
+    return useQuery(trackingQueries.weight());
 }
 
 export function useStepLogs() {
-    return useQuery({
-        queryKey: trackingKeys.steps,
-        queryFn: () => fetchStepLogs(),
-    });
+    return useQuery(trackingQueries.steps());
 }
 
 /** Single source for hooks and route prefetch. */
@@ -51,6 +42,9 @@ export const trackingQueries = {
             // useLiveSync refetches it on coming back to the app, unless its stream stayed open.
             refetchOnWindowFocus: false,
         }),
+    profile: () => queryOptions({ queryKey: trackingKeys.profile, queryFn: fetchProfile }),
+    weight: () => queryOptions({ queryKey: trackingKeys.weight, queryFn: () => fetchWeightLogs() }),
+    steps: () => queryOptions({ queryKey: trackingKeys.steps, queryFn: () => fetchStepLogs() }),
     waterSettings: () => queryOptions({ queryKey: trackingKeys.waterSettings, queryFn: loadWaterSettings }),
 };
 
