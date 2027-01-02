@@ -29,7 +29,7 @@ func getWeights(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"logs": rows})
+	c.JSON(http.StatusOK, gin.H{"logs": entriesOf(rows)})
 }
 
 type postWeightBody struct {
@@ -52,7 +52,7 @@ func postWeight(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"log": row})
+	c.JSON(http.StatusOK, gin.H{"log": entryOf(*row)})
 }
 
 func deleteWeight(c *gin.Context) {

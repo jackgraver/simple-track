@@ -110,7 +110,7 @@ const handleSave = async () => {
 const metricsForDay = computed(() => {
     const l = existingLogForDate.value;
     if (!l) return [];
-    const fmt = (v: number | null | undefined, suffix = "") =>
+    const fmt = (v: number | undefined, suffix = "") =>
         v == null ? null : `${v}${suffix}`;
     return [
         { label: "Body fat", value: fmt(l.body_fat_pct, "%") },
