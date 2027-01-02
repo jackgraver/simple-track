@@ -35,7 +35,7 @@ const dateStr = computed({
     },
 });
 const weightLbs = ref(0);
-const range = ref<WeightRange | "custom">("3m");
+const range = ref<WeightRange>("3m");
 /** Stays put when the date above changes, unlike the other ranges, which end on it. */
 const custom = ref<Span>(weightRangeSpan("3m", dateStr.value));
 const span = computed<Span>(() => {
@@ -55,12 +55,17 @@ const customDay = (end: keyof Span) =>
 const customFrom = customDay("from");
 const customTo = customDay("to");
 const { logs, latest, loaded, isError, error, refetch, hasDay, logOn } = useWeightHistory(span, dateStr);
-/** Starts from the range on screen; for All, from its first log. */
-function pickCustom() {
-    const { from, to } = span.value;
-    custom.value = { from: range.value === "all" ? (logs.value[logs.value.length - 1]?.date ?? to) : from, to };
-    range.value = "custom";
-}
+const pickedRange = computed({
+    get: () => range.value,
+    set: (picked) => {
+        if (picked === "custom") {
+            // Starts from the range on screen; for All, from its first log.
+            const { from, to } = span.value;
+            custom.value = { from: range.value === "all" ? (logs.value[logs.value.length - 1]?.date ?? to) : from, to };
+        }
+        range.value = picked;
+    },
+});
 const showSkeleton = useDelayedFlag(() => !loaded.value);
 const saveMutation = useSaveWeight();
 const deleteMutation = useDeleteWeight();
@@ -88,12 +93,14 @@ const sliderMin = computed(() =>
 const sliderMax = computed(() =>
     Math.min(500, Math.round((sliderAnchor.value + WEIGHT_SLIDER_PADDING) * 10) / 10),
 );
-const weightSeries = computed(() =>
-    seriesThroughSelectedDay(
+const weightSeries = computed<ReturnType<typeof seriesThroughSelectedDay>>((old) => {
+    const next = seriesThroughSelectedDay(
         logs.value.map((r) => ({ date: r.date, value: r.weight_lbs })),
         span.value.to,
-    ),
-);
+    );
+    // The chart animates whenever it gets a new object, so the same points keep the old one.
+    return old && JSON.stringify(old) === JSON.stringify(next) ? old : next;
+});
 const emptyText = computed(() =>
     range.value === "all" ? "No history through this day yet." : "No weight logged in this time range.",
 );
@@ -223,10 +230,7 @@ const handleDelete = async () => {
             </div>
         </Card>
         <Section title="Previous">
-            <template v-if="range !== 'custom'" #actions>
-                <Button variant="ghost" @click="pickCustom">Custom range</Button>
-            </template>
-            <SegmentedControl v-model="range" :options="weightRangeOptions" label="Time range" />
+            <SegmentedControl v-model="pickedRange" :options="weightRangeOptions" label="Time range" />
             <div v-if="range === 'custom'" class="grid grid-cols-2 gap-3">
                 <Field label="From">
                     <Input v-model="customFrom" type="date" />

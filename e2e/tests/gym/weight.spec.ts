@@ -99,7 +99,19 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     await api.saveWeight('2026-01-08', 185);
     await api.saveWeight('2026-01-12', 180);
     await page.goto('/gym/weight');
-    await page.getByRole('button', { name: 'Custom range' }).click();
+    const canvas = page.locator('canvas');
+    await expect(canvas).toBeVisible();
+    await page.waitForTimeout(1500); // the chart draws itself in over a second
+    const redrawn = await canvas.evaluate(async (el: HTMLCanvasElement) => {
+      const before = el.toDataURL();
+      [...document.querySelectorAll('button')].find((b) => b.textContent === 'Custom')!.click();
+      for (let i = 0; i < 20; i++) {
+        await new Promise(requestAnimationFrame);
+        if (el.toDataURL() !== before) return true;
+      }
+      return false;
+    });
+    expect(redrawn, 'Custom starts from the same days, so the chart stays still').toBe(false);
     await page.getByLabel('From').fill('2026-01-01');
     await page.getByLabel('To', { exact: true }).fill('2026-01-09');
     await expect(page.getByRole('img', { name: 'Body weight in lbs: Jan 3 190, Jan 8 185' })).toBeVisible();

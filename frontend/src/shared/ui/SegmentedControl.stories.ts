@@ -30,6 +30,14 @@ export const Default: Story = {};
 export const TwoOptions: Story = {
     args: { modelValue: "a", options: [{ label: "Metric", value: "a" }, { label: "Imperial", value: "b" }] },
 };
+/** The most it takes: the labels still fit a phone on one line. */
+export const SixOptions: Story = {
+    args: {
+        label: "Time range",
+        modelValue: "3m",
+        options: ["1 mo", "3 mo", "6 mo", "1 yr", "All", "Custom"].map((label) => ({ label, value: label.replace(" mo", "m") })),
+    },
+};
 /** Slim inline switch beside a value. Looks 30px tall; each item's hit area still reaches 44px. */
 export const Small: Story = {
     args: { modelValue: "b", size: "sm", options: [{ label: "135", value: "a" }, { label: "140", value: "b" }] } as Args,
