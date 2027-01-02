@@ -24,7 +24,7 @@ import (
 //	TEST_DATABASE_URL=$(../bin/dev env | awk '/^tests/{print $2}') \
 //	  go test ./internal/search -run '^$' -bench Run -benchtime 50x
 //
-// Narrow it with e.g. -bench 'Run/rows=50000/q=crl$'. Without TEST_DATABASE_URL it is skipped.
+// Narrow it with e.g. -bench 'Run/rows=50000/q=crl$'. Without TEST_DATABASE_URL it fails.
 // SEARCH_BENCH_EXPLAIN=1 also logs EXPLAIN (ANALYZE, BUFFERS) of each query (add -v), and
 // SEARCH_BENCH_LOOSE=0 switches off the abbreviation and edit-distance rules, to compare.
 func BenchmarkRun(b *testing.B) {

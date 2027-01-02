@@ -582,8 +582,8 @@ a nullable `group_id` on tables that should be shareable, and the rule becomes
   `catalog_guard` trigger, not just a DELETE policy.
 - **Scopes don't reach preloads**: `Preload("X", database.Owned(ctx))`. RLS hides the rest. The
   rules test flags a bare `Preload` of anything but a catalog relation.
-- **Postgres tests skip without `TEST_DATABASE_URL`** but fail with `TEST_DATABASE_REQUIRED=1`
-  (CI). New Postgres tests use `internal/database/pgtest` or `twousers`, never their own skip.
+- **Backend tests fail without `TEST_DATABASE_URL`**; they never skip. New ones use `internal/database/pgtest` or `twousers`, never the
+  variable directly.
 - **RLS + `RETURNING`**. An INSERT whose new row fails the table's SELECT policy errors if
   it has `RETURNING`, and gorm's `Create` always adds `RETURNING id`. For write-only tables
   (`auth_events`: anyone inserts, only the admin reads) insert with a raw `INSERT` instead.
@@ -665,7 +665,6 @@ config only fixes the compose project directory). It then checks
 
 Steps that need more than the checkout: `backend-test` runs `dev/ci/backend-test.sh`, which starts
 a throwaway `postgres:16-alpine` container (random localhost port, tmpfs) and runs the Go tests
-with `TEST_DATABASE_REQUIRED=1`, so the Postgres-only tests (RLS, two-user, migrations) fail
-instead of skipping; `e2e` has its own container (`e2e/infra`). Both need Docker on the build host.
+on it; `e2e` has its own container (`e2e/infra`). Both need Docker on the build host.
 `frontend-test` installs Playwright's Chromium for the Storybook stories, which run as browser tests.
 `backend-vulncheck` (`govulncheck`) and `frontend-audit` (`npm audit`) need the network.

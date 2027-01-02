@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # The j-cicd backend-test step (.cicd.yaml): the Go tests against a throwaway Postgres container,
 # so the Postgres-only tests (row-level security, two-user tests, migrations, concurrency) run.
-# TEST_DATABASE_REQUIRED=1 makes them fail instead of skip if Postgres isn't reachable
-# (internal/database/pgtest). Needs Docker. Run from backend/: ../dev/ci/backend-test.sh
+# They fail if Postgres isn't reachable (internal/database/pgtest). Needs Docker. Run from backend/: ../dev/ci/backend-test.sh
 set -euo pipefail
 
 IMAGE=postgres:16-alpine # same as dev/postgres, prod and the e2e container
@@ -26,6 +25,5 @@ done
 docker exec "$name" pg_isready -q -h 127.0.0.1 -U postgres || { echo "backend-test: Postgres did not start"; docker logs "$name"; exit 1; }
 
 export TEST_DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:${port}/postgres?sslmode=disable"
-export TEST_DATABASE_REQUIRED=1
 go test ./...
 go test -tags e2e ./internal/e2e/...

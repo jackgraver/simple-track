@@ -19,10 +19,9 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// pgUsers is a fresh Postgres database with a users table (TEST_DATABASE_URL; skipped without).
+// pgUsers is a fresh Postgres database with a users table (TEST_DATABASE_URL).
 func pgUsers(t *testing.T) *gorm.DB {
 	t.Helper()
-	// Skipped without Postgres, or fails when TEST_DATABASE_REQUIRED is set (CI).
 	adminDB, adminURL := pgtest.Admin(t)
 	admin := adminURL.String()
 	name := fmt.Sprintf("auth_test_%d", rand.Uint32())

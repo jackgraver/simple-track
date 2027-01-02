@@ -27,7 +27,7 @@ var schemaSQL string
 func TestLandedThenNew(t *testing.T) {
 	base, err := landedMigrations()
 	if err != nil {
-		skipPG(t, "can't read main's migrations from git: %v", err)
+		t.Fatalf("can't read main's migrations from git: %v", err)
 	}
 	if err := checkOrder(t, base, migrations.FS); err != nil {
 		t.Fatalf("%v\n\nIf this branch's migration depends on one that landed after it was created, fix its SQL if needed "+

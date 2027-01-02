@@ -155,7 +155,7 @@ server, which refuses to start while any are pending, and into `cmd/migrate`, wh
 - Never edit a migration that has been applied anywhere but your dev DB. Write a new one instead.
   In dev, `migrate redo` re-runs the last one after you've edited it.
 - Every backend test that touches a database runs on Postgres with the real migrations and needs
-  `TEST_DATABASE_URL` (`dev test` sets it; without it they skip). Helpers: `internal/database/pgtest`, `twousers`.
+  `TEST_DATABASE_URL` (`dev test` sets it and starts the dev Postgres; without it they fail). Helpers: `internal/database/pgtest`, `twousers`.
 
 ## Deployment
 

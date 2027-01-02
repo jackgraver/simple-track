@@ -17,26 +17,15 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-// skipPG skips a test that needs Postgres, or fails it when TEST_DATABASE_REQUIRED is set (CI).
-// The same rule as internal/database/pgtest, which this package can't import (pgtest imports it).
-func skipPG(t *testing.T, format string, args ...any) {
-	t.Helper()
-	switch strings.ToLower(os.Getenv("TEST_DATABASE_REQUIRED")) {
-	case "1", "true", "yes":
-		t.Fatalf("TEST_DATABASE_REQUIRED is set: "+format, args...)
-	}
-	t.Skipf(format, args...)
-}
-
 // testDB creates a fresh, empty database for one test and drops it afterwards.
 // It needs TEST_DATABASE_URL pointing at a Postgres server where the user may
 // CREATE DATABASE (`dev test` sets it to the dev database); otherwise the
-// test is skipped.
+// test fails. Like internal/database/pgtest, which this package can't import (pgtest imports it).
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
 	admin := os.Getenv("TEST_DATABASE_URL")
 	if admin == "" {
-		skipPG(t, "TEST_DATABASE_URL not set")
+		t.Fatal("this test needs Postgres and TEST_DATABASE_URL is not set: run it with ./bin/dev test")
 	}
 	adminDB, err := sql.Open("pgx", admin)
 	if err != nil {
@@ -44,7 +33,7 @@ func testDB(t *testing.T) *sql.DB {
 	}
 	t.Cleanup(func() { adminDB.Close() })
 	if err := adminDB.Ping(); err != nil {
-		skipPG(t, "TEST_DATABASE_URL unreachable: %v", err)
+		t.Fatalf("this test needs Postgres and TEST_DATABASE_URL is unreachable (./bin/dev test starts the dev one): %v", err)
 	}
 
 	name := fmt.Sprintf("migrate_test_%d", rand.Uint32())

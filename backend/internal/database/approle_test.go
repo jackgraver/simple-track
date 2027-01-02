@@ -17,10 +17,9 @@ import (
 )
 
 // pgAdmin connects to TEST_DATABASE_URL (a role that may CREATE DATABASE and CREATE ROLE; `dev
-// test` points it at the dev Postgres as its owner). Skipped when unset or unreachable.
+// test` points it at the dev Postgres as its owner).
 func pgAdmin(t *testing.T) (*sql.DB, *url.URL) {
 	t.Helper()
-	// Skipped without Postgres, or fails when TEST_DATABASE_REQUIRED is set (CI).
 	return pgtest.Admin(t)
 }
 

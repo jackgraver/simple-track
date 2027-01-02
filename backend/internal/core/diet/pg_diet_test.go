@@ -22,11 +22,10 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// pgDietDB creates a fresh, fully migrated database on TEST_DATABASE_URL (skipped when unset) and
+// pgDietDB creates a fresh, fully migrated database on TEST_DATABASE_URL and
 // returns it. Same convention as internal/migrate's tests.
 func pgDietDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	// Skipped without Postgres, or fails when TEST_DATABASE_REQUIRED is set (CI).
 	adminDB, adminURL := pgtest.Admin(t)
 	admin := adminURL.String()
 	name := fmt.Sprintf("diet_test_%d", rand.Uint32())

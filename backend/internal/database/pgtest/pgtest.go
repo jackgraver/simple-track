@@ -1,9 +1,7 @@
 // Package pgtest gives tests throwaway Postgres databases on TEST_DATABASE_URL.
 //
-// Without TEST_DATABASE_URL (or with it unreachable) the tests that need Postgres are skipped,
-// unless TEST_DATABASE_REQUIRED=1, which turns the skip into a failure. The j-cicd backend-test
-// step sets both (dev/ci/backend-test.sh), so Postgres-only tests can't silently stop
-// running in CI. `./bin/dev test` sets TEST_DATABASE_URL to the shared dev Postgres (owner role).
+// Without TEST_DATABASE_URL (or with it unreachable) the tests that need Postgres fail; they never
+// skip, which would look like a pass. CI sets it in dev/ci/backend-test.sh. `./bin/dev test` sets TEST_DATABASE_URL to the shared dev Postgres (owner role).
 //
 // Migrated databases are copied from a template that is built once per migration set (named by
 // a hash of the migrations), so a test costs a CREATE DATABASE, not a full migrate.
@@ -21,7 +19,6 @@ import (
 	"net/url"
 	"os"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 
@@ -38,29 +35,14 @@ import (
 // AppRole is the server's login role (internal/database.AppRole; duplicated to avoid the import).
 const AppRole = "simpletrack_app"
 
-// Required reports whether Postgres tests must run (TEST_DATABASE_REQUIRED=1): a missing or
-// unreachable TEST_DATABASE_URL fails the test instead of skipping it.
-func Required() bool {
-	v := strings.ToLower(os.Getenv("TEST_DATABASE_REQUIRED"))
-	return v == "1" || v == "true" || v == "yes"
-}
-
-func skipOrFail(t testing.TB, format string, args ...any) {
-	t.Helper()
-	if Required() {
-		t.Fatalf("TEST_DATABASE_REQUIRED is set: "+format, args...)
-	}
-	t.Skipf(format, args...)
-}
-
 // Admin returns a connection to TEST_DATABASE_URL (a role that can create databases, normally
-// the owner/superuser) and its parsed URL, closed at cleanup. It skips the test (or fails it, see
-// Required) when Postgres isn't available.
+// the owner/superuser) and its parsed URL, closed at cleanup. It fails the test when
+// Postgres isn't available.
 func Admin(t testing.TB) (*sql.DB, *url.URL) {
 	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
-		skipOrFail(t, "TEST_DATABASE_URL not set")
+		t.Fatal("this test needs Postgres and TEST_DATABASE_URL is not set: run it with ./bin/dev test")
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -72,7 +54,7 @@ func Admin(t testing.TB) (*sql.DB, *url.URL) {
 	}
 	t.Cleanup(func() { db.Close() })
 	if err := db.Ping(); err != nil {
-		skipOrFail(t, "TEST_DATABASE_URL unreachable: %v", err)
+		t.Fatalf("this test needs Postgres and TEST_DATABASE_URL is unreachable (./bin/dev test starts the dev one): %v", err)
 	}
 	return db, u
 }

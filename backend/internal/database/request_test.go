@@ -26,7 +26,7 @@ type note struct {
 }
 
 // pgDB is an empty database on TEST_DATABASE_URL with a notes table, on a pool of one
-// connection, so consecutive requests reuse the same session. Skipped without Postgres.
+// connection, so consecutive requests reuse the same session.
 func pgDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	admin, u := pgAdmin(t)
