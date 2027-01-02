@@ -143,9 +143,9 @@ async function call(method, path, body) {
 }
 
 function accessLog(from) {
-  const files = process.env.PERF_COMPOSE_FILE.split(':');
-  const logs = ['compose', ...files.flatMap((f) => ['-f', f]), 'logs', '--no-log-prefix', '--since', from, 'backend'];
-  const lines = execFileSync('docker', logs, { encoding: 'utf8', maxBuffer: 2 ** 30 }).split('\n');
+  const lines = execFileSync('docker', ['compose', '-f', process.env.PERF_COMPOSE_FILE, 'logs', '--no-log-prefix', '--since', from, 'backend'], {
+    encoding: 'utf8', maxBuffer: 2 ** 30,
+  }).split('\n');
   const byID = new Map();
   for (const line of lines) {
     if (!line.includes('"http.request"')) continue;

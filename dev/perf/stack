@@ -71,13 +71,8 @@ case "$cmd" in
     ;;
   run)
     [[ -n "$(compose ps -q --status running caddy)" ]] || { echo "perf: the stack isn't running (./bin/dev perf:up)" >&2; exit 1; }
-    envs=(PERF_CADDY_PORT="$(host_port caddy 443)" PERF_BACKEND_PORT="$(host_port backend 8080)" \
-      PERF_COMPOSE_FILE="$here/compose.yml")
-    if $use_nobuild; then
-      PERF_COMPOSE_FILE+=":$here/compose.nobuild.yml"
-      envs+=(PERF_NOBUILD_DIR="$no_build_dir")
-    fi
-    exec env "${envs[@]}" "$@"
+    PERF_CADDY_PORT="$(host_port caddy 443)" PERF_BACKEND_PORT="$(host_port backend 8080)" \
+      PERF_COMPOSE_FILE="$here/compose.yml" exec "$@"
     ;;
   psql)
     compose exec -T postgres psql -U postgres "$@"
