@@ -169,7 +169,7 @@ type, fail for the whole window, not once.
 - **Connection pool** (`internal/database/pool.go`, `Open` in `database.go`): a pgxpool, handed to
   gorm as a `*sql.DB` that keeps no idle connections of its own. The server keeps 10 connections
   open and warm (opened at startup), grows on demand to 20, and closes connections above 10 one
-  by one after 5 min idle; every connection is recycled after 24 h plus up to 4 h jitter.
+  by one after 5 min idle; every connection is recycled after 7 days plus up to 28 h jitter.
   The warm floor exists because a page load sends ~15 parallel requests, and opening that many
   Postgres connections at once (fork + SCRAM auth each) queued on the VPS CPU for 200-350 ms
   (simple-track-154). The long lifetime exists because Postgres loads table metadata and plans

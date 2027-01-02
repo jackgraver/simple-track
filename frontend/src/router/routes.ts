@@ -149,7 +149,7 @@ export const appRoutes: RouteRecordRaw[] = [
                     shareNeeds: "own",
                     wide: false,
                     fill: false,
-                    queries: () => [dietQueries.day(0), dietQueries.plans(), trackingQueries.profile(), trackingQueries.weight()],
+                    queries: () => [dietQueries.day(0), dietQueries.plans(), trackingQueries.profile()],
                 },
             },
             {
@@ -266,7 +266,7 @@ export const appRoutes: RouteRecordRaw[] = [
                 path: "weight",
                 name: "gym-weight",
                 component: () => import("~/pages/gym/weight/index.vue"),
-                meta: { breadcrumb: "Weight", share: "tracking", queries: () => [trackingQueries.weight()] },
+                meta: { breadcrumb: "Weight", share: "tracking" },
             },
             {
                 path: "steps",

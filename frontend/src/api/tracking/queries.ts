@@ -26,7 +26,10 @@ export function useProfile() {
 }
 
 export function useWeightLogs() {
-    return useQuery(trackingQueries.weight());
+    return useQuery({
+        queryKey: trackingKeys.weight,
+        queryFn: () => fetchWeightLogs(),
+    });
 }
 
 export function useStepLogs() {
@@ -43,7 +46,6 @@ export const trackingQueries = {
             refetchOnWindowFocus: false,
         }),
     profile: () => queryOptions({ queryKey: trackingKeys.profile, queryFn: fetchProfile }),
-    weight: () => queryOptions({ queryKey: trackingKeys.weight, queryFn: () => fetchWeightLogs() }),
     steps: () => queryOptions({ queryKey: trackingKeys.steps, queryFn: () => fetchStepLogs() }),
     waterSettings: () => queryOptions({ queryKey: trackingKeys.waterSettings, queryFn: loadWaterSettings }),
 };
