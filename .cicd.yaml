@@ -72,7 +72,7 @@ steps:
     reuse: 6h
   - name: frontend-test
     group: checks
-    run: mise exec node@22 -- npx playwright install chromium && mise exec node@22 -- npx vitest run
+    run: mise exec node@22 -- npx playwright install chromium && mise exec node@22 -- timeout --verbose --kill-after=30s 10m npx vitest run
     dir: frontend
     reuse: 6h
   # Playwright suite against the real stack (e2e/README.md). Blocking: a red or flaky suite stops
