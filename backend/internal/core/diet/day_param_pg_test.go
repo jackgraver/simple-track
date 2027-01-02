@@ -83,29 +83,23 @@ func TestDiet_queriesNameTheirDays(t *testing.T) {
 		get("/diet/logs/days?date="+today+strings.Repeat("&date="+today, 31), count),
 		get("/diet/logs/days?date=", dateRequired),
 		get("/diet/logs/days?date="+today+"&date=2026-02-30", dateMalformed),
-		get("/diet/logs/month", monthRequired),
-		get("/diet/logs/month?monthoffset=0", monthRequired),
-		get("/diet/logs/month?month=2026-3-1", month),
+		get("/diet/logs/month-planned-summary", monthRequired),
 		get("/diet/logs/month-planned-summary?monthoffset=0", monthRequired),
+		get("/diet/logs/month-planned-summary?month=2026-3-1", month),
 		get("/diet/logs/month-planned-summary?month=2026-13", month),
 	})
 }
 
 func TestDiet_monthByName(t *testing.T) {
 	h, api := dietAPI(t)
-	for month, want := range map[string]string{"2026-02": "2026-02-28", "2028-02": "2028-02-29"} {
-		var got struct{ Range struct{ Start, End string } }
-		do(t, api, h.Alice, http.MethodGet, "/diet/logs/month?month="+month, nil, http.StatusOK).JSON(t, &got)
-		if got.Range.Start != month+"-01" || got.Range.End != want {
-			t.Errorf("month %s: %+v, want it to end %s", month, got.Range, want)
+	for month, want := range map[string]int{"2026-02": 28, "2028-02": 29} {
+		var got struct {
+			Counts []int `json:"meal_counts"`
 		}
-	}
-	var got struct {
-		Counts []int `json:"meal_counts"`
-	}
-	do(t, api, h.Alice, http.MethodGet, "/diet/logs/month-planned-summary?month=2026-02", nil, http.StatusOK).JSON(t, &got)
-	if len(got.Counts) != 28 {
-		t.Errorf("February has %d days", len(got.Counts))
+		do(t, api, h.Alice, http.MethodGet, "/diet/logs/month-planned-summary?month="+month, nil, http.StatusOK).JSON(t, &got)
+		if len(got.Counts) != want {
+			t.Errorf("month %s has %d days, want %d", month, len(got.Counts), want)
+		}
 	}
 }
 

@@ -15,17 +15,11 @@ import { trackingKeys } from "~/api/tracking/keys";
 import type { Ymd } from "~/utils/day";
 
 export function useProfile() {
-    return useQuery({
-        queryKey: trackingKeys.profile,
-        queryFn: fetchProfile,
-    });
+    return useQuery(trackingQueries.profile());
 }
 
 export function useStepLogs() {
-    return useQuery({
-        queryKey: trackingKeys.steps,
-        queryFn: () => fetchStepLogs(),
-    });
+    return useQuery(trackingQueries.steps());
 }
 
 /** Single source for hooks and route prefetch. */
@@ -37,6 +31,8 @@ export const trackingQueries = {
             // useLiveSync refetches it on coming back to the app, unless its stream stayed open.
             refetchOnWindowFocus: false,
         }),
+    profile: () => queryOptions({ queryKey: trackingKeys.profile, queryFn: fetchProfile }),
+    steps: () => queryOptions({ queryKey: trackingKeys.steps, queryFn: () => fetchStepLogs() }),
     waterSettings: () => queryOptions({ queryKey: trackingKeys.waterSettings, queryFn: loadWaterSettings }),
 };
 

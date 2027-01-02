@@ -18,6 +18,11 @@ import (
 //
 // MinConns stay open even when idle: opening a connection costs a backend fork and SCRAM auth,
 // which queue on the VPS CPU when a page load fans out into ~15 parallel requests.
+//
+// MaxLifetime is long because a new connection is slow for more than its opening: Postgres loads
+// table metadata, and plans each statement, once per connection. With a few users, connections
+// recycled every half hour were nearly always cold, and the same one-row query took 30 ms instead of 1.
+// The limit only bounds the memory a Postgres process builds up; most deploys come sooner.
 type Pool struct {
 	MinConns    int           // DB_MIN_CONNS: kept open and warm, opened at startup
 	MaxConns    int           // DB_MAX_OPEN_CONNS: hard cap; requests beyond it wait for a free connection
@@ -29,7 +34,7 @@ type Pool struct {
 var DefaultPool = Pool{
 	MinConns:    10,
 	MaxConns:    20,
-	MaxLifetime: 30 * time.Minute,
+	MaxLifetime: 7 * 24 * time.Hour,
 	MaxIdleTime: 5 * time.Minute,
 }
 

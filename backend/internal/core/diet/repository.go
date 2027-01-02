@@ -651,19 +651,6 @@ func insertSavedMealItems(ctx context.Context, tx *gorm.DB, savedID uint, items 
 	return tx.Omit(clause.Associations).Create(&items).Error
 }
 
-func MealsAll(ctx context.Context, excludeIDs []uint) ([]Meal, error) {
-	var meals []Meal
-	query := owned(ctx).Model(&Meal{}).Order("name ASC")
-	if len(excludeIDs) > 0 {
-		query = query.Where("id NOT IN ?", excludeIDs)
-	}
-	if err := query.Preload("Items", database.Owned(ctx)).Preload("Items.Food", unscopedFoods).
-		Find(&meals).Distinct("name").Error; err != nil {
-		return nil, err
-	}
-	return meals, nil
-}
-
 var savedMealSpec = search.Spec{
 	ID:     "saved_meals.id",
 	Name:   "saved_meals.name",

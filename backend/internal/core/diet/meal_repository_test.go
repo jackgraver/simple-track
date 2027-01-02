@@ -26,18 +26,6 @@ func TestMealCreateAndMealByID(t *testing.T) {
 	}
 }
 
-func TestMealsAll_excludesIDs(t *testing.T) {
-	db := testutil.SetupTestDB(t)
-	ctx := testutil.Ctx(db)
-	food := testutil.SeedFood(t, db, "Milk", testutil.DefaultMacros())
-	a := testutil.SeedMeal(t, db, "A", food.ID, 1)
-	testutil.SeedMeal(t, db, "B", food.ID, 1)
-	meals, err := diet.MealsAll(ctx, []uint{a.ID})
-	if err != nil || len(meals) != 1 || meals[0].Name != "B" {
-		t.Fatalf("meals %+v err %v", meals, err)
-	}
-}
-
 func TestSavedMealCRUD(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)

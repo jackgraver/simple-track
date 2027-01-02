@@ -54,7 +54,7 @@ func firstOfMonth() clock.Day {
 	return today.AddDays(1 - today.Time().Day())
 }
 
-func TestMealPlanWeek_andMonth(t *testing.T) {
+func TestMealPlanWeek(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
 	plan := testutil.SeedPlan(t, db, "P")
@@ -62,10 +62,6 @@ func TestMealPlanWeek_andMonth(t *testing.T) {
 	week, err := diet.MealPlanWeek(ctx)
 	if err != nil || len(week) == 0 {
 		t.Fatalf("week %+v err %v", week, err)
-	}
-	days, err := diet.MealPlanMonth(ctx, firstOfMonth())
-	if err != nil || len(days) != 1 {
-		t.Fatalf("month days=%d err=%v", len(days), err)
 	}
 }
 
@@ -108,10 +104,6 @@ func TestMonthPlannedSummary_coversTheWholeMonth(t *testing.T) {
 	want[0], want[27] = 1, 1
 	if !slices.Equal(unlogged, want) || !slices.Equal(all, want) {
 		t.Fatalf("unlogged %v all %v, want %v", unlogged, all, want)
-	}
-	days, err := diet.MealPlanMonth(ctx, feb)
-	if err != nil || len(days) != 2 {
-		t.Fatalf("%d days in February, err %v, want 2", len(days), err)
 	}
 }
 
@@ -215,10 +207,6 @@ func TestMealAndLoggingServices(t *testing.T) {
 	meal, err := diet.MealByID(ctx, mealID)
 	if err != nil || meal.Name != "Baked" {
 		t.Fatalf("meal %+v err %v", meal, err)
-	}
-	meals, err := diet.MealsAll(ctx, nil)
-	if err != nil || len(meals) != 1 {
-		t.Fatalf("meals %+v err %v", meals, err)
 	}
 	tot := diet.CalculateTotals(ctx, day.ID)
 	if tot.Calories != 100 {

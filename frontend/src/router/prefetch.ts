@@ -44,7 +44,9 @@ function leafQueries(route: RouteLike): RouteQueries | undefined {
 
 function safeQueries(route: RouteLike): PrefetchQuery[] {
     const fn = leafQueries(route);
-    if (!fn) return [];
+    // On someone else's data AccessGate stands in for these pages, and the server would refuse the requests.
+    const gated = route.meta.shareNeeds === "own" && selectedOwner(route.meta.share) !== null;
+    if (!fn || gated) return [];
     try {
         return fn(route);
     } catch {
