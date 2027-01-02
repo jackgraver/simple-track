@@ -54,6 +54,11 @@ func getWeightRange(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
+	first, err := FirstBodyWeightDay(c.Request.Context())
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
 	// The newest log of all, which the range may not include: pages start from the current weight.
 	newest, err := ListBodyWeights(c.Request.Context(), 1)
 	if err != nil {
@@ -65,7 +70,7 @@ func getWeightRange(c *gin.Context) {
 		e := entryOf(newest[0])
 		latest = &e
 	}
-	c.JSON(http.StatusOK, gin.H{"logs": entriesOf(rows), "latest": latest})
+	c.JSON(http.StatusOK, gin.H{"logs": entriesOf(rows), "first": first, "latest": latest})
 }
 
 type postWeightBody struct {

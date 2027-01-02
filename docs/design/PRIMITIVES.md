@@ -27,6 +27,7 @@ Checked by tests: every component is exported and rendered by a story
 | `SegmentedControl` | Reka `ToggleGroup*` | |
 | `FilterInput` | Reka `Popover*` | A real input; a mirror behind it draws the coloured text |
 | `TilePicker` | ours | Pick one picture from a small grid; the slot draws each tile, `label` names it |
+| `RangeCalendar` | Reka `RangeCalendar*` | Days outside `min`/`max` are greyed out with the reason on hover. Put it in a `Popover` |
 | `NumberField` | Reka `NumberField*` | |
 | `Combobox`, `Menu`, `DropdownMenu` | Reka `Combobox*`, `DropdownMenu*` | Popover at every width. `Combobox` with `creatable` also offers what was typed as a new entry |
 | `Peek` | `Popover` | Details about a bar: hover, or tap / Enter. `hover-only` inside a row that is a button |

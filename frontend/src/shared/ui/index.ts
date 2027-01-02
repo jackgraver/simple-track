@@ -47,6 +47,7 @@ export { default as Section } from "./Section.vue";
 export { default as NumberField } from "./NumberField.vue";
 export { default as Menu } from "./Menu.vue";
 export { default as ColorPicker } from "./ColorPicker.vue";
+export { default as RangeCalendar } from "./RangeCalendar.vue";
 export { default as Popover } from "./Popover.vue";
 export { default as Peek } from "./Peek.vue";
 export type { MenuItem, MenuItemGroup } from "./Menu.vue";

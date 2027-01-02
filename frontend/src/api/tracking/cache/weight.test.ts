@@ -39,15 +39,17 @@ describe("history", () => {
     const newest = log("2026-03-10");
     const history: WeightHistory = {
         logs: [newest, log("2026-03-02")],
+        first: "2026-03-02",
         latest: newest,
         spans: [span("2026-03-01", "2026-03-10")],
     };
 
     it("replaces the fetched days and keeps the rest", () => {
         const next = addFetched(history, [
-            { span: span("2026-02-01", "2026-03-05"), page: { logs: [log("2026-02-03")], latest: newest } },
+            { span: span("2026-02-01", "2026-03-05"), page: { logs: [log("2026-02-03")], first: "2026-02-03", latest: newest } },
         ]);
         expect(next.logs.map((l) => l.date)).toEqual(["2026-03-10", "2026-02-03"]);
+        expect(next.first).toBe("2026-02-03");
         expect(next.spans).toEqual([span("2026-02-01", "2026-03-10")]);
     });
 
@@ -60,5 +62,15 @@ describe("history", () => {
         const deleted = deleteWeightInHistory(history, "2026-03-10");
         expect(deleted.latest?.date).toBe("2026-03-02");
         expect(revertWeightInHistory(deleted, "2026-03-10", history)).toEqual(history);
+    });
+
+    it("moves the first day the same way", () => {
+        const earlier = saveWeightInHistory(history, { date: "2026-03-01", weightLbs: 179 });
+        expect(earlier.first).toBe("2026-03-01");
+        expect(revertWeightInHistory(earlier, "2026-03-01", history)).toEqual(history);
+
+        const deleted = deleteWeightInHistory(history, "2026-03-02");
+        expect(deleted.first).toBe("2026-03-10");
+        expect(revertWeightInHistory(deleted, "2026-03-02", history)).toEqual(history);
     });
 });

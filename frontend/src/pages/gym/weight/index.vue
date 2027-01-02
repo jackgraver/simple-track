@@ -7,7 +7,8 @@ import { useWeightHistory } from "~/api/tracking/weightHistory";
 import { useDeleteWeight, useSaveWeight } from "~/api/tracking/mutations";
 import { dateToOffset, offsetToDate } from "~/utils/today";
 import { formatDateLong } from "~/utils/dateUtil";
-import { toYmd, type Ymd } from "~/utils/day";
+import type { Span } from "~/api/tracking/cache/weight";
+import { formatYmd, toYmd, type Ymd } from "~/utils/day";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
@@ -16,11 +17,11 @@ import {
     trackingChartLabel,
     seriesThroughSelectedDay,
 } from "~/pages/gym/trackingLogChart";
-import { ClipboardList } from "lucide-vue-next";
+import { CalendarRange, ClipboardList } from "lucide-vue-next";
 import { openImportWeightDialog } from "./dialog/useImportDialog";
 import { onlyWeight } from "./onlyWeight";
 import { weightRangeOptions, weightRangeSpan, type WeightRange } from "./range";
-import { Button, Card, ErrorState, Field, Input, Page, Section, SegmentedControl, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
+import { Button, Card, ErrorState, Field, Input, Page, Popover, RangeCalendar, Section, SegmentedControl, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 import NumberSlider from "~/pages/gym/logging/exercise/components/NumberSlider.vue";
 
 const WEIGHT_SLIDER_PADDING = 25;
@@ -34,10 +35,31 @@ const dateStr = computed({
     },
 });
 const weightLbs = ref(0);
-const range = ref<WeightRange>("3m");
-const { logs, latest, loaded, isError, error, refetch, hasDay, logOn } = useWeightHistory(() =>
-    weightRangeSpan(range.value, dateStr.value),
+const range = ref<WeightRange | "custom">("3m");
+/** Stays put when the date above changes, unlike the other ranges, which end on it. */
+const customSpan = ref<Span | null>(null);
+const span = computed(() =>
+    range.value === "custom" && customSpan.value
+        ? customSpan.value
+        : weightRangeSpan(range.value === "custom" ? "3m" : range.value, dateStr.value),
 );
+const { logs, first, latest, loaded, isError, error, refetch, hasDay, logOn } = useWeightHistory(span, dateStr);
+const pickerOpen = ref(false);
+const pickedSpan = computed({
+    get: () => span.value,
+    set: (picked: Span | null) => {
+        if (!picked) return;
+        customSpan.value = picked;
+        range.value = "custom";
+        pickerOpen.value = false;
+    },
+});
+const customLabel = computed(() => {
+    if (range.value !== "custom") return null;
+    const fmt = (day: Ymd) => formatYmd(day, { month: "short", day: "numeric", year: "numeric" }, "en-US");
+    const { from, to } = span.value;
+    return from === to ? fmt(from) : `${fmt(from)} to ${fmt(to)}`;
+});
 const showSkeleton = useDelayedFlag(() => !loaded.value);
 const saveMutation = useSaveWeight();
 const deleteMutation = useDeleteWeight();
@@ -68,7 +90,7 @@ const sliderMax = computed(() =>
 const weightSeries = computed(() =>
     seriesThroughSelectedDay(
         logs.value.map((r) => ({ date: r.date, value: r.weight_lbs })),
-        dateStr.value,
+        span.value.to,
     ),
 );
 const emptyText = computed(() =>
@@ -200,7 +222,30 @@ const handleDelete = async () => {
             </div>
         </Card>
         <Section title="Previous">
-            <SegmentedControl v-model="range" :options="weightRangeOptions" label="Time range" class="mb-3" />
+            <template v-if="first && latest" #actions>
+                <Popover v-model:open="pickerOpen" trigger-label="Custom time range" align="end">
+                    <template #trigger>
+                        <span
+                            class="inline-flex size-touch items-center justify-center rounded-control transition-colors duration-100 hover:bg-surface-3 hover:text-fg lg:size-row"
+                            :class="range === 'custom' ? 'bg-surface-3 text-fg' : 'text-fg-muted'"
+                        >
+                            <CalendarRange class="size-5" aria-hidden="true" />
+                        </span>
+                    </template>
+                    <RangeCalendar
+                        v-model="pickedSpan"
+                        label="Time range"
+                        :min="first"
+                        :max="latest.date"
+                        min-reason="Before your first log"
+                        max-reason="After your latest log"
+                    />
+                </Popover>
+            </template>
+            <div class="flex flex-col gap-2">
+                <SegmentedControl v-model="range" :options="weightRangeOptions" label="Time range" />
+                <p v-if="customLabel" class="m-0 text-sm text-fg-muted">{{ customLabel }}</p>
+            </div>
             <ErrorState v-if="isError" :error="error" title="Couldn't load your weight history" @retry="refetch()" />
             <Skeleton v-else-if="showSkeleton" shape="block" height="18rem" />
             <div v-else-if="hasChartData" class="h-72 min-h-72 w-full min-w-0 lg:h-80 lg:min-h-80">

@@ -21,6 +21,7 @@ import { useWeightHistory } from "./weightHistory";
 const all = (["2026-01-05", "2026-02-05", "2026-03-05", "2026-03-09"] as Ymd[]).map((date, i) => ({ ID: i + 1, date, weight_lbs: 180 + i }));
 const serve = async ({ from, to }: Span) => ({
     logs: all.filter((l) => l.date >= from && l.date <= to).reverse(),
+    first: all[0]!.date,
     latest: all[3]!,
 });
 const flush = () => vi.advanceTimersByTimeAsync(10);
@@ -72,6 +73,19 @@ describe("useWeightHistory", () => {
         await flush();
         expect(history.loaded.value).toBe(true);
         expect(history.logs.value).toHaveLength(4);
+    });
+
+    it("loads a day outside the range too, without the days between", async () => {
+        const day = ref<Ymd>("2026-03-09");
+        const history = scope.run(() => useWeightHistory({ from: "2026-02-01", to: "2026-02-10" }, day))!;
+        await flush();
+        expect(asked()).toEqual(["2026-02-01..2026-02-10", "2026-03-09..2026-03-09"]);
+        expect(history.logs.value.map((l) => l.ID)).toEqual([2]);
+        expect(history.logOn("2026-03-09")?.ID).toBe(4);
+
+        day.value = "2026-02-05";
+        await flush();
+        expect(asked()).toHaveLength(2);
     });
 
     it("another page with a loaded range sends nothing", async () => {

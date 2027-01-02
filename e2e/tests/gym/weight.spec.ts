@@ -94,6 +94,27 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     expect(asked).toEqual(['2025-10-17..2026-01-15', '2025-01-16..2025-10-16']);
   });
 
+  test('custom time range: limited to the days from the first log to the latest, and Save still knows today', async ({ page, api }) => {
+    await api.saveWeight('2026-01-03', 190);
+    await api.saveWeight('2026-01-08', 185);
+    await api.saveWeight('2026-01-12', 180);
+    await page.goto('/gym/weight');
+    await page.getByRole('button', { name: 'Custom time range' }).click();
+    const day = (n: number) => page.getByRole('button', { name: `January ${n}, 2026` });
+    await expect(day(2)).toHaveAttribute('title', 'Before your first log');
+    await expect(day(2)).toHaveAttribute('aria-disabled', 'true');
+    await expect(day(13)).toHaveAttribute('title', 'After your latest log');
+    await day(3).click();
+    await day(9).click();
+    await expect(page.getByText('Jan 3, 2026 to Jan 9, 2026', { exact: true })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Body weight in lbs: Jan 3 190, Jan 8 185' })).toBeVisible();
+    await expect(weightSlider(page)).toHaveValue('180');
+    await expect(saveButton(page)).toBeEnabled();
+
+    await page.getByRole('button', { name: '3 mo', exact: true }).click();
+    await expect(page.getByRole('img', { name: 'Body weight in lbs: Jan 3 190, Jan 8 185, Jan 12 180' })).toBeVisible();
+  });
+
   test('import: pasted Renpho rows are created and updated, show on their day, and are deleted with their metrics', async ({ page, api, db }) => {
     await api.saveWeight('2026-01-13', 170); // the import overwrites this day
     const csv = [

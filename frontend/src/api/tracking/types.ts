@@ -32,8 +32,8 @@ export type BodyWeightLog = {
     logged_by?: number;
 };
 
-/** The logs asked for, newest first, and the newest log of all. */
-export type WeightLogsPage = { logs: BodyWeightLog[]; latest: BodyWeightLog | null };
+/** The logs asked for, newest first, with the day of the oldest log of all and the newest log of all. */
+export type WeightLogsPage = { logs: BodyWeightLog[]; first: Ymd | null; latest: BodyWeightLog | null };
 
 export type WeightImportResult = { created: number; updated: number };
 
