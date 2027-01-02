@@ -27,6 +27,19 @@ brackets. Treat a difference smaller than the range as noise. `--only <text>` li
 After a code change, run `perf:up` again: it rebuilds the images and keeps the data. After a day has
 passed, or to change the seed, run `perf:down` first, so the history still ends today.
 
+### No-build mode (sandboxed agents)
+
+Where Docker can't build images (the j-box sandbox), `./bin/dev perf:up --no-build` builds the Go
+binaries and Vite `dist` on the host into the gitignored `dev/perf/build/` and runs them in the stock
+images the sandbox allows (`postgres:16-alpine` for backend/migrate, `caddy:2-alpine` for the
+frontend). It needs `npm ci` in `frontend/`; `perf:down` removes the build directory too. The normal
+`perf:up` path is unchanged.
+
+Page timings are not comparable with image-build baselines: static files are served by Caddy with a
+config mirroring `frontend/nginx.conf` instead of nginx, and the binaries and frontend are built with
+the host Go and Node instead of the Dockerfile toolchains. `perf:api` and `perf:top-queries` are
+the same in kind. Exact nginx fidelity would need approval to pull `nginxinc/nginx-unprivileged`.
+
 ## What each one measures
 
 **`perf:api`** sends one request at a time straight to the backend and reads latency, query count and size
