@@ -7,31 +7,17 @@ import {
     fetchProfile,
     fetchStepLogs,
     fetchWaterLogs,
-    fetchWeightLogs,
 } from "~/api/tracking/endpoints";
 import { queryClient } from "~/api/queryClient";
 import { loadWaterSettings } from "~/api/tracking/waterSettings";
 import { useServerSearch } from "~/composables/useServerSearch";
-import type { BodyWeightLog } from "~/api/tracking/types";
 import { trackingKeys } from "~/api/tracking/keys";
 import type { Ymd } from "~/utils/day";
-
-export function latestWeightLbs(logs: BodyWeightLog[] | undefined): number | null {
-    const first = logs?.[0];
-    return first != null && first.weight_lbs > 0 ? first.weight_lbs : null;
-}
 
 export function useProfile() {
     return useQuery({
         queryKey: trackingKeys.profile,
         queryFn: fetchProfile,
-    });
-}
-
-export function useWeightLogs() {
-    return useQuery({
-        queryKey: trackingKeys.weight,
-        queryFn: () => fetchWeightLogs(),
     });
 }
 

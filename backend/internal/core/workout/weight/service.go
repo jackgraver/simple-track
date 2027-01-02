@@ -62,6 +62,17 @@ func ListBodyWeights(ctx context.Context, limit int) ([]BodyWeightLog, error) {
 	return rows, err
 }
 
+// ListBodyWeightsBetween returns the current user's logs from from to to, both included, newest first.
+func ListBodyWeightsBetween(ctx context.Context, from, to clock.Day) ([]BodyWeightLog, error) {
+	if to.Before(from) {
+		return nil, apierr.Invalid("to must not be before from")
+	}
+	var rows []BodyWeightLog
+	err := database.From(ctx).Scopes(database.Owned(ctx)).
+		Where("date BETWEEN ? AND ?", from, to).Order("date DESC").Find(&rows).Error
+	return rows, err
+}
+
 // DeleteBodyWeight returns gorm.ErrRecordNotFound when date has no log. It is a hard delete: a
 // soft-deleted row would still hold the unique (user_id, date) and block logging that day again.
 func DeleteBodyWeight(ctx context.Context, date clock.Day) error {

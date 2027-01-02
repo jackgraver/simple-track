@@ -17,6 +17,9 @@ export type Targets = {
 /** kcal per lb of body weight, the usual rule of thumb for energy balance. */
 export const KCAL_PER_LB = 3500;
 
+/** How far back the weight trend looks. */
+export const TREND_DAYS = 28;
+
 /**
  * Least-squares slope of weight over time, in lb per week, from logs inside the last `windowDays`.
  * Null when there are fewer than 3 logs or they span less than a week (too noisy to mean anything).
@@ -24,7 +27,7 @@ export const KCAL_PER_LB = 3500;
 export function weightTrendLbPerWeek(
     logs: { date: Ymd; weight_lbs: number }[] | undefined,
     today: Ymd = todayYmd(),
-    windowDays = 28,
+    windowDays = TREND_DAYS,
 ): number | null {
     if (!logs) return null;
     const from = addDays(today, -windowDays);

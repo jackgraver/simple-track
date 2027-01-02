@@ -3,7 +3,7 @@ import { useShareAccess, useSwitcherShown } from "~/composables/sharing/owners";
 import ModuleOwnerSwitcher from "~/shared/sharing/ModuleOwnerSwitcher.vue";
 import Chart from "~/shared/chart/Chart.vue";
 import { computed, ref, watch } from "vue";
-import { latestWeightLbs, useWeightLogs } from "~/api/tracking/queries";
+import { useWeightHistory } from "~/api/tracking/weightHistory";
 import { useDeleteWeight, useSaveWeight } from "~/api/tracking/mutations";
 import { dateToOffset, offsetToDate } from "~/utils/today";
 import { formatDateLong } from "~/utils/dateUtil";
@@ -19,7 +19,8 @@ import {
 import { ClipboardList } from "lucide-vue-next";
 import { openImportWeightDialog } from "./dialog/useImportDialog";
 import { onlyWeight } from "./onlyWeight";
-import { Button, Card, ErrorState, Field, Input, Page, Section, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
+import { weightRangeOptions, weightRangeSpan, type WeightRange } from "./range";
+import { Button, Card, ErrorState, Field, Input, Page, Section, SegmentedControl, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 import NumberSlider from "~/pages/gym/logging/exercise/components/NumberSlider.vue";
 
 const WEIGHT_SLIDER_PADDING = 25;
@@ -33,19 +34,19 @@ const dateStr = computed({
     },
 });
 const weightLbs = ref(0);
-const { data: logs, isPending, isError, error, refetch } = useWeightLogs();
-const showSkeleton = useDelayedFlag(() => isPending.value);
+const range = ref<WeightRange>("3m");
+const { logs, latest, loaded, isError, error, refetch, hasDay, logOn } = useWeightHistory(() =>
+    weightRangeSpan(range.value, dateStr.value),
+);
+const showSkeleton = useDelayedFlag(() => !loaded.value);
 const saveMutation = useSaveWeight();
 const deleteMutation = useDeleteWeight();
 const saved = useSavedFlash();
-const rows = computed(() => logs.value ?? []);
-const existingLogForDate = computed(() =>
-    rows.value.find((r) => r.date === dateStr.value),
-);
+const existingLogForDate = computed(() => logOn(dateStr.value));
 const defaultWeightLbs = computed(() => {
     const existing = existingLogForDate.value;
     if (existing) return existing.weight_lbs;
-    return latestWeightLbs(logs.value) ?? 0;
+    return latest.value?.weight_lbs ?? 0;
 });
 watch(
     defaultWeightLbs,
@@ -66,9 +67,12 @@ const sliderMax = computed(() =>
 );
 const weightSeries = computed(() =>
     seriesThroughSelectedDay(
-        rows.value.map((r) => ({ date: r.date, value: r.weight_lbs })),
+        logs.value.map((r) => ({ date: r.date, value: r.weight_lbs })),
         dateStr.value,
     ),
+);
+const emptyText = computed(() =>
+    range.value === "all" ? "No history through this day yet." : "No weight logged in this time range.",
 );
 const hasChartData = computed(() => weightSeries.value.values.length > 0);
 const weightChart = computed(() => {
@@ -136,7 +140,7 @@ function openImport() {
 
 function deleteLog(date: Ymd) {
     // With no log left there is no default to replace the deleted weight on the slider.
-    if (rows.value.every((r) => r.date === date)) weightLbs.value = 0;
+    if (latest.value?.date === date && logs.value.every((r) => r.date === date)) weightLbs.value = 0;
     deleteMutation.mutate({ date });
 }
 
@@ -183,7 +187,7 @@ const handleDelete = async () => {
                 <NumberSlider v-model="weightLbs" label="Weight (lbs)" :step="0.1" :min="sliderMin" :max="sliderMax" />
                 <div class="flex gap-2">
                     <Button v-if="existingLogForDate" variant="danger" @click="handleDelete">Delete</Button>
-                    <Button type="submit" variant="primary" class="flex-1" :disabled="!logs" :done="saved.isSaved()" done-label="Saved">Save</Button>
+                    <Button type="submit" variant="primary" class="flex-1" :disabled="!hasDay(dateStr)" :done="saved.isSaved()" done-label="Saved">Save</Button>
                 </div>
             </form>
         </Card>
@@ -195,15 +199,14 @@ const handleDelete = async () => {
                 </div>
             </div>
         </Card>
-        <ErrorState v-if="isError" :error="error" title="Couldn't load your weight history" @retry="refetch()" />
-        <template v-else-if="isPending">
-            <Skeleton v-if="showSkeleton" shape="block" height="18rem" />
-        </template>
-        <Section v-else title="Previous">
-            <div v-if="hasChartData" class="h-72 min-h-72 w-full min-w-0 lg:h-80 lg:min-h-80">
+        <Section title="Previous">
+            <SegmentedControl v-model="range" :options="weightRangeOptions" label="Time range" class="mb-3" />
+            <ErrorState v-if="isError" :error="error" title="Couldn't load your weight history" @retry="refetch()" />
+            <Skeleton v-else-if="showSkeleton" shape="block" height="18rem" />
+            <div v-else-if="hasChartData" class="h-72 min-h-72 w-full min-w-0 lg:h-80 lg:min-h-80">
                 <Chart type="line" :data="weightChart.data" :options="weightChart.options" :label="weightChartLabel" class="h-full w-full" />
             </div>
-            <p v-else class="m-0 text-sm text-fg-muted">No history through this day yet.</p>
+            <p v-else-if="loaded" class="m-0 text-sm text-fg-muted">{{ emptyText }}</p>
         </Section>
     </Page>
 </template>

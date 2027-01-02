@@ -70,6 +70,30 @@ test.describe('gym weight', { tag: ['@gym'] }, () => {
     });
   });
 
+  test('time range: a wider one asks only for the days it misses, a loaded one asks for nothing', async ({ page, api }) => {
+    await api.saveWeight('2025-06-01', 190);
+    await api.saveWeight('2026-01-15', 180);
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      const url = new URL(r.url());
+      if (r.method() === 'GET' && url.pathname === '/api/tracking/weight') asked.push(`${url.searchParams.get('from')}..${url.searchParams.get('to')}`);
+    });
+    const pick = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    const chart = (text: string) => page.getByRole('img', { name: text });
+
+    await page.goto('/gym/weight');
+    await expect(chart('Body weight in lbs: Jan 15 180')).toBeVisible();
+    expect(asked).toEqual(['2025-10-17..2026-01-15']);
+
+    await pick('1 yr');
+    await expect(chart('Body weight in lbs: Jun 1 190, Jan 15 180')).toBeVisible();
+    await pick('1 mo');
+    await expect(chart('Body weight in lbs: Jan 15 180')).toBeVisible();
+    await pick('1 yr');
+    await expect(chart('Body weight in lbs: Jun 1 190, Jan 15 180')).toBeVisible();
+    expect(asked).toEqual(['2025-10-17..2026-01-15', '2025-01-16..2025-10-16']);
+  });
+
   test('import: pasted Renpho rows are created and updated, show on their day, and are deleted with their metrics', async ({ page, api, db }) => {
     await api.saveWeight('2026-01-13', 170); // the import overwrites this day
     const csv = [

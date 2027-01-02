@@ -38,9 +38,15 @@ import {
     reconcileByDay,
     revertUpsertByDay,
     saveStepsPatch,
-    saveWeightPatch,
     waterPathRef,
 } from "~/api/tracking/cache/logs";
+import {
+    deleteWeightInHistory,
+    reconcileWeightInHistory,
+    revertWeightInHistory,
+    saveWeightInHistory,
+    type WeightHistory,
+} from "~/api/tracking/cache/weight";
 import type { BodyWeightLog, GroceryItem, StepLog, UserProfile, WaterLog, WaterSettings } from "~/api/tracking/types";
 import { trackingKeys } from "~/api/tracking/keys";
 import type { Ymd } from "~/utils/day";
@@ -87,13 +93,13 @@ export function useSaveWeight() {
         optimistic: () => [
             {
                 queryKey: trackingKeys.weight,
-                apply: (old: BodyWeightLog[], vars) => saveWeightPatch(old, vars),
-                revert: (cur: BodyWeightLog[], vars, snap: BodyWeightLog[]) => revertUpsertByDay(cur, vars.date, snap),
+                apply: (old: WeightHistory, vars) => saveWeightInHistory(old, vars),
+                revert: (cur: WeightHistory, vars, snap: WeightHistory) => revertWeightInHistory(cur, vars.date, snap),
             },
         ],
         reconcile: (saved, _v, qc, { siblingsPending }) => {
             if (siblingsPending(trackingKeys.weight) > 0) return;
-            qc.setQueryData<BodyWeightLog[]>(trackingKeys.weight, (cur) => cur && reconcileByDay(cur, saved));
+            qc.setQueryData<WeightHistory>(trackingKeys.weight, (cur) => cur && reconcileWeightInHistory(cur, saved));
         },
         invalidate: () => [trackingKeys.weight, progressKeys.weeks],
         errorMessage: (err) => getApiErrorMessage(err, "Couldn't save weight"),
@@ -115,8 +121,8 @@ export function useDeleteWeight() {
         optimistic: () => [
             {
                 queryKey: trackingKeys.weight,
-                apply: (old: BodyWeightLog[], vars) => old.filter((r) => r.date !== vars.date),
-                revert: (cur: BodyWeightLog[], vars, snap: BodyWeightLog[]) => revertUpsertByDay(cur, vars.date, snap),
+                apply: (old: WeightHistory, vars) => deleteWeightInHistory(old, vars.date),
+                revert: (cur: WeightHistory, vars, snap: WeightHistory) => revertWeightInHistory(cur, vars.date, snap),
             },
         ],
         invalidate: () => [trackingKeys.weight, progressKeys.weeks],

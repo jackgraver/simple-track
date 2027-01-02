@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, type EffectScope } from "vue";
 
 import { createQueryClient, queryClient as ownClient } from "~/api/queryClient";
+import type { WeightHistory } from "./cache/weight";
 import { trackingKeys } from "./keys";
 import type { BodyWeightLog, GroceryItem, UserProfile, WaterLog, WaterSettings } from "./types";
 
@@ -225,8 +226,9 @@ describe("water settings", () => {
 
 describe("useDeleteWeight", () => {
     const weight = (ID: number, date: BodyWeightLog["date"], weight_lbs = 180): BodyWeightLog => ({ ID, date, weight_lbs });
-    const cached = () => qc.getQueryData<BodyWeightLog[]>(trackingKeys.weight)!;
-    const before = [weight(3, "2026-11-22"), { ...weight(2, "2026-11-21"), bmi: 24 }, weight(1, "2026-11-20")];
+    const cached = () => qc.getQueryData<WeightHistory>(trackingKeys.weight)!;
+    const logs = [weight(3, "2026-11-22"), { ...weight(2, "2026-11-21"), bmi: 24 }, weight(1, "2026-11-20")];
+    const before: WeightHistory = { logs, latest: logs[0]!, spans: [{ from: "2026-11-01", to: "2026-11-23" }] };
     beforeEach(() => {
         qc.setQueryData(trackingKeys.weight, before);
     });
@@ -236,7 +238,7 @@ describe("useDeleteWeight", () => {
         api.deleteWeight.mockReturnValue(new Promise((_, r) => (reject = r)));
         scope.run(() => useDeleteWeight())!.mutate({ date: "2026-11-21" });
         await flush();
-        expect(cached().map((r) => r.ID)).toEqual([3, 1]);
+        expect(cached().logs.map((r) => r.ID)).toEqual([3, 1]);
         reject(new Error("boom"));
         await flush();
         expect(cached()).toEqual(before);
@@ -261,7 +263,7 @@ describe("useDeleteWeight", () => {
         api.deleteWeight.mockRejectedValue(new AxiosError("gone", undefined, undefined, undefined, { status: 404 } as AxiosResponse));
         scope.run(() => useDeleteWeight())!.mutate({ date: "2026-11-21" });
         await flush();
-        expect(cached().map((r) => r.ID)).toEqual([3, 1]);
+        expect(cached().logs.map((r) => r.ID)).toEqual([3, 1]);
     });
 });
 

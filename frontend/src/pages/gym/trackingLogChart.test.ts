@@ -32,6 +32,11 @@ describe("chart series west of UTC", () => {
         expect(seriesThroughSelectedDay(rows, "2026-03-08")).toEqual({ labels: ["Mar 6", "Mar 8"], values: [1, 2] });
     });
 
+    it("adds the year once the points span one", () => {
+        const long = [...rows, { date: "2025-03-08", value: 4 } as const];
+        expect(seriesThroughSelectedDay(long, "2026-03-08").labels).toEqual(["Mar 8, 2025", "Mar 6, 2026", "Mar 8, 2026"]);
+    });
+
     it("has one bar per day across the clock change, 0 where nothing was logged", () => {
         vi.stubEnv("TZ", "America/Edmonton");
         expect(seriesLastDaysThroughSelectedDay(rows, "2026-03-09", 4)).toEqual({

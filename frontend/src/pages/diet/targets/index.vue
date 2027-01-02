@@ -2,7 +2,8 @@
 import { computed, watch } from "vue";
 import { useDietDays, useDietLogsToday, usePlans } from "~/api/diet/queries";
 import { useSavePlanMacros } from "~/api/diet/mutations";
-import { latestWeightLbs, useProfile, useWeightLogs } from "~/api/tracking/queries";
+import { useProfile } from "~/api/tracking/queries";
+import { useWeightHistory } from "~/api/tracking/weightHistory";
 import { useSaveActivityLevel } from "~/api/tracking/mutations";
 import type { ActivityLevel } from "~/api/tracking/types";
 import { toast } from "~/composables/toast/useToast";
@@ -32,8 +33,11 @@ import {
     planHistory,
     type Targets,
     targetsEqual,
+    TREND_DAYS,
     weightTrendLbPerWeek,
 } from "./domain/targets";
+import { addDays } from "~/utils/day";
+import { todayYmd } from "~/utils/today";
 import { useMacroSliders } from "./useMacroSliders";
 import { useTDEE } from "./useTDEE";
 
@@ -41,13 +45,14 @@ const isDesktop = useIsDesktop();
 
 const { data: dayData, isPending: dayPending, error: loadError, refetch: refetchDay } = useDietLogsToday(0);
 const { data: profile, isPending: profilePending } = useProfile();
-const { data: weightLogs, isPending: weightPending } = useWeightLogs();
+const weight = useWeightHistory(() => ({ from: addDays(todayYmd(), -TREND_DAYS), to: todayYmd() }));
+const weightPending = computed(() => !weight.loaded.value && !weight.isError.value);
 const recentDays = useDietDays(() => [1, 2, 3, 4, 5, 6, 7]);
 const plansQuery = usePlans();
 
 const plan = computed(() => dayData.value?.day.plan ?? null);
 const planId = computed(() => plan.value?.ID || null);
-const weightLbs = computed(() => latestWeightLbs(weightLogs.value) ?? 0);
+const weightLbs = computed(() => weight.latest.value?.weight_lbs ?? 0);
 
 // ---- editor state: sliders start from the saved plan; "dirty" compares against it.
 const sliders = useMacroSliders();
@@ -104,7 +109,7 @@ const intake = computed(() => {
 function retryIntake() {
     void recentDays.refetch();
 }
-const trend = computed(() => weightTrendLbPerWeek(weightLogs.value));
+const trend = computed(() => weightTrendLbPerWeek(weight.loaded.value ? weight.logs.value : undefined));
 const observed = computed(() => (intake.value ? observedMaintenance(intake.value, trend.value) : null));
 
 // ---- history
