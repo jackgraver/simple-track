@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, restartReachable, test, waitForApi } from '../../fixtures';
+import { expect, outboxCount, restartReachable, test, waitForApi } from '../../fixtures';
 import { LEGS, SETS, TODAY, logButton, openExercise, saveButton, setReps, setRow } from './logger';
 
 // The other device is the `api` fixture writing mid-test. A write "queued on a killed phone" is a
@@ -19,21 +19,6 @@ function waitForStatus(page: Page, method: string, status: number) {
 
 async function liveSets(db: { query(sql: string): Promise<{ rows: { reps: number }[] }> }) {
   return (await db.query(`SELECT reps::int AS reps FROM logged_sets WHERE deleted_at IS NULL ORDER BY id`)).rows.map((r) => r.reps);
-}
-
-function outboxSize(page: Page) {
-  return page.evaluate(
-    () =>
-      new Promise<number>((resolve, reject) => {
-        const open = indexedDB.open('st-outbox');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const count = open.result.transaction('entries').objectStore('entries').count();
-          count.onsuccess = () => resolve(count.result);
-          count.onerror = () => reject(count.error);
-        };
-      }),
-  );
 }
 
 async function editReps(page: Page, n: number, reps: number) {
@@ -66,7 +51,7 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
     await expect(setRow(page, 1)).toContainText('× 6');
     await api.logSet({ exerciseId: LEGS.squat.id, reps: 5, weight: 100, date: TODAY });
 
-    await expect.poll(() => outboxSize(page)).toBe(1);
+    await expect.poll(() => outboxCount(page)).toBe(1);
     await restartReachable(page, SET_URL, () => waitForApi(page, SETS));
     await page.reload();
     await expect(setRow(page, 2)).toBeVisible();
@@ -84,7 +69,7 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
     await expect(setRow(page, 1)).toHaveCount(0);
     await api.patch(`/workout/sets/${set.ID}`, { reps: 12 });
 
-    await expect.poll(() => outboxSize(page)).toBe(1);
+    await expect.poll(() => outboxCount(page)).toBe(1);
     await restartReachable(page, SET_ID_URL, () => waitForApi(page, 'DELETE /workout/sets/:id'));
     await page.reload();
     await expect(logButton(page, 1)).toBeVisible();
@@ -122,14 +107,14 @@ test.describe('gym: another device and stale pages', { tag: ['@gym'] }, () => {
       await expect(setRow(page, 1)).toContainText('× 10');
       await api.delete(`/workout/sets/${set.ID}`);
 
-      await expect.poll(() => outboxSize(page)).toBe(1);
+      await expect.poll(() => outboxCount(page)).toBe(1);
       await restartReachable(page, SET_ID_URL, () => waitForStatus(page, 'PATCH', 404));
       await expect(setRow(page, 1)).toHaveCount(0);
       await expect(page.getByText(GONE, { exact: true })).toBeVisible();
       expect(await liveSets(db)).toEqual([]);
 
       // Left in the outbox, it would be sent again on every start.
-      await expect.poll(() => outboxSize(page)).toBe(0);
+      await expect.poll(() => outboxCount(page)).toBe(0);
     });
   });
 
