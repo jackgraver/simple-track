@@ -23,6 +23,15 @@ const SLOT_CLASS = QUEUE_CLASS + 1;
 const SMALL_QUEUE_CLASS = QUEUE_CLASS + 2;
 const SMALL_SLOT_CLASS = QUEUE_CLASS + 3;
 
+interface Lane {
+  queue: number;
+  slot: number;
+  size: number;
+}
+
+const BIG_LANE: Lane = { queue: QUEUE_CLASS, slot: SLOT_CLASS, size: MACHINE_WORKERS };
+const SMALL_LANE: Lane = { queue: SMALL_QUEUE_CLASS, slot: SMALL_SLOT_CLASS, size: SMALL_SLOTS };
+
 /**
  * Wait until `workers` slots of the budget are free and take them. Returns the release function.
  *
@@ -31,10 +40,7 @@ const SMALL_SLOT_CLASS = QUEUE_CLASS + 3;
  * runs in arrival order and stops two of them deadlocking on half the slots each.
  */
 export async function takeWorkerSlots(port: number, workers: number): Promise<() => Promise<void>> {
-  const lane =
-    workers <= SMALL_RUN
-      ? { queue: SMALL_QUEUE_CLASS, slot: SMALL_SLOT_CLASS, size: SMALL_SLOTS }
-      : { queue: QUEUE_CLASS, slot: SLOT_CLASS, size: MACHINE_WORKERS };
+  const lane = workers <= SMALL_RUN ? SMALL_LANE : BIG_LANE;
   const want = Math.min(workers, lane.size);
   const c = new Client({ connectionString: pgUrl(port, 'postgres'), application_name: 'e2e-slots' });
   // Losing the container (`npm run down`) fails the tests themselves; don't crash the runner here.
@@ -69,4 +75,69 @@ export async function takeWorkerSlots(port: number, workers: number): Promise<()
     clearInterval(repeat);
   }
   return () => c.end();
+}
+
+/**
+ * Quiet benchmark mode: hold every slot in both lanes for the run, so no other e2e run can share
+ * the machine. `holdMs` caps how long acquiring and holding may take together; on expiry the
+ * slots are released and the run continues without them. Closing the connection releases them.
+ */
+export async function takeQuietSlots(port: number, holdMs: number): Promise<() => Promise<void>> {
+  const c = new Client({ connectionString: pgUrl(port, 'postgres'), application_name: 'e2e-slots' });
+  c.on('error', (e) => console.error(`e2e: lost the worker slots: ${e.message}`));
+  await c.connect();
+  let released = false;
+  let timer: NodeJS.Timeout | undefined;
+  const release = async () => {
+    if (released) return;
+    released = true;
+    if (timer) clearTimeout(timer);
+    await c.end().catch(() => {});
+  };
+  const deadline = Date.now() + holdMs;
+  const start = Date.now();
+  const notice = () =>
+    console.log(`e2e: quiet mode waiting for every e2e slot (${Math.round((Date.now() - start) / 1000)}s)`);
+  const first = setTimeout(notice, 1_000);
+  const repeat = setInterval(notice, 30_000);
+  const timedOut = async () => {
+    await release();
+    throw new Error(`e2e: quiet mode could not take every e2e slot within ${Math.round(holdMs / 1000)}s`);
+  };
+  try {
+    for (const lane of [BIG_LANE, SMALL_LANE]) {
+      for (;;) {
+        const r = await c.query('SELECT pg_try_advisory_lock($1, 0) AS ok', [lane.queue]);
+        if (r.rows[0].ok) break;
+        if (Date.now() >= deadline) await timedOut();
+        await sleep(250);
+      }
+      const free = new Set(Array.from({ length: lane.size }, (_, i) => i));
+      while (free.size) {
+        for (const slot of [...free]) {
+          const r = await c.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [lane.slot, slot]);
+          if (r.rows[0].ok) free.delete(slot);
+        }
+        if (free.size) {
+          if (Date.now() >= deadline) await timedOut();
+          await sleep(250);
+        }
+      }
+      await c.query('SELECT pg_advisory_unlock($1, 0)', [lane.queue]);
+    }
+  } catch (e) {
+    await release();
+    throw e;
+  } finally {
+    clearTimeout(first);
+    clearInterval(repeat);
+  }
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) await timedOut();
+  timer = setTimeout(() => {
+    console.error(`e2e: quiet mode reached its ${Math.round(holdMs / 1000)}s hold limit; releasing the e2e slots`);
+    void release();
+  }, remaining);
+  timer.unref();
+  return release;
 }
