@@ -23,7 +23,7 @@ var ErrNoIdentity = errors.New("database: no user on the context (owned data nee
 type identityKey struct{}
 
 // WithIdentity returns ctx carrying id, for contexts without a request transaction: module tests
-// on SQLite (WithDB) and tools. Request code never calls it; AuthMiddleware sets the identity
+// (WithDB) and tools. Request code never calls it; AuthMiddleware sets the identity
 // through SetIdentity. A request transaction's own identity wins over this one.
 func WithIdentity(ctx context.Context, id Identity) context.Context {
 	return context.WithValue(ctx, identityKey{}, id)

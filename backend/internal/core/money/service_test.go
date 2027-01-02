@@ -8,32 +8,18 @@ import (
 
 	"be-simpletracker/internal/api/apierr"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
 
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(
-		&ContributionType{},
-		&ContributionRoom{},
-		&Account{},
-		&AccountBalance{},
-		&AccountTransaction{},
-		&ContributionLimit{},
-	); err != nil {
-		t.Fatal(err)
-	}
-	return db
+	return pgtest.UserDB(t, true)
 }
 
-// testCtx is a request context for the admin (user 1): module tests run on SQLite with an
-// identity set by hand, the way a request's would be.
+// testCtx is a request context for the admin (user 1): module tests have no request transaction, so the
+// identity is set by hand, the way a request's would be.
 func testCtx(db *gorm.DB) context.Context {
 	return database.WithIdentity(database.WithDB(context.Background(), db), database.Identity{UserID: 1, IsAdmin: true})
 }

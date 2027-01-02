@@ -8,24 +8,18 @@ import (
 	"time"
 
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
 
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&MediaItem{}, &UserMedia{}, &MediaComparison{}, &MediaRankMove{}); err != nil {
-		t.Fatal(err)
-	}
-	return db
+	return pgtest.UserDB(t, false)
 }
 
-// ctxFor is a context acting as user id with no request transaction (module tests on SQLite).
+// ctxFor is a context acting as user id with no request transaction. db must be that user's:
+// setupTestDB's is user 1's, pgtest.SwitchUser gives another.
 func ctxFor(db *gorm.DB, id uint) context.Context {
 	return database.WithIdentity(database.WithDB(context.Background(), db), database.Identity{UserID: id})
 }
@@ -264,7 +258,8 @@ func TestPlannedPriority(t *testing.T) {
 		ids[title] = e.ID
 	}
 	// Another user's list is separate.
-	if _, err := create(ctxFor(db, 2), decode(t, `{"type":"movie","title":"Other"}`)); err != nil {
+	bob := ctxFor(pgtest.SwitchUser(t, db, 2, false), 2)
+	if _, err := create(bob, decode(t, `{"type":"movie","title":"Other"}`)); err != nil {
 		t.Fatal(err)
 	}
 	same := func(got []string, want ...string) {
@@ -306,7 +301,7 @@ func TestPlannedPriority(t *testing.T) {
 	}
 	same(plannedOrder(t, ctx), "A", "C", "B", "D")
 
-	other, _ := ListMedia(ctxFor(db, 2), ListFilter{Statuses: []string{"planned"}})
+	other, _ := ListMedia(bob, ListFilter{Statuses: []string{"planned"}})
 	for _, bad := range [][]uint{nil, {ids["A"], ids["A"]}, {other[0].ID}, {999}} {
 		if err := ReorderPlanned(ctx, bad); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%v: expected ErrInvalid, got %v", bad, err)

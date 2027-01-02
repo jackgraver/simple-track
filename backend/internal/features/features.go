@@ -67,7 +67,7 @@ func (o Overrides) Value() (driver.Value, error) {
 	return string(b), nil
 }
 
-// Scan reads the jsonb column (Postgres) or its text form (SQLite in module tests).
+// Scan reads the jsonb column.
 func (o *Overrides) Scan(src any) error {
 	var raw []byte
 	switch v := src.(type) {

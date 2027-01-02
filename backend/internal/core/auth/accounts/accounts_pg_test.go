@@ -34,7 +34,6 @@ type accountsEnv struct {
 
 func newAccountsEnv(t *testing.T) *accountsEnv {
 	t.Helper()
-	// Skipped without Postgres, or fails when TEST_DATABASE_REQUIRED is set (CI).
 	dsn := pgtest.Migrated(t, "accounts")
 	owner := pgtest.Open(t, dsn)
 	app := pgtest.OpenAsApp(t, dsn)

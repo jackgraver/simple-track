@@ -15,7 +15,7 @@ type LoggedExercise struct {
 	gorm.Model
 	database.Owner
 	// One live row per (log_block_id, exercise_id): idx_logged_exercises_block_exercise
-	// (migration 0021). The tags mirror it for the SQLite module tests.
+	// (migration 0021), which the tags mirror.
 	WorkoutLogID uint        `json:"workout_log_id"`
 	ExerciseID   uint        `json:"exercise_id" gorm:"uniqueIndex:idx_logged_exercises_block_exercise,where:deleted_at IS NULL"`
 	LogBlockID   *uint       `json:"log_block_id" gorm:"uniqueIndex:idx_logged_exercises_block_exercise,where:deleted_at IS NULL"`

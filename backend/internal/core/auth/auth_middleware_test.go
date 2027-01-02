@@ -11,10 +11,10 @@ import (
 
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
 	"be-simpletracker/internal/logx"
 
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -23,16 +23,10 @@ const testDevAuthToken = "dev-bypass-token-for-tests-only"
 // usersDB is the database AuthMiddleware looks users up in: the last setupUsers table.
 var usersDB *gorm.DB
 
-// setupUsers gives the test its own SQLite users table.
+// setupUsers gives the test its own migrated database, on the app role.
 func setupUsers(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&models.User{}); err != nil {
-		t.Fatal(err)
-	}
+	db := pgtest.OpenAsApp(t, pgtest.Migrated(t, "auth"))
 	usersDB = db
 	t.Cleanup(func() { usersDB = nil })
 	return db
@@ -247,7 +241,7 @@ func TestAuthMiddleware_databaseError_isNot401(t *testing.T) {
 	db := setupUsers(t)
 	user := insertUser(t, db, "wanda", false)
 	tok := tokenFor(t, user)
-	if err := db.Migrator().DropTable(&models.User{}); err != nil {
+	if err := pgtest.SwitchOwner(t, db).Exec("DROP TABLE users CASCADE").Error; err != nil {
 		t.Fatal(err)
 	}
 	code, body := serve(t, tok)

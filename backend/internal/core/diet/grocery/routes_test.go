@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
 
 	"github.com/gin-gonic/gin"
 )
@@ -59,7 +60,7 @@ func TestPostItem_dbErrorIs500WithoutDetails(t *testing.T) {
 	r := gin.New()
 	r.Use(database.Middleware(db), signedIn)
 	Register(r.Group("/grocery"))
-	if err := db.Exec("DROP TABLE grocery_items").Error; err != nil {
+	if err := pgtest.SwitchOwner(t, db).Exec("DROP TABLE grocery_items CASCADE").Error; err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/grocery/items", strings.NewReader(`{"name": "milk"}`))

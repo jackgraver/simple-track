@@ -154,8 +154,8 @@ server, which refuses to start while any are pending, and into `cmd/migrate`, wh
   `GRANT SELECT (col) ON users TO simpletrack_readonly`. A table the server must not write needs an explicit `REVOKE`.
 - Never edit a migration that has been applied anywhere but your dev DB. Write a new one instead.
   In dev, `migrate redo` re-runs the last one after you've edited it.
-- Tests for `internal/migrate` need `TEST_DATABASE_URL` (`dev test` sets it). Module tests
-  still build their schema with AutoMigrate on SQLite.
+- Every backend test that touches a database runs on Postgres with the real migrations and needs
+  `TEST_DATABASE_URL` (`dev test` sets it and starts the dev Postgres; without it they fail). Helpers: `internal/database/pgtest`, `twousers`.
 
 ## Deployment
 

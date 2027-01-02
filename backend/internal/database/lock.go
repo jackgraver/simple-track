@@ -28,8 +28,7 @@ func LockKey(ctx context.Context, parts ...string) (string, error) {
 }
 
 // XactLock takes pg_advisory_xact_lock on LockKey(ctx, parts...) in db's transaction (inside a
-// request, until the request ends; see README "Gotchas"). On SQLite (module tests) it only checks
-// the key can be built, since SQLite has no advisory locks and serializes writers anyway.
+// request, until the request ends; see README "Gotchas").
 //
 // db must be the transaction the guarded check and write run in (the tx of a Transaction
 // callback, or From(ctx)); ctx supplies the user.
@@ -37,9 +36,6 @@ func XactLock(ctx context.Context, db *gorm.DB, parts ...string) error {
 	key, err := LockKey(ctx, parts...)
 	if err != nil {
 		return err
-	}
-	if db.Dialector.Name() != "postgres" {
-		return nil
 	}
 	return db.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", key).Error
 }

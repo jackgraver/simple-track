@@ -28,11 +28,11 @@ func normalizeName(name string) string {
 
 // onList scopes grocery_items to the caller's shared list: every accepted member's items, or just
 // the caller's when they aren't in one (app_grocery_members, migration 0042). Creates are stamped
-// with the caller. SQLite (module tests) has no lists, so there it is the caller's own.
+// with the caller.
 func onList(ctx context.Context) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		id, ok := database.CurrentIdentity(ctx)
-		if !ok || db.Dialector.Name() != "postgres" {
+		if !ok {
 			return database.Owned(ctx)(db)
 		}
 		if id.Owner() != id.UserID {

@@ -4,6 +4,7 @@
 # following its log. Run through ./bin/dev, which sets the environment.
 #
 #   postgres serve             start the server if needed, create this checkout's database, follow the log
+#   postgres up                start the server if needed and wait for it
 #   postgres ready             exit 0 once this checkout's database accepts connections
 #   postgres psql [args]       psql on this checkout's database
 #   postgres drop              drop this checkout's database
@@ -76,19 +77,29 @@ prune() {
   done 3<<< "$rows"
 }
 
-cmd="${1:?usage: dev/postgres serve|ready|psql|drop|prune}"
+# One checkout at a time, so two first starts don't both create the container.
+up() {
+  (
+    flock 9
+    ensure_server
+    wait_server
+  ) 9> "$DEV_STATE/postgres.lock"
+}
+
+cmd="${1:?usage: dev/postgres serve|up|ready|psql|drop|prune}"
 shift
 case "$cmd" in
   serve)
-    # One checkout at a time, so two first starts don't both create the container.
+    up
     (
       flock 9
-      ensure_server
-      wait_server
       ensure_database
       prune
     ) 9> "$DEV_STATE/postgres.lock"
     exec docker logs -f --tail 20 "$CONTAINER"
+    ;;
+  up)
+    up
     ;;
   ready)
     docker exec "$CONTAINER" psql -h 127.0.0.1 -U postgres -d "$DEV_DB_NAME" -qAtXc 'SELECT 1' >/dev/null
