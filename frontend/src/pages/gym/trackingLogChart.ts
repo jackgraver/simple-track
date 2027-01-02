@@ -1,10 +1,15 @@
 import type { ChartData, ChartOptions } from "chart.js";
 import { chartTheme, type ChartTheme } from "~/shared/chart/theme";
-import { addDays, formatYmd, type Ymd } from "~/utils/day";
+import { addDays, daysBetween, formatYmd, type Ymd } from "~/utils/day";
 
 const formatShortLabel = (day: Ymd) => formatYmd(day, { month: "short", day: "numeric" }, "en-US");
 
-/** One point per calendar day through `selectedYmd` (inclusive); latest row wins if duplicates. */
+const formatLabelWithYear = (day: Ymd) => formatYmd(day, { month: "short", day: "numeric", year: "numeric" }, "en-US");
+
+/**
+ * One point per calendar day through `selectedYmd` (inclusive); latest row wins if duplicates.
+ * Labels carry the year once the same day could appear twice.
+ */
 export function seriesThroughSelectedDay(
     rows: readonly { date: Ymd; value: number }[],
     selectedYmd: Ymd,
@@ -14,8 +19,9 @@ export function seriesThroughSelectedDay(
         if (r.date <= selectedYmd) byDay.set(r.date, r.value);
     }
     const keys = [...byDay.keys()].sort();
+    const overAYear = keys.length > 0 && daysBetween(keys[0]!, keys[keys.length - 1]!) >= 365;
     return {
-        labels: keys.map(formatShortLabel),
+        labels: keys.map(overAYear ? formatLabelWithYear : formatShortLabel),
         values: keys.map((k) => byDay.get(k)!),
     };
 }

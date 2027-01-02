@@ -52,7 +52,7 @@ Checked by tests: every component is exported and rendered by a story
 - **IconButton:** icon-only actions. `label` is required (it is the accessible name).
 - **Toggle vs Checkbox:** Toggle for settings that apply at once, Checkbox for selection or
   completion in lists.
-- **SegmentedControl:** 2–5 mutually exclusive options.
+- **SegmentedControl:** 2–6 mutually exclusive options.
 - **FilterInput:** a list's search box when rows can also be filtered by typed `key:value` filters
   (`high:protein`). `SearchList` uses it when given `filters`.
 - **Card:** no cards inside cards; inside one, use `List` dividers or a `Section`. `class` lands on

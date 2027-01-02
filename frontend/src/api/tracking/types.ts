@@ -19,35 +19,21 @@ export type BodyWeightLog = {
     ID: number;
     date: Ymd;
     weight_lbs: number;
-    /** Renpho body-composition metrics; null for manual entries. */
-    measured_at?: string | null;
-    bmi?: number | null;
-    body_fat_pct?: number | null;
-    body_fat_mass_lbs?: number | null;
-    muscle_pct?: number | null;
-    muscle_mass_lbs?: number | null;
-    skeletal_muscle_pct?: number | null;
-    skeletal_muscle_mass_lbs?: number | null;
-    bone_pct?: number | null;
-    bone_mass_lbs?: number | null;
-    protein_pct?: number | null;
-    protein_mass_lbs?: number | null;
-    body_water_pct?: number | null;
-    body_water_mass_lbs?: number | null;
-    fat_free_mass_lbs?: number | null;
-    subcutaneous_fat_pct?: number | null;
-    visceral_fat?: number | null;
-    bmr_kcal?: number | null;
-    metabolic_age?: number | null;
-    whr?: number | null;
-    optimal_weight_lbs?: number | null;
-    weight_level?: string | null;
-    body_type?: string | null;
-    target_optimal_weight_lbs?: number | null;
-    target_optimal_muscle_mass_lbs?: number | null;
-    target_optimal_fat_mass_lbs?: number | null;
-    remarks?: string | null;
+    /** Renpho body-composition metrics; absent for manual entries. */
+    body_fat_pct?: number;
+    muscle_pct?: number;
+    body_water_pct?: number;
+    bmi?: number;
+    visceral_fat?: number;
+    bmr_kcal?: number;
+    /** The log holds imported data, which may be more than the metrics above. */
+    imported?: boolean;
+    /** Who logged it, when that wasn't the owner. */
+    logged_by?: number;
 };
+
+/** The logs asked for, newest first, and the newest log of all. */
+export type WeightLogsPage = { logs: BodyWeightLog[]; latest: BodyWeightLog | null };
 
 export type WeightImportResult = { created: number; updated: number };
 

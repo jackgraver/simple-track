@@ -22,14 +22,50 @@ func Register(group *gin.RouterGroup) {
 	group.DELETE("/:date", needsWrite, deleteWeight)
 }
 
+// getWeights takes the days wanted: ?from=YYYY-MM-DD&to=YYYY-MM-DD, both included. Without them it
+// returns the newest logs, for app versions from before the range.
 func getWeights(c *gin.Context) {
+	if c.Query("from") != "" || c.Query("to") != "" {
+		getWeightRange(c)
+		return
+	}
 	limit := query.Limit(c)
 	rows, err := ListBodyWeights(c.Request.Context(), limit)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"logs": rows})
+	c.JSON(http.StatusOK, gin.H{"logs": entriesOf(rows)})
+}
+
+func getWeightRange(c *gin.Context) {
+	from, err := days.RequireField("from", c.Query("from"))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	to, err := days.RequireField("to", c.Query("to"))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	rows, err := ListBodyWeightsBetween(c.Request.Context(), from, to)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	// The newest log of all, which the range may not include: pages start from the current weight.
+	newest, err := ListBodyWeights(c.Request.Context(), 1)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	var latest *Entry
+	if len(newest) > 0 {
+		e := entryOf(newest[0])
+		latest = &e
+	}
+	c.JSON(http.StatusOK, gin.H{"logs": entriesOf(rows), "latest": latest})
 }
 
 type postWeightBody struct {
@@ -52,7 +88,7 @@ func postWeight(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"log": row})
+	c.JSON(http.StatusOK, gin.H{"log": entryOf(*row)})
 }
 
 func deleteWeight(c *gin.Context) {

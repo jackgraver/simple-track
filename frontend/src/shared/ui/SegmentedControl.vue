@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends string">
-// 2-5 mutually exclusive options. Reka ToggleGroup (single) gives the roving focus and ARIA.
+// 2-6 mutually exclusive options; six sit closer together, to fit a phone with short labels. Reka ToggleGroup (single) gives the roving focus and ARIA.
 import { ToggleGroupItem, ToggleGroupRoot } from "reka-ui";
 
 type Option = { label: string; value: T };
@@ -15,9 +15,10 @@ function onUpdate(v: unknown) {
 }
 
 const sizes = {
-    md: "min-h-10 px-3 text-base lg:min-h-8 lg:text-sm",
-    sm: "relative min-h-6 px-2 text-sm after:absolute after:inset-x-0 after:-inset-y-2.5",
+    md: "min-h-10 text-base lg:min-h-8 lg:text-sm",
+    sm: "relative min-h-6 text-sm after:absolute after:inset-x-0 after:-inset-y-2.5",
 } as const;
+const paddings = { md: "px-3", sm: "px-2" } as const;
 </script>
 
 <template>
@@ -33,7 +34,7 @@ const sizes = {
             :key="o.value"
             :value="o.value"
             class="flex-1 rounded-control-inner text-fg-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-[state=on]:bg-thumb data-[state=on]:text-fg data-[state=on]:shadow-thumb"
-            :class="sizes[size]"
+            :class="[sizes[size], options.length > 5 ? 'px-1' : paddings[size]]"
         >
             <slot name="option" :option="o">{{ o.label }}</slot>
         </ToggleGroupItem>

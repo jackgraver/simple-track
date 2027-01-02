@@ -3,6 +3,7 @@ package weight
 import (
 	"context"
 	"net/http"
+	"slices"
 	"testing"
 
 	"be-simpletracker/internal/database"
@@ -177,5 +178,37 @@ func TestWeight_rlsBackstop(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("app role without app.user_id sees %d logs", n)
+	}
+}
+
+func TestWeight_range(t *testing.T) {
+	h, api := weightAPI(t)
+	for _, date := range []string{"2026-01-09", "2026-01-10", "2026-01-15", "2026-01-20", "2026-01-21"} {
+		api.Do(h.Alice, http.MethodPost, "/weight", map[string]any{"date": date, "weight_lbs": 180}).Status(t, http.StatusOK)
+	}
+	get := func(u twousers.User, query string) (dates []string, latest string) {
+		t.Helper()
+		var out struct {
+			Logs   []weightJSON
+			Latest *weightJSON
+		}
+		api.Do(u, http.MethodGet, "/weight?"+query, nil).Status(t, http.StatusOK).JSON(t, &out)
+		for _, l := range out.Logs {
+			dates = append(dates, l.Date)
+		}
+		if out.Latest != nil {
+			latest = out.Latest.Date
+		}
+		return dates, latest
+	}
+	dates, latest := get(h.Alice, "from=2026-01-10&to=2026-01-20")
+	if want := []string{"2026-01-20", "2026-01-15", "2026-01-10"}; !slices.Equal(dates, want) || latest != "2026-01-21" {
+		t.Fatalf("got %v, latest %q; want %v, latest 2026-01-21", dates, latest, want)
+	}
+	if dates, latest := get(h.Bob, "from=2026-01-10&to=2026-01-20"); len(dates) != 0 || latest != "" {
+		t.Fatalf("Bob sees %v, latest %q", dates, latest)
+	}
+	for _, bad := range []string{"from=2026-01-10", "to=2026-01-10", "from=x&to=2026-01-10", "from=2026-01-11&to=2026-01-10"} {
+		api.Do(h.Alice, http.MethodGet, "/weight?"+bad, nil).Status(t, http.StatusBadRequest)
 	}
 }

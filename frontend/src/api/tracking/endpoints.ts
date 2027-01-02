@@ -3,6 +3,7 @@ import type {
     ActivityLevel,
     BodyWeightLog,
     WeightImportResult,
+    WeightLogsPage,
     DrinkSizePreset,
     GroceryItem,
     ParsedGroceryLine,
@@ -31,10 +32,9 @@ export async function saveProfile(body: {
     return res.profile;
 }
 
-export async function fetchWeightLogs(limit?: number): Promise<BodyWeightLog[]> {
-    const params = limit != null && limit > 0 ? { limit } : undefined;
-    const res = await apiGET<{ logs: BodyWeightLog[] }>('/tracking/weight', { params });
-    return res.logs ?? [];
+/** The logs from `from` to `to`, both included. */
+export async function fetchWeightLogs({ from, to }: { from: Ymd; to: Ymd }): Promise<WeightLogsPage> {
+    return apiGET<WeightLogsPage>('/tracking/weight', { params: { from, to } });
 }
 
 export async function importWeightCsv(csv: string): Promise<WeightImportResult> {
