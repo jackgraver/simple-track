@@ -77,21 +77,41 @@ export async function takeWorkerSlots(port: number, workers: number): Promise<()
   return () => c.end();
 }
 
+export interface QuietSlots {
+  release: () => Promise<void>;
+  held: () => boolean;
+}
+
 /**
  * Quiet benchmark mode: hold every slot in both lanes for the run, so no other e2e run can share
  * the machine. `holdMs` caps how long acquiring and holding may take together; on expiry the
  * slots are released and the run continues without them. Closing the connection releases them.
  */
-export async function takeQuietSlots(port: number, holdMs: number): Promise<() => Promise<void>> {
+export async function takeQuietSlots(port: number, holdMs: number): Promise<QuietSlots> {
   const c = new Client({ connectionString: pgUrl(port, 'postgres'), application_name: 'e2e-slots' });
-  c.on('error', (e) => console.error(`e2e: lost the worker slots: ${e.message}`));
-  await c.connect();
+  let held = false;
   let released = false;
   let timer: NodeJS.Timeout | undefined;
+  const stopTimer = () => {
+    if (!timer) return;
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  c.on('error', (e) => {
+    held = false;
+    stopTimer();
+    console.error(`e2e: lost the worker slots: ${e.message}`);
+  });
+  c.on('end', () => {
+    held = false;
+    stopTimer();
+  });
+  await c.connect();
   const release = async () => {
+    held = false;
+    stopTimer();
     if (released) return;
     released = true;
-    if (timer) clearTimeout(timer);
     await c.end().catch(() => {});
   };
   const deadline = Date.now() + holdMs;
@@ -134,10 +154,11 @@ export async function takeQuietSlots(port: number, holdMs: number): Promise<() =
   }
   const remaining = deadline - Date.now();
   if (remaining <= 0) await timedOut();
+  held = true;
   timer = setTimeout(() => {
     console.error(`e2e: quiet mode reached its ${Math.round(holdMs / 1000)}s hold limit; releasing the e2e slots`);
     void release();
   }, remaining);
   timer.unref();
-  return release;
+  return { release, held: () => held };
 }

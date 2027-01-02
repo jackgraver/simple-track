@@ -57,9 +57,8 @@ export default async function globalSetup(config: FullConfig) {
   takeLock();
   const pgPort = await ensurePostgres();
   const quiet = process.env.E2E_QUIET === '1';
-  const releaseSlots = quiet
-    ? await takeQuietSlots(pgPort, quietHoldMs())
-    : await takeWorkerSlots(pgPort, config.workers);
+  const quietSlots = quiet ? await takeQuietSlots(pgPort, quietHoldMs()) : undefined;
+  const releaseSlots = quietSlots ? quietSlots.release : await takeWorkerSlots(pgPort, config.workers);
   const load = startLoadMeter();
   const t0 = Date.now();
   process.env.E2E_AUTH_TOKEN ??= randomBytes(24).toString('hex');
@@ -85,7 +84,12 @@ export default async function globalSetup(config: FullConfig) {
     );
 
     return async () => {
-      console.log(`${load()}${quiet ? ' (quiet: held every e2e slot)' : ''}`);
+      const quietNote = quietSlots
+        ? quietSlots.held()
+          ? ' (quiet: held every e2e slot)'
+          : ' (quiet: e2e slots released early; timings may be affected)'
+        : '';
+      console.log(`${load()}${quietNote}`);
       try {
         await door.close();
         if ('stop' in frontend) frontend.stop();
