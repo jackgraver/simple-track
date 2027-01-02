@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #MISE description="Run all tests, or one part: `test <go test args>` or `test frontend [vitest args]`"
 set -euo pipefail
-# The Postgres integration tests use TEST_DATABASE_URL (dev/env.sh: the dev Postgres, as its owner);
-# they're skipped if it isn't running.
+# The backend tests use TEST_DATABASE_URL (dev/env.sh: the dev Postgres, as its owner).
+# start_postgres starts it, unless TEST_DATABASE_URL points somewhere else.
+start_postgres() {
+  if [[ "$TEST_DATABASE_URL" == *"@localhost:$DEV_PG_PORT/"* ]]; then ./dev/postgres up; fi
+}
 
 frontend_tests() {
   cd frontend
@@ -14,12 +17,14 @@ frontend_tests() {
 }
 
 if [[ $# -eq 0 ]]; then
+  start_postgres
   (cd backend && go test ./... && go test -tags e2e ./internal/e2e/...)
   frontend_tests
 elif [[ "$1" == frontend ]]; then
   shift
   frontend_tests "$@"
 else
+  start_postgres
   cd backend
   go test "$@"
 fi

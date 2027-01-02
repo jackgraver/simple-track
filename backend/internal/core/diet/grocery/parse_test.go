@@ -6,9 +6,6 @@ import (
 	"time"
 
 	"be-simpletracker/internal/database"
-
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestParseList(t *testing.T) {
@@ -64,20 +61,8 @@ func TestMatchLines(t *testing.T) {
 	}
 }
 
-func testDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&GroceryItem{}); err != nil {
-		t.Fatal(err)
-	}
-	return db
-}
-
 func TestParseTextListAndCreateItems(t *testing.T) {
-	db := testDB(t)
+	db := groceryTestDB(t)
 	now := time.Now()
 	for _, n := range []string{"Eggs", "Eggs", "Bread"} {
 		db.Create(&GroceryItem{Owner: database.Owner{UserID: 1}, Name: n, CompletedAt: &now})

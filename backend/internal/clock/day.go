@@ -75,8 +75,7 @@ func (d *Day) UnmarshalJSON(b []byte) error {
 
 func (d Day) Value() (driver.Value, error) { return d.String(), nil }
 
-// Scan reads a date column. SQLite (the module tests) can hand back a full timestamp string, so
-// only its date part is read.
+// Scan reads a date column, or a date as text.
 func (d *Day) Scan(v any) error {
 	switch x := v.(type) {
 	case time.Time:

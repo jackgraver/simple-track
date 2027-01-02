@@ -14,7 +14,7 @@ func TestAfterCommit(t *testing.T) {
 		want   bool
 	}{{"commit", http.StatusOK, true}, {"rollback", http.StatusBadRequest, false}} {
 		t.Run(tc.name, func(t *testing.T) {
-			db := sqliteDB(t)
+			db := pgDB(t)
 			ran, committed := false, false
 			serveOne(t, db, func(c *gin.Context) {
 				AfterCommit(c.Request.Context(), func() {

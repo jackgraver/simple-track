@@ -229,11 +229,8 @@ func FoodUpdate(ctx context.Context, id uint, in FoodFields) (*Food, error) {
 }
 
 // foodUsedByOthers: another user's meal, saved meal or recipe uses the food. The SQL function
-// sees past row-level security; SQLite (module tests) has no other users' rows to hide.
+// sees past row-level security.
 func foodUsedByOthers(tx *gorm.DB, f *Food) (bool, error) {
-	if tx.Dialector.Name() != "postgres" {
-		return false, nil
-	}
 	var used bool
 	err := tx.Raw("SELECT public.food_used_by_others(?, ?)", f.ID, f.CreatedBy).Scan(&used).Error
 	return used, err

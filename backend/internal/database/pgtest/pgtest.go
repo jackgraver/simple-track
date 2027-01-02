@@ -1,9 +1,7 @@
 // Package pgtest gives tests throwaway Postgres databases on TEST_DATABASE_URL.
 //
-// Without TEST_DATABASE_URL (or with it unreachable) the tests that need Postgres are skipped,
-// unless TEST_DATABASE_REQUIRED=1, which turns the skip into a failure. The j-cicd backend-test
-// step sets both (dev/ci/backend-test.sh), so Postgres-only tests can't silently stop
-// running in CI. `./bin/dev test` sets TEST_DATABASE_URL to the shared dev Postgres (owner role).
+// Without TEST_DATABASE_URL (or with it unreachable) the tests that need Postgres fail; they never
+// skip, which would look like a pass. CI sets it in dev/ci/backend-test.sh. `./bin/dev test` sets TEST_DATABASE_URL to the shared dev Postgres (owner role).
 //
 // Migrated databases are copied from a template that is built once per migration set (named by
 // a hash of the migrations), so a test costs a CREATE DATABASE, not a full migrate.
@@ -20,7 +18,7 @@ import (
 	"math/rand/v2"
 	"net/url"
 	"os"
-	"strings"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -37,29 +35,14 @@ import (
 // AppRole is the server's login role (internal/database.AppRole; duplicated to avoid the import).
 const AppRole = "simpletrack_app"
 
-// Required reports whether Postgres tests must run (TEST_DATABASE_REQUIRED=1): a missing or
-// unreachable TEST_DATABASE_URL fails the test instead of skipping it.
-func Required() bool {
-	v := strings.ToLower(os.Getenv("TEST_DATABASE_REQUIRED"))
-	return v == "1" || v == "true" || v == "yes"
-}
-
-func skipOrFail(t testing.TB, format string, args ...any) {
-	t.Helper()
-	if Required() {
-		t.Fatalf("TEST_DATABASE_REQUIRED is set: "+format, args...)
-	}
-	t.Skipf(format, args...)
-}
-
 // Admin returns a connection to TEST_DATABASE_URL (a role that can create databases, normally
-// the owner/superuser) and its parsed URL, closed at cleanup. It skips the test (or fails it, see
-// Required) when Postgres isn't available.
+// the owner/superuser) and its parsed URL, closed at cleanup. It fails the test when
+// Postgres isn't available.
 func Admin(t testing.TB) (*sql.DB, *url.URL) {
 	t.Helper()
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
-		skipOrFail(t, "TEST_DATABASE_URL not set")
+		t.Fatal("this test needs Postgres and TEST_DATABASE_URL is not set: run it with ./bin/dev test")
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -71,7 +54,7 @@ func Admin(t testing.TB) (*sql.DB, *url.URL) {
 	}
 	t.Cleanup(func() { db.Close() })
 	if err := db.Ping(); err != nil {
-		skipOrFail(t, "TEST_DATABASE_URL unreachable: %v", err)
+		t.Fatalf("this test needs Postgres and TEST_DATABASE_URL is unreachable (./bin/dev test starts the dev one): %v", err)
 	}
 	return db, u
 }
@@ -278,15 +261,73 @@ func Open(t testing.TB, dsn string) *gorm.DB {
 // The role's login settings (statement_timeout, ...) don't apply after SET ROLE.
 func OpenAsApp(t testing.TB, dsn string) *gorm.DB {
 	t.Helper()
+	return openAsApp(t, dsn, func(context.Context, *pgx.Conn) error { return nil })
+}
+
+// openAsApp is OpenAsApp with setup run on each new session, after SET ROLE.
+func openAsApp(t testing.TB, dsn string, setup func(context.Context, *pgx.Conn) error) *gorm.DB {
+	t.Helper()
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sqlDB := stdlib.OpenDB(*cfg, stdlib.OptionAfterConnect(func(ctx context.Context, c *pgx.Conn) error {
-		_, err := c.Exec(ctx, "SET ROLE "+AppRole)
-		return err
+		if _, err := c.Exec(ctx, "SET ROLE "+AppRole); err != nil {
+			return err
+		}
+		return setup(ctx, c)
 	}))
 	return openGorm(t, sqlDB)
+}
+
+// UserDB is a migrated database seen by user 1, for module tests: it runs as the app role with
+// app.user_id (and app.is_admin) set for the whole session, so row-level security applies without
+// a request transaction. User 2 exists too, for rows that aren't user 1's (see SwitchUser).
+// Code under test also needs the identity on its context (database.WithIdentity).
+//
+// For tests of who may do what over HTTP, use package twousers.
+func UserDB(t testing.TB, admin bool) *gorm.DB {
+	t.Helper()
+	dsn := Migrated(t, "userdb")
+	owner := Open(t, dsn)
+	if err := owner.Exec(`INSERT INTO users (username, password, email, is_admin, created_at) VALUES
+		('user1', 'x', 'user1@example.test', ?, now()), ('user2', 'x', 'user2@example.test', false, now())`, admin).Error; err != nil {
+		t.Fatal(err)
+	}
+	return openAsUser(t, dsn, 1, admin)
+}
+
+// SwitchUser opens db's database (from UserDB) as another user.
+func SwitchUser(t testing.TB, db *gorm.DB, userID uint, admin bool) *gorm.DB {
+	t.Helper()
+	return openAsUser(t, dsnOf(t, db), userID, admin)
+}
+
+// SwitchOwner opens db's database as the schema owner (see Open), for DDL the app role can't run.
+func SwitchOwner(t testing.TB, db *gorm.DB) *gorm.DB {
+	t.Helper()
+	return Open(t, dsnOf(t, db))
+}
+
+// dsnOf is the DSN (owner role) of the database db is connected to.
+func dsnOf(t testing.TB, db *gorm.DB) string {
+	t.Helper()
+	var name string
+	if err := db.Raw("SELECT current_database()").Scan(&name).Error; err != nil {
+		t.Fatal(err)
+	}
+	_, u := Admin(t)
+	u.Path = "/" + name
+	return u.String()
+}
+
+func openAsUser(t testing.TB, dsn string, userID uint, admin bool) *gorm.DB {
+	t.Helper()
+	return openAsApp(t, dsn, func(ctx context.Context, c *pgx.Conn) error {
+		_, err := c.Exec(ctx, "SELECT set_config('app.user_id', $1, false), set_config('app.is_admin', $2, false)",
+			strconv.FormatUint(uint64(userID), 10), strconv.FormatBool(admin))
+		return err
+	})
 }
 
 func openGorm(t testing.TB, sqlDB *sql.DB) *gorm.DB {

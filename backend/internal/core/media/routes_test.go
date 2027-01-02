@@ -13,21 +13,13 @@ import (
 	"be-simpletracker/internal/database"
 
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
 )
 
 // External lookups must not run while the request holds a database connection or transaction
 // (the app role's idle_in_transaction_session_timeout would kill a slow one). The request
 // transaction is lazy and the lookup routes never call database.From.
 func TestLookupHoldsNoDatabaseConnection(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&MediaItem{}, &UserMedia{}); err != nil {
-		t.Fatal(err)
-	}
+	db := setupTestDB(t)
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatal(err)

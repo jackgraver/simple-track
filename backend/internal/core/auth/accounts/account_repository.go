@@ -118,10 +118,8 @@ var ErrNoSetupToken = errors.New("setup token not found")
 // app.setup_token_hash, which this sets for the rest of the request transaction.
 func FindSetupToken(ctx context.Context, tokenHash string, forUpdate bool) (models.SetupToken, error) {
 	db := database.From(ctx)
-	if db.Dialector.Name() == "postgres" {
-		if err := db.Exec("SELECT set_config('app.setup_token_hash', ?, true)", tokenHash).Error; err != nil {
-			return models.SetupToken{}, err
-		}
+	if err := db.Exec("SELECT set_config('app.setup_token_hash', ?, true)", tokenHash).Error; err != nil {
+		return models.SetupToken{}, err
 	}
 	q := database.From(ctx).Where("token_hash = ?", tokenHash)
 	if forUpdate {

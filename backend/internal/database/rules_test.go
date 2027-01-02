@@ -120,9 +120,8 @@ func TestOwnerKitRules(t *testing.T) {
 	checkCounts(t, "Preload of an owned relation without database.Owned(ctx)", r.barePreloads, barePreloadAllowed)
 }
 
-// Postgres tests get their database from pgtest (or twousers, built on it), which skips without
-// TEST_DATABASE_URL and fails instead under TEST_DATABASE_REQUIRED=1. A test reading the variables
-// itself can skip silently in CI. internal/migrate can't import pgtest (pgtest imports it).
+// Postgres tests get their database from pgtest (or twousers, built on it), which fails without
+// TEST_DATABASE_URL. A test reading the variable itself could skip silently. internal/migrate can't import pgtest (pgtest imports it).
 func TestPostgresTestsUsePgtest(t *testing.T) {
 	root := filepath.Join("..", "..")
 	allowed := map[string]bool{"internal/database/pgtest/pgtest.go": true, "internal/migrate/migrate_test.go": true}

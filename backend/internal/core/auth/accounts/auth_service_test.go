@@ -8,21 +8,12 @@ import (
 
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
-
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
+	"be-simpletracker/internal/database/pgtest"
 )
 
 func setupTestDB(t *testing.T) context.Context {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&models.User{}); err != nil {
-		t.Fatal(err)
-	}
-	return database.WithDB(context.Background(), db)
+	return database.WithDB(context.Background(), pgtest.OpenAsApp(t, pgtest.Migrated(t, "accounts")))
 }
 
 func TestAuthServiceRegisterRedactsPassword(t *testing.T) {

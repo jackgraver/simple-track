@@ -276,8 +276,8 @@ func (s *AuthService) CompleteSetup(ctx context.Context, actor Actor, token, pas
 	if ok, err := MarkSetupTokenUsed(ctx, row.ID, clock.Now()); err != nil {
 		return AuthResult{}, err
 	} else if !ok {
-		// Used by a concurrent request between our read and the update (FOR UPDATE makes this
-		// unreachable on Postgres; kept for SQLite).
+		// Used by a concurrent request between our read and the update (FOR UPDATE should
+		// make this unreachable).
 		auth.RecordRejection(ctx, models.AuthEvent{Event: models.EventSetupLinkRejected, UserID: uintPtr(user.ID), ClientIP: actor.ClientIP, Detail: "used"})
 		return AuthResult{}, ErrSetupLinkInvalid
 	}

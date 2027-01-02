@@ -3,33 +3,22 @@ package water
 import (
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
 	"context"
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
-// asUser is a context for module tests on SQLite: the DB plus a signed-in user (there is no RLS here;
-// the two-user Postgres tests cover isolation).
+// asUser is a context for module tests: the DB plus a signed-in user (the two-user Postgres tests cover isolation).
 func asUser(db *gorm.DB, id uint) context.Context {
 	return database.WithIdentity(database.WithDB(context.Background(), db), database.Identity{UserID: id})
 }
 
 func testDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&DrinkSizePreset{}, &WaterLog{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec("CREATE UNIQUE INDEX uq_water_logs_user_client_id ON water_logs(user_id, client_id) WHERE client_id IS NOT NULL").Error; err != nil {
-		t.Fatal(err)
-	}
-	return db
+	return pgtest.UserDB(t, false)
 }
 
 func TestCreateWaterLogIdempotentByClientID(t *testing.T) {

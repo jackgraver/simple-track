@@ -3,7 +3,6 @@ package facts
 import (
 	"context"
 	"math"
-	"sort"
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/progress/engine"
@@ -21,6 +20,12 @@ func owned(ctx context.Context, table string) *gorm.DB {
 	return database.From(ctx).Table(table).Scopes(database.Owned(ctx)).Where(table + ".deleted_at IS NULL")
 }
 
+// joinOwned joins table's live rows whose column is the parent's id and that have the same owner.
+func joinOwned(kind, table, column, parent string) string {
+	return kind + " " + table + " ON " + table + "." + column + " = " + parent + ".id AND " +
+		table + ".user_id = " + parent + ".user_id AND " + table + ".deleted_at IS NULL"
+}
+
 func (RawSource) Load(ctx context.Context, from, to clock.Day, exerciseIDs []uint) (engine.Facts, error) {
 	var out engine.Facts
 	if to.Before(from) {
@@ -31,12 +36,12 @@ func (RawSource) Load(ctx context.Context, from, to clock.Day, exerciseIDs []uin
 		l.days[d] = &engine.DailyFacts{Date: d}
 		out.Days = append(out.Days, engine.DailyFacts{})
 	}
-	for _, step := range []func() error{l.weights, l.steps, l.diet} {
+	for _, step := range []func() error{l.weights, l.steps, l.diet, l.workouts} {
 		if err := step(); err != nil {
 			return engine.Facts{}, err
 		}
 	}
-	lifts, err := l.workouts(exerciseIDs)
+	lifts, err := l.lifts(exerciseIDs)
 	if err != nil {
 		return engine.Facts{}, err
 	}
@@ -54,7 +59,7 @@ type loader struct {
 }
 
 func (l loader) onDays(table string) *gorm.DB {
-	return owned(l.ctx, table).Where("date BETWEEN ? AND ?", l.first, l.last)
+	return owned(l.ctx, table).Where(table+".date BETWEEN ? AND ?", l.first, l.last)
 }
 
 func (l loader) weights() error {
@@ -132,234 +137,95 @@ func (l loader) diet() error {
 		}
 	}
 
-	var dayRows []struct {
-		ID   uint
-		Date clock.Day
+	var logged []struct {
+		Date              clock.Day
+		Calories, Protein float64
 	}
-	if err := l.onDays("days").Select("id, date").Scan(&dayRows).Error; err != nil || len(dayRows) == 0 {
+	err := l.onDays("days").
+		Select("days.date, COALESCE(SUM(foods.calories * meal_items.amount), 0) AS calories, COALESCE(SUM(foods.protein * meal_items.amount), 0) AS protein").
+		Joins(joinOwned("JOIN", "day_logs", "day_id", "days")).
+		Joins("LEFT JOIN meal_items ON meal_items.meal_id = day_logs.meal_id AND meal_items.user_id = day_logs.user_id AND meal_items.deleted_at IS NULL").
+		Joins("LEFT JOIN foods ON foods.id = meal_items.food_id").
+		Group("days.date").Scan(&logged).Error
+	if err != nil {
 		return err
 	}
-	dayOfID := map[uint]clock.Day{}
-	dayIDs := make([]uint, len(dayRows))
-	for i, r := range dayRows {
-		dayOfID[r.ID] = r.Date
-		dayIDs[i] = r.ID
-	}
-	var logs []struct{ DayID, MealID uint }
-	if err := owned(l.ctx, "day_logs").Select("day_id, meal_id").Where("day_id IN ?", dayIDs).Scan(&logs).Error; err != nil || len(logs) == 0 {
-		return err
-	}
-	mealIDs := make([]uint, len(logs))
-	for i, r := range logs {
-		mealIDs[i] = r.MealID
-	}
-	var items []struct {
-		MealID, FoodID uint
-		Amount         float64
-	}
-	if err := owned(l.ctx, "meal_items").Select("meal_id, food_id, amount").Where("meal_id IN ?", mealIDs).Scan(&items).Error; err != nil {
-		return err
-	}
-	foodIDs := make([]uint, 0, len(items))
-	seen := map[uint]bool{}
-	for _, it := range items {
-		if !seen[it.FoodID] {
-			seen[it.FoodID] = true
-			foodIDs = append(foodIDs, it.FoodID)
-		}
-	}
-	type macros struct{ Calories, Protein float64 }
-	foods := map[uint]macros{}
-	if len(foodIDs) > 0 {
-		var rows []struct {
-			ID       uint
-			Calories float64
-			Protein  float64
-		}
-		if err := database.From(l.ctx).Table("foods").Select("id, calories, protein").Where("id IN ?", foodIDs).Scan(&rows).Error; err != nil {
-			return err
-		}
-		for _, r := range rows {
-			foods[r.ID] = macros{r.Calories, r.Protein}
-		}
-	}
-	mealTotals := map[uint]macros{}
-	for _, it := range items {
-		m := mealTotals[it.MealID]
-		f := foods[it.FoodID]
-		m.Calories += f.Calories * it.Amount
-		m.Protein += f.Protein * it.Amount
-		mealTotals[it.MealID] = m
-	}
-	for _, lg := range logs {
-		f := l.days[dayOfID[lg.DayID]]
-		if f == nil {
-			continue
-		}
-		if f.KcalLogged == nil {
-			f.KcalLogged, f.ProteinLogged = ptr(0.0), ptr(0.0)
-		}
-		*f.KcalLogged += mealTotals[lg.MealID].Calories
-		*f.ProteinLogged += mealTotals[lg.MealID].Protein
-	}
-	for _, f := range l.days {
-		if f.KcalLogged != nil {
-			f.KcalLogged, f.ProteinLogged = ptr(round2(*f.KcalLogged)), ptr(round2(*f.ProteinLogged))
-		}
+	for _, r := range logged {
+		f := l.days[r.Date]
+		f.KcalLogged, f.ProteinLogged = ptr(round2(r.Calories)), ptr(round2(r.Protein))
 	}
 	return nil
 }
 
-type logRow struct {
-	ID   uint
-	Date clock.Day
-}
-
-type exerciseRow struct {
-	ID, WorkoutLogID, ExerciseID uint
-}
-
-type setRow struct {
-	LoggedExerciseID uint
-	Reps             int
-	Weight           float64
-	Side             *string
-	PairID           *string
-	ClientID         *string
-}
-
-func ids[T any](rows []T, id func(T) uint) []uint {
-	out := make([]uint, 0, len(rows))
-	seen := map[uint]bool{}
+// workouts fills each day's sessions and cardio minutes. A workout without a logged set or cardio
+// isn't a session.
+func (l loader) workouts() error {
+	var rows []struct {
+		Date          clock.Day
+		CardioMinutes int
+	}
+	err := l.onDays("workout_logs").
+		Select("workout_logs.date, COALESCE(cardios.minutes, 0) AS cardio_minutes").
+		Joins(joinOwned("LEFT JOIN", "cardios", "workout_log_id", "workout_logs")).
+		Where("cardios.id IS NOT NULL OR EXISTS (SELECT 1 FROM logged_exercises " +
+			joinOwned("JOIN", "logged_sets", "logged_exercise_id", "logged_exercises") +
+			" WHERE logged_exercises.workout_log_id = workout_logs.id AND logged_exercises.user_id = workout_logs.user_id" +
+			" AND logged_exercises.deleted_at IS NULL)").
+		Scan(&rows).Error
+	if err != nil {
+		return err
+	}
 	for _, r := range rows {
-		if v := id(r); !seen[v] {
-			seen[v] = true
-			out = append(out, v)
-		}
+		l.days[r.Date].Sessions++
+		l.days[r.Date].CardioMinutes += r.CardioMinutes
 	}
-	return out
+	return nil
 }
 
-// workouts fills each day's sessions and cardio minutes and returns the lift sessions of
-// exerciseIDs.
-func (l loader) workouts(exerciseIDs []uint) ([]engine.LiftSession, error) {
-	var windowLogs []logRow
-	if err := owned(l.ctx, "workout_logs").Where("date BETWEEN ? AND ?", l.first, l.last).Select("id, date").Scan(&windowLogs).Error; err != nil {
-		return nil, err
-	}
-	logDay := map[uint]clock.Day{}
-	for _, r := range windowLogs {
-		logDay[r.ID] = r.Date
-	}
-
-	var goalExercises []exerciseRow
-	if len(exerciseIDs) > 0 {
-		if err := owned(l.ctx, "logged_exercises").Select("id, workout_log_id, exercise_id").
-			Where("exercise_id IN ?", exerciseIDs).Scan(&goalExercises).Error; err != nil {
-			return nil, err
-		}
-	}
-	var liftLogs []logRow
-	if len(goalExercises) > 0 {
-		err := owned(l.ctx, "workout_logs").Select("id, date").
-			Where("id IN ? AND date <= ?", ids(goalExercises, func(e exerciseRow) uint { return e.WorkoutLogID }), l.last).Scan(&liftLogs).Error
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range liftLogs {
-			logDay[r.ID] = r.Date
-		}
-	}
-
-	hasWork := map[uint]bool{}
-	if len(windowLogs) > 0 {
-		logIDs := ids(windowLogs, func(r logRow) uint { return r.ID })
-		var cardios []struct {
-			WorkoutLogID uint
-			Minutes      int
-		}
-		if err := owned(l.ctx, "cardios").Select("workout_log_id, minutes").Where("workout_log_id IN ?", logIDs).Scan(&cardios).Error; err != nil {
-			return nil, err
-		}
-		for _, c := range cardios {
-			hasWork[c.WorkoutLogID] = true
-			l.days[logDay[c.WorkoutLogID]].CardioMinutes += c.Minutes
-		}
-		var withSets []exerciseRow
-		if err := owned(l.ctx, "logged_exercises").Select("id, workout_log_id, exercise_id").Where("workout_log_id IN ?", logIDs).Scan(&withSets).Error; err != nil {
-			return nil, err
-		}
-		if len(withSets) > 0 {
-			var counted []struct{ LoggedExerciseID uint }
-			if err := owned(l.ctx, "logged_sets").Select("DISTINCT logged_exercise_id").
-				Where("logged_exercise_id IN ?", ids(withSets, func(e exerciseRow) uint { return e.ID })).Scan(&counted).Error; err != nil {
-				return nil, err
-			}
-			has := map[uint]bool{}
-			for _, c := range counted {
-				has[c.LoggedExerciseID] = true
-			}
-			for _, e := range withSets {
-				if has[e.ID] {
-					hasWork[e.WorkoutLogID] = true
-				}
-			}
-		}
-		for _, r := range windowLogs {
-			if hasWork[r.ID] {
-				l.days[logDay[r.ID]].Sessions++
-			}
-		}
-	}
-	return l.lifts(goalExercises, logDay)
-}
-
-func (l loader) lifts(exercises []exerciseRow, logDay map[uint]clock.Day) ([]engine.LiftSession, error) {
-	if len(exercises) == 0 {
+// lifts returns the sessions of exerciseIDs up to the last day, oldest first.
+func (l loader) lifts(exerciseIDs []uint) ([]engine.LiftSession, error) {
+	if len(exerciseIDs) == 0 {
 		return nil, nil
 	}
-	var sets []setRow
-	if err := owned(l.ctx, "logged_sets").Select("logged_exercise_id, reps, weight, side, pair_id, client_id").
-		Where("logged_exercise_id IN ?", ids(exercises, func(e exerciseRow) uint { return e.ID })).Order("id").Scan(&sets).Error; err != nil {
+	var rows []struct {
+		LoggedExerciseID uint
+		ExerciseID       uint
+		Date             clock.Day
+		Reps             int
+		Weight           float64
+		Side             *string
+		PairID           *string
+		ClientID         *string
+	}
+	err := owned(l.ctx, "workout_logs").
+		Select("logged_exercises.id AS logged_exercise_id, logged_exercises.exercise_id, workout_logs.date, "+
+			"logged_sets.reps, logged_sets.weight, logged_sets.side, logged_sets.pair_id, logged_sets.client_id").
+		Joins(joinOwned("JOIN", "logged_exercises", "workout_log_id", "workout_logs")).
+		Joins(joinOwned("JOIN", "logged_sets", "logged_exercise_id", "logged_exercises")).
+		Where("logged_exercises.exercise_id IN ? AND workout_logs.date <= ?", exerciseIDs, l.last).
+		Order("workout_logs.date, workout_logs.id, logged_exercises.id, logged_sets.id").Scan(&rows).Error
+	if err != nil {
 		return nil, err
 	}
-	byExercise := map[uint][]engine.SidedSet{}
-	for _, s := range sets {
-		set := engine.SidedSet{WeightLbs: round2(s.Weight), Reps: s.Reps}
-		if s.Side != nil {
-			set.Side = *s.Side
+	out := []engine.LiftSession{}
+	for start := 0; start < len(rows); {
+		first := rows[start]
+		var sets []engine.SidedSet
+		end := start
+		for ; end < len(rows) && rows[end].LoggedExerciseID == first.LoggedExerciseID; end++ {
+			r := rows[end]
+			sets = append(sets, engine.SidedSet{WeightLbs: round2(r.Weight), Reps: r.Reps,
+				Side: deref(r.Side), PairID: deref(r.PairID), ClientID: deref(r.ClientID)})
 		}
-		if s.PairID != nil {
-			set.PairID = *s.PairID
-		}
-		if s.ClientID != nil {
-			set.ClientID = *s.ClientID
-		}
-		byExercise[s.LoggedExerciseID] = append(byExercise[s.LoggedExerciseID], set)
-	}
-	type key struct{ log, exercise uint }
-	merged := map[key][]engine.SidedSet{}
-	var order []key
-	for _, e := range exercises {
-		if _, ok := logDay[e.WorkoutLogID]; !ok || len(byExercise[e.ID]) == 0 {
-			continue
-		}
-		k := key{e.WorkoutLogID, e.ExerciseID}
-		if _, ok := merged[k]; !ok {
-			order = append(order, k)
-		}
-		merged[k] = append(merged[k], byExercise[e.ID]...)
-	}
-	sort.SliceStable(order, func(i, j int) bool {
-		a, b := logDay[order[i].log], logDay[order[j].log]
-		if a != b {
-			return a.Before(b)
-		}
-		return order[i].log < order[j].log
-	})
-	out := make([]engine.LiftSession, len(order))
-	for i, k := range order {
-		out[i] = engine.LiftSession{ExerciseID: k.exercise, Date: logDay[k.log], Sets: engine.SetsForProgression(merged[k])}
+		out = append(out, engine.LiftSession{ExerciseID: first.ExerciseID, Date: first.Date, Sets: engine.SetsForProgression(sets)})
+		start = end
 	}
 	return out, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

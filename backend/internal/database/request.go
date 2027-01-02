@@ -216,12 +216,8 @@ func (r *Request) begin() (*gorm.DB, error) {
 	return tx, nil
 }
 
-// applyIdentity sets app.user_id and app.is_admin for the rest of the transaction. SQLite (module
-// tests) has neither set_config nor row-level security, so it is skipped there.
+// applyIdentity sets app.user_id and app.is_admin for the rest of the transaction.
 func applyIdentity(tx *gorm.DB, id Identity) error {
-	if tx.Dialector.Name() != "postgres" {
-		return nil
-	}
 	return tx.Exec("SELECT set_config('app.user_id', ?, true), set_config('app.is_admin', ?, true)",
 		strconv.FormatUint(uint64(id.UserID), 10), strconv.FormatBool(id.IsAdmin)).Error
 }

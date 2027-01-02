@@ -297,8 +297,8 @@ Three kinds of table:
   become `(user_id, client_id)` and idempotency lookups filter by user.
 - Lookups by ID return **404**, not 403, for rows the user can't see.
 - App code still filters explicitly (`database.Owned(ctx)` scope, inserts set `UserID` from ctx).
-  RLS is the backstop, not a replacement: module tests run on SQLite where RLS doesn't exist,
-  and explicit filters keep queries readable.
+  RLS is the backstop, not a replacement: explicit filters keep queries
+  readable.
 
 ### Row-level security (RLS)
 
@@ -319,8 +319,8 @@ CREATE POLICY owner ON water_logs
   login role (`simpletrack_app`: no ownership, no `BYPASSRLS`, only DML grants). Migrations,
   devseed, e2eseed and devuser keep the owner role; seeds set `user_id` explicitly.
 - A test fails if any table in `public` (except `schema_migrations` and `users`) lacks RLS.
-- Cross-user tests must run on Postgres (`TEST_DATABASE_URL`, as `dev test` sets it), since
-  SQLite has no RLS.
+- Backend tests run on Postgres (`TEST_DATABASE_URL`, as `dev test` sets it) as the app role, so RLS
+  applies to them: module tests through `pgtest.UserDB`, cross-user tests through `twousers`.
 
 ### Accounts
 
@@ -570,8 +570,8 @@ a nullable `group_id` on tables that should be shareable, and the rule becomes
   e2e holds): after 30 s idle in a transaction Postgres kills the session.
 - **One failed statement aborts the request's transaction**. On Postgres, every query after
   a failed one fails too. Code that recovers from a SQL error must run the failing statement in
-  a savepoint (`database.CreateInSavepoint`, or its own `db.Transaction`). SQLite module tests and
-  e2e fault injection don't show this; Postgres tests do.
+  a savepoint (`database.CreateInSavepoint`, or its own `db.Transaction`). Module tests that run
+  without a request transaction (`WithDB`) and e2e fault injection don't show this; `twousers` tests do.
 - **Locks live until the request ends**. A repository's `Transaction` inside a request is a
   savepoint, so its row and advisory locks are released at the request's commit, not when the
   block returns.
@@ -584,8 +584,8 @@ a nullable `group_id` on tables that should be shareable, and the rule becomes
   `catalog_guard` trigger, not just a DELETE policy.
 - **Scopes don't reach preloads**: `Preload("X", database.Owned(ctx))`. RLS hides the rest. The
   rules test flags a bare `Preload` of anything but a catalog relation.
-- **Postgres tests skip without `TEST_DATABASE_URL`** but fail with `TEST_DATABASE_REQUIRED=1`
-  (CI). New Postgres tests use `internal/database/pgtest` or `twousers`, never their own skip.
+- **Backend tests fail without `TEST_DATABASE_URL`**; they never skip. New ones use `internal/database/pgtest` or `twousers`, never the
+  variable directly.
 - **RLS + `RETURNING`**. An INSERT whose new row fails the table's SELECT policy errors if
   it has `RETURNING`, and gorm's `Create` always adds `RETURNING id`. For write-only tables
   (`auth_events`: anyone inserts, only the admin reads) insert with a raw `INSERT` instead.
@@ -667,7 +667,6 @@ config only fixes the compose project directory). It then checks
 
 Steps that need more than the checkout: `backend-test` runs `dev/ci/backend-test.sh`, which starts
 a throwaway `postgres:16-alpine` container (random localhost port, tmpfs) and runs the Go tests
-with `TEST_DATABASE_REQUIRED=1`, so the Postgres-only tests (RLS, two-user, migrations) fail
-instead of skipping; `e2e` has its own container (`e2e/infra`). Both need Docker on the build host.
+on it; `e2e` has its own container (`e2e/infra`). Both need Docker on the build host.
 `frontend-test` installs Playwright's Chromium for the Storybook stories, which run as browser tests.
 `backend-vulncheck` (`govulncheck`) and `frontend-audit` (`npm audit`) need the network.

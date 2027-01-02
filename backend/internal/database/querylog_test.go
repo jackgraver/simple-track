@@ -19,7 +19,7 @@ type qlItem struct {
 
 func instrumentedDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db := sqliteDB(t)
+	db := pgDB(t)
 	if err := Instrument(db); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestInstrumentSlowQueryLog(t *testing.T) {
 
 func TestInstrumentRejectsBadSlowThreshold(t *testing.T) {
 	t.Setenv("DB_SLOW_QUERY", "soon")
-	if err := Instrument(sqliteDB(t)); err == nil || !strings.Contains(err.Error(), "DB_SLOW_QUERY") {
+	if err := Instrument(pgDB(t)); err == nil || !strings.Contains(err.Error(), "DB_SLOW_QUERY") {
 		t.Fatalf("got %v", err)
 	}
 }
