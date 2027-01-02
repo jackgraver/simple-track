@@ -87,7 +87,7 @@ func TestParseRenphoCSVDayCap(t *testing.T) {
 	days := func(n, perDay int) string {
 		var b strings.Builder
 		b.WriteString("Date,Time,Weight(lb)\n")
-		start := time.Date(1990, 1, 1, 0, 0, 0, 0, time.Local)
+		start := time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)
 		for d := 0; d < n; d++ {
 			for k := 0; k < perDay; k++ {
 				fmt.Fprintf(&b, "%s,0%d:00:00,164.2\n", start.AddDate(0, 0, d).Format("2006.01.02"), k)
