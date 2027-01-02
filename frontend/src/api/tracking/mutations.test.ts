@@ -228,7 +228,7 @@ describe("useDeleteWeight", () => {
     const weight = (ID: number, date: BodyWeightLog["date"], weight_lbs = 180): BodyWeightLog => ({ ID, date, weight_lbs });
     const cached = () => qc.getQueryData<WeightHistory>(trackingKeys.weight)!;
     const logs = [weight(3, "2026-11-22"), { ...weight(2, "2026-11-21"), bmi: 24 }, weight(1, "2026-11-20")];
-    const before: WeightHistory = { logs, first: "2026-11-20", latest: logs[0]!, spans: [{ from: "2026-11-01", to: "2026-11-23" }] };
+    const before: WeightHistory = { logs, latest: logs[0]!, spans: [{ from: "2026-11-01", to: "2026-11-23" }] };
     beforeEach(() => {
         qc.setQueryData(trackingKeys.weight, before);
     });

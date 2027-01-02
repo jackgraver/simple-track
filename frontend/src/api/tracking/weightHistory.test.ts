@@ -21,7 +21,6 @@ import { useWeightHistory } from "./weightHistory";
 const all = (["2026-01-05", "2026-02-05", "2026-03-05", "2026-03-09"] as Ymd[]).map((date, i) => ({ ID: i + 1, date, weight_lbs: 180 + i }));
 const serve = async ({ from, to }: Span) => ({
     logs: all.filter((l) => l.date >= from && l.date <= to).reverse(),
-    first: all[0]!.date,
     latest: all[3]!,
 });
 const flush = () => vi.advanceTimersByTimeAsync(10);

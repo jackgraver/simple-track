@@ -50,8 +50,6 @@ export function useWeightHistory(want: MaybeRefOrGetter<Span>, day?: MaybeRefOrG
             const { from, to } = toValue(want);
             return (query.data.value?.logs ?? []).filter((l) => l.date >= from && l.date <= to);
         }),
-        /** The day of the oldest log of all, in the range or not. */
-        first: computed(() => query.data.value?.first ?? null),
         /** The newest log of all, in the range or not. */
         latest: computed(() => query.data.value?.latest ?? null),
         /** Every day of the range is known. */

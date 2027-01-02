@@ -7,8 +7,8 @@ import { useWeightHistory } from "~/api/tracking/weightHistory";
 import { useDeleteWeight, useSaveWeight } from "~/api/tracking/mutations";
 import { dateToOffset, offsetToDate } from "~/utils/today";
 import { formatDateLong } from "~/utils/dateUtil";
-import type { Span } from "~/api/tracking/cache/weight";
-import { formatYmd, toYmd, type Ymd } from "~/utils/day";
+import { FIRST_DAY, type Span } from "~/api/tracking/cache/weight";
+import { toYmd, type Ymd } from "~/utils/day";
 import { useDayOffset } from "~/composables/useDayOffset";
 import { dialogManager } from "~/composables/dialog/useDialog";
 import { toast } from "~/composables/toast/useToast";
@@ -17,11 +17,11 @@ import {
     trackingChartLabel,
     seriesThroughSelectedDay,
 } from "~/pages/gym/trackingLogChart";
-import { CalendarRange, ClipboardList } from "lucide-vue-next";
+import { ClipboardList } from "lucide-vue-next";
 import { openImportWeightDialog } from "./dialog/useImportDialog";
 import { onlyWeight } from "./onlyWeight";
 import { weightRangeOptions, weightRangeSpan, type WeightRange } from "./range";
-import { Button, Card, ErrorState, Field, Input, Page, Popover, RangeCalendar, Section, SegmentedControl, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
+import { Button, Card, ErrorState, Field, Input, Page, Section, SegmentedControl, Skeleton, useDelayedFlag, useSavedFlash } from "~/shared/ui";
 import NumberSlider from "~/pages/gym/logging/exercise/components/NumberSlider.vue";
 
 const WEIGHT_SLIDER_PADDING = 25;
@@ -37,29 +37,30 @@ const dateStr = computed({
 const weightLbs = ref(0);
 const range = ref<WeightRange | "custom">("3m");
 /** Stays put when the date above changes, unlike the other ranges, which end on it. */
-const customSpan = ref<Span | null>(null);
-const span = computed(() =>
-    range.value === "custom" && customSpan.value
-        ? customSpan.value
-        : weightRangeSpan(range.value === "custom" ? "3m" : range.value, dateStr.value),
-);
-const { logs, first, latest, loaded, isError, error, refetch, hasDay, logOn } = useWeightHistory(span, dateStr);
-const pickerOpen = ref(false);
-const pickedSpan = computed({
-    get: () => span.value,
-    set: (picked: Span | null) => {
-        if (!picked) return;
-        customSpan.value = picked;
-        range.value = "custom";
-        pickerOpen.value = false;
-    },
+const custom = ref<Span>(weightRangeSpan("3m", dateStr.value));
+const span = computed<Span>(() => {
+    if (range.value !== "custom") return weightRangeSpan(range.value, dateStr.value);
+    const { from, to } = custom.value;
+    return from <= to ? { from, to } : { from: to, to: from };
 });
-const customLabel = computed(() => {
-    if (range.value !== "custom") return null;
-    const fmt = (day: Ymd) => formatYmd(day, { month: "short", day: "numeric", year: "numeric" }, "en-US");
+const customDay = (end: keyof Span) =>
+    computed({
+        get: () => custom.value[end],
+        set: (picked: string) => {
+            const day = toYmd(picked);
+            // A year being typed passes through 0002 and 0020.
+            if (day && day >= FIRST_DAY) custom.value = { ...custom.value, [end]: day };
+        },
+    });
+const customFrom = customDay("from");
+const customTo = customDay("to");
+const { logs, latest, loaded, isError, error, refetch, hasDay, logOn } = useWeightHistory(span, dateStr);
+/** Starts from the range on screen; for All, from its first log. */
+function pickCustom() {
     const { from, to } = span.value;
-    return from === to ? fmt(from) : `${fmt(from)} to ${fmt(to)}`;
-});
+    custom.value = { from: range.value === "all" ? (logs.value[logs.value.length - 1]?.date ?? to) : from, to };
+    range.value = "custom";
+}
 const showSkeleton = useDelayedFlag(() => !loaded.value);
 const saveMutation = useSaveWeight();
 const deleteMutation = useDeleteWeight();
@@ -222,29 +223,17 @@ const handleDelete = async () => {
             </div>
         </Card>
         <Section title="Previous">
-            <template v-if="first && latest" #actions>
-                <Popover v-model:open="pickerOpen" trigger-label="Custom time range" align="end">
-                    <template #trigger>
-                        <span
-                            class="inline-flex size-touch items-center justify-center rounded-control transition-colors duration-100 hover:bg-surface-3 hover:text-fg lg:size-row"
-                            :class="range === 'custom' ? 'bg-surface-3 text-fg' : 'text-fg-muted'"
-                        >
-                            <CalendarRange class="size-5" aria-hidden="true" />
-                        </span>
-                    </template>
-                    <RangeCalendar
-                        v-model="pickedSpan"
-                        label="Time range"
-                        :min="first"
-                        :max="latest.date"
-                        min-reason="Before your first log"
-                        max-reason="After your latest log"
-                    />
-                </Popover>
+            <template v-if="range !== 'custom'" #actions>
+                <Button variant="ghost" @click="pickCustom">Custom range</Button>
             </template>
-            <div class="flex flex-col gap-2">
-                <SegmentedControl v-model="range" :options="weightRangeOptions" label="Time range" />
-                <p v-if="customLabel" class="m-0 text-sm text-fg-muted">{{ customLabel }}</p>
+            <SegmentedControl v-model="range" :options="weightRangeOptions" label="Time range" />
+            <div v-if="range === 'custom'" class="grid grid-cols-2 gap-3">
+                <Field label="From">
+                    <Input v-model="customFrom" type="date" />
+                </Field>
+                <Field label="To">
+                    <Input v-model="customTo" type="date" />
+                </Field>
             </div>
             <ErrorState v-if="isError" :error="error" title="Couldn't load your weight history" @retry="refetch()" />
             <Skeleton v-else-if="showSkeleton" shape="block" height="18rem" />

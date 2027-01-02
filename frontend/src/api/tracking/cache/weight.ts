@@ -12,8 +12,6 @@ export const FIRST_DAY: Ymd = "1900-01-01";
 export type WeightHistory = {
     /** Newest first. */
     logs: BodyWeightLog[];
-    /** The day of the oldest log of all, which may be outside `spans`. */
-    first: Ymd | null;
     /** The newest log of all, which may be outside `spans`. */
     latest: BodyWeightLog | null;
     /** Sorted, and never touching each other. */
@@ -55,7 +53,6 @@ export function addFetched(
     const kept = (old?.logs ?? []).filter((l) => !fetched.some((f) => contains(f.span, l.date)));
     return {
         logs: [...kept, ...fetched.flatMap((f) => f.page.logs)].sort((a, b) => b.date.localeCompare(a.date)),
-        first: fetched.length ? fetched[0]!.page.first : (old?.first ?? null),
         latest: fetched.length ? fetched[0]!.page.latest : (old?.latest ?? null),
         spans: fetched.reduce((spans, f) => addSpan(spans, f.span), old?.spans ?? []),
     };
@@ -63,33 +60,24 @@ export function addFetched(
 
 const newer = (row: BodyWeightLog, latest: BodyWeightLog | null) => (!latest || row.date >= latest.date ? row : latest);
 
-const earlier = (day: Ymd, first: Ymd | null) => (!first || day < first ? day : first);
-
 export function saveWeightInHistory(old: WeightHistory, v: { date: Ymd; weightLbs: number }): WeightHistory {
     const logs = saveWeightPatch(old.logs, v);
-    const saved = logs.find((l) => l.date === v.date)!;
-    return { ...old, logs, first: earlier(v.date, old.first), latest: newer(saved, old.latest) };
+    return { ...old, logs, latest: newer(logs.find((l) => l.date === v.date)!, old.latest) };
 }
 
-/** When the first or latest log goes, the nearest loaded one stands in until the refetch. */
+/** When the latest log goes, the newest loaded one stands in until the refetch. */
 export function deleteWeightInHistory(old: WeightHistory, date: Ymd): WeightHistory {
     const logs = old.logs.filter((l) => l.date !== date);
-    return {
-        ...old,
-        logs,
-        first: old.first === date ? (logs[logs.length - 1]?.date ?? null) : old.first,
-        latest: old.latest?.date === date ? (logs[0] ?? null) : old.latest,
-    };
+    return { ...old, logs, latest: old.latest?.date === date ? (logs[0] ?? null) : old.latest };
 }
 
 /** Undo a save or delete of `date`, leaving other days and what was loaded meanwhile alone. */
 export function revertWeightInHistory(cur: WeightHistory, date: Ymd, snapshot: WeightHistory): WeightHistory {
     const before = snapshot.latest?.date === date ? snapshot.latest : null;
     const latest = cur.latest?.date === date ? snapshot.latest : before ? newer(before, cur.latest) : cur.latest;
-    const first = cur.first === date ? snapshot.first : snapshot.first === date ? earlier(date, cur.first) : cur.first;
-    return { ...cur, logs: revertUpsertByDay(cur.logs, date, snapshot.logs), first, latest };
+    return { ...cur, logs: revertUpsertByDay(cur.logs, date, snapshot.logs), latest };
 }
 
 export function reconcileWeightInHistory(cur: WeightHistory, saved: BodyWeightLog): WeightHistory {
-    return { ...cur, logs: reconcileByDay(cur.logs, saved), first: earlier(saved.date, cur.first), latest: newer(saved, cur.latest) };
+    return { ...cur, logs: reconcileByDay(cur.logs, saved), latest: newer(saved, cur.latest) };
 }
