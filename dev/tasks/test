@@ -13,7 +13,7 @@ frontend_tests() {
     echo "dev test: installing frontend packages" >&2
     npm ci --no-audit --no-fund
   fi
-  npx vitest run "$@"
+  timeout --verbose --kill-after=30s 10m npx vitest run "$@"
 }
 
 if [[ $# -eq 0 ]]; then

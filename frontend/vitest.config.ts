@@ -34,6 +34,8 @@ export default defineConfig(({ mode }) =>
         }),
         {
             test: {
+                // Vitest reads this from the root config, not the browser project's.
+                browser: { connectTimeout: 180_000 },
                 projects: [
                     {
                         extends: true,
