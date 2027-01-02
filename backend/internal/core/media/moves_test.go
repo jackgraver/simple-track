@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
 )
 
 func ranked(t *testing.T) func(*Ranking, error) *Ranking {
@@ -74,7 +75,7 @@ func TestMovesOverrideTheAnswers(t *testing.T) {
 
 func TestMoveValidation(t *testing.T) {
 	db := setupTestDB(t)
-	alice, bob := ctxFor(db, 1), ctxFor(db, 2)
+	alice, bob := ctxFor(db, 1), ctxFor(pgtest.SwitchUser(t, db, 2, false), 2)
 	a := saveAs(t, alice, "book", "A", "completed")
 	b := saveAs(t, alice, "book", "B", "completed")
 	planned := saveAs(t, alice, "book", "P", "planned")

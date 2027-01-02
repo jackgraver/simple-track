@@ -5,30 +5,19 @@ import (
 	"testing"
 
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
 
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
-// asUser is a context for module tests on SQLite: the DB plus a signed-in user.
+// asUser is a context for module tests: the DB plus a signed-in user.
 func asUser(db *gorm.DB, id uint) context.Context {
 	return database.WithIdentity(database.WithDB(context.Background(), db), database.Identity{UserID: id})
 }
 
 func groceryTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&GroceryItem{}); err != nil {
-		t.Fatal(err)
-	}
-	// Mirrors migration 0013's partial unique index.
-	if err := db.Exec("CREATE UNIQUE INDEX uq_grocery_items_user_client_id ON grocery_items (user_id, client_id) WHERE client_id IS NOT NULL").Error; err != nil {
-		t.Fatal(err)
-	}
-	return db
+	return pgtest.UserDB(t, false)
 }
 
 func TestCreateItemIdempotentByClientID(t *testing.T) {

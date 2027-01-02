@@ -12,8 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"be-simpletracker/internal/database/pgtest"
+
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
@@ -28,10 +29,7 @@ type widget struct {
 func harness(t *testing.T) (*state, *gorm.DB, *httptest.Server) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := pgtest.Open(t, pgtest.NewDatabase(t, "e2e_unit"))
 	if err := db.AutoMigrate(&widget{}); err != nil {
 		t.Fatal(err)
 	}

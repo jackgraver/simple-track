@@ -6,9 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 type ownedThing struct {
@@ -25,13 +23,7 @@ type catalogThing struct {
 
 func ownerKitDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d, err := db.DB(); err == nil {
-		d.SetMaxOpenConns(1)
-	}
+	db := pgDB(t)
 	if err := db.AutoMigrate(&ownedThing{}, &catalogThing{}); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +176,7 @@ func TestLockKey(t *testing.T) {
 		t.Fatal("empty key accepted")
 	}
 	if err := XactLock(as(db, 1), From(as(db, 1)), "x"); err != nil {
-		t.Fatalf("XactLock on SQLite: %v", err)
+		t.Fatalf("XactLock: %v", err)
 	}
 }
 

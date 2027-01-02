@@ -13,21 +13,14 @@ import (
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
 
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
 )
 
 func setupLoginRouteTest(t *testing.T, config auth.LoginProtectionConfig) (*gin.Engine, *bytes.Buffer) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&models.User{}); err != nil {
-		t.Fatal(err)
-	}
+	db := pgtest.OpenAsApp(t, pgtest.Migrated(t, "accounts"))
 
 	service := NewAuthService(func(models.User) (string, error) {
 		return "server-only-token", nil

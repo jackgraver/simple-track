@@ -52,7 +52,15 @@ func TestDeleteLoggedSet_notFound(t *testing.T) {
 func TestDeleteLoggedSet_keepsExerciseWhenSetsRemain(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	le := models.LoggedExercise{WorkoutLogID: 1, ExerciseID: 1}
+	ex := models.Exercise{Name: "Fly"}
+	if err := db.Create(&ex).Error; err != nil {
+		t.Fatal(err)
+	}
+	wl := models.WorkoutLog{Date: testutil.Day(0)}
+	if err := db.Create(&wl).Error; err != nil {
+		t.Fatal(err)
+	}
+	le := models.LoggedExercise{WorkoutLogID: wl.ID, ExerciseID: ex.ID}
 	if err := db.Create(&le).Error; err != nil {
 		t.Fatal(err)
 	}

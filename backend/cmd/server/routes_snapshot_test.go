@@ -14,12 +14,10 @@ import (
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
 	"be-simpletracker/internal/features"
-	"be-simpletracker/internal/sharing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
 )
 
 var updateRoutes = flag.Bool("update-routes", false, "rewrite testdata/routes.golden")
@@ -52,13 +50,7 @@ func samplePath(pattern string) string {
 func renderRoutes(t *testing.T) string {
 	t.Helper()
 	t.Setenv("JWT_SECRET", "test-jwt-secret-32-characters!!")
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&models.User{}, &sharing.Grant{}); err != nil {
-		t.Fatal(err)
-	}
+	db := pgtest.OpenAsApp(t, pgtest.Migrated(t, "routes"))
 	allOff, allOn := features.Overrides{}, features.Overrides{}
 	for _, f := range features.All {
 		allOff[f.Key], allOn[f.Key] = false, true

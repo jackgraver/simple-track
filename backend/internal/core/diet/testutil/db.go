@@ -6,11 +6,10 @@ import (
 
 	"be-simpletracker/internal/clock"
 	"be-simpletracker/internal/core/diet"
-	progressmodels "be-simpletracker/internal/core/progress/models"
 	"be-simpletracker/internal/database"
+	"be-simpletracker/internal/database/pgtest"
 	"be-simpletracker/internal/userday"
 
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -19,7 +18,7 @@ const UserID uint = 1
 
 var owner = database.Owner{UserID: UserID}
 
-// Ctx is a request-shaped context for the test user on db (SQLite module tests).
+// Ctx is a request-shaped context for the test user on db, without a request transaction.
 func Ctx(db *gorm.DB) context.Context {
 	return database.WithIdentity(database.WithDB(context.Background(), db), database.Identity{UserID: UserID})
 }
@@ -29,39 +28,10 @@ func CtxAs(db *gorm.DB, uid uint) context.Context {
 	return database.WithIdentity(database.WithDB(context.Background(), db), database.Identity{UserID: uid})
 }
 
+// SetupTestDB returns a migrated database seen by the test user (pgtest.UserDB).
 func SetupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(
-		&diet.Plan{},
-		&diet.DietDay{},
-		&diet.Meal{},
-		&diet.MealItem{},
-		&diet.SavedMeal{},
-		&diet.SavedMealItem{},
-		&diet.PlannedMeal{},
-		&diet.DayLog{},
-		&diet.Food{},
-		&diet.FoodTag{},
-		&diet.CompositeFood{},
-		&diet.CompositeFoodItem{},
-		&progressmodels.Settings{},
-	); err != nil {
-		t.Fatal(err)
-	}
-	// The food name uniques of migration 0065: partial indexes gorm tags can't express.
-	for _, stmt := range []string{
-		"CREATE UNIQUE INDEX uq_foods_global_name ON foods (name) WHERE is_global AND deleted_at IS NULL",
-		"CREATE UNIQUE INDEX uq_foods_private_name ON foods (created_by, name) WHERE NOT is_global AND deleted_at IS NULL",
-	} {
-		if err := db.Exec(stmt).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	return db
+	return pgtest.UserDB(t, false)
 }
 
 func SeedPlan(t *testing.T, db *gorm.DB, name string) diet.Plan {

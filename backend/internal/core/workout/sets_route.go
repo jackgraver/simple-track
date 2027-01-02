@@ -181,8 +181,8 @@ func deleteSet(c *gin.Context) {
 	})
 }
 
-// normalizeClientID validates a uuid and returns it in canonical lowercase form, so the same id
-// compares equal on Postgres (uuid column) and SQLite (text).
+// normalizeClientID validates a uuid and returns it in canonical lowercase form, as the uuid
+// columns return it.
 func normalizeClientID(s string) (string, bool) {
 	id, err := uuid.Parse(strings.TrimSpace(s))
 	if err != nil || id == uuid.Nil {

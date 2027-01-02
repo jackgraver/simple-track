@@ -8,19 +8,11 @@ import (
 	"be-simpletracker/internal/core/auth"
 	"be-simpletracker/internal/core/auth/models"
 	"be-simpletracker/internal/database"
-
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
+	"be-simpletracker/internal/database/pgtest"
 )
 
 func TestUserRepositoryFindsUserByUsername(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&models.User{}); err != nil {
-		t.Fatal(err)
-	}
+	db := pgtest.OpenAsApp(t, pgtest.Migrated(t, "accounts"))
 	ctx := database.WithDB(context.Background(), db)
 
 	expected := models.User{Username: "wanda", Password: "hash"}

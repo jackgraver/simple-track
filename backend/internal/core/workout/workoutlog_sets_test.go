@@ -131,16 +131,10 @@ func TestLogSet_unknownExercise(t *testing.T) {
 	}
 }
 
-// SQLite serializes writers, so this checks the logic (no duplicate parent, replays collapse)
-// rather than real parallelism; pg_sets_test.go runs the same scenario on Postgres.
+// No duplicate parent, and replays collapse.
 func TestLogSet_concurrentFirstSets(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	ctx := testutil.Ctx(db)
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	sqlDB.SetMaxOpenConns(1) // :memory: is per connection
 	ex := setsTestExercise(t, db, "Deadlift")
 	if _, err := workout.GetOrCreateDay(ctx, testutil.Day(0)); err != nil {
 		t.Fatal(err)

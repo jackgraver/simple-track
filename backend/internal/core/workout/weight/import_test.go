@@ -9,9 +9,7 @@ import (
 	"time"
 
 	"be-simpletracker/internal/database"
-
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
+	"be-simpletracker/internal/database/pgtest"
 )
 
 const renphoHeader = "No.,Date,Time,Weight(lb),BMI,Body Fat Percentage(%),Body Fat Mass(lb),Muscle Percentage(%),Muscle Mass(lb),Skeletal Muscle Percentage(%),Skeletal Muscle Mass(lb),Bone Percentage(%),Bone Mass(lb),Protein Percentage(%),Protein Mass(lb),Body Water Percentage(%),Body Water Mass(lb),Fat-Free Mass(lb),Subcutaneous Fat(%),Visceral Fat,BMR(kcal),Metabolic Age,WHR (Waist-to-Hip Ratio),Optimal Weight(lb),Weight Level,Body Type,Target to optimal weight(lb),Target to optimal muscle mass(lb),Target to optimal fat mass(lb),Remarks\n"
@@ -69,13 +67,7 @@ func TestParseRenphoCSVErrors(t *testing.T) {
 }
 
 func TestImportBodyWeightsUpserts(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.AutoMigrate(&BodyWeightLog{}); err != nil {
-		t.Fatal(err)
-	}
+	db := pgtest.UserDB(t, false)
 	logs, _ := ParseRenphoCSV(renphoHeader + renphoRow)
 	if c, u, err := ImportBodyWeights(database.WithIdentity(database.WithDB(context.Background(), db), database.Identity{UserID: 1}), logs); err != nil || c != 1 || u != 0 {
 		t.Fatalf("first import: %d %d %v", c, u, err)

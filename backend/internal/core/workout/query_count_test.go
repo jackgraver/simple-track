@@ -92,7 +92,11 @@ func TestLogSet_queriesDontDependOnTheDay(t *testing.T) {
 		db := testutil.SetupTestDB(t)
 		day := models.WorkoutLog{Date: testutil.Day(0)}
 		if fullDay {
-			plan := createFullPlan(t, db, 1, "Push", 3)
+			var program models.WorkoutProgram
+			if err := db.First(&program).Error; err != nil {
+				t.Fatal(err)
+			}
+			plan := createFullPlan(t, db, program.ID, "Push", 3)
 			day.WorkoutPlanID = &plan.ID
 		}
 		mustCreate(t, db, &day)

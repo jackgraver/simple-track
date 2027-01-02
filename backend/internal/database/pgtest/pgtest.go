@@ -20,6 +20,7 @@ import (
 	"math/rand/v2"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -278,15 +279,73 @@ func Open(t testing.TB, dsn string) *gorm.DB {
 // The role's login settings (statement_timeout, ...) don't apply after SET ROLE.
 func OpenAsApp(t testing.TB, dsn string) *gorm.DB {
 	t.Helper()
+	return openAsApp(t, dsn, func(context.Context, *pgx.Conn) error { return nil })
+}
+
+// openAsApp is OpenAsApp with setup run on each new session, after SET ROLE.
+func openAsApp(t testing.TB, dsn string, setup func(context.Context, *pgx.Conn) error) *gorm.DB {
+	t.Helper()
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sqlDB := stdlib.OpenDB(*cfg, stdlib.OptionAfterConnect(func(ctx context.Context, c *pgx.Conn) error {
-		_, err := c.Exec(ctx, "SET ROLE "+AppRole)
-		return err
+		if _, err := c.Exec(ctx, "SET ROLE "+AppRole); err != nil {
+			return err
+		}
+		return setup(ctx, c)
 	}))
 	return openGorm(t, sqlDB)
+}
+
+// UserDB is a migrated database seen by user 1, for module tests: it runs as the app role with
+// app.user_id (and app.is_admin) set for the whole session, so row-level security applies without
+// a request transaction. User 2 exists too, for rows that aren't user 1's (see SwitchUser).
+// Code under test also needs the identity on its context (database.WithIdentity).
+//
+// For tests of who may do what over HTTP, use package twousers.
+func UserDB(t testing.TB, admin bool) *gorm.DB {
+	t.Helper()
+	dsn := Migrated(t, "userdb")
+	owner := Open(t, dsn)
+	if err := owner.Exec(`INSERT INTO users (username, password, email, is_admin, created_at) VALUES
+		('user1', 'x', 'user1@example.test', ?, now()), ('user2', 'x', 'user2@example.test', false, now())`, admin).Error; err != nil {
+		t.Fatal(err)
+	}
+	return openAsUser(t, dsn, 1, admin)
+}
+
+// SwitchUser opens db's database (from UserDB) as another user.
+func SwitchUser(t testing.TB, db *gorm.DB, userID uint, admin bool) *gorm.DB {
+	t.Helper()
+	return openAsUser(t, dsnOf(t, db), userID, admin)
+}
+
+// SwitchOwner opens db's database as the schema owner (see Open), for DDL the app role can't run.
+func SwitchOwner(t testing.TB, db *gorm.DB) *gorm.DB {
+	t.Helper()
+	return Open(t, dsnOf(t, db))
+}
+
+// dsnOf is the DSN (owner role) of the database db is connected to.
+func dsnOf(t testing.TB, db *gorm.DB) string {
+	t.Helper()
+	var name string
+	if err := db.Raw("SELECT current_database()").Scan(&name).Error; err != nil {
+		t.Fatal(err)
+	}
+	_, u := Admin(t)
+	u.Path = "/" + name
+	return u.String()
+}
+
+func openAsUser(t testing.TB, dsn string, userID uint, admin bool) *gorm.DB {
+	t.Helper()
+	return openAsApp(t, dsn, func(ctx context.Context, c *pgx.Conn) error {
+		_, err := c.Exec(ctx, "SELECT set_config('app.user_id', $1, false), set_config('app.is_admin', $2, false)",
+			strconv.FormatUint(uint64(userID), 10), strconv.FormatBool(admin))
+		return err
+	})
 }
 
 func openGorm(t testing.TB, sqlDB *sql.DB) *gorm.DB {
