@@ -49,12 +49,18 @@ One run at a time per checkout. All checkouts share a machine-wide budget of wor
 wait for another; runs of 1 or 2 workers have their own slots. `npm run down` removes the shared
 Postgres container, which breaks runs in other checkouts.
 
+Every run ends with a `machine load` line (CPU use and load average). Timings are only comparable
+between runs with similar load; `E2E_QUIET=1` holds every e2e worker slot (both lanes) for the run so
+other e2e runs can't share the machine, but vitest, Go tests and builds still affect it. Keep a quiet
+run short (a spec with `--workers=2`); it releases the slots when done, on failure or at the hold limit.
+
 | Variable | Effect |
 |---|---|
 | `E2E_WORKERS` | Parallel workers: 6 by default, 12 in CI. |
 | `E2E_KEEP=1` | Keep the workers' databases after the run, to look at with psql. |
 | `E2E_REBUILD=1` | Ignore the cached frontend, Go binaries and template database. |
 | `E2E_FRONTEND=dev` | Use a vite dev server instead of the production build. Slower per test. |
+| `E2E_QUIET=1` | Benchmark mode: take every e2e worker slot for the run. `E2E_QUIET_HOLD` caps the wait + hold in seconds (default 300). |
 
 ## Adding a test
 
